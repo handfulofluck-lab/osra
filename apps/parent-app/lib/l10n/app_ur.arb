@@ -1584,5 +1584,7 @@
   "aboutDeviceRowSystem": "سسٹم",
   "aboutDeviceAppUpdated": "ایپ اپ ڈیٹ ہوئی: {date}",
   "aboutDeviceNotReported": "ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔",
-  "aboutDeviceAppKids": "OSRA Kids"
+  "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleBatteryExemptionLost": "بیٹری کی ترتیب پر توجہ درکار ہے",
+  "alertBodyBatteryExemptionLost": "یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔"
 }

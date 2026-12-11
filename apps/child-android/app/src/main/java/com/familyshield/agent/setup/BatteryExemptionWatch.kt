@@ -12,6 +12,10 @@ package com.familyshield.agent.setup
  * this install. That is the one fact the app did not keep before this change.
  *
  * Pure, so the four cases are JVM rows rather than a device run.
+ *
+ * #1707 (lead's ruling after Ahmed's Redmi R3): the saved observation still names the case in the log
+ * (`dropped` against `missing`), but it no longer decides who is told. A confirmed "not held" on a paired phone
+ * whose setup is complete tells the child phone and the parent once per episode, whatever the history.
  */
 enum class BatteryExemptionVerdict {
     /** Android reports the exemption now. Nothing to say; the observation is recorded. */
@@ -30,11 +34,13 @@ enum class BatteryExemptionVerdict {
     UNKNOWN,
 
     /**
-     * Android reports none now and we never observed one. This is the ordinary MIUI family whose battery step
-     * is parent-attested in PowerKeeper, so the app stays quiet and leaves the existing health report alone
-     * (Codex, #1636, case A).
+     * #1707: Android reports none now and this install never observed one. Two families land here: a phone that
+     * lost the exemption on an older build which kept no baseline (Ahmed's Redmi, 1688 then 1788), and an MIUI
+     * family whose battery step is parent-attested in PowerKeeper (case A). The lead's ruling on #1707 is that
+     * the risk is the same whatever the history, so this is reported once, like a drop. It replaces the old
+     * `UNCONFIRMED`, which stayed quiet; the only quiet "we do not know" left is [UNKNOWN].
      */
-    UNCONFIRMED,
+    MISSING,
 }
 
 /** #1636 (notice row): see [BatteryExemptionWatch.noticeAction]. */
@@ -59,9 +65,10 @@ object BatteryExemptionWatch {
         observedExemptBefore == null || androidExemptNow == null || alreadyLogged == null ->
             BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
-        !observedExemptBefore -> BatteryExemptionVerdict.UNCONFIRMED
         alreadyLogged -> BatteryExemptionVerdict.ALREADY_LOGGED
-        else -> BatteryExemptionVerdict.DROPPED
+        observedExemptBefore -> BatteryExemptionVerdict.DROPPED
+        // #1707: never observed and not held now. Reported once, like a drop.
+        else -> BatteryExemptionVerdict.MISSING
     }
 
     /**
@@ -75,11 +82,11 @@ object BatteryExemptionWatch {
         verdict == BatteryExemptionVerdict.HELD
 
     /**
-     * Whether a DROPPED verdict should stay suppressed on the next evaluation. Cleared when Android reports the
-     * exemption again, so a new drop after a fresh grant is reported afresh.
+     * Whether a DROPPED or MISSING verdict should stay suppressed on the next evaluation. Cleared when Android
+     * reports the exemption again, so a new drop after a fresh grant is reported afresh.
      */
     fun marksDropLogged(verdict: BatteryExemptionVerdict): Boolean =
-        verdict == BatteryExemptionVerdict.DROPPED
+        verdict == BatteryExemptionVerdict.DROPPED || verdict == BatteryExemptionVerdict.MISSING
 
     /**
      * #1636 (notice row): what the child-phone "Battery setting changed" notice does for this read.
@@ -88,21 +95,29 @@ object BatteryExemptionWatch {
      * build (#1639) can already have the drop logged (`ALREADY_LOGGED`) for a drop that is still going on, and it
      * must still get one notice (Codex, #1636, upgrade case).
      *
-     * - any unreadable input: [BatteryNoticeAction.NONE]; an unknown state neither shows nor withdraws.
-     * - Android reports the exemption: [BatteryNoticeAction.WITHDRAW], which also re-arms the next drop.
-     * - unpaired, or Android never reported it (the PowerKeeper-attested MIUI family, case A): `NONE`.
+     * #1707 (lead's ruling): the saved positive observation is no longer an input. A confirmed "not held" is
+     * reported whatever the history, including a phone that updated from a build with no baseline and an MIUI
+     * family that never had the Android exemption.
+     *
+     * - any unreadable input: [BatteryNoticeAction.NONE]; an unknown state neither shows nor withdraws. This is
+     *   the only quiet "not known" left: the `PowerManager` read threw or the service is missing, or the stored
+     *   shown flag, the pairing state or the setup-completion latch could not be read.
+     * - Android reports the exemption: [BatteryNoticeAction.WITHDRAW], which also re-arms the next episode.
+     * - unpaired: `NONE`; there is no parent to tell.
+     * - setup not complete yet: `NONE` and nothing is recorded. The battery step is still in front of the
+     *   parent, and the first read after setup completes reports it if it is still not held.
      * - already shown for this episode: `NONE`, so boot, update and health sample together show one notice.
      */
     fun noticeAction(
-        observedExemptBefore: Boolean?,
         androidExemptNow: Boolean?,
         noticeShown: Boolean?,
         paired: Boolean?,
+        setupComplete: Boolean?,
     ): BatteryNoticeAction = when {
-        observedExemptBefore == null || androidExemptNow == null || noticeShown == null || paired == null ->
+        androidExemptNow == null || noticeShown == null || paired == null || setupComplete == null ->
             BatteryNoticeAction.NONE
         androidExemptNow -> BatteryNoticeAction.WITHDRAW
-        !paired || !observedExemptBefore || noticeShown -> BatteryNoticeAction.NONE
+        !paired || !setupComplete || noticeShown -> BatteryNoticeAction.NONE
         else -> BatteryNoticeAction.SHOW
     }
 

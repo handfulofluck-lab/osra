@@ -2086,5 +2086,7 @@
   "aboutDeviceRowSystem": "النظام",
   "aboutDeviceAppUpdated": "تاريخ تحديث التطبيق: {date}",
   "aboutDeviceNotReported": "لم يصل بعد. يظهر عند اتصال هذا الجهاز في المرة القادمة.",
-  "aboutDeviceAppKids": "أسرة للأطفال"
+  "aboutDeviceAppKids": "أسرة للأطفال",
+  "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
+  "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود»."
 }

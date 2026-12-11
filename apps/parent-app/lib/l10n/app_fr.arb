@@ -3661,5 +3661,7 @@
   "aboutDeviceRowSystem": "Système",
   "aboutDeviceAppUpdated": "Application mise à jour le {date}",
   "aboutDeviceNotReported": "Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.",
-  "aboutDeviceAppKids": "OSRA Kids"
+  "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
+  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction »."
 }

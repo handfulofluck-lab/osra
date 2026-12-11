@@ -14,13 +14,23 @@ import org.junit.Test
  */
 class BatteryDropNotice1636Test {
 
-    private fun action(observed: Boolean?, exemptNow: Boolean?, shown: Boolean?, paired: Boolean? = true) =
-        BatteryExemptionWatch.noticeAction(
-            observedExemptBefore = observed,
-            androidExemptNow = exemptNow,
-            noticeShown = shown,
-            paired = paired,
-        )
+    /**
+     * `observed` is kept in the rows to name the case, and is deliberately not passed on: since #1707 the saved
+     * observation does not decide who is told.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun action(
+        observed: Boolean?,
+        exemptNow: Boolean?,
+        shown: Boolean?,
+        paired: Boolean? = true,
+        setupComplete: Boolean? = true,
+    ) = BatteryExemptionWatch.noticeAction(
+        androidExemptNow = exemptNow,
+        noticeShown = shown,
+        paired = paired,
+        setupComplete = setupComplete,
+    )
 
     @Test
     fun aDropAfterARecordedExemptionShowsTheNotice() {
@@ -28,9 +38,28 @@ class BatteryDropNotice1636Test {
     }
 
     @Test
-    fun aMiuiFamilyThatNeverHadTheAndroidExemptionIsNeverNagged() {
-        // Case A (Codex, #1636): PowerKeeper-attested battery step, Android has always said false.
-        assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = false))
+    fun notHeldIsToldOnceWhateverTheHistory() {
+        // #1707 (lead's ruling on Ahmed's Redmi R3): a phone that updated from a build with no baseline, and an
+        // MIUI family that never had the Android exemption (the old case A), are both told, once.
+        assertEquals(BatteryNoticeAction.SHOW, action(observed = false, exemptNow = false, shown = false))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = true))
+    }
+
+    @Test
+    fun nothingIsSaidWhileSetupIsStillOpen() {
+        // The battery step is still in front of the parent; the first read after setup completes reports it.
+        assertEquals(
+            BatteryNoticeAction.NONE,
+            action(observed = false, exemptNow = false, shown = false, setupComplete = false),
+        )
+        assertEquals(
+            BatteryNoticeAction.NONE,
+            action(observed = true, exemptNow = false, shown = false, setupComplete = false),
+        )
+        assertEquals(
+            BatteryNoticeAction.SHOW,
+            action(observed = false, exemptNow = false, shown = false, setupComplete = true),
+        )
     }
 
     @Test
@@ -63,7 +92,10 @@ class BatteryDropNotice1636Test {
     @Test
     fun anUnreadableInputNeitherShowsNorWithdraws() {
         assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = null, shown = false))
-        assertEquals(BatteryNoticeAction.NONE, action(observed = null, exemptNow = false, shown = false))
+        assertEquals(
+            BatteryNoticeAction.NONE,
+            action(observed = true, exemptNow = false, shown = false, setupComplete = null),
+        )
         assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = false, shown = null))
         assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = true, shown = true, paired = null))
     }
@@ -77,6 +109,50 @@ class BatteryDropNotice1636Test {
         val cancelled = watchdog.indexOf("BatteryDropNotice.cancel(context)")
         assertTrue("the shown flag is written before the notice is posted", persist in 0 until shown)
         assertTrue("a withdrawal clears the flag and cancels the notice", clear in 0 until cancelled)
+    }
+
+    @Test
+    fun theParentIsToldInTheSameStepAsTheChildPhone() {
+        // #1707: one gate (the shown flag) for both, so there is one parent alert per episode.
+        val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
+        val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
+        val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
+        val parent = watchdog.indexOf("TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST")
+        assertTrue("the parent alert follows the persisted flag and the child notice", persist in 0 until shown && shown < parent)
+        assertEquals(
+            "the alert is queued in one place only",
+            1,
+            Regex("TYPE_BATTERY_EXEMPTION_LOST").findAll(watchdog).count(),
+        )
+        assertTrue(
+            "the setup latch is read through the upgrade seed, as the alert worker does",
+            watchdog.indexOf("seedUpgradeLatchIfNeeded") in 0 until watchdog.indexOf("isCompletedForDevice"),
+        )
+    }
+
+    @Test
+    fun theParentAlertIsAWarningWithItsOwnEpisodeKey() {
+        val type = com.familyshield.agent.security.TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST
+        assertEquals("battery_exemption_lost", type)
+        assertEquals("warning", com.familyshield.agent.security.TamperAlertWorker.severityFor(type))
+        assertEquals(mapOf("type" to type), com.familyshield.agent.security.TamperAlertWorker.metadataFor(type, "", ""))
+        val first = com.familyshield.agent.security.TamperAlertWorker.dedupeKeyFor(type, "dev-1", null, "", "", 1_000L, 0L)
+        val retry = com.familyshield.agent.security.TamperAlertWorker.dedupeKeyFor(type, "dev-1", null, "", "", 1_000L, 0L)
+        val later = com.familyshield.agent.security.TamperAlertWorker.dedupeKeyFor(type, "dev-1", null, "", "", 2_000L, 0L)
+        assertEquals("dev-1|battery_exemption_lost|1000", first)
+        assertEquals("a retry of the same episode is the same row", first, retry)
+        assertFalse("a later episode is a new row", first == later)
+        assertEquals(
+            "tamper_alert_battery_exemption_lost_1000",
+            com.familyshield.agent.security.TamperAlertWorker.uniqueWorkName(
+                type,
+                com.familyshield.agent.security.TamperAlertWorker.workNameInstant(type, 1_000L, 0L),
+            ),
+        )
+        assertFalse(
+            "the fallback sentence is not empty",
+            com.familyshield.agent.security.TamperAlertWorker.bodyFor(type, "", null).isBlank(),
+        )
     }
 
     @Test

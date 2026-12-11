@@ -9037,6 +9037,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
+
+  /// No description provided for @alertTitleBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery setting needs attention'**
+  String get alertTitleBatteryExemptionLost;
+
+  /// No description provided for @alertBodyBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".'**
+  String get alertBodyBatteryExemptionLost;
 }
 
 class _AppLocalizationsDelegate

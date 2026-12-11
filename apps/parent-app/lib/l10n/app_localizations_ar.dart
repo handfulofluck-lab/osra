@@ -5997,4 +5997,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'أسرة للأطفال';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'إعداد البطارية يحتاج إلى متابعة';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
 }

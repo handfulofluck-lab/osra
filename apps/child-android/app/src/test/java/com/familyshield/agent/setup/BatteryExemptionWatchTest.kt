@@ -20,12 +20,21 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
-    fun powerKeeperAttestedFamilyStaysQuiet() {
-        // Case A: on MIUI a valid parent-attested grant is `isIgnoringBatteryOptimizations == false`, so a
-        // family that never produced an Android observation must never be told the exemption dropped.
+    fun notHeldWithNoBaselineIsMissingAndReportedOnce() {
+        // #1707 (lead's ruling, replaces case A's silence): Ahmed's Redmi lost the exemption on 1688, which kept
+        // no baseline, so 1788 read "never observed, not held" and said nothing. That state is now MISSING: it
+        // is logged once, like a drop, and the second event of the episode is ALREADY_LOGGED.
+        val first = BatteryExemptionWatch.evaluate(observedExemptBefore = false, androidExemptNow = false, alreadyLogged = false)
+        assertEquals(BatteryExemptionVerdict.MISSING, first)
+        assertTrue(BatteryExemptionWatch.marksDropLogged(first))
+        assertFalse("a not-held read never writes the baseline", BatteryExemptionWatch.authorizesWrites(first))
         assertEquals(
-            BatteryExemptionVerdict.UNCONFIRMED,
-            BatteryExemptionWatch.evaluate(observedExemptBefore = false, androidExemptNow = false, alreadyLogged = false),
+            BatteryExemptionVerdict.ALREADY_LOGGED,
+            BatteryExemptionWatch.evaluate(observedExemptBefore = false, androidExemptNow = false, alreadyLogged = true),
+        )
+        assertEquals(
+            "battery_exemption verdict=missing reason=health_sample",
+            BatteryExemptionWatch.logLine(first, BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE),
         )
     }
 
@@ -82,7 +91,7 @@ class BatteryExemptionWatchTest {
         // The fourth readback case: Android true beside an unreadable flag is UNKNOWN, and UNKNOWN must not write.
         assertTrue(BatteryExemptionWatch.authorizesWrites(BatteryExemptionVerdict.HELD))
         for (v in listOf(BatteryExemptionVerdict.DROPPED, BatteryExemptionVerdict.ALREADY_LOGGED,
-                         BatteryExemptionVerdict.UNCONFIRMED, BatteryExemptionVerdict.UNKNOWN)) {
+                         BatteryExemptionVerdict.MISSING, BatteryExemptionVerdict.UNKNOWN)) {
             assertFalse(v.name, BatteryExemptionWatch.authorizesWrites(v))
         }
         assertEquals(
@@ -92,10 +101,11 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
-    fun theLoggedFlagIsSetOnlyByTheDropItself() {
+    fun theLoggedFlagIsSetOnlyByTheFirstReportOfAnEpisode() {
         assertTrue(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.DROPPED))
+        assertTrue(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.MISSING))
         assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.HELD))
-        assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.UNCONFIRMED))
+        assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.UNKNOWN))
         assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.ALREADY_LOGGED))
     }
 

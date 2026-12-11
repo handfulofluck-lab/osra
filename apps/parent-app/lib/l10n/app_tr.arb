@@ -1584,5 +1584,7 @@
   "aboutDeviceRowSystem": "Sistem",
   "aboutDeviceAppUpdated": "Uygulama güncellendi: {date}",
   "aboutDeviceNotReported": "Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.",
-  "aboutDeviceAppKids": "OSRA Kids"
+  "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleBatteryExemptionLost": "Pil ayarı dikkat gerektiriyor",
+  "alertBodyBatteryExemptionLost": "Bu telefon OSRA'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın."
 }

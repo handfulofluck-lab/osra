@@ -3864,5 +3864,7 @@
     }
   },
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
-  "aboutDeviceAppKids": "OSRA Kids"
+  "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleBatteryExemptionLost": "Battery setting needs attention",
+  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\"."
 }
