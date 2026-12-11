@@ -307,7 +307,10 @@ export async function claimDeviceCommand(deviceId: string, commandId: string): P
  * Expired `pending` rows are marked `expired` on the way through so history tells the truth.
  * Single statements with RETURNING, so two concurrent drains never hand out the same row twice.
  */
-export async function claimPendingCommands(deviceId: string, opts: { ackCapable?: boolean } = {}): Promise<DeviceCommandMessage[]> {
+export async function claimPendingCommands(
+  deviceId: string,
+  opts: { ackCapable?: boolean; bonusAckCapable?: boolean } = {},
+): Promise<DeviceCommandMessage[]> {
   // Issue #53: never use the server's NOW() here. The first version compared a naive TIMESTAMP(3)
   // column to NOW() (timestamptz); on a non-UTC session (the testers' Asia/Dubai hosts) Postgres
   // read the naive UTC value as local wall-clock and every fresh command was already "expired",
@@ -330,7 +333,11 @@ export async function claimPendingCommands(deviceId: string, opts: { ackCapable?
     : await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
-        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
+        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND (
+          "status" = 'pending'
+          OR (${opts.bonusAckCapable === true} AND "type" = 'bonus_time' AND "status" = 'delivered'
+              AND "ackedAt" IS NULL AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
+        )
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
   return rows
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -357,6 +364,12 @@ export async function ackDeviceCommand(
     // The agent's ack must be idempotent so the route does not return `no_delivered_command`.
     const existing = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
     if (existing && existing.deviceId === deviceId && existing.type === "ring" && existing.status === "acked") {
+      return existing;
+    }
+    // Windows saves the local grant and receipt atomically. If the HTTP response
+    // was lost after saving the receipt here, a repeat with the same outcome succeeds.
+    if (existing && existing.deviceId === deviceId && existing.type === "bonus_time" &&
+        existing.status === (outcome === "ok" ? "acked" : "failed")) {
       return existing;
     }
     return null;

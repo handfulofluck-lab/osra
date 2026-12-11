@@ -1867,6 +1867,19 @@ from the repository root. Emoji, digits and Cyrillic without a calibrated route 
 `uncertain` receipt without a checkpoint score. The API records `fallback: false` and still runs
 local rules. A malformed receipt or a failed provider continues to count as unavailable.
 
+### Daily extra time on Windows and in Insights (#1700)
+
+Run the Windows agent unit suite with `dotnet test tests/FamilyShield.Agent.Tests` from
+`apps/agent-desktop`. Check that a full-day grant lifts only today's daily cap, bedtime still
+locks the workstation, and a replay after reopening the local store produces one grant and one
+retryable receipt.
+
+Run `pnpm --filter @familyshield/api exec vitest run test/insights-daily-extra-time-db.test.ts`
+on the dedicated loopback `OSRA_TEST_DATABASE_URL`. Its synthetic Dubai family crosses midnight
+while the UTC date is unchanged. The regression checks that Insights counts only this day's
+acknowledged grants from the primary device. It also checks that a Windows bonus-only poll
+replays the grant while leaving other delivered commands alone.
+
 ## 6. Traps that have cost real time here
 
 | Trap | What happened | Rule |
