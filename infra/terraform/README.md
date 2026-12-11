@@ -404,12 +404,16 @@ pairing through the separate private runtime configuration.
 
 Link the staging sender in AWS End User Messaging Social in Frankfurt and confirm that its
 authentication template is approved. In private staging tfvars, set `staging_whatsapp.phone_number_id`
-to the linked AWS phone number ID. Use the approved template name and language, which default to
-`osra_verification_code` and `en`.
+to the linked AWS phone number ID. Use the approved template name and fallback language, which
+default to `osra_verification_code` and `en`. Leave `template_languages` empty for the first
+rollout. When the API supports per-parent language selection (#1691), add only the languages
+whose templates Meta has approved for that sender.
 
 Review the task definition diff against the last healthy revision before the rollout. The API sets
 `OTP_CHANNEL=whatsapp`, `WHATSAPP_PROVIDER=aws`, `AWS_WHATSAPP_REGION=eu-central-1`,
-`WHATSAPP_ORIGINATION_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANG`.
+`WHATSAPP_ORIGINATION_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` and
+`WHATSAPP_META_API_VERSION=v25.0`. The API also receives `WHATSAPP_TEMPLATE_LANGS` when
+approved languages are configured.
 The runtime role gets `social-messaging:SendWhatsAppMessage` for the linked phone number only.
 Preserve the existing SMS/SOS, QA and secret settings. Use the last healthy task revision for
 rollback if the verification flow fails.

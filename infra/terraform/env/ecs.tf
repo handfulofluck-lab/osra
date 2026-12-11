@@ -108,6 +108,11 @@ resource "aws_ecs_task_definition" "api" {
           { name = "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID", value = var.staging_whatsapp.phone_number_id },
           { name = "WHATSAPP_TEMPLATE_NAME", value = var.staging_whatsapp.template_name },
           { name = "WHATSAPP_TEMPLATE_LANG", value = var.staging_whatsapp.template_language },
+          # Meta retired Graph API v20.0, the fallback in older API images that support WhatsApp.
+          { name = "WHATSAPP_META_API_VERSION", value = "v25.0" },
+        ] : [],
+        local.staging_whatsapp_enabled && try(length(var.staging_whatsapp.template_languages), 0) > 0 ? [
+          { name = "WHATSAPP_TEMPLATE_LANGS", value = join(",", sort(tolist(var.staging_whatsapp.template_languages))) },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [

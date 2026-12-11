@@ -519,9 +519,10 @@ variable "staging_sms" {
 variable "staging_whatsapp" {
   description = "Optional live WhatsApp verification and sign-in codes for Stockholm staging. Use the AWS End User Messaging Social phone number ID linked in Frankfurt in the pinned staging account."
   type = object({
-    phone_number_id   = string
-    template_name     = optional(string, "osra_verification_code")
-    template_language = optional(string, "en")
+    phone_number_id    = string
+    template_name      = optional(string, "osra_verification_code")
+    template_language  = optional(string, "en")
+    template_languages = optional(set(string), [])
   })
   default  = null
   nullable = true
@@ -534,8 +535,9 @@ variable "staging_whatsapp" {
       length(var.allowed_account_ids) == 1 &&
       can(regex("^phone-number-id-[0-9a-zA-Z]{1,99}$", var.staging_whatsapp.phone_number_id)) &&
       can(regex("^[a-z0-9_]{1,64}$", var.staging_whatsapp.template_name)) &&
-      can(regex("^[a-z]{2}(_[A-Z]{2})?$", var.staging_whatsapp.template_language))
+      can(regex("^[a-z]{2}(_[A-Z]{2})?$", var.staging_whatsapp.template_language)) &&
+      alltrue([for language in var.staging_whatsapp.template_languages : contains(["en", "ar", "fr", "id", "ms", "tr", "ur"], language)])
     )
-    error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code."
+    error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
   }
 }

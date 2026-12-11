@@ -2246,9 +2246,10 @@ run "staging_whatsapp_grants_only_the_linked_sender_and_preserves_sms" {
       email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
     }
     staging_whatsapp = {
-      phone_number_id   = "phone-number-id-0123456789abcdef0123456789abcdef"
-      template_name     = "osra_other_verification_code"
-      template_language = "ar"
+      phone_number_id    = "phone-number-id-0123456789abcdef0123456789abcdef"
+      template_name      = "osra_other_verification_code"
+      template_language  = "ar"
+      template_languages = ["fr", "ar"]
     }
   }
 
@@ -2278,11 +2279,38 @@ run "staging_whatsapp_grants_only_the_linked_sender_and_preserves_sms" {
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID"]) == var.staging_whatsapp.phone_number_id,
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_NAME"]) == "osra_other_verification_code",
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANG"]) == "ar",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANGS"]) == "ar,fr",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_META_API_VERSION"]) == "v25.0",
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_SMS_REGION"]) == "eu-north-1",
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == var.staging_sms.email_mirror_secret_arn,
     ])
     error_message = "Live WhatsApp must use its configured phone and template while the existing SMS provider, region and mirror stay in place."
+  }
+}
+
+run "staging_whatsapp_defaults_to_the_fallback_template" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_whatsapp = {
+      phone_number_id = "phone-number-id-0123456789abcdef0123456789abcdef"
+    }
+  }
+
+  # A default list of all locales would try templates Meta may not have approved yet.
+  assert {
+    condition = alltrue([
+      aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANG"]) == "en",
+      alltrue([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name != "WHATSAPP_TEMPLATE_LANGS"]),
+    ])
+    error_message = "Without approved locales, the staging sender must use its English fallback and still have a sending role."
   }
 }
 
