@@ -905,6 +905,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         localeName: context.localeName,
         now: now,
+        childName: childName,
       );
       if (body.isNotEmpty) subtitle = body;
     }

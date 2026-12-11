@@ -118,6 +118,13 @@ class ApiClient {
   ApiClient({this.ownerPresence}) {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        // #1691: tell the server the language the app is showing, so a message it sends the parent
+        // (the WhatsApp sign-in code) is in that language. Absent before the first frame; the server
+        // then uses the language recorded at sign-up, or its fallback.
+        final language = AppCopy.current?.localeName;
+        if (language != null && language.isNotEmpty) {
+          opts.headers['Accept-Language'] = language.replaceAll('_', '-');
+        }
         final gate = ownerPresence;
         if (gate != null && OwnerPresencePolicy.requiresPresence(opts.method, opts.path)) {
           // #742, no-text-in-code (Karim's rule): the prompt reason comes from the catalogue. If the

@@ -867,7 +867,9 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(15));
+      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it; so does
+      // #1646's update_declined, which arrived on main while this branch was open.
+      expect(serverAlertCategories, hasLength(16));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
