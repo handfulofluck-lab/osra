@@ -465,6 +465,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noDevicesRegistered => 'Kayıtlı cihaz yok';
 
   @override
+  String get renameDevice => 'Cihazı yeniden adlandır';
+
+  @override
+  String get renameDeviceTitle => 'Cihazı yeniden adlandır';
+
+  @override
+  String get deviceNameLabel => 'Cihaz adı';
+
+  @override
+  String get deviceNameHint => 'örn. Okul telefonu';
+
+  @override
+  String get deviceNameHelper =>
+      'Bu adı yalnızca siz ve diğer ebeveyn görürsünüz.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Model adını kullan ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Cihaz için bir ad girin.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'En fazla $max karakter kullanın.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Cihaz yeniden adlandırıldı';
+
+  @override
+  String get renameDeviceFailed =>
+      'Cihaz yeniden adlandırılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get removeDevice => 'Cihazı kaldır';
 
   @override
@@ -3835,6 +3871,42 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Uygulama ayrıntıları $child adlı çocuğun iPhone\'unda kalır';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de $child adlı çocuğun iPhone\'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Nasıl çalışır';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Ekran süresi: $child adlı çocuğun iPhone\'unda gösterilir';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'iPhone\'da uygulama kontrolü nasıl çalışır';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Her uygulama grubu telefonunuzdaki OSRA\'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Uygulama başına kullanım dakikalarını görmek için $child adlı çocuğun iPhone\'unda Ayarlar > Ekran Süresi\'ni açın.';
+  }
 
   @override
   String get appAboutThisApp => 'Bu uygulama hakkında';

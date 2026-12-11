@@ -464,6 +464,42 @@ class AppLocalizationsId extends AppLocalizations {
   String get noDevicesRegistered => 'Belum ada perangkat terdaftar';
 
   @override
+  String get renameDevice => 'Ganti nama perangkat';
+
+  @override
+  String get renameDeviceTitle => 'Ganti nama perangkat';
+
+  @override
+  String get deviceNameLabel => 'Nama perangkat';
+
+  @override
+  String get deviceNameHint => 'mis. Ponsel sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya Anda dan orang tua pendamping yang melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk perangkat ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan maksimal $max karakter.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama perangkat diperbarui';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat mengganti nama perangkat. Periksa koneksi internet Anda lalu coba lagi.';
+
+  @override
   String get removeDevice => 'Hapus perangkat';
 
   @override
@@ -3843,6 +3879,41 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get appsNotYetOnIphone => 'Belum tersedia di iPhone';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Detail aplikasi tetap di iPhone $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple tidak membagikan daftar aplikasi maupun menit penggunaan ke aplikasi lain. Anda tetap dapat memblokir aplikasi dan menetapkan batas dari iPhone $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Cara kerjanya';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Waktu layar: ditampilkan di iPhone $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'Cara kerja kontrol aplikasi di iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Buka OSRA di iPhone $child dan kelompokkan aplikasi yang ingin Anda kelola.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Setiap grup aplikasi muncul di OSRA pada ponsel Anda sehingga Anda dapat memblokir atau mengizinkannya kapan saja.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Untuk melihat menit penggunaan per aplikasi, buka Pengaturan > Durasi Layar di iPhone $child.';
+  }
 
   @override
   String get appAboutThisApp => 'Tentang aplikasi ini';

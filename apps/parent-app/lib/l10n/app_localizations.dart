@@ -918,6 +918,66 @@ abstract class AppLocalizations {
   /// **'No devices registered'**
   String get noDevicesRegistered;
 
+  /// No description provided for @renameDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename device'**
+  String get renameDevice;
+
+  /// No description provided for @renameDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename device'**
+  String get renameDeviceTitle;
+
+  /// No description provided for @deviceNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device name'**
+  String get deviceNameLabel;
+
+  /// No description provided for @deviceNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. School phone'**
+  String get deviceNameHint;
+
+  /// No description provided for @deviceNameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you and your co-parent see this name.'**
+  String get deviceNameHelper;
+
+  /// No description provided for @deviceNameUseModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Use model name ({model})'**
+  String deviceNameUseModel(String model);
+
+  /// No description provided for @deviceNameEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name for the device.'**
+  String get deviceNameEmpty;
+
+  /// No description provided for @deviceNameTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Use up to {max} characters.'**
+  String deviceNameTooLong(int max);
+
+  /// No description provided for @renameDeviceSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Device renamed'**
+  String get renameDeviceSuccess;
+
+  /// No description provided for @renameDeviceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t rename the device. Check your internet connection and try again.'**
+  String get renameDeviceFailed;
+
   /// No description provided for @removeDevice.
   ///
   /// In en, this message translates to:
@@ -6228,6 +6288,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not yet available on iPhone'**
   String get appsNotYetOnIphone;
+
+  /// #1046, UI/UX Bureau 7120870405: neutral empty-state card title for iPhone children on Apps and Reports.
+  ///
+  /// In en, this message translates to:
+  /// **'App details stay on {child}\'s iPhone'**
+  String iphoneAppDetailsTitle(String child);
+
+  /// #1046, UI/UX Bureau 7120870405: neutral empty-state card body for iPhone children on Apps and Reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Apple doesn\'t share the list of apps or minutes used with other apps. You can still block apps and set limits from {child}\'s iPhone.'**
+  String iphoneAppDetailsBody(String child);
+
+  /// #1046, UI/UX Bureau 7120870405: button opening the 3-step iPhone app control explanation sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'How it works'**
+  String get iphoneAppDetailsHowItWorks;
+
+  /// #1046, UI/UX Bureau 7120870405: replaces the screen-time bar on Dashboard and child profile for iPhone-only children.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen time: shown on {child}\'s iPhone'**
+  String screenTimeShownOnIphone(String child);
+
+  /// #1046: title of the 3-step sheet opened by How it works.
+  ///
+  /// In en, this message translates to:
+  /// **'How app control works on iPhone'**
+  String get iphoneHowItWorksTitle;
+
+  /// #1046: step 1 in the How it works sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA on {child}\'s iPhone and group the apps you want to manage.'**
+  String iphoneHowItWorksStep1(String child);
+
+  /// #1046: step 2 in the How it works sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Each app group appears in OSRA on your phone so you can block or allow it anytime.'**
+  String get iphoneHowItWorksStep2;
+
+  /// #1046: step 3 in the How it works sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'To check minutes used per app, open Settings > Screen Time on {child}\'s iPhone.'**
+  String iphoneHowItWorksStep3(String child);
 
   /// No description provided for @appAboutThisApp.
   ///

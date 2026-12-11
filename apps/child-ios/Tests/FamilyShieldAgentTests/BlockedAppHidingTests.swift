@@ -32,8 +32,11 @@ final class BlockedAppHidingTests: XCTestCase {
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/ScreenTimeController.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertTrue(text.contains("BlockedAppHiding.hiddenBundleIdentifiers(packageIds)"),
+        // #1627: the policy is asked about the shieldable list, after our own apps are filtered out.
+        XCTAssertTrue(text.contains("BlockedAppHiding.hiddenBundleIdentifiers(shieldableIds)"),
                       "applyBlockedApps asks the policy which apps to hide")
+        XCTAssertTrue(text.contains("SelfProtection.excludingOwn(packageIds)"),
+                      "applyBlockedApps filters our own apps before shielding or hiding")
         XCTAssertFalse(text.contains("store.application.blockedApplications = Set(packageIds.map"),
                        "every blocked app is no longer hidden, which moved the icons")
     }

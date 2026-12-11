@@ -464,6 +464,42 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noDevicesRegistered => 'Tiada peranti didaftarkan';
 
   @override
+  String get renameDevice => 'Tukar nama peranti';
+
+  @override
+  String get renameDeviceTitle => 'Tukar nama peranti';
+
+  @override
+  String get deviceNameLabel => 'Nama peranti';
+
+  @override
+  String get deviceNameHint => 'cth. Telefon sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya anda dan ibu bapa bersama dapat melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk peranti ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan sehingga $max aksara.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama peranti ditukar';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat menukar nama peranti. Semak sambungan internet anda dan cuba lagi.';
+
+  @override
   String get removeDevice => 'Alih keluar peranti';
 
   @override
@@ -3842,6 +3878,41 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get appsNotYetOnIphone => 'Belum tersedia pada iPhone';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Butiran apl kekal pada iPhone $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple tidak berkongsi senarai apl atau minit penggunaan dengan apl lain. Anda masih boleh menyekat apl dan menetapkan had daripada iPhone $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Cara ia berfungsi';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Masa skrin: dipaparkan pada iPhone $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'Cara kawalan apl berfungsi pada iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Buka OSRA pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Setiap kumpulan apl dipaparkan dalam OSRA pada telefon anda supaya anda boleh menyekat atau membenarkannya pada bila-bila masa.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Untuk menyemak minit penggunaan bagi setiap apl, buka Seting > Masa Skrin pada iPhone $child.';
+  }
 
   @override
   String get appAboutThisApp => 'Perihal apl ini';

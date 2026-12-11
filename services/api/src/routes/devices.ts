@@ -38,6 +38,7 @@ import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
+import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
   alertMissingPermissionsFromReport,
   completeDeviceSetupIfReady,
@@ -710,8 +711,40 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0034 decision 3: the same setup projection as the list, on the device the parent opened.
     const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true } });
     const setup = setupFor({ capabilities: storedDevice?.capabilities ?? null, capabilitiesReportedAt: storedDevice?.capabilitiesReportedAt ?? null });
-    return { device: sanitizeDevice(device), telemetry, setup };
+    const sanitized = sanitizeDevice(device);
+    if (user.role === "device" && "displayName" in sanitized) {
+      const { displayName: _hiddenFromChild, ...forChild } = sanitized as Record<string, unknown>;
+      return { device: forChild, telemetry, setup };
+    }
+    return { device: sanitized, telemetry, setup };
   });
+
+  /**
+   * #1574: Set or clear the parent-chosen display label for an enrolled device in the family.
+   * Family-scoped and gated on the `devices` permission; pending devices answer 404.
+   * Passing `{ displayName: null }` resets to the hardware `model`.
+   */
+  const RenameDeviceSchema = z.object({ displayName: z.string().nullable() }).strict();
+
+  app.patch(
+    "/:id",
+    { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device", hidePending: true })] },
+    async (req, reply) => {
+      const parsed = RenameDeviceSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+      const { id } = req.params as { id: string };
+      const target = (req as unknown as { device: { id: string; model?: string | null } }).device;
+      const checked = validateDeviceDisplayName(parsed.data.displayName, target?.model ?? null);
+      if (!checked.ok) {
+        return reply.code(400).send({ error: `invalid_display_name_${checked.code}` });
+      }
+      const updated = await prisma.device.update({
+        where: { id },
+        data: { displayName: checked.value },
+      });
+      return sanitizeDevice(updated);
+    },
+  );
 
   /**
    * Roadmap 3.4: the parent-facing view of a device's installed-launchable-app inventory, used by
@@ -1286,7 +1319,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         const family = await prisma.family.findUnique({ where: { id: bootFamilyId }, select: { timezone: true } });
         const familyTimeZone = family?.timezone?.trim() || "UTC";
         const utcOffsetMinutes = zonedUtcOffsetMinutes(boot.bootedAt, familyTimeZone);
-        const rawModel = device.model?.trim() ?? "";
+        const rawModel = deviceDisplayName(device);
         await raiseAlertOnce({
           childId: device.childId,
           familyId: bootFamilyId,
