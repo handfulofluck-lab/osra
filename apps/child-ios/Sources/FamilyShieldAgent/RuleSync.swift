@@ -11,6 +11,8 @@ public struct RuleSet: Decodable, Equatable {
         public var bedtimeStart: String
         public var bedtimeEnd: String
         public var schoolHours: SchoolHours
+        /// ISO 1=Mon..7=Sun. Sent separately when the school-hours blocking window is disabled.
+        public var schoolDays: [Int]?
     }
 
     public struct SchoolHours: Decodable, Equatable {
@@ -90,6 +92,10 @@ public enum Weekday {
     public static func swiftWeekday(ruleDay: Int) -> Int? {
         guard (1...7).contains(ruleDay) else { return nil }
         return ruleDay % 7 + 1
+    }
+
+    static func ruleDay(swiftWeekday: Int) -> Int {
+        (swiftWeekday + 5) % 7 + 1
     }
 }
 

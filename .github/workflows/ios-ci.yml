@@ -148,6 +148,9 @@ jobs:
               "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
               "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitFollowsExplicitSchoolWeekWithSchoolHoursOff",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitUsesLegacySchoolHoursDaysWhenExplicitDaysAreMissingOrInvalid",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitDefaultsToSaturdaySundayWithNoValidDaysAndReadsOldSavedState",
               "FamilyShieldAgentTests.L10nTests/testEnglishAndArabicHaveTheSameKeysAndNoEmptyLine",
               "FamilyShieldAgentTests.L10nTests/testAllSupportedLanguagesHaveCompleteKeyPlaceholderAndPluralParity",
               "FamilyShieldAgentTests.L10nTests/testNoSwiftUIViewOrExtensionHardcodesUserVisibleLiterals",
@@ -184,12 +187,11 @@ jobs:
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          # #1627 added eight tests (422 -> 430); the all-store exemption tests added two (430 -> 432) and the
-          # osra-security#133 block-list cases two more (432 -> 434), all raised in the same change. The count is pinned on purpose: it catches a suite that silently
-          # stops being discovered.
-          if len(tests) != 434:
-              print(f"macOS test count changed: expected 434, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 434:
+          # #1694 adds three school-week limit cases (434 -> 437).
+          # The exact count catches a suite that silently stops being discovered.
+          if len(tests) != 437:
+              print(f"macOS test count changed: expected 437, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 437:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
