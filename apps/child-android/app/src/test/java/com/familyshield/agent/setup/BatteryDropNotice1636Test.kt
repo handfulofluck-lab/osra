@@ -14,22 +14,20 @@ import org.junit.Test
  */
 class BatteryDropNotice1636Test {
 
-    /**
-     * `observed` is kept in the rows to name the case, and is deliberately not passed on: since #1707 the saved
-     * observation does not decide who is told.
-     */
-    @Suppress("UNUSED_PARAMETER")
     private fun action(
         observed: Boolean?,
         exemptNow: Boolean?,
         shown: Boolean?,
         paired: Boolean? = true,
         setupComplete: Boolean? = true,
+        attested: Boolean? = false,
     ) = BatteryExemptionWatch.noticeAction(
+        observedExemptBefore = observed,
         androidExemptNow = exemptNow,
         noticeShown = shown,
         paired = paired,
         setupComplete = setupComplete,
+        powerKeeperAttested = attested,
     )
 
     @Test
@@ -38,11 +36,32 @@ class BatteryDropNotice1636Test {
     }
 
     @Test
-    fun notHeldIsToldOnceWhateverTheHistory() {
-        // #1707 (lead's ruling on Ahmed's Redmi R3): a phone that updated from a build with no baseline, and an
-        // MIUI family that never had the Android exemption (the old case A), are both told, once.
+    fun notHeldWithNoBaselineAndNoAttestationIsToldOnce() {
+        // #1707 (lead's ruling on Ahmed's Redmi R3): a phone that updated from a build with no baseline.
         assertEquals(BatteryNoticeAction.SHOW, action(observed = false, exemptNow = false, shown = false))
         assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = true))
+    }
+
+    @Test
+    fun aPowerKeeperAttestedFamilyThatNeverHadTheAndroidExemptionIsNeverNagged() {
+        // Ruling (a) on PR #1723: held by attestation. No child notice and, through the same gate, no parent alert.
+        assertEquals(
+            BatteryNoticeAction.NONE,
+            action(observed = false, exemptNow = false, shown = false, attested = true),
+        )
+    }
+
+    @Test
+    fun anAttestedPhoneIsStillToldWhenAndroidOnceExemptedItAndNoLongerDoes() {
+        // Ruling (b): a real drop, told once per episode, attested or not.
+        assertEquals(
+            BatteryNoticeAction.SHOW,
+            action(observed = true, exemptNow = false, shown = false, attested = true),
+        )
+        assertEquals(
+            BatteryNoticeAction.NONE,
+            action(observed = true, exemptNow = false, shown = true, attested = true),
+        )
     }
 
     @Test
@@ -72,7 +91,7 @@ class BatteryDropNotice1636Test {
     @Test
     fun aPhoneUpgradedFromTheDiagnosticBuildStillGetsItsOneNotice() {
         // #1639 already logged this drop, so the verdict is ALREADY_LOGGED; the notice has its own flag.
-        val verdict = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = true)
+        val verdict = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = true, powerKeeperAttested = false)
         assertEquals(BatteryExemptionVerdict.ALREADY_LOGGED, verdict)
         assertEquals(BatteryNoticeAction.SHOW, action(observed = true, exemptNow = false, shown = false))
     }
@@ -98,6 +117,8 @@ class BatteryDropNotice1636Test {
         )
         assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = false, shown = null))
         assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = true, shown = true, paired = null))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = null, exemptNow = false, shown = false))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = false, attested = null))
     }
 
     @Test
@@ -127,6 +148,10 @@ class BatteryDropNotice1636Test {
         assertTrue(
             "the setup latch is read through the upgrade seed, as the alert worker does",
             watchdog.indexOf("seedUpgradeLatchIfNeeded") in 0 until watchdog.indexOf("isCompletedForDevice"),
+        )
+        assertTrue(
+            "the attestation is the validated PowerKeeper confirmation, read as unknown when it throws",
+            watchdog.contains("runCatching { MiuiAutostartPolicy.isBatterySaverConfirmed(context) }.getOrNull()"),
         )
     }
 

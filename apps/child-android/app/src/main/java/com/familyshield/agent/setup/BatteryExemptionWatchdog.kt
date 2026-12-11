@@ -68,7 +68,11 @@ object BatteryExemptionWatchdog {
         val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrNull()
         val logged = runCatching { settings.batteryDropLogged() }.getOrNull()
 
-        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged)
+        // #1707: the validated parent confirmation of the MIUI PowerKeeper step. Unreadable is unknown, never
+        // "not attested": that would tell an attested family their battery step dropped.
+        val attested = runCatching { MiuiAutostartPolicy.isBatterySaverConfirmed(context) }.getOrNull()
+
+        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged, attested)
 
         if (BatteryExemptionWatch.authorizesWrites(verdict)) {
             runCatching { settings.setBatteryExemptObserved() }
@@ -87,7 +91,15 @@ object BatteryExemptionWatchdog {
         // #1707: "after a positive setup". While the required steps are still open the battery step is in front
         // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
         val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
-        when (BatteryExemptionWatch.noticeAction(androidExemptNow, noticeShown, paired, setupComplete)) {
+        val action = BatteryExemptionWatch.noticeAction(
+            observedExemptBefore = observedBefore,
+            androidExemptNow = androidExemptNow,
+            noticeShown = noticeShown,
+            paired = paired,
+            setupComplete = setupComplete,
+            powerKeeperAttested = attested,
+        )
+        when (action) {
             BatteryNoticeAction.SHOW -> {
                 // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
                 if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
