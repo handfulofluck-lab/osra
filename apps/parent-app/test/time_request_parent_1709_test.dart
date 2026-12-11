@@ -113,7 +113,7 @@ void main() {
         'id': 'Permintaan waktu tambahan',
         'ms': 'Permintaan masa tambahan',
         'tr': 'Ek süre isteği',
-        'ur': 'مزید وقت کی درخواست',
+        'ur': 'اضافی وقت کی درخواست',
       };
 
       for (final minutes in <dynamic>[15, '15', 30, '60', 60]) {

@@ -3235,7 +3235,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAppBlocked => 'ایپ بلاک کر دی گئی';
 
   @override
-  String get alertTitleTimeRequest => 'مزید وقت کی درخواست';
+  String get alertTitleTimeRequest => 'اضافی وقت کی درخواست';
 
   @override
   String get alertTitleGeofence => 'مقام کا الرٹ';
