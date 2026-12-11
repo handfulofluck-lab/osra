@@ -5750,11 +5750,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
 
   @override
-  String get stRestOfTodayHold => 'آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے';
+  String get stRestOfTodayHold => 'آج کے باقی دن کے لیے حد ہٹائی جا رہی ہے';
 
   @override
   String get stRestOfTodayLabel =>
-      'آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں';
+      'آج کے باقی دن کے لیے اسکرین ٹائم کی حد ہٹائیں';
 
   @override
   String get stSameAsSchoolDays => 'اسکول کے دنوں جیسا';

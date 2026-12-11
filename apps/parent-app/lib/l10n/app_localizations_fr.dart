@@ -5790,7 +5790,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stRestOfTodayHint =>
-      'L’heure du coucher et les applis bloquées restent en place.';
+      'L’heure du coucher et les applications bloquées continuent de s’appliquer.';
 
   @override
   String get stRestOfTodayHold =>

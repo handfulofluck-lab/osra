@@ -5728,14 +5728,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get stRestOfTodayHint =>
-      'Uyku saati ve engellenen uygulamalar geçerli olmaya devam eder.';
+      'Uyku vakti ve engellenen uygulamalar geçerli olmaya devam eder.';
 
   @override
-  String get stRestOfTodayHold => 'Günün kalanı için sınır kaldırılıyor';
+  String get stRestOfTodayHold => 'Bugünün geri kalanı için sınır kaldırılıyor';
 
   @override
   String get stRestOfTodayLabel =>
-      'Günün kalanı için ekran süresi sınırını kaldır';
+      'Bugünün geri kalanı için ekran süresi sınırını kaldır';
 
   @override
   String get stSameAsSchoolDays => 'Okul günleriyle aynı';
@@ -5745,7 +5745,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get stSaved =>
-      'Kaydedildi. Telefon bir sonraki bağlantısında bunu uygulayacaktır.';
+      'Kaydedildi. Telefon bir sonraki bağlantısında bunu uygular.';
 
   @override
   String get stSchoolDays => 'Okul günleri';

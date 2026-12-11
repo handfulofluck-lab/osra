@@ -3678,7 +3678,7 @@
   "stNoLimitSet": "Aucune limite quotidienne définie",
   "stNoUseYet": "Aucune utilisation d’application signalée aujourd’hui",
   "stOverLimit": "{over} au-delà de la limite du jour",
-  "stRestOfTodayHint": "L’heure du coucher et les applis bloquées restent en place.",
+  "stRestOfTodayHint": "L’heure du coucher et les applications bloquées continuent de s’appliquer.",
   "stRestOfTodayHold": "Suppression de la limite pour le reste de la journée",
   "stRestOfTodayLabel": "Supprimer la limite de temps d’écran pour le reste de la journée",
   "stSameAsSchoolDays": "Identique aux jours d’école",
