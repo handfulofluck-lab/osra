@@ -5640,4 +5640,35 @@ class AppLocalizationsMs extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Rutin harian';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Pilih apa yang sesuai untuk $child. Anda boleh menukarnya pada bila-bila masa.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Masa skrin harian';
+
+  @override
+  String get setupRoutineSkip => 'Langkau buat masa ini';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Sediakan rutin $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Belum ada had masa skrin, waktu tidur atau waktu sekolah lagi.';
+
+  @override
+  String get setupRoutineCardAction => 'Sediakan';
 }

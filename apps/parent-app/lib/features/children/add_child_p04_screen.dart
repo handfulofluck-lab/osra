@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../onboarding/setup_routine_screen.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
@@ -34,7 +35,17 @@ class AddChildP04Screen extends ConsumerWidget {
       body: SafeArea(
         child: AddChildP04Form(
           jurisdiction: jurisdiction,
-          onCreated: (_) => Navigator.of(context).pop(),
+          // #1290: a child added from the dashboard gets the same "Daily routine" step as the first
+          // one; it replaces this screen and pops back to where the parent came from.
+          onCreated: (childId) async {
+            await setSetupRoutineOwed(childId, true);
+            if (!context.mounted) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => SetupRoutineScreen(childId: childId, wizard: false),
+              ),
+            );
+          },
         ),
       ),
     );

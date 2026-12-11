@@ -1561,5 +1561,21 @@
   "playProtectAnimInstallAnyway": "Yine de yükle",
   "playProtectAnimDone": "Güncellendi",
   "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
-  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz."
+  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.",
+  "socialAppSecondCopy": "{app} (ikinci kopya)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "Günlük rutin",
+  "setupRoutineBody": "{child} için geçerli olanları seçin. Bunları istediğiniz zaman değiştirebilirsiniz.",
+  "setupRoutineDailyLimit": "Günlük ekran süresi",
+  "setupRoutineSkip": "Şimdilik geç",
+  "setupRoutineCardTitle": "{child} için rutini ayarlayın",
+  "setupRoutineCardBody": "Henüz ekran süresi sınırı, uyku vakti veya okul saatleri yok.",
+  "setupRoutineCardAction": "Ayarla"
 }

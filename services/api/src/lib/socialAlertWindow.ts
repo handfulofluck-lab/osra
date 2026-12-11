@@ -195,11 +195,12 @@ export function socialContactKey(
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
   contactUncertain = false,
+  secondCopy = false,
 ): string {
   const normalized = contact.trim().toLowerCase();
   const token = normalized.length > 0 ? normalized : "\u0000unknown";
   return createHmac("sha256", getContactKeySalt(env))
-    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}`)
+    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}${secondCopy ? "\u0000second_copy" : ""}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -211,9 +212,10 @@ export function socialAlertThrottleKey(
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
   contactUncertain = false,
+  secondCopy = false,
 ): string {
   const app = appName.trim().toLowerCase();
-  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain)}`;
+  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain, secondCopy)}`;
 }
 
 /** Per-window deferred observation queue key bound to the originating claimId (#1029, Codex 7119167276). */
@@ -233,6 +235,7 @@ export interface SocialWindowMetadata {
   app: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
   windowClaimId?: string;
   concernTypes: string[];
   flaggedCount: number;
@@ -264,6 +267,7 @@ export function parseSocialWindowMetadata(raw: unknown): SocialWindowMetadata | 
     app: m.app,
     contact: typeof m.contact === "string" ? m.contact : "",
     contactKey: typeof m.contactKey === "string" ? m.contactKey : "",
+    ...(m.secondCopy === true ? { secondCopy: true } : {}),
     ...(typeof m.windowClaimId === "string" && m.windowClaimId.length > 0 ? { windowClaimId: m.windowClaimId } : {}),
     concernTypes: Array.isArray(m.concernTypes) ? m.concernTypes.filter((x): x is string => typeof x === "string") : [],
     flaggedCount,
@@ -462,6 +466,8 @@ export interface RecordFlaggedSocialAlertInput {
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
+  secondCopy?: boolean;
   attribution?: Record<string, unknown>;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
@@ -486,6 +492,7 @@ interface ApplyContext {
   appName: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
   throttleKey: string;
   nowMs: number;
   nowIso: string;
@@ -620,14 +627,20 @@ async function applyObservationsToAlert(
       summaryPending: nextSummaryPending,
       summaryPushed: existingMeta?.summaryPushed ?? false,
       bodyKey: "alertBodySocialConcern",
-      bodyParams: { app: ctx.appName, ...(ctx.contact ? { contact: ctx.contact } : {}) },
+      bodyParams: {
+        app: ctx.appName,
+        ...(ctx.contact ? { contact: ctx.contact } : {}),
+        ...(ctx.secondCopy ? { secondCopy: true } : {}),
+      },
+      ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
       // #1139: a new delivery identity only when this update is pushed.
       ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
     };
 
-    const nextBody = `${nextCount} concerning messages on ${ctx.appName}`;
+    const displayApp = ctx.secondCopy ? `${ctx.appName} (second copy)` : ctx.appName;
+    const nextBody = `${nextCount} concerning messages on ${displayApp}`;
     const casData = {
       severity: nextSeverity,
       attemptCount: nextCount,
@@ -744,6 +757,7 @@ export async function replayDeferredSocialObservations(
     appName: meta.app,
     contact: meta.contact,
     contactKey: meta.contactKey,
+    secondCopy: meta.secondCopy === true,
     throttleKey,
     nowMs: now.getTime(),
     nowIso: now.toISOString(),
@@ -778,8 +792,9 @@ export async function recordFlaggedSocialAlert(
 ): Promise<RecordFlaggedSocialAlertResult> {
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
-  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true);
-  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true);
+  const secondCopy = input.secondCopy === true;
+  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
+  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
@@ -806,6 +821,7 @@ export async function recordFlaggedSocialAlert(
       appName,
       contact,
       contactKey,
+      secondCopy,
       throttleKey,
       nowMs,
       nowIso,
@@ -830,22 +846,24 @@ export async function recordFlaggedSocialAlert(
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
           // #1029 per-contact window counters. Push payloads never carry text or contact names (#410, #1029).
+          const displayApp = secondCopy ? `${appName} (second copy)` : appName;
           alert = await raiseAlert({
             childId,
             familyId,
             deviceId,
             severity,
             category,
-            title: `Social concern in ${appName}`,
-            body: `${contact || "A contact"} sent a flagged message on ${appName}`,
+            title: `Social concern in ${displayApp}`,
+            body: `${contact || "A contact"} sent a flagged message on ${displayApp}`,
             bodyKey: "alertBodySocialConcern",
-            params: { app: appName, ...(contact ? { contact } : {}) },
+            params: { app: appName, ...(contact ? { contact } : {}), ...(secondCopy ? { secondCopy: true } : {}) },
             attemptCount: 1,
             metadata: {
               app: appName,
               contact,
               contactKey,
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,

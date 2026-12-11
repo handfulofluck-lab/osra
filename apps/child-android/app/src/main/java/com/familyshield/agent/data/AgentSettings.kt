@@ -376,6 +376,8 @@ class AgentSettings @Inject constructor(
             // so the parent's Social section showed all 14 monitored apps as "not on the phone".
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -421,6 +423,8 @@ class AgentSettings @Inject constructor(
             // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
@@ -850,6 +854,26 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
     }
 
+    /**
+     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     *
+     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
+     * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
+     */
+    suspend fun batteryDropNoticeShown(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
+
+    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
+    suspend fun setBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
+    suspend fun clearBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -860,6 +884,7 @@ class AgentSettings @Inject constructor(
         /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
         private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
+        private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")

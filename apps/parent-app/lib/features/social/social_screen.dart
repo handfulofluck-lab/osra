@@ -116,13 +116,22 @@ IconData socialAppIcon(String appKey) => switch (appKey) {
       _ => Icons.apps,
     };
 
-String socialAppLabel(String appKey, [AppLocalizations? l10n]) {
-  for (final a in kSocialApps) {
-    if (a.appKey == appKey) return a.label;
-  }
-  return appKey.isEmpty
+String socialAppLabel(
+  String appKey, [
+  AppLocalizations? l10n,
+  bool secondCopy = false,
+]) {
+  String base = appKey.isEmpty
       ? (l10n?.unknownApp ?? 'Unknown app')
       : appKey[0].toUpperCase() + appKey.substring(1);
+  for (final a in kSocialApps) {
+    if (a.appKey == appKey) {
+      base = a.label;
+      break;
+    }
+  }
+  if (!secondCopy) return base;
+  return l10n?.socialAppSecondCopy(base) ?? '$base (second copy)';
 }
 
 /// #1305 item 4: the engine of a search row (`search:youtube` → `youtube`), or null for a message row.
