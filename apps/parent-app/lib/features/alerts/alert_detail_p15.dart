@@ -7,6 +7,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
@@ -115,13 +116,17 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final isEnglish = context.localeName.startsWith('en');
 
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == alert.childId).firstOrNull;
     final childDevices = overview?.devicesFor(alert.childId) ?? const <Device>[];
     final isIphoneOnly =
         childDevices.isNotEmpty && childDevices.every((d) => d.platform.toLowerCase() == 'ios');
-    final device = alert.deviceId != null
+    final rawDevice = alert.deviceId != null
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
+    final device = rawDevice == null
+        ? null
+        : resolveDeviceDisplayName(rawDevice, renameOverrides);
 
     final childName = (child != null && child.displayName.isNotEmpty)
         ? firstStrongIsolate(child.displayName)
@@ -234,9 +239,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              device != null && device.model.isNotEmpty
-                  ? '$childName · ${ltrIsolate(device.model)}'
-                  : childName,
+              formatChildDeviceHeader(childName, device),
               key: const ValueKey('p15ChildDevice'),
               style: theme.textTheme.titleSmall?.copyWith(
                 color: tokens.onSurface,

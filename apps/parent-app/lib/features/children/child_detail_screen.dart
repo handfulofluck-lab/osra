@@ -41,6 +41,7 @@ import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'pending_command_watcher.dart';
+import 'rename_device_sheet.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -62,8 +63,12 @@ class ChildDetailScreen extends ConsumerWidget {
     // #935: keep the live /v1/ws channel subscribed so `command_acked` updates delivery status immediately.
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final rulesBehind = child != null &&
         child.rulesVersion != null &&
         child.appliedRulesVersion != null &&
@@ -203,8 +208,12 @@ class _OverviewTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final iphoneOnly = isIphoneOnlyChild(devices);
     final rules = ref.watch(rulesProvider(childId)).valueOrNull;
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
@@ -266,29 +275,69 @@ class _OverviewTab extends ConsumerWidget {
                           'ios' => Icons.apple,
                           _ => Icons.devices_other,
                         }),
-                        title: Text(d.model),
-                        subtitle: Text(switch (formatDevicePlatformLabel(
-                            d.platform, d.osVersion)) {
-                          '' => _statusLabel(context, d),
-                          final platformLabel =>
-                            '$platformLabel · ${_statusLabel(context, d)}',
-                        }),
+                        title: Text(
+                          d.effectiveName,
+                          key: ValueKey('deviceCardTitle-${d.id}'),
+                        ),
+                        subtitle: Text(
+                          formatDeviceCardSubtitle(
+                            device: d,
+                            platformLabel: formatDevicePlatformLabel(
+                                d.platform, d.osVersion),
+                            statusLabel: _statusLabel(context, d),
+                          ),
+                          key: ValueKey('deviceCardSubtitle-${d.id}'),
+                        ),
                         trailing: canManageDevices
                             ? PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
-                                tooltip: l10n.removeDevice,
+                                tooltip: MaterialLocalizations.of(context)
+                                    .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'remove') {
+                                  if (value == 'rename') {
+                                    _renameDevice(context, ref, d);
+                                  } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
                                 },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'remove',
-                                    child: Text(l10n.removeDevice),
-                                  ),
-                                ],
+                                itemBuilder: (menuContext) {
+                                  final errorColor = Theme.of(menuContext)
+                                      .colorScheme
+                                      .error;
+                                  return [
+                                    PopupMenuItem(
+                                      key: ValueKey('renameDeviceMenuItem-${d.id}'),
+                                      value: 'rename',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.edit_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.renameDevice)),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      key: ValueKey('removeDeviceMenuItem-${d.id}'),
+                                      value: 'remove',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.delete_outline,
+                                              size: 20, color: errorColor),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(
+                                            child: Text(
+                                              l10n.removeDevice,
+                                              style: TextStyle(color: errorColor),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ];
+                                },
                               )
                             : null,
                       ),
@@ -331,7 +380,7 @@ class _OverviewTab extends ConsumerWidget {
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.model),
+                              deviceId: d.id, deviceModel: d.effectiveName),
                         ),
                       ),
                       Padding(
@@ -1026,12 +1075,12 @@ Future<void> _postCommand(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
           content: Text(
-              l10n.commandQueued(l10n.commandType(command), device.model))),
+              l10n.commandQueued(l10n.commandType(command), device.effectiveName))),
     );
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.model, e))));
+          content: Text(commandErrorText(l10n, command, device.effectiveName, e))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -1047,7 +1096,7 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.model, reason);
+    commandRefusalText(l10n, command, device.effectiveName, reason);
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -1273,9 +1322,12 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
     // F2 (review 7039886009): a child can have more than one phone. One unlabelled button wired to the first
     // device would leave every other device unreachable, and the parent could not tell which phone was asked,
     // so there is one button per device and each names its phone when there is more than one.
-    final devices =
-        ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
-            const <Device>[];
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+    final devices = [
+      for (final d in ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
+          const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final locate = devices.isEmpty
         ? null
         : Wrap(
@@ -1294,7 +1346,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
                       ? l10n.commandLocateNow
-                      : '${l10n.commandLocateNow} (${ltrIsolate(d.model)})'),
+                      : '${l10n.commandLocateNow} (${isolateDeviceLabel(d.effectiveName)})'),
                 ),
             ],
           );
@@ -1901,10 +1953,95 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
 bool shouldUseFullScreenRemoveDevice(Size size, TextScaler textScaler) =>
     size.width < 360 || textScaler.scale(1.0) >= 2.0;
 
+/// #1574: opens the Rename device bottom sheet, updates the device card at once,
+/// and shows a 4 s Undo snackbar on success or rolls back on failure.
+Future<void> _renameDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  final api = ref.read(apiClientProvider).raw;
+  final overridesNotifier = ref.read(deviceDisplayNameOverridesProvider.notifier);
+
+  final result = await showRenameDeviceSheet(context, device: device);
+  if (result == null) return;
+
+  final previousDisplayName = device.displayName;
+  final nextDisplayName = result.displayName;
+  final hadPreviousOverride =
+      overridesNotifier.state.containsKey(device.id);
+  final previousOverrideValue = overridesNotifier.state[device.id];
+
+  void setOverride(String? value) {
+    overridesNotifier.state = {
+      ...overridesNotifier.state,
+      device.id: value,
+    };
+  }
+
+  void restoreOverride() {
+    final next = Map<String, String?>.from(overridesNotifier.state);
+    if (hadPreviousOverride) {
+      next[device.id] = previousOverrideValue;
+    } else {
+      next.remove(device.id);
+    }
+    overridesNotifier.state = next;
+  }
+
+  setOverride(nextDisplayName);
+  try {
+    await api.patch(
+      '/v1/devices/${device.id}',
+      data: {'displayName': nextDisplayName},
+    );
+    ref.invalidate(familyProvider);
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: kRenameDeviceUndoWindow,
+        content: Text(l10n.renameDeviceSuccess),
+        action: SnackBarAction(
+          label: l10n.undo,
+          onPressed: () {
+            setOverride(previousDisplayName);
+            unawaited(() async {
+              try {
+                await api.patch(
+                  '/v1/devices/${device.id}',
+                  data: {'displayName': previousDisplayName},
+                );
+                ref.invalidate(familyProvider);
+              } catch (e) {
+                setOverride(nextDisplayName);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                    ),
+                  ),
+                );
+              }
+            }());
+          },
+        ),
+      ),
+    );
+  } catch (e) {
+    restoreOverride();
+    if (context.mounted) {
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+      );
+    }
+  }
+}
+
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
-  final isolatedModel = firstStrongIsolate(device.model);
+  final isolatedModel = firstStrongIsolate(device.effectiveName);
   final mq = MediaQuery.of(context);
   final fullScreen = shouldUseFullScreenRemoveDevice(mq.size, mq.textScaler);
   final removed = fullScreen
