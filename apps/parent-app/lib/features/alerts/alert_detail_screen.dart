@@ -82,6 +82,7 @@ String formatGeneralAlertBody(
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+  String? childName,
 }) {
   final isEnglish = localeName.startsWith('en');
   if (alert.category == 'ring') {
@@ -241,8 +242,30 @@ String formatGeneralAlertBody(
       }
     case 'alertBodyVpnDetected':
       return l10n.alertBodyVpnDetected;
-    case 'alertBodyInstallRequest':
-      return l10n.alertBodyInstallRequest;
+    // #1066 B+E: both app alerts name the app and, when the family snapshot has the child, whose
+    // phone it was. The Bureau's NoName line is the fallback for a missing app label (its stated
+    // rule) and for a child the parent app cannot name yet, so a row is never blank in a non-English
+    // locale rather than leaking the agent's English sentence.
+    case 'alertBodyAppFirstUsed':
+      final app = stringParam('app');
+      final who = childName?.trim() ?? '';
+      if (app.isNotEmpty && who.isNotEmpty) {
+        return l10n.alertBodyAppFirstUsed(
+          firstStrongIsolate(app),
+          firstStrongIsolate(who),
+        );
+      }
+      return l10n.alertBodyAppFirstUsedNoName;
+    case 'alertBodyAppInstalled':
+      final app = stringParam('app');
+      final who = childName?.trim() ?? '';
+      if (app.isNotEmpty && who.isNotEmpty) {
+        return l10n.alertBodyAppInstalled(
+          firstStrongIsolate(app),
+          firstStrongIsolate(who),
+        );
+      }
+      return l10n.alertBodyInstallNoName;
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -1081,6 +1104,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             l10n: l10n,
             localeName: context.localeName,
             now: nowProvider?.call(),
+            // #1066: the real name only — an unknown child must take the Bureau's NoName line
+            // rather than read "on Your child's phone" inside the named sentence.
+            childName: child?.displayName,
           );
     final voteEventId = socialVoteEventId(alert);
     final voteEventsAsync = voteEventId == null
