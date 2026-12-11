@@ -169,7 +169,7 @@ void main() {
         localeName: code,
         childName: 'Sara',
       );
-      expect(firstUse, contains('⁨Maps⁩'), reason: '$code unkeyed first use');
+      expect(firstUse, contains('\u2068Maps\u2069'), reason: '$code unkeyed first use');
       expect(firstUse, isNot('SERVER ENGLISH BODY'), reason: '$code unkeyed first use leaked English');
 
       final installed = formatGeneralAlertBody(
@@ -178,7 +178,7 @@ void main() {
         localeName: code,
         childName: 'Sara',
       );
-      expect(installed, contains('⁨Maps⁩'), reason: '$code unkeyed install');
+      expect(installed, contains('\u2068Maps\u2069'), reason: '$code unkeyed install');
       expect(installed, isNot('SERVER ENGLISH BODY'), reason: '$code unkeyed install leaked English');
 
       // The Bureau's rule, on the row as an older agent sends it: a package id is not an app name.
