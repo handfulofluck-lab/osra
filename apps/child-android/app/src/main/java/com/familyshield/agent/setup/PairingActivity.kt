@@ -132,6 +132,7 @@ class PairingActivity : ComponentActivity() {
      */
     private var accessibilitySettingsOpened = false
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
         // which survives recreation through saved state.
         val name = PermissionGuideGate.grantAfterGuide(
@@ -149,6 +150,8 @@ class PairingActivity : ComponentActivity() {
      * behaviour.
      */
     private val deviceAdminLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         deviceAdmin.applyUninstallProtection()
         val elapsedMs = if (adminSheetLaunchedAtMs == 0L) {
             Long.MAX_VALUE
@@ -182,12 +185,15 @@ class PairingActivity : ComponentActivity() {
     /** Launches the admin sheet through one place, so every return can be timed (issue #188). */
     private fun launchAdminSheet() {
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         adminSheetLaunchedAtMs = SystemClock.elapsedRealtime()
         deviceAdminLauncher.launch(deviceAdmin.requestAdminIntent())
     }
 
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         com.familyshield.agent.vpn.VpnState.endOwnConsent()
         if (result.resultCode == RESULT_OK) {
             com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
@@ -198,6 +204,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun launchVpnConsent(intent: Intent) {
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         com.familyshield.agent.vpn.VpnState.beginOwnConsent()
         runCatching { vpnConsentLauncher.launch(intent) }
             .onFailure { com.familyshield.agent.vpn.VpnState.endOwnConsent() }
@@ -206,9 +213,15 @@ class PairingActivity : ComponentActivity() {
     /** ADR-0010: parent-PIN gate for Re-pair / Remove protection; RESULT_OK means the PIN was verified. */
     private var pendingGuardedAction: (() -> Unit)? = null
     private val guardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         val action = pendingGuardedAction
         pendingGuardedAction = null
         if (result.resultCode == RESULT_OK) {
+            // osra-security#143: the PIN was verified just now, however long the prompt was open. That is the
+            // fresh authorization, so the window counts from here and the resume that follows keeps the screen
+            // this result opens.
+            ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
             action?.invoke()
         } else {
             DeviceSetupHandoffGate.clear()
@@ -240,6 +253,7 @@ class PairingActivity : ComponentActivity() {
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
@@ -248,6 +262,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -269,6 +284,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
     }
@@ -285,6 +301,7 @@ class PairingActivity : ComponentActivity() {
      * explicit confirm stay in this activity, so a scan can never post a pairing request by itself.
      */
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         val prefillServer = formServer?.text?.toString() ?: composeServer
         val prefillCode = formCode?.text?.toString() ?: composeCode
         val prefillName = formName?.text?.toString() ?: composeName
@@ -481,7 +498,22 @@ class PairingActivity : ComponentActivity() {
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
+    /**
+     * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
+     * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
+     */
     private var awaitingExternalSetupReturn = false
+        set(value) {
+            field = value
+            if (value) {
+                ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
+                ownPromptResultPending = false
+            }
+        }
+    private var ownPromptOpenedAtElapsedMs = 0L
+
+    /** osra-security#143: a prompt launched for a result (PIN, VPN consent, admin sheet) that has not answered yet. */
+    private var ownPromptResultPending = false
     private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
 
     /**
@@ -548,6 +580,7 @@ class PairingActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        closeParentSettingsIfReturnIsStale()
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -561,6 +594,24 @@ class PairingActivity : ComponentActivity() {
         stopChildHomeRefresh()
         accessibilityBindObserver.stop()
         super.onPause()
+    }
+
+    /**
+     * osra-security#143: parent settings stays open behind a prompt this screen opened (`onStop` does not close
+     * it), so the way back must be bounded on every path that can keep or redraw it, whatever order Android
+     * runs the callbacks in. This runs first in `onStart` (Back, Recents, a full-screen prompt finishing), first
+     * in `onResume` (a dialog-style prompt, which only pauses this screen) and first in every activity-result
+     * callback (a result is delivered before `onResume` and may redraw the status screen itself). A return later
+     * than [SetupResumePolicy.OWN_PROMPT_RETURN_WINDOW_MS] after the prompt was opened closes parent settings,
+     * so whatever follows draws Child Home and the PIN is asked again. A PIN verified by that same result still
+     * opens parent settings: the callback's action runs after this and the PIN is fresh.
+     */
+    private fun closeParentSettingsIfReturnIsStale() {
+        if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
+        if (SetupResumePolicy.ownPromptReturnIsFresh(ownPromptOpenedAtElapsedMs, SystemClock.elapsedRealtime())) return
+        DeviceSetupHandoffGate.clear()
+        forceLegacyStatusView = false
+        legacyStatusVisible = false
     }
 
     override fun onStop() {
@@ -610,8 +661,14 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        val returningFromExternalSetup = awaitingExternalSetupReturn
+        // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
+        // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
+        closeParentSettingsIfReturnIsStale()
+        // osra-security#143: a prompt launched for a result that resumes this screen without answering was not
+        // returned from; it does not count.
+        val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
         awaitingExternalSetupReturn = false
+        ownPromptResultPending = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
@@ -675,8 +732,27 @@ class PairingActivity : ComponentActivity() {
                 canComplete = OnboardingPolicy.canComplete(rows),
                 forceChecklist = forceChecklistView,
             )
-            renderStage(next)
+            // #1725: a prompt opened from parent settings (VPN consent, admin sheet, location) reports back
+            // here. The STATUS stage would draw Child Home over the settings the parent has already unlocked.
+            if (next == GuidedStage.STATUS && parentSettingsOnDisplay()) refreshStatusScreen() else renderStage(next)
         }
+    }
+
+    /** #1725: read at the moment of a redraw; `onStop` and a refused PIN have closed parent settings by then. */
+    private fun parentSettingsOnDisplay(): Boolean = SetupResumePolicy.statusRefreshKeepsParentSettings(
+        pinConfigured = pinStore.isConfigured(),
+        activeStage = activeGuidedStage,
+        parentSettingsVisible = legacyStatusVisible,
+    )
+
+    /**
+     * #1725: redraws the paired status screen without changing which one is on display. Parent settings stays
+     * parent settings; anything else gets what `showStatus()` always drew (Child Home). A redraw never opens
+     * parent settings, it only stops closing it.
+     */
+    private fun refreshStatusScreen() {
+        if (parentSettingsOnDisplay()) forceLegacyStatusView = true
+        showStatus()
     }
 
     private fun renderUnpairedStage(
@@ -768,6 +844,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         val brand = getString(R.string.brand_header)
@@ -833,6 +911,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         if (ChildUxFlags.c05FirstRunEnabled) {
@@ -1330,6 +1410,7 @@ class PairingActivity : ComponentActivity() {
         if (!pinStore.isConfigured()) { action(false); return }
         pendingGuardedAction = { action(true) }
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
@@ -1798,7 +1879,7 @@ class PairingActivity : ComponentActivity() {
                     text = getString(R.string.setup_web_filter_reconnect)
                     setOnClickListener {
                         com.familyshield.agent.vpn.FilterVpnService.start(this@PairingActivity)
-                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) showStatus() }
+                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
                     }
                 },
             )
@@ -2061,6 +2142,7 @@ class PairingActivity : ComponentActivity() {
                                 deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
+                                    // Lead's ruling on #1724: after Remove protection the phone shows Child Home.
                                     showStatus()
                                 }
                             }
@@ -2240,7 +2322,7 @@ class PairingActivity : ComponentActivity() {
                 startLocationServiceIfPermitted()
                 lifecycleScope.launch {
                     kotlinx.coroutines.delay(500)
-                    showStatus()
+                    refreshStatusScreen()
                 }
             }
             LocationStatus.ACTIVE -> Unit
@@ -2370,6 +2452,10 @@ class PairingActivity : ComponentActivity() {
         if (childHomeSendState.value == com.familyshield.agent.ui.home.TimeRequestSendState.SENDING) return
         childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.SENDING
         val nowMs = System.currentTimeMillis()
+        val requestId = java.util.UUID.randomUUID().toString()
+        val seenBeforeSend = com.familyshield.agent.enforcement.RequestReplyPolicy.timeDecisionKeys(
+            rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+        )
         lifecycleScope.launch {
             val succeeded = com.familyshield.agent.ui.home.ChildHomePolicy.submitTimeRequest(
                 minutes = minutes,
@@ -2389,6 +2475,7 @@ class PairingActivity : ComponentActivity() {
                                         "requestType" to "time",
                                         "minutes" to allowed.toString(),
                                         "reason" to "daily_limit",
+                                        "requestId" to requestId,
                                     ),
                                 ),
                             )
@@ -2400,6 +2487,12 @@ class PairingActivity : ComponentActivity() {
                 },
                 persistPending = { pending ->
                     com.familyshield.agent.ui.home.ChildHomeStore.savePendingRequest(this@PairingActivity, pending)
+                    com.familyshield.agent.enforcement.TimeRequestNoticeStore.recordRequestSent(
+                        context = this@PairingActivity,
+                        requestId = requestId,
+                        sentAtMs = nowMs,
+                        seenDecisionKeys = seenBeforeSend,
+                    )
                 },
             )
             if (succeeded) {
@@ -2411,22 +2504,8 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
-    private fun formatChildHomeDuration(totalMinutes: Int): String {
-        val safe = totalMinutes.coerceAtLeast(0)
-        val hours = safe / 60
-        val mins = safe % 60
-        val hoursWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(hours)
-        val minsWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(mins)
-        return when {
-            hours > 0 && mins > 0 -> getString(
-                R.string.c01_hours_and_minutes,
-                resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern),
-                resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern),
-            )
-            hours > 0 -> resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)
-            else -> resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)
-        }
-    }
+    private fun formatChildHomeDuration(totalMinutes: Int): String =
+        com.familyshield.agent.enforcement.TimeRequestReplyNotice.formatDuration(this, totalMinutes)
 
     private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
         val now = java.time.ZonedDateTime.now()
