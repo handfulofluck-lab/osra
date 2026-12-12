@@ -30,6 +30,7 @@ type Row = {
   heldDuringSetup: boolean; severity: string; title: string; body: string;
   child?: { familyId: string; displayName: string };
   accessRequestResolution?: { alertId: string } | null;
+  timeRequestResolution?: { alertId: string } | null;
 };
 
 let clock = Date.parse("2026-11-26T18:00:00.000Z");
@@ -79,12 +80,13 @@ function installPrisma() {
     rows.push(row);
     return row;
   });
-  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null }; acknowledged?: boolean }; data: Partial<Row> }) => {
+  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null }; timeRequestResolution?: { is: null }; acknowledged?: boolean }; data: Partial<Row> }) => {
     const row = rows.find((r) =>
       r.id === where.id &&
       r.attemptCount === where.attemptCount &&
       (where.acknowledged === undefined || r.acknowledged === where.acknowledged) &&
-      !(where.accessRequestResolution?.is === null && r.accessRequestResolution));
+      !(where.accessRequestResolution?.is === null && r.accessRequestResolution) &&
+      !(where.timeRequestResolution?.is === null && r.timeRequestResolution));
     if (!row) return { count: 0 };
     Object.assign(row, data);
     return { count: 1 };
@@ -93,10 +95,12 @@ function installPrisma() {
   a.findMany.mockImplementation(async ({ where }: { where?: Record<string, any> } = {}) =>
     rows
       .filter((r) => !(where?.accessRequestResolution?.is === null && r.accessRequestResolution))
+      .filter((r) => !(where?.timeRequestResolution?.is === null && r.timeRequestResolution))
       .map((r) => ({
         ...r,
         child: { familyId: "fam-1", displayName: "Kid" },
         accessRequestResolution: r.accessRequestResolution ?? null,
+        timeRequestResolution: r.timeRequestResolution ?? null,
       }))
       .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
 }
@@ -163,6 +167,47 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
     expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
   });
+
+  it.each(["before read", "before write"] as const)(
+    "#1711 a time request answered %s stays read and sends no summary",
+    async (when) => {
+      const request = {
+        title: "Screen time requested",
+        metadata: { requestType: "time", reason: "daily_limit", minutes: "60" },
+      };
+      expect((await attempt("app_blocked", 0, request)).pushed).toBe(true);
+      rows[0].acknowledged = true;
+      rows[0].timeRequestResolution = { alertId: rows[0].id };
+
+      const second = await attempt("app_blocked", 0.95, request);
+      expect(second.created).toBe(true);
+      expect(second.pushed).toBe(false);
+      expect(rows[1].metadata.blockGroup).toMatchObject({ summaryPending: true });
+      const resolveSecond = () => {
+        rows[1].acknowledged = true;
+        rows[1].timeRequestResolution = { alertId: rows[1].id };
+      };
+
+      if (when === "before read") {
+        resolveSecond();
+      } else {
+        // Removing the write guard must fail this case: the snapshot still shows an open request.
+        const read = prismaMock.alert.findMany.getMockImplementation()!;
+        prismaMock.alert.findMany.mockImplementationOnce(async (args) => {
+          const snapshot = await read(args);
+          resolveSecond();
+          return snapshot;
+        });
+      }
+
+      nowMs = at(11).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(11), env);
+      expect(run.pushed).toHaveLength(0);
+      expect(pushes).toHaveLength(1);
+      expect(rows[1].acknowledged).toBe(true);
+      expect(rows[1].metadata.pushDeliverySeq).toBe(0);
+    },
+  );
 
   it("#1433 an answer that lands after the sweep's read still wins: no un-acknowledge, no summary", async () => {
     // Codex (23:04): the read filters answered rows, but the parent can answer between the read and the

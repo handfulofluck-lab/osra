@@ -650,7 +650,14 @@ async function applyObservationsToAlert(
       metadata: nextMetadata as Prisma.InputJsonValue,
     };
     const casRes = await prisma.alert.updateMany({
-      where: { id: current.id, attemptCount: prevCount },
+      where: {
+        id: current.id,
+        attemptCount: prevCount,
+        acknowledged: current.acknowledged,
+        ...(existingMetaObj === current.metadata
+          ? { metadata: { equals: existingMetaObj as Prisma.InputJsonValue } }
+          : {}),
+      },
       data: casData,
     });
     if (casRes && typeof casRes.count === "number") {
