@@ -30,7 +30,7 @@
   "inviteTitleInviterOnly": "{inviterName} vous a invité à rejoindre une famille sur OSRA",
   "inviteTitleFamilyOnly": "Vous avez été invité à rejoindre la famille {familyName} sur OSRA",
   "inviteTitleGeneric": "Vous avez été invité à rejoindre une famille sur OSRA",
-  "inviteRoleCoParent": "Vous avez été invité en tant que co-parent. Acceptez pour voir les enfants, les alertes et les contrôles de la famille depuis votre propre compte.",
+  "inviteRoleCoParent": "Vous avez été invité en tant que coparent. Acceptez pour voir les enfants, les alertes et les contrôles de la famille depuis votre propre compte.",
   "inviteRoleGuardian": "Vous avez été invité en tant que tuteur. Acceptez pour voir les enfants, les alertes et les contrôles de la famille depuis votre propre compte.",
   "inviteRoleGeneric": "Vous avez été invité à rejoindre la famille. Acceptez pour voir les enfants, les alertes et les contrôles de la famille depuis votre propre compte.",
   "inviteExpires": "Cette invitation expire dans 7 jours.",

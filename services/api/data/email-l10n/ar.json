@@ -95,7 +95,7 @@
   "phoneChangedBody1": "تم تحديث رقم الهاتف الموثّق في حسابك في تطبيق أسرة إلى رقم ينتهي بـ {maskedPhone}، وسُجّل الخروج من جلساتك الأخرى.",
   "phoneChangedBody2": "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
   "childDeletedFallbackChild": "طفلك",
-  "childDeletedFallbackActor": "مالك العائلة",
+  "childDeletedFallbackActor": "مدير العائلة",
   "childDeletedSubject": "تمت إزالة {child} من عائلتك في خدمة أسرة",
   "childDeletedTitle": "تمت إزالة {child}",
   "childDeletedBody": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف."
