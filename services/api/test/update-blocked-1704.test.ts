@@ -4,23 +4,27 @@ import { ALERT_BODY_KEYS } from "@familyshield/shared-types";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import {
+  fullUpdateAttentionDedupeKey,
   runOutdatedFullUpdateCheck,
   updateBlockedDedupeKey,
   updateDeclinedDedupeKey,
   updateOverdueDedupeKey,
 } from "../src/jobs/outdatedFullUpdate.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../src/lib/updateBlockedRecovery.js";
+import { notifyParentsOfAlert } from "../src/lib/push/notify.js";
 import { buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 /**
  * #1704: MIUI / OEM blocked Child Full auto-update recovery (`update_blocked` immediate parent
- * alert, 24 h backstop dedupe, and clearing when telemetry reports the new build).
+ * alert, 24 h backstop dedupe across both arrival orders & simultaneous delivery, and clearing
+ * when telemetry reports the new build).
  *
  * Fail-first mutants caught:
  * - M1: Remove `"alertBodyUpdateBlocked"` from `ALERT_BODY_KEYS` or skip `isUpdateBlocked`
  *   canonicalization in `alerts.ts` -> canonicalization + dedupe test fails.
- * - M2: Drop `blockedKey` from `runOutdatedFullUpdateCheck` dedupe query -> backstop double-page
- *   prevention test fails.
+ * - M2: Give `updateBlockedDedupeKey` a separate namespace from `updateOverdueDedupeKey`
+ *   (breaking the shared attention claim) -> reverse-order (overdue-then-blocked) and concurrent
+ *   `P2002` arrival tests both fail (2 alerts / 2 pushes instead of 1).
  * - M3: Skip `type === "update_blocked"` or `reportedBuild < targetBuild` check in
  *   `clearOpenUpdateBlockedAlertsForBuild` -> build-report clearing test fails.
  */
@@ -144,10 +148,33 @@ describe("#1704 POST /v1/alerts/internal update_blocked", () => {
 });
 
 describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
-  beforeEach(() => resetPrismaMock());
+  let app: FastifyInstance;
 
-  it("does not raise 24 h update_overdue when update_blocked already alerted for that build", async () => {
-    const now = new Date("2026-12-12T12:00:00.000Z");
+  beforeEach(async () => {
+    resetPrismaMock();
+    vi.mocked(notifyParentsOfAlert).mockClear();
+    process.env.INTERNAL_HMAC_SECRET = "update-blocked-test-fixture";
+    app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Zayd",
+      family: { timezone: "Asia/Dubai" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null });
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      deviceKeyHash: null,
+      revokedAt: null,
+      pairedAt: new Date("2026-12-01T00:00:00.000Z"),
+      setupCompletedAt: new Date("2026-12-01T00:10:00.000Z"),
+    });
+  });
+
+  afterEach(async () => app.close());
+
+  function mockOverdueDevice() {
     prismaMock.device.findMany.mockResolvedValue([
       {
         id: "dev-1",
@@ -161,20 +188,139 @@ describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
         child: { familyId: "fam-1", displayName: "Zayd" },
       },
     ]);
-    let seenKeys: string[] = [];
-    prismaMock.alert.findFirst.mockImplementation(async (args: { where?: { dedupeKey?: { in?: string[] } } }) => {
-      seenKeys = args?.where?.dedupeKey?.in ?? [];
-      return seenKeys.includes(updateBlockedDedupeKey("dev-1", 1788)) ? { id: "existing-blk" } : null;
+  }
+
+  function signedBlockedRequest() {
+    const raw = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "update_declined",
+      title: "OSRA update needed",
+      body: "Fallback",
+      metadata: { type: "update_blocked", targetBuild: "1788", reason: "system_blocked" },
     });
+    const headers = {
+      "content-type": "application/json",
+      ...signV2(process.env.INTERNAL_HMAC_SECRET!, raw, { caller: "ai-engine" }),
+    };
+    return { raw, headers };
+  }
+
+  it("rule 1 (blocked first, overdue later): does not raise a second alert or push for the same build", async () => {
+    const now = new Date("2026-12-12T12:00:00.000Z");
+    mockOverdueDevice();
+    expect(updateBlockedDedupeKey("dev-1", 1788)).toBe(fullUpdateAttentionDedupeKey("dev-1", 1788));
+    expect(updateOverdueDedupeKey("dev-1", 1788)).toBe(fullUpdateAttentionDedupeKey("dev-1", 1788));
+    expect(updateDeclinedDedupeKey("dev-1", 1788)).not.toBe(fullUpdateAttentionDedupeKey("dev-1", 1788));
+
+    const storedByKey = new Map<string, Record<string, unknown>>();
+    prismaMock.alert.findFirst.mockImplementation(
+      async (args: { where?: { dedupeKey?: string | { in?: string[] } } }) => {
+        const dk = args?.where?.dedupeKey;
+        if (typeof dk === "string") return storedByKey.get(dk) ?? null;
+        for (const k of dk?.in ?? []) {
+          const hit = storedByKey.get(k);
+          if (hit) return hit;
+        }
+        return null;
+      },
+    );
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      const key = String(data.dedupeKey ?? "");
+      if (storedByKey.has(key)) throw Object.assign(new Error("unique violation"), { code: "P2002" });
+      const row = { id: `alert-${storedByKey.size + 1}`, ...data };
+      storedByKey.set(key, row);
+      return row;
+    });
+
+    const { raw, headers } = signedBlockedRequest();
+    const first = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(first.statusCode).toBe(201);
 
     const raised = await runOutdatedFullUpdateCheck(now, {});
     expect(raised).toBe(0);
-    expect(seenKeys).toEqual([
-      updateDeclinedDedupeKey("dev-1", 1788),
-      updateBlockedDedupeKey("dev-1", 1788),
-      updateOverdueDedupeKey("dev-1", 1788),
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it("rule 2 (overdue first, blocked later): late blocked report deduplicates with zero new alert or push", async () => {
+    const now = new Date("2026-12-12T12:00:00.000Z");
+    mockOverdueDevice();
+
+    const storedByKey = new Map<string, Record<string, unknown>>();
+    prismaMock.alert.findFirst.mockImplementation(
+      async (args: { where?: { dedupeKey?: string | { in?: string[] } } }) => {
+        const dk = args?.where?.dedupeKey;
+        if (typeof dk === "string") return storedByKey.get(dk) ?? null;
+        for (const k of dk?.in ?? []) {
+          const hit = storedByKey.get(k);
+          if (hit) return hit;
+        }
+        return null;
+      },
+    );
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      const key = String(data.dedupeKey ?? "");
+      if (storedByKey.has(key)) throw Object.assign(new Error("unique violation"), { code: "P2002" });
+      const row = { id: `alert-${storedByKey.size + 1}`, ...data };
+      storedByKey.set(key, row);
+      return row;
+    });
+
+    const raised = await runOutdatedFullUpdateCheck(now, {});
+    expect(raised).toBe(1);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
+
+    const { raw, headers } = signedBlockedRequest();
+    const lateBlocked = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(lateBlocked.statusCode).toBe(200);
+    expect(lateBlocked.json().alert.id).toBe("alert-1");
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it("rule 3 (simultaneous arrival): shared DB unique claim settles concurrent overdue + blocked to one alert and one push", async () => {
+    const now = new Date("2026-12-12T12:00:00.000Z");
+    mockOverdueDevice();
+
+    const storedByKey = new Map<string, Record<string, unknown>>();
+    let preCreateBarrier = 0;
+    prismaMock.alert.findFirst.mockImplementation(
+      async (args: { where?: { dedupeKey?: string | { in?: string[] } } }) => {
+        if (preCreateBarrier < 3) {
+          preCreateBarrier += 1;
+          return null;
+        }
+        const dk = args?.where?.dedupeKey;
+        if (typeof dk === "string") return storedByKey.get(dk) ?? null;
+        for (const k of dk?.in ?? []) {
+          const hit = storedByKey.get(k);
+          if (hit) return hit;
+        }
+        return null;
+      },
+    );
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      const key = String(data.dedupeKey ?? "");
+      if (storedByKey.has(key)) throw Object.assign(new Error("unique violation"), { code: "P2002" });
+      const row = { id: `alert-${storedByKey.size + 1}`, ...data };
+      storedByKey.set(key, row);
+      return row;
+    });
+
+    const { raw, headers } = signedBlockedRequest();
+    const [blockedRes, overdueRaised] = await Promise.all([
+      app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw }),
+      runOutdatedFullUpdateCheck(now, {}),
     ]);
-    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    expect(storedByKey.size).toBe(1);
+    const createdByBlocked = blockedRes.statusCode === 201 ? 1 : 0;
+    expect(createdByBlocked + overdueRaised).toBe(1);
+    expect([200, 201]).toContain(blockedRes.statusCode);
+    expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
   });
 
   it("clears only open update_blocked alerts whose targetBuild <= reportedBuild, leaving declines and newer targets open", async () => {

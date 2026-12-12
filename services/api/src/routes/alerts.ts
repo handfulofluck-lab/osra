@@ -16,6 +16,7 @@ import {
   type SetupDevice,
 } from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
+import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { cleanByName } from "../lib/actingAdult.js";
@@ -513,7 +514,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         reason: "system_blocked",
       };
       if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
-        effectiveDedupeKey = `${effectiveDeviceId}|update_blocked|${updateDeclinedTargetBuild}`;
+        effectiveDedupeKey = updateBlockedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
       }
     } else if (isUpdateDeclined) {
       acceptedMetadata = {
@@ -522,7 +523,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         reason: updateDeclinedReason,
       };
       if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
-        effectiveDedupeKey = `${effectiveDeviceId}|update_declined|${updateDeclinedTargetBuild}`;
+        effectiveDedupeKey = updateDeclinedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
       }
     }
 

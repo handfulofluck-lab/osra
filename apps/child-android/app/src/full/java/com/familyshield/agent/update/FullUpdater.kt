@@ -214,29 +214,66 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         internal fun retainedApkFile(context: Context, metadata: RetainedUpdateMetadata): File =
             File(retainedDir(context), RetainedUpdatePolicy.archiveFileName(metadata.versionCode, metadata.sha256))
 
+        private fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        /**
+         * #1704 / osra-security#145: atomically publishes a verified APK to its immutable
+         * target-and-digest filename without ever overwriting an existing destination in place.
+         * If an existing file already matches exact size and SHA-256, reuses it untouched.
+         * If atomic rename fails (or a corrupt file already occupies the destination), cleans up
+         * the temporary file and fails closed (`false`) so any published archive stays intact.
+         */
+        internal fun publishVerifiedArchiveAtomically(
+            dir: File,
+            verifiedArchive: File,
+            candidate: RetainedUpdateMetadata,
+            rename: (File, File) -> Boolean = { src, dst -> src.renameTo(dst) },
+        ): Boolean {
+            if (!RetainedUpdatePolicy.isWellFormed(candidate)) return false
+            if (!dir.exists() && !dir.mkdirs()) return false
+            val dest = File(dir, RetainedUpdatePolicy.archiveFileName(candidate.versionCode, candidate.sha256))
+            if (dest.isFile) {
+                return dest.length() == candidate.size &&
+                    runCatching { sha256Hex(dest).equals(candidate.sha256, ignoreCase = true) }
+                        .getOrDefault(false)
+            }
+            val tmp = File(dir, "tmp-${candidate.versionCode}-${System.nanoTime()}.apk")
+            return try {
+                verifiedArchive.inputStream().use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                rename(tmp, dest)
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
+        }
+
         private fun retainVerifiedArchive(context: Context, verifiedArchive: File, manifest: FullUpdateManifest) {
             runCatching {
-                val dir = retainedDir(context)
-                if (!dir.exists()) dir.mkdirs()
                 val candidate = RetainedUpdateMetadata(
                     versionCode = manifest.versionCode,
                     sha256 = manifest.sha256.lowercase(),
                     size = manifest.size,
                 )
-                val dest = File(dir, RetainedUpdatePolicy.archiveFileName(candidate.versionCode, candidate.sha256))
-                if (!dest.isFile || dest.length() != candidate.size) {
-                    val tmp = File(dir, "tmp-${candidate.versionCode}-${System.nanoTime()}.apk")
-                    try {
-                        verifiedArchive.inputStream().use { input ->
-                            tmp.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        if (!tmp.renameTo(dest)) {
-                            tmp.copyTo(dest, overwrite = true)
-                            tmp.delete()
-                        }
-                    } finally {
-                        if (tmp.exists()) tmp.delete()
-                    }
+                val published = publishVerifiedArchiveAtomically(
+                    dir = retainedDir(context),
+                    verifiedArchive = verifiedArchive,
+                    candidate = candidate,
+                )
+                if (!published) {
+                    Log.w(TAG, "atomic retain failed for build=${candidate.versionCode}; preserving previous retained archive")
+                    return
                 }
                 FullUpdateState(context).saveRetainedUpdateIfNewer(candidate)
             }.onFailure { err ->

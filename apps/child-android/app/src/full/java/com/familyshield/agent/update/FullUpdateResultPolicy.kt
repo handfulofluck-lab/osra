@@ -2,6 +2,7 @@ package com.familyshield.agent.update
 
 import android.content.pm.PackageInstaller
 import com.familyshield.agent.network.dto.AlertDto
+import java.security.MessageDigest
 
 /**
  * #1646: pure classification of [PackageInstaller] session results and one-alert-per-version
@@ -113,6 +114,52 @@ internal object FullUpdateResultPolicy {
     fun shouldAlertBlocked(targetVersion: Long, lastAlertedVersion: Long): Boolean =
         targetVersion > 0L && targetVersion != lastAlertedVersion
 
+    /**
+     * #1704 / osra-security#146: enrollment-scoped once-per-build claim for `update_blocked`.
+     * Distinct from `update_declined`, and allows redelivery of the same build after re-pairing.
+     */
+    fun blockedClaimKey(enrollmentKey: String?, targetVersion: Long): String? {
+        val key = enrollmentKey?.trim().orEmpty()
+        if (key.isEmpty() || targetVersion <= 0L) return null
+        return "$key|$targetVersion"
+    }
+
+    fun shouldClaimBlockedForEnrollment(
+        enrollmentKey: String?,
+        targetVersion: Long,
+        previousClaimKey: String?,
+    ): Boolean {
+        val next = blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        return next != previousClaimKey
+    }
+
+    /**
+     * #1704 / osra-security#146: deterministic enrollment-scoped WorkManager unique name so
+     * retries from an earlier enrollment cannot collide with or suppress a later enrollment.
+     */
+    fun blockedWorkName(enrollmentKey: String, targetVersion: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(enrollmentKey.trim().toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        return "update_blocked_${digest}_$targetVersion"
+    }
+
+    /**
+     * #1704 / osra-security#146: verifies the queued alert still belongs to the active enrollment
+     * before using current credentials or attributing the alert to a child/device.
+     */
+    fun shouldSendBlockedForEnrollment(
+        originEnrollmentKey: String?,
+        currentEnrollmentKey: String?,
+        currentChildId: String?,
+    ): Boolean {
+        val origin = originEnrollmentKey?.trim().orEmpty()
+        val current = currentEnrollmentKey?.trim().orEmpty()
+        val child = currentChildId?.trim().orEmpty()
+        return origin.isNotEmpty() && current == origin && child.isNotEmpty()
+    }
+
     fun blockedDedupeKey(deviceId: String?, targetVersion: Long): String? {
         if (deviceId.isNullOrBlank() || targetVersion <= 0L) return null
         return "$deviceId|$TYPE_UPDATE_BLOCKED|$targetVersion"
@@ -188,6 +235,20 @@ internal object RetainedUpdatePolicy {
             metadata.versionCode > 0L &&
             metadata.size > 0L &&
             sha256Hex.matches(metadata.sha256)
+
+    /** osra-security#145: single-value serialization so retained metadata is written and read atomically. */
+    fun encodeMetadata(metadata: RetainedUpdateMetadata): String =
+        "${metadata.versionCode}|${metadata.sha256.lowercase()}|${metadata.size}"
+
+    fun decodeMetadata(raw: String?): RetainedUpdateMetadata? {
+        val parts = raw?.trim()?.split('|') ?: return null
+        if (parts.size != 3) return null
+        val version = parts[0].toLongOrNull() ?: return null
+        val sha256 = parts[1].trim().lowercase()
+        val size = parts[2].toLongOrNull() ?: return null
+        val candidate = RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+        return if (isWellFormed(candidate)) candidate else null
+    }
 
     /** Atomic publish gate: never regress a newer retained build back to an older one. */
     fun shouldPublishRetained(

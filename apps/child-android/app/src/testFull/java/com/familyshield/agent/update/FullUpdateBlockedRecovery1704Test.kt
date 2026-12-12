@@ -1,8 +1,11 @@
 package com.familyshield.agent.update
 
 import android.content.pm.PackageInstaller
+import com.familyshield.agent.network.dto.AlertDto
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,9 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #1704 + osra-security#145: unit tests for immutable target-and-digest Child Full APK retention,
- * scoped cleanup, stale-tap / stale-callback negative cases, one-alert-per-version dedupe, and
- * source wiring invariants.
+ * #1704 + osra-security#145 + osra-security#146: unit tests for immutable target-and-digest Child
+ * Full APK retention, fail-closed atomic publish, single-snapshot locked metadata, scoped cleanup,
+ * stale-tap / stale-callback negative cases, enrollment-bound blocked-alert delivery & redelivery,
+ * and source wiring invariants.
  *
  * Fail-first mutants:
  * - M1: Drop `retainVerifiedArchive(...)` from `FullUpdater.stage()` ->
@@ -22,11 +26,13 @@ import org.junit.Test
  *   `FullUpdater retains verified APK before session commit and wires SYSTEM_FAILURE recovery` fails.
  * - M3: Drop `cleanupRetainedUpToVersion` from `Outcome.INSTALLED` ->
  *   `successful install cleans up scoped retained APK without sending blocked alert` fails.
- * - M4: Drop `targetVersion != lastAlertedVersion` in `shouldAlertBlocked` ->
- *   `blocked alert enforces one-alert-per-version dedupe and distinct metadata type` fails.
- * - M5: Delete newer build's archive on a stale notification tap or stale cleanup ->
- *   `stale notification tap preserves newer retained archive and refreshes notice` and
- *   `cleanup arriving during a newer retain deletes only older files and preserves newer archive` fail.
+ * - M4: Fall back to `copyTo(dest, overwrite = true)` when atomic rename fails ->
+ *   `atomic archive publish fails closed when rename fails and preserves existing files` fails.
+ * - M5: Read `retainedUpdate()` outside `retainedLock` or split fields without atomic tuple ->
+ *   `retained metadata serializes as one atomic tuple and FullUpdateState reads under retainedLock` fails.
+ * - M6: Drop enrollment-key verification in `UpdateBlockedNotifier.deliverForEnrollment` or drop
+ *   enrollment scoping from `claimBlockedAlert` / `blockedWorkName` ->
+ *   `enrollment epoch change discards queued blocked alert with zero transport calls and allows same-build redelivery` fails.
  */
 class FullUpdateBlockedRecovery1704Test {
 
@@ -209,6 +215,141 @@ class FullUpdateBlockedRecovery1704Test {
         assertTrue(verifyIdx in 0 until uriIdx && uriIdx < viewIdx)
         assertTrue(activity.contains("Intent.FLAG_GRANT_READ_URI_PERMISSION"))
         assertTrue(activity.contains("application/vnd.android.package-archive"))
+    }
+
+    @Test
+    fun `atomic archive publish fails closed when rename fails and preserves existing files`() {
+        val dir = Files.createTempDirectory("osra-atomic-publish-1704").toFile()
+        val srcDir = Files.createTempDirectory("osra-src-1704").toFile()
+        try {
+            val payload = "verified-apk-bytes-1789".toByteArray()
+            val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+            val src = File(srcDir, "downloaded.apk").apply { writeBytes(payload) }
+            val candidate = RetainedUpdateMetadata(versionCode = 1789L, sha256 = sha, size = payload.size.toLong())
+
+            val existingOlder = File(dir, RetainedUpdatePolicy.archiveFileName(1788L, hashA)).apply {
+                writeText("older-published-apk")
+            }
+
+            // Failed atomic rename must fail closed (false), remove temp file, and never overwrite destination in place.
+            val failedPublish = FullUpdater.publishVerifiedArchiveAtomically(
+                dir = dir,
+                verifiedArchive = src,
+                candidate = candidate,
+                rename = { _, _ -> false },
+            )
+            assertFalse("rename failure must fail closed", failedPublish)
+            assertFalse(
+                "destination must not be created via copyTo overwrite fallback",
+                File(dir, RetainedUpdatePolicy.archiveFileName(1789L, sha)).exists(),
+            )
+            assertTrue("older published archive must remain untouched", existingOlder.isFile)
+            assertEquals("older-published-apk", existingOlder.readText())
+            assertTrue("no temp files left behind", dir.listFiles().orEmpty().none { it.name.startsWith("tmp-") })
+
+            // Real atomic rename succeeds, and a second call reuses the exact immutable file untouched.
+            assertTrue(FullUpdater.publishVerifiedArchiveAtomically(dir = dir, verifiedArchive = src, candidate = candidate))
+            val dest = File(dir, RetainedUpdatePolicy.archiveFileName(1789L, sha))
+            assertTrue(dest.isFile)
+            assertEquals(payload.size.toLong(), dest.length())
+            assertTrue(
+                "exact existing immutable archive reuses without rename",
+                FullUpdater.publishVerifiedArchiveAtomically(
+                    dir = dir,
+                    verifiedArchive = src,
+                    candidate = candidate,
+                    rename = { _, _ -> throw AssertionError("must not rewrite existing matching immutable archive") },
+                ),
+            )
+
+            // Guard against reintroducing in-place overwrite fallback in production source.
+            val updater = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdater.kt")
+            assertFalse("no copyTo overwrite fallback in FullUpdater", updater.contains("copyTo(dest, overwrite = true)"))
+        } finally {
+            dir.deleteRecursively()
+            srcDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `retained metadata serializes as one atomic tuple and FullUpdateState reads under retainedLock`() {
+        val m = RetainedUpdateMetadata(versionCode = 1789L, sha256 = hashB.uppercase(), size = 4_194_304L)
+        val encoded = RetainedUpdatePolicy.encodeMetadata(m)
+        assertEquals("1789|$hashB|4194304", encoded)
+        assertEquals(RetainedUpdateMetadata(1789L, hashB, 4_194_304L), RetainedUpdatePolicy.decodeMetadata(encoded))
+
+        assertNull(RetainedUpdatePolicy.decodeMetadata(null))
+        assertNull(RetainedUpdatePolicy.decodeMetadata(""))
+        assertNull(RetainedUpdatePolicy.decodeMetadata("1789|not-a-hash|4194304"))
+        assertNull(RetainedUpdatePolicy.decodeMetadata("1789|$hashB|0"))
+        assertNull(RetainedUpdatePolicy.decodeMetadata("1789|$hashB"))
+
+        val workerSrc = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdateWorker.kt")
+        val readFn = workerSrc.substringAfter("fun retainedUpdate():", missingDelimiterValue = "")
+            .substringBefore("private fun readRetainedUnlocked()", missingDelimiterValue = "")
+        assertTrue("retainedUpdate() must read under retainedLock", readFn.contains("synchronized(retainedLock)"))
+        assertTrue("saveRetainedUpdateIfNewer writes single tuple key", workerSrc.contains("\"retained_update_tuple\""))
+    }
+
+    @Test
+    fun `enrollment epoch change discards queued blocked alert with zero transport calls and allows same-build redelivery`() = runBlocking {
+        val posted = mutableListOf<AlertDto>()
+        var currentEnrollment = BlockedAlertEnrollment(
+            enrollmentKey = "enr-epoch-1",
+            childId = "child-1",
+            deviceId = "dev-1",
+        )
+
+        // Enrollment 1 claims build 1788 once; duplicate in same enrollment is suppressed.
+        val claim1 = FullUpdateResultPolicy.blockedClaimKey("enr-epoch-1", 1788L)
+        assertTrue(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment("enr-epoch-1", 1788L, previousClaimKey = null))
+        assertFalse(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment("enr-epoch-1", 1788L, previousClaimKey = claim1))
+
+        // Phone re-pairs to enrollment 2 BEFORE the queued blocked alert for enrollment 1 is sent/retried.
+        currentEnrollment = BlockedAlertEnrollment(
+            enrollmentKey = "enr-epoch-2",
+            childId = "child-2",
+            deviceId = "dev-2",
+        )
+        val staleOutcome = UpdateBlockedNotifier.deliverForEnrollment(
+            originEnrollmentKey = "enr-epoch-1",
+            targetVersion = 1788L,
+            readCurrentEnrollment = { currentEnrollment },
+            postAlert = { posted.add(it) },
+        )
+        assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, staleOutcome)
+        assertEquals("stale enrollment work must never touch transport or attribute to new child", 0, posted.size)
+
+        // Same build 1788 under enrollment 2 is allowed (not suppressed by enrollment 1's claim) and uses a distinct work name.
+        assertTrue(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment("enr-epoch-2", 1788L, previousClaimKey = claim1))
+        val work1 = FullUpdateResultPolicy.blockedWorkName("enr-epoch-1", 1788L)
+        val work2 = FullUpdateResultPolicy.blockedWorkName("enr-epoch-2", 1788L)
+        assertNotEquals("WorkManager unique work name must be scoped per enrollment", work1, work2)
+        assertNotEquals("blocked work name stays distinct from declined work name", work2, "update_declined_1788")
+
+        // Enrollment 2's own blocked alert delivers cleanly to child-2 / dev-2.
+        val freshOutcome = UpdateBlockedNotifier.deliverForEnrollment(
+            originEnrollmentKey = "enr-epoch-2",
+            targetVersion = 1788L,
+            readCurrentEnrollment = { currentEnrollment },
+            postAlert = { posted.add(it) },
+        )
+        assertEquals(BlockedAlertSendOutcome.SENT, freshOutcome)
+        assertEquals(1, posted.size)
+        assertEquals("child-2", posted[0].childId)
+        assertEquals("dev-2", posted[0].deviceId)
+        assertEquals(FullUpdateResultPolicy.TYPE_UPDATE_BLOCKED, posted[0].metadata["type"])
+
+        // Unpairing (null enrollmentKey) also discards cleanly with zero transport calls.
+        currentEnrollment = BlockedAlertEnrollment(enrollmentKey = null, childId = null, deviceId = null)
+        val unpairedOutcome = UpdateBlockedNotifier.deliverForEnrollment(
+            originEnrollmentKey = "enr-epoch-2",
+            targetVersion = 1788L,
+            readCurrentEnrollment = { currentEnrollment },
+            postAlert = { posted.add(it) },
+        )
+        assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, unpairedOutcome)
+        assertEquals(1, posted.size)
     }
 
     private fun sourceFile(relative: String): String {

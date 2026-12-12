@@ -186,35 +186,55 @@ internal class FullUpdateState(context: Context) {
         prefs.edit().putLong("declined_alerted_version", targetVersion).commit()
     }
 
-    /** #1704: one parent alert per target build when background installation is blocked by the OS/OEM. */
-    fun claimBlockedAlert(targetVersion: Long): Boolean = synchronized(blockedLock) {
-        val previous = prefs.getLong("blocked_alerted_version", 0L)
-        if (!FullUpdateResultPolicy.shouldAlertBlocked(targetVersion, previous)) return false
-        prefs.edit().putLong("blocked_alerted_version", targetVersion).commit()
-    }
-
-    /** Atomically publishes [candidate] only when it does not regress behind a newer retained build. */
-    fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
-        val current = retainedUpdate()
-        if (!RetainedUpdatePolicy.shouldPublishRetained(current, candidate)) return false
+    /**
+     * #1704 / osra-security#146: one `update_blocked` parent alert per (enrollment, targetBuild).
+     * Scoped to the immutable enrollment key so re-pairing to a new enrollment never suppresses
+     * a legitimate blocked-update alert for the same target build.
+     */
+    fun claimBlockedAlert(enrollmentKey: String, targetVersion: Long): Boolean = synchronized(blockedLock) {
+        val nextClaim = FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        val previous = prefs.getString("blocked_alerted_claim", null)
+        if (!FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(enrollmentKey, targetVersion, previous)) {
+            return false
+        }
         prefs.edit()
-            .putLong("retained_version", candidate.versionCode)
-            .putString("retained_sha256", candidate.sha256.lowercase())
-            .putLong("retained_size", candidate.size)
+            .putString("blocked_alerted_claim", nextClaim)
+            .remove("blocked_alerted_version")
             .commit()
     }
 
-    fun retainedUpdate(): RetainedUpdateMetadata? {
+    /** Atomically publishes [candidate] as one serialized tuple under [retainedLock], never regressing. */
+    fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
+        val current = readRetainedUnlocked()
+        if (!RetainedUpdatePolicy.shouldPublishRetained(current, candidate)) return false
+        prefs.edit()
+            .putString("retained_update_tuple", RetainedUpdatePolicy.encodeMetadata(candidate))
+            .remove("retained_version")
+            .remove("retained_sha256")
+            .remove("retained_size")
+            .commit()
+    }
+
+    /** osra-security#145: reads one consistent retained metadata snapshot under [retainedLock]. */
+    fun retainedUpdate(): RetainedUpdateMetadata? = synchronized(retainedLock) {
+        readRetainedUnlocked()
+    }
+
+    private fun readRetainedUnlocked(): RetainedUpdateMetadata? {
+        val encoded = prefs.getString("retained_update_tuple", null)
+        if (encoded != null) return RetainedUpdatePolicy.decodeMetadata(encoded)
         val version = prefs.getLong("retained_version", 0L)
         val sha256 = prefs.getString("retained_sha256", null)?.trim().orEmpty()
         val size = prefs.getLong("retained_size", 0L)
         if (version <= 0L || sha256.isEmpty() || size <= 0L) return null
-        return RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+        val candidate = RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+        return if (RetainedUpdatePolicy.isWellFormed(candidate)) candidate else null
     }
 
     fun clearRetainedUpdateIfAtOrBelow(upToVersion: Long): Boolean = synchronized(retainedLock) {
-        if (!RetainedUpdatePolicy.shouldClearMetadataOnCleanup(retainedUpdate(), upToVersion)) return false
+        if (!RetainedUpdatePolicy.shouldClearMetadataOnCleanup(readRetainedUnlocked(), upToVersion)) return false
         prefs.edit()
+            .remove("retained_update_tuple")
             .remove("retained_version")
             .remove("retained_sha256")
             .remove("retained_size")
@@ -222,8 +242,9 @@ internal class FullUpdateState(context: Context) {
     }
 
     fun clearRetainedUpdateIfMatches(failed: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
-        if (!RetainedUpdatePolicy.shouldClearMetadataOnVerifyFailure(retainedUpdate(), failed)) return false
+        if (!RetainedUpdatePolicy.shouldClearMetadataOnVerifyFailure(readRetainedUnlocked(), failed)) return false
         prefs.edit()
+            .remove("retained_update_tuple")
             .remove("retained_version")
             .remove("retained_sha256")
             .remove("retained_size")
