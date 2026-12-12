@@ -224,6 +224,10 @@ internal data class RetainedUpdateMetadata(
 internal object RetainedUpdatePolicy {
     private val sha256Hex = Regex("^[a-fA-F0-9]{64}$")
     private val archivePattern = Regex("^osra-update-([1-9]\\d*)-([a-fA-F0-9]{64})\\.apk$")
+    private val stageTempPattern = Regex("^tmp-[1-9]\\d*-\\d+\\.apk$")
+
+    /** #1755: age floor before pruning an orphaned `tmp-*.apk` staging copy (spares any in-flight write). */
+    const val ORPHANED_TMP_MAX_AGE_MS = 10L * 60L * 1000L
 
     enum class TapAction {
         /** Verify and hand off [TapResolution.archiveToVerify] directly to Android's system installer. */
@@ -374,6 +378,20 @@ internal object RetainedUpdatePolicy {
         if (fileName == "pending.apk" || fileName == "pending.apk.tmp") return true
         val parsedVersion = parseArchiveVersion(fileName) ?: return false
         return upToVersion > 0L && parsedVersion <= upToVersion
+    }
+
+    /**
+     * #1755: returns true when [fileName] is a staging temp leftover (`tmp-<version>-<nanos>.apk`)
+     * older than [ORPHANED_TMP_MAX_AGE_MS], sparing any in-flight copy and any immutable archive.
+     */
+    fun shouldPruneOrphanedTempFile(
+        fileName: String,
+        lastModifiedMs: Long,
+        nowMs: Long,
+    ): Boolean {
+        if (!stageTempPattern.matches(fileName)) return false
+        if (lastModifiedMs <= 0L || nowMs < lastModifiedMs) return false
+        return nowMs - lastModifiedMs >= ORPHANED_TMP_MAX_AGE_MS
     }
 
     /** Picks the target version to advertise on a notice without regressing behind an already-retained newer build. */

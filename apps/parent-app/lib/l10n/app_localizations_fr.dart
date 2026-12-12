@@ -5916,6 +5916,66 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction ».';
 
   @override
+  String get changePasswordMenu => 'Modifier le mot de passe';
+
+  @override
+  String get cpIntro =>
+      'La modification de votre mot de passe vous déconnecte de tous les autres appareils. Ce téléphone reste connecté.';
+
+  @override
+  String get cpCurrent => 'Mot de passe actuel';
+
+  @override
+  String get cpNew => 'Nouveau mot de passe';
+
+  @override
+  String get cpNewHint => 'Utilisez au moins 12 caractères.';
+
+  @override
+  String get cpConfirm => 'Saisissez à nouveau le nouveau mot de passe';
+
+  @override
+  String get cpCode =>
+      'Code de l’application d’authentification ou code de récupération';
+
+  @override
+  String get cpCodeHint =>
+      'La vérification en deux étapes est activée, un code est donc aussi nécessaire.';
+
+  @override
+  String get cpBusy => 'Modification…';
+
+  @override
+  String get cpMismatch =>
+      'Les deux nouveaux mots de passe ne correspondent pas.';
+
+  @override
+  String get cpWrongCurrent => 'Votre mot de passe actuel est incorrect.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Saisissez un code actuel de votre application d’authentification ou un code de récupération non utilisé.';
+
+  @override
+  String get cpSame => 'Choisissez un mot de passe différent de l’actuel.';
+
+  @override
+  String get cpRateLimited =>
+      'Trop de tentatives. Patientez quelques minutes, puis réessayez.';
+
+  @override
+  String get cpFailed =>
+      'Votre mot de passe n’a pas été modifié. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get cpDone =>
+      'Mot de passe modifié. Vos autres appareils sont déconnectés.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun code n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.';
+
+  @override
   String languageAlwaysOn(String name) {
     return 'Langue toujours activée : $name.';
   }
@@ -5949,7 +6009,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get notificationChannelAlertsDesc =>
-      'Alertes d’écran de verrouillage, de temps d’écran et de sécurité de votre famille';
+      'Alertes de verrouillage, de temps d’écran et de sécurité de votre famille';
 
   @override
   String get notificationChannelQuietName => 'Alertes silencieuses OSRA';

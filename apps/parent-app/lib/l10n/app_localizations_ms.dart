@@ -5861,6 +5861,65 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak membenarkan OSRA berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA dan tetapkan bateri kepada \"Tiada sekatan\".';
 
   @override
+  String get changePasswordMenu => 'Tukar kata laluan';
+
+  @override
+  String get cpIntro =>
+      'Menukar kata laluan akan melog keluar anda daripada semua peranti lain. Telefon ini kekal log masuk.';
+
+  @override
+  String get cpCurrent => 'Kata laluan semasa';
+
+  @override
+  String get cpNew => 'Kata laluan baharu';
+
+  @override
+  String get cpNewHint => 'Gunakan sekurang-kurangnya 12 aksara.';
+
+  @override
+  String get cpConfirm => 'Taip semula kata laluan baharu';
+
+  @override
+  String get cpCode => 'Kod pengesah atau kod pemulihan';
+
+  @override
+  String get cpCodeHint =>
+      'Pengesahan dua langkah dihidupkan, jadi kod juga diperlukan.';
+
+  @override
+  String get cpBusy => 'Menukar…';
+
+  @override
+  String get cpMismatch => 'Dua kata laluan baharu itu tidak sepadan.';
+
+  @override
+  String get cpWrongCurrent => 'Kata laluan semasa anda tidak betul.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Masukkan kod semasa daripada apl pengesah anda, atau kod pemulihan yang belum digunakan.';
+
+  @override
+  String get cpSame =>
+      'Pilih kata laluan yang berbeza daripada kata laluan semasa.';
+
+  @override
+  String get cpRateLimited =>
+      'Terlalu banyak percubaan. Tunggu beberapa minit, kemudian cuba lagi.';
+
+  @override
+  String get cpFailed =>
+      'Kata laluan anda tidak ditukar. Semak sambungan anda dan cuba lagi.';
+
+  @override
+  String get cpDone =>
+      'Kata laluan ditukar. Peranti anda yang lain telah dilog keluar.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Kod log masuk anda dihantar ke nombor telefon anda, dan tiada kod dihantar untuk penukaran kata laluan. Masukkan salah satu kod pemulihan anda. Jika sudah habis, buka Pengesahan dua langkah dan cipta kod pemulihan baharu dahulu.';
+
+  @override
   String languageAlwaysOn(String name) {
     return '$name sentiasa diaktifkan.';
   }
@@ -5894,7 +5953,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get notificationChannelAlertsDesc =>
-      'Amaran skrin kunci, masa skrin dan keselamatan daripada keluarga anda';
+      'Amaran kunci skrin, masa skrin dan keselamatan daripada keluarga anda';
 
   @override
   String get notificationChannelQuietName => 'Amaran senyap OSRA';
