@@ -884,6 +884,8 @@ class _P14AlertRowCard extends ConsumerWidget {
         alert.title,
         isEnglish: context.localeName.startsWith('en'),
         tamperType: alert.metadata['type']?.toString(),
+        childName: childName ??
+            (alert.metadata['bodyParams'] as Map?)?['childName']?.toString(),
       );
     }
 

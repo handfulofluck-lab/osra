@@ -16,6 +16,12 @@ export const DEFAULT_PENDING_WAIT_MS = 5_000;
 /** #1349: maximum authoritative grouped SocialEvent IDs persisted on one Alert metadata row. */
 export const MAX_GROUPED_SOURCE_EVENT_IDS = 25;
 
+type SocialDirection = "inbound" | "outbound";
+
+export function normalizeSocialDirection(value: unknown): SocialDirection | null {
+  return value === "inbound" || value === "outbound" ? value : null;
+}
+
 function mergeSourceEventIds(
   existingMetaObj: Record<string, unknown>,
   incomingIds: Array<string | undefined>,
@@ -354,6 +360,7 @@ export interface DeferredSocialObservation {
   concernTypes: string[];
   observedAt: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   attribution?: Record<string, unknown>;
 }
 
@@ -371,6 +378,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
         : [],
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
+      flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
@@ -457,6 +465,7 @@ export interface RecordFlaggedSocialAlertInput {
   childId: string;
   familyId: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   childName?: string | null;
   deviceId?: string | null;
   appName: string;
@@ -559,7 +568,10 @@ async function applyObservationsToAlert(
     let combinedAttribution: Record<string, unknown> | undefined;
     let latestSourceEventId = existingMeta?.latestSourceEventId;
     let latestSourceAt = existingMeta?.latestAt ?? "";
+    // Missing or mixed direction remains unknown even as the window receives more scans.
+    let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
     for (const obs of unapplied) {
+      if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -617,6 +629,7 @@ async function applyObservationsToAlert(
       contactKey: ctx.contactKey,
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
+      flaggedDirection,
       latestAt: effectiveLatestAt,
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
@@ -799,6 +812,7 @@ export async function recordFlaggedSocialAlert(
 ): Promise<RecordFlaggedSocialAlertResult> {
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
+  const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
@@ -819,6 +833,7 @@ export async function recordFlaggedSocialAlert(
       severity,
       concernTypes,
       observedAt: nowIso,
+      flaggedDirection,
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     };
@@ -874,6 +889,7 @@ export async function recordFlaggedSocialAlert(
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,
+              flaggedDirection,
               latestAt: nowIso,
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.

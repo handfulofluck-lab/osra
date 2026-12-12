@@ -46,8 +46,22 @@ export function updateDeclinedDedupeKey(deviceId: string, readyBuild: number): s
   return `${deviceId}|update_declined|${readyBuild}`;
 }
 
-export function updateOverdueDedupeKey(deviceId: string, readyBuild: number): string {
+/**
+ * #1704 (Claude ruling 7642005860): `update_blocked` and `update_overdue` share ONE database
+ * unique claim per `(deviceId, readyBuild)` so whichever arrives first — or even when both arrive
+ * simultaneously — produces strictly one parent alert and one push. Deliberate `update_declined`
+ * keeps its own separate dedupe key unchanged.
+ */
+export function fullUpdateAttentionDedupeKey(deviceId: string, readyBuild: number): string {
   return `${deviceId}|update_overdue|${readyBuild}`;
+}
+
+export function updateBlockedDedupeKey(deviceId: string, readyBuild: number): string {
+  return fullUpdateAttentionDedupeKey(deviceId, readyBuild);
+}
+
+export function updateOverdueDedupeKey(deviceId: string, readyBuild: number): string {
+  return fullUpdateAttentionDedupeKey(deviceId, readyBuild);
 }
 
 /** Runs one sweep across active paired Android Full devices. Returns count of overdue alerts raised. */
@@ -79,14 +93,14 @@ export async function runOutdatedFullUpdateCheck(
     if (!overdue) continue;
 
     const declinedKey = updateDeclinedDedupeKey(device.id, overdue.readyBuild);
-    const overdueKey = updateOverdueDedupeKey(device.id, overdue.readyBuild);
+    const attentionKey = fullUpdateAttentionDedupeKey(device.id, overdue.readyBuild);
 
-    // One-alert-per-version backstop: if the parent was already notified of this build (declined or overdue), skip.
+    // One-alert-per-version backstop: if the parent was already notified of this build (declined, blocked, or overdue), skip.
     const existing = await prisma.alert.findFirst({
       where: {
         deviceId: device.id,
         category: "update_declined",
-        dedupeKey: { in: [declinedKey, overdueKey] },
+        dedupeKey: { in: [declinedKey, attentionKey] },
       },
       select: { id: true },
     });
@@ -108,7 +122,7 @@ export async function runOutdatedFullUpdateCheck(
       body: `${childName}'s phone is on an old OSRA version. The old version keeps protecting meanwhile.`,
       bodyKey: "alertBodyUpdateOverdue",
       params: { childName },
-      dedupeKey: overdueKey,
+      dedupeKey: attentionKey,
       childName,
       metadata: {
         type: "update_overdue",

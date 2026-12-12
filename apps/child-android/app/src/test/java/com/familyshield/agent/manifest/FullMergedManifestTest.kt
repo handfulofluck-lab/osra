@@ -70,6 +70,10 @@ class FullMergedManifestTest {
             assertTrue("the system result receiver must explicitly be private", receiver.exported == "false")
             val guide = manifest.components.single { it.name.endsWith("PlayProtectUpdateGuideActivity") }
             assertTrue("the Play Protect guide activity must explicitly be private", guide.exported == "false")
+            val installActivity = manifest.components.single { it.name.endsWith("FullUpdateInstallActivity") }
+            assertTrue("the foreground update install activity must explicitly be private", installActivity.exported == "false")
+            val fileProvider = manifest.components.single { it.name == "androidx.core.content.FileProvider" }
+            assertTrue("the Full update FileProvider must explicitly be private", fileProvider.exported == "false")
         }
     }
 
