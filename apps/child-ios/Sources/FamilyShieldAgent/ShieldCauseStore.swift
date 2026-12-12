@@ -72,17 +72,22 @@ public enum ShieldCauseStore {
         case .window:
             cause = Cause(isDailyLimit: false, resetsAt: nil)
         }
-        return (try? withLock {
-            var map = stored()
-            let next = (map.values.map(\.s).max() ?? 0) + 1
-            for key in keys {
-                map[key] = Row(s: next, d: cause.isDailyLimit, r: cause.resetsAt?.timeIntervalSince1970)
+        do {
+            try withLock {
+                var map = stored()
+                let next = (map.values.map(\.s).max() ?? 0) + 1
+                for key in keys {
+                    map[key] = Row(s: next, d: cause.isDailyLimit, r: cause.resetsAt?.timeIntervalSince1970)
+                }
+                while map.count > capacity, let oldest = map.min(by: { $0.value.s < $1.value.s })?.key {
+                    map.removeValue(forKey: oldest)
+                }
+                try write(map)
             }
-            while map.count > capacity, let oldest = map.min(by: { $0.value.s < $1.value.s })?.key {
-                map.removeValue(forKey: oldest)
-            }
-            try write(map)
-        }) != nil
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// The cause recorded for one shield target, nil when that shield has not been drawn since this was installed.
@@ -105,7 +110,7 @@ public enum ShieldCauseStore {
     /// Forget every recorded cause. Used by tests and when the device is unpaired.
     public static func clear() {
         UserDefaults(suiteName: AgentIdentityStore.suiteName)?.removeObject(forKey: legacyMapKey)
-        _ = try? withLock {
+        try? withLock {
             guard let url = fileURL, FileManager.default.fileExists(atPath: url.path) else { return }
             try FileManager.default.removeItem(at: url)
         }
@@ -130,7 +135,7 @@ public enum ShieldCauseStore {
 
     /// Runs `body` holding an exclusive `flock` on the lock file. `flock` locks belong to the open file description,
     /// so this orders writers across the extension processes **and** across threads of one process.
-    private static func withLock<T>(_ body: () throws -> T) throws -> T {
+    private static func withLock(_ body: () throws -> Void) throws {
         guard let directory, let lockURL else { throw StoreError.unavailable }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let descriptor = open(lockURL.path, O_CREAT | O_RDWR, mode_t(S_IRUSR | S_IWUSR))
@@ -138,7 +143,7 @@ public enum ShieldCauseStore {
         defer { close(descriptor) }
         guard flock(descriptor, LOCK_EX) == 0 else { throw StoreError.unavailable }
         defer { flock(descriptor, LOCK_UN) }
-        return try body()
+        try body()
     }
 }
 
