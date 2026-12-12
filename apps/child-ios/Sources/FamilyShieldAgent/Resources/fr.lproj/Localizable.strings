@@ -1,5 +1,6 @@
 "block_title_blocked" = "Cette app est bloquée par votre parent";
 "block_request_access" = "Demander l’accès";
+"block_open_osra" = "Ouvrir OSRA Kids";
 "block_exit_home" = "Fermer l’app";
 "block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
 "block_window_bedtime" = "Heure du coucher";

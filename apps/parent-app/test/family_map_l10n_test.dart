@@ -182,7 +182,7 @@ void main() {
     );
     expect(
       commandRefusalText(en, 'pause_internet', 'Pixel 7', 'web_filter_start_failed'),
-      "The internet pause couldn't start on your child's phone. Open OSRA there and try again.",
+      "The internet pause couldn't start on your child's phone. Open OSRA Kids there and try again.",
     );
     // The neighbouring refusal keeps its own sentence: the two are not interchangeable.
     expect(commandRefusalText(en, 'pause_internet', 'Pixel 7', 'web_filter_not_set_up'),

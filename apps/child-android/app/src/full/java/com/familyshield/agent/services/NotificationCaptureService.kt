@@ -260,6 +260,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 key = sbn.key.orEmpty(),
                 isGroupSummary = isSummary,
                 groupKey = n?.group,
+                category = n?.category,
                 title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
                 text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                 bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
