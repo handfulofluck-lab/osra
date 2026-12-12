@@ -146,18 +146,34 @@ internal object FullUpdateResultPolicy {
     }
 
     /**
-     * #1704 / osra-security#146: verifies the queued alert still belongs to the active enrollment
-     * before using current credentials or attributing the alert to a child/device.
+     * #1752: retry budget for [UpdateBlockedAlertWorker]. Keeping the local `(enrollment, build)`
+     * claim once [MAX_BLOCKED_RETRY_ATTEMPTS] transient failures are exhausted is intentional:
+     * the server's 24 h `outdatedFullUpdate` job shares `fullUpdateAttentionDedupeKey`
+     * (`deviceId|update_overdue|build`) as the single-page backstop.
+     */
+    const val MAX_BLOCKED_RETRY_ATTEMPTS = 8
+
+    fun shouldRetryBlockedAttempt(retryTransient: Boolean, runAttemptCount: Int): Boolean =
+        retryTransient && runAttemptCount in 0 until MAX_BLOCKED_RETRY_ATTEMPTS
+
+    /**
+     * #1704 / osra-security#146 / #1752: verifies the queued alert still belongs to the active
+     * enrollment (and has a valid paired child + device identity) before using current credentials
+     * or attributing the alert to a child/device.
      */
     fun shouldSendBlockedForEnrollment(
         originEnrollmentKey: String?,
         currentEnrollmentKey: String?,
         currentChildId: String?,
+        currentDeviceId: String? = null,
+        requireDeviceId: Boolean = false,
     ): Boolean {
         val origin = originEnrollmentKey?.trim().orEmpty()
         val current = currentEnrollmentKey?.trim().orEmpty()
         val child = currentChildId?.trim().orEmpty()
-        return origin.isNotEmpty() && current == origin && child.isNotEmpty()
+        if (origin.isEmpty() || current != origin || child.isEmpty()) return false
+        if (requireDeviceId && currentDeviceId?.trim().isNullOrEmpty()) return false
+        return true
     }
 
     fun blockedDedupeKey(deviceId: String?, targetVersion: Long): String? {
@@ -248,6 +264,21 @@ internal object RetainedUpdatePolicy {
         val size = parts[2].toLongOrNull() ?: return null
         val candidate = RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
         return if (isWellFormed(candidate)) candidate else null
+    }
+
+    /**
+     * #1752 (note a): returns true only when a corrupt file at [candidate]'s destination path is
+     * unreferenced (not the currently active published retained archive) and may safely be unlinked
+     * before atomically renaming a freshly verified APK into place.
+     */
+    fun canReplaceUnreferencedCorruptDestination(
+        activeRetained: RetainedUpdateMetadata?,
+        candidate: RetainedUpdateMetadata,
+    ): Boolean {
+        if (!isWellFormed(candidate)) return false
+        if (activeRetained == null) return true
+        return archiveFileName(activeRetained.versionCode, activeRetained.sha256) !=
+            archiveFileName(candidate.versionCode, candidate.sha256)
     }
 
     /** Atomic publish gate: never regress a newer retained build back to an older one. */
