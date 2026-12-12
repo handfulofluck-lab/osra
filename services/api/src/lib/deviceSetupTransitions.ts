@@ -242,6 +242,26 @@ function metadataObject(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+function localizedSetupNotice(input: RaiseAlertInput, metadata: Record<string, unknown> | undefined): RaiseAlertInput {
+  const listed = Array.isArray(metadata?.missing)
+    ? metadata.missing.filter((grant): grant is string => typeof grant === "string" && grant.trim().length > 0)
+    : [];
+  const reported = typeof metadata?.missingGrants === "string"
+    ? metadata.missingGrants.split(",").map((grant) => grant.trim()).filter(Boolean)
+    : [];
+  const missing = listed.length > 0 ? listed : reported;
+  const childName = input.childName?.trim() ?? "";
+  if (!childName || missing.length === 0) {
+    return { ...input, metadata, bodyKey: "alertBodyTamper", params: {} };
+  }
+  return {
+    ...input,
+    metadata,
+    bodyKey: "alertBodySetupIncomplete",
+    params: { childName, count: missing.length, steps: missing.join(", ") },
+  };
+}
+
 /** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
 export async function alertMissingPermissionsFromReport(
   device: SetupTransitionDevice,
@@ -301,7 +321,7 @@ export async function raisePhoneSetupNotice(
         if (state.protectionRemovedAt) return null;
         const existing = await findSetupNotice(tx, deviceId, pairedAt);
         if (existing) return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
-        return { ...(await storeAlertOnce(input, tx)), upgrade: false };
+        return { ...(await storeAlertOnce(localizedSetupNotice(input, input.metadata), tx)), upgrade: false };
       }
       // #1419 (Ahmed finding 1): an authorised PIN removal excuses the missing Device Admin grant, which is
       // the only grant it explains. Other missing grants still make this a real notice.
@@ -328,6 +348,7 @@ export async function raisePhoneSetupNotice(
       const noticeMetadata = reportedMissing
         ? { ...input.metadata, missingGrants: missing.join(", ") }
         : input.metadata;
+      const localizedInput = localizedSetupNotice(input, noticeMetadata);
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
@@ -339,19 +360,24 @@ export async function raisePhoneSetupNotice(
         const reraised = await tx.alert.update({
           where: { id: existing.id },
           data: {
-            severity: input.severity,
-            title: input.title,
-            body: input.body,
-            metadata: { ...noticeMetadata, ...nextPushDelivery(metadataObject(existing.metadata), nowIso) } as Prisma.InputJsonValue,
+            severity: localizedInput.severity,
+            title: localizedInput.title,
+            body: localizedInput.body,
+            metadata: {
+              ...noticeMetadata,
+              bodyKey: localizedInput.bodyKey,
+              bodyParams: localizedInput.params,
+              ...nextPushDelivery(metadataObject(existing.metadata), nowIso),
+            } as Prisma.InputJsonValue,
             acknowledged: false,
             heldDuringSetup: false,
             createdAt: now,
           },
         });
-        return { alert: reraised, deduplicated: false, dispatch: newAlertDispatch(input, reraised), upgrade: true };
+        return { alert: reraised, deduplicated: false, dispatch: newAlertDispatch(localizedInput, reraised), upgrade: true };
       }
       const stored = await storeAlertOnce({
-        ...input,
+        ...localizedInput,
         dedupeKey: sharedKey,
         heldDuringSetup: false,
         metadata: { ...noticeMetadata, ...nextPushDelivery(null, nowIso) },

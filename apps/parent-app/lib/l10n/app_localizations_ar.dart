@@ -689,7 +689,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.';
+      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
@@ -2279,15 +2279,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get forgotPasswordInvalidEmail =>
-      'تحقّق من عنوان البريد الإلكتروني وحاول مجددًا.';
+      'تحقّق من عنوان البريد الإلكتروني وحاول مرة أخرى.';
 
   @override
   String get forgotPasswordUnavailable =>
-      'تعذّر إرسال الرابط الآن. حاول مجددًا بعد دقيقة.';
+      'تعذّر إرسال الرابط الآن. حاول مرة أخرى بعد دقيقة.';
 
   @override
   String get forgotPasswordNetwork =>
-      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مجددًا.';
+      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مرة أخرى.';
 
   @override
   String get mfaEnabledOtherDevicesSignedOut =>
@@ -2367,11 +2367,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaTooManyAttempts =>
-      'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.';
+      'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.';
 
   @override
   String get mfaNetworkError =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get mfaRequestFailed => 'تعذّر إتمام العملية. حاول مرة أخرى.';
@@ -2475,7 +2475,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingWrongPassword =>
-      'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقق منها وحاول مجددًا.';
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مرة أخرى.';
 
   @override
   String get onboardingInvalidMfaCode =>
@@ -2483,7 +2483,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get onboardingChildTitle => 'أضف طفلك';
@@ -2651,7 +2651,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'ما هو مسجّل حاليًا على الخادم بشأن $childName.';
+    return 'ما هو مسجّل حاليًا لدى خدمة أسرة بشأن $childName.';
   }
 
   @override
@@ -3850,7 +3850,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get errorCheckServerAddress =>
@@ -3858,13 +3858,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorServerUnavailable =>
-      'خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.';
+      'خدمة أسرة لا تستجيب الآن. حاول مرة أخرى بعد بضع دقائق.';
 
   @override
-  String get errorSomethingWentWrong => 'حدث خطأ. حاول مجددًا.';
+  String get errorSomethingWentWrong => 'حدث خطأ. حاول مرة أخرى.';
 
   @override
-  String get authSignInFailed => 'حدث خطأ. حاول مجددًا.';
+  String get authSignInFailed => 'حدث خطأ. حاول مرة أخرى.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -4343,7 +4343,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestAllowFailed(String app) {
-    return 'تعذّر السماح باستخدام $app. تحقّق من اتصالك وحاول مجددًا.';
+    return 'تعذّر السماح باستخدام $app. تحقّق من اتصالك وحاول مرة أخرى.';
   }
 
   @override
@@ -5442,7 +5442,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteChildRateLimited =>
-      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.';
+      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى. لم يُحذف أي شيء.';
 
   @override
   String deleteChildFailed(String child) {
@@ -5490,7 +5490,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مرة أخرى.';
   }
 
   @override
@@ -5498,7 +5498,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeAddPhoneBody =>
-      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+      'أضف رقم هاتف موثّقًا حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 
   @override
   String get alertMarkReviewed => 'تأكيد المراجعة';
@@ -6233,4 +6233,341 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get cpRecoveryCodeNeeded =>
       'تُرسَل رموز تسجيل الدخول إلى رقم هاتفك، ولا يُرسَل أي رمز عند تغيير كلمة المرور. أدخل أحد رموز الاسترداد. إذا لم يبقَ لديك أي رمز، فافتح «التحقق بخطوتين» وأنشئ رموز استرداد جديدة أولًا.';
+
+  @override
+  String get coachSectionHeading => 'كيف تتحدث مع طفلك عن هذا';
+
+  @override
+  String get helpEmergencyUnknown => 'اتصل برقم الطوارئ في بلدك';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'اتصل بالطوارئ على الرقم $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'اتصل بخط الدعم النفسي في بلدك';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'اتصل بخط الدعم النفسي على الرقم $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown => 'أبلغ جهة حماية الطفل في بلدك';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'اتصل بخط حماية الطفل على الرقم $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'ثم اختر الرقم 4';
+
+  @override
+  String get helpHoursOpen24h => '(يعمل على مدار الساعة)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(يعمل يوميًا من 08:00 إلى 20:00، وفي رمضان من 12:00 إلى منتصف الليل)';
+
+  @override
+  String get helpHoursSaChildProtection => '(يعمل يوميًا من 07:00 إلى 23:00)';
+
+  @override
+  String get helpHoursSaCrisis =>
+      '(يعمل من 08:00 إلى 20:00، ويوم السبت من 13:00 إلى 20:00)';
+
+  @override
+  String get helpHoursQaCrisis =>
+      '(يعمل من السبت إلى الخميس من 08:00 إلى 18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(يعمل من الأحد إلى الخميس من 08:00 إلى 20:00، ويومي الجمعة والسبت من 09:00 إلى 17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(يعمل من الاثنين إلى الجمعة من 10:00 إلى 16:00)';
+
+  @override
+  String get coachSelfHarmTitle => 'إذا كان طفلك قد يؤذي نفسه';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'خذ كل مؤشر على محمل الجدّ؛ فالإشارات إلى إيذاء النفس نادرًا ما تكون «من أجل لفت الانتباه» فقط. ابقَ هادئًا، واختر وقتًا هادئًا، واسأل طفلك مباشرة: «هل تفكّر في إيذاء نفسك؟» فالسؤال الصريح لا يغرس الفكرة، بل يُظهر لطفلك أن بإمكانه الحديث معك. صدّقه، وخذ مشاعره بجدية، واستعن بمختص في الصحة النفسية في أقرب وقت. عند الأزمة، $crisis. وإذا كان هناك خطر داهم ف$emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 => 'ابقَ هادئًا واختر لحظة هادئة وخاصة.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'اسأل بشكل مباشر — فالأسئلة المفتوحة تشجّع على الصراحة.';
+
+  @override
+  String get coachSelfHarmTip3 => 'استمع دون إصدار أحكام أو التقليل من مشاعره.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'إذا كان هناك خطر داهم فابقَ معه و$emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 => 'تابع مع مرشد أو طبيب خلال أيام، لا أسابيع.';
+
+  @override
+  String get coachGroomingTitle => 'عندما يحاول شخص بالغ استغلال طفلك';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'يمارس المستغلون الإلكترونيون الإغواء تدريجيًا: الإطراء ثم الهدايا ثم «الأسرار» ونقل المحادثة إلى قنوات خاصة. طفلك ضحية وليس المخطئ — لا تُلامه أبدًا على هذا التواصل. احتفظ بالأدلة: التقط لقطات شاشة ولا تحذف المحادثة. أبلغ عن الحساب واحظره، وإذا وُجدت تهديدات أو طلبات جنسية ف$childProtection أو تواصل مع الشرطة. أما إذا كان هناك خطر داهم ف$emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'اطمئن طفلك: «أنت لست في مشكلة — وسعيد أنك أخبرتني».';
+
+  @override
+  String get coachGroomingTip2 =>
+      'احفظ لقطات الشاشة؛ لا تحذف المحادثات ولا تحظر قبل حفظ الأدلة.';
+
+  @override
+  String get coachGroomingTip3 => 'أبلغ عن الحساب إلى المنصة ثم احظره.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'انتبه للأسرارية والهدايا وطلبات الانتقال إلى تطبيقات خاصة.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'إذا كانت الطلبات جنسية أو تهديدية ف$childProtection أو تواصل مع الشرطة. أما إذا كان هناك خطر داهم ف$emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle => 'إذا كان طفلك يتعرض للتنمر الإلكتروني';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'استمع أولًا. فمصادرة الهاتف كرد فعل أول يعاقب الطفل ويغلق باب الحوار — والتنمر ليس خطأه. دعه يحكي القصة كاملة، وسجّل ما حدث بالتواريخ ولقطات الشاشة، ثم احظر المتنمر وأبلغ عنه معًا. إذا كان المتنمر من زملائه فتواصل مع المدرسة، والتهديدات المستمرة تُبلَّغ إلى المنصة وإلى الشرطة إذا كانت خطيرة.';
+
+  @override
+  String get coachCyberbullyingTip1 => 'استمع دون مقاطعة، واشكره لأنه أخبرك.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'لا تسلب جهازه كخطوة أولى — فذلك يزيده عزلة.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'وثّق كل شيء: لقطات الشاشة والتواريخ وأسماء المستخدمين.';
+
+  @override
+  String get coachCyberbullyingTip4 => 'احظر المتنمر وأبلغ عنه على المنصة.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'تدخّل المدرسة عندما يكون الزملاء طرفًا في الأمر.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle => 'إذا أرسل طفلك رسالة جارحة';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'ابدأ بالسؤال لا بالاتهام. قد تبدو الرسالة أسوأ خارج سياقها؛ فقد تكون مزاحًا بين أصدقاء، أو ردًّا على إساءة سبقتها، أو قسوة حقيقية. اقرأ المحادثة مع طفلك ودعه يشرح ما حدث قبلها. فإذا كان القصد هو الإيذاء، فقل له بوضوح إن هذا غير مقبول، وساعده على أن يدرك وقع كلماته على الطرف الآخر، واتفقا على طريقة لإصلاح الأمر: اعتذار، أو حذف الرسالة، أو الابتعاد عن المحادثة لبعض الوقت. أما سحب الهاتف كخطوة أولى فيعلّمه الإخفاء لا اللطف.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'اختر وقتًا هادئًا وعلى انفراد، ولا تواجهه أمام الآخرين.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'اسأله عمّا حدث قبل الرسالة واستمع إلى القصة كاملة.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'انتقد التصرف لا الطفل: «تلك الرسالة جارحة»، لا «أنت متنمر».';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'ساعده على إصلاح الأمر: الاعتذار، أو حذف الرسالة، أو ترك المجموعة لبعض الوقت.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'إذا تكرر الأمر أو كان الزملاء طرفًا فيه فتحدث مع المدرسة.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle => 'رسالة جارحة في محادثة طفلك';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'لم يتمكن تطبيق أسرة من تأكيد كاتب هذه الرسالة، فلا تفترض شيئًا. افتح المحادثة مع طفلك واسأله عمّا حدث. فإذا كان هو من تلقّاها، فاستمع أولًا وذكّره بأن ذلك ليس خطأه، واحفظ لقطات الشاشة ثم احظرا المرسل وأبلغا عنه معًا. وإذا كان هو من كتبها، فاسأله عمّا دفعه إلى ذلك، وقل له بوضوح إن الكلمات الجارحة غير مقبولة، وساعده على إصلاح الأمر. وفي الحالتين ابقَ هادئًا؛ فسحب الهاتف كخطوة أولى يغلق باب الحوار.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'اطّلعا على المحادثة معًا قبل أن تقرر أي شيء.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'اطرح أسئلة مفتوحة: «ما الذي كان يحدث هنا؟»';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'إذا كان قد تلقّاها: استمع، واحفظ لقطات الشاشة، ثم احظر المرسل وأبلغ عنه.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'إذا كان قد أرسلها: انتقد التصرف لا الطفل، وساعده على إصلاح الأمر.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'أشرك المدرسة عندما يكون الزملاء طرفًا في الأمر.';
+
+  @override
+  String get coachSexualContentTitle => 'الحديث عن المحتوى الجنسي';
+
+  @override
+  String get coachSexualContentBody =>
+      'أجب بصراحة مناسبة لعمره — فالأطفال الذين يجدون الإجابة في البيت يسألون الإنترنت أقل. اجعل الموضوع سلامة لا عيبًا: جسده وخصوصيته، وعدم إرسال صور لأنفسهم أبدًا. إذا تلقى محتوى غير مرغوب فابقَ هادئًا وركّز على من أرسله وحظره، لا على معاقبته لأنه رآه.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'استخدم كلمات صحيحة وهادئة — فالخجل يصمت الأطفال.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'اشرح أن الصور الخاصة لا يجوز إرسالها أو طلبها أبدًا.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'اتفقا على قاعدة «أخبرني بلا أسئلة» عند استلام رسائل غريبة.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'راجعا إعدادات الخصوصية واحظرا جهات الاتصال المجهولة معًا.';
+
+  @override
+  String get coachViolenceTitle => 'إذا شاهد طفلك محتوى عنيفًا أو شاركه';
+
+  @override
+  String get coachViolenceBody =>
+      'كن فضوليًا لا غاضبًا. اسأل عمّا شاهده وكيف شعر تجاهه؛ فتكرار مشاهدة المحتوى العنيف أو التفاعل معه بحماس إشارة تستحق الفهم لا الحظر فقط. اشرح الفرق بين الخيال والأذى الحقيقي، وضع توقعات واضحة، وتحدث مع المدرسة إذا تعلق الأمر بزملاء أو مشاجرات.';
+
+  @override
+  String get coachViolenceTip1 => 'اسأل عمّا شاهده قبل أن تتفاعل.';
+
+  @override
+  String get coachViolenceTip2 => 'سمِّ المشاعر — الخوف أو الحماس أو الفضول.';
+
+  @override
+  String get coachViolenceTip3 => 'ضع قواعد واضحة بشأن مشاركة المواد العنيفة.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'أشرك المدرسة إذا كان أطفال آخرون طرفًا في الموضوع.';
+
+  @override
+  String get coachHateSpeechTitle => 'عندما يصادف طفلك خطاب الكراهية';
+
+  @override
+  String get coachHateSpeechBody =>
+      'تعامل مع الشتائم وصور الكراهية الساخرة كفرصة للتعليم أيهما كان الهدف. اسألهم ما معنى هذه الكلمات وبمن تؤذي، واشرح قيم أسرتك بعبارات بسيطة. كثيرًا ما يكرر الأطفال ما يثير الضحك على الإنترنت — فامدحهم عندما يشكّون فيه، وأعد النظر في المجموعات التي يقضون فيها وقتهم.';
+
+  @override
+  String get coachHateSpeechTip1 => 'اسأل أولًا ما الذي تعنيه هذه الكلمات لهم.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'اشرح الأثر: فال«نكات» تؤذي أناسًا حقيقيين.';
+
+  @override
+  String get coachHateSpeechTip3 => 'اذكر قيم أسرتك بوضوح وثبات.';
+
+  @override
+  String get coachHateSpeechTip4 => 'راجع المجموعات والقنوات التي يتابعونها.';
+
+  @override
+  String get coachSocialConcernTitle => 'رسالة مقلقة — كيف تتصرف';
+
+  @override
+  String get coachSocialConcernBody =>
+      'ابدأ بالفضول لا الاتهام. اختر لحظة هادئة، واذكر ما لاحظت دون نقله حرفيًا، واسأل أسئلة مفتوحة: «كيف تعرف هذا الشخص؟» فالاطمئنان القصير المتكرر أنفع من مواجهة كبيرة واحدة.';
+
+  @override
+  String get coachSocialConcernTip1 => 'اختر لحظة هادئة لا لحظة الغضب.';
+
+  @override
+  String get coachSocialConcernTip2 => 'صِف ما لاحظت لا الأحكام على أصدقائهم.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'اسأل أسئلة مفتوحة ودعهم يُكملون كلامهم.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'واظب على الاطمئنان باستمرار — فالحوارات الصغيرة أنفع من الكبيرة.';
+
+  @override
+  String get coachScreenTimeTitle => 'الاتفاق على حدود وقت الشاشة معًا';
+
+  @override
+  String get coachScreenTimeBody =>
+      'قدّم الحدود كتعاون لا كعقاب: فهي تحمي النوم والواجبات والوقت العائلي — وليست حكمًا على التطبيقات التي يحبها طفلك. اتفقا على القواعد معًا ودوّنهما، وكن أنت القدوة في تطبيقها. وعند انتهاء الوقت، قدّم خيارات («الواجب أولًا ثم اللعب؟») بدل الإغلاق المفاجئ، واستخدم الدقائق الإضافية كتشجيع لا كعملة.';
+
+  @override
+  String get coachScreenTimeTip1 => 'ضع الحدود مع طفلك لا من أجله فقط.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'اشرح السبب: النوم والمدرسة والمزاج والوقت العائلي.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'نبّه قبل انتهاء الوقت — فالقطع المفاجئ يولّد الخلاف.';
+
+  @override
+  String get coachScreenTimeTip4 => 'كن قدوة في استخدامك أنت لهاتفك.';
+
+  @override
+  String get coachScreenTimeTip5 => 'راجعا الحدود معًا كل بضعة أسابيع.';
+
+  @override
+  String get coachGamingChatTitle => 'السلامة في محادثات الألعاب';
+
+  @override
+  String get coachGamingChatBody =>
+      'الألعاب مجال اجتماعي — فالزملاء في الفريق يصيرون «أصدقاء» بسرعة، وليسوا جميعًا أطفالًا. تحدث عن القواعد نفسها المعمول بها على الإنترنت: لا معلومات شخصية، ولا انتقال إلى محادثات خاصة مع الغرباء، والحذر ممن يعرض هدايا أو «اختراقات». العب معه أحيانًا؛ فكونك زميل لعب يُبقي الحوار مفتوحًا.';
+
+  @override
+  String get coachGamingChatTip1 => 'اسأل مع من يلعبون وكيف تعرفوا إلى بعضهم.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'اتفقا: لا اسم حقيقي ولا عنوان ولا مدرسة ولا صور في المحادثات.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'اعتبرا عروض الهدايا وروابط الغش إنذارًا مبكرًا.';
+
+  @override
+  String get coachGamingChatTip4 => 'شاركه اللعب بين الحين والآخر.';
+
+  @override
+  String get coachDefaultTitle => 'محادثة أولى هادئة';
+
+  @override
+  String get coachDefaultBody =>
+      'مهما كان موضوع التنبيه، فالمحادثة الأولى تحدد النبرة. ابقَ هادئًا، وكن صريحًا في أنك تحميهم، واسأل أسئلة مفتوحة عن شعورهم وبما حدث. الهدف طفل يُخبرك بما يجري — لا طفل يُخفي الأمر ببراعة أكبر.';
+
+  @override
+  String get coachDefaultTip1 => 'خذ نفسًا عميقًا قبل أن تبدأ — فالهدوء معدٍ.';
+
+  @override
+  String get coachDefaultTip2 => 'قل لماذا تهتم، لا القاعدة وحدها.';
+
+  @override
+  String get coachDefaultTip3 => 'اسأل أسئلة مفتوحة: ماذا حدث، وكيف تشعر.';
+
+  @override
+  String get coachDefaultTip4 => 'اختما بخطة يتفقان عليها معًا.';
 }

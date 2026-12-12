@@ -114,6 +114,15 @@ object TamperState {
         prefs(context).getLong(KEY_ACCESSIBILITY_DISABLED_AT, 0L)
 
     /**
+     * #1726 follow-up (Fable): executes [block] under [ACCESSIBILITY_RECOVERY_LOCK] so the
+     * `isRunning` transition in `AccessibilityMonitorService` and the post-send `isRunning` check +
+     * `setAccessibilityOffReportedAt` write in `TamperAlertWorker` / `AccessibilityOffReceiver` are
+     * mutually exclusive and can never strand a "back on" update.
+     */
+    fun <T> withAccessibilityRecoveryLock(block: () -> T): T =
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) { block() }
+
+    /**
      * #1706: records the off-episode instant once an `accessibility_off` / `accessibility` alert has
      * actually been POSTed, so rebinding sends at most one "back on" update for that off/on pair.
      */
