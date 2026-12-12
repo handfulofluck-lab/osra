@@ -14,4 +14,5 @@
     <string name="full_update_guide_not_now">Plus tard</string>
     <string name="full_update_blocked_title">OSRA doit être mis à jour</string>
     <string name="full_update_blocked_body">Touche pour l’installer, ou demande à ton parent.</string>
+    <string name="full_update_verification_refused">Android a bloqué cette mise à jour lors de la vérification. Demande à ton parent de t’aider.</string>
 </resources>

@@ -17,11 +17,16 @@ internal object FullUpdateNotice {
         action: Intent,
         text: Int,
         titleRes: Int = R.string.full_update_channel,
-    ) {
+    ): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.full_update_channel), NotificationManager.IMPORTANCE_DEFAULT)
         )
+        if (!FullUpdateRetryPolicy.canPostNotice(
+                appEnabled = manager.areNotificationsEnabled(),
+                channelBlocked = manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE,
+            )
+        ) return false
         val tap = PendingIntent.getActivity(
             context, NOTICE, action, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -36,6 +41,7 @@ internal object FullUpdateNotice {
             .setAutoCancel(true)
             .build()
         manager.notify(NOTICE, notification)
+        return true
     }
 
     fun cancel(context: Context) {

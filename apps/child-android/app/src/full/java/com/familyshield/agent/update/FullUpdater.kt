@@ -53,7 +53,37 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         }
     }
 
-    private fun writeSession(archive: File, manifest: FullUpdateManifest): UpdateRefusal? {
+    fun hasOutstandingSession(state: FullUpdateState): Boolean {
+        val installer = packages.packageInstaller
+        val handoff = state.installHandoff()
+        if (handoff?.action == FullUpdateState.FOREGROUND_CONFIRM && handoff.sessionId >= 0) {
+            val confirmation = FullUpdateInstallActivity.pendingConfirmation(context, handoff.sessionId)
+            val obsolete = handoff.version != state.pendingVersion()
+            val session = installer.getSessionInfo(handoff.sessionId)
+            // A reboot can discard the confirmation token while the owned installer session survives.
+            if (session?.appPackageName == context.packageName && (obsolete || confirmation == null)) {
+                runCatching { installer.abandonSession(handoff.sessionId) }.onSuccess {
+                    confirmation?.cancel()
+                    state.clearForegroundUpdate(handoff.sessionId, FullUpdateState.FOREGROUND_CONFIRM)
+                }
+            }
+        }
+        val trackedSession = state.lastInstallSessionId()
+        return installer.mySessions.any { session ->
+            session.appPackageName == context.packageName &&
+                (session.sessionId == trackedSession || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && session.isCommitted))
+        }
+    }
+
+    fun findVerifiedRetained(manifest: FullUpdateManifest): File? {
+        val retained = FullUpdateState(context).retainedUpdate() ?: return null
+        if (!FullUpdateRetryPolicy.matchesRetained(retained, manifest.versionCode, manifest.sha256, manifest.size)) {
+            return null
+        }
+        return verifyRetainedArchive(context, retained, com.familyshield.agent.BuildConfig.VERSION_CODE.toLong())
+    }
+
+    fun writeSession(archive: File, manifest: FullUpdateManifest): UpdateRefusal? {
         val installer = packages.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
@@ -80,7 +110,11 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val callback = PendingIntent.getBroadcast(context, sessionId, result, flags)
-                FullUpdateState(context).clearConfirmationPrompted()
+                val state = FullUpdateState(context)
+                if (!state.beginInstallSession(sessionId, manifest.versionCode, System.currentTimeMillis())) {
+                    throw java.io.IOException("Could not save the update session")
+                }
+                state.clearConfirmationPrompted()
                 session.commit(callback.intentSender)
                 committed = true
             }
@@ -143,16 +177,33 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
             val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, state.pendingVersion())
+            val latestSession = state.lastInstallSessionId()
+            if (status != PackageInstaller.STATUS_SUCCESS && latestSession >= 0 && sessionId >= 0 && sessionId != latestSession) {
+                return
+            }
             val confirmationShown = state.wasConfirmationPrompted(sessionId, targetVersion)
-            val classification = FullUpdateResultPolicy.classify(status, confirmationShown = confirmationShown)
+            val classification = FullUpdateResultPolicy.classify(
+                status,
+                confirmationShown = confirmationShown,
+                verificationRefused = FullUpdateResultPolicy.verifierRefused(
+                    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+                ),
+            )
+            if (classification.outcome != FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION) {
+                FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
+                state.clearForegroundUpdate(sessionId)
+            }
             when (classification.outcome) {
                 FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {
                     val confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?: return
-                    state.markConfirmationPrompted(sessionId, targetVersion)
+                    FullUpdateInstallActivity.rememberConfirmation(context, targetVersion, sessionId, confirmation)
+                    if (!state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_CONFIRM, sessionId)) {
+                        FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
+                    }
                     // #1646: always route through the short Play Protect walkthrough right before
                     // the system installer opens (every update that needs a tap, not only the first).
-                    val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
+                    val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion, sessionId)
                     FullUpdateNotice.show(context, guide, R.string.full_update_install)
                 }
                 FullUpdateResultPolicy.Outcome.INSTALLED -> {
@@ -161,7 +212,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     if (!newerPending) {
                         FullUpdateNotice.cancel(context)
                     }
-                    state.clearConfirmationPrompted()
+                    if (sessionId == latestSession || latestSession < 0) state.clearConfirmationPrompted()
                     state.clearPending(targetVersion)
                     cleanupRetainedUpToVersion(context, targetVersion)
                 }
@@ -176,7 +227,18 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 }
                 FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {
                     state.clearConfirmationPrompted()
+                    val verifierRefused = classification.reason == FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED
+                    if (verifierRefused) {
+                        Log.w(TAG, "update_install_verification_refused")
+                        state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_VERIFICATION_REFUSED, sessionId)
+                        FullUpdateNotice.cancel(context)
+                        UpdateBlockedNotifier.reportBlocked(
+                            context, targetVersion, FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED,
+                        )
+                        return
+                    }
                     Log.w(TAG, "update_install_failed")
+                    state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_RETRY, sessionId)
                     // #1704: MIUI/OEM blocked background installation before any prompt. Show a
                     // child install notification pointing at the retained verified APK (no
                     // re-download, never regressing behind a newer retained build) and alert the
@@ -186,7 +248,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                         currentRetained = state.retainedUpdate(),
                     )
                     val install = FullUpdateInstallActivity.createIntent(context, noticeTarget)
-                    FullUpdateNotice.show(
+                    val noticePosted = FullUpdateNotice.show(
                         context = context,
                         action = install,
                         text = R.string.full_update_blocked_body,
@@ -195,6 +257,8 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     UpdateBlockedNotifier.reportBlocked(
                         context = context,
                         targetVersion = targetVersion,
+                        reason = if (noticePosted) FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
+                            else FullUpdateResultPolicy.REASON_NOTIFICATIONS_BLOCKED,
                     )
                 }
             }
@@ -384,6 +448,15 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     titleRes = R.string.full_update_blocked_title,
                 )
             }
+            return verifyRetainedArchive(context, expected, installedVersion)
+        }
+
+        private fun verifyRetainedArchive(
+            context: Context,
+            expected: RetainedUpdateMetadata,
+            installedVersion: Long,
+        ): File? {
+            val state = FullUpdateState(context)
             val file = retainedApkFile(context, expected)
             if (!RetainedUpdatePolicy.canInstallRetained(
                     metadata = expected,
