@@ -101,7 +101,7 @@ class VisibleAlert {
       body = l10n.alertBodyProtectionRemovedForUninstall;
     } else if (alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked') {
-      body = l10n.alertBodyUpdateBlocked;
+      body = l10n.blockedUpdateBody(alert.metadata['reason']);
     } else {
       body = l10n.alertPushBodyGeneric;
     }
