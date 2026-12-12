@@ -2236,3 +2236,27 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+## Which build is a device on (ADR-0060, #1683)
+
+The server keeps each device's current build, the previous one, when it changed, and the last 50 builds
+(`DeviceClientBuild`). Nobody asks it over HTTP: the ops tool runs as a **one-off ECS task from the API image with
+the API's own task role**, so who may run it is AWS IAM (Claude and Codex only, the team's AWS rule).
+
+1. Run task: the environment's API task definition, the API service's subnets and security group, container
+   command override `["node","dist/ops/client-versions-cli.js","--device","<deviceId>"]` (or `--child <id>`,
+   `--family <id>`, `--census`).
+2. Read the one JSON line in the task's log stream (`api/api/<taskId>`): `client_version_lookup` lists per device
+   `app, version, build, flavour, osVersion, lastSeen, changedAt, previousVersion, previousBuild`, the Full
+   updater's last check (`update`) and the last 10 history rows; `client_version_census` gives counts per
+   app/edition/version/build split by last seen (24 h, 1-7 d, 7-30 d, older), plus pending and never-reported.
+3. Read `lastSeen` beside the build: an offline device shows its last known build, not a current one.
+
+Output is ids, build facts and counts only (no names, emails, labels, hardware model, location or content), read
+in a READ ONLY transaction. Each API environment also logs one `client_version_census` line a day (hourly tick,
+one Redis claim per UTC day), so Logs Insights can chart builds over time:
+`fields @timestamp, devices.total, devices.neverReported | filter msg = "client_version_census"`.
+A build change logs `client_build_changed` (info) with `deviceId, app, flavour, fromBuild, toBuild`.
+
+Tests: `services/api/test/device-build-history-1683-db.test.ts` (real Postgres, needs `OSRA_TEST_DATABASE_URL`),
+`device-build-1683.test.ts`, `client-versions-ops-1683.test.ts`.
