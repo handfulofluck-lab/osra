@@ -10,11 +10,17 @@
  * - the approver approving whatever is pending: "a claim that is not the simulator's is never allowed" fails.
  * - the 300 s deadline restored: "the watch lasts as long as the code" fails.
  * - the give-up message without the last answer: "giving up names the polls and the last answer" fails.
+ * - `call` without its request limit: the two "stalls" rows never finish (the runner's timeout fails them).
+ * - a stalled body passed off as an empty one (no check after reading it): "a body that stalls" fails.
+ * - a poll given the whole request limit instead of what is left of the watch: "no poll outlasts the watch" fails.
+ * - no look at the claim after a second Allow fails: "a lost Allow answer" fails.
+ * - that look accepting any claim, or any state: "a lost Allow answer" fails on its three refusal cases.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  APPROVE_TIMEOUT_MS, SETUP_RETRYABLE, describeAnswer, isTransient, waitForClaimAndApprove, withOneRetry,
+  APPROVE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, SETUP_RETRYABLE, describeAnswer, isTransient, makeCall, waitForClaimAndApprove,
+  withOneRetry,
 } from "./live-api.mjs";
 
 const CODE = "000000"; // a made-up pairing code; nothing here talks to an API
@@ -182,4 +188,106 @@ test("approver: the pairing code never appears in a log line", async () => {
   });
   assert.ok(lines.length > 3);
   for (const line of lines) assert.ok(!line.includes("424242"), line);
+});
+
+/**
+ * A promise that never settles on its own, only when the request's signal aborts it. A real stalled request
+ * holds a socket open; here a timer stands in for it, because the signal's own timer does not keep Node alive.
+ */
+function untilAborted(signal) {
+  return new Promise((_resolve, reject) => {
+    const socket = setTimeout(() => {}, 60_000);
+    signal.addEventListener("abort", () => { clearTimeout(socket); reject(signal.reason); }, { once: true });
+  });
+}
+
+/** A `fetch` that never answers. */
+function stalledFetch() {
+  return (_url, { signal }) => untilAborted(signal);
+}
+
+test("call: a request that stalls is given up at its limit and reported as no answer", { timeout: 5000 }, async () => {
+  const call = makeCall(stalledFetch(), "http://api.invalid");
+  const res = await call("GET", "/v1/anything", { timeoutMs: 40 });
+  assert.equal(res.status, 0);
+  assert.match(res.error, /^no answer within 0\.04 s$/);
+  assert.equal(isTransient(res.status), true, "the watch goes on after it");
+  assert.equal(REQUEST_TIMEOUT_MS, 15_000);
+});
+
+test("call: a body that stalls is no answer, not an empty 200", { timeout: 5000 }, async () => {
+  const fetchImpl = async (_url, { signal }) => ({
+    status: 200,
+    json: () => untilAborted(signal),
+  });
+  const res = await makeCall(fetchImpl, "http://api.invalid")("GET", "/v1/anything", { timeoutMs: 40 });
+  assert.equal(res.status, 0);
+  assert.match(res.error, /no answer within/);
+});
+
+test("call: an answer inside the limit is passed through, and a refused connection keeps its reason", async () => {
+  const ok = await makeCall(async () => ({ status: 201, json: async () => ({ id: "x" }) }), "http://api.invalid")("POST", "/v1/x", { body: {} });
+  assert.deepEqual(ok, { status: 201, data: { id: "x" } });
+  const refused = await makeCall(async () => { throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNREFUSED" } }); }, "http://api.invalid")("GET", "/v1/x");
+  assert.deepEqual(refused, { status: 0, data: null, error: "ECONNREFUSED" });
+});
+
+test("approver: no poll outlasts the watch, even when every request stalls to its limit", async () => {
+  const clock = fakeClock();
+  const started = clock.now();
+  const limits = [];
+  // Every request takes all the time it is allowed and then reports no answer, as a stalled one does.
+  const call = async (_method, _path, { timeoutMs }) => {
+    limits.push(timeoutMs);
+    await clock.sleep(timeoutMs);
+    return { status: 0, data: null, error: `no answer within ${timeoutMs / 1000} s` };
+  };
+  await assert.rejects(
+    waitForClaimAndApprove({ call, code: CODE, token: "t", ...clock, log: () => {} }),
+    /gave up: no claim was allowed within 600 s \(\d+ polls, \d+ without a usable answer, last answer: no answer \(no answer within/,
+  );
+  assert.equal(clock.now() - started, APPROVE_TIMEOUT_MS, "the watch ended exactly at its deadline");
+  assert.ok(limits.every((l) => l > 0 && l <= REQUEST_TIMEOUT_MS), "each poll is bounded by the request limit");
+  assert.ok(limits.at(-1) < REQUEST_TIMEOUT_MS, "the last poll got only what was left of the watch");
+});
+
+/** The Allow is carried out but its answer is lost; the second Allow finds the claim decided; the claim then reads [after]. */
+function lostAllowApi(after, secondAllow = { status: 409, data: { error: "claim_not_pending" } }) {
+  const calls = [];
+  let allows = 0;
+  const call = async (method, path) => {
+    calls.push(`${method} ${path}`);
+    if (method === "POST") {
+      allows += 1;
+      return allows === 1 ? { status: 0, data: null, error: "ECONNRESET" } : secondAllow;
+    }
+    return allows === 0 ? pending : after;
+  };
+  return { call, calls, allows: () => allows };
+}
+
+test("approver: a lost Allow answer is confirmed on the same claim before it counts as a failure", async () => {
+  const run = (api, lines = []) => waitForClaimAndApprove({ call: api.call, code: CODE, token: "t", ...fakeClock(), log: (l) => lines.push(l) });
+  for (const state of ["approved", "paired"]) {
+    const lines = [];
+    const api = lostAllowApi({ status: 200, data: { ...pending.data, status: state } });
+    await run(api, lines);
+    assert.equal(api.allows(), 2, "never a third Allow");
+    assert.equal(api.calls.at(-1), `GET /v1/devices/pair/${CODE}/claim`, "the claim was read again after the second Allow");
+    assert.ok(lines.some((l) => l.includes(`the claim reads ${state}: the first Allow had gone through`)), lines.join("\n"));
+  }
+  // The same lost answer followed by a 503 instead of a 409 is confirmed the same way.
+  await run(lostAllowApi({ status: 200, data: { ...pending.data, status: "approved" } }, { status: 503 }));
+  // Not confirmed: another claim, another device, a refusal, a claim still pending, or no answer to the look.
+  const notConfirmed = [
+    { status: 200, data: { ...pending.data, status: "approved", claimId: "claim-2" } },
+    { status: 200, data: { ...pending.data, status: "approved", deviceName: "Someone's phone" } },
+    { status: 200, data: { ...pending.data, status: "approved", platform: "android" } },
+    { status: 200, data: { ...pending.data, status: "denied" } },
+    pending,
+    { status: 503 },
+  ];
+  for (const after of notConfirmed) {
+    await assert.rejects(run(lostAllowApi(after)), /approving the claim answered 409 \(after 1 polls/, JSON.stringify(after));
+  }
 });

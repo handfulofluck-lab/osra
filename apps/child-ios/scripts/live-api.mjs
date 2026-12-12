@@ -38,23 +38,42 @@ const LIVE_RULES = {
   alwaysAllowedApps: [],
 };
 
-async function call(method, path, { token, body } = {}) {
-  let res;
-  try {
-    res = await fetch(`${API}${path}`, {
-      method,
-      headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch (err) {
-    // #1749: no answer at all (connection refused or reset) is reported as status 0 with its reason,
-    // not as an unhandled rejection that ends the script with a stack and no step named.
-    return { status: 0, data: null, error: String(err?.cause?.code ?? err?.cause?.message ?? err?.message ?? err) };
-  }
-  let data = null;
-  try { data = await res.json(); } catch { /* empty body */ }
-  return { status: res.status, data };
+/**
+ * #1749 (Codex's read of PR #1750): one request may not outlast this. Without a limit, a connection that
+ * is accepted and then goes silent holds `fetch` (or the reading of the body) for ever, and the approver's
+ * watch can neither report its last state nor give up at its deadline.
+ */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Builds `call` over a given `fetch`, so the test can hand it one that stalls. */
+export function makeCall(fetchImpl = fetch, api = API) {
+  return async function call(method, path, { token, body, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+    const limit = Math.max(1, Math.round(timeoutMs));
+    const signal = AbortSignal.timeout(limit);
+    const timedOut = () => ({ status: 0, data: null, error: `no answer within ${limit / 1000} s` });
+    let res;
+    try {
+      res = await fetchImpl(`${api}${path}`, {
+        method,
+        headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal,
+      });
+    } catch (err) {
+      if (signal.aborted) return timedOut();
+      // #1749: no answer at all (connection refused or reset) is reported as status 0 with its reason,
+      // not as an unhandled rejection that ends the script with a stack and no step named.
+      return { status: 0, data: null, error: String(err?.cause?.code ?? err?.cause?.message ?? err?.message ?? err) };
+    }
+    let data = null;
+    try { data = await res.json(); } catch { /* empty body */ }
+    // A body that stalled is not an empty body: the status line alone must not pass for an answer.
+    if (signal.aborted) return timedOut();
+    return { status: res.status, data };
+  };
 }
+
+const call = makeCall();
 
 function fail(message) {
   console.error(`live-api: ${message}`);
@@ -202,7 +221,7 @@ export function isTransient(status) {
 export async function waitForClaimAndApprove({
   call: callApi, code, token,
   now = Date.now, sleep = wait, log = console.log,
-  timeoutMs = APPROVE_TIMEOUT_MS, pollMs = 1000, progressMs = APPROVE_PROGRESS_MS,
+  timeoutMs = APPROVE_TIMEOUT_MS, pollMs = 1000, progressMs = APPROVE_PROGRESS_MS, requestMs = REQUEST_TIMEOUT_MS,
 }) {
   const started = now();
   let polls = 0;
@@ -210,8 +229,11 @@ export async function waitForClaimAndApprove({
   let last = "no poll yet";
   let lastProgress = started;
   const seconds = () => Math.round((now() - started) / 1000);
+  const claimPath = `/v1/devices/pair/${code}/claim`;
   while (now() - started < timeoutMs) {
-    const res = await callApi("GET", `/v1/devices/pair/${code}/claim`, { token });
+    // No poll may run past the watch's own deadline: it gets what is left of it, at most one request's limit.
+    const left = timeoutMs - (now() - started);
+    const res = await callApi("GET", claimPath, { token, timeoutMs: Math.min(requestMs, left) });
     polls += 1;
     if (res.status === 200) {
       last = `200, claim status ${JSON.stringify(res.data?.status ?? null)}`;
@@ -221,11 +243,23 @@ export async function waitForClaimAndApprove({
           throw new Error(`the pending claim is not the simulator's (after ${polls} polls, ${seconds()} s)`);
         }
         const path = `/v1/devices/pair/claims/${encodeURIComponent(res.data.claimId)}/approve`;
-        let allow = await callApi("POST", path, { token });
+        let allow = await callApi("POST", path, { token, timeoutMs: requestMs });
         if (isTransient(allow.status)) {
           log(`live-api: approving the claim answered ${describeAnswer(allow)}; trying once more in ${pollMs / 1000} s`);
           await sleep(pollMs);
-          allow = await callApi("POST", path, { token });
+          allow = await callApi("POST", path, { token, timeoutMs: requestMs });
+          if (allow.status !== 200) {
+            // The first Allow may have been carried out with its answer lost; the second then finds the
+            // claim already decided (409). Only the same claim, still the simulator's, and allowed counts.
+            const check = await callApi("GET", claimPath, { token, timeoutMs: requestMs });
+            const same = check.status === 200 && check.data?.claimId === res.data.claimId
+              && check.data.platform === "ios" && check.data.deviceName === "iOS live test";
+            if (same && (check.data.status === "approved" || check.data.status === "paired")) {
+              log(`live-api: the second Allow answered ${describeAnswer(allow)}, and the claim reads ${check.data.status}: the first Allow had gone through. After ${polls} polls, ${seconds()} s`);
+              return { polls, unusable };
+            }
+            log(`live-api: after the second Allow the claim reads ${check.status === 200 ? JSON.stringify(check.data?.status ?? null) : describeAnswer(check)}`);
+          }
         }
         if (allow.status !== 200) {
           throw new Error(`approving the claim answered ${describeAnswer(allow)} (after ${polls} polls, ${seconds()} s)`);
@@ -245,7 +279,9 @@ export async function waitForClaimAndApprove({
       lastProgress = now();
       log(`live-api: still waiting for the iPhone's claim at ${seconds()} s: ${polls} polls, ${unusable} without a usable answer, last answer: ${last}`);
     }
-    await sleep(pollMs);
+    // The pause between polls ends at the deadline too.
+    const rest = timeoutMs - (now() - started);
+    if (rest > 0) await sleep(Math.min(pollMs, rest));
   }
   throw new Error(`gave up: no claim was allowed within ${timeoutMs / 1000} s (${polls} polls, ${unusable} without a usable answer, last answer: ${last})`);
 }
