@@ -109,8 +109,17 @@ internal object ConversationCapturePolicy {
     class SeenTracker(
         private val maxConversations: Int = 32,
         private val ttlMs: Long = 30 * 60 * 1000L,
+        private val headerLossBridgeMs: Long = HEADER_LOSS_BRIDGE_MS,
         private val clock: () -> Long = System::currentTimeMillis,
     ) {
+        private data class ActiveWindowLink(
+            val namedKey: String,
+            /** Timestamp of the last snapshot that actually carried a named header (never refreshed by headerless redraws). */
+            val namedSeenAtMs: Long,
+            /** Active-visit window generation when the named header was observed (invalidated on window state change). */
+            val windowGeneration: Long?,
+        )
+
         private data class Seen(
             val signatures: LinkedHashSet<String>,
             var nextOccurrenceId: Long,
@@ -125,8 +134,8 @@ internal object ConversationCapturePolicy {
         )
 
         private val seen = LinkedHashMap<String, Seen>()
-        /** #1721: maps `(packageId, appKey, userId, windowId)` to the last named conversation key in that OS window. */
-        private val activeNamedByWindow = HashMap<String, String>()
+        /** #1721: maps `(packageId, appKey, userId, windowId)` to the active-visit named conversation link. */
+        private val activeNamedByWindow = HashMap<String, ActiveWindowLink>()
         val trackedConversations: Int get() = seen.size
 
         fun newCaptures(
@@ -134,9 +143,10 @@ internal object ConversationCapturePolicy {
             nodes: List<VisibleNode>,
             packageId: String = "com.whatsapp",
             userId: Int = 0,
+            windowGeneration: Long? = null,
         ): List<Capture> {
             val conversation = parse(nodes, packageId) ?: return emptyList()
-            return newCaptures(appKey, conversation, packageId, userId)
+            return newCaptures(appKey, conversation, packageId, userId, windowGeneration)
         }
 
         fun newCaptures(
@@ -144,23 +154,36 @@ internal object ConversationCapturePolicy {
             conversation: Conversation,
             packageId: String = "com.whatsapp",
             userId: Int = 0,
+            windowGeneration: Long? = null,
         ): List<Capture> {
             prune()
+            val nowMs = clock()
             val trimmedContact = conversation.contact?.trim()?.takeIf { it.isNotEmpty() }
             val winKey = conversation.windowId?.let { windowKey(packageId, appKey, userId, it) }
             val key = if (trimmedContact != null) {
                 conversationKey(appKey, trimmedContact, packageId, userId).also { namedKey ->
-                    if (winKey != null) activeNamedByWindow[winKey] = namedKey
+                    if (winKey != null) {
+                        activeNamedByWindow[winKey] = ActiveWindowLink(
+                            namedKey = namedKey,
+                            namedSeenAtMs = nowMs,
+                            windowGeneration = windowGeneration,
+                        )
+                    }
                 }
             } else {
-                // #1721 (Rule 2): a headerless snapshot of the SAME OS window that carried a named header
-                // moments earlier (chat closing, keyboard dismissing, MIUI transition) belongs to that same
-                // conversation so already-seen lines emit nothing new while genuinely new lines still emit.
-                val activeNamed = winKey?.let { activeNamedByWindow[it] }
-                if (activeNamed != null && activeNamed in seen) {
-                    activeNamed
+                // #1721 narrow fix: a brief headerless snapshot of the SAME OS window during the SAME
+                // active visit (same windowGeneration, within headerLossBridgeMs of the last named header)
+                // continues that named conversation. Headerless snapshots never extend the bridge window.
+                val link = winKey?.let { activeNamedByWindow[it] }
+                val withinBridge = link != null &&
+                    link.namedKey in seen &&
+                    nowMs - link.namedSeenAtMs <= headerLossBridgeMs &&
+                    (windowGeneration == null || link.windowGeneration == null || link.windowGeneration == windowGeneration)
+                if (withinBridge) {
+                    link!!.namedKey
                 } else {
-                    conversationKey(appKey, null, packageId, userId)
+                    if (winKey != null && link != null) activeNamedByWindow.remove(winKey)
+                    conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId)
                 }
             }
             val previous = seen[key]
@@ -304,6 +327,12 @@ internal object ConversationCapturePolicy {
             pruneWindowLinks()
         }
 
+        fun invalidateWindowLinks(packageId: String, userId: Int = 0) {
+            val prefix = "$packageId\u0000"
+            val userMarker = "\u0000u$userId\u0000"
+            activeNamedByWindow.keys.removeAll { it.startsWith(prefix) && it.contains(userMarker) }
+        }
+
         fun clear() {
             seen.clear()
             activeNamedByWindow.clear()
@@ -312,21 +341,40 @@ internal object ConversationCapturePolicy {
         private fun windowKey(packageId: String, appKey: String, userId: Int, windowId: Int): String =
             "$packageId\u0000$appKey\u0000u$userId\u0000$windowId"
 
-        private fun conversationKey(appKey: String, contact: String?, packageId: String, userId: Int = 0): String =
-            if (userId == 0) {
-                "$packageId\u0000$appKey\u0000${occurrenceSignature(contact.orEmpty())}"
+        private fun conversationKey(
+            appKey: String,
+            contact: String?,
+            packageId: String,
+            userId: Int = 0,
+            windowId: Int? = null,
+        ): String {
+            // Key distinct anonymous windows by their windowId so two separately identified
+            // headerless windows never collapse into one shared anonymous bucket.
+            val identityPart = if (!contact.isNullOrBlank()) {
+                occurrenceSignature(contact)
+            } else if (windowId != null) {
+                "anon\u0000win:$windowId"
             } else {
-                "$packageId\u0000$appKey\u0000u$userId\u0000${occurrenceSignature(contact.orEmpty())}"
+                occurrenceSignature("")
             }
-
-        private fun prune() {
-            val cutoff = clock() - ttlMs
-            seen.entries.removeAll { it.value.touchedAtMs < cutoff }
-            pruneWindowLinks()
+            return if (userId == 0) {
+                "$packageId\u0000$appKey\u0000$identityPart"
+            } else {
+                "$packageId\u0000$appKey\u0000u$userId\u0000$identityPart"
+            }
         }
 
-        private fun pruneWindowLinks() {
-            activeNamedByWindow.entries.removeAll { it.value !in seen }
+        private fun prune() {
+            val nowMs = clock()
+            val cutoff = nowMs - ttlMs
+            seen.entries.removeAll { it.value.touchedAtMs < cutoff }
+            pruneWindowLinks(nowMs)
+        }
+
+        private fun pruneWindowLinks(nowMs: Long = clock()) {
+            activeNamedByWindow.entries.removeAll { (_, link) ->
+                link.namedKey !in seen || nowMs - link.namedSeenAtMs > headerLossBridgeMs
+            }
         }
 
         private fun remember(key: String, value: Seen) {
@@ -337,6 +385,11 @@ internal object ConversationCapturePolicy {
                 seen.remove(oldest)
             }
             pruneWindowLinks()
+        }
+
+        companion object {
+            /** Active-visit transition bridge window (5 s) from the last observed named header. */
+            const val HEADER_LOSS_BRIDGE_MS: Long = 5_000L
         }
     }
 

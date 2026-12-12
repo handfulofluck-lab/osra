@@ -181,6 +181,9 @@ class SocialCapture @Inject constructor(
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
         if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
             identity.onWindowStateChanged(pkg, userId = profileUserId)
+            synchronized(lock) {
+                conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+            }
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
             cancelTrailing(trailingScopeKey(pkg, profileUserId))
@@ -251,7 +254,16 @@ class SocialCapture @Inject constructor(
                     userId = profileUserId,
                 )
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
-                val captures = conversationSeen.newCaptures(appKey, conversation, packageId = pkg, userId = profileUserId).map {
+                if (generationBefore != generationAfter) {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
+                val captures = conversationSeen.newCaptures(
+                    appKey,
+                    conversation,
+                    packageId = pkg,
+                    userId = profileUserId,
+                    windowGeneration = generationAfter,
+                ).map {
                     it.copy(
                         verifiedChatKey = assessment.verifiedChatKey,
                         contactUncertain = assessment.contactUncertain,

@@ -236,7 +236,7 @@ class SocialScanQueue @Inject constructor(
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId, contactUncertain = contactUncertain)) return@withLock true
+            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
@@ -263,7 +263,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId, contactUncertain = contactUncertain)
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
