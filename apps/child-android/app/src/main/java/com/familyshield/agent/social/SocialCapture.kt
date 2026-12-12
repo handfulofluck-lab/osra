@@ -181,7 +181,10 @@ class SocialCapture @Inject constructor(
         }
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
         if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
-            identity.onWindowStateChanged(pkg, userId = profileUserId)
+            synchronized(lock) {
+                identity.onWindowStateChanged(pkg, userId = profileUserId)
+                conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+            }
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
             cancelTrailing(trailingScopeKey(pkg, profileUserId))
@@ -194,7 +197,11 @@ class SocialCapture @Inject constructor(
         if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup, profileUserId = profileUserId)
         }
-        val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg, userId = profileUserId) else 0L
+        val generationBefore = if (appKey == "whatsapp") {
+            synchronized(lock) { identity.windowGeneration(pkg, userId = profileUserId) }
+        } else {
+            0L
+        }
         // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
         // An absent/foreign root must not consume the next real row's debounce slot.
         val root = rootProvider()?.let { candidate ->
@@ -223,8 +230,11 @@ class SocialCapture @Inject constructor(
         } finally {
             root.recycle()
         }
-        val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg, userId = profileUserId) else 0L
         synchronized(lock) {
+            // Read the final window generation inside the same capture lock that serializes
+            // onWindowStateChanged + invalidateWindowLinks, so a visit change after traversal
+            // cannot slip between the generation check and snapshot acceptance.
+            val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg, userId = profileUserId) else 0L
             if (consent.isPaused()) {
                 conversationSeen.clear()
                 staged.invalidateAll()
@@ -255,7 +265,18 @@ class SocialCapture @Inject constructor(
                     userId = profileUserId,
                 )
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
-                val captures = conversationSeen.newCaptures(appKey, conversation, packageId = pkg, userId = profileUserId).map {
+                val stableVisit = generationBefore == generationAfter
+                if (!stableVisit) {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
+                val captures = conversationSeen.newCaptures(
+                    appKey,
+                    conversation,
+                    packageId = pkg,
+                    userId = profileUserId,
+                    windowGeneration = if (stableVisit) generationAfter else null,
+                    allowWindowLink = stableVisit,
+                ).map {
                     it.copy(
                         verifiedChatKey = assessment.verifiedChatKey,
                         contactUncertain = assessment.contactUncertain,

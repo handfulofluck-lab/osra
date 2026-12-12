@@ -1,5 +1,6 @@
 package com.familyshield.agent.social
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,6 +127,47 @@ class ScanDedupeTrackerTest {
 
             // Re-posting the original notification still remains dropped inside the 10-minute window.
             assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 60_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
+        }
+    }
+
+    @Test
+    fun `same text from two sources without shared identity evidence both survive across all 14 apps (#1721)`() {
+        // Mutant: widening ScanDedupeTracker to collapse an uncertain/null capture against a named
+        // capture from another source (or vice versa) on text alone drops the second capture without
+        // shared message identity evidence and fails this row.
+        assertEquals(14, MonitoredApps.APP_KEYS.size)
+        for (appKey in MonitoredApps.APP_KEYS) {
+            // 1. Named screen first -> uncertain/null notification second with identical text: BOTH survive.
+            val t1 = ScanDedupeTracker()
+            assertTrue(appKey, t1.canEnqueue(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1"))
+            t1.record(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1")
+            assertTrue(appKey, t1.canEnqueue(appKey, null, "hurtful line", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
+            t1.record(appKey, null, "hurtful line", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1")
+
+            // 2. Uncertain/null notification first -> named screen second with identical text: BOTH survive.
+            val t2 = ScanDedupeTracker()
+            assertTrue(appKey, t2.canEnqueue(appKey, null, "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
+            t2.record(appKey, null, "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1")
+            assertTrue(appKey, t2.canEnqueue(appKey, "Alex", "hurtful line", 2_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1"))
+
+            // 3. Same-source non-WhatsApp screen capture whose contact changes or vanishes keeps separate entries.
+            val t3 = ScanDedupeTracker()
+            val screenOcc = "$appKey:screen:sig:0"
+            assertTrue(appKey, t3.canEnqueue(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc))
+            t3.record(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc)
+            assertTrue(appKey, t3.canEnqueue(appKey, null, "hurtful line", 2_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc))
+
+            // 4. Two distinct named chats saying the exact same words both survive.
+            val t4 = ScanDedupeTracker()
+            assertTrue(appKey, t4.canEnqueue(appKey, "Alex", "same words", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-alex"))
+            t4.record(appKey, "Alex", "same words", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-alex")
+            assertTrue(appKey, t4.canEnqueue(appKey, "Sam", "same words", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-sam"))
+
+            // 5. Dual Apps second copy (userId=999) never collides with primary copy (userId=0).
+            val t5 = ScanDedupeTracker()
+            assertTrue(appKey, t5.canEnqueue(appKey, "Alex", "dual copy line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-0", userId = 0))
+            t5.record(appKey, "Alex", "dual copy line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-0", userId = 0)
+            assertTrue(appKey, t5.canEnqueue(appKey, "Alex", "dual copy line", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-999", userId = 999))
         }
     }
 }

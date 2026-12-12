@@ -470,4 +470,145 @@ class ConversationCapturePolicyTest {
         tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null))
         assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null)).size)
     }
+
+    @Test
+    fun `headerless closing snapshot on the same OS window does not re-emit already seen sent or received lines (#1721)`() {
+        // Mutant (#1721 narrow fix): dropping `activeNamedByWindow` lookup creates a fresh anonymous bucket when
+        // `conversation_contact_name` disappears on chat close / MIUI transition, re-emitting all 4 lines.
+        var nowMs = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
+        val namedNodes = listOf(
+            header("Alex Rivera").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("line one").copy(windowId = 42),
+            bubble("line two").copy(windowId = 42),
+            bubble("line three").copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        val initial = tracker.newCaptures("whatsapp", namedNodes, windowGeneration = 1L)
+        assertEquals(4, initial.size)
+        assertEquals("Alex Rivera", initial.last().contact)
+
+        // Exiting window / keyboard dismissal snapshot within 5 s of named header, same generation: no duplicate.
+        nowMs = 2_500L
+        val headerlessSameWindow = listOf(
+            row().copy(windowId = 42),
+            bubble("line one").copy(windowId = 42),
+            bubble("line two").copy(windowId = 42),
+            bubble("line three").copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        assertEquals(0, tracker.newCaptures("whatsapp", headerlessSameWindow, windowGeneration = 1L).size)
+
+        // A genuinely new line appearing on the same window while header is absent is NOT dropped.
+        nowMs = 3_000L
+        val headerlessWithNewLine = headerlessSameWindow + bubble("genuinely new fifth line").copy(windowId = 42)
+        val emitted = tracker.newCaptures("whatsapp", headerlessWithNewLine, windowGeneration = 1L)
+        assertEquals(listOf("genuinely new fifth line"), emitted.map { it.text })
+    }
+
+    @Test
+    fun `two separately identified anonymous windows keep independent state (#1721)`() {
+        // Mutant: collapsing all unlinked headerless windows into one shared anonymous bucket drops
+        // identical lines captured from a second distinct anonymous OS window (windowId=72).
+        var nowMs = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
+        val anonWindowA = listOf(
+            row().copy(windowId = 71),
+            bubble("same anonymous words").copy(windowId = 71),
+        )
+        val anonWindowB = listOf(
+            row().copy(windowId = 72),
+            bubble("same anonymous words").copy(windowId = 72),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", anonWindowA, windowGeneration = 1L).size)
+        // Redraw of anonymous window A is deduped within window A.
+        nowMs = 2_000L
+        assertEquals(0, tracker.newCaptures("whatsapp", anonWindowA, windowGeneration = 1L).size)
+        // Distinct anonymous window B with the exact same text MUST still emit (independent state).
+        nowMs = 2_500L
+        assertEquals(1, tracker.newCaptures("whatsapp", anonWindowB, windowGeneration = 1L).size)
+    }
+
+    @Test
+    fun `named window link uses monotonic elapsed time, ignores wall-clock rollback, and blocks straddling reads (#1721)`() {
+        // Mutant 1: using wall clock instead of monotonic elapsed time lets wall-clock rollback extend the 5 s bridge.
+        // Mutant 2: letting headerless snapshots refresh `namedSeenAtMonoMs` keeps the link alive at mono=6_500ms.
+        // Mutant 3: ignoring `allowWindowLink = false` creates or consumes a link during a straddling visit change.
+        var wallMs = 1_000_000L
+        var monoMs = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        val namedNodes = listOf(
+            header("Alex").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        val headerlessNodes = listOf(
+            row().copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", namedNodes, windowGeneration = 1L).size)
+
+        // At mono=4_000ms (3 s since named header): bridged, and MUST NOT refresh namedSeenAtMonoMs.
+        monoMs = 4_000L
+        wallMs = 1_003_000L
+        assertEquals(0, tracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 1L).size)
+
+        // Wall clock rolls back 10 minutes, while monotonic clock advances to 6_500ms (5.5 s > 5 s bridge):
+        // bridge MUST expire because monotonic elapsed time passed 5 s regardless of wall-clock rollback.
+        monoMs = 6_500L
+        wallMs = 400_000L
+        assertEquals(1, tracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 1L).size)
+
+        // Straddling read (`allowWindowLink = false`) on a named snapshot processes independently
+        // without installing a continuity link for subsequent headerless snapshots.
+        val straddleTracker = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 10_000L
+        assertEquals(1, straddleTracker.newCaptures("whatsapp", namedNodes, windowGeneration = null, allowWindowLink = false).size)
+        monoMs = 10_100L
+        assertEquals(1, straddleTracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 2L, allowWindowLink = true).size)
+
+        // Fresh named capture on generation 2, followed 100 ms later by window generation bump to 3:
+        // even within 100 ms, a window state transition drops the link immediately.
+        val tracker2 = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 20_000L
+        assertEquals(1, tracker2.newCaptures("whatsapp", namedNodes, windowGeneration = 2L).size)
+        monoMs = 20_100L
+        assertEquals(1, tracker2.newCaptures("whatsapp", headerlessNodes, windowGeneration = 3L).size)
+
+        // Explicit invalidateWindowLinks (called on TYPE_WINDOW_STATE_CHANGED) also drops the link immediately.
+        val tracker3 = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 30_000L
+        assertEquals(1, tracker3.newCaptures("whatsapp", namedNodes, windowGeneration = 5L).size)
+        tracker3.invalidateWindowLinks("com.whatsapp", userId = 0)
+        monoMs = 30_100L
+        assertEquals(1, tracker3.newCaptures("whatsapp", headerlessNodes, windowGeneration = 5L).size)
+    }
+
+    @Test
+    fun `same text in a different named chat or Dual Apps profile is never swallowed (#1721)`() {
+        var nowMs = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
+        val chatA = listOf(
+            header("Alex").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", chatA, windowGeneration = 1L).size)
+
+        // Switching to another named chat on the same OS window immediately updates window ownership and emits.
+        val chatB = listOf(
+            header("Sam").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", chatB, windowGeneration = 1L).size)
+
+        // Dual Apps second copy (userId=999) on the same windowId does not share named window continuity with primary (userId=0).
+        val secondCopyHeaderless = listOf(
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", secondCopyHeaderless, userId = 999, windowGeneration = 1L).size)
+    }
 }
