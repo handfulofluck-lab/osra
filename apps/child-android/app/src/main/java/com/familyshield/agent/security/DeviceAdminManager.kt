@@ -70,8 +70,7 @@ class DeviceAdminManager @Inject constructor(
         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
         putExtra(
             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-            "OSRA needs device-admin rights to stop this app being uninstalled and to lock the device " +
-                "when your parent asks.",
+            context.getString(com.familyshield.agent.R.string.device_admin_add_explanation),
         )
     }
 

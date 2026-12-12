@@ -517,7 +517,7 @@ private fun OverlayScreen(
                 Text(
                     text = stringResource(title),
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.ink,
                     textAlign = TextAlign.Center,
@@ -526,7 +526,7 @@ private fun OverlayScreen(
                 Text(
                     text = stringResource(subtitle),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.muted,
                     textAlign = TextAlign.Center,
@@ -536,7 +536,7 @@ private fun OverlayScreen(
                     Text(
                         text = stringResource(R.string.lock_always_allowed_heading),
                         style = MaterialTheme.typography.titleSmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                         textAlign = TextAlign.Center,
@@ -573,7 +573,7 @@ private fun OverlayScreen(
                     Text(
                         text = stringResource(R.string.lock_emergency_call),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -591,7 +591,7 @@ private fun OverlayScreen(
                     Text(
                         text = stringResource(R.string.c02_call_parent),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -661,7 +661,7 @@ private fun AllowedAppIconTile(
             Text(
                 text = app.label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
