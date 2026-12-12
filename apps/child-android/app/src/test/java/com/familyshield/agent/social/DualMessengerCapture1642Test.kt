@@ -104,6 +104,8 @@ class DualMessengerCapture1642Test {
                 parentViewIdResourceName = "com.whatsapp:id/conversation_text_row",
                 conversationRowKey = "row-in",
                 windowId = 7,
+                boundsLeft = 40,
+                boundsRight = 460,
             ),
             ConversationCapturePolicy.VisibleNode(
                 text = "10:01",
@@ -114,6 +116,8 @@ class DualMessengerCapture1642Test {
                 parentViewIdResourceName = "com.whatsapp:id/conversation_text_row",
                 conversationRowKey = "row-in",
                 windowId = 7,
+                boundsLeft = 40,
+                boundsRight = 460,
             ),
             ConversationCapturePolicy.VisibleNode(
                 text = "sent reply to mum",
@@ -146,7 +150,12 @@ class DualMessengerCapture1642Test {
                 windowId = 7,
             ),
         )
-        val parsed = ConversationCapturePolicy.parse(nodes, packageId = "com.whatsapp")
+        val parsed = ConversationCapturePolicy.parse(
+            nodes,
+            packageId = "com.whatsapp",
+            containerLeft = 0,
+            containerRight = 1000,
+        )
         assertNotNull(parsed)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed!!.directions)
 

@@ -1,6 +1,7 @@
 package com.familyshield.agent.social
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
@@ -38,6 +39,8 @@ class SocialCaptureTest {
         editable: Boolean = false,
         focused: Boolean = false,
         children: List<AccessibilityNodeInfo> = emptyList(),
+        boundsLeft: Int? = null,
+        boundsRight: Int? = null,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(viewIdResourceName).thenReturn(id)
         Mockito.`when`(this.text).thenReturn(text)
@@ -47,6 +50,14 @@ class SocialCaptureTest {
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
         Mockito.`when`(childCount).thenReturn(children.size)
+        if (boundsLeft != null && boundsRight != null) {
+            Mockito.doAnswer { inv ->
+                val rect = inv.getArgument<Rect>(0)
+                rect.left = boundsLeft
+                rect.right = boundsRight
+                null
+            }.`when`(this).getBoundsInScreen(Mockito.any(Rect::class.java))
+        }
         children.forEachIndexed { index, child ->
             Mockito.`when`(getChild(index)).thenReturn(child)
             Mockito.`when`(child.parent).thenReturn(this)
@@ -815,7 +826,12 @@ class SocialCaptureTest {
                 if (outgoing) node(null, "com.whatsapp:id/status", "android.widget.ImageView") else null,
             ))
             val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
-                node(text, "com.whatsapp:id/message_text"),
+                node(
+                    text,
+                    "com.whatsapp:id/message_text",
+                    boundsLeft = if (outgoing) 540 else 40,
+                    boundsRight = if (outgoing) 960 else 460,
+                ),
                 date,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
@@ -825,11 +841,11 @@ class SocialCaptureTest {
             node("Peer", "com.whatsapp:id/conversation_contact_name"),
             messageRow("received", outgoing = false),
             messageRow("sent", outgoing = true),
-        ))
+        ), boundsLeft = 0, boundsRight = 1000)
         val out = mutableListOf<ConversationCapturePolicy.VisibleNode>()
 
         capture().collectVisibleText(root, StringBuilder(), out)
-        val parsed = ConversationCapturePolicy.parse(out)
+        val parsed = ConversationCapturePolicy.parse(out, containerLeft = 0, containerRight = 1000)
 
         assertEquals(listOf("received", "sent"), parsed?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
@@ -855,11 +871,11 @@ class SocialCaptureTest {
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
         val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
-            node("hello", "com.whatsapp:id/message_text"), date,
+            node("hello", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460), date,
         ))
         val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
         val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
-        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer), boundsLeft = 0, boundsRight = 1000)
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
             .thenReturn(listOf(header))
 
@@ -898,16 +914,16 @@ class SocialCaptureTest {
         })
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val received = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
-            node("received line", "com.whatsapp:id/message_text"),
+            node("received line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
             node("14:00", "com.whatsapp:id/date"),
         ))
         val sent = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
-            node("sent line", "com.whatsapp:id/message_text"),
+            node("sent line", "com.whatsapp:id/message_text", boundsLeft = 540, boundsRight = 960),
             node("14:00", "com.whatsapp:id/date"),
             node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
         ))
-        val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent))
-        val root = node(null, "com.whatsapp:id/root", children = listOf(header, list))
+        val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent), boundsLeft = 0, boundsRight = 1000)
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, list), boundsLeft = 0, boundsRight = 1000)
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
             .thenReturn(listOf(header))
 
@@ -1273,7 +1289,14 @@ class SocialCaptureTest {
                 null
             }
             val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOfNotNull(
-                node(message, "com.whatsapp:id/message_text"), date, status,
+                node(
+                    message,
+                    "com.whatsapp:id/message_text",
+                    boundsLeft = if (outbound) 540 else 40,
+                    boundsRight = if (outbound) 960 else 460,
+                ),
+                date,
+                status,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
             return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
@@ -1282,7 +1305,7 @@ class SocialCaptureTest {
             header,
             row("incoming line", outbound = false),
             row("outgoing line", outbound = true),
-        )).apply {
+        ), boundsLeft = 0, boundsRight = 1000).apply {
             Mockito.`when`(packageName).thenReturn("com.whatsapp")
             Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
                 .thenReturn(listOf(header))
@@ -1297,7 +1320,7 @@ class SocialCaptureTest {
         val controlRoot = chatTreeWithBothDirections()
         val collected = mutableListOf<ConversationCapturePolicy.VisibleNode>()
         capture.collectVisibleText(controlRoot, StringBuilder(), collected)
-        val control = ConversationCapturePolicy.parse(collected)
+        val control = ConversationCapturePolicy.parse(collected, containerLeft = 0, containerRight = 1000)
         assertEquals(listOf("incoming line", "outgoing line"), control?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), control?.directions)
 

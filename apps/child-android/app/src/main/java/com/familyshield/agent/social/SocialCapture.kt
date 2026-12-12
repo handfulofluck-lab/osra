@@ -1,5 +1,7 @@
 package com.familyshield.agent.social
 
+import android.graphics.Rect
+import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.AgentSettings
@@ -212,6 +214,13 @@ class SocialCapture @Inject constructor(
         var rereadHeader: String? = null
         try {
             collectVisibleText(root, StringBuilder(), texts, listEvidence)
+            if (listEvidence.containerLeft == null || listEvidence.containerRight == null) {
+                val rootRect = Rect()
+                if (runCatching { root.getBoundsInScreen(rootRect); rootRect.right > rootRect.left }.getOrDefault(false)) {
+                    listEvidence.containerLeft = rootRect.left
+                    listEvidence.containerRight = rootRect.right
+                }
+            }
             if (appKey == "whatsapp") {
                 val headers = runCatching {
                     root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
@@ -235,10 +244,16 @@ class SocialCapture @Inject constructor(
                 return
             }
             if (appKey == "whatsapp") {
+                val isRtl = runCatching {
+                    context.resources?.configuration?.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                }.getOrDefault(false)
                 val conversation = ConversationCapturePolicy.parse(
                     texts,
                     packageId = pkg,
                     listItemCount = listEvidence.itemCount,
+                    containerLeft = listEvidence.containerLeft,
+                    containerRight = listEvidence.containerRight,
+                    isRtl = isRtl,
                 ) ?: return
                 val assessment = identity.assess(
                     packageId = pkg,
@@ -277,6 +292,7 @@ class SocialCapture @Inject constructor(
                         occurrenceId = capture.occurrenceId,
                         contactUncertain = capture.contactUncertain,
                         userId = profileUserId,
+                        direction = capture.direction,
                     )
                 }
                 return
@@ -307,6 +323,7 @@ class SocialCapture @Inject constructor(
                     occurrenceId = occurrenceId,
                     contactUncertain = true,
                     userId = profileUserId,
+                    direction = Direction.UNKNOWN,
                 )
             }
         }
@@ -417,7 +434,11 @@ class SocialCapture @Inject constructor(
      * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
      * scrollable collection on screen is the conversation list; null when none is exposed.
      */
-    internal class ListEvidence(var itemCount: Int? = null)
+    internal class ListEvidence(
+        var itemCount: Int? = null,
+        var containerLeft: Int? = null,
+        var containerRight: Int? = null,
+    )
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
@@ -428,8 +449,17 @@ class SocialCapture @Inject constructor(
         listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
-        node.collectionInfo?.rowCount?.takeIf { it > 0 && node.isScrollable }?.let { rows ->
-            if (rows > (listEvidence.itemCount ?: 0)) listEvidence.itemCount = rows
+        if (node.isScrollable) {
+            val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
+            val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
+            if (grows) listEvidence.itemCount = rows
+            if (grows || listEvidence.containerLeft == null) {
+                val listRect = Rect()
+                if (runCatching { node.getBoundsInScreen(listRect); listRect.right > listRect.left }.getOrDefault(false)) {
+                    listEvidence.containerLeft = listRect.left
+                    listEvidence.containerRight = listRect.right
+                }
+            }
         }
         val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
         val currentRowKey = if (ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())) {
@@ -439,6 +469,8 @@ class SocialCapture @Inject constructor(
         }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
+            val nodeRect = Rect()
+            val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
             out.add(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
@@ -450,6 +482,8 @@ class SocialCapture @Inject constructor(
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
                     listItemIndex = currentItemIndex,
+                    boundsLeft = if (hasBounds) nodeRect.left else null,
+                    boundsRight = if (hasBounds) nodeRect.right else null,
                 ),
             )
             budget.append(text).append('\n')

@@ -272,8 +272,14 @@ class ConversationCapturePolicyTest {
         assertTrue(conversation?.messages?.isNotEmpty() == true)
     }
 
-    private fun measuredBubble(text: String, rowKey: String, outgoing: Boolean): List<ConversationCapturePolicy.VisibleNode> = buildList {
-        add(bubble(text).copy(conversationRowKey = rowKey))
+    private fun measuredBubble(
+        text: String,
+        rowKey: String,
+        outgoing: Boolean,
+        boundsLeft: Int? = if (outgoing) 520 else 40,
+        boundsRight: Int? = if (outgoing) 960 else 460,
+    ): List<ConversationCapturePolicy.VisibleNode> = buildList {
+        add(bubble(text).copy(conversationRowKey = rowKey, boundsLeft = boundsLeft, boundsRight = boundsRight))
         add(node("18:42", "com.whatsapp:id/date").copy(conversationRowKey = rowKey))
         if (outgoing) {
             add(node(null, "com.whatsapp:id/status", "android.widget.ImageView").copy(conversationRowKey = rowKey))
@@ -281,15 +287,49 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
-    fun `measured status and date ancestry assigns both directions without geometry`() {
+    fun `measured status and start-aligned geometry assign both directions (#1708)`() {
         val nodes = listOf(header(), row()) +
             measuredBubble("received", "row-in", outgoing = false) +
             measuredBubble("sent", "row-out", outgoing = true)
 
-        val parsed = ConversationCapturePolicy.parse(nodes)
+        val parsed = ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000, isRtl = false)
 
         assertEquals(listOf("received", "sent"), parsed?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
+    }
+
+    @Test
+    fun `missing status without geometry bounds never assumes INBOUND (#1708)`() {
+        // Mutant (#1708 MIUI regression): returning INBOUND whenever `status` is absent mislabels
+        // the child's own sent WhatsApp messages as Received when MIUI hides the tick ImageView.
+        val nodes = listOf(header(), row()) +
+            measuredBubble("sent without tick", "row-miui", outgoing = false, boundsLeft = null, boundsRight = null)
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("sent without tick"), parsed?.messages)
+        assertEquals(listOf(Direction.UNKNOWN), parsed?.directions)
+    }
+
+    @Test
+    fun `missing status with clear LTR and RTL bubble bounds classifies OUTBOUND, INBOUND, and wide UNKNOWN (#1708)`() {
+        // Mutant: ignoring isRtl swaps INBOUND and OUTBOUND for Arabic/Urdu layouts; dropping asymmetry
+        // threshold mislabels full-width system/long bubbles.
+        val ltrNodes = listOf(header(), row()) +
+            measuredBubble("ltr incoming", "row-ltr-in", outgoing = false, boundsLeft = 40, boundsRight = 460) +
+            measuredBubble("ltr outgoing no tick", "row-ltr-out", outgoing = false, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("ltr full width ambiguous", "row-ltr-wide", outgoing = false, boundsLeft = 60, boundsRight = 940)
+
+        val parsedLtr = ConversationCapturePolicy.parse(ltrNodes, containerLeft = 0, containerRight = 1000, isRtl = false)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.UNKNOWN), parsedLtr.directions)
+
+        // In RTL (Arabic/Urdu): start is right (INBOUND), end is left (OUTBOUND).
+        val rtlNodes = listOf(header(), row()) +
+            measuredBubble("rtl incoming", "row-rtl-in", outgoing = false, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("rtl outgoing no tick", "row-rtl-out", outgoing = false, boundsLeft = 40, boundsRight = 460)
+
+        val parsedRtl = ConversationCapturePolicy.parse(rtlNodes, containerLeft = 0, containerRight = 1000, isRtl = true)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsedRtl.directions)
     }
 
     @Test
@@ -319,7 +359,7 @@ class ConversationCapturePolicyTest {
         val nodes = listOf(header(), row()) +
             measuredBubble("received safe\nreceived harmful", "row-in", outgoing = false) +
             measuredBubble("sent safe\r\nsent harmful", "row-out", outgoing = true)
-        val parsed = ConversationCapturePolicy.parse(nodes)!!
+        val parsed = ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000)!!
 
         assertEquals(
             listOf("received safe", "received harmful", "sent safe", "sent harmful"),
@@ -333,7 +373,7 @@ class ConversationCapturePolicyTest {
         val first = tracker.newCaptures("whatsapp", parsed)
         assertEquals(4, first.size)
         assertEquals(parsed.directions, first.map { it.direction })
-        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000)!!).size)
     }
 
     @Test

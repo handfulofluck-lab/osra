@@ -17,6 +17,9 @@ internal object ConversationCapturePolicy {
         val windowId: Int? = null,
         /** #1476 (Kimi Code): adapter position of the list item this node sits in, when the list exposes it. */
         val listItemIndex: Int? = null,
+        /** #1708: optional horizontal screen bounds of this node (positive width only) for bubble side verification. */
+        val boundsLeft: Int? = null,
+        val boundsRight: Int? = null,
     )
 
     data class Conversation(
@@ -53,6 +56,9 @@ internal object ConversationCapturePolicy {
         nodes: List<VisibleNode>,
         packageId: String = "com.whatsapp",
         listItemCount: Int? = null,
+        containerLeft: Int? = null,
+        containerRight: Int? = null,
+        isRtl: Boolean = false,
     ): Conversation? {
         if (nodes.isEmpty()) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
@@ -68,7 +74,17 @@ internal object ConversationCapturePolicy {
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
-            directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            directions = messageRows.map { (node, _) ->
+                directionFor(
+                    rowKey = node.conversationRowKey,
+                    bubbleNode = node,
+                    nodes = nodes,
+                    packageId = packageId,
+                    containerLeft = containerLeft,
+                    containerRight = containerRight,
+                    isRtl = isRtl,
+                )
+            },
             listItemCount = listItemCount?.takeIf { it > 0 },
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
         )
@@ -84,7 +100,27 @@ internal object ConversationCapturePolicy {
     private fun isBubbleParent(parentId: String, packageId: String): Boolean =
         matches(parentId, "conversation_text_row", packageId) || matches(parentId, "conversation_row_text", packageId)
 
-    private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
+    /**
+     * #1708: positive-only direction classification for a recognised WhatsApp bubble row.
+     *
+     * - Returns `null` when the row lacks a verified `date` sibling (partial/unverified row).
+     * - Returns [Direction.OUTBOUND] when WhatsApp's `status` tick `ImageView` is present in the row.
+     * - **Never assumes [Direction.INBOUND] from the absence of `status`:** on MIUI and freshly sent
+     *   rows, `status` can be absent or unexposed on the child's own sent messages. Without `status`,
+     *   direction is verified ONLY when clear horizontal bubble alignment inside the conversation
+     *   container separates start-aligned (`INBOUND`) from end-aligned (`OUTBOUND`) bubbles (respecting
+     *   RTL layout direction); otherwise returns [Direction.UNKNOWN] so Parent never shows an inverted
+     *   "Received" label or victim coaching for the child's own message.
+     */
+    private fun directionFor(
+        rowKey: String?,
+        bubbleNode: VisibleNode,
+        nodes: List<VisibleNode>,
+        packageId: String,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean,
+    ): Direction? {
         if (rowKey == null) return null
         val row = nodes.filter { it.conversationRowKey == rowKey }
         val hasDate = row.any {
@@ -92,9 +128,52 @@ internal object ConversationCapturePolicy {
         }
         if (!hasDate) return null
         val hasStatus = row.any {
-            matches(it.viewIdResourceName, "status", packageId) && it.className == "android.widget.ImageView"
+            matches(it.viewIdResourceName, "status", packageId) &&
+                (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
         }
-        return if (hasStatus) Direction.OUTBOUND else Direction.INBOUND
+        if (hasStatus) return Direction.OUTBOUND
+        return directionFromBounds(
+            bubbleLeft = bubbleNode.boundsLeft,
+            bubbleRight = bubbleNode.boundsRight,
+            containerLeft = containerLeft,
+            containerRight = containerRight,
+            isRtl = isRtl,
+        )
+    }
+
+    /**
+     * Verifies bubble alignment against the conversation list container when bounds are exposed.
+     * Requires both a near-edge anchor (<= 20% container margin on the bubble's side) AND a clear
+     * directional asymmetry (>= 15% of container width difference between opposite margins), so
+     * centered chips, wide/full-width bubbles, or missing bounds honestly return [Direction.UNKNOWN].
+     */
+    internal fun directionFromBounds(
+        bubbleLeft: Int?,
+        bubbleRight: Int?,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean = false,
+    ): Direction {
+        if (bubbleLeft == null || bubbleRight == null || containerLeft == null || containerRight == null) {
+            return Direction.UNKNOWN
+        }
+        val containerWidth = containerRight - containerLeft
+        val bubbleWidth = bubbleRight - bubbleLeft
+        if (containerWidth <= 0 || bubbleWidth <= 0) return Direction.UNKNOWN
+        if (bubbleLeft < containerLeft - containerWidth / 10 || bubbleRight > containerRight + containerWidth / 10) {
+            return Direction.UNKNOWN
+        }
+        val leftMargin = (bubbleLeft - containerLeft).coerceAtLeast(0)
+        val rightMargin = (containerRight - bubbleRight).coerceAtLeast(0)
+        val startMargin = if (isRtl) rightMargin else leftMargin
+        val endMargin = if (isRtl) leftMargin else rightMargin
+        val maxAnchorMargin = (containerWidth * 20) / 100
+        val minAsymmetry = (containerWidth * 15) / 100
+        return when {
+            endMargin <= maxAnchorMargin && (startMargin - endMargin) >= minAsymmetry -> Direction.OUTBOUND
+            startMargin <= maxAnchorMargin && (endMargin - startMargin) >= minAsymmetry -> Direction.INBOUND
+            else -> Direction.UNKNOWN
+        }
     }
 
     class SeenTracker(

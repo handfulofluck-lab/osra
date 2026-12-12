@@ -44,6 +44,8 @@ object NotificationCapturePolicy {
         val postedAtMs: Long = 0L,
         /** #1642: Android user profile id (`0` = primary, `95`/`999` = Dual Messenger / Dual Apps clone). */
         val userId: Int = 0,
+        /** #1708: child's own MessagingStyle display name (`EXTRA_MESSAGING_PERSON` / `EXTRA_SELF_DISPLAY_NAME`), when exposed. */
+        val selfDisplayName: String? = null,
     )
 
     /** One thing worth scanning: the app key the backend knows, the sender, and the newest line. */
@@ -56,6 +58,8 @@ object NotificationCapturePolicy {
         val occurrenceId: String = "",
         /** #1642: Android user profile id (`0` = primary, `> 0` = second app copy). */
         val userId: Int = 0,
+        /** #1708: verified direction from MessagingStyle self vs sender, or [Direction.UNKNOWN] when unconfirmed. */
+        val direction: Direction = Direction.UNKNOWN,
     ) {
         val secondCopy: Boolean get() = userId > 0
     }
@@ -135,6 +139,7 @@ object NotificationCapturePolicy {
             // fromNotification takes CharSequence, so the upcast is explicit rather than positional.
             snapshot.messages.map { it as CharSequence? },
         ) ?: return null
+        val lastSender = snapshot.messageSenders.lastOrNull()
         return Capture(
             appKey = appKey,
             contact = contact,
@@ -142,6 +147,7 @@ object NotificationCapturePolicy {
             key = snapshot.key,
             postedAtMs = snapshot.postedAtMs,
             userId = snapshot.userId,
+            direction = directionFor(snapshot, lastSender),
         )
     }
 
@@ -223,6 +229,22 @@ object NotificationCapturePolicy {
         ScanQueuePolicy.contactOf(sender)
             ?: ScanQueuePolicy.contactOf(snapshot.conversationTitle)
             ?: ScanQueuePolicy.contactOf(snapshot.title)
+
+    /**
+     * #1708: positive-only direction for a notification line across all 14 monitored apps.
+     * Only when Android's `MessagingStyle` exposes BOTH the line's [sender] AND the child's own
+     * [Snapshot.selfDisplayName] can we confirm whether a line is an inline-reply (`OUTBOUND`) or
+     * received from someone else (`INBOUND`). Otherwise returns [Direction.UNKNOWN] (never guesses).
+     */
+    internal fun directionFor(snapshot: Snapshot, sender: String?): Direction {
+        val cleanSelf = snapshot.selfDisplayName?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        val cleanSender = sender?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        return if (cleanSender.equals(cleanSelf, ignoreCase = true)) {
+            Direction.OUTBOUND
+        } else {
+            Direction.INBOUND
+        }
+    }
 
     /**
      * Issue #1027: the stateful half of the capture decision — which lines of a notification have already been
@@ -320,6 +342,7 @@ object NotificationCapturePolicy {
                     postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
                     occurrenceId = occurrenceId(snapshot, indexed.index),
                     userId = snapshot.userId,
+                    direction = directionFor(snapshot, indexed.value.sender),
                 )
             }
         }
@@ -401,6 +424,7 @@ object NotificationCapturePolicy {
                     postedAtMs = line.atMs,
                     occurrenceId = occurrence.occurrenceId,
                     userId = snapshot.userId,
+                    direction = directionFor(snapshot, line.sender),
                 )
             }
         }

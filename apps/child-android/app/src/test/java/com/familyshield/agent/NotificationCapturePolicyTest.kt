@@ -31,13 +31,15 @@ class NotificationCapturePolicyTest {
         messageTimesMs: List<Long?> = emptyList(),
         messageSenders: List<String?> = emptyList(),
         conversationTitle: String? = null,
+        selfDisplayName: String? = null,
         removed: Boolean = false,
         postedAtMs: Long = 1000L,
     ) = NotificationCapturePolicy.Snapshot(
         packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1",
         title = title, text = text, bigText = bigText, messages = messages,
         messageTimesMs = messageTimesMs, messageSenders = messageSenders,
-        conversationTitle = conversationTitle, isRemoved = removed, postedAtMs = postedAtMs,
+        conversationTitle = conversationTitle, selfDisplayName = selfDisplayName,
+        isRemoved = removed, postedAtMs = postedAtMs,
     )
 
     @Test
@@ -711,17 +713,84 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
-    fun `notification adapter feeds fresh redacted lines into context without inventing direction or verified identity`() {
-        // Mutant: omitting the common recorder, using event-time direction, or dropping the uncertainty flag
-        // leaves closed-chat context missing or presents its identity as verified.
+    fun `notification adapter feeds fresh redacted lines with positive-only direction into context and queue (#1708)`() {
+        // Mutant: omitting the common recorder, reverting to hardcoded direction, or dropping the uncertainty flag
+        // breaks direction forwarding or presents notification identity as verified.
         val service = java.io.File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
         val record = service.indexOf("queue.recordContextLine(")
         val enqueue = service.indexOf("queue.enqueue(", record)
 
         assertTrue("notification capture must call the common context recorder", record >= 0)
         assertTrue("context recording must precede queueing", record < enqueue)
-        assertTrue(service.contains("direction = Direction.UNKNOWN"))
+        assertTrue(service.contains("direction = capture.direction"))
         assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
         assertTrue(service.contains("contactUncertain = true"))
+    }
+
+    @Test
+    fun `positive-only direction across all 14 monitored apps on notification path (#1708)`() {
+        // Mutant: defaulting plain notifications to INBOUND or ignoring selfDisplayName breaks the #1708 contract
+        // (verified INBOUND / verified OUTBOUND when MessagingStyle proves self vs sender, UNKNOWN otherwise).
+        val packageByAppKey = mapOf(
+            "whatsapp" to "com.whatsapp",
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+            "messenger" to "com.facebook.orca",
+        )
+        assertEquals(MonitoredApps.APP_KEYS, packageByAppKey.keys)
+        for ((appKey, pkg) in packageByAppKey) {
+            // 1. Verified MessagingStyle inbound (sender != selfDisplayName) -> INBOUND.
+            val inbound = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|1|null|1",
+                    text = null,
+                    messages = listOf("hurtful incoming"),
+                    messageTimesMs = listOf(1_000L),
+                    messageSenders = listOf("Other Person"),
+                    selfDisplayName = "Child User",
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.INBOUND), inbound.map { it.direction })
+
+            // 2. Verified MessagingStyle outbound (sender == selfDisplayName, e.g. inline reply) -> OUTBOUND.
+            val outbound = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|2|null|2",
+                    text = null,
+                    messages = listOf("child inline reply"),
+                    messageTimesMs = listOf(2_000L),
+                    messageSenders = listOf("Child User"),
+                    selfDisplayName = "Child User",
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.OUTBOUND), outbound.map { it.direction })
+
+            // 3. Plain notification without selfDisplayName -> UNKNOWN (never guessed).
+            val unknown = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|3|null|3",
+                    title = "Other Person",
+                    text = "plain notification line",
+                    selfDisplayName = null,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.UNKNOWN), unknown.map { it.direction })
+        }
     }
 }
