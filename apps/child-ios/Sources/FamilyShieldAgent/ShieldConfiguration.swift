@@ -71,9 +71,20 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         // resolved here is used for the text *and* recorded for every target of this shield, so what it says and
         // what its tap does still come from one answer.
         let situation = resolved
-        for target in targets.compactMap({ $0 }) + categoryTargets.compactMap({ $0 }) {
-            ShieldCauseStore.record(situation, for: [target])
+        let appKeys = targets.compactMap { $0 }
+        let categoryKeys = categoryTargets.compactMap { $0 }
+        var recorded = true
+        for target in appKeys + categoryKeys {
+            recorded = ShieldCauseStore.record(situation, for: [target]) && recorded
         }
+        let isDaily: Bool
+        switch situation {
+        case .dailyLimit, .dailyLimitRequestSent: isDaily = true
+        case .window: isDaily = false
+        }
+        // #1787 device row: which tokens this shield could be tapped on, and whether the record landed. Kinds and
+        // counts only — never a token, a bundle identifier or a child or device id.
+        logger.info("shield_cause drawn daily=\(isDaily, privacy: .public) app_keys=\(appKeys.count, privacy: .public) category_keys=\(categoryKeys.count, privacy: .public) recorded=\(recorded, privacy: .public)")
         return ShieldText.make(situation: situation, language: ShieldText.resolvedLanguage())
     }
 
@@ -170,12 +181,15 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         default: tap = .other
         }
         let outcome = ShieldTapPolicy.outcome(tap)
-        #if DEBUG
-        // #1279 device row: which handler fired ('app'/'web'/'category'), and whether a cause was recorded for it.
+        // #1279 / #1787 device row, in every build: which handler fired ('app'/'web'/'category') and what the store
+        // holds for that target ('daily', 'window' or 'missing'). Kinds only — never a token or an id.
         let kind = String(target.prefix(while: { $0 != ":" }))
-        let hasTimeCause = ShieldCauseStore.timeRequestResetsAt(for: target) != nil
-        Self.logger.debug("shield_tap handler=\(kind, privacy: .public) action=\(String(describing: action), privacy: .public) timeCause=\(hasTimeCause, privacy: .public)")
-        #endif
+        let found: String
+        switch ShieldCauseStore.cause(for: target) {
+        case .none: found = "missing"
+        case .some(let cause): found = cause.isDailyLimit ? "daily" : "window"
+        }
+        Self.logger.info("shield_tap handler=\(kind, privacy: .public) action=\(String(describing: action), privacy: .public) cause=\(found, privacy: .public)")
         // #744: one request per target every few minutes; further taps keep the shield and send nothing.
         if outcome.alertsParent,
            ShieldTapPolicy.shouldSendRequest(target: target, defaults: UserDefaults(suiteName: AgentIdentityStore.suiteName)) {

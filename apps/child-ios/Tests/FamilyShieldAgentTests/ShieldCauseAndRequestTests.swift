@@ -8,16 +8,68 @@ final class ShieldCauseAndRequestTests: XCTestCase {
     /// 2030-02-04 16:53:20 UTC — an arbitrary fixed instant, so a failure prints a date, not "now".
     private let day = Date(timeIntervalSince1970: 1_900_000_000)
 
+    private var causeDirectory: URL!
+
     override func setUp() {
         super.setUp()
+        // #1787: the cause map is a file; each test gets its own folder so no run can see another's rows.
+        causeDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("shield-causes-\(UUID().uuidString)")
+        ShieldCauseStore.directoryOverride = causeDirectory
         ShieldCauseStore.clear()
         DailyLimitRequestStore.clear()
     }
 
     override func tearDown() {
         ShieldCauseStore.clear()
+        ShieldCauseStore.directoryOverride = nil
+        try? FileManager.default.removeItem(at: causeDirectory)
         DailyLimitRequestStore.clear()
         super.tearDown()
+    }
+
+    // MARK: - #1787: the cause survives the trip to the action extension
+
+    /// The mutant this holds: the unlocked read-modify-write of the first version. Configurations drawn at the same
+    /// moment each read the map, add their own row and write it back, so all but one row can be lost — the daily
+    /// shield's tap then finds nothing and sends an ordinary access request (#1787, test iPhone, 12 Dec).
+    func testConfigurationsDrawnAtOnceAllKeepTheirRow() {
+        let count = 40
+        XCTAssertLessThan(count, ShieldCauseStore.capacity, "the row stays inside the pruning bound")
+        DispatchQueue.concurrentPerform(iterations: count) { index in
+            XCTAssertTrue(ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: ["app:\(index)"]))
+        }
+        for index in 0..<count {
+            XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: "app:\(index)"), day, "row \(index) was lost")
+        }
+    }
+
+    /// The tap runs in another process, so what it reads is the file on disk, not anything held in memory here.
+    func testTheCauseIsReadBackFromTheSharedFile() throws {
+        let target = ShieldTargetKey.make("app", "Calculator")
+        XCTAssertTrue(ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [target]))
+        let file = causeDirectory.appendingPathComponent("shield-causes.json")
+        let rows = try JSONDecoder().decode([String: ShieldCauseStore.Row].self, from: Data(contentsOf: file))
+        XCTAssertEqual(rows[target], ShieldCauseStore.Row(s: 1, d: true, r: day.timeIntervalSince1970))
+    }
+
+    /// A store that cannot be written says so, so the configuration side can log it; the tap then finds no row and
+    /// still never invents a time request.
+    func testAStoreThatCannotBeWrittenSaysSoAndNeverInventsATimeRequest() throws {
+        let blocker = causeDirectory.appendingPathExtension("file")
+        try Data("x".utf8).write(to: blocker)
+        defer { try? FileManager.default.removeItem(at: blocker) }
+        ShieldCauseStore.directoryOverride = blocker
+        XCTAssertFalse(ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: ["app:A"]))
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: "app:A"))
+        ShieldCauseStore.directoryOverride = causeDirectory
+    }
+
+    /// Unpairing also drops the first version's `UserDefaults` map, so nothing of it is left behind.
+    func testClearRemovesTheLegacyDefaultsMap() {
+        let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)
+        defaults?.set(["app:A": ["s": 1.0, "d": 1.0, "r": 1.0]], forKey: "u105.shieldCauseByTarget")
+        ShieldCauseStore.clear()
+        XCTAssertNil(defaults?.object(forKey: "u105.shieldCauseByTarget"))
     }
 
     private func reporter() -> AlertReporter {
