@@ -1,0 +1,1 @@
+- Android Child: prevent duplicate "Unknown contact" captures when an open chat closes or loses its header on the same window, and extend 1-to-1 cross-source deduplication across all 14 monitored apps when one capture has a missing or uncertain contact while preserving genuine unknown-contact alerts and better-contact upgrades (#1721).

@@ -1,5 +1,6 @@
 package com.familyshield.agent.social
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,6 +127,56 @@ class ScanDedupeTrackerTest {
 
             // Re-posting the original notification still remains dropped inside the 10-minute window.
             assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 60_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
+        }
+    }
+
+    @Test
+    fun `all 14 monitored apps dedupe uncertain cross-source copies, allow better-contact upgrade once, keep unknown-only messages, and isolate distinct named chats (#1721)`() {
+        // Mutant (#1721): hashing contact into the lookup key causes screen-named + notification-null
+        // (and same-source contact-fluctuation on non-WhatsApp) to admit duplicate cards across all 14 apps.
+        assertEquals(14, MonitoredApps.APP_KEYS.size)
+        for (appKey in MonitoredApps.APP_KEYS) {
+            // 1. Named certain open-chat (sent or received) followed by uncertain/null notification -> dropped locally (1 card).
+            val t1 = ScanDedupeTracker()
+            assertTrue(appKey, t1.canEnqueue(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1", contactUncertain = false))
+            t1.record(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1", contactUncertain = false)
+            assertFalse(appKey, t1.canEnqueue(appKey, null, "hurtful line", 8_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1", contactUncertain = true))
+            assertFalse(appKey, t1.canEnqueue(appKey, "Group: Alex", "hurtful line", 9_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1", contactUncertain = true))
+
+            // 2. Uncertain/null notification first -> named certain screen second admits ONE upgrade so API keeps best contact & context;
+            //    a subsequent genuine repeat notification is still admitted because the 1-to-1 pair was consumed on both sides.
+            val t2 = ScanDedupeTracker()
+            assertTrue(appKey, t2.canEnqueue(appKey, null, "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1", contactUncertain = true))
+            t2.record(appKey, null, "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1", contactUncertain = true)
+            assertTrue(appKey, t2.canEnqueue(appKey, "Alex", "hurtful line", 5_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1", contactUncertain = false))
+            t2.record(appKey, "Alex", "hurtful line", 5_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1", contactUncertain = false)
+            // Re-checking the same screen occurrence stays dropped.
+            assertFalse(appKey, t2.canEnqueue(appKey, "Alex", "hurtful line", 6_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1", contactUncertain = false))
+            // A genuinely new repeat notification later still admits (1-to-1 pairing was finalized).
+            assertTrue(appKey, t2.canEnqueue(appKey, "Alex", "hurtful line", 20_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-2", contactUncertain = true))
+
+            // 3. Same-source non-WhatsApp screen capture whose header drops to null on redraw (same occurrenceId) -> dropped.
+            val t3 = ScanDedupeTracker()
+            val screenOcc = "$appKey:screen:sig:0"
+            assertTrue(appKey, t3.canEnqueue(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc, contactUncertain = true))
+            t3.record(appKey, "Alex", "hurtful line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc, contactUncertain = true)
+            assertFalse(appKey, t3.canEnqueue(appKey, null, "hurtful line", 8_000L, ScanQueuePolicy.SOURCE_SCREEN, screenOcc, contactUncertain = true))
+
+            // 4. Genuinely unknown-contact message with no named twin is NEVER dropped (Rule 1).
+            val t4 = ScanDedupeTracker()
+            assertTrue(appKey, t4.canEnqueue(appKey, null, "only unknown line", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-only", contactUncertain = true))
+
+            // 5. Two distinct named certain chats saying the exact same words are NEVER collapsed (Rule 2).
+            val t5 = ScanDedupeTracker()
+            assertTrue(appKey, t5.canEnqueue(appKey, "Alex", "same words", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-alex", contactUncertain = false))
+            t5.record(appKey, "Alex", "same words", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-alex", contactUncertain = false)
+            assertTrue(appKey, t5.canEnqueue(appKey, "Sam", "same words", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-sam", contactUncertain = false))
+
+            // 6. Dual Apps second copy (userId=999) never collides with primary copy (userId=0).
+            val t6 = ScanDedupeTracker()
+            assertTrue(appKey, t6.canEnqueue(appKey, "Alex", "dual copy line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-0", userId = 0, contactUncertain = false))
+            t6.record(appKey, "Alex", "dual copy line", 1_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-0", userId = 0, contactUncertain = false)
+            assertTrue(appKey, t6.canEnqueue(appKey, null, "dual copy line", 2_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-999", userId = 999, contactUncertain = true))
         }
     }
 }

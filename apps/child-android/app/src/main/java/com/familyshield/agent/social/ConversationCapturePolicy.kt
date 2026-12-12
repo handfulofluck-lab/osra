@@ -30,6 +30,12 @@ internal object ConversationCapturePolicy {
          */
         val listItemCount: Int? = null,
         val itemIndexes: List<Int?> = emptyList(),
+        /**
+         * #1721: OS accessibility window ID of this conversation snapshot when exposed, so a
+         * headerless exiting/transition snapshot on the same window stays attached to its
+         * conversation instead of spawning a fresh anonymous "Unknown contact" bucket.
+         */
+        val windowId: Int? = null,
     ) {
         /** True only when the list exposes positions and the last message row is the list's last item. */
         val liveTailVisible: Boolean
@@ -65,12 +71,15 @@ internal object ConversationCapturePolicy {
             ScanQueuePolicy.textLines(node.text).map { text -> node to text }
         }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
+        val windowId = messageRows.mapNotNull { it.first.windowId }.distinct().singleOrNull()
+            ?: nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }?.windowId
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
             directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
             listItemCount = listItemCount?.takeIf { it > 0 },
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
+            windowId = windowId,
         )
     }
 
@@ -116,6 +125,8 @@ internal object ConversationCapturePolicy {
         )
 
         private val seen = LinkedHashMap<String, Seen>()
+        /** #1721: maps `(packageId, appKey, userId, windowId)` to the last named conversation key in that OS window. */
+        private val activeNamedByWindow = HashMap<String, String>()
         val trackedConversations: Int get() = seen.size
 
         fun newCaptures(
@@ -135,7 +146,23 @@ internal object ConversationCapturePolicy {
             userId: Int = 0,
         ): List<Capture> {
             prune()
-            val key = conversationKey(appKey, conversation.contact, packageId, userId)
+            val trimmedContact = conversation.contact?.trim()?.takeIf { it.isNotEmpty() }
+            val winKey = conversation.windowId?.let { windowKey(packageId, appKey, userId, it) }
+            val key = if (trimmedContact != null) {
+                conversationKey(appKey, trimmedContact, packageId, userId).also { namedKey ->
+                    if (winKey != null) activeNamedByWindow[winKey] = namedKey
+                }
+            } else {
+                // #1721 (Rule 2): a headerless snapshot of the SAME OS window that carried a named header
+                // moments earlier (chat closing, keyboard dismissing, MIUI transition) belongs to that same
+                // conversation so already-seen lines emit nothing new while genuinely new lines still emit.
+                val activeNamed = winKey?.let { activeNamedByWindow[it] }
+                if (activeNamed != null && activeNamed in seen) {
+                    activeNamed
+                } else {
+                    conversationKey(appKey, null, packageId, userId)
+                }
+            }
             val previous = seen[key]
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
@@ -269,13 +296,21 @@ internal object ConversationCapturePolicy {
 
         fun forgetApp(appKey: String) {
             seen.keys.removeAll { key -> key.split('\u0000').getOrNull(1) == appKey }
+            pruneWindowLinks()
         }
 
         fun retainOnly(keepApp: (String) -> Boolean) {
             seen.keys.removeAll { key -> !keepApp(key.split('\u0000').getOrNull(1).orEmpty()) }
+            pruneWindowLinks()
         }
 
-        fun clear() = seen.clear()
+        fun clear() {
+            seen.clear()
+            activeNamedByWindow.clear()
+        }
+
+        private fun windowKey(packageId: String, appKey: String, userId: Int, windowId: Int): String =
+            "$packageId\u0000$appKey\u0000u$userId\u0000$windowId"
 
         private fun conversationKey(appKey: String, contact: String?, packageId: String, userId: Int = 0): String =
             if (userId == 0) {
@@ -287,6 +322,11 @@ internal object ConversationCapturePolicy {
         private fun prune() {
             val cutoff = clock() - ttlMs
             seen.entries.removeAll { it.value.touchedAtMs < cutoff }
+            pruneWindowLinks()
+        }
+
+        private fun pruneWindowLinks() {
+            activeNamedByWindow.entries.removeAll { it.value !in seen }
         }
 
         private fun remember(key: String, value: Seen) {
@@ -296,6 +336,7 @@ internal object ConversationCapturePolicy {
                 val oldest = seen.keys.firstOrNull() ?: return
                 seen.remove(oldest)
             }
+            pruneWindowLinks()
         }
     }
 

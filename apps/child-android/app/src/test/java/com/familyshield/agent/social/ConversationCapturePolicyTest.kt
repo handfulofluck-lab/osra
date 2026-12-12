@@ -418,4 +418,71 @@ class ConversationCapturePolicyTest {
         tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null))
         assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null)).size)
     }
+
+    @Test
+    fun `headerless closing snapshot on the same OS window does not re-emit already seen sent or received lines (#1721)`() {
+        // Mutant (#1721 Rule 2): dropping `activeNamedByWindow` lookup creates a fresh anonymous bucket when
+        // `conversation_contact_name` disappears on chat close / MIUI transition, re-emitting all 4 lines.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val namedNodes = listOf(
+            header("Alex Rivera").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("line one").copy(windowId = 42),
+            bubble("line two").copy(windowId = 42),
+            bubble("line three").copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        val initial = tracker.newCaptures("whatsapp", namedNodes)
+        assertEquals(4, initial.size)
+        assertEquals("Alex Rivera", initial.last().contact)
+
+        // Exiting window / keyboard dismissal snapshot: same windowId=42, header absent.
+        val headerlessSameWindow = listOf(
+            row().copy(windowId = 42),
+            bubble("line one").copy(windowId = 42),
+            bubble("line two").copy(windowId = 42),
+            bubble("line three").copy(windowId = 42),
+            bubble("flagged line").copy(windowId = 42),
+        )
+        assertEquals(0, tracker.newCaptures("whatsapp", headerlessSameWindow).size)
+
+        // A genuinely new line appearing on the same window while header is absent is NOT dropped (Rule 1).
+        val headerlessWithNewLine = headerlessSameWindow + bubble("genuinely new fifth line").copy(windowId = 42)
+        val emitted = tracker.newCaptures("whatsapp", headerlessWithNewLine)
+        assertEquals(listOf("genuinely new fifth line"), emitted.map { it.text })
+    }
+
+    @Test
+    fun `same text in a different named chat or an unknown-contact window is never swallowed (#1721)`() {
+        // Rule 1 & Rule 2 control: never use text-only matching across conversations.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val chatA = listOf(
+            header("Alex").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", chatA).size)
+
+        // Switching to another named chat on the same OS window immediately updates window ownership and emits.
+        val chatB = listOf(
+            header("Sam").copy(windowId = 42),
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", chatB).size)
+
+        // A genuinely unknown-contact conversation on a different OS window (no prior named header) emits.
+        val unknownWindow = listOf(
+            row().copy(windowId = 99),
+            bubble("same flagged words").copy(windowId = 99),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", unknownWindow).size)
+
+        // Dual Apps second copy (userId=999) on the same windowId does not share named window continuity with primary (userId=0).
+        val secondCopyHeaderless = listOf(
+            row().copy(windowId = 42),
+            bubble("same flagged words").copy(windowId = 42),
+        )
+        assertEquals(1, tracker.newCaptures("whatsapp", secondCopyHeaderless, userId = 999).size)
+    }
 }
