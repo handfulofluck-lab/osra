@@ -2154,6 +2154,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mfaReauthFailed => 'یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'نئے ریکوری کوڈز بنانے کے لیے اپنے اکاؤنٹ کا پاس ورڈ درج کریں۔';
+
+  @override
+  String get mfaReauthPasswordRequired => 'اپنا پاس ورڈ درج کریں۔';
+
+  @override
+  String get mfaReauthPasswordFailed => 'یہ پاس ورڈ قبول نہیں کیا گیا۔';
+
+  @override
   String get mfaEnrollTitle => 'دو مرحلہ توثیق سیٹ اپ کریں';
 
   @override

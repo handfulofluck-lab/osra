@@ -2136,6 +2136,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mfaReauthFailed => 'Kata laluan atau kod tersebut tidak diterima.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Masukkan kata laluan akaun anda untuk menjana kod pemulihan baharu.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Masukkan kata laluan anda.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Kata laluan tersebut tidak diterima.';
+
+  @override
   String get mfaEnrollTitle => 'Sediakan pengesahan dua langkah';
 
   @override
