@@ -14,11 +14,20 @@ String? normalizeFlaggedDirection(Object? raw) {
   return (value == kDirectionInbound || value == kDirectionOutbound) ? value : null;
 }
 
-/// The direction an alert's screens use: the flagged message's own, when its event is loaded; otherwise
-/// what the alert carries, if anything. A grouped alert follows the message it opens on (the newest).
-String? alertFlaggedDirection(Alert alert, [SocialConcernEvent? event]) =>
-    normalizeFlaggedDirection(event?.flaggedDirection) ??
-    normalizeFlaggedDirection(alert.metadata['flaggedDirection']);
+/// The direction an alert's screens use.
+///
+/// With the alert's flagged messages loaded ([groupEvents]), it is the direction they all share; when
+/// they do not all agree (one inbound and one outbound, or any of them not known) it is not known, so
+/// a mixed group gets the neutral header and card. With only one message loaded ([event]) it is that
+/// message's. With nothing loaded it is what the alert itself carries, if anything.
+String? alertFlaggedDirection(Alert alert,
+    [SocialConcernEvent? event, Iterable<SocialConcernEvent> groupEvents = const []]) {
+  final group = [...groupEvents];
+  if (event != null && !group.any((e) => e.id == event.id)) group.add(event);
+  if (group.isEmpty) return normalizeFlaggedDirection(alert.metadata['flaggedDirection']);
+  final directions = group.map((e) => normalizeFlaggedDirection(e.flaggedDirection)).toSet();
+  return directions.length == 1 ? directions.single : null;
+}
 
 /// The line under an alert's title: "From {contact}" only when the child received the flagged line,
 /// "Sent to {contact}" when the child wrote it, and "Chat with {contact}" when that is not known.
@@ -29,15 +38,16 @@ String socialContactHeaderLine(AppLocalizations l10n, String? flaggedDirection, 
       _ => l10n.socialAlertChatWithContact(contactDisplay),
     };
 
-/// "Help {child} block {contact}" is advice for a child who received something. It shows when the
-/// flagged line is inbound, and always for grooming, where blocking the contact is right whoever
-/// wrote the line that was flagged.
+/// "Help {child} block {contact}" is advice for a child who received something. It is hidden only
+/// when the flagged line is known to be the child's own (outbound) and the alert is not grooming,
+/// where blocking the contact is right whoever wrote the line. Not known, a mixed group included,
+/// keeps the action: hiding it there would take it off alerts that show it today.
 bool showsHelpBlockAction({
   required String? flaggedDirection,
   required String category,
   List<String> concernTypes = const [],
 }) {
-  if (normalizeFlaggedDirection(flaggedDirection) == kDirectionInbound) return true;
+  if (normalizeFlaggedDirection(flaggedDirection) != kDirectionOutbound) return true;
   bool grooming(String v) {
     final t = v.trim().toLowerCase();
     return t == 'grooming' || t == 'grooming_risk';

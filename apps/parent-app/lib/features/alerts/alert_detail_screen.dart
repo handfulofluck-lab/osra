@@ -742,7 +742,9 @@ class _SocialAlertDetailBodyState
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
     // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
-    final flaggedEvent = concernId == null
+    // This screen loads one message. For an alert that groups several it cannot see whether they all
+    // agree, so it uses only what the alert itself carries.
+    final flaggedEvent = concernId == null || alert.socialSourceEventIds.length > 1
         ? null
         : eventsAsync.valueOrNull
             ?.where((event) => event.id == concernId)

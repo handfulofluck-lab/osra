@@ -22,12 +22,14 @@ import 'frame_capture.dart';
 /// Mutants:
 /// - `socialContactHeaderLine` returning `socialAlertFromContactOnly` for every direction: the header rows fail.
 /// - `_forDirection` returning the card unchanged: the card rows fail.
-/// - `showsHelpBlockAction` returning true: the outbound and unknown tile rows fail; returning
-///   `direction == inbound` only: the grooming row fails.
+/// - `showsHelpBlockAction` returning true: the outbound tile rows fail; returning
+///   `direction == inbound` only: the grooming, not-known and mixed-group rows fail.
+/// - `alertFlaggedDirection` following the newest message only: the mixed-group rows fail.
+/// - `coachCardFor` applying the direction to every category: the "no chat message" row fails.
 /// - the unknown bubble keeping the 85 % start-aligned box: the full-width rows fail.
 const _directions = <String?>['inbound', 'outbound', null];
 
-Alert _alert({List<String> concernTypes = const ['cyberbullying']}) => Alert(
+Alert _alert({List<String> concernTypes = const ['cyberbullying'], bool grouped = false}) => Alert(
       id: 'alert-1',
       childId: 'child-1',
       deviceId: 'dev-1',
@@ -42,11 +44,13 @@ Alert _alert({List<String> concernTypes = const ['cyberbullying']}) => Alert(
         'concernTypes': concernTypes,
         'primarySocialEventId': 'ev-1',
         'latestSourceEventId': 'ev-1',
-        'socialMessageCount': 1,
+        'socialMessageCount': grouped ? 2 : 1,
+        if (grouped) 'sourceEventIds': ['ev-2', 'ev-1'],
       },
     );
 
-FakeApiClient _api(String? direction) => FakeApiClient({
+/// [older] adds a second, older flagged message to the same alert; `'unknown'` gives it no direction.
+FakeApiClient _api(String? direction, {String? older}) => FakeApiClient({
       ...standardRoutes(
         familyMe: {
           ...familyMeTwoChildren(),
@@ -82,6 +86,16 @@ FakeApiClient _api(String? direction) => FakeApiClient({
                   {'text': 'Stop it', 'direction': 'unknown'},
                 ],
               },
+              if (older != null)
+                {
+                  'id': 'ev-2',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'preview': 'You are a loser',
+                  'createdAt': '2026-12-12T09:30:00Z',
+                  if (older != 'unknown') 'flaggedDirection': older,
+                },
             ],
           },
     });
@@ -214,6 +228,29 @@ void main() {
       expect(alertFlaggedDirection(carrying, event), 'outbound');
     });
 
+    test('a grouped alert has a direction only when all its flagged messages share it', () {
+      SocialConcernEvent ev(String id, String? d) => SocialConcernEvent.fromJson({
+            'id': id,
+            'app': 'whatsapp',
+            'contact': 'Jay',
+            'preview': 'x',
+            if (d != null) 'flaggedDirection': d,
+          });
+      final alert = _alert();
+      for (final d in ['inbound', 'outbound']) {
+        expect(alertFlaggedDirection(alert, ev('1', d), [ev('1', d), ev('2', d)]), d);
+      }
+      // Mixed: not the newest message's direction, whichever way round.
+      expect(alertFlaggedDirection(alert, ev('1', 'outbound'), [ev('1', 'outbound'), ev('2', 'inbound')]), isNull);
+      expect(alertFlaggedDirection(alert, ev('1', 'inbound'), [ev('1', 'inbound'), ev('2', 'outbound')]), isNull);
+      // One of them not known: not all the same, so not known.
+      expect(alertFlaggedDirection(alert, ev('1', 'inbound'), [ev('1', 'inbound'), ev('2', null)]), isNull);
+      expect(alertFlaggedDirection(alert, null, [ev('1', null), ev('2', null)]), isNull);
+      // The opened message counts even if the list left it out; listed twice it counts once.
+      expect(alertFlaggedDirection(alert, ev('1', 'outbound'), [ev('2', 'inbound')]), isNull);
+      expect(alertFlaggedDirection(alert, ev('1', 'outbound'), [ev('1', 'outbound')]), 'outbound');
+    });
+
     test('the header says From only for inbound, in all 7 languages', () {
       for (final locale in AppLocalizations.supportedLocales) {
         final l10n = lookupAppLocalizations(locale);
@@ -232,11 +269,27 @@ void main() {
       expect(en.socialAlertSentToContact('Jay'), 'Sent to Jay');
       expect(en.socialAlertChatWithContact('Jay'), 'Chat with Jay');
       expect(en.socialContextDirectionUnknown, 'Sender not confirmed');
+      // French Bureau: received and neutral must not read the same.
+      final fr = lookupAppLocalizations(const Locale('fr'));
+      expect(fr.socialAlertFromContactOnly('Jay'), 'De Jay');
+      expect(fr.socialAlertChatWithContact('Jay'), 'Avec Jay');
+      expect(fr.socialAlertSentToContact('Jay'), 'Envoyé à Jay');
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        expect(
+          {
+            l10n.socialAlertFromContactOnly('Jay'),
+            l10n.socialAlertSentToContact('Jay'),
+            l10n.socialAlertChatWithContact('Jay'),
+          },
+          hasLength(3),
+          reason: '${locale.languageCode}: the three headers must differ',
+        );
+      }
     });
 
     test('the cyberbullying card follows the direction; every other card is the same for all three', () {
       for (final lookup in <CoachCard Function(String?)>[
-        (d) => coachCardFor('cyberbullying', const [], d),
         (d) => coachCardFor('social_concern', const ['cyberbullying'], d),
         (d) => coachCardForAlert('social_concern', const ['cyberbullying'], d)!,
       ]) {
@@ -259,13 +312,24 @@ void main() {
       expect(grooming, hasLength(1));
     });
 
-    test('Help block shows for an inbound line, and always for grooming', () {
+    test('an alert with no chat message keeps the card it has today, whatever direction is passed', () {
+      for (final d in <String?>['inbound', 'outbound', null, 'unknown']) {
+        expect(coachCardFor('cyberbullying', const [], d).title, 'If your child is being bullied online',
+            reason: '$d');
+        expect(coachCardForAlert('cyberbullying', const [], d)!.title, 'If your child is being bullied online',
+            reason: '$d');
+      }
+      expect(coachCardFor('cyberbullying'), same(coachCardFor('social_concern', const ['cyberbullying'], 'inbound')));
+    });
+
+    test('Help block hides only for a known outbound line that is not grooming', () {
       bool shows(String? d, {String category = 'social_concern', List<String> types = const ['cyberbullying']}) =>
           showsHelpBlockAction(flaggedDirection: d, category: category, concernTypes: types);
       expect(shows('inbound'), isTrue);
       expect(shows('outbound'), isFalse);
-      expect(shows(null), isFalse);
-      expect(shows('unknown'), isFalse);
+      expect(shows(null), isTrue);
+      expect(shows('unknown'), isTrue);
+      expect(shows(''), isTrue);
       for (final d in _directions) {
         expect(shows(d, types: const ['grooming']), isTrue, reason: '$d');
         expect(shows(d, types: const ['grooming_risk']), isTrue, reason: '$d');
@@ -361,7 +425,8 @@ void main() {
             expect(sender, startsWith('Chat with '));
             expect(find.text("A hurtful message in your child's chat"), findsOneWidget);
             expect(find.text('If your child is being bullied online'), findsNothing);
-            expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsNothing);
+            // Not known keeps the block action: it shows on these alerts today.
+            expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsOneWidget);
             expect(find.text('${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionUnknown}'),
                 findsOneWidget);
         }
@@ -406,6 +471,58 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    // A grouped alert: one row per pairing of the newest (opened) message and an older one.
+    for (final (newest, older, expected) in const [
+      ('inbound', 'inbound', 'inbound'),
+      ('outbound', 'outbound', 'outbound'),
+      ('outbound', 'inbound', null),
+      ('inbound', 'outbound', null),
+      ('inbound', 'unknown', null),
+      ('outbound', 'unknown', null),
+    ]) {
+      testWidgets('group newest $newest, older $older: header, card and block action', (tester) async {
+        tester.view.physicalSize = const Size(390, 4200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_detail(api: _api(newest, older: older), alert: _alert(grouped: true)));
+        await tester.pumpAndSettle();
+        final sender = tester.widget<Text>(find.byKey(const ValueKey('p15Sender'))).data!;
+        expect(find.text('Nobody likes you'), findsOneWidget);
+        expect(find.text('You are a loser'), findsOneWidget);
+        switch (expected) {
+          case 'inbound':
+            expect(sender, startsWith('From '));
+            expect(find.text('If your child is being bullied online'), findsOneWidget);
+            expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsOneWidget);
+          case 'outbound':
+            expect(sender, startsWith('Sent to '));
+            expect(find.text('If your child sent a hurtful message'), findsOneWidget);
+            expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsNothing);
+          default:
+            // Mixed: one neutral header and one neutral card for the whole group, and the action stays.
+            expect(sender, startsWith('Chat with '));
+            expect(find.text("A hurtful message in your child's chat"), findsOneWidget);
+            expect(find.text('If your child is being bullied online'), findsNothing);
+            expect(find.text('If your child sent a hurtful message'), findsNothing);
+            expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the older alert detail is neutral for a grouped alert: it loads only one message', (tester) async {
+      tester.view.physicalSize = const Size(390, 3200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+          _detail(api: _api('outbound', older: 'inbound'), alert: _alert(grouped: true), p15: false));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const ValueKey('alertDetailCountSub'))).data!, contains('Jay'));
+      expect(find.text('If your child sent a hurtful message'), findsNothing);
+      expect(find.text('If your child is being bullied online'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     // Frames for the Bureaus: 390 and 320 with text at 200 %, light and dark, English and Arabic.
     for (final (width, scale, height) in const [(390.0, 1.0, 2300.0), (320.0, 2.0, 5200.0)]) {

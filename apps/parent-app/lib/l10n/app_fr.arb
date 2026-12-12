@@ -2304,7 +2304,7 @@
       }
     }
   },
-  "socialAlertFromContactOnly": "Avec {contact}",
+  "socialAlertFromContactOnly": "De {contact}",
   "@socialAlertFromContactOnly": {
     "placeholders": {
       "contact": {

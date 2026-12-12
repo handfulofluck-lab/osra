@@ -419,13 +419,15 @@ const List<CoachCard> allCoachCards = <CoachCard>[
 /// Returns the coaching card for [category]; `social_concern` alerts resolve
 /// through [concernTypes] first, and anything unknown gets the generic card.
 ///
-/// #1735: the cyberbullying card follows who wrote the flagged line. [flaggedDirection] is
-/// `inbound` (the child received it: the existing card), `outbound` (the child wrote it) or
-/// anything else, including `null` (not known: the neutral card). Every other card is the same
-/// for all three.
+/// #1735: on a chat alert (`social_concern`) the cyberbullying card follows who wrote the flagged
+/// line. [flaggedDirection] is `inbound` (the child received it: the existing card), `outbound`
+/// (the child wrote it) or anything else, including `null` (not known: the neutral card). Every
+/// other card is the same for all three, and an alert with no chat message (any other category)
+/// keeps the card it had: the neutral card speaks of "your child's chat", which would not be true.
 CoachCard coachCardFor(String category,
     [List<String> concernTypes = const [], String? flaggedDirection]) {
-  return _forDirection(_baseCardFor(category, concernTypes), flaggedDirection);
+  final card = _baseCardFor(category, concernTypes);
+  return category.trim().toLowerCase() == 'social_concern' ? _forDirection(card, flaggedDirection) : card;
 }
 
 CoachCard _baseCardFor(String category, List<String> concernTypes) {

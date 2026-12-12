@@ -188,8 +188,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final contactDisplay =
         contactName != null ? firstStrongIsolate(contactName) : l10n.socialAlertUnknownContact;
     // #1735: header, coaching card and the block action follow who wrote the flagged line. Until the
-    // message is loaded, or when the phone could not tell, that is "not known" and everything is neutral.
-    final flaggedDirection = alertFlaggedDirection(alert, exactEvent);
+    // message is loaded, when the phone could not tell, or when the alert's flagged messages do not all
+    // have the same direction, that is "not known" and the header and card are neutral.
+    final flaggedDirection = alertFlaggedDirection(alert, exactEvent, linkedEvents);
     final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     final showHelpBlock = showsHelpBlockAction(
       flaggedDirection: flaggedDirection,
