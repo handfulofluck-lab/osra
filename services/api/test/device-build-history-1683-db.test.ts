@@ -206,4 +206,44 @@ describeDatabase("ADR-0060: device build history on real Postgres", () => {
     const device = await db.device.findUniqueOrThrow({ where: { id: "dev-new" } });
     expect([device.previousClientBuild, device.clientBuild]).toEqual([2058, 2059]);
   }, 60_000);
+
+  // ADR-0060 claims 4 and 5 for the ops tool. Mutants: select `model`/`displayName` in DEVICE_FIELDS, or join the
+  // child's name → the "no names" row fails; drop pending rows from the census → the total row fails; remove
+  // `SET TRANSACTION READ ONLY` → the read-only row fails.
+  it("ops lookup and census: ids and counts only, total equals count(Device), and the reads cannot write", async () => {
+    const { census, lookupDevices, readOnly } = await import("../src/ops/clientVersions.js");
+    await db.parent.create({
+      data: { id: "parent-1683", familyId: "fam-1683", email: "sarah.private@example.test", passwordHash: "x", displayName: "Sarah Private", role: "owner" },
+    });
+    await db.device.update({ where: { id: "dev-old" }, data: { model: "Alex's phone", displayName: "Alex Tablet", pairedAt: new Date() } });
+    await db.device.create({ data: { id: "dev-pending", childId: "child-1683", platform: "android", model: "Pending", osVersion: "15" } });
+    await db.parentPushToken.create({
+      data: { parentId: "parent-1683", token: "tok-1683", platform: "android", clientApp: "parent-app", clientVersion: "0.9.0", clientBuild: 9, clientFlavour: "android" },
+    });
+
+    const byDevice = await lookupDevices(db, { deviceId: "dev-old" });
+    expect(byDevice).toHaveLength(1);
+    expect(byDevice[0]).toMatchObject({ deviceId: "dev-old", build: 1788, previousBuild: 1719, version: "0.2.1", previousVersion: "0.2.0", pending: false });
+    expect(byDevice[0]?.history.map((h) => h.build)).toEqual([1788, 1719]);
+    const byFamily = await lookupDevices(db, { familyId: "fam-1683" });
+    expect(byFamily.map((d) => d.deviceId)).toEqual(["dev-new", "dev-old", "dev-pending"]);
+    expect((await lookupDevices(db, { childId: "child-1683" })).length).toBe(3);
+
+    const result = await census(db);
+    expect(result.devices.total).toBe(await db.device.count());
+    expect(result.devices.pending).toBe(await db.device.count({ where: { pairedAt: null } }));
+    expect(result.devices.neverReported).toBe(1);
+    expect(result.devices.byBuild.find((r) => r.build === 1788)).toMatchObject({ app: "child-android", version: "0.2.1", total: 1, active24h: 1 });
+    expect(result.parentInstalls).toMatchObject({ total: 1, neverReported: 0 });
+    expect(result.parentInstalls.byBuild[0]).toMatchObject({ app: "parent-app", version: "0.9.0", build: 9 });
+
+    const printed = JSON.stringify({ byDevice, byFamily, result });
+    for (const secret of ["Sarah", "Private", "sarah.private@example.test", "Alex", "Tablet", "Build Test", "tok-1683"]) {
+      expect(printed).not.toContain(secret);
+    }
+
+    await expect(readOnly(db, (tx) => tx.$executeRawUnsafe(`UPDATE "Device" SET "batteryPct" = 1 WHERE "id" = 'dev-old'`))).rejects.toThrow(
+      /read-only transaction/,
+    );
+  });
 });
