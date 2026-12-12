@@ -171,6 +171,36 @@ struct DailyScreenTimeState: Codable, Equatable {
         reachedMinutes = threshold.minutes
         return true
     }
+
+    /// What the reached-limit callback did with a threshold (#1720 review).
+    enum ThresholdCommit: Equatable {
+        /// The exhausted snapshot is on disk. Only this outcome may log `daily_limit_threshold snapshot_written`.
+        case snapshotWritten
+        /// Nothing to commit: no state, another pairing, or an event that is not today's threshold.
+        case notApplicable
+        /// The threshold applied but the snapshot could not be saved. Nothing was announced or published.
+        case stateUnavailable
+    }
+
+    /// The reached-limit commit, in the order a tester reads it back from a phone's log (#1720 review):
+    /// save the exhausted snapshot, then `written` (the writer's `daily_limit_threshold snapshot_written`
+    /// line), then `publish` (the store change that makes iOS ask the shield renderer, whose own line is
+    /// `daily_limit_shield exhausted`). The save's result is explicit: when `persist` throws, neither
+    /// `written` nor `publish` runs and the answer is `.stateUnavailable`. Call it inside the writer lock.
+    static func commitThreshold(_ event: String, current: Self?, pairedDeviceID: String?, at date: Date,
+                                calendar: Calendar, persist: (Self) throws -> Void, written: () -> Void,
+                                publish: (Self) -> Void) -> ThresholdCommit {
+        guard var state = current, state.deviceID == pairedDeviceID else { return .notApplicable }
+        guard state.reach(event, at: date, calendar: calendar) else { return .notApplicable }
+        do {
+            try persist(state)
+        } catch {
+            return .stateUnavailable
+        }
+        written()
+        publish(state)
+        return .snapshotWritten
+    }
 }
 
 /// The daily-limit state file and the single writer lock that both the app and the activity-monitor extension
@@ -293,17 +323,30 @@ enum DailyScreenTimeMonitor {
         }
     }
 
+    /// The limit was reached. The log pair a tester looks for on a real phone, in this order, is this writer's
+    /// `daily_limit_threshold snapshot_written` and then the renderer's `daily_limit_shield exhausted`: the
+    /// first is written only once the exhausted snapshot is saved and before the store is published, so it
+    /// proves the state was there before the shield read it. A lock or a save that failed logs
+    /// `daily_limit_threshold state_unavailable` instead. Neither line carries an app id or family data.
     static func reached(_ event: DeviceActivityEvent.Name) -> Bool {
         let now = Date()
         let calendar = Calendar.current
-        return (try? withState { url, current in
-            guard var state = current, state.deviceID == AlertReporter.pairedDeviceId() else { return false }
-            guard state.reach(event.rawValue, at: now, calendar: calendar) else { return false }
-            try save(state, at: url)
-            // #1720 review: the threshold and the store change are one commit, inside the lock.
-            updateShield(for: state, at: now, calendar: calendar)
-            return true
-        }) ?? false
+        let outcome: DailyScreenTimeState.ThresholdCommit
+        do {
+            outcome = try withState { url, current in
+                DailyScreenTimeState.commitThreshold(
+                    event.rawValue, current: current, pairedDeviceID: AlertReporter.pairedDeviceId(), at: now,
+                    calendar: calendar,
+                    persist: { try save($0, at: url) },
+                    written: { logger.info("daily_limit_threshold snapshot_written") },
+                    // #1720 review: the threshold and the store change are one commit, inside the lock.
+                    publish: { updateShield(for: $0, at: now, calendar: calendar) })
+            }
+        } catch {
+            outcome = .stateUnavailable
+        }
+        if outcome == .stateUnavailable { logger.error("daily_limit_threshold state_unavailable") }
+        return outcome == .snapshotWritten
     }
 
     /// U105: the daily limit's reset time when the limit is what holds the shield, or nil.

@@ -869,7 +869,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 437 macOS tests and checks named cases for pairing, HMAC signing,
+The discovery step requires 446 macOS tests and checks named cases for pairing, HMAC signing,
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
@@ -1542,7 +1542,10 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    parent side. An older bundle-id rule still hides its app. **Re-pair** also asks for the PIN.
 
 7. **Daily limits and bonus minutes.** Run the [signed iPhone checks](../apps/child-ios/QA-IOS.md#daily-screen-time-and-bonus-minutes-1179)
-   when daily thresholds, bonus delivery or the Screen Time monitor change.
+   when daily thresholds, bonus delivery or the Screen Time monitor change. In the child's `DailyScreenTime` log
+   the row needs two lines in this order: `daily_limit_threshold snapshot_written` (the writer saved the spent
+   limit), then `daily_limit_shield exhausted` (the block screen read it). `snapshot_written` without the second
+   line, the second line first, or `daily_limit_threshold state_unavailable` fails the row (#1607, #1720).
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

@@ -310,6 +310,96 @@ final class DailyScreenTimeTests: XCTestCase {
         XCTAssertEqual(try store.loadSnapshot().limits.weekdayMinutes, 300)
     }
 
+    // MARK: - #1720 review: the writer's threshold marker
+
+    /// The reached-limit commit saves the exhausted snapshot, then announces it, then publishes: the marker is
+    /// written only when the snapshot a shield would read is already on disk, and before the publish that makes
+    /// iOS ask the shield. Mutants: announce before the save (the snapshot read inside `written` is not
+    /// exhausted), or publish before announcing (the order row fails).
+    func testThresholdMarkerIsWrittenAfterTheSnapshotIsSavedAndBeforeThePublish() throws {
+        let friday = date(27)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = DailyScreenTimeFileStore(directory: directory)
+        try store.save(DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 120)))
+
+        var steps: [String] = []
+        var readbackWhenAnnounced: DailyScreenTimeState.ShieldReadback?
+        let outcome = try store.withLock { _, current in
+            DailyScreenTimeState.commitThreshold(
+                "weekday.60", current: current, pairedDeviceID: "device", at: friday, calendar: calendar,
+                persist: { try store.save($0) },
+                written: {
+                    steps.append("written")
+                    readbackWhenAnnounced = (try? store.loadSnapshot())?
+                        .shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar)
+                },
+                publish: { state in
+                    steps.append("publish")
+                    XCTAssertTrue(state.isExhausted(at: friday, calendar: calendar))
+                })
+        }
+        XCTAssertEqual(outcome, .snapshotWritten)
+        XCTAssertEqual(steps, ["written", "publish"])
+        XCTAssertEqual(readbackWhenAnnounced, .exhausted(resetsAt: calendar.startOfDay(for: date(28))))
+
+        // Nothing to commit announces nothing: the same threshold again, another pairing, no state at all.
+        var touched = false
+        let spent = try store.loadSnapshot()
+        let fresh = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 120))
+        let nothing: [(DailyScreenTimeState?, String?)] = [(spent, "device"), (fresh, "other-device"), (nil, "device")]
+        for (current, paired) in nothing {
+            let result = DailyScreenTimeState.commitThreshold(
+                "weekday.60", current: current, pairedDeviceID: paired, at: friday, calendar: calendar,
+                persist: { _ in touched = true }, written: { touched = true }, publish: { _ in touched = true })
+            XCTAssertEqual(result, .notApplicable)
+        }
+        XCTAssertFalse(touched)
+    }
+
+    /// A save that fails writes no marker and publishes nothing; the answer is `stateUnavailable`, and the file
+    /// still holds the snapshot from before. Mutant: ignore the save's failure (`try?`) and the marker is announced.
+    func testThresholdMarkerIsAbsentWhenTheSnapshotCannotBeSaved() throws {
+        struct SaveFailed: Error {}
+        let friday = date(27)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = DailyScreenTimeFileStore(directory: directory)
+        try store.save(DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 120)))
+
+        var steps: [String] = []
+        let outcome = try store.withLock { _, current in
+            DailyScreenTimeState.commitThreshold(
+                "weekday.60", current: current, pairedDeviceID: "device", at: friday, calendar: calendar,
+                persist: { _ in throw SaveFailed() },
+                written: { steps.append("written") },
+                publish: { _ in steps.append("publish") })
+        }
+        XCTAssertEqual(outcome, .stateUnavailable)
+        XCTAssertEqual(steps, [])
+        XCTAssertEqual(try store.loadSnapshot().shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar),
+                       .inactive)
+    }
+
+    /// The monitor's wiring: the marker text is logged from the `written` step only, a failure logs
+    /// `daily_limit_threshold state_unavailable`, and neither line interpolates anything (no app id, no family data).
+    func testReachedLogsTheMarkerOnlyFromTheWrittenStep() throws {
+        let monitor = try monitorSource()
+        let reached = try XCTUnwrap(section(of: "static func reached(_ event: DeviceActivityEvent.Name) -> Bool {",
+                                            until: "/// U105: the daily limit's reset time", in: monitor))
+        XCTAssertEqual(reached.components(separatedBy: "daily_limit_threshold snapshot_written").count, 2)
+        XCTAssertTrue(reached.contains("written: { logger.info(\"daily_limit_threshold snapshot_written\") },"))
+        XCTAssertTrue(reached.contains(
+            "if outcome == .stateUnavailable { logger.error(\"daily_limit_threshold state_unavailable\") }"))
+        XCTAssertTrue(reached.contains("persist: { try save($0, at: url) },"), "the save's failure must reach the commit")
+        XCTAssertTrue(reached.contains("return outcome == .snapshotWritten"))
+        for line in reached.components(separatedBy: "\n") where line.contains("logger.") {
+            XCTAssertFalse(line.contains("\\("), "a threshold log line must be fixed text: \(line)")
+        }
+    }
+
     private func saved(_ state: DailyScreenTimeState) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try JSONEncoder().encode(state).write(to: url, options: .atomic)
