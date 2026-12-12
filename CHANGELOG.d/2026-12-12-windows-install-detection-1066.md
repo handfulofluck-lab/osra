@@ -1,0 +1,5 @@
+### Windows agent — the install detector's rules, as a decision with unit rows (#1066 part C, first slice)
+- `AppInstallPolicy` holds the three rules the desktop agent needs before it can report a new install: **seeded, not inferred** (nothing alerts or is remembered before the pairing inventory is recorded, so the first tick cannot page the parent about every app already on the machine); **once per package per 24 h** (a reinstall inside the window is remembered silently rather than paged again, and the window is half-open at exactly 24 h); and **never the agent's own package**, so a self-update is not the child's news.
+- The seed drops blank ids and the agent's own package id, and compares case-insensitively because registry product codes and Store family names differ in casing between Windows builds.
+- The dedupe key carries the install event's first-seen moment, not just the package: unlike a first *use*, two installs on different days are two events a parent may want to see.
+- **This slice is the policy and its ten unit rows only.** The registry/Store reader, the tick wiring and the pairing seed land next, in the same PR before it leaves draft.

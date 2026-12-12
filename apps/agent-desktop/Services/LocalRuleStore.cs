@@ -415,6 +415,142 @@ public sealed class LocalRuleStore : IDisposable
         command.ExecuteNonQuery();
     }
 
+    // ---- #1066 part C: installed-app state -------------------------------------------------------
+    //
+    // Kept in agent_state rather than in the ruleset blob, for the same reason `paused` is: a rule
+    // re-sync must not be able to erase the pairing seed, because re-seeding would either silence a
+    // genuinely new app or re-alert every app on the machine.
+
+    private const string InstallStateKey = "install_state_v1";
+
+    /// <summary>Whether the pairing inventory has been recorded. Nothing alerts before it is.</summary>
+    public bool InstallSeedRecorded()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadInstallState().Seeded;
+    }
+
+    /// <summary>
+    /// Records the pairing inventory: every id is known from now on, and none of them ever alerts.
+    /// Idempotent, and additive — a second call cannot un-know an app the first one seeded.
+    /// </summary>
+    public void RecordInstallSeed(IEnumerable<string> packageIds)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var state = ReadInstallState();
+            foreach (var id in packageIds)
+            {
+                var key = NormalizeInstallId(id);
+                if (key.Length == 0) continue;
+                state.Apps.TryAdd(key, null);
+            }
+            state.Seeded = true;
+            WriteInstallState(state);
+        }
+    }
+
+    /// <summary>
+    /// True when the app was in the pairing seed, which means it is **never** news.
+    ///
+    /// An app that has *alerted* is deliberately not "seeded known": the 24 h throttle is what keeps it
+    /// quiet, and after the window a reinstall is a new install event the parent may want to see. The
+    /// first version of this code conflated the two and made the throttle unreachable.
+    /// </summary>
+    public bool InstallSeededKnown(string packageId)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            return ReadInstallState().Apps.TryGetValue(key, out var stamp) && string.IsNullOrEmpty(stamp);
+        }
+    }
+
+    /// <summary>When this app last raised an install alert, or null if it never has.</summary>
+    public DateTimeOffset? InstallLastAlert(string packageId)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            if (!ReadInstallState().Apps.TryGetValue(key, out var stamp) || string.IsNullOrEmpty(stamp))
+            {
+                return null;
+            }
+            return DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Records that this app alerted, and when.
+    ///
+    /// Called only after the POST was accepted, so a failed POST is retried rather than lost. Nothing is
+    /// written for `RememberSilently`: the throttle is derived from this timestamp, so a second pass
+    /// inside the window reaches the same decision without extra state.
+    /// </summary>
+    public void RememberInstall(string packageId, DateTimeOffset alertedAt)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            if (key.Length == 0) return;
+            var state = ReadInstallState();
+            state.Apps[key] = alertedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            WriteInstallState(state);
+        }
+    }
+
+    private static string NormalizeInstallId(string? packageId) =>
+        (packageId ?? string.Empty).Trim().ToLowerInvariant();
+
+    private InstallState ReadInstallState()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", InstallStateKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new InstallState();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<InstallState>(raw, JsonOptions);
+            if (parsed is null) return new InstallState();
+            // System.Text.Json cannot restore a comparer, so keys are normalised on the way in and out.
+            parsed.Apps = new Dictionary<string, string?>(
+                parsed.Apps.ToDictionary(kv => NormalizeInstallId(kv.Key), kv => kv.Value),
+                StringComparer.Ordinal);
+            return parsed;
+        }
+        catch (JsonException)
+        {
+            // A corrupt row must not stop the agent; treat it as "no seed yet", which is the safe side.
+            return new InstallState();
+        }
+    }
+
+    private void WriteInstallState(InstallState state)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", InstallStateKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(state, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
+    private sealed class InstallState
+    {
+        public bool Seeded { get; set; }
+        public Dictionary<string, string?> Apps { get; set; } = new(StringComparer.Ordinal);
+    }
+
     /// <summary>Appends a request to the local URL log.</summary>
     public void LogUrl(string host, string url, string? category, bool blocked)
     {

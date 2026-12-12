@@ -55,6 +55,8 @@ public static class DesktopRuntime
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
         services.AddHostedService<TelemetryUploader>();
+        // #1066 part C: diff the installed inventory on a timer and tell the parent about new apps.
+        services.AddHostedService<AppInstallMonitor>();
         return services;
     }
 
