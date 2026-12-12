@@ -13,6 +13,7 @@ import {
   isRtlEmailLanguage,
   mfaRecoveredEmail,
   normalizeEmailLocale,
+  passwordChangedEmail,
   passwordResetEmail,
   phoneChangedEmail,
   sosAlertEmail,
@@ -50,6 +51,7 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
     { name: "passwordResetEmail", msg: passwordResetEmail("p@example.invalid", LINK, locale) },
     { name: "emailVerificationEmail", msg: emailVerificationEmail("p@example.invalid", { link: LINK }, locale) },
     { name: "existingOwnerNoticeEmail", msg: existingOwnerNoticeEmail("p@example.invalid", locale) },
+    { name: "passwordChangedEmail", msg: passwordChangedEmail("p@example.invalid", locale) },
     { name: "mfaRecoveredEmail", msg: mfaRecoveredEmail("p@example.invalid", locale) },
     {
       name: "inviteEmail",
@@ -137,6 +139,7 @@ describe("#1148 email-l10n catalogs and source gates", () => {
       "SOS alert from",
       "was removed from your OSRA family",
       "Someone tried to register",
+      "Your OSRA password was changed",
       "A recovery code was used",
       "Confirm an OSRA family digest",
       "Delete your OSRA account",
@@ -197,14 +200,18 @@ describe("#1148 7-language email rendering and invariants", () => {
     }
   });
 
-  // Mutant: add a link to `mfaRecoveredEmail` (violates ADR-0023).
+  // Mutant: add a link to `mfaRecoveredEmail` (ADR-0023) or `passwordChangedEmail` (#716).
   it.each([...SUPPORTED_EMAIL_LOCALES, "both"] as const)(
-    "mfaRecoveredEmail carries no links in %s (ADR-0023)",
+    "mfaRecoveredEmail and passwordChangedEmail carry no links in %s (ADR-0023 / #716)",
     (locale) => {
-      const msg = mfaRecoveredEmail("p@example.invalid", locale);
-      expect(msg.html).not.toContain("<a ");
-      expect(msg.html).not.toMatch(/https?:\/\//);
-      expect(msg.text).not.toMatch(/https?:\/\//);
+      for (const msg of [
+        mfaRecoveredEmail("p@example.invalid", locale),
+        passwordChangedEmail("p@example.invalid", locale),
+      ]) {
+        expect(msg.html).not.toContain("<a ");
+        expect(msg.html).not.toMatch(/https?:\/\//);
+        expect(msg.text).not.toMatch(/https?:\/\//);
+      }
     },
   );
 

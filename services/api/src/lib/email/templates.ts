@@ -45,6 +45,11 @@ interface EmailCatalog {
   existingOwnerNoticeTitle: string;
   existingOwnerNoticeBody1: string;
   existingOwnerNoticeBody2: string;
+  passwordChangedSubject: string;
+  passwordChangedTitle: string;
+  passwordChangedBody1: string;
+  passwordChangedBody2: string;
+  passwordChangedBody3: string;
   mfaRecoveredSubject: string;
   mfaRecoveredTitle: string;
   mfaRecoveredBody1: string;
@@ -292,6 +297,27 @@ export function existingOwnerNoticeEmail(to: string, locale: Locale = "both"): E
   return {
     to,
     subject: combineSubjects(locale, (lang) => catalogFor(lang).existingOwnerNoticeSubject),
+    html,
+    text,
+  };
+}
+
+/**
+ * #716: the account password was changed from a signed-in session. Like the recovery notice it carries no
+ * link: it tells the parent what happened and, if it was not them, to use "Forgot password" on the sign-in
+ * screen, which works from the mailbox alone.
+ */
+export function passwordChangedEmail(to: string, locale: Locale = "both"): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.passwordChangedTitle,
+      body: [c.passwordChangedBody1, c.passwordChangedBody2, c.passwordChangedBody3],
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).passwordChangedSubject),
     html,
     text,
   };

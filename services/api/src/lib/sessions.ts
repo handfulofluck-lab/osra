@@ -246,6 +246,13 @@ export interface InvalidateSessionsOptions {
   retirePushTokens?: boolean;
   /** Invoked immediately after the durable database transaction commits, with the new `sessionVersion`. */
   onDurableCommit?: (committedVersion: number) => void;
+  /**
+   * Writes that must commit **together with** the version bump, run inside the same transaction after the
+   * `Parent` row lock and before the increment. A credential change (a new password hash) goes here, so no
+   * reader can ever see the new credential with the old version, or the new version with the old credential
+   * (osra-security#151). A throw rolls everything back, version included.
+   */
+  inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
 }
 
 export const SESSION_VERSION_MISS_SENTINEL = "__MISS__";
@@ -392,6 +399,7 @@ export async function invalidateSessionsBefore(
   const committedVersion = await withParentSessionLock(parentId, async () =>
     prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parentId} FOR NO KEY UPDATE`;
+      if (opts.inTransaction) await opts.inTransaction(tx);
       const updated = await tx.parent.update({ where: { id: parentId }, data: { sessionVersion: { increment: 1 } } });
       const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
         ? (updated as { sessionVersion: number }).sessionVersion
