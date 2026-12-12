@@ -31,13 +31,19 @@ class NotificationCapturePolicyTest {
         messageTimesMs: List<Long?> = emptyList(),
         messageSenders: List<String?> = emptyList(),
         conversationTitle: String? = null,
+        selfPersonId: String? = null,
+        messageSenderIds: List<String?> = emptyList(),
+        messageExplicitSelf: List<Boolean> = emptyList(),
+        hasMessagingSelf: Boolean = false,
         removed: Boolean = false,
         postedAtMs: Long = 1000L,
     ) = NotificationCapturePolicy.Snapshot(
         packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1",
         title = title, text = text, bigText = bigText, messages = messages,
         messageTimesMs = messageTimesMs, messageSenders = messageSenders,
-        conversationTitle = conversationTitle, isRemoved = removed, postedAtMs = postedAtMs,
+        conversationTitle = conversationTitle, selfPersonId = selfPersonId,
+        messageSenderIds = messageSenderIds, messageExplicitSelf = messageExplicitSelf,
+        hasMessagingSelf = hasMessagingSelf, isRemoved = removed, postedAtMs = postedAtMs,
     )
 
     @Test
@@ -711,17 +717,141 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
-    fun `notification adapter feeds fresh redacted lines into context without inventing direction or verified identity`() {
-        // Mutant: omitting the common recorder, using event-time direction, or dropping the uncertainty flag
-        // leaves closed-chat context missing or presents its identity as verified.
+    fun `notification adapter feeds fresh redacted lines with positive-only direction into context and queue (#1708)`() {
+        // Mutant: omitting the common recorder, reverting to hardcoded direction, or dropping the uncertainty flag
+        // breaks direction forwarding or presents notification identity as verified.
         val service = java.io.File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
         val record = service.indexOf("queue.recordContextLine(")
         val enqueue = service.indexOf("queue.enqueue(", record)
 
         assertTrue("notification capture must call the common context recorder", record >= 0)
         assertTrue("context recording must precede queueing", record < enqueue)
-        assertTrue(service.contains("direction = Direction.UNKNOWN"))
+        assertTrue(service.contains("direction = capture.direction"))
         assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
         assertTrue(service.contains("contactUncertain = true"))
+    }
+
+    @Test
+    fun `positive-only direction across all 14 monitored apps on notification path (#1708)`() {
+        // Mutant: comparing display names instead of stable Person key/uri or documented MessagingStyle
+        // null-sender self signal breaks display-name-only / incomparable-scheme neutrality.
+        val packageByAppKey = mapOf(
+            "whatsapp" to "com.whatsapp",
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+            "messenger" to "com.facebook.orca",
+        )
+        assertEquals(MonitoredApps.APP_KEYS, packageByAppKey.keys)
+        for ((appKey, pkg) in packageByAppKey) {
+            // 1. Comparable stable Person.key: sender key != self key -> INBOUND.
+            val inboundKey = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|1|null|1",
+                    text = null,
+                    messages = listOf("hurtful incoming"),
+                    messageTimesMs = listOf(1_000L),
+                    messageSenders = listOf("Other Person"),
+                    selfPersonId = "key:child-self-id",
+                    messageSenderIds = listOf("key:other-person-id"),
+                    hasMessagingSelf = true,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.INBOUND), inboundKey.map { it.direction })
+
+            // 2. Comparable stable Person.key: sender key == self key -> OUTBOUND.
+            val outboundKey = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|2|null|2",
+                    text = null,
+                    messages = listOf("child inline reply"),
+                    messageTimesMs = listOf(2_000L),
+                    messageSenders = listOf("Child User"),
+                    selfPersonId = "key:child-self-id",
+                    messageSenderIds = listOf("key:child-self-id"),
+                    hasMessagingSelf = true,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.OUTBOUND), outboundKey.map { it.direction })
+
+            // 3. Documented Android MessagingStyle.Message null-sender self signal -> OUTBOUND.
+            val explicitSelf = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|3|null|3",
+                    text = null,
+                    conversationTitle = "Other Person",
+                    messages = listOf("documented null-sender self reply"),
+                    messageTimesMs = listOf(3_000L),
+                    messageSenders = listOf(null),
+                    messageSenderIds = listOf(null),
+                    messageExplicitSelf = listOf(true),
+                    hasMessagingSelf = true,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.OUTBOUND), explicitSelf.map { it.direction })
+
+            // 4. Display-name-only sender (no stable key/uri, not explicit null-sender) -> UNKNOWN, still scanned.
+            val displayNameOnly = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|4|null|4",
+                    text = null,
+                    messages = listOf("display name only message"),
+                    messageTimesMs = listOf(4_000L),
+                    messageSenders = listOf("Same Name"),
+                    selfPersonId = null,
+                    messageSenderIds = listOf(null),
+                    messageExplicitSelf = listOf(false),
+                    hasMessagingSelf = true,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf("display name only message"), displayNameOnly.map { it.text })
+            assertEquals(appKey, listOf(Direction.UNKNOWN), displayNameOnly.map { it.direction })
+
+            // 5. Incomparable stable ID schemes (`key:` vs `uri:`) -> UNKNOWN, still scanned.
+            val incomparableScheme = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|5|null|5",
+                    text = null,
+                    messages = listOf("incomparable id scheme"),
+                    messageTimesMs = listOf(5_000L),
+                    messageSenders = listOf("Other Person"),
+                    selfPersonId = "key:child-self-id",
+                    messageSenderIds = listOf("uri:tel:+15550000"),
+                    hasMessagingSelf = true,
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.UNKNOWN), incomparableScheme.map { it.direction })
+
+            // 6. Plain notification without MessagingStyle -> UNKNOWN, still scanned.
+            val plain = NotificationCapturePolicy.capturesFor(
+                snap(
+                    pkg = pkg,
+                    key = "0|$pkg|6|null|6",
+                    title = "Other Person",
+                    text = "plain notification line",
+                ),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals(appKey, listOf(Direction.UNKNOWN), plain.map { it.direction })
+        }
     }
 }

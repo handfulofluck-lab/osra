@@ -272,8 +272,14 @@ class ConversationCapturePolicyTest {
         assertTrue(conversation?.messages?.isNotEmpty() == true)
     }
 
-    private fun measuredBubble(text: String, rowKey: String, outgoing: Boolean): List<ConversationCapturePolicy.VisibleNode> = buildList {
-        add(bubble(text).copy(conversationRowKey = rowKey))
+    private fun measuredBubble(
+        text: String,
+        rowKey: String,
+        outgoing: Boolean,
+        boundsLeft: Int? = if (outgoing) 520 else 40,
+        boundsRight: Int? = if (outgoing) 960 else 460,
+    ): List<ConversationCapturePolicy.VisibleNode> = buildList {
+        add(bubble(text).copy(conversationRowKey = rowKey, boundsLeft = boundsLeft, boundsRight = boundsRight))
         add(node("18:42", "com.whatsapp:id/date").copy(conversationRowKey = rowKey))
         if (outgoing) {
             add(node(null, "com.whatsapp:id/status", "android.widget.ImageView").copy(conversationRowKey = rowKey))
@@ -281,15 +287,61 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
-    fun `measured status and date ancestry assigns both directions without geometry`() {
+    fun `measured status and start-aligned geometry assign both directions (#1708)`() {
         val nodes = listOf(header(), row()) +
             measuredBubble("received", "row-in", outgoing = false) +
             measuredBubble("sent", "row-out", outgoing = true)
 
-        val parsed = ConversationCapturePolicy.parse(nodes)
+        val parsed = ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000, isRtl = false)
 
         assertEquals(listOf("received", "sent"), parsed?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
+    }
+
+    @Test
+    fun `missing status without geometry bounds never assumes INBOUND (#1708)`() {
+        // Mutant (#1708 MIUI regression): returning INBOUND whenever `status` is absent mislabels
+        // the child's own sent WhatsApp messages as Received when MIUI hides the tick ImageView.
+        val nodes = listOf(header(), row()) +
+            measuredBubble("sent without tick", "row-miui", outgoing = false, boundsLeft = null, boundsRight = null)
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("sent without tick"), parsed?.messages)
+        assertEquals(listOf(Direction.UNKNOWN), parsed?.directions)
+    }
+
+    @Test
+    fun `missing source layout keeps geometry-only bubbles UNKNOWN while status-tick rows stay OUTBOUND and anchor LTR or RTL (#1708)`() {
+        // Mutant 1 (osra-security#148): defaulting isRtl=null to LTR mislabels a single unanchored
+        // geometry bubble as INBOUND/OUTBOUND when WhatsApp's own layout direction is unknown.
+        val unanchoredNodes = listOf(header(), row()) +
+            measuredBubble("left aligned no anchor", "row-unanchored", outgoing = false, boundsLeft = 40, boundsRight = 460)
+        val parsedUnanchored = ConversationCapturePolicy.parse(unanchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.UNKNOWN), parsedUnanchored.directions)
+
+        // Status-tick bubble with NO bounds and NO layout direction STILL stays OUTBOUND.
+        val tickOnlyNodes = listOf(header(), row()) +
+            measuredBubble("sent with tick only", "row-tick", outgoing = true, boundsLeft = null, boundsRight = null)
+        assertEquals(listOf(Direction.OUTBOUND), ConversationCapturePolicy.parse(tickOnlyNodes)?.directions)
+
+        // Mutant 2: ignoring WhatsApp's own status-tick anchor fails to infer LTR (right-aligned tick)
+        // or RTL (left-aligned tick) for Arabic/English chats without consulting OSRA's app locale.
+        val ltrAnchoredNodes = listOf(header(), row()) +
+            measuredBubble("ltr incoming", "row-ltr-in", outgoing = false, boundsLeft = 40, boundsRight = 460) +
+            measuredBubble("ltr outgoing no tick", "row-ltr-out", outgoing = false, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("ltr outgoing anchor", "row-ltr-anchor", outgoing = true, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("ltr full width ambiguous", "row-ltr-wide", outgoing = false, boundsLeft = 60, boundsRight = 940)
+        val parsedLtr = ConversationCapturePolicy.parse(ltrAnchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND, Direction.UNKNOWN), parsedLtr.directions)
+
+        // In Arabic/Urdu RTL WhatsApp: status-tick outgoing bubble sits on the LEFT, proving RTL from WhatsApp itself.
+        val rtlAnchoredNodes = listOf(header(), row()) +
+            measuredBubble("rtl incoming", "row-rtl-in", outgoing = false, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("rtl outgoing no tick", "row-rtl-out", outgoing = false, boundsLeft = 40, boundsRight = 460) +
+            measuredBubble("rtl outgoing anchor", "row-rtl-anchor", outgoing = true, boundsLeft = 40, boundsRight = 460)
+        val parsedRtl = ConversationCapturePolicy.parse(rtlAnchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND), parsedRtl.directions)
     }
 
     @Test
@@ -319,7 +371,7 @@ class ConversationCapturePolicyTest {
         val nodes = listOf(header(), row()) +
             measuredBubble("received safe\nreceived harmful", "row-in", outgoing = false) +
             measuredBubble("sent safe\r\nsent harmful", "row-out", outgoing = true)
-        val parsed = ConversationCapturePolicy.parse(nodes)!!
+        val parsed = ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000)!!
 
         assertEquals(
             listOf("received safe", "received harmful", "sent safe", "sent harmful"),
@@ -333,7 +385,7 @@ class ConversationCapturePolicyTest {
         val first = tracker.newCaptures("whatsapp", parsed)
         assertEquals(4, first.size)
         assertEquals(parsed.directions, first.map { it.direction })
-        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes, containerLeft = 0, containerRight = 1000)!!).size)
     }
 
     @Test
