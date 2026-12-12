@@ -11,6 +11,8 @@ object SearchCaptureDiagPolicy {
     enum class CaptureSource(val wire: String) {
         BROWSER_LISTED("browser_listed"),
         BROWSER_LOOKALIKE("browser_lookalike"),
+        BROWSER_HOST_ONLY("browser_host_only"),
+        BROWSER_OMNIBOX_TERMS("browser_omnibox_terms"),
         YOUTUBE_APP("youtube_app"),
     }
 
