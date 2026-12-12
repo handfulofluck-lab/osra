@@ -314,12 +314,21 @@ final router = GoRouter(
 /// it would keep polling with nothing on screen.
 final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   void refreshSocial() => ref.invalidate(socialEventsProvider);
+  void refreshOnNotificationTap() {
+    refreshSocial();
+    ref.invalidate(alertsProvider);
+  }
+
   final badge = AlertsBadgeRefresh(
     refresh: () {
       // `alertsBadgeCountProvider` watches this one, so the dashboard's badge
-      // follows without watching the count itself.
+      // follows without watching the count itself. #1801: also invalidate
+      // `alertsProvider` (all cached filters, including per-child tabs) so
+      // push wakes, foreground resumes, and the fallback poll never leave
+      // Child -> Alerts pinned on an hours-old snapshot.
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
+      ref.invalidate(alertsProvider);
     },
   );
 
@@ -331,25 +340,29 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
   // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
   // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
-  // behaviour lives here.
+  // behaviour lives here. On Android resume (#1801), revive the realtime channel only when its reconnect loop
+  // exhausted all 10 retries during sleep so a healthy socket is not torn down on ordinary resumes.
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          ref.read(authProvider).isAuthenticated) {
+      if (!ref.read(authProvider).isAuthenticated) return;
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
         ref.invalidate(locationProvider);
+        ref.read(wsRetryCountProvider.notifier).state = 0;
+        ref.invalidate(wsProvider);
+      } else if (ref.read(wsRetryCountProvider) >= 10) {
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);
       }
     },
   );
   foregroundAlertWakes.addListener(onWake);
-  notificationTapController.addListener(refreshSocial);
+  notificationTapController.addListener(refreshOnNotificationTap);
   ref.onDispose(() {
     lifecycle.dispose();
     badge.dispose();
     foregroundAlertWakes.removeListener(onWake);
-    notificationTapController.removeListener(refreshSocial);
+    notificationTapController.removeListener(refreshOnNotificationTap);
   });
   return badge;
 });

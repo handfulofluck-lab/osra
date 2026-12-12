@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/push/notification_tap.dart';
 
 /// Issue #1056, the wiring rows. `AlertsBadgeRefresh` is tested on its own in `alerts_badge_refresh_test.dart`;
 /// these make sure the app connects it — the signal reaches the provider, and the count the bell watches is
@@ -95,6 +97,70 @@ void main() {
     sub.close();
     container.dispose();
   });
+
+  // #1801: appWideRefreshProvider used to invalidate only unacknowledgedAlertsProvider
+  // and socialEventsProvider, leaving per-child `alertsProvider` stale across push wakes,
+  // notification taps, and foreground resumes.
+  // Mutant: omitting `ref.invalidate(alertsProvider)` from `AlertsBadgeRefresh.refresh`
+  // or `notificationTapController` leaves `childAlertReads == 1`.
+  testWidgets(
+    'push wake, notification tap, and foreground resume invalidate per-child alertsProvider (#1801)',
+    (tester) async {
+      addTearDown(notificationTapController.consumePendingDestination);
+      var childAlertReads = 0;
+      const childFilter = AlertFilter(childId: 'child-1');
+      final container = ProviderContainer(
+        overrides: [
+          unacknowledgedAlertsProvider.overrideWith((ref) async {
+            return const UnacknowledgedAlertsSummary(total: 1, items: []);
+          }),
+          alertsProvider.overrideWith((ref, filter) async {
+            if (filter == childFilter) childAlertReads++;
+            return const AlertsPage(items: [], total: 0, page: 1);
+          }),
+        ],
+      );
+      final sub = container.listen(alertsProvider(childFilter), (_, __) {});
+      await mount(tester, container);
+      expect(childAlertReads, 1, reason: 'initial watch fetches once');
+
+      final badge = container.read(appWideRefreshProvider);
+      badge.onPush();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(
+        childAlertReads,
+        2,
+        reason: 'mutant: omitting alertsProvider from badge refresh leaves child alerts stale on push wake',
+      );
+
+      notificationTapController.recordAlertsFeedTap();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(
+        childAlertReads,
+        3,
+        reason: 'mutant: omitting alertsProvider from notification tap leaves child alerts stale on tap',
+      );
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(
+        childAlertReads,
+        greaterThanOrEqualTo(4),
+        reason: 'mutant: omitting alertsProvider from resume leaves child alerts stale after overnight backgrounding',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      sub.close();
+      container.dispose();
+    },
+  );
 
   // #1056 replaced main's `_appRefreshProvider` with `appWideRefreshProvider`, and that provider's iOS-resume
   // catch-up (locations + realtime channel) moved into it. These rows keep the merge from silently dropping it:
@@ -204,6 +270,38 @@ void main() {
       expect(wsRuns, 1, reason: 'mutant: dropping the platform guard reopens Android\'s channel on every resume');
       await tearDownContainer(tester, container, subs);
     }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
+    // #1801: after overnight Android sleep, wsProvider exhausts its 10 reconnect retries
+    // (`wsRetryCountProvider == 10`) and stays permanently dark unless resume resets it.
+    // Mutant: gating wsProvider recovery strictly to iOS leaves wsRuns == 1 and retries == 10.
+    testWidgets(
+      'an Android resume reopens the realtime channel when reconnect retries were exhausted (#1801)',
+      (tester) async {
+        final container = catchUpContainer(signedIn: true);
+        final subs = [
+          container.listen(wsProvider, (_, __) {}),
+          container.listen(locationProvider('child-1'), (_, __) {}),
+        ];
+        container.read(wsRetryCountProvider.notifier).state = 10;
+        await tester.pump();
+
+        await resume(tester, container);
+
+        expect(locationRuns, 1, reason: 'Android resume still leaves locations untouched');
+        expect(
+          wsRuns,
+          2,
+          reason: 'mutant: Android resume must revive a channel whose reconnect loop gave up overnight',
+        );
+        expect(
+          container.read(wsRetryCountProvider),
+          0,
+          reason: 'mutant: leaving retry count at 10 prevents future reconnects',
+        );
+        await tearDownContainer(tester, container, subs);
+      },
+      variant: TargetPlatformVariant({TargetPlatform.android}),
+    );
   });
 }
 
