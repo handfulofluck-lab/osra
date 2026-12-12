@@ -314,6 +314,14 @@ open class TamperGuardActivity : ComponentActivity() {
         com.familyshield.agent.setup.DeviceSetupHandoffGate.clear()
         if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
+        if (guardGate && com.familyshield.agent.services.AccessibilityMonitorService.requestSettingsTaskTeardownOnDismiss()) {
+            // #1717: the accessibility service raised an opaque cover and will pop the stale
+            // protected Settings/MIUI page underneath with BACK before sending the phone Home,
+            // so opening another Settings page later cannot resurface it and over-count attempts.
+            finishAndRemoveTask()
+            finish()
+            return
+        }
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_HOME)
