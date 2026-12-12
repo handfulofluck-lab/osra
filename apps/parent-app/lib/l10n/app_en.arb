@@ -69,8 +69,11 @@
   "invalidServer": "Enter a valid server, e.g. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Password",
-  "mfaCodeLabel": "Authenticator code",
-  "mfaCodeHelper": "Only if two-step verification is on for your account.",
+  "mfaLoginStepTitle": "Enter your 6-digit code",
+  "mfaLoginStepBody": "Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.",
+  "mfaLoginVerify": "Verify",
+  "mfaLoginBack": "Use a different account",
+  "mfaLoginCodeWrong": "That code didn't work. Enter the newest code from your app.",
   "signIn": "Sign in",
   "createAccount": "Create account",
   "consentRequired": "To create an account, please tick this box.",
@@ -115,6 +118,16 @@
   "statusOnline": "online",
   "statusOffline": "offline",
   "noLocationYet": "No location yet",
+  "childLocationAtPlace": "At {place}",
+  "@childLocationAtPlace": {
+    "description": "Child dashboard: the latest location fix is inside a parent-named saved place.",
+    "placeholders": {"place": {"type": "String"}}
+  },
+  "childLocationNearPlace": "Near {place}",
+  "@childLocationNearPlace": {
+    "description": "Child dashboard: the latest location fix is close to a parent-named saved place.",
+    "placeholders": {"place": {"type": "String"}}
+  },
   "screenTime": "Screen time",
   "screenTimeValue": "{minutes} / {limit, plural, =0{— min} other{{limit} min}}",
   "@screenTimeValue": {
@@ -176,10 +189,6 @@
   "childDetails": "Child details",
   "consentNotice": "Before you add a child, we need to confirm that you are their parent or guardian.",
   "consentMethodLabel": "Consent method",
-  "consentMethodSmsPlus": "Text message plus confirmation",
-  "consentMethodKba": "Knowledge-based questions",
-  "consentMethodFaceMatch": "Face match",
-  "consentMethodCreditCard": "Credit card",
   "jurisdictionLabel": "Where does your family live?",
   "childNameLabel": "Child name",
   "birthYearLabel": "Birth year",
@@ -204,6 +213,30 @@
   "devices": "Devices",
   "pairADevice": "Pair a device",
   "noDevicesRegistered": "No devices registered",
+  "renameDevice": "Rename device",
+  "renameDeviceTitle": "Rename device",
+  "deviceNameLabel": "Device name",
+  "deviceNameHint": "e.g. School phone",
+  "deviceNameHelper": "Only you and your co-parent see this name.",
+  "deviceNameUseModel": "Use model name ({model})",
+  "@deviceNameUseModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceNameEmpty": "Enter a name for the device.",
+  "deviceNameTooLong": "Use up to {max} characters.",
+  "@deviceNameTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "renameDeviceSuccess": "Device renamed",
+  "renameDeviceFailed": "Couldn't rename the device. Check your internet connection and try again.",
   "removeDevice": "Remove device",
   "removeDeviceConfirmTitle": "Remove {device}?",
   "@removeDeviceConfirmTitle": {
@@ -741,6 +774,7 @@
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
   "categoryAiChatbots": "AI chatbots",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Social media",
   "categoryChat": "Chat",
   "allowedDomainsLabel": "Allowed domains (comma-separated)",
@@ -1075,6 +1109,10 @@
   "flagVoteConcerning": "Concerning",
   "flagVoteNotConcerning": "Not concerning",
   "flagVoteHelp": "Your answer helps OSRA check messages better.",
+  "ownerPresenceBody": "Unlock to save changes to your family's settings.",
+  "ownerPresenceCancelled": "Nothing was changed. Confirm it's you to save.",
+  "ownerPresenceNoLockTitle": "Set a screen lock first",
+  "ownerPresenceNoLockBody": "To keep your family's settings safe, OSRA only saves changes after you unlock this phone. Add a PIN, pattern, fingerprint or face unlock in Settings, then come back.",
   "flagVoteThanks": "Thanks, noted",
   "socialMuteSenderMuted": "Repeat text message alerts from this sender are muted.",
   "socialMuteTemplateSuppressed": "Alerts for messages matching this one from this sender are muted for 7 days.",
@@ -1500,7 +1538,7 @@
   "consentGrantBusy": "Saving…",
   "consentRenewTitle": "Renew consent",
   "consentRenewNote": "Consent ends soon. Renewing now keeps monitoring running without a gap.",
-  "consentRegrantNotice": "Confirm how you checked that you are this child's parent or guardian.",
+  "consentRegrantNotice": "Confirm that you are this child's parent or guardian.",
   "consentWithdrawAction": "Withdraw consent",
   "consentWithdrawOnlyOwner": "Only the family owner can withdraw consent.",
   "consentWithdrawUnavailable": "There is no active consent record to withdraw.",
@@ -1801,6 +1839,10 @@
   "blockedSiteNamesNotCollected": "Site names aren't collected yet, so only the block is shown.",
   "alertTitleDailyLimit": "Daily limit reached",
   "alertTitleAppBlocked": "App blocked",
+  "alertTitleTimeRequest": "Request for more time",
+  "@alertTitleTimeRequest": {
+    "description": "Generic lock-screen and notification title for a child's request for more screen time (no child name or details)."
+  },
   "alertTitleGeofence": "Place alert",
   "alertTitleAiConcern": "Concerning content",
   "alertTitleCyberbullying": "Possible cyberbullying",
@@ -1817,6 +1859,7 @@
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
+  "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
   "alertPushBodyGeneric": "Open OSRA to see the details.\nProtecting your family at all times.",
@@ -1986,14 +2029,27 @@
   },
   "alertTitleRing": "Phone ring",
   "alertBodyRingChildDismissed": "{count, plural, =1{The ring alert was dismissed on the phone. It is ringing again.} other{The ring alert was dismissed on the phone {count} times. It is still ringing.}}",
-  "@alertBodyRingChildDismissed": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "@alertBodyRingChildDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "alertBodyRingPinStopped": "The ring was stopped on the phone with the parent PIN.",
   "alertBodyRingParentStopped": "A parent stopped the ring from the OSRA app.",
   "alertBodyRingTimedOut": "The ring ended by itself after 5 minutes.",
   "alertBodyRingAfterRestart": "The ring ended after the phone was restarted.",
   "commandRefusedRingUnsupportedOs": "This iPhone cannot ring yet. It needs iOS 26 or later.",
   "commandRefusedRingAlarmPermission": "{device} didn't ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.",
-  "@commandRefusedRingAlarmPermission": {"placeholders": {"device": {"type": "String"}}},
+  "@commandRefusedRingAlarmPermission": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "webSiteNamesOnlyNote": "Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.",
   "webSiteVisits": "{count, plural, =1{Visited once} other{Visited {count} times}}",
   "@webSiteVisits": {
@@ -2223,6 +2279,63 @@
   "appsNoMatch": "No apps match",
   "appsSentToPhone": "Sent to phone",
   "appsNotYetOnIphone": "Not yet available on iPhone",
+  "iphoneAppDetailsTitle": "App details stay on {child}'s iPhone",
+  "@iphoneAppDetailsTitle": {
+    "description": "#1046, UI/UX Bureau 7120870405: neutral empty-state card title for iPhone children on Apps and Reports.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "iphoneAppDetailsBody": "Apple doesn't share the list of apps or minutes used with other apps. You can still block apps and set limits from {child}'s iPhone.",
+  "@iphoneAppDetailsBody": {
+    "description": "#1046, UI/UX Bureau 7120870405: neutral empty-state card body for iPhone children on Apps and Reports.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "iphoneAppDetailsHowItWorks": "How it works",
+  "@iphoneAppDetailsHowItWorks": {
+    "description": "#1046, UI/UX Bureau 7120870405: button opening the 3-step iPhone app control explanation sheet."
+  },
+  "screenTimeShownOnIphone": "Screen time: shown on {child}'s iPhone",
+  "@screenTimeShownOnIphone": {
+    "description": "#1046, UI/UX Bureau 7120870405: replaces the screen-time bar on Dashboard and child profile for iPhone-only children.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "iphoneHowItWorksTitle": "How app control works on iPhone",
+  "@iphoneHowItWorksTitle": {
+    "description": "#1046: title of the 3-step sheet opened by How it works."
+  },
+  "iphoneHowItWorksStep1": "Open OSRA on {child}'s iPhone and group the apps you want to manage.",
+  "@iphoneHowItWorksStep1": {
+    "description": "#1046: step 1 in the How it works sheet.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "iphoneHowItWorksStep2": "Each app group appears in OSRA on your phone so you can block or allow it anytime.",
+  "@iphoneHowItWorksStep2": {
+    "description": "#1046: step 2 in the How it works sheet."
+  },
+  "iphoneHowItWorksStep3": "To check minutes used per app, open Settings > Screen Time on {child}'s iPhone.",
+  "@iphoneHowItWorksStep3": {
+    "description": "#1046: step 3 in the How it works sheet.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
   "appAboutThisApp": "About this app",
   "appBlockedNamedSnack": "{app} blocked",
   "@appBlockedNamedSnack": {
@@ -3227,6 +3340,23 @@
   "socialContextAfterLabel": "Later messages",
   "socialContextDirectionInbound": "Received",
   "socialContextDirectionOutbound": "Sent",
+  "socialAlertSentToContact": "Sent to {contact}",
+  "@socialAlertSentToContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertChatWithContact": "Chat with {contact}",
+  "@socialAlertChatWithContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialContextDirectionUnknown": "Sender not confirmed",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
   "chatNameUncertainButton": "Got it",
@@ -3297,6 +3427,8 @@
   "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
   "alertTitleLocationRestored": "Location turned back on",
   "alertBodyLocationRestored": "Location is back on for this device. Normal use has resumed.",
+  "alertTitleAccessibilityRestored": "Accessibility turned back on",
+  "alertBodyAccessibilityRestored": "Accessibility is back on for this device. Protection has resumed.",
   "commandRefusedLocationServicesDisabled": "{command} couldn't run because Location is turned off on {device}. Turn Location on in the phone's settings and try again.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {
@@ -3487,5 +3619,386 @@
   "notifyLevelsQuietConfirmBody": "These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.",
   "notifyLevelsQuietConfirm": "Make silent",
   "notifyLevelsFamilyMuted": "Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.",
-  "notifyLevelsNoAlertAccess": "Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this."
+  "notifyLevelsNoAlertAccess": "Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.",
+  "alertTitleAgentUpdated": "OSRA was updated on a phone",
+  "@alertTitleAgentUpdated": {
+    "description": "Tamper alert metadata.type 'replaced': the OSRA agent was reinstalled or updated. Informational, not an attack (Karim, 23 Nov)."
+  },
+  "alertTitleDeviceSilent": "A phone stopped reporting",
+  "@alertTitleDeviceSilent": {
+    "description": "Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed)."
+  },
+  "alertTitleProtectionOff": "OSRA's protection was turned off",
+  "@alertTitleProtectionOff": {
+    "description": "Tamper alert metadata.type 'accessibility_off': OSRA's accessibility service was turned off on the child's phone."
+  },
+  "alertTitleAdminRemoved": "Uninstall protection was turned off",
+  "@alertTitleAdminRemoved": {
+    "description": "Tamper alert metadata.type 'device_admin_removed': OSRA's device-admin right was removed, so uninstall is no longer blocked."
+  },
+  "alertTitleRemovalAttempt": "Someone tried to remove protection",
+  "@alertTitleRemovalAttempt": {
+    "description": "Tamper alert metadata.type 'protection_screen_opened': a protection-removal screen was opened and the PIN was asked for."
+  },
+  "alertTitlePinLocked": "Too many wrong parent PIN tries",
+  "@alertTitlePinLocked": {
+    "description": "Tamper alert metadata.type 'parent_pin_locked': the parent PIN was locked after repeated wrong tries on the child's phone."
+  },
+  "alertTitleFilterOff": "The web filter was disconnected",
+  "@alertTitleFilterOff": {
+    "description": "Tamper alert metadata.type 'content_filter_disconnected' (Android VPN) or 'proxy_failed' (computer): web filtering is off until it reconnects."
+  },
+  "alertTitleFilterBypassed": "The web filter was bypassed",
+  "@alertTitleFilterBypassed": {
+    "description": "Tamper alert metadata.type 'private_dns_bypass' (Android Private DNS) or 'proxy_disabled' (computer)."
+  },
+  "alertTitleOverlayRevoked": "The block screen permission was removed",
+  "@alertTitleOverlayRevoked": {
+    "description": "Tamper alert metadata.type 'overlay_revoked': 'Display over other apps' was turned off, so lock and pause screens can't show."
+  },
+  "alertBodyDeviceRestarted": "{model} restarted.",
+  "@alertBodyDeviceRestarted": {
+    "description": "Fallback localized body for device_restarted when detailed boot/gap params are unavailable; RestartAlertText remains the primary renderer.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyWebThreat": "Your child tried to open a blocked site.",
+  "alertBodyAppBlocked": "Your child tried to open a blocked app.",
+  "alertBodyScreenTimeExceeded": "Your child reached their screen-time limit.",
+  "alertBodyGeofenceGeneric": "Your child's location changed around a saved place.",
+  "alertBodySos": "Your child sent an SOS alert. Open OSRA to check on them.",
+  "alertBodyAiConcern": "Concerning content was detected. Open OSRA to review it.",
+  "alertBodyCyberbullying": "Possible cyberbullying was detected. Open OSRA to review it.",
+  "alertBodySelfHarm": "Possible self-harm risk was detected. Open OSRA to review it.",
+  "alertBodyGrooming": "Possible grooming was detected. Open OSRA to review it.",
+  "alertBodyTamper": "OSRA's protection needs attention. Open OSRA to review what happened.",
+  "alertBodyAgentUpdated": "OSRA was updated on a phone.",
+  "alertBodyDeviceReplaced": "A newly paired {newModel} replaced the previous {replacedModel} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.",
+  "@alertBodyDeviceReplaced": {
+    "placeholders": {
+      "newModel": {
+        "type": "String"
+      },
+      "replacedModel": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyVpnDetected": "A VPN that may bypass OSRA's protection was detected.",
+  "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
+  "@alertBodyAppFirstUsed": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "child": { "type": "String" }
+    }
+  },
+  "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
+  "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
+  "@alertBodyAppInstalled": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "child": { "type": "String" }
+    }
+  },
+  "alertBodyInstallNoName": "A new app was installed on your child's phone.",
+  "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
+  "alertBodyRingGeneric": "There is an update about a phone ring.",
+  "alertBodyGeneric": "Open OSRA to review this alert.",
+  "alertBodyDeviceSilent": "{model} has not reported for {minutes} minutes.",
+  "@alertBodyDeviceSilent": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "alertBodyGeofenceEnter": "Your child entered {label}.",
+  "@alertBodyGeofenceEnter": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyGeofenceExit": "Your child left {label}.",
+  "@alertBodyGeofenceExit": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodySocialConcern": "A safety concern was detected in {app}.",
+  "@alertBodySocialConcern": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyYouTubeFlagged": "A flagged YouTube video was watched.",
+  "phoneWhatsAppIntro": "We'll send a 6-digit code to this number on WhatsApp.",
+  "phoneWhatsAppCodeSent": "We sent a 6-digit code on WhatsApp to the number ending in {masked}.",
+  "@phoneWhatsAppCodeSent": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneResendIn": "Send a new code in {seconds}s",
+  "@phoneResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneWhatsAppFallback": "Can't get it? Try again later.",
+  "whatsappLoginTitle": "Enter the code from WhatsApp",
+  "whatsappLoginBody": "We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.",
+  "@whatsappLoginBody": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsappSectionTitle": "WhatsApp codes",
+  "whatsappSectionBody": "Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.",
+  "whatsappStatusOn": "WhatsApp codes are on",
+  "whatsappStatusOff": "WhatsApp codes are off",
+  "whatsappTurnOnButton": "Turn on WhatsApp codes",
+  "whatsappTurnOffButton": "Turn off WhatsApp codes",
+  "whatsappErrCountry": "WhatsApp codes aren't available for numbers in that country yet.",
+  "whatsappErrUnavailable": "We can't send WhatsApp codes right now. Try again in a few minutes.",
+  "whatsappErrDisabled": "WhatsApp codes are switched off for now.",
+  "whatsappErrDeliveryFailed": "We couldn't send a WhatsApp code to that number. Check it and try again.",
+  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again.",
+  "alertCategoryUpdateDeclined": "OSRA update",
+  "alertTitleUpdateDeclined": "OSRA update not installed",
+  "alertTitleUpdateOverdue": "OSRA is on an old version",
+  "alertBodyUpdateDeclined": "{childName} didn't install the OSRA update. Their phone stays on the old version until it's installed.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName}'s phone is on an old OSRA version. The old version keeps protecting meanwhile.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlocked": "OSRA update needed on {child}'s phone",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "OSRA update needed on your child's phone",
+  "alertBodyUpdateBlocked": "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+  "playProtectPairingCardTitle": "If Google Play Protect asks",
+  "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.",
+  "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.",
+  "playProtectCurrentVersion": "On phone: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Ready: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect scans the update",
+  "playProtectStepInstallAnyway": "Tap Install anyway",
+  "playProtectStepDone": "Update finishes automatically",
+  "playProtectAnimScan": "Play Protect scan",
+  "playProtectAnimInstallAnyway": "Install anyway",
+  "playProtectAnimDone": "Updated",
+  "alertTitleUnpairedByParentPin": "Phone disconnected",
+  "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
+  "@alertBodyUnpairedByParentPin": {
+    "description": "Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAppSecondCopy": "{app} (second copy)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "Daily routine",
+  "setupRoutineBody": "Choose what applies to {child}. You can change these any time.",
+  "@setupRoutineBody": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineDailyLimit": "Daily screen time",
+  "setupRoutineSkip": "Skip for now",
+  "setupRoutineCardTitle": "Set up {child}'s routine",
+  "@setupRoutineCardTitle": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
+  "setupRoutineCardAction": "Set up",
+  "consentDeclaredByParent": "Declared by parent",
+  "screenTimeOpenDesc": "Limits, extra time and today's use",
+  "stAddTimeHeader": "Add time · today only",
+  "stEveryWeekHeader": "Every week",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Not yet available on iPhone: time used and daily limits work on Android phones only.",
+  "stLeftToday": "{left} left today",
+  "stLess": "Less time on {label}",
+  "stLoadFailed": "Couldn't load screen time.",
+  "stMore": "More time on {label}",
+  "stNeverCounted": "Never counted",
+  "stNeverCountedCount": "{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}",
+  "stNeverCountedNone": "No apps are always allowed yet",
+  "stNoLimit": "No limit",
+  "stNoLimitSet": "No daily limit is set",
+  "stNoUseYet": "No app use reported yet today",
+  "stOverLimit": "{over} over today's limit",
+  "stRestOfTodayHint": "Bedtime and blocked apps still apply.",
+  "stRestOfTodayHold": "Removing the limit for the rest of today",
+  "stRestOfTodayLabel": "Remove the screen time limit for the rest of today",
+  "stSameAsSchoolDays": "Same as school days",
+  "stSaveFailed": "Couldn't save the limit.",
+  "stSaved": "Saved. The phone picks it up when it next checks in.",
+  "stSchoolDays": "School days",
+  "stUsedOf": "{used} used of {limit}",
+  "stUsedToday": "{used} used today",
+  "stView": "View",
+  "stWeekend": "Weekend",
+  "stWhereTimeWent": "Where today's time went",
+  "@stHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLeftToday": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLess": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stMore": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stNeverCountedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@stOverLimit": {
+    "placeholders": {
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedToday": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeviceMenu": "About this device",
+  "aboutDeviceRowApp": "OSRA app",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Edition",
+  "aboutDeviceEditionFull": "Full",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "System",
+  "aboutDeviceAppUpdated": "App updated {date}",
+  "@aboutDeviceAppUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
+  "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleBatteryExemptionLost": "Battery setting needs attention",
+  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\"."
 }

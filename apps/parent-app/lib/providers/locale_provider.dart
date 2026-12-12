@@ -3,9 +3,48 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// `shared_preferences` key for the parent's language choice. The value is
-/// `system` / `en` / `ar`; an unknown or missing value means `system`
-/// (`null` locale, so `MaterialApp` follows the device).
+/// `system` or one of [kSupportedLanguageCodes]; an unknown or missing value
+/// means `system` (`null` locale, so `MaterialApp` follows the device).
 const kAppLocaleKey = 'app_locale';
+
+/// The seven BCP-47 language codes shipped in the OSRA Parent app (#1148).
+const List<String> kSupportedLanguageCodes = <String>[
+  'en',
+  'ar',
+  'tr',
+  'ur',
+  'id',
+  'ms',
+  'fr',
+];
+
+/// Right-to-left languages supported by OSRA Parent (`ar` and `ur`).
+const Set<String> kRtlLanguageCodes = <String>{'ar', 'ur'};
+
+/// Native autonym for each supported language code, shown in its own script so
+/// a parent who picked an unfamiliar language can always recognise their own.
+const Map<String, String> kLanguageAutonyms = <String, String>{
+  'en': 'English',
+  'ar': 'العربية',
+  'tr': 'Türkçe',
+  'ur': 'اردو',
+  'id': 'Bahasa Indonesia',
+  'ms': 'Bahasa Melayu',
+  'fr': 'Français',
+};
+
+/// Returns true when [languageCodeOrTag] uses an RTL language (`ar` or `ur`).
+bool isRtlLanguageCode(String languageCodeOrTag) {
+  final primary = languageCodeOrTag.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+  return kRtlLanguageCodes.contains(primary);
+}
+
+/// Native display label for [languageCode], falling back to `'English'`.
+String languageAutonym(String? languageCode) {
+  if (languageCode == null) return kLanguageAutonyms['en']!;
+  final primary = languageCode.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+  return kLanguageAutonyms[primary] ?? kLanguageAutonyms['en']!;
+}
 
 /// Persisted locale override, matching the `ThemeModeNotifier` pattern in
 /// `theme_provider.dart` (same async read, same silent fallback when prefs are
@@ -18,11 +57,14 @@ final localeProvider = StateNotifierProvider<AppLocaleNotifier, Locale?>((ref) {
 
 String appLocaleName(Locale? locale) => locale?.languageCode ?? 'system';
 
-Locale? appLocaleFromName(String? name) => switch (name) {
-      'en' => const Locale('en'),
-      'ar' => const Locale('ar'),
-      _ => null,
-    };
+Locale? appLocaleFromName(String? name) {
+  if (name == null) return null;
+  final primary = name.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+  if (kSupportedLanguageCodes.contains(primary)) {
+    return Locale(primary);
+  }
+  return null;
+}
 
 class AppLocaleNotifier extends StateNotifier<Locale?> {
   AppLocaleNotifier() : super(null);

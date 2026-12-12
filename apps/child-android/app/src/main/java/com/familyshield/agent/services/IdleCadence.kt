@@ -130,10 +130,11 @@ object IdleCadence {
     fun pollTickMs(restricted: Boolean): Long = if (restricted) RESTRICTED_POLL_MS else POLL_TICK_MS
 
     /**
-     * True when a `CommandPollWorker` run should fetch. The periodic 60-second job is a backstop for
-     * when [LocationService] is not running; while it runs, the service's own poll (paced by
-     * [pollDue]) covers commands, and a second 60-second fetch would undo the idle budget. A run a
-     * push woke (`requestFetchNow`) always fetches, because that is how a lock reaches a dozing phone.
+     * True when a `CommandPollWorker` run should fetch. The periodic 15-minute WorkManager job is a
+     * backstop for when [LocationService] is not running; while it runs, the service's own poll
+     * (paced by [pollDue]) covers commands, and a periodic worker fetch would undo the idle budget.
+     * A run a push woke (`requestFetchNow`) always fetches, because that is how a lock reaches a
+     * dozing phone.
      */
     fun workerShouldPoll(locationServiceRunning: Boolean, wake: Boolean): Boolean =
         wake || !locationServiceRunning

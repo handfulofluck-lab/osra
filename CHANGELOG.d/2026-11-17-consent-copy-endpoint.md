@@ -1,8 +1,8 @@
 ### API — the sign-up consent copy is served, with the version and hash it is recorded under (#846 part A)
-- New public `GET /v1/consent-copy?locale=` (ADR-0043 D3): one purpose, `terms_privacy`, required, with the
+- New public `GET /v1/consent-copy?locale=` (ADR-0059 D3): one purpose, `terms_privacy`, required, with the
   wording, its SHA-256 `textHash`, `textVersion: "signup-v1"` and the two link URLs. The app renders what
   this returns and carries no legal sentence of its own, which is what gives the hash meaning.
-- English is counsel's final A1 text from ADR-0043; Arabic is the Arabic Language Bureau's line from
+- English is counsel's final A1 text from ADR-0059; Arabic is the Arabic Language Bureau's line from
   #846 (comment 6923432616), byte for byte, with the two Arabic pages the Bureau's link labels point at.
   A locale the API does not serve answers in English and says `locale: "en"` rather than failing — a
   sign-up page that cannot read the terms is worse than one that shows them in the default language.

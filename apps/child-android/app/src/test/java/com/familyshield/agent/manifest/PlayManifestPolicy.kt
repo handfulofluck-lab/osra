@@ -49,6 +49,10 @@ object PlayManifestPolicy {
         "android.permission.READ_CALL_LOG" to "ADR-0021 decision 2 — Play's Call-Log policy has no parental-control exception",
         "android.permission.QUERY_ALL_PACKAGES" to "ADR-0021 decision 5 — package visibility is the narrow <queries> block",
         "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" to "ADR-0016 §4, ADR-0021 decision 1 — the listener is Full-only",
+        // #1636: the one-tap battery Allow dialog is Full-only. Play's policy limits the permission, and the
+        // Play artefact keeps the settings-list route (ADR-0016 flavour split), so a merge that pulls it in
+        // from a library must fail here rather than at review.
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to "#1636 — battery Allow dialog is Full-only; Play keeps the settings-list route",
         "android.permission.READ_PHONE_STATE" to "not allowed by ADR-0021 (no listed exception) and not needed by ADR-0003 device auth",
         "android.permission.RECEIVE_SMS" to "same Play SMS policy as READ_SMS — Full-only",
         "android.permission.SEND_SMS" to "same Play SMS policy as READ_SMS — Full-only",

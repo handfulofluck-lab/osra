@@ -33,7 +33,7 @@ class AgentSettings @Inject constructor(
     private val secure: com.familyshield.agent.security.SecureStore,
     /** osra-security#24: the wrong-PIN count, cleared with the pairing that owned it (#792, Antigravity B2). */
     private val pinAttempts: com.familyshield.agent.security.PinAttemptStore,
-) {
+) : com.familyshield.agent.data.InstallAlertState {
     private val store = context.familyShieldDataStore
 
     /**
@@ -68,7 +68,7 @@ class AgentSettings @Inject constructor(
     @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
-    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
+    override suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
         deviceIdCache = it
         deviceIdLoaded = true
     }
@@ -130,7 +130,7 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
-    suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
+    override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
@@ -288,6 +288,13 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistDomainsJson(): String? = read(KEY_BLOCKLIST_DOMAINS_JSON)
 
+    /** Flip4, 11 Dec: persisted `host/path` prefix -> blocked category map for the address-bar check. */
+    suspend fun saveBlocklistPathsJson(json: String) {
+        store.edit { it[KEY_BLOCKLIST_PATHS_JSON] = json }
+    }
+
+    suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
@@ -364,6 +371,13 @@ class AgentSettings @Inject constructor(
             it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
+            // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
+            // record with no list. Left behind, the old fingerprint made the phone skip the upload for up to 24 h,
+            // so the parent's Social section showed all 14 monitored apps as "not on the phone".
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -384,6 +398,31 @@ class AgentSettings @Inject constructor(
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
+        // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
+        // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
+        // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.
+        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
+        TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
+        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
+        // next blocked app reports their count — across enrolments, possibly across families.
+        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
+        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
+        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
+        // for an hour on the first typo afterwards.
+        pinAttempts.clear()
+        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+        com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
+        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         secure.putString(SECURE_DEVICE_TOKEN, null)
         secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
@@ -406,24 +445,12 @@ class AgentSettings @Inject constructor(
             // Issue #319: the enrolment is new, so the token has to be published to it again. The token
             // itself is kept — an FCM registration token belongs to the install, not to the pairing.
             it.remove(KEY_PUSH_TOKEN_UPLOADED)
+            // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
-        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
-        TamperState.clearGuardAttemptWindow(context)
-        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
-        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
-        TamperState.clearProtectionRemovedForRepair(context)
-        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
-// S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
-        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
-        // next blocked app reports their count — across enrolments, possibly across families.
-        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
-        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
-        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
-        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
-        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
-        // for an hour on the first typo afterwards.
-        pinAttempts.clear()
         baseUrlCache = null
         tokenCache = null
         deviceIdCache = null
@@ -433,10 +460,6 @@ class AgentSettings @Inject constructor(
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
         tokenUnreadableAttemptMs = Long.MIN_VALUE
-        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
-        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
-        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
-        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         pairingGeneration.advance()
     }
 
@@ -457,12 +480,47 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the epoch-ms of the last install_request alert for [packageId], or null (Feature #8). */
-    suspend fun installAlertTimestamp(packageId: String): Long? =
+    override suspend fun installAlertTimestamp(packageId: String): Long? =
         read(stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId)))?.toLongOrNull()
 
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
-    suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
+    override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /**
+     * #1066 A: when the install change feed was last consumed, or null before the first scan. The null
+     * is what makes the first run a seed rather than a page-full of alerts for apps already installed.
+     */
+    override suspend fun installScanAtMs(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_AT))?.toLongOrNull()
+
+    /** #1066 A: the `PackageManager` change sequence consumed so far, or null before the first scan. */
+    override suspend fun installScanSequence(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
+
+    /**
+     * #1066 A / #1638: the boot the persisted sequence belongs to, or null when unknown. The platform
+     * counter resets on every boot, so the sequence is only meaningful next to this.
+     */
+    override suspend fun installScanBoot(): Int? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))?.toIntOrNull()
+
+    /**
+     * #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported
+     * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
+     * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
+     */
+    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+        store.edit { prefs ->
+            prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
+            if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+            if (bootCount != null) {
+                prefs[stringPreferencesKey(KEY_INSTALL_SCAN_BOOT)] = bootCount.toString()
+            } else {
+                prefs.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+            }
+        }
     }
 
     /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
@@ -633,6 +691,42 @@ class AgentSettings @Inject constructor(
     }
 
     /**
+     * #1066 B: the packages whose first foreground use has already been seen — either because they
+     * were installed at the pairing seed, or because their first-use alert was accepted.
+     *
+     * Same `\u0000`-separated representation as the future-SMS set: the list is bounded by the apps on
+     * one phone, it is written from one place, and a Room table for it would migrate a schema to
+     * carry a set of package ids that the inventory already knows about.
+     */
+    suspend fun firstUseSeen(): Set<String> =
+        read(KEY_FIRST_USE_SEEN)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+
+    /** Adds one package to the seen set. Called only after its alert was accepted. */
+    suspend fun addFirstUseSeen(packageId: String) {
+        if (packageId.isBlank()) return
+        val next = firstUseSeen() + packageId
+        store.edit { it[KEY_FIRST_USE_SEEN] = next.joinToString("\u0000") }
+    }
+
+    /**
+     * Whether the install inventory has been recorded as the first-use baseline. Until it is, nothing
+     * alerts: the apps already on the phone are not the child's use of a new app.
+     */
+    suspend fun firstUseSeeded(): Boolean = read(KEY_FIRST_USE_SEEDED) == "true"
+
+    /** Records the baseline in one write, so a crash cannot leave "seeded" without the packages. */
+    suspend fun seedFirstUseSeen(packages: Set<String>) {
+        store.edit {
+            it[KEY_FIRST_USE_SEEN] = packages.joinToString("\u0000")
+            it[KEY_FIRST_USE_SEEDED] = "true"
+        }
+    }
+
+    /**
      * Issue #225: the last observation of whether the OSRA accessibility service was effectively
      * enabled, or null when it has never been observed. The tamper alert is raised only on a
      * recorded true -> false edge, so a fresh install that has not granted accessibility yet stays
@@ -730,6 +824,60 @@ class AgentSettings @Inject constructor(
         runBlocking { markSetupAdminGranted() }
     }
 
+    /**
+     * Issue #1636: whether Android has ever reported `true` for the battery exemption on this install.
+     *
+     * The only durable evidence that the exemption existed. On MIUI a parent-completed battery step is defined
+     * as `isIgnoringBatteryOptimizations == false`, so the current read alone cannot tell a family who never
+     * granted it from one whose grant PowerKeeper removed on the last update.
+     */
+    suspend fun batteryExemptObserved(): Boolean =
+        store.data.first()[KEY_BATTERY_EXEMPT_OBSERVED] ?: false
+
+    /** Records a positive Android observation; see [batteryExemptObserved]. */
+    suspend fun setBatteryExemptObserved() {
+        store.edit { it[KEY_BATTERY_EXEMPT_OBSERVED] = true }
+    }
+
+    /**
+     * Whether the loss of that observation has already been **logged** since it was last held.
+     *
+     * Named for what the diagnostic cut actually does — it logs, it does not notify. A future notice needs its own
+     * durable pending event keyed to the drop episode, not this flag (Codex, #1636, upgrade case).
+     */
+    suspend fun batteryDropLogged(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_LOGGED] ?: false
+
+    /** Marks the drop logged, so the second of the two events cannot log it again (Codex, #1636, case B). */
+    suspend fun setBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = true }
+    }
+
+    /** Clears the suppression once Android reports the exemption again, so a later drop is a new drop. */
+    suspend fun clearBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
+    }
+
+    /**
+     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     *
+     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
+     * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
+     */
+    suspend fun batteryDropNoticeShown(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
+
+    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
+    suspend fun setBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
+    suspend fun clearBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -737,6 +885,10 @@ class AgentSettings @Inject constructor(
         const val USAGE_UNIT_MS: String = "ms"
 
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
+        private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
+        private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
+        private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
@@ -754,8 +906,12 @@ class AgentSettings @Inject constructor(
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
         /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
+        private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
+        private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
+        private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")
@@ -786,6 +942,8 @@ class AgentSettings @Inject constructor(
         private val KEY_INSTALLED_APPS_REPORTED_AT = stringPreferencesKey("installed_apps_reported_at")
         // Issue #264 (F1): future-dated texts already imported (`\u0000`-separated `date|id|digest`).
         private val KEY_FUTURE_SMS_SEEN = stringPreferencesKey("comms_sms_future_seen")
+        private val KEY_FIRST_USE_SEEN = stringPreferencesKey("app_first_use_seen") // #1066 B
+        private val KEY_FIRST_USE_SEEDED = stringPreferencesKey("app_first_use_seeded") // #1066 B
         // Issue #319: the FCM registration token this install received, and the one the server last took.
         private val KEY_PUSH_TOKEN = stringPreferencesKey("push_token")
         private val KEY_PUSH_TOKEN_UPLOADED = stringPreferencesKey("push_token_uploaded")

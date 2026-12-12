@@ -27,6 +27,7 @@ import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
+import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
@@ -156,7 +157,7 @@ registerIdleBudgetHook(app);
 registerErrorHandler(app);
 
 await app.register(healthRoutes);
-// ADR-0043 D3 / #846 part A: the sign-up copy, public because the app asks before anyone signs in.
+// ADR-0059 D3 / #846 part A: the sign-up copy, public because the app asks before anyone signs in.
 await app.register(consentCopyRoutes, { prefix: "/v1" });
 
 
@@ -222,3 +223,5 @@ startBlockedAttemptSummaryScheduler();
 startTrainingFeedbackBatchScheduler();
 // Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
 startSosReminderScheduler();
+// Issue #1646: 24-hour old-version alert backstop for Child Full Android devices.
+startOutdatedFullUpdateJob();

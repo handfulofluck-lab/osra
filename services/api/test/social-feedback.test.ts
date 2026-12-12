@@ -23,7 +23,7 @@ const feedbackModel = schema.match(/model SocialEventFeedback \{([\s\S]*?)\n\}/)
 const socialEventModel = schema.match(/model SocialEvent \{([\s\S]*?)\n\}/)?.[1] ?? "";
 
 function mockEmptyRetention() {
-  for (const model of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+  for (const model of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
     prismaMock[model].deleteMany.mockResolvedValue({ count: 0 });
   }
   prismaMock.alert.findMany.mockResolvedValue([]);

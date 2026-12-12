@@ -310,6 +310,9 @@ model Child {
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+  usageLocalDays AppUsageLocalDaily[]
+  /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
+  usageLocalStartDay DateTime? @db.Date
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -335,11 +338,14 @@ model PairingDecision {
 }
 
 model Device {
-  id         String         @id @default(uuid())
-  childId    String
-  platform   String
-  model      String
-  osVersion  String
+  id          String         @id @default(uuid())
+  childId     String
+  platform    String
+  model       String
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware `model`. A re-paired device starts null.
+  displayName String?
+  osVersion   String
   /// online | offline | locked | sos (mirrors DeviceStatus in packages/shared-types). Writers set
   /// `online` on telemetry, the command poll and location ping; pair/claim (`routes/devices.ts`), the
   /// silence job and the column default write `offline`. Nothing writes `active` — it was the job's
@@ -487,6 +493,10 @@ model RuleSet {
   weekendLimitMinutes Int      @default(300)
   bedtimeStart        String   @default("21:00")
   bedtimeEnd          String   @default("07:00")
+  /// #1172: Bedtime only applies when the parent switched it on. Rows from before the column keep it on.
+  bedtimeEnabled      Boolean  @default(true)
+  /// #1172: School-hours blocking only applies when on. Rows from before the column keep it on.
+  schoolHoursEnabled  Boolean  @default(true)
   schoolHoursStart    String   @default("08:00")
   schoolHoursEnd      String   @default("15:00")
   schoolDays          Int[]    @default([1,2,3,4,5])
@@ -518,6 +528,7 @@ model ActivityEvent {
   ts        DateTime @default(now())
   type      String
   payload   Json     @default("{}")
+  usageLocalDay DateTime? @db.Date
   @@index([childId, ts])
 }
 
@@ -535,6 +546,21 @@ model AppUsageDaily {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   @@unique([childId, deviceId, day, app])
   @@index([childId, day])
+}
+
+/// Family-local reporting totals (#1712). `day` is the local calendar date, independent of the UTC archive.
+model AppUsageLocalDaily {
+  childId           String
+  deviceId          String   @default("")
+  day               DateTime @db.Date
+  app               String
+  telemetryMinutes  Int      @default(0)
+  activityMinutes   Int      @default(0)
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([childId, deviceId, day, app])
+  @@index([childId, day])
+  @@index([day])
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
@@ -573,6 +599,8 @@ model SocialEvent {
   templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
+  /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
+  direction     String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -799,6 +827,9 @@ model Alert {
 }
 
 /// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.
+/// A database CHECK (`TimeRequestResolution_decision`, migrations 0048 and 0064) allows a grant of 15, 30 or
+/// 60 minutes, or a decline with no minutes. Keep it equal to `timeDecisionSchema` (src/lib/timeRequests.ts):
+/// a value added there without a migration makes the grant fail with a 500.
 model TimeRequestResolution {
   alertId    String   @id
   action     String
@@ -817,12 +848,12 @@ model AccessRequestResolution {
   alert         Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
-/// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
+/// ADR-0059 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
 ///
 /// This is the adult's own proof, not the child's monitoring consent (`ConsentRecord`): it answers "what
 /// wording was this parent shown, in which language, and what did they agree to". Deliberately **no IP
 /// address and no device id** — the proof is about the text and the act, not about where it came from. Rows
-/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0043 D2, existing flow).
+/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0059 D2, existing flow).
 model ParentConsentEvent {
   id              String   @id @default(uuid())
   parentId        String   @map("parent_id")

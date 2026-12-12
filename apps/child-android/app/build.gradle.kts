@@ -116,6 +116,12 @@ require(updateChannel in setOf("", "production", "staging")) { "Invalid OSRA_FUL
 
 android {
     namespace = "com.familyshield.agent"
+    // #1638: the JVM suite now drives Android edges with Mockito (#1066 review), and a stubbed
+    // android.jar throws on every Log call, which made any test of a logging path impossible. Returning
+    // defaults is the standard AGP setting for this; it changes no device behaviour.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
     // tested; it warns and builds.
     compileSdk = 35
@@ -187,6 +193,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // #1148 (Karim's rule): fail Android Lint on any hardcoded user-visible XML string (run in CI for Play + Full).
+    lint {
+        checkOnly += "HardcodedText"
+        error += "HardcodedText"
+        abortOnError = true
+    }
     buildTypes {
         release {
             // Plan 1.8: shrunk and obfuscated; the keep rules in proguard-rules.pro cover Moshi's
