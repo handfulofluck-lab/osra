@@ -915,7 +915,7 @@ The discovery step requires 450 macOS tests and checks named cases for pairing, 
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
-and client tests still run. The iOS CI discovery check expects 464 macOS tests and names the six native
+and client tests still run. The iOS CI discovery check expects 465 macOS tests and names the six native
 shield action, copy, and lock-precedence tests from #1320. Removing one fails discovery even if another test
 restores the total.
 Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
