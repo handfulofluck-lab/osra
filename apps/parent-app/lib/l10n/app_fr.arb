@@ -3727,5 +3727,5 @@
   "cpRateLimited": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
   "cpFailed": "Votre mot de passe n’a pas été modifié. Vérifiez votre connexion et réessayez.",
   "cpDone": "Mot de passe modifié. Vos autres appareils sont déconnectés.",
-  "cpRecoveryCodeNeeded": "Vos codes de connexion arrivent par SMS, et aucun SMS n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération."
+  "cpRecoveryCodeNeeded": "Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération."
 }

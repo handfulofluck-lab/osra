@@ -5921,5 +5921,5 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get cpRecoveryCodeNeeded =>
-      'Kode masuk Anda dikirim lewat SMS, dan tidak ada SMS yang dikirim untuk perubahan kata sandi. Masukkan salah satu kode pemulihan Anda. Jika sudah habis, buka Verifikasi dua langkah dan buat kode pemulihan baru terlebih dahulu.';
+      'Kode masuk Anda dikirim ke nomor telepon Anda, dan tidak ada kode yang dikirim untuk perubahan kata sandi. Masukkan salah satu kode pemulihan Anda. Jika sudah habis, buka Verifikasi dua langkah dan buat kode pemulihan baru terlebih dahulu.';
 }

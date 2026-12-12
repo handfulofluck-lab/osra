@@ -1601,5 +1601,5 @@
   "cpRateLimited": "Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.",
   "cpFailed": "Kata sandi Anda tidak diubah. Periksa koneksi Anda dan coba lagi.",
   "cpDone": "Kata sandi diubah. Perangkat Anda yang lain sudah dikeluarkan.",
-  "cpRecoveryCodeNeeded": "Kode masuk Anda dikirim lewat SMS, dan tidak ada SMS yang dikirim untuk perubahan kata sandi. Masukkan salah satu kode pemulihan Anda. Jika sudah habis, buka Verifikasi dua langkah dan buat kode pemulihan baru terlebih dahulu."
+  "cpRecoveryCodeNeeded": "Kode masuk Anda dikirim ke nomor telepon Anda, dan tidak ada kode yang dikirim untuk perubahan kata sandi. Masukkan salah satu kode pemulihan Anda. Jika sudah habis, buka Verifikasi dua langkah dan buat kode pemulihan baru terlebih dahulu."
 }

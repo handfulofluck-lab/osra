@@ -5917,5 +5917,5 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get cpRecoveryCodeNeeded =>
-      'Kod log masuk anda dihantar melalui SMS, dan tiada SMS dihantar untuk penukaran kata laluan. Masukkan salah satu kod pemulihan anda. Jika sudah habis, buka Pengesahan dua langkah dan cipta kod pemulihan baharu dahulu.';
+      'Kod log masuk anda dihantar ke nombor telefon anda, dan tiada kod dihantar untuk penukaran kata laluan. Masukkan salah satu kod pemulihan anda. Jika sudah habis, buka Pengesahan dua langkah dan cipta kod pemulihan baharu dahulu.';
 }

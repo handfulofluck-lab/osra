@@ -5905,5 +5905,5 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get cpRecoveryCodeNeeded =>
-      'Giriş kodlarınız SMS ile geliyor ve şifre değişikliği için SMS gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun.';
+      'Giriş kodlarınız telefon numaranıza gönderiliyor ve şifre değişikliği için kod gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun.';
 }

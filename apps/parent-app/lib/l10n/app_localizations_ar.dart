@@ -6166,7 +6166,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cpIntro =>
-      'يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. يبقى هذا الهاتف مسجَّل الدخول.';
+      'يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. لن يُسجَّل خروجك من هذا الهاتف.';
 
   @override
   String get cpCurrent => 'كلمة المرور الحالية';
@@ -6184,7 +6184,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cpCode => 'رمز تطبيق المصادقة أو رمز الاسترداد';
 
   @override
-  String get cpCodeHint => 'التحقق بخطوتين مفعَّل، لذلك يلزم إدخال رمز أيضًا.';
+  String get cpCodeHint => 'التحقق بخطوتين مفعّل، لذلك يلزم إدخال رمز أيضًا.';
 
   @override
   String get cpBusy => 'جارٍ التغيير…';
@@ -6216,5 +6216,5 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cpRecoveryCodeNeeded =>
-      'تصلك رموز تسجيل الدخول برسالة نصية، ولا تُرسَل رسالة نصية عند تغيير كلمة المرور. أدخل أحد رموز الاسترداد. إذا لم يبقَ لديك أي رمز، فافتح «التحقق بخطوتين» وأنشئ رموز استرداد جديدة أولًا.';
+      'تُرسَل رموز تسجيل الدخول إلى رقم هاتفك، ولا يُرسَل أي رمز عند تغيير كلمة المرور. أدخل أحد رموز الاسترداد. إذا لم يبقَ لديك أي رمز، فافتح «التحقق بخطوتين» وأنشئ رموز استرداد جديدة أولًا.';
 }

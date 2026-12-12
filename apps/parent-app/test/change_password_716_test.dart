@@ -146,14 +146,14 @@ void main() {
     });
   }
 
-  testWidgets('C8 codes by text message: the refusal names recovery codes and offers the way to new ones', (tester) async {
+  testWidgets('C8 codes sent to the phone number: the refusal names recovery codes and offers the way to new ones', (tester) async {
     final client = api(mfa: true, onChange: (_) => const FakeHttpError(401, {'error': 'mfa_recovery_code_required'}));
     await pump(tester, client);
     expect(find.byKey(const ValueKey('cpOpenTwoStep')), findsNothing, reason: 'only shown once the server asks for a recovery code');
     await fill(tester, code: '123456');
     await submit(tester);
     expect(
-      find.text('Your sign-in codes come by text message, and no text is sent for a password change. '
+      find.text('Your sign-in codes are sent to your phone number, and none is sent for a password change. '
           'Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'),
       findsOneWidget,
     );

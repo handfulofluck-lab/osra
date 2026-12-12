@@ -9383,7 +9383,7 @@ abstract class AppLocalizations {
   /// No description provided for @cpRecoveryCodeNeeded.
   ///
   /// In en, this message translates to:
-  /// **'Your sign-in codes come by text message, and no text is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'**
+  /// **'Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'**
   String get cpRecoveryCodeNeeded;
 }
 

@@ -1650,5 +1650,5 @@
   "cpRateLimited": "Çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.",
   "cpFailed": "Şifreniz değiştirilmedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "cpDone": "Şifre değiştirildi. Diğer cihazlarınızdaki oturumlar kapatıldı.",
-  "cpRecoveryCodeNeeded": "Giriş kodlarınız SMS ile geliyor ve şifre değişikliği için SMS gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun."
+  "cpRecoveryCodeNeeded": "Giriş kodlarınız telefon numaranıza gönderiliyor ve şifre değişikliği için kod gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun."
 }

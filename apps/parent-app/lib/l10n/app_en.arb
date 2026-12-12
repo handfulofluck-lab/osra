@@ -4017,5 +4017,5 @@
   "cpRateLimited": "Too many tries. Wait a few minutes, then try again.",
   "cpFailed": "Your password wasn't changed. Check your connection and try again.",
   "cpDone": "Password changed. Your other devices are signed out.",
-  "cpRecoveryCodeNeeded": "Your sign-in codes come by text message, and no text is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first."
+  "cpRecoveryCodeNeeded": "Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first."
 }
