@@ -33,6 +33,12 @@ import org.junit.Test
  * - M6: Drop enrollment-key verification in `UpdateBlockedNotifier.deliverForEnrollment` or drop
  *   enrollment scoping from `claimBlockedAlert` / `blockedWorkName` ->
  *   `enrollment epoch change discards queued blocked alert with zero transport calls and allows same-build redelivery` fails.
+ * - M7 (#1752 note a): Fail closed on an unreferenced corrupt destination OR delete an active
+ *   published destination -> `unreferenced corrupt destination is safely replaced while active corrupt destination fails closed` fails.
+ * - M8 (#1752 note b): Retry past `MAX_BLOCKED_RETRY_ATTEMPTS` (8) or retry on non-transient outcome ->
+ *   `blocked alert worker retries up to 8 transient attempts then stops cleanly` fails.
+ * - M9 (#1752 note c): Drop `requireDeviceId` or pre-send ownership re-check in `deliverForEnrollment` ->
+ *   `deliverForEnrollment rejects blank deviceId and mid-flight enrollment flip before calling transport` fails.
  */
 class FullUpdateBlockedRecovery1704Test {
 
@@ -350,6 +356,96 @@ class FullUpdateBlockedRecovery1704Test {
         )
         assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, unpairedOutcome)
         assertEquals(1, posted.size)
+    }
+
+    @Test
+    fun `unreferenced corrupt destination is safely replaced while active corrupt destination fails closed`() {
+        val dir = Files.createTempDirectory("osra-corrupt-dest-1752").toFile()
+        val srcDir = Files.createTempDirectory("osra-corrupt-src-1752").toFile()
+        try {
+            val payload = "verified-apk-bytes-1790".toByteArray()
+            val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+            val src = File(srcDir, "downloaded.apk").apply { writeBytes(payload) }
+            val candidate = RetainedUpdateMetadata(versionCode = 1790L, sha256 = sha, size = payload.size.toLong())
+            val dest = File(dir, RetainedUpdatePolicy.archiveFileName(1790L, sha))
+
+            // Case 1: destination is already the active published archive -> fail closed and never mutate/delete.
+            dest.writeText("corrupt-active-bytes")
+            assertFalse(
+                "active published destination must fail closed",
+                FullUpdater.publishVerifiedArchiveAtomically(
+                    dir = dir,
+                    verifiedArchive = src,
+                    candidate = candidate,
+                    activeRetained = candidate,
+                ),
+            )
+            assertEquals("active file must remain untouched", "corrupt-active-bytes", dest.readText())
+
+            // Case 2: destination is an unreferenced corrupt leftover (activeRetained is null or another build) ->
+            // safely unlink stale file and atomically rename freshly verified APK into place.
+            val otherActive = RetainedUpdateMetadata(versionCode = 1788L, sha256 = hashA, size = 1024L)
+            assertTrue(
+                "unreferenced corrupt destination should be replaced atomically",
+                FullUpdater.publishVerifiedArchiveAtomically(
+                    dir = dir,
+                    verifiedArchive = src,
+                    candidate = candidate,
+                    activeRetained = otherActive,
+                ),
+            )
+            assertEquals(payload.size.toLong(), dest.length())
+            assertEquals(String(payload), dest.readText())
+            assertTrue("no temp files left behind", dir.listFiles().orEmpty().none { it.name.startsWith("tmp-") })
+        } finally {
+            dir.deleteRecursively()
+            srcDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `blocked alert worker retries up to 8 transient attempts then stops cleanly`() {
+        assertEquals(8, FullUpdateResultPolicy.MAX_BLOCKED_RETRY_ATTEMPTS)
+        for (attempt in 0 until 8) {
+            assertTrue("attempt $attempt should retry on transient failure", FullUpdateResultPolicy.shouldRetryBlockedAttempt(true, attempt))
+            assertFalse("attempt $attempt must not retry when non-transient", FullUpdateResultPolicy.shouldRetryBlockedAttempt(false, attempt))
+        }
+        assertFalse("attempt 8 stops cleanly (server 24 h backstop covers)", FullUpdateResultPolicy.shouldRetryBlockedAttempt(true, 8))
+        assertFalse("negative attempt never retries", FullUpdateResultPolicy.shouldRetryBlockedAttempt(true, -1))
+    }
+
+    @Test
+    fun `deliverForEnrollment rejects blank deviceId and mid-flight enrollment flip before calling transport`() = runBlocking {
+        val posted = mutableListOf<AlertDto>()
+
+        // Blank deviceId must be rejected with zero transport calls.
+        val missingDevice = UpdateBlockedNotifier.deliverForEnrollment(
+            originEnrollmentKey = "enr-1",
+            targetVersion = 1790L,
+            readCurrentEnrollment = { BlockedAlertEnrollment("enr-1", "child-1", "   ") },
+            postAlert = { posted.add(it) },
+        )
+        assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, missingDevice)
+        assertEquals(0, posted.size)
+
+        // Enrollment flips between initial read and pre-send confirmation -> discarded with zero transport calls.
+        var reads = 0
+        val flippedMidFlight = UpdateBlockedNotifier.deliverForEnrollment(
+            originEnrollmentKey = "enr-1",
+            targetVersion = 1790L,
+            readCurrentEnrollment = {
+                reads += 1
+                if (reads == 1) {
+                    BlockedAlertEnrollment("enr-1", "child-1", "dev-1")
+                } else {
+                    BlockedAlertEnrollment("enr-2", "child-2", "dev-2")
+                }
+            },
+            postAlert = { posted.add(it) },
+        )
+        assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, flippedMidFlight)
+        assertEquals("mid-flight enrollment flip must abort before invoking transport", 0, posted.size)
+        assertEquals(2, reads)
     }
 
     private fun sourceFile(relative: String): String {
