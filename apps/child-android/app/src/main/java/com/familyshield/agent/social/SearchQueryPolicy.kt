@@ -244,19 +244,29 @@ object SearchQueryPolicy {
     // MARK: #1819 host-only Custom Tabs & committed omnibox search terms
 
     /**
+     * #1819: an unfocused, non-password editable node inside a `WebView`, with whether accessibility
+     * metadata marks it as an explicit search box (never a bare editable field).
+     */
+    data class InPageField(
+        val text: String,
+        val hasSearchBoxRole: Boolean = false,
+    )
+
+    /**
      * #1819: bounded page-level signals read from a browser window ONLY when the unfocused address bar
      * does not already carry a full search-results URL.
      */
     data class BrowserPageSignals(
         /** Toolbar title (e.g. Chrome Custom Tab `title_bar`) and/or `WebView` node title/content-desc. */
         val pageTitles: List<String> = emptyList(),
-        /** Unfocused, non-password in-page search-box texts read inside a `WebView`. */
-        val inPageSearchTexts: List<String> = emptyList(),
+        /** Unfocused, non-password in-page fields read inside a `WebView`. */
+        val inPageFields: List<InPageField> = emptyList(),
     )
 
     private val omniboxPlaceholders = setOf(
         "search or type web address",
         "search or type url",
+        "search google or type url",
         "search or enter address",
         "search with google or enter address",
         "search or type a web address",
@@ -508,6 +518,80 @@ object SearchQueryPolicy {
         return null
     }
 
+    private val searchBoxViewIds = setOf(
+        "q", "search", "searchbox", "search_box", "search_input", "search_field",
+        "search_query", "sb_form_q", "search_form_input", "search_form_input_homepage",
+        "kw", "yschsp", "text",
+    )
+
+    private val searchBoxRoleMarkers = listOf(
+        "search box", "searchbox", "search field", "search query", "search input",
+        "مربع البحث", "حقل البحث", "champ de recherche", "kotak penelusuran", "kotak carian", "arama kutusu",
+    )
+
+    private val searchBoxLabelMarkers = listOf(
+        "search", "بحث", "recherch", "telusur", "cari", "ara", "تلاش",
+    )
+
+    /**
+     * #1819: true only when an in-page WebView editable node carries an explicit search-box role,
+     * search-box id, or search label — never true for a bare editable text field (comment/message/form).
+     */
+    fun isWebSearchBoxRole(
+        viewId: String?,
+        roleDescription: String?,
+        hint: String?,
+        contentDescription: String?,
+    ): Boolean {
+        val role = roleDescription?.trim()?.lowercase().orEmpty()
+        if (role.isNotEmpty() && (role == "search" || searchBoxRoleMarkers.any { it in role })) {
+            return true
+        }
+        val localId = viewId?.substringAfter(":id/", viewId)?.trim()?.lowercase().orEmpty()
+        if (localId.isNotEmpty() && (
+                localId in searchBoxViewIds ||
+                    "searchbox" in localId ||
+                    "search_box" in localId ||
+                    "search_query" in localId ||
+                    "search_input" in localId ||
+                    "search-input" in localId
+                )
+        ) {
+            return true
+        }
+        for (label in listOfNotNull(hint, contentDescription)) {
+            val clean = label.trim().lowercase()
+            if (clean.isEmpty()) continue
+            if (searchBoxLabelMarkers.any { marker ->
+                    clean == marker ||
+                        clean.startsWith("$marker ") ||
+                        clean.endsWith(" $marker") ||
+                        " $marker " in clean
+                }
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun inferEngineFromOmniboxHint(hint: String?): String? {
+        val clean = hint?.trim()?.lowercase().orEmpty()
+        if (clean.isEmpty()) return null
+        return when {
+            "google" in clean -> "google"
+            "bing" in clean -> "bing"
+            "duckduckgo" in clean -> "duckduckgo"
+            "yahoo" in clean -> "yahoo"
+            "yandex" in clean || "яндекс" in clean -> "yandex"
+            "brave" in clean -> "brave"
+            "ecosia" in clean -> "ecosia"
+            "startpage" in clean -> "startpage"
+            "baidu" in clean || "百度" in clean -> "baidu"
+            else -> null
+        }
+    }
+
     /**
      * #1819 Shape 1: Chrome Custom Tab / elided host-only address bar (`google.com`, `bing.com`, …).
      * Never fires on non-search sites (`scribd.com`) or engine homepages (`"Google"`).
@@ -532,8 +616,8 @@ object SearchQueryPolicy {
 
         // 2. Locale-independent fallback (and YouTube): unfocused in-page search box corroborated by
         //    a page title that starts with the exact query followed by a results separator.
-        for (fieldText in signals.inPageSearchTexts) {
-            val query = validSearchQuery(fieldText) ?: continue
+        for (field in signals.inPageFields) {
+            val query = validSearchQuery(field.text) ?: continue
             for (title in signals.pageTitles) {
                 val suffix = titleCorroboratesQuery(title, query) ?: continue
                 if (engine == "youtube") {
@@ -552,8 +636,11 @@ object SearchQueryPolicy {
 
     /**
      * #1819 Shape 2: unfocused omnibox holding committed search terms (`weather today`, `vape`).
-     * Requires corroboration from the loaded results page's title so typing drafts, abandoned drafts
-     * on New Tab Page, or uncommitted edits over an older results page are never captured.
+     * Corroborated either by:
+     * 1. A loaded results-page title matching the exact normalised query & a known web search engine; OR
+     * 2. An unfocused in-page search-box field inside the WebView whose normalised text exactly equals
+     *    the omnibox terms (when no title is exposed, strictly requires an explicit search-box role —
+     *    never a bare editable field).
      */
     fun omniboxTermsBrowserSearch(
         packageId: String,
@@ -568,14 +655,34 @@ object SearchQueryPolicy {
         if (!isOmniboxTermsCandidate(addressBarText, addressBarHint)) return null
         val query = validSearchQuery(addressBarText) ?: return null
 
+        var titleEngine: String? = null
         for (title in signals.pageTitles) {
             val parsed = resultsTitleSearch(title, expectedEngine = null)
             if (parsed != null && parsed.query.equals(query, ignoreCase = true)) {
                 return BrowserSearch(parsed.engine, query)
             }
-            val suffix = titleCorroboratesQuery(title, query) ?: continue
-            val engine = inferWebEngineFromBrandSuffix(suffix) ?: continue
-            return BrowserSearch(engine, query)
+            val suffix = titleCorroboratesQuery(title, query)
+            if (suffix != null) {
+                val engine = inferWebEngineFromBrandSuffix(suffix)
+                if (engine != null) return BrowserSearch(engine, query)
+            }
+            if (titleEngine == null) {
+                titleEngine = parsed?.engine ?: splitTitleSuffix(title)?.second?.let(::inferWebEngineFromBrandSuffix)
+            }
+        }
+
+        // Title-free / non-standard-title WebView fallback (Flip4 Chrome 158): require exact match with
+        // an unfocused in-page WebView field carrying an explicit search-box role when no title corroborated.
+        for (field in signals.inPageFields) {
+            val fieldQuery = validSearchQuery(field.text) ?: continue
+            if (!fieldQuery.equals(query, ignoreCase = true)) continue
+            if (titleEngine != null) {
+                return BrowserSearch(titleEngine, query)
+            }
+            if (field.hasSearchBoxRole) {
+                val engine = inferEngineFromOmniboxHint(addressBarHint) ?: "web"
+                return BrowserSearch(engine, query)
+            }
         }
         return null
     }

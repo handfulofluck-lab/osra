@@ -94,6 +94,8 @@ class ChromeSearchElision1819Test {
         urlBarId: String = "$pkg:id/url_bar",
         urlBarText: String?,
         urlBarFocused: Boolean = false,
+        urlBarVisible: Boolean = true,
+        urlBarPassword: Boolean = false,
         urlBarHint: String? = null,
         titleBarText: String? = null,
         webViewTitle: String? = null,
@@ -101,7 +103,10 @@ class ChromeSearchElision1819Test {
         inPageSearchBoxText: String? = null,
         inPageSearchBoxFocused: Boolean = false,
         inPageSearchBoxPassword: Boolean = false,
+        inPageSearchBoxViewId: String? = null,
         inPageSearchBoxHint: String? = "Search",
+        inPageSearchBoxContentDesc: String? = null,
+        inPageSearchBoxRoleDesc: String? = null,
     ): AccessibilityNodeInfo {
         val urlBar = mockNode(
             pkg = pkg,
@@ -111,24 +116,33 @@ class ChromeSearchElision1819Test {
             hintText = urlBarHint,
             focused = urlBarFocused,
             editable = true,
+            password = urlBarPassword,
+            visible = urlBarVisible,
         )
         val titleBar = titleBarText?.let {
             mockNode(pkg = pkg, viewId = "$pkg:id/title_bar", text = it)
         }
         val webChildren = mutableListOf<AccessibilityNodeInfo>()
         if (inPageSearchBoxText != null) {
-            webChildren.add(
-                mockNode(
-                    pkg = pkg,
-                    viewId = null,
-                    className = "android.widget.EditText",
-                    text = inPageSearchBoxText,
-                    hintText = inPageSearchBoxHint,
-                    focused = inPageSearchBoxFocused,
-                    editable = true,
-                    password = inPageSearchBoxPassword,
-                ),
+            val fieldNode = mockNode(
+                pkg = pkg,
+                viewId = inPageSearchBoxViewId,
+                className = "android.widget.EditText",
+                text = inPageSearchBoxText,
+                contentDescription = inPageSearchBoxContentDesc,
+                hintText = inPageSearchBoxHint,
+                focused = inPageSearchBoxFocused,
+                editable = true,
+                password = inPageSearchBoxPassword,
             )
+            if (inPageSearchBoxRoleDesc != null) {
+                val extrasBundle = Mockito.mock(android.os.Bundle::class.java).apply {
+                    Mockito.`when`(getCharSequence("AccessibilityNodeInfo.roleDescription"))
+                        .thenReturn(inPageSearchBoxRoleDesc)
+                }
+                Mockito.`when`(fieldNode.extras).thenReturn(extrasBundle)
+            }
+            webChildren.add(fieldNode)
         }
         val webView = if (webViewTitle != null || webViewContentDesc != null || webChildren.isNotEmpty()) {
             mockNode(
@@ -305,7 +319,7 @@ class ChromeSearchElision1819Test {
                 addressBarText = "m.youtube.com",
                 signals = SearchQueryPolicy.BrowserPageSignals(
                     pageTitles = listOf("minecraft tips - YouTube"),
-                    inPageSearchTexts = listOf("minecraft tips"),
+                    inPageFields = listOf(SearchQueryPolicy.InPageField("minecraft tips", hasSearchBoxRole = true)),
                 ),
             ),
         )
@@ -324,7 +338,10 @@ class ChromeSearchElision1819Test {
         assertNull(
             SearchQueryPolicy.hostOnlyBrowserSearch(
                 "com.android.chrome", "com.android.chrome:id/url_bar", "google.com",
-                SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("Google"), inPageSearchTexts = listOf("vape")),
+                SearchQueryPolicy.BrowserPageSignals(
+                    pageTitles = listOf("Google"),
+                    inPageFields = listOf(SearchQueryPolicy.InPageField("vape", hasSearchBoxRole = true)),
+                ),
             ),
         )
         // Google Maps path & Google Maps title.
@@ -332,7 +349,10 @@ class ChromeSearchElision1819Test {
         assertNull(
             SearchQueryPolicy.hostOnlyBrowserSearch(
                 "com.android.chrome", "com.android.chrome:id/url_bar", "google.com",
-                SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("Dubai Mall - Google Maps"), inPageSearchTexts = listOf("Dubai Mall")),
+                SearchQueryPolicy.BrowserPageSignals(
+                    pageTitles = listOf("Dubai Mall - Google Maps"),
+                    inPageFields = listOf(SearchQueryPolicy.InPageField("Dubai Mall", hasSearchBoxRole = true)),
+                ),
             ),
         )
         // Cross-engine mismatch: bing.com host with Google Search title.
@@ -402,8 +422,9 @@ class ChromeSearchElision1819Test {
                 SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("solar eclipse at DuckDuckGo")),
             ),
         )
-        // Placeholders, hint echo, internal URLs, bare hosts, and Google Maps are rejected.
+        // Placeholders, Flip4 Chrome hint, hint echo, internal URLs, bare hosts, and Google Maps are rejected.
         assertFalse(SearchQueryPolicy.isOmniboxTermsCandidate("Search or type web address"))
+        assertFalse(SearchQueryPolicy.isOmniboxTermsCandidate("Search Google or type URL"))
         assertFalse(SearchQueryPolicy.isOmniboxTermsCandidate("ابحث أو اكتب عنوان ويب"))
         assertFalse(SearchQueryPolicy.isOmniboxTermsCandidate("custom hint", addressBarHint = "custom hint"))
         assertFalse(SearchQueryPolicy.isOmniboxTermsCandidate("chrome://settings"))
@@ -414,6 +435,105 @@ class ChromeSearchElision1819Test {
                 SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("dubai mall - Google Maps")),
             ),
         )
+    }
+
+    @Test
+    fun `shape 2 - title-free WebView accepts matching in-page search-box role and rejects bare editable or non-matching fields`() {
+        // Mutant: allow bare editable field without search-box role -> ordinary form field matching omnibox text fires false search.
+        // Mutant: ignore title-free in-page search box -> Flip4 Chrome 158 WebView with empty title drops SearchActivity queries.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(2)
+            val capture = buildCapture(posted, latch)
+
+            // 1. Positive (Flip4 Chrome shape): title-free WebView + matching unfocused search box (roleDescription="search box") + Google omnibox hint.
+            val googleSearchBoxRoot = browserRoot(
+                urlBarText = "vape shops near me",
+                urlBarHint = "Search Google or type URL",
+                webViewTitle = null,
+                webViewContentDesc = null,
+                inPageSearchBoxText = "vape shops near me",
+                inPageSearchBoxHint = null,
+                inPageSearchBoxRoleDesc = "search box",
+            )
+            capture.onAccessibilityEvent(browserEvent(), { googleSearchBoxRoot }, nowMs = 21_000L, foregroundPackage = "com.android.chrome")
+
+            // 2. Positive without engine hint: falls back to canonical `web` engine key when role=searchbox matches.
+            val genericSearchBoxRoot = browserRoot(
+                urlBarText = "solar panel kit",
+                urlBarHint = "Search or type web address",
+                webViewTitle = null,
+                webViewContentDesc = null,
+                inPageSearchBoxText = "solar panel kit",
+                inPageSearchBoxViewId = "q",
+                inPageSearchBoxHint = null,
+            )
+            capture.onAccessibilityEvent(browserEvent(), { genericSearchBoxRoot }, nowMs = 22_000L, foregroundPackage = "com.android.chrome")
+
+            // 3. Negative: bare editable field (comment box, NO search-box role) matching omnibox text -> REJECTED.
+            val bareEditableRoot = browserRoot(
+                urlBarText = "hello world",
+                urlBarHint = "Search Google or type URL",
+                webViewTitle = null,
+                webViewContentDesc = null,
+                inPageSearchBoxText = "hello world",
+                inPageSearchBoxViewId = null,
+                inPageSearchBoxHint = "Write a comment",
+                inPageSearchBoxContentDesc = null,
+                inPageSearchBoxRoleDesc = null,
+            )
+            capture.onAccessibilityEvent(browserEvent(), { bareEditableRoot }, nowMs = 23_000L, foregroundPackage = "com.android.chrome")
+
+            // 4. Negative: search-box role present, but text does NOT match omnibox terms -> REJECTED.
+            val nonMatchingRoot = browserRoot(
+                urlBarText = "vape",
+                urlBarHint = "Search Google or type URL",
+                webViewTitle = null,
+                webViewContentDesc = null,
+                inPageSearchBoxText = "weather today",
+                inPageSearchBoxHint = "Search",
+                inPageSearchBoxRoleDesc = "search box",
+            )
+            capture.onAccessibilityEvent(browserEvent(), { nonMatchingRoot }, nowMs = 24_000L, foregroundPackage = "com.android.chrome")
+
+            assertTrue("expected both valid title-free search-box queries to post", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(2, posted.size)
+            assertEquals("google", posted[0].engine)
+            assertEquals("vape shops near me", posted[0].query)
+            assertEquals("web", posted[1].engine)
+            assertEquals("solar panel kit", posted[1].query)
+        }
+    }
+
+    @Test
+    fun `negative controls - hidden or password-flagged listed address bar is never read`() {
+        // Mutant (Codex review): omit isVisibleToUser / !isPassword guard in listed-bar loop -> hidden or password bar leaks into fallback or onAddressRead.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted)
+            val seenAddresses = mutableListOf<String?>()
+            capture.onAddressRead = { _, address ->
+                seenAddresses.add(address)
+                false
+            }
+
+            val hiddenBarRoot = browserRoot(
+                urlBarText = "google.com",
+                urlBarVisible = false,
+                titleBarText = "vape - Google Search",
+            )
+            capture.onAccessibilityEvent(browserEvent(), { hiddenBarRoot }, nowMs = 25_000L, foregroundPackage = "com.android.chrome")
+
+            val passwordBarRoot = browserRoot(
+                urlBarText = "secret query",
+                urlBarPassword = true,
+                webViewContentDesc = "secret query - Google Search",
+            )
+            capture.onAccessibilityEvent(browserEvent(), { passwordBarRoot }, nowMs = 26_000L, foregroundPackage = "com.android.chrome")
+
+            assertEquals("hidden/password listed bar text must never reach onAddressRead", emptyList<String?>(), seenAddresses)
+            assertEquals("hidden/password listed bar must never produce a search", 0, posted.size)
+        }
     }
 
     @Test
@@ -520,7 +640,7 @@ class ChromeSearchElision1819Test {
             assertEquals(0, pausedPosted.size)
         }
 
-        // 5. Diagnostic wire labels for the new sources stay query-free.
+        // 5. Diagnostic wire labels for the new sources and elided probe stay strictly query-free.
         assertEquals(
             "search_stage=captured engine=google source=browser_host_only tier=active",
             SearchCaptureDiagPolicy.formatCaptured("google", SearchCaptureDiagPolicy.CaptureSource.BROWSER_HOST_ONLY, "active"),
@@ -528,6 +648,18 @@ class ChromeSearchElision1819Test {
         assertEquals(
             "search_stage=captured engine=google source=browser_omnibox_terms tier=active",
             SearchCaptureDiagPolicy.formatCaptured("google", SearchCaptureDiagPolicy.CaptureSource.BROWSER_OMNIBOX_TERMS, "active"),
+        )
+        assertEquals(
+            "search_stage=elided_probe pkg=com.android.chrome titles=1 fields=0 shape=host_only",
+            SearchCaptureDiagPolicy.formatElidedProbe("com.android.chrome", SearchCaptureDiagPolicy.ElidedShape.HOST_ONLY, 1, 0),
+        )
+        assertEquals(
+            "search_stage=elided_probe pkg=com.android.chrome titles=0 fields=2 shape=omnibox",
+            SearchCaptureDiagPolicy.formatElidedProbe("com.android.chrome", SearchCaptureDiagPolicy.ElidedShape.OMNIBOX, 0, 2),
+        )
+        assertEquals(
+            "search_stage=elided_probe pkg=com.android.chrome titles=0 fields=0 shape=none",
+            SearchCaptureDiagPolicy.formatElidedProbe("com.android.chrome", SearchCaptureDiagPolicy.ElidedShape.NONE, 0, 0),
         )
     }
 }

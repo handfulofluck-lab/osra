@@ -232,16 +232,22 @@ class SearchCapture internal constructor(
             }
             lastBrowserReadAt = nowMs
             var sawListedBar = false
+            var sawFocusedListedBar = false
             var sawUnfocusedListedBar = false
             val unfocusedListedBars = ArrayList<AddressBarReading>()
             for (id in SearchQueryPolicy.BROWSER_ADDRESS_BAR_IDS[pkg].orEmpty()) {
                 for (node in r.findAccessibilityNodeInfosByViewId(id)) {
                     sawListedBar = true
                     // A focused address bar is being edited; its text is a draft, not the page the child is on.
-                    if (node.isFocused) continue
+                    if (node.isFocused) {
+                        sawFocusedListedBar = true
+                        continue
+                    }
+                    // #1819 (Codex review): never read text from hidden or password-flagged controls.
+                    if (!node.isVisibleToUser || node.isPassword) continue
                     sawUnfocusedListedBar = true
+                    if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
                     val barText = node.text?.toString()
-                    if (onAddressRead?.invoke(pkg, barText) == true) return
                     val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, barText)
                     if (search != null) {
                         sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
@@ -260,10 +266,10 @@ class SearchCapture internal constructor(
                 if (sawUnfocusedListedBar && tryResolveElidedBrowserSearch(pkg, r, unfocusedListedBars, allowLookalike = false, rootTier().wire, fgOverride, nowMs)) {
                     return
                 }
-                val reason = if (sawUnfocusedListedBar) {
-                    SearchCaptureDiagPolicy.SkipReason.NO_QUERY
-                } else {
+                val reason = if (!sawUnfocusedListedBar && sawFocusedListedBar) {
                     SearchCaptureDiagPolicy.SkipReason.BAR_FOCUSED
+                } else {
+                    SearchCaptureDiagPolicy.SkipReason.NO_QUERY
                 }
                 logSkipped(pkg, reason, nowMs)
                 return
@@ -278,8 +284,8 @@ class SearchCapture internal constructor(
             }
             val unfocusedLookalikes = ArrayList<AddressBarReading>()
             for (node in candidates) {
+                if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
                 val barText = node.text?.toString()
-                if (onAddressRead?.invoke(pkg, barText) == true) return
                 val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, barText, allowLookalike = true)
                 if (search != null) {
                     sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
@@ -323,14 +329,32 @@ class SearchCapture internal constructor(
         fgOverride: Boolean,
         nowMs: Long,
     ): Boolean {
-        val eligible = bars.any { bar ->
-            SearchQueryPolicy.searchEngineHost(bar.text) != null ||
-                SearchQueryPolicy.isOmniboxTermsCandidate(bar.text, bar.hint)
+        val hasHostOnly = bars.any { bar -> SearchQueryPolicy.searchEngineHost(bar.text) != null }
+        val hasOmnibox = bars.any { bar -> SearchQueryPolicy.isOmniboxTermsCandidate(bar.text, bar.hint) }
+        val shape = when {
+            hasHostOnly -> SearchCaptureDiagPolicy.ElidedShape.HOST_ONLY
+            hasOmnibox -> SearchCaptureDiagPolicy.ElidedShape.OMNIBOX
+            else -> SearchCaptureDiagPolicy.ElidedShape.NONE
         }
-        if (!eligible) return false
+        if (shape == SearchCaptureDiagPolicy.ElidedShape.NONE) {
+            val decision = skipLogThrottle.evaluate("$pkg:elided_probe:none", nowMs)
+            if (decision.emit) {
+                Log.i(TAG, SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles = 0, fields = 0))
+            }
+            return false
+        }
 
         val signals = collectBrowserPageSignals(pkg, root)
-        if (signals.pageTitles.isEmpty() && signals.inPageSearchTexts.isEmpty()) return false
+        Log.i(
+            TAG,
+            SearchCaptureDiagPolicy.formatElidedProbe(
+                pkg = pkg,
+                shape = shape,
+                titles = signals.pageTitles.size,
+                fields = signals.inPageFields.size,
+            ),
+        )
+        if (signals.pageTitles.isEmpty() && signals.inPageFields.isEmpty()) return false
 
         for (bar in bars) {
             val hostOnly = SearchQueryPolicy.hostOnlyBrowserSearch(
@@ -364,7 +388,7 @@ class SearchCapture internal constructor(
 
     private fun collectBrowserPageSignals(pkg: String, root: AccessibilityNodeInfo): SearchQueryPolicy.BrowserPageSignals {
         val titles = LinkedHashSet<String>()
-        val inPageFields = LinkedHashSet<String>()
+        val inPageFields = ArrayList<SearchQueryPolicy.InPageField>()
         for (titleId in listOf("$pkg:id/title_bar", "$pkg:id/custom_tab_title")) {
             for (node in root.findAccessibilityNodeInfosByViewId(titleId).orEmpty()) {
                 if (titles.size >= MAX_PAGE_TITLES) break
@@ -376,14 +400,14 @@ class SearchCapture internal constructor(
         walkBrowserPage(root, titles, inPageFields, insideWebView = false, depth = 0, visited = visited)
         return SearchQueryPolicy.BrowserPageSignals(
             pageTitles = titles.toList(),
-            inPageSearchTexts = inPageFields.toList(),
+            inPageFields = inPageFields,
         )
     }
 
     private fun walkBrowserPage(
         node: AccessibilityNodeInfo,
         titles: MutableSet<String>,
-        inPageFields: MutableSet<String>,
+        inPageFields: MutableList<SearchQueryPolicy.InPageField>,
         insideWebView: Boolean,
         depth: Int,
         visited: IntArray,
@@ -406,7 +430,16 @@ class SearchCapture internal constructor(
                 val raw = node.text?.toString()?.trim().orEmpty()
                 val hint = node.hintText?.toString()?.trim()
                 if (raw.isNotEmpty() && (hint == null || !raw.equals(hint, ignoreCase = true))) {
-                    inPageFields.add(raw)
+                    val roleDesc = runCatching {
+                        node.extras?.getCharSequence(ROLE_DESCRIPTION_KEY)?.toString()
+                    }.getOrNull()
+                    val hasSearchRole = SearchQueryPolicy.isWebSearchBoxRole(
+                        viewId = node.viewIdResourceName,
+                        roleDescription = roleDesc,
+                        hint = hint,
+                        contentDescription = node.contentDescription?.toString(),
+                    )
+                    inPageFields.add(SearchQueryPolicy.InPageField(text = raw, hasSearchBoxRole = hasSearchRole))
                 }
             }
         }
@@ -421,7 +454,7 @@ class SearchCapture internal constructor(
         // The toolbar sits near the top of the tree; the page's own nodes below it can run to thousands, so the walk
         // stops at a shallow depth rather than reading the page every 750 ms.
         if (depth > MAX_TOOLBAR_DEPTH || out.size >= MAX_CANDIDATES) return
-        if (node.isVisibleToUser && !node.isFocused && SearchQueryPolicy.isAddressBarLikeId(node.viewIdResourceName)) {
+        if (node.isVisibleToUser && !node.isFocused && !node.isPassword && SearchQueryPolicy.isAddressBarLikeId(node.viewIdResourceName)) {
             out.add(node)
         }
         for (i in 0 until node.childCount) {
@@ -551,6 +584,7 @@ class SearchCapture internal constructor(
         const val MAX_PAGE_NODES = 250
         const val MAX_PAGE_TITLES = 8
         const val MAX_IN_PAGE_FIELDS = 8
+        const val ROLE_DESCRIPTION_KEY = "AccessibilityNodeInfo.roleDescription"
         val RETRY_DELAYS_MS = longArrayOf(0L, 5_000L, 30_000L, 120_000L)
     }
 }
