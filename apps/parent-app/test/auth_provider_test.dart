@@ -46,6 +46,7 @@ class FakeApiClient extends ApiClient {
   Map<String, dynamic>? loginBody;
   Map<String, dynamic>? timezoneBody;
   String? timezoneSource;
+  String parentRole = 'owner';
   bool supportsDeviceTimezone = true;
   Completer<void>? timezoneRequestStarted;
   Future<void>? timezoneResponseGate;
@@ -82,6 +83,10 @@ class FakeApiClient extends ApiClient {
       } else if (options.path == '/v1/family/me') {
         handler.resolve(Response(requestOptions: options, data: {
           ..._familyMe,
+          'parent': {
+            ..._familyMe['parent'] as Map<String, dynamic>,
+            'role': parentRole,
+          },
           'family': {
             ..._familyMe['family'] as Map<String, dynamic>,
             if (timezoneSource != null) 'timezoneSource': timezoneSource,
@@ -168,6 +173,32 @@ void main() {
       expect(state.isAuthenticated, isTrue);
       expect(state.family?.timezoneSource, supportsHint ? 'device' : 'default');
       expect(state.family?.utcOffsetMinutes, supportsHint ? 240 : null);
+    });
+  }
+
+  for (final scenario in [
+    (role: 'co-parent', source: 'default'),
+    (role: 'owner', source: 'parent'),
+  ]) {
+    test('device timezone stays untouched for ${scenario.role} with ${scenario.source} source', () async {
+      const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => 'Asia/Dubai');
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      api.parentRole = scenario.role;
+      api.timezoneSource = scenario.source;
+
+      final auth = container.read(authProvider.notifier);
+      await settle();
+      await auth.login('demo@osratech.com', 'good-password');
+      await settle();
+
+      // The respective case fails if the role or configured-timezone guard is removed.
+      expect(api.timezoneBody, isNull);
+      final state = container.read(authProvider);
+      expect(state.isAuthenticated, isTrue);
+      expect(state.parent?.role, scenario.role);
+      expect(state.family?.timezoneSource, scenario.source);
     });
   }
 
