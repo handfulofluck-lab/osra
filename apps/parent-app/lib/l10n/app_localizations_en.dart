@@ -5041,6 +5041,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Sent';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Sent to $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Chat with $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Sender not confirmed';
+
+  @override
   String get chatNameUncertainTitle => 'Chat name not certain';
 
   @override
@@ -5544,6 +5557,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return '$childName\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'OSRA update needed on $child\'s phone';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'OSRA update needed on your child\'s phone';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.';
 
   @override
   String get playProtectPairingCardTitle => 'If Google Play Protect asks';

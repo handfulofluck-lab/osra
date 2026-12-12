@@ -47,6 +47,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
+import '../social/social_direction.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -1761,9 +1762,13 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        ? l10n.socialAlertFromContactOnly(contactName == null
-            ? l10n.socialAlertUnknownContact
-            : firstStrongIsolate(contactName))
+        // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+        ? socialContactHeaderLine(
+            l10n,
+            alertFlaggedDirection(alert),
+            contactName == null
+                ? l10n.socialAlertUnknownContact
+                : firstStrongIsolate(contactName))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
@@ -1816,6 +1821,9 @@ class AlertTile extends ConsumerWidget {
                   alert.title,
                   isEnglish: context.localeName.startsWith('en'),
                   tamperType: alert.metadata['type']?.toString(),
+                  childName: child?.displayName ??
+                      (alert.metadata['bodyParams'] as Map?)?['childName']
+                          ?.toString(),
                 );
       socialLatestLine = null;
       final category = isTimeRequest

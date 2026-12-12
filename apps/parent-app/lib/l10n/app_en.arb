@@ -3330,6 +3330,23 @@
   "socialContextAfterLabel": "Later messages",
   "socialContextDirectionInbound": "Received",
   "socialContextDirectionOutbound": "Sent",
+  "socialAlertSentToContact": "Sent to {contact}",
+  "@socialAlertSentToContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertChatWithContact": "Chat with {contact}",
+  "@socialAlertChatWithContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialContextDirectionUnknown": "Sender not confirmed",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
   "chatNameUncertainButton": "Got it",
@@ -3775,6 +3792,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "OSRA update needed on {child}'s phone",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "OSRA update needed on your child's phone",
+  "alertBodyUpdateBlocked": "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
   "playProtectPairingCardTitle": "If Google Play Protect asks",
   "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.",
   "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",

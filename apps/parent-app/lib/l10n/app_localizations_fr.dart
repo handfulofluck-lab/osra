@@ -4015,7 +4015,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String socialAlertFromContactOnly(String contact) {
-    return 'Avec $contact';
+    return 'De $contact';
   }
 
   @override
@@ -5120,6 +5120,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Envoyé';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Envoyé à $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Avec $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Expéditeur non confirmé';
+
+  @override
   String get chatNameUncertainTitle => 'Nom de la conversation incertain';
 
   @override
@@ -5635,6 +5648,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'Mise à jour d’OSRA nécessaire sur le téléphone de $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'Mise à jour d’OSRA nécessaire sur le téléphone de votre enfant';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.';
 
   @override
   String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';

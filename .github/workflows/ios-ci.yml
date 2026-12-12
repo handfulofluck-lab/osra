@@ -604,6 +604,10 @@ jobs:
           # Plan 2.7: case 1's claim waits for the parent's Allow, so the parent side runs alongside it.
           node scripts/live-api.mjs approve > "$RUNNER_TEMP/approve.log" 2>&1 &
           APPROVER=$!
+          # #1749: however this step ends, show what the parent side did and stop it. Before, approve.log was
+          # printed only after the tests passed, so a run where the parent never allowed the iPhone (main
+          # 7268e848, job 150443793736) did not say why.
+          trap 'bash scripts/show-live-api-logs.sh approve "$RUNNER_TEMP/approve.log" "$APPROVER"' EXIT
           xcodebuild test-without-building \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentIntegration \
@@ -615,7 +619,7 @@ jobs:
           PASSED="$(awk -v word=passed "$COUNT" "$RUNNER_TEMP/live-tests.log")"
           SKIPPED="$(awk -v word=skipped "$COUNT" "$RUNNER_TEMP/live-tests.log")"
           echo "live API cases passed: $PASSED, skipped: $SKIPPED"
-          cat "$RUNNER_TEMP/approve.log"
+          # approve.log is printed by the trap above, on success and on failure alike.
           wait "$APPROVER"
           test "$PASSED" -eq 11 && test "$SKIPPED" -eq 0
 
@@ -624,8 +628,10 @@ jobs:
 
       - name: API log on failure
         if: failure()
-        run: tail -n 200 "$RUNNER_TEMP/api.log"
-
+        # #1749: the iPhone polls its claim every two seconds, and those 202 lines used to fill the whole
+        # 200-line tail and push the cause out of it. The script prints the warnings and errors first, then
+        # the log without those polls, then how many there were. The pairing code is masked by setup.
+        run: bash apps/child-ios/scripts/show-live-api-logs.sh api "$RUNNER_TEMP/api.log"
 
   ring-screenshots:
     name: Capture the ring view for the UI Bureau (manual only)
