@@ -411,18 +411,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get consentMethodLabel => 'رضامندی کا طریقہ';
 
   @override
-  String get consentMethodSmsPlus => 'ٹیکسٹ میسج اور تصدیق';
-
-  @override
-  String get consentMethodKba => 'معلومات پر مبنی سوالات';
-
-  @override
-  String get consentMethodFaceMatch => 'چہرے کی مطابقت';
-
-  @override
-  String get consentMethodCreditCard => 'کریڈٹ کارڈ';
-
-  @override
   String get jurisdictionLabel => 'آپ کا خاندان کہاں رہتا ہے؟';
 
   @override
@@ -2627,7 +2615,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ نے یہ کیسے جانچا کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';
@@ -3247,6 +3235,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAppBlocked => 'ایپ بلاک کر دی گئی';
 
   @override
+  String get alertTitleTimeRequest => 'اضافی وقت کی درخواست';
+
+  @override
   String get alertTitleGeofence => 'مقام کا الرٹ';
 
   @override
@@ -3286,6 +3277,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+
+  @override
+  String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';
 
   @override
   String get alertTitleUnknownContact => 'نامعلوم رابطہ';
@@ -5463,8 +5457,22 @@ class AppLocalizationsUr extends AppLocalizations {
       'ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔';
 
   @override
-  String get alertBodyInstallRequest =>
-      'آپ کے بچے نے ایک ایپ انسٹال کرنے کی اجازت مانگی ہے۔';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$child کے فون پر $app پہلی بار کھولی گئی۔';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ پہلی بار کھولی گئی۔';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$child کے فون پر $app انسٹال کی گئی۔';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ انسٹال کی گئی۔';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5665,6 +5673,12 @@ class AppLocalizationsUr extends AppLocalizations {
   String get setupRoutineCardAction => 'سیٹ کریں';
 
   @override
+  String get consentDeclaredByParent => 'والدین کا اقرار';
+
+  @override
+  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
+
+  @override
   String get stAddTimeHeader => 'وقت شامل کریں · صرف آج کے لیے';
 
   @override
@@ -5729,6 +5743,17 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
+
+  @override
+  String get stRestOfTodayHold => 'آج کے باقی دن کے لیے حد ہٹائی جا رہی ہے';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'آج کے باقی دن کے لیے اسکرین ٹائم کی حد ہٹائیں';
+
+  @override
   String get stSameAsSchoolDays => 'اسکول کے دنوں جیسا';
 
   @override
@@ -5761,16 +5786,35 @@ class AppLocalizationsUr extends AppLocalizations {
   String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
 
   @override
-  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
+  String get aboutDeviceMenu => 'اس ڈیوائس کے بارے میں';
 
   @override
-  String get stRestOfTodayHold => 'آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے';
+  String get aboutDeviceRowApp => 'OSRA ایپ';
 
   @override
-  String get stRestOfTodayLabel =>
-      'آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں';
+  String get aboutDeviceRowVersion => 'ورژن';
 
   @override
-  String get stRestOfTodayHint =>
-      'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
+  String get aboutDeviceRowEdition => 'ایڈیشن';
+
+  @override
+  String get aboutDeviceEditionFull => 'مکمل';
+
+  @override
+  String get aboutDeviceEditionStore => 'اسٹور';
+
+  @override
+  String get aboutDeviceRowSystem => 'سسٹم';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'ایپ اپ ڈیٹ ہوئی: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

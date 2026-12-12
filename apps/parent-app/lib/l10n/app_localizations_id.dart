@@ -409,18 +409,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get consentMethodLabel => 'Metode persetujuan';
 
   @override
-  String get consentMethodSmsPlus => 'SMS disertai konfirmasi';
-
-  @override
-  String get consentMethodKba => 'Pertanyaan berbasis pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Pencocokan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kartu kredit';
-
-  @override
   String get jurisdictionLabel => 'Di mana keluarga Anda tinggal?';
 
   @override
@@ -2616,7 +2604,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Konfirmasi cara Anda memastikan bahwa Anda adalah orang tua atau wali anak ini.';
+      'Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
   String get consentWithdrawAction => 'Cabut persetujuan';
@@ -3239,6 +3227,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAppBlocked => 'Aplikasi diblokir';
 
   @override
+  String get alertTitleTimeRequest => 'Permintaan waktu tambahan';
+
+  @override
   String get alertTitleGeofence => 'Peringatan tempat';
 
   @override
@@ -3278,6 +3269,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'Permintaan pasang aplikasi';
+
+  @override
+  String get alertTitleAppFirstUsed =>
+      'Aplikasi baru digunakan untuk pertama kali';
 
   @override
   String get alertTitleUnknownContact => 'Kontak tidak dikenal';
@@ -5453,8 +5448,22 @@ class AppLocalizationsId extends AppLocalizations {
       'VPN yang dapat melewati perlindungan OSRA terdeteksi.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Anak Anda meminta izin untuk menginstal aplikasi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app dibuka untuk pertama kali di ponsel $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Aplikasi baru dibuka untuk pertama kali di ponsel anak Anda.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app dipasang di ponsel $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Aplikasi baru dipasang di ponsel anak Anda.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5656,6 +5665,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get setupRoutineCardAction => 'Atur';
 
   @override
+  String get consentDeclaredByParent => 'Dinyatakan oleh orang tua';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Batas, waktu tambahan, dan penggunaan hari ini';
+
+  @override
   String get stAddTimeHeader => 'Tambah waktu · hari ini saja';
 
   @override
@@ -5721,6 +5737,17 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
+
+  @override
+  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Hapus batas waktu layar untuk sisa hari ini';
+
+  @override
   String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
 
   @override
@@ -5753,17 +5780,35 @@ class AppLocalizationsId extends AppLocalizations {
   String get stWhereTimeWent => 'Penggunaan waktu hari ini';
 
   @override
-  String get screenTimeOpenDesc =>
-      'Batas, waktu tambahan, dan penggunaan hari ini';
+  String get aboutDeviceMenu => 'Tentang perangkat ini';
 
   @override
-  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
 
   @override
-  String get stRestOfTodayLabel =>
-      'Hapus batas waktu layar untuk sisa hari ini';
+  String get aboutDeviceRowVersion => 'Versi';
 
   @override
-  String get stRestOfTodayHint =>
-      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Lengkap';
+
+  @override
+  String get aboutDeviceEditionStore => 'Toko';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi diperbarui $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Akan muncul setelah perangkat ini terhubung lagi.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

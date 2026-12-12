@@ -87,8 +87,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   static const _step = 15;
   /// The editor's fallback when a switch goes off with no remembered value.
   static const _defaultLimited = 180;
-  // #1677 finding 2: up to 24 h, as the editor allows since Karim's 6 Dec decision.
-  static const _max = kNoLimitMinutes;
+  // #1677 finding 2: up to 24 h, as the editor allows since Karim's 6 Dec decision. 24 h itself is
+  // "No limit" and belongs to the switch, so the steppers stop one step short, at 23 h 45 min.
+  static const _max = kNoLimitMinutes - _step;
 
   late String _childId = widget.childId;
   bool _granting = false;
@@ -373,18 +374,21 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   // places. "Rest of today" is deliberately absent until the lead says what it grants.
                   // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
                   // reads "+60" here and "+1 h" on the other screen.
-                  for (final minutes in const [15, 30, 60, 120])
-                    OutlinedButton(
-                      key: ValueKey('screenTimeAdd$minutes'),
-                      style: buttonStyle,
-                      onPressed: _granting ? null : () => _grant(minutes),
-                      child: Text(switch (minutes) {
-                        15 => l10n.homeBonusPlus15,
-                        30 => l10n.homeBonusPlus30,
-                        60 => l10n.homeBonusPlus1h,
-                        _ => l10n.homeBonusPlus2h,
-                      }),
-                    ),
+                  // Hidden when today already has no limit, like "Rest of today" below: more time on
+                  // top of no limit means nothing. Pause internet stays.
+                  if (limit > 0)
+                    for (final minutes in const [15, 30, 60, 120])
+                      OutlinedButton(
+                        key: ValueKey('screenTimeAdd$minutes'),
+                        style: buttonStyle,
+                        onPressed: _granting ? null : () => _grant(minutes),
+                        child: Text(switch (minutes) {
+                          15 => l10n.homeBonusPlus15,
+                          30 => l10n.homeBonusPlus30,
+                          60 => l10n.homeBonusPlus1h,
+                          _ => l10n.homeBonusPlus2h,
+                        }),
+                      ),
                   OutlinedButton.icon(
                     key: const ValueKey('screenTimePause'),
                     style: buttonStyle,
@@ -438,7 +442,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                     : (on) => on
                         ? _saveLimit(daily: kNoLimitMinutes)
                         : _saveLimit(daily: _lastDailyLimited ?? _defaultLimited),
-                onLess: _saving || dailyNoLimit
+                onLess: _saving || dailyNoLimit || daily <= _step
                     ? null
                     : () {
                         final next = (daily - _step).clamp(_step, _max);
@@ -470,14 +474,15 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                     : (on) => on
                         ? _saveLimit(weekend: kNoLimitMinutes)
                         : _saveLimit(weekend: _lastWeekendLimited ?? _defaultLimited),
-                onLess: _saving || dailyNoLimit || weekendNoLimit
+                // The weekend steps on its own: school days at No limit must not grey it.
+                onLess: _saving || weekendNoLimit || weekend <= _step
                     ? null
                     : () {
                         final next = (weekend - _step).clamp(_step, _max);
                         _lastWeekendLimited = next;
                         _saveLimit(weekend: next);
                       },
-                onMore: _saving || dailyNoLimit || weekendNoLimit || weekend >= _max
+                onMore: _saving || weekendNoLimit || weekend >= _max
                     ? null
                     : () {
                         final next = (weekend + _step).clamp(_step, _max);
@@ -491,19 +496,36 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       ),
       const SizedBox(height: AppSpace.sm),
       Card(
-        child: ListTile(
-          key: const ValueKey('screenTimeNeverCounted'),
-          leading: const Icon(Icons.all_inclusive),
-          title: Text(l10n.stNeverCounted),
-          subtitle: Text(rules.alwaysAllowedApps.isEmpty
-              ? l10n.stNeverCountedNone
-              : l10n.stNeverCountedCount(rules.alwaysAllowedApps.length)),
-          trailing: TextButton(
+        child: Builder(builder: (context) {
+          // With large text there is no width for "View" beside the words: the title then broke
+          // mid-word ("counte / d"). From 130 % text up, "View" goes on its own line under them.
+          final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+          final view = TextButton(
+            key: const ValueKey('screenTimeNeverCountedView'),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: () => context.push('/child/$_childId/rules?tab=apps'),
             child: Text(l10n.stView),
-          ),
-        ),
+          );
+          final detail = Text(rules.alwaysAllowedApps.isEmpty
+              ? l10n.stNeverCountedNone
+              : l10n.stNeverCountedCount(rules.alwaysAllowedApps.length));
+          return ListTile(
+            key: const ValueKey('screenTimeNeverCounted'),
+            // The icon is decoration; with large text its width goes to the words.
+            leading: stacked ? null : const Icon(Icons.all_inclusive),
+            title: Text(l10n.stNeverCounted),
+            subtitle: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      detail,
+                      Align(alignment: AlignmentDirectional.centerStart, child: view),
+                    ],
+                  )
+                : detail,
+            trailing: stacked ? null : view,
+          );
+        }),
       ),
     ];
   }
@@ -562,19 +584,23 @@ class _TodayRing extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           children: [
-            ExcludeSemantics(
-              child: SizedBox(
-                width: 112,
-                height: 112,
-                child: CircularProgressIndicator(
-                  value: limit > 0 ? progress : 0,
-                  strokeWidth: 10,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  color: over ? theme.colorScheme.error : theme.colorScheme.primary,
+            // With no limit there is nothing for a ring to measure, so it and its space go.
+            if (limit > 0) ...[
+              ExcludeSemantics(
+                child: SizedBox(
+                  key: const ValueKey('screenTimeRing'),
+                  width: 112,
+                  height: 112,
+                  child: CircularProgressIndicator(
+                    value: progress,
+                    strokeWidth: 10,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                    color: over ? theme.colorScheme.error : theme.colorScheme.primary,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.md),
+            ],
             Text(headline, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpace.xxs),
             Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),

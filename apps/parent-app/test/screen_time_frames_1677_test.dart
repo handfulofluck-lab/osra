@@ -56,6 +56,9 @@ void main() {
             tester.view.physicalSize = Size(narrow ? 320 : 390, 2400) * 3;
             tester.view.devicePixelRatio = 3;
             addTearDown(tester.view.reset);
+            // The "320-200" frames are at 200 % text; without this they were drawn at 100 %.
+            tester.platformDispatcher.textScaleFactorTestValue = narrow ? 2.0 : 1.0;
+            addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
             final api = FakeApiClient({
               ...standardRoutes(),
               'GET /v1/rules/child-1': (_) => rules(daily: entry.value.daily, weekend: entry.value.weekend),

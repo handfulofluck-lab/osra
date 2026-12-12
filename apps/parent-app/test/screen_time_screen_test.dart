@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,8 +139,14 @@ void main() {
     // stored at 0 still means "same as school days", so it inherits the school-day state here; the two
     // limits are independent the moment the parent sets one.
     expect(find.textContaining('Set a school-day limit'), findsNothing);
+    // The fixture's weekend is its own 4 h, so its stepper works while school days have no limit
+    // (lead's required item 1). Only a weekend stored at 0 inherits No limit and is greyed.
     final less = tester.widget<IconButton>(find.byKey(const ValueKey('screenTimeLess-weekend')));
-    expect(less.onPressed, isNull, reason: 'inherited No limit, so the stepper is greyed');
+    expect(less.onPressed, isNotNull, reason: 'the weekend has its own limit, so it steps');
+
+    await pump(tester, api(ruleSet: rules(daily: 0, weekend: 0)));
+    final inherited = tester.widget<IconButton>(find.byKey(const ValueKey('screenTimeLess-weekend')));
+    expect(inherited.onPressed, isNull, reason: 'inherited No limit, so the stepper is greyed');
   });
 
   testWidgets('S5 a weekend left at 0 reads as the school-day limit', (tester) async {
@@ -236,6 +243,46 @@ void main() {
       });
     }
   }
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets('S31 at 320 px and 200% text "View" sits under the words and no title breaks mid-word (${locale.languageCode})',
+        (tester) async {
+      final l10n = lookupAppLocalizations(locale);
+      await pump(tester, api(), locale: locale, size: const Size(320, 4000), textScale: 2);
+      expect(tester.takeException(), isNull);
+
+      final tile = find.byKey(const ValueKey('screenTimeNeverCounted'));
+      final title = find.descendant(of: tile, matching: find.text(l10n.stNeverCounted));
+      final detail = find.descendant(of: tile, matching: find.text(l10n.stNeverCountedNone));
+      final view = find.byKey(const ValueKey('screenTimeNeverCountedView'));
+      expect(tester.getTopLeft(view).dy, greaterThanOrEqualTo(tester.getBottomLeft(detail).dy),
+          reason: '"View" is on its own line under the text');
+
+      // Every word of the title fits the line it is given, so none is cut in the middle.
+      for (final finder in [title, detail]) {
+        final paragraph = tester.renderObject<RenderParagraph>(finder);
+        for (final word in paragraph.text.toPlainText().split(' ')) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: paragraph.text.style),
+            textDirection: paragraph.textDirection,
+            textScaler: paragraph.textScaler,
+          )..layout();
+          expect(painter.width, lessThanOrEqualTo(paragraph.size.width),
+              reason: '"$word" must fit on one line');
+          painter.dispose();
+        }
+      }
+    });
+  }
+
+  testWidgets('S32 at normal text size "View" stays beside the words', (tester) async {
+    await pump(tester, api());
+    final tile = find.byKey(const ValueKey('screenTimeNeverCounted'));
+    final title = find.descendant(of: tile, matching: find.text(en.stNeverCounted));
+    final view = find.byKey(const ValueKey('screenTimeNeverCountedView'));
+    expect(tester.getTopLeft(view).dy, lessThan(tester.getBottomLeft(title).dy));
+    expect(tester.getTopLeft(view).dx, greaterThan(tester.getTopRight(title).dx));
+  });
 
   // #1677 findings 1-3: the model main actually uses since #1577, and the controls Karim decided on
   // 6 Dec. These are the rows the reviewer asked for by name.
@@ -345,6 +392,102 @@ void main() {
     expect(sw.value, isFalse, reason: 'the weekend switch is its own, so it reads off at 120');
     expect(find.textContaining('Set a school-day limit'), findsNothing,
         reason: 'the "set a school-day limit first" sentence is gone; the rows are independent');
+
+    // The weekend row steps on its own while school days stay at No limit.
+    await tester.tap(find.byKey(const ValueKey('screenTimeMore-weekend')));
+    await tester.pumpAndSettle();
+    expect(client.calls('PATCH', '/v1/rules/child-1').last.data, {
+      'screenTime': {'weekendLimitMinutes': 135},
+    });
+    await tester.tap(find.byKey(const ValueKey('screenTimeLess-weekend')));
+    await tester.pumpAndSettle();
+    expect(client.calls('PATCH', '/v1/rules/child-1').last.data, {
+      'screenTime': {'weekendLimitMinutes': 120},
+    });
+    expect(daily, 1440, reason: 'stepping the weekend never writes the school-day limit');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('screenTimeValue-schoolDays'))).data,
+        en.stNoLimit);
+  });
+
+  testWidgets('S27 More stops at 23 h 45 min: 24 h is No limit and belongs to the switch',
+      (tester) async {
+    var daily = 1410;
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: 1425),
+      'PATCH /v1/rules/child-1': (req) {
+        daily = ((req.body['screenTime'] as Map)['dailyLimitMinutes'] as int?) ?? daily;
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    IconButton more(String row) =>
+        tester.widget<IconButton>(find.byKey(ValueKey('screenTimeMore-$row')));
+    expect(more('weekend').onPressed, isNull, reason: 'a stored 23 h 45 min cannot go up');
+
+    await tester.tap(find.byKey(const ValueKey('screenTimeMore-schoolDays')));
+    await tester.pumpAndSettle();
+    expect(daily, 1425);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('screenTimeValue-schoolDays'))).data,
+        formatScreenMinutes(en, 1425));
+    expect(more('schoolDays').onPressed, isNull, reason: 'More never reaches 1440');
+    await tester.tap(find.byKey(const ValueKey('screenTimeMore-schoolDays')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(client.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+  });
+
+  testWidgets('S28 Less is disabled at 15 min', (tester) async {
+    var daily = 30;
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: 15),
+      'PATCH /v1/rules/child-1': (req) {
+        daily = ((req.body['screenTime'] as Map)['dailyLimitMinutes'] as int?) ?? daily;
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    IconButton less(String row) =>
+        tester.widget<IconButton>(find.byKey(ValueKey('screenTimeLess-$row')));
+    expect(less('weekend').onPressed, isNull, reason: 'a stored 15 min cannot go down');
+
+    await tester.tap(find.byKey(const ValueKey('screenTimeLess-schoolDays')));
+    await tester.pumpAndSettle();
+    expect(daily, 15);
+    expect(less('schoolDays').onPressed, isNull, reason: 'Less never goes below one step');
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('screenTimeMore-schoolDays'))).onPressed,
+        isNotNull);
+  });
+
+  testWidgets('S29 no limit today hides the four add-time buttons and keeps Pause internet',
+      (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 1440, weekend: 120)));
+    for (final m in const [15, 30, 60, 120]) {
+      expect(find.byKey(ValueKey('screenTimeAdd$m')), findsNothing,
+          reason: '+$m means nothing on top of no limit');
+    }
+    expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsNothing);
+    expect(find.byKey(const ValueKey('screenTimePause')), findsOneWidget);
+    expect(find.text(en.commandPauseInternet), findsOneWidget);
+  });
+
+  testWidgets('S30 the ring is drawn only when today has a limit', (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 1440, weekend: 120)));
+    expect(find.byKey(const ValueKey('screenTimeRing')), findsNothing,
+        reason: 'no blank block above the used-today line');
+    final card = find.byKey(const ValueKey('screenTimeToday'));
+    expect(find.descendant(of: card, matching: find.byType(CircularProgressIndicator)), findsNothing);
+    expect(find.text(en.stUsedToday(formatScreenMinutes(en, 45))), findsOneWidget);
+    final noLimitHeight = tester.getSize(card).height;
+
+    await pump(tester, api());
+    expect(find.byKey(const ValueKey('screenTimeRing')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('screenTimeToday'))).height,
+        greaterThan(noLimitHeight + 112));
   });
 
   testWidgets('S19 Rest of today is offered while today still has a limit',

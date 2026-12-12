@@ -810,30 +810,6 @@ abstract class AppLocalizations {
   /// **'Consent method'**
   String get consentMethodLabel;
 
-  /// No description provided for @consentMethodSmsPlus.
-  ///
-  /// In en, this message translates to:
-  /// **'Text message plus confirmation'**
-  String get consentMethodSmsPlus;
-
-  /// No description provided for @consentMethodKba.
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge-based questions'**
-  String get consentMethodKba;
-
-  /// No description provided for @consentMethodFaceMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Face match'**
-  String get consentMethodFaceMatch;
-
-  /// No description provided for @consentMethodCreditCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Credit card'**
-  String get consentMethodCreditCard;
-
   /// No description provided for @jurisdictionLabel.
   ///
   /// In en, this message translates to:
@@ -4347,7 +4323,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm how you checked that you are this child\'s parent or guardian.'**
+  /// **'Confirm that you are this child\'s parent or guardian.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.
@@ -5358,6 +5334,12 @@ abstract class AppLocalizations {
   /// **'App blocked'**
   String get alertTitleAppBlocked;
 
+  /// Generic lock-screen and notification title for a child's request for more screen time (no child name or details).
+  ///
+  /// In en, this message translates to:
+  /// **'Request for more time'**
+  String get alertTitleTimeRequest;
+
   /// No description provided for @alertTitleGeofence.
   ///
   /// In en, this message translates to:
@@ -5435,6 +5417,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App install request'**
   String get alertTitleInstallRequest;
+
+  /// No description provided for @alertTitleAppFirstUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'New app used for the first time'**
+  String get alertTitleAppFirstUsed;
 
   /// No description provided for @alertTitleUnknownContact.
   ///
@@ -8654,11 +8642,29 @@ abstract class AppLocalizations {
   /// **'A VPN that may bypass OSRA\'s protection was detected.'**
   String get alertBodyVpnDetected;
 
-  /// No description provided for @alertBodyInstallRequest.
+  /// No description provided for @alertBodyAppFirstUsed.
   ///
   /// In en, this message translates to:
-  /// **'Your child requested permission to install an app.'**
-  String get alertBodyInstallRequest;
+  /// **'{app} was opened for the first time on {child}\'s phone.'**
+  String alertBodyAppFirstUsed(String app, String child);
+
+  /// No description provided for @alertBodyAppFirstUsedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was opened for the first time on your child\'s phone.'**
+  String get alertBodyAppFirstUsedNoName;
+
+  /// No description provided for @alertBodyAppInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} was installed on {child}\'s phone.'**
+  String alertBodyAppInstalled(String app, String child);
+
+  /// No description provided for @alertBodyInstallNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was installed on your child\'s phone.'**
+  String get alertBodyInstallNoName;
 
   /// No description provided for @alertBodyUnknownContact.
   ///
@@ -8972,6 +8978,18 @@ abstract class AppLocalizations {
   /// **'Set up'**
   String get setupRoutineCardAction;
 
+  /// No description provided for @consentDeclaredByParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared by parent'**
+  String get consentDeclaredByParent;
+
+  /// No description provided for @screenTimeOpenDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits, extra time and today\'s use'**
+  String get screenTimeOpenDesc;
+
   /// No description provided for @stAddTimeHeader.
   ///
   /// In en, this message translates to:
@@ -9062,6 +9080,24 @@ abstract class AppLocalizations {
   /// **'{over} over today\'s limit'**
   String stOverLimit(String over);
 
+  /// No description provided for @stRestOfTodayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bedtime and blocked apps still apply.'**
+  String get stRestOfTodayHint;
+
+  /// No description provided for @stRestOfTodayHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing the limit for the rest of today'**
+  String get stRestOfTodayHold;
+
+  /// No description provided for @stRestOfTodayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the screen time limit for the rest of today'**
+  String get stRestOfTodayLabel;
+
   /// No description provided for @stSameAsSchoolDays.
   ///
   /// In en, this message translates to:
@@ -9116,29 +9152,65 @@ abstract class AppLocalizations {
   /// **'Where today\'s time went'**
   String get stWhereTimeWent;
 
-  /// No description provided for @screenTimeOpenDesc.
+  /// No description provided for @aboutDeviceMenu.
   ///
   /// In en, this message translates to:
-  /// **'Limits, extra time and today\'s use'**
-  String get screenTimeOpenDesc;
+  /// **'About this device'**
+  String get aboutDeviceMenu;
 
-  /// No description provided for @stRestOfTodayHold.
+  /// No description provided for @aboutDeviceRowApp.
   ///
   /// In en, this message translates to:
-  /// **'Removing the limit for the rest of today'**
-  String get stRestOfTodayHold;
+  /// **'OSRA app'**
+  String get aboutDeviceRowApp;
 
-  /// No description provided for @stRestOfTodayLabel.
+  /// No description provided for @aboutDeviceRowVersion.
   ///
   /// In en, this message translates to:
-  /// **'Remove the screen time limit for the rest of today'**
-  String get stRestOfTodayLabel;
+  /// **'Version'**
+  String get aboutDeviceRowVersion;
 
-  /// No description provided for @stRestOfTodayHint.
+  /// No description provided for @aboutDeviceRowEdition.
   ///
   /// In en, this message translates to:
-  /// **'Bedtime and blocked apps still apply.'**
-  String get stRestOfTodayHint;
+  /// **'Edition'**
+  String get aboutDeviceRowEdition;
+
+  /// No description provided for @aboutDeviceEditionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get aboutDeviceEditionFull;
+
+  /// No description provided for @aboutDeviceEditionStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get aboutDeviceEditionStore;
+
+  /// No description provided for @aboutDeviceRowSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get aboutDeviceRowSystem;
+
+  /// No description provided for @aboutDeviceAppUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'App updated {date}'**
+  String aboutDeviceAppUpdated(String date);
+
+  /// No description provided for @aboutDeviceNotReported.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reported yet. It shows after this device next connects.'**
+  String get aboutDeviceNotReported;
+
+  /// No description provided for @aboutDeviceAppKids.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids'**
+  String get aboutDeviceAppKids;
 }
 
 class _AppLocalizationsDelegate

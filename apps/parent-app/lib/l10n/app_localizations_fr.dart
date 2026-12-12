@@ -414,18 +414,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentMethodLabel => 'Mode de vérification du consentement';
 
   @override
-  String get consentMethodSmsPlus => 'SMS suivi d’une confirmation';
-
-  @override
-  String get consentMethodKba => 'Questions de vérification d’identité';
-
-  @override
-  String get consentMethodFaceMatch => 'Comparaison des visages';
-
-  @override
-  String get consentMethodCreditCard => 'Carte bancaire';
-
-  @override
   String get jurisdictionLabel => 'Où vit votre famille ?';
 
   @override
@@ -2638,7 +2626,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.';
+      'Confirmez que vous êtes le parent ou le représentant légal de cet enfant.';
 
   @override
   String get consentWithdrawAction => 'Retirer le consentement';
@@ -3267,6 +3255,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleAppBlocked => 'App bloquée';
 
   @override
+  String get alertTitleTimeRequest => 'Demande de temps supplémentaire';
+
+  @override
   String get alertTitleGeofence => 'Alerte de lieu';
 
   @override
@@ -3308,6 +3299,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'Demande d’installation d’application';
+
+  @override
+  String get alertTitleAppFirstUsed =>
+      'Nouvelle application utilisée pour la première fois';
 
   @override
   String get alertTitleUnknownContact => 'Contact inconnu';
@@ -5498,8 +5493,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Un VPN susceptible de contourner la protection OSRA a été détecté.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Votre enfant a demandé l’autorisation d’installer une application.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'L’application $app a été ouverte pour la première fois sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Une nouvelle application a été ouverte pour la première fois sur le téléphone de votre enfant.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'L’application $app a été installée sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Une nouvelle application a été installée sur le téléphone de votre enfant.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5706,6 +5715,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get setupRoutineCardAction => 'Configurer';
 
   @override
+  String get consentDeclaredByParent => 'Déclaré par le parent';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Limites, temps supplémentaire et utilisation du jour';
+
+  @override
   String get stAddTimeHeader => 'Ajouter du temps · aujourd’hui uniquement';
 
   @override
@@ -5772,6 +5788,18 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'L’heure du coucher et les applications bloquées continuent de s’appliquer.';
+
+  @override
+  String get stRestOfTodayHold =>
+      'Suppression de la limite pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Supprimer la limite de temps d’écran pour le reste de la journée';
+
+  @override
   String get stSameAsSchoolDays => 'Identique aux jours d’école';
 
   @override
@@ -5804,18 +5832,35 @@ class AppLocalizationsFr extends AppLocalizations {
   String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
 
   @override
-  String get screenTimeOpenDesc =>
-      'Limites, temps supplémentaire et utilisation du jour';
+  String get aboutDeviceMenu => 'À propos de cet appareil';
 
   @override
-  String get stRestOfTodayHold =>
-      'Suppression de la limite pour le reste de la journée';
+  String get aboutDeviceRowApp => 'Application OSRA';
 
   @override
-  String get stRestOfTodayLabel =>
-      'Supprimer la limite de temps d’écran pour le reste de la journée';
+  String get aboutDeviceRowVersion => 'Version';
 
   @override
-  String get stRestOfTodayHint =>
-      'L’heure du coucher et les applis bloquées restent en place.';
+  String get aboutDeviceRowEdition => 'Édition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Complète';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'Système';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Application mise à jour le $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

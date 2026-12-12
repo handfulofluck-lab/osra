@@ -429,18 +429,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get consentMethodLabel => 'طريقة الموافقة';
 
   @override
-  String get consentMethodSmsPlus => 'رسالة نصية مع تأكيد';
-
-  @override
-  String get consentMethodKba => 'أسئلة معرفية';
-
-  @override
-  String get consentMethodFaceMatch => 'مطابقة الوجه';
-
-  @override
-  String get consentMethodCreditCard => 'بطاقة ائتمان';
-
-  @override
   String get jurisdictionLabel => 'أين تقيم عائلتك؟';
 
   @override
@@ -2783,8 +2771,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice =>
-      'أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';
@@ -3405,6 +3392,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppBlocked => 'تم حظر تطبيق';
 
   @override
+  String get alertTitleTimeRequest => 'طلب وقت إضافي';
+
+  @override
   String get alertTitleGeofence => 'تنبيه دخول أو مغادرة مكان';
 
   @override
@@ -3444,6 +3434,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+
+  @override
+  String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
 
   @override
   String get alertTitleUnknownContact => 'تواصل من جهة غير معروفة';
@@ -5759,7 +5752,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
 
   @override
-  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'فُتح $app لأول مرة على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'فُتح تطبيق جديد لأول مرة على هاتف طفلك.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'تم تثبيت $app على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName => 'تم تثبيت تطبيق جديد على هاتف طفلك.';
 
   @override
   String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
@@ -5959,6 +5966,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get setupRoutineCardAction => 'إعداد';
 
   @override
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
+
+  @override
+  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
   String get stAddTimeHeader => 'إضافة وقت · لليوم فقط';
 
   @override
@@ -6026,6 +6039,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
   String get stSameAsSchoolDays => 'مثل أيام الدراسة';
 
   @override
@@ -6057,14 +6079,35 @@ class AppLocalizationsAr extends AppLocalizations {
   String get stWhereTimeWent => 'توزيع وقت اليوم';
 
   @override
-  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+  String get aboutDeviceMenu => 'حول هذا الجهاز';
 
   @override
-  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+  String get aboutDeviceRowApp => 'تطبيق OSRA';
 
   @override
-  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+  String get aboutDeviceRowVersion => 'الإصدار';
 
   @override
-  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+  String get aboutDeviceRowEdition => 'النسخة';
+
+  @override
+  String get aboutDeviceEditionFull => 'الكاملة';
+
+  @override
+  String get aboutDeviceEditionStore => 'المتجر';
+
+  @override
+  String get aboutDeviceRowSystem => 'النظام';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'تاريخ تحديث التطبيق: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'لم يصل بعد. يظهر عند اتصال هذا الجهاز في المرة القادمة.';
+
+  @override
+  String get aboutDeviceAppKids => 'أسرة للأطفال';
 }
