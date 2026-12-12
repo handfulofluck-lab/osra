@@ -506,7 +506,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #231 review: this callback is the system telling us it has bound the service, so it
         // is the authoritative "accessibility is running" for EnforceabilityPolicy — not the
         // ENABLED_ACCESSIBILITY_SERVICES setting, which stays true while the service is not alive.
-        isRunning = true
+        // #1726 follow-up (Fable): pair `isRunning = true` with consuming the reported off instant
+        // under `TamperState.withAccessibilityRecoveryLock` so a concurrent off POST cannot see
+        // `isRunning == false` after this consume ran and strand the "back on" update.
+        val reportedOffAtMs = TamperState.withAccessibilityRecoveryLock {
+            isRunning = true
+            TamperState.consumeAccessibilityOffReportedAt(this)
+        }
         // #1580: release-safe bind diagnostics (flags + rebind + elapsed uptime, no IDs or content; lazy clock init).
         val bindNum = bindCount.incrementAndGet()
         val nowElapsed = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
@@ -533,7 +539,6 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
         }
         TamperState.setAccessibilityDisabledAt(this, 0L)
-        val reportedOffAtMs = TamperState.consumeAccessibilityOffReportedAt(this)
         if (com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldSendRestoredUpdate(
                 paired = settings.isPairedSync(),
                 reportedOffAtMs = reportedOffAtMs,
@@ -631,7 +636,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Called when the system is about to unbind (the user turned the service off, or it was
         // replaced); onDestroy follows, but the command poll must see the service as gone at once.
         if (activeInstance === this) activeInstance = null
-        isRunning = false
+        TamperState.withAccessibilityRecoveryLock { isRunning = false }
         // osra-security#29, second half (the Flip4 AS02 row): the poll hears about this in up to 60 s, and not at
         // all when the location grant is off — which is exactly the phone where the child turned accessibility
         // off to stop blocking. Tell the parent now, through the worker so it retries offline.
@@ -701,7 +706,7 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     override fun onDestroy() {
         if (activeInstance === this) activeInstance = null
-        isRunning = false
+        TamperState.withAccessibilityRecoveryLock { isRunning = false }
         serviceScope.cancel()
         // #802 V2: no re-check outlives the service; a pending one would try to raise a screen from a dead
         // component.

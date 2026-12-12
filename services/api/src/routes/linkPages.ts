@@ -61,7 +61,7 @@ const COMMON = {
   // message reads the same on the web page and in the app. link-pages.test.ts L13 holds the two together.
   too_many: {
     en: "Too many attempts. Wait a minute and try again.",
-    ar: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.",
+    ar: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.",
   },
 } satisfies Record<string, Copy>;
 
