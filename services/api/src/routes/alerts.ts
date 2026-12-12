@@ -35,6 +35,7 @@ import {
 } from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -530,6 +531,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // #1706 (Claude ruling 7638064433): when accessibility comes back on after a reported off
+    // episode, stamp `restoredAt` on open accessibility_off / accessibility alerts WITHOUT setting
+    // `acknowledged: true` (the child phone never marks an alert reviewed), and store ONE calm
+    // `info` update (`alertTitleAccessibilityRestored` / `alertBodyAccessibilityRestored`, deduped
+    // per off/on pair, matching `location_restored`).
+    const isAccessibilityRestored =
+      category === "tamper" && acceptedMetadata.type === "accessibility_restored" && Boolean(effectiveDeviceId);
+    if (isAccessibilityRestored && effectiveDeviceId) {
+      await markOpenAccessibilityOffAlertsRestored({
+        deviceId: effectiveDeviceId,
+        familyId: child.familyId,
+        restoredAt: new Date(),
+        source: "accessibility_restored",
+      }).catch((err) => req.log.warn({ err, deviceId: effectiveDeviceId }, "accessibility restored metadata stamp failed"));
+    }
+
     // #1647 Part 2 (Item C): child phone clearing its pairing via the parent PIN posts
     // `unpaired_by_parent_pin` right before `clearPairing()`. Mark the enrollment offline/disconnected,
     // backfill `deviceFingerprint` if it was previously null (so the next re-pair from the same
@@ -570,6 +587,15 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveTitle = "Phone disconnected";
       effectiveBody = `${child.displayName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.`;
       effectiveSeverity = "critical";
+    }
+
+    if (isAccessibilityRestored) {
+      acceptedMetadata = {
+        type: "accessibility_restored",
+      };
+      effectiveTitle = "Accessibility turned back on";
+      effectiveBody = "Accessibility is back on for this device. Protection has resumed.";
+      effectiveSeverity = "info";
     }
 
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
