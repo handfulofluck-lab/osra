@@ -5815,4 +5815,119 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".';
+
+  @override
+  String languageAlwaysOn(String name) {
+    return '$name is always on.';
+  }
+
+  @override
+  String get p01PreviewChild1Name => 'Layla';
+
+  @override
+  String get p01PreviewChild1Initial => 'L';
+
+  @override
+  String get p01PreviewChild2Name => 'Omar';
+
+  @override
+  String get p01PreviewChild2Initial => 'O';
+
+  @override
+  String get p01PreviewChild3Name => 'Maya';
+
+  @override
+  String get p01PreviewChild3Initial => 'M';
+
+  @override
+  String get p01PreviewChild4Name => 'Zaid';
+
+  @override
+  String get p01PreviewChild4Initial => 'Z';
+
+  @override
+  String get notificationChannelAlertsName => 'OSRA alerts';
+
+  @override
+  String get notificationChannelAlertsDesc =>
+      'Lock screen, screen time and safety alerts from your family';
+
+  @override
+  String get notificationChannelQuietName => 'OSRA silent alerts';
+
+  @override
+  String get notificationChannelQuietDesc =>
+      'Alerts you chose to receive silently';
+
+  @override
+  String get privacyCopyEmailSubject => 'Data copy request';
+
+  @override
+  String get tzCityUtc => 'UTC';
+
+  @override
+  String get tzCityDubai => 'Dubai';
+
+  @override
+  String get tzCityRiyadh => 'Riyadh';
+
+  @override
+  String get tzCityKuwait => 'Kuwait';
+
+  @override
+  String get tzCityDoha => 'Doha';
+
+  @override
+  String get tzCityManama => 'Manama';
+
+  @override
+  String get tzCityMuscat => 'Muscat';
+
+  @override
+  String get tzCityAmman => 'Amman';
+
+  @override
+  String get tzCityCairo => 'Cairo';
+
+  @override
+  String get tzCityLondon => 'London';
+
+  @override
+  String get tzCityBerlin => 'Berlin';
+
+  @override
+  String get tzCityParis => 'Paris';
+
+  @override
+  String get tzCityIstanbul => 'Istanbul';
+
+  @override
+  String get tzCityKarachi => 'Karachi';
+
+  @override
+  String get tzCityMumbai => 'Mumbai';
+
+  @override
+  String get tzCityJakarta => 'Jakarta';
+
+  @override
+  String get tzCityKualaLumpur => 'Kuala Lumpur';
+
+  @override
+  String get tzCitySingapore => 'Singapore';
+
+  @override
+  String get tzCityTokyo => 'Tokyo';
+
+  @override
+  String get tzCityNewYork => 'New York';
+
+  @override
+  String get tzCityChicago => 'Chicago';
+
+  @override
+  String get tzCityLosAngeles => 'Los Angeles';
+
+  @override
+  String get tzCityBuenosAires => 'Buenos Aires';
 }

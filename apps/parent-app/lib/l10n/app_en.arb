@@ -121,12 +121,20 @@
   "childLocationAtPlace": "At {place}",
   "@childLocationAtPlace": {
     "description": "Child dashboard: the latest location fix is inside a parent-named saved place.",
-    "placeholders": {"place": {"type": "String"}}
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
   },
   "childLocationNearPlace": "Near {place}",
   "@childLocationNearPlace": {
     "description": "Child dashboard: the latest location fix is close to a parent-named saved place.",
-    "placeholders": {"place": {"type": "String"}}
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
   },
   "screenTime": "Screen time",
   "screenTimeValue": "{minutes} / {limit, plural, =0{— min} other{{limit} min}}",
@@ -3691,16 +3699,24 @@
   "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
   "@alertBodyAppFirstUsed": {
     "placeholders": {
-      "app": { "type": "String" },
-      "child": { "type": "String" }
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
     }
   },
   "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
   "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
   "@alertBodyAppInstalled": {
     "placeholders": {
-      "app": { "type": "String" },
-      "child": { "type": "String" }
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
     }
   },
   "alertBodyInstallNoName": "A new app was installed on your child's phone.",
@@ -4000,5 +4016,89 @@
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
-  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\"."
+  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".",
+  "languageAlwaysOn": "{name} is always on.",
+  "@languageAlwaysOn": {
+    "description": "Status line in Settings > Appearance when a specific app language is pinned.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "p01PreviewChild1Name": "Layla",
+  "@p01PreviewChild1Name": {
+    "description": "First example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild1Initial": "L",
+  "@p01PreviewChild1Initial": {
+    "description": "Avatar initial for the first example child on P-01 Welcome."
+  },
+  "p01PreviewChild2Name": "Omar",
+  "@p01PreviewChild2Name": {
+    "description": "Second example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild2Initial": "O",
+  "@p01PreviewChild2Initial": {
+    "description": "Avatar initial for the second example child on P-01 Welcome."
+  },
+  "p01PreviewChild3Name": "Maya",
+  "@p01PreviewChild3Name": {
+    "description": "Third example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild3Initial": "M",
+  "@p01PreviewChild3Initial": {
+    "description": "Avatar initial for the third example child on P-01 Welcome."
+  },
+  "p01PreviewChild4Name": "Zaid",
+  "@p01PreviewChild4Name": {
+    "description": "Fourth example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild4Initial": "Z",
+  "@p01PreviewChild4Initial": {
+    "description": "Avatar initial for the fourth example child on P-01 Welcome."
+  },
+  "notificationChannelAlertsName": "OSRA alerts",
+  "@notificationChannelAlertsName": {
+    "description": "Android notification channel name for standard OSRA family alerts."
+  },
+  "notificationChannelAlertsDesc": "Lock screen, screen time and safety alerts from your family",
+  "@notificationChannelAlertsDesc": {
+    "description": "Android notification channel description for standard OSRA family alerts."
+  },
+  "notificationChannelQuietName": "OSRA silent alerts",
+  "@notificationChannelQuietName": {
+    "description": "Android notification channel name for silent OSRA alerts."
+  },
+  "notificationChannelQuietDesc": "Alerts you chose to receive silently",
+  "@notificationChannelQuietDesc": {
+    "description": "Android notification channel description for silent OSRA alerts."
+  },
+  "privacyCopyEmailSubject": "Data copy request",
+  "@privacyCopyEmailSubject": {
+    "description": "Email subject line prefilled when requesting a copy of family data."
+  },
+  "tzCityUtc": "UTC",
+  "tzCityDubai": "Dubai",
+  "tzCityRiyadh": "Riyadh",
+  "tzCityKuwait": "Kuwait",
+  "tzCityDoha": "Doha",
+  "tzCityManama": "Manama",
+  "tzCityMuscat": "Muscat",
+  "tzCityAmman": "Amman",
+  "tzCityCairo": "Cairo",
+  "tzCityLondon": "London",
+  "tzCityBerlin": "Berlin",
+  "tzCityParis": "Paris",
+  "tzCityIstanbul": "Istanbul",
+  "tzCityKarachi": "Karachi",
+  "tzCityMumbai": "Mumbai",
+  "tzCityJakarta": "Jakarta",
+  "tzCityKualaLumpur": "Kuala Lumpur",
+  "tzCitySingapore": "Singapore",
+  "tzCityTokyo": "Tokyo",
+  "tzCityNewYork": "New York",
+  "tzCityChicago": "Chicago",
+  "tzCityLosAngeles": "Los Angeles",
+  "tzCityBuenosAires": "Buenos Aires"
 }

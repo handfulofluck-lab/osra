@@ -125,7 +125,11 @@ class PrivacyScreen extends ConsumerWidget {
               subtitle: l10n.privacyCopyDesc,
               action: l10n.privacyCopyAction,
               onTap: () => launchUrl(
-                Uri(scheme: 'mailto', path: 'support@osratech.com', query: 'subject=Data copy request'),
+                Uri(
+                  scheme: 'mailto',
+                  path: 'support@osratech.com',
+                  query: 'subject=${Uri.encodeComponent(l10n.privacyCopyEmailSubject)}',
+                ),
                 mode: LaunchMode.externalApplication,
               ),
             ),

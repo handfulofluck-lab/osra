@@ -11,10 +11,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
+import 'package:familyshield_parent/features/onboarding/welcome_p01_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
+import 'package:familyshield_parent/features/settings/timezone_catalog.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/locale_provider.dart';
+import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
 import 'package:familyshield_parent/push/restart_alert_text.dart';
@@ -25,7 +29,8 @@ import 'test_app.dart';
 /// Scans Dart source text for hard-coded user-visible string literals in UI
 /// widgets (`Text(...)`, `hintText:`, `labelText:`, `helperText:`, `tooltip:`,
 /// `semanticLabel:`, `semanticsLabel:`, `errorText:`, `confirmText:`,
-/// `cancelText:`, `helpText:`).
+/// `cancelText:`, `helpText:`), including multiline `Text(\n  '...')` and
+/// ternary `Text(cond ? '...' : '...')` forms (#1148).
 ///
 /// Interpolation expressions (`${...}` and `$ident`) are stripped before
 /// checking for natural-language letters, so pure interpolation wrappers like
@@ -36,71 +41,135 @@ List<String> findHardcodedUiStrings(
   required String relativePath,
   Set<String> allowedLiterals = const {},
 }) {
-  final prefixPattern = RegExp(
-    r'''(?:^|[^\w])(?:Text\s*\(\s*|labelText\s*:\s*|hintText\s*:\s*|helperText\s*:\s*|tooltip\s*:\s*|semanticLabel\s*:\s*|semanticsLabel\s*:\s*|errorText\s*:\s*|confirmText\s*:\s*|cancelText\s*:\s*|helpText\s*:\s*)(?:const\s+)?(['"])''',
-  );
   final identInterpolationPattern = RegExp(r'\$[A-Za-z_][A-Za-z0-9_]*');
   final lettersPattern = RegExp(r'[A-Za-z\u0600-\u06FF\u00C0-\u024F]{2,}');
 
-  final offenders = <String>[];
-  final lines = source.split('\n');
-  for (var i = 0; i < lines.length; i++) {
-    final line = lines[i];
+  // Strip // line comments while preserving newline offsets so line numbers stay exact.
+  final strippedLines = <String>[];
+  for (final line in source.split('\n')) {
     final trimmed = line.trimLeft();
     if (trimmed.startsWith('//') || trimmed.startsWith('///') || trimmed.startsWith('*')) {
-      continue;
+      strippedLines.add('');
+    } else {
+      strippedLines.add(line);
     }
-    for (final match in prefixPattern.allMatches(line)) {
-      final quote = match.group(1)!;
-      final start = match.end;
-      // Parse string literal respecting escapes and nested `${...}` blocks
-      // (which may themselves contain matching quotes such as `.join(' ')`).
-      final rawBuf = StringBuffer();
-      final staticBuf = StringBuffer();
-      var idx = start;
-      var interpDepth = 0;
-      var closed = false;
-      while (idx < line.length) {
-        final ch = line[idx];
-        if (interpDepth == 0) {
-          if (ch == r'\' && idx + 1 < line.length) {
-            rawBuf.write(line.substring(idx, idx + 2));
-            staticBuf.write(line.substring(idx, idx + 2));
-            idx += 2;
-            continue;
-          }
-          if (ch == quote) {
-            closed = true;
-            break;
-          }
-          if (ch == r'$' && idx + 1 < line.length && line[idx + 1] == '{') {
-            rawBuf.write(r'${');
-            interpDepth = 1;
-            idx += 2;
-            continue;
-          }
-          rawBuf.write(ch);
-          staticBuf.write(ch);
-          idx++;
-        } else {
-          rawBuf.write(ch);
-          if (ch == '{') {
-            interpDepth++;
-          } else if (ch == '}') {
-            interpDepth--;
-          }
-          idx++;
+  }
+  final clean = strippedLines.join('\n');
+
+  int lineNumberAt(int offset) {
+    var line = 1;
+    for (var i = 0; i < offset && i < clean.length; i++) {
+      if (clean.codeUnitAt(i) == 10) line++;
+    }
+    return line;
+  }
+
+  /// Parses a single-quoted or double-quoted Dart string starting at [quoteIdx].
+  /// Returns `(raw, staticText, endIdx)` or `null` if unclosed.
+  (String, String, int)? readStringLiteral(int quoteIdx) {
+    final quote = clean[quoteIdx];
+    final rawBuf = StringBuffer();
+    final staticBuf = StringBuffer();
+    var idx = quoteIdx + 1;
+    var interpDepth = 0;
+    while (idx < clean.length) {
+      final ch = clean[idx];
+      if (interpDepth == 0) {
+        if (ch == '\n') return null;
+        if (ch == r'\' && idx + 1 < clean.length) {
+          rawBuf.write(clean.substring(idx, idx + 2));
+          staticBuf.write(clean.substring(idx, idx + 2));
+          idx += 2;
+          continue;
         }
+        if (ch == quote) {
+          return (rawBuf.toString(), staticBuf.toString(), idx + 1);
+        }
+        if (ch == r'$' && idx + 1 < clean.length && clean[idx + 1] == '{') {
+          rawBuf.write(r'${');
+          interpDepth = 1;
+          idx += 2;
+          continue;
+        }
+        rawBuf.write(ch);
+        staticBuf.write(ch);
+        idx++;
+      } else {
+        rawBuf.write(ch);
+        if (ch == '{') {
+          interpDepth++;
+        } else if (ch == '}') {
+          interpDepth--;
+        }
+        idx++;
       }
-      if (!closed) continue;
-      final raw = rawBuf.toString();
-      if (allowedLiterals.contains(raw)) continue;
-      final staticText = staticBuf.toString().replaceAll(identInterpolationPattern, '').trim();
-      if (lettersPattern.hasMatch(staticText)) {
-        offenders.add('$relativePath:${i + 1}: "$raw"');
+    }
+    return null;
+  }
+
+  final offenders = <String>[];
+  final seenOffsets = <int>{};
+
+  void checkLiteralAt(int quoteIdx) {
+    if (!seenOffsets.add(quoteIdx)) return;
+    final parsed = readStringLiteral(quoteIdx);
+    if (parsed == null) return;
+    final (raw, staticBuf, _) = parsed;
+    if (allowedLiterals.contains(raw)) return;
+    final staticText = staticBuf.replaceAll(identInterpolationPattern, '').trim();
+    if (lettersPattern.hasMatch(staticText)) {
+      offenders.add('$relativePath:${lineNumberAt(quoteIdx)}: "$raw"');
+    }
+  }
+
+  // 1. Direct widget / named-arg literals (single-line or multiline).
+  final directPrefix = RegExp(
+    r'''(?:^|[^\w])(?:Text\s*\(\s*|labelText\s*:\s*|hintText\s*:\s*|helperText\s*:\s*|tooltip\s*:\s*|semanticLabel\s*:\s*|semanticsLabel\s*:\s*|errorText\s*:\s*|confirmText\s*:\s*|cancelText\s*:\s*|helpText\s*:\s*)(?:const\s+)?(['"])''',
+    multiLine: true,
+  );
+  for (final m in directPrefix.allMatches(clean)) {
+    checkLiteralAt(m.end - 1);
+  }
+
+  // 2. Ternary literals inside `Text(cond ? 'A' : 'B')` (single-line or multiline).
+  final textCall = RegExp(r'(?:^|[^\w])Text\s*\(', multiLine: true);
+  for (final m in textCall.allMatches(clean)) {
+    var idx = m.end;
+    var parenDepth = 1;
+    var firstArgEnd = -1;
+    while (idx < clean.length && parenDepth > 0) {
+      final ch = clean[idx];
+      if (ch == "'" || ch == '"') {
+        final parsed = readStringLiteral(idx);
+        if (parsed != null) {
+          idx = parsed.$3;
+          continue;
+        }
+      } else if (ch == '(') {
+        parenDepth++;
+      } else if (ch == ')') {
+        parenDepth--;
+        if (parenDepth == 0) {
+          firstArgEnd = idx;
+          break;
+        }
+      } else if (ch == ',' && parenDepth == 1) {
+        firstArgEnd = idx;
+        break;
+      }
+      idx++;
+    }
+    if (firstArgEnd > m.end) {
+      final firstArg = clean.substring(m.end, firstArgEnd);
+      if (firstArg.contains('?') && firstArg.contains(':')) {
+        final ternaryLit = RegExp(r'''[?:]\s*(['"])''');
+        for (final tm in ternaryLit.allMatches(firstArg)) {
+          checkLiteralAt(m.end + tm.end - 1);
+        }
       }
     }
   }
+
   return offenders;
 }
 
@@ -401,72 +470,237 @@ void main() {
   });
 
   group('#1148 No-hardcoded-UI-text source gate', () {
-    // Mutant (fail-first self-test): verifying the detector catches newly added hardcoded
-    // UI literals so this gate cannot silently pass on an empty regex.
-    test('detector catches newly introduced hard-coded UI strings', () {
-      const syntheticWidget = '''
-        Widget build(BuildContext context) {
-          return Column(
-            children: [
-              const Text('Hardcoded banner copy'),
-              TextField(decoration: InputDecoration(hintText: 'Enter child name')),
-              IconButton(tooltip: 'Delete item', onPressed: () {}, icon: Icon(Icons.delete)),
-              Text('\${d.batteryPct}%'),
-            ],
+      // Mutant (fail-first self-test): verifying the detector catches single-line,
+      // multiline, and ternary hard-coded UI literals so this gate cannot silently pass.
+      test('detector catches newly introduced single-line, multiline, and ternary hard-coded UI strings', () {
+        const syntheticWidget = '''
+          Widget build(BuildContext context) {
+            return Column(
+              children: [
+                const Text('Hardcoded banner copy'),
+                Text(
+                  'Multiline leaked label',
+                ),
+                Text(
+                  isAr ? 'عنوان عربي ثابت' : 'Ternary leaked title',
+                ),
+                TextField(decoration: InputDecoration(hintText: 'Enter child name')),
+                IconButton(tooltip: 'Delete item', onPressed: () {}, icon: Icon(Icons.delete)),
+                Text('\${d.batteryPct}%'),
+              ],
+            );
+          }
+        ''';
+        final caught = findHardcodedUiStrings(syntheticWidget, relativePath: 'lib/synthetic.dart');
+        expect(caught, hasLength(6));
+        expect(caught.join('\n'), contains('Hardcoded banner copy'));
+        expect(caught.join('\n'), contains('Multiline leaked label'));
+        expect(caught.join('\n'), contains('عنوان عربي ثابت'));
+        expect(caught.join('\n'), contains('Ternary leaked title'));
+        expect(caught.join('\n'), contains('Enter child name'));
+        expect(caught.join('\n'), contains('Delete item'));
+      });
+
+      // Mutant: adding any new `Text('...')`, multiline `Text(\n '...')`, ternary
+      // `Text(cond ? '...' : '...')`, `hintText: '...'`, `labelText: '...'`, or
+      // `tooltip: '...'` literal anywhere under `lib/` fails this test immediately.
+      test('lib/ has no unlocalized hard-coded user-visible UI text literals', () {
+        final libDir = Directory('lib');
+        // Only non-translatable brand/attribution names, domain placeholders, and native script autonyms.
+        const allowedLiterals = <String>{
+          'example.com',
+          'WhatsApp',
+          'English',
+          'العربية',
+          '© OpenStreetMap contributors',
+        };
+        // Generated localization files, native language autonym map, and Coach cards
+        // (tracked separately for 5-Bureau crisis/grooming review under #1148).
+        final excludedFiles = <String>{
+          'lib/features/coach/coach_content.dart',
+          'lib/features/coach/coach_card_section.dart',
+          'lib/providers/locale_provider.dart',
+        };
+
+        final offenders = <String>[];
+        final files = libDir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+
+        for (final file in files) {
+          final rel = file.path.replaceAll('\\', '/');
+          if (rel.contains('lib/l10n/app_localizations')) continue;
+          if (excludedFiles.contains(rel)) continue;
+          offenders.addAll(
+            findHardcodedUiStrings(
+              file.readAsStringSync(),
+              relativePath: rel,
+              allowedLiterals: allowedLiterals,
+            ),
           );
         }
-      ''';
-      final caught = findHardcodedUiStrings(syntheticWidget, relativePath: 'lib/synthetic.dart');
-      expect(caught, hasLength(3));
-      expect(caught[0], contains('Hardcoded banner copy'));
-      expect(caught[1], contains('Enter child name'));
-      expect(caught[2], contains('Delete item'));
+
+        expect(
+          offenders,
+          isEmpty,
+          reason: 'Hard-coded user-visible UI text found in lib/ — move to ARB:\n${offenders.join('\n')}',
+        );
+      });
     });
 
-    // Mutant: adding any new `Text('...')`, `hintText: '...'`, `labelText: '...'`, or
-    // `tooltip: '...'` literal anywhere under `lib/` fails this test immediately.
-    test('lib/ has no unlocalized hard-coded user-visible UI text literals', () {
-      final libDir = Directory('lib');
-      // Only non-translatable brand names, domain placeholders, and native script autonyms.
-      const allowedLiterals = <String>{
-        'example.com',
-        'WhatsApp',
-        'English',
-        'العربية',
-      };
-      // Generated localization files and intentional bilingual data catalogs.
-      final excludedFiles = <String>{
-        'lib/features/coach/coach_content.dart',
-        'lib/features/settings/timezone_catalog.dart',
-        'lib/providers/locale_provider.dart',
-      };
+  group('#1148 Parent hard-coded string elimination regressions', () {
+    // Mutant: reverting `AppearanceScreen` to print bare `languageAutonym(code)`
+    // instead of `l10n.languageAlwaysOn(...)` fails this test for all 5 Bureau locales.
+    testWidgets('AppearanceScreen shows localized languageAlwaysOn status sentence for tr/ur/id/ms/fr',
+        (tester) async {
+      final api = FakeApiClient(standardRoutes());
+      for (final code in ['tr', 'ur', 'id', 'ms', 'fr']) {
+        SharedPreferences.setMockInitialValues({kAppLocaleKey: code});
+        final l10n = lookupAppLocalizations(Locale(code));
+        final expectedSentence = l10n.languageAlwaysOn(languageAutonym(code));
 
-      final offenders = <String>[];
-      final files = libDir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart'))
-          .toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
-
-      for (final file in files) {
-        final rel = file.path.replaceAll('\\', '/');
-        if (rel.contains('lib/l10n/app_localizations')) continue;
-        if (excludedFiles.contains(rel)) continue;
-        offenders.addAll(
-          findHardcodedUiStrings(
-            file.readAsStringSync(),
-            relativePath: rel,
-            allowedLiterals: allowedLiterals,
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey('appearance-always-on-$code'),
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: Consumer(
+            builder: (context, ref, _) {
+              return MaterialApp(
+                locale: Locale(code),
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: const AppearanceScreen(),
+              );
+            },
           ),
-        );
-      }
+        ));
+        await tester.pumpAndSettle();
 
-      expect(
-        offenders,
-        isEmpty,
-        reason: 'Hard-coded user-visible UI text found in lib/ — move to ARB:\n${offenders.join('\n')}',
-      );
+        expect(find.text(expectedSentence), findsOneWidget,
+            reason: '$code should render languageAlwaysOn("$code"), not bare autonym');
+        expect(expectedSentence, isNot(languageAutonym(code)));
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    // Mutant: reverting `WelcomeP01Screen` preview tiles to `isArabic ? 'ليلى' : 'Layla'`
+    // fails Urdu (`لیلیٰ`) and Turkish (`Leyla`/`Ömer`) checks immediately.
+    testWidgets('WelcomeP01Screen reads preview child names and initials from ARB across locales', (tester) async {
+      final api = FakeApiClient(standardRoutes());
+      for (final entry in {
+        'en': ['Layla', 'Omar', 'Maya', 'Zaid'],
+        'ar': ['ليلى', 'عمر', 'مريم', 'زيد'],
+        'tr': ['Leyla', 'Ömer', 'Maya', 'Zeyd'],
+        'ur': ['لیلیٰ', 'عمر', 'مریم', 'زید'],
+        'fr': ['Layla', 'Omar', 'Maya', 'Zaïd'],
+      }.entries) {
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey('p01-names-${entry.key}'),
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            serverUrlProvider.overrideWith((_) => ServerUrlNotifier(api)),
+          ],
+          child: localizedTestApp(
+            const WelcomeP01Screen(),
+            locale: Locale(entry.key),
+            textDirection: isRtlLanguageCode(entry.key) ? TextDirection.rtl : TextDirection.ltr,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final tiles = tester.widgetList<HomeP07PreviewTile>(find.byType(HomeP07PreviewTile)).toList();
+        expect(tiles, hasLength(4));
+        expect(
+          [for (final t in tiles) t.childName],
+          entry.value,
+          reason: '${entry.key} preview child names should match ARB',
+        );
+        for (final name in entry.value) {
+          expect(find.textContaining(name), findsOneWidget, reason: '${entry.key} missing preview name $name');
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    // Mutant: reverting `FlutterLocalNotifier.notificationDetailsFor` to hard-coded English
+    // constants fails non-English standard and quiet channel assertions.
+    test('FlutterLocalNotifier localizes Android alert and quiet notification channels for all 7 locales', () {
+      final sampleAlert = Alert.fromJson({
+        'id': 'a-1148',
+        'severity': 'warning',
+        'category': 'screen_time_exceeded',
+        'title': 'Screen time',
+        'body': 'Limit reached',
+        'metadata': const <String, dynamic>{},
+        'createdAt': '2026-12-12T05:00:00Z',
+        'acknowledged': false,
+      });
+
+      for (final code in expectedLocales) {
+        final l10n = lookupAppLocalizations(Locale(code));
+        final visible = VisibleAlert.from(sampleAlert, l10n: l10n, isEnglish: code == 'en');
+        final std = FlutterLocalNotifier.notificationDetailsFor(visible).android!;
+        expect(std.channelName, l10n.notificationChannelAlertsName);
+        expect(std.channelDescription, l10n.notificationChannelAlertsDesc);
+
+        final quietVisible = visible.withQuiet(true);
+        final quiet = FlutterLocalNotifier.notificationDetailsFor(quietVisible).android!;
+        expect(quiet.channelName, l10n.notificationChannelQuietName);
+        expect(quiet.channelDescription, l10n.notificationChannelQuietDesc);
+
+        if (code != 'en') {
+          expect(std.channelName, isNot('OSRA alerts'));
+          expect(quiet.channelName, isNot('OSRA silent alerts'));
+        }
+      }
+    });
+
+    // Mutant: reverting `TimezoneOption.labelFor` to `languageCode.startsWith('ar') ? cityAr : city`
+    // fails French (`Dubaï`, `Le Caire`), Turkish (`Kahire`, `Londra`), Malay (`Kaherah`), and Urdu (`دبئی`, `لندن`).
+    test('timezone_catalog localizes curated city labels and search across all 7 locales', () {
+      final dubai = findKnownTimezone('Asia/Dubai')!;
+      final cairo = findKnownTimezone('Africa/Cairo')!;
+      final london = findKnownTimezone('Europe/London')!;
+
+      expect(dubai.cityFor('en'), 'Dubai');
+      expect(dubai.cityFor('ar'), 'دبي');
+      expect(dubai.cityFor('fr'), 'Dubaï');
+      expect(dubai.cityFor('ur'), 'دبئی');
+      expect(cairo.cityFor('tr'), 'Kahire');
+      expect(cairo.cityFor('ms'), 'Kaherah');
+      expect(cairo.cityFor('fr'), 'Le Caire');
+      expect(london.cityFor('fr'), 'Londres');
+      expect(london.cityFor('tr'), 'Londra');
+      expect(london.cityFor('ur'), 'لندن');
+
+      expect(cairo.matches('Le Caire', languageCode: 'fr'), isTrue);
+      expect(cairo.matches('Kahire', languageCode: 'tr'), isTrue);
+      expect(dubai.matches('دبئی', languageCode: 'ur'), isTrue);
+    });
+
+    // Mutant: reverting `schoolDaysList` to `localeName.startsWith('ar') ? ' و' : ', '`
+    // leaves Urdu joining RTL weekdays with Latin `, ` instead of `، `.
+    test('schoolDaysList uses Arabic و, Urdu RTL comma ،, and LTR comma appropriately', () {
+      final ar = lookupAppLocalizations(const Locale('ar'));
+      final ur = lookupAppLocalizations(const Locale('ur'));
+      final fr = lookupAppLocalizations(const Locale('fr'));
+
+      expect(ar.schoolDaysList([1, 2]), contains(' و'));
+      expect(ur.schoolDaysList([1, 2]), contains('، '));
+      expect(ur.schoolDaysList([1, 2]), isNot(contains(', ')));
+      expect(fr.schoolDaysList([1, 2]), contains(', '));
+    });
+
+    // Mutant: leaving `privacyCopyEmailSubject` untranslated fails non-English locales.
+    test('privacyCopyEmailSubject is localized across all 7 locales', () {
+      for (final code in expectedLocales) {
+        final subj = lookupAppLocalizations(Locale(code)).privacyCopyEmailSubject;
+        expect(subj.trim(), isNotEmpty);
+        if (code != 'en') {
+          expect(subj, isNot('Data copy request'));
+        }
+      }
     });
   });
 }

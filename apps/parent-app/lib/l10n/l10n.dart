@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/models.dart';
 import '../core/ltr_isolate.dart';
+import '../providers/locale_provider.dart' show isRtlLanguageCode;
 
 import 'app_localizations.dart';
 
@@ -66,7 +67,9 @@ extension AppLocalizationsLabels on AppLocalizations {
     ];
     if (ordered.isEmpty || ordered.length == 7) return weekdayAllDays;
     final names = [for (final day in ordered) weekdayShort(day)];
-    return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
+    if (localeName.startsWith('ar')) return names.join(' و');
+    if (isRtlLanguageCode(localeName)) return names.join('، ');
+    return names.join(', ');
   }
 
   String webCategory(String category) => switch (category) {
