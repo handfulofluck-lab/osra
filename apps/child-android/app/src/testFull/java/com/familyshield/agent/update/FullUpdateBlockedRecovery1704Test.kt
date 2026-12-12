@@ -461,9 +461,17 @@ class FullUpdateBlockedRecovery1704Test {
                 writeText("half-written-before-crash")
                 setLastModified(nowMs - RetainedUpdatePolicy.ORPHANED_TMP_MAX_AGE_MS - 1_000L)
             }
+            val negativeNanosStaleTmp = File(dir, "tmp-1790--42.apk").apply {
+                writeText("negative-nanotime-stale")
+                setLastModified(nowMs - RetainedUpdatePolicy.ORPHANED_TMP_MAX_AGE_MS - 2_000L)
+            }
             val recentTmp = File(dir, "tmp-1790-987654321.apk").apply {
                 writeText("in-flight-copy")
                 setLastModified(nowMs - 30_000L)
+            }
+            val futureDatedTmp = File(dir, "tmp-1790-555555555.apk").apply {
+                writeText("clock-moved-back")
+                setLastModified(nowMs + 60_000L)
             }
             val activeArchive = File(dir, RetainedUpdatePolicy.archiveFileName(1790L, hashB)).apply {
                 writeText("verified-archive")
@@ -471,10 +479,25 @@ class FullUpdateBlockedRecovery1704Test {
             }
 
             val deleted = FullUpdater.pruneOrphanedTempFiles(dir, nowMs = nowMs)
-            assertEquals(1, deleted)
+            assertEquals(2, deleted)
             assertFalse("stale tmp leftover must be pruned", staleTmp.exists())
+            assertFalse("stale negative-nanoTime tmp leftover must be pruned", negativeNanosStaleTmp.exists())
             assertTrue("recent in-flight tmp must be spared", recentTmp.isFile)
+            assertTrue("future-dated tmp (clock moved back) must be safely spared", futureDatedTmp.isFile)
             assertTrue("immutable retained archive must never be pruned as tmp", activeArchive.isFile)
+
+            // #1763 follow-up: archive pruning and orphaned-tmp pruning run in separate runCatching blocks.
+            val updaterSrc = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdater.kt")
+            val cleanupFn = updaterSrc.substringAfter("internal fun cleanupRetainedUpToVersion(")
+                .substringBefore("internal fun cleanupInstalledRetainedApk(")
+            assertTrue(
+                "archive prune runs in its own runCatching block",
+                cleanupFn.contains("runCatching { pruneRetainedArchivesUpTo("),
+            )
+            assertTrue(
+                "tmp prune runs in its own runCatching block",
+                cleanupFn.contains("runCatching { pruneOrphanedTempFiles("),
+            )
         } finally {
             dir.deleteRecursively()
         }

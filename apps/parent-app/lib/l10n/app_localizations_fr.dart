@@ -2161,6 +2161,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthFailed => 'Ce mot de passe ou code n’a pas été accepté.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Saisissez le mot de passe de votre compte pour créer de nouveaux codes de récupération.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Saisissez votre mot de passe.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Ce mot de passe n’a pas été accepté.';
+
+  @override
   String get mfaEnrollTitle => 'Configurer la vérification en deux étapes';
 
   @override
@@ -5974,4 +5984,374 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get cpRecoveryCodeNeeded =>
       'Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun code n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.';
+
+  @override
+  String get coachSectionHeading => 'Comment en parler avec votre enfant';
+
+  @override
+  String get helpEmergencyUnknown =>
+      'appelez le numéro d’urgence de votre pays';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'appelez les secours au $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'appelez la ligne d’écoute de votre pays';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'appelez la ligne d’écoute au $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'contactez le service de protection de l’enfance de votre pays';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'appelez la ligne de protection de l’enfance au $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'puis choisissez l’option 4';
+
+  @override
+  String get helpHoursOpen24h => '(ouvert 24h/24)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(ouvert tous les jours 08:00–20:00 ; pendant le ramadan 12:00–00:00)';
+
+  @override
+  String get helpHoursSaChildProtection =>
+      '(ouvert tous les jours 07:00–23:00)';
+
+  @override
+  String get helpHoursSaCrisis => '(ouvert 08:00–20:00 ; samedi 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(ouvert du samedi au jeudi 08:00–18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(ouvert du dimanche au jeudi 08:00–20:00, vendredi et samedi 09:00–17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(ouvert du lundi au vendredi 10:00–16:00)';
+
+  @override
+  String get coachSelfHarmTitle => 'Si votre enfant risque de se faire du mal';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Prenez chaque signe au sérieux — évoquer l’automutilation sert rarement « juste à attirer l’attention ». Restez calme, choisissez un moment tranquille et demandez directement : « Est-ce que tu penses à te faire du mal ? » Poser la question ouvertement ne fait pas naître l’idée ; cela montre à votre enfant qu’il peut vous parler. Croyez-le, prenez ses émotions au sérieux et faites appel à un professionnel de santé mentale dès que possible. En cas de crise, $crisis. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'Restez calme et choisissez un moment tranquille, en privé.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Posez la question directement — les questions ouvertes encouragent la sincérité.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Écoutez sans juger ni minimiser ce qu’il ressent.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'En cas de danger immédiat, restez avec votre enfant et $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Consultez un conseiller ou un médecin dans les jours qui suivent, pas dans plusieurs semaines.';
+
+  @override
+  String get coachGroomingTitle =>
+      'Lorsqu’un adulte cherche peut-être à manipuler votre enfant';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Les prédateurs en ligne gagnent la confiance peu à peu : compliments, cadeaux, « blagues », puis secrets et passage sur des messageries privées. Votre enfant est victime, jamais coupable — ne lui reprochez pas ce contact. Conservez les preuves : faites des captures d’écran et ne supprimez pas la conversation. Signalez et bloquez le compte ; en cas de menaces ou de demandes à caractère sexuel, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Rassurez votre enfant : « Tu n’as rien fait de mal — je suis content que tu m’en parles. »';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Enregistrez des captures d’écran ; ne supprimez pas les échanges et ne bloquez pas avant d’avoir gardé les preuves.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Signalez le compte sur la plateforme puis bloquez-le.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Soyez attentif aux secrets, aux cadeaux et aux demandes de passer sur des applications privées.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'En cas de demandes à caractère sexuel ou de menaces, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle =>
+      'Si votre enfant subit du cyberharcèlement';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Écoutez d’abord. Confisquer le téléphone en première réaction punit l’enfant et ferme le dialogue — le harcèlement n’est pas sa faute. Laissez-le tout raconter, notez les faits avec les dates et les captures d’écran, puis bloquez et signalez l’auteur ensemble. Si des camarades de classe sont impliqués, contactez l’école ; les menaces répétées doivent être signalées à la plateforme et, si elles sont graves, à la police.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Écoutez sans interrompre ; remerciez-le de vous en avoir parlé.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'Ne retirez pas son appareil en premier lieu — cela l’isole davantage.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Documentez tout : captures d’écran, dates, noms d’utilisateur.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Bloquez et signalez l’auteur sur la plateforme.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Informez l’école lorsque des camarades de classe sont concernés.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'Si votre enfant a envoyé un message blessant';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Commencez par poser des questions, pas par accuser. Hors contexte, un message peut paraître pire qu’il ne l’est : une blague entre amis, une réaction après avoir été blessé, ou une vraie méchanceté. Lisez la conversation ensemble et laissez votre enfant expliquer ce qui s’est passé avant. Si les mots visaient à blesser, dites clairement que ce n’est pas acceptable, aidez-le à comprendre ce que l’autre a pu ressentir et convenez comment réparer : s’excuser, supprimer le message ou prendre du recul par rapport au groupe. Retirer le téléphone en premier lieu apprend à cacher, pas à être bienveillant.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Choisissez un moment calme et privé ; ne le confrontez pas devant d’autres personnes.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Demandez ce qui s’est passé avant le message et écoutez toute l’histoire.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Nommez le comportement, pas l’enfant : « ce message était blessant », pas « tu es un harceleur ».';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Aidez-le à réparer : s’excuser, supprimer le message ou quitter le groupe quelque temps.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'Si cela se répète ou implique des camarades de classe, parlez-en à l’école.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'Un message blessant dans une conversation de votre enfant';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA n’a pas pu confirmer qui a écrit ce message : ne faites donc pas de supposition. Ouvrez la conversation avec votre enfant et demandez ce qui s’est passé. Si votre enfant l’a reçu, écoutez d’abord et rappelez-lui que ce n’est pas sa faute ; gardez des captures d’écran, puis bloquez et signalez ensemble. Si votre enfant l’a écrit, demandez ce qui y a mené, dites clairement que les mots blessants ne sont pas acceptables et aidez-le à réparer. Dans tous les cas, restez calme : retirer le téléphone en premier lieu ferme le dialogue.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Regardez la conversation ensemble avant de décider quoi que ce soit.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Posez des questions ouvertes : « Qu’est-ce qui se passait ici ? »';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'S’il l’a reçu : écoutez, gardez des captures d’écran, puis bloquez et signalez.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'S’il l’a envoyé : nommez le comportement, pas l’enfant, et aidez-le à réparer.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Informez l’école lorsque des camarades de classe sont concernés.';
+
+  @override
+  String get coachSexualContentTitle =>
+      'Parler des contenus à caractère sexuel';
+
+  @override
+  String get coachSexualContentBody =>
+      'Répondez avec sincérité et de façon adaptée à son âge — les enfants qui trouvent des réponses à la maison interrogent moins Internet. Abordez le sujet sous l’angle de la sécurité, pas de la honte : son corps, son intimité et ne jamais envoyer d’images de soi. S’il a reçu quelque chose d’indésirable, restez calme et concentrez-vous sur l’expéditeur et le blocage, pas sur une punition pour l’avoir vu.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Utilisez des mots justes et calmes — la honte réduit les enfants au silence.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Expliquez qu’on ne doit jamais envoyer ni demander d’images intimes.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Convenez qu’il peut toujours vous montrer un message étrange sans craindre d’être grondé.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Vérifiez ensemble les réglages de confidentialité et bloquez les inconnus.';
+
+  @override
+  String get coachViolenceTitle =>
+      'Si votre enfant voit ou partage des contenus violents';
+
+  @override
+  String get coachViolenceBody =>
+      'Restez curieux, pas en colère. Demandez ce qu’il a vu et ce qu’il a ressenti ; regarder des contenus violents de façon répétée ou avec excitation est un signal à comprendre, pas seulement à bloquer. Expliquez la différence entre fiction et mal réel, posez des repères clairs et parlez-en à l’école si des camarades ou des bagarres sont concernés.';
+
+  @override
+  String get coachViolenceTip1 => 'Demandez ce qu’il a vu avant de réagir.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Mettez des mots sur les émotions — peur, excitation, curiosité.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Fixez des règles claires sur le partage de contenus violents.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Prévenez l’école si d’autres enfants sont impliqués.';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'Lorsque votre enfant rencontre des propos haineux';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Faites des insultes et des mèmes haineux un moment d’échange, quelle que soit la cible. Demandez ce que ces mots signifient selon lui et qui ils blessent, puis expliquez simplement les valeurs de votre famille. Les enfants répètent souvent ce qui fait rire en ligne — félicitez-le lorsqu’il prend du recul et vérifiez les communautés qu’il fréquente.';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'Demandez d’abord ce que ces mots signifient pour lui.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Expliquez l’impact : de vraies personnes sont blessées par ces « blagues ».';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'Rappelez les valeurs de votre famille simplement et avec constance.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Passez en revue les groupes et les chaînes qu’il suit.';
+
+  @override
+  String get coachSocialConcernTitle =>
+      'Un message inquiétant — comment réagir';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Commencez par la curiosité, pas par l’accusation. Choisissez un moment calme, mentionnez ce qui vous a alerté sans le citer mot pour mot, et posez des questions ouvertes : « Comment connais-tu cette personne ? » Des échanges courts et réguliers fonctionnent mieux qu’une grande confrontation.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Choisissez un moment calme, jamais sous le coup de l’émotion.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Décrivez ce que vous avez remarqué plutôt que de juger ses amis.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Posez des questions ouvertes et laissez-le aller au bout.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Prenez des nouvelles régulièrement — plusieurs petits échanges valent mieux qu’un grand discours.';
+
+  @override
+  String get coachScreenTimeTitle =>
+      'Définir ensemble les limites de temps d’écran';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Présentez les limites comme une coopération, pas comme une punition : elles protègent le sommeil, les devoirs et les moments en famille, sans juger les applications que votre enfant aime. Fixez les règles ensemble, notez-les et montrez l’exemple. Lorsque la limite approche, proposez un choix (« devoirs d’abord, puis jeux ? ») plutôt qu’une coupure brutale, et utilisez les minutes bonus comme encouragement, pas comme monnaie d’échange.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Fixez les limites avec votre enfant, pas seulement pour lui.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Expliquez le pourquoi : sommeil, école, humeur, vie de famille.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Prévenez avant la fin du temps — les coupures brusques créent des tensions.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Montrez de bonnes habitudes avec votre propre usage des écrans.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Revoyez les limites ensemble toutes les quelques semaines.';
+
+  @override
+  String get coachGamingChatTitle =>
+      'Rester en sécurité dans les chats de jeux';
+
+  @override
+  String get coachGamingChatBody =>
+      'Le jeu vidéo est social — les coéquipiers deviennent vite des « amis », et tous ne sont pas des enfants. Rappelez les mêmes règles que partout en ligne : aucune donnée personnelle, pas de passage sur des messageries privées avec des inconnus et méfiance envers quiconque offre des cadeaux ou des codes de triche. Jouez parfois ensemble ; partager une partie maintient le dialogue ouvert.';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'Demandez avec qui il joue et comment ils se sont rencontrés.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Convenez d’une règle : jamais de vrai nom, d’adresse, d’école ni de photo dans le chat.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Considérez les offres de cadeaux et les liens de triche comme des signaux d’alerte.';
+
+  @override
+  String get coachGamingChatTip4 =>
+      'Faites une partie avec lui de temps en temps.';
+
+  @override
+  String get coachDefaultTitle => 'Une première conversation calme';
+
+  @override
+  String get coachDefaultBody =>
+      'Quel que soit l’objet de l’alerte, la première conversation donne le ton. Restez calme, dites franchement que vous veillez sur lui et posez des questions ouvertes sur ce qu’il ressent et ce qui s’est passé. L’objectif est un enfant qui vous parle — pas un enfant qui cache mieux les choses.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Respirez profondément avant de commencer — le calme est contagieux.';
+
+  @override
+  String get coachDefaultTip2 =>
+      'Expliquez pourquoi vous tenez à sa sécurité, pas seulement la règle.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?';
+
+  @override
+  String get coachDefaultTip4 =>
+      'Terminez par un plan sur lequel vous vous mettez d’accord ensemble.';
 }

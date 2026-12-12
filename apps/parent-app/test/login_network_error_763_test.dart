@@ -63,7 +63,7 @@ void main() {
   test('Bureau-approved EN and AR strings match #763 rulings byte-for-byte (#763 M2)', () {
     // Line 1: network (aligned across errorNoConnection, onboardingNoNetwork, mfaNetworkError)
     const enNet = "Can't reach OSRA. Check your internet connection and try again.";
-    const arNet = 'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+    const arNet = 'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
     expect(en.errorNoConnection, enNet);
     expect(en.onboardingNoNetwork, enNet);
     expect(en.mfaNetworkError, enNet);
@@ -77,21 +77,21 @@ void main() {
 
     // Line 3: 5xx
     expect(en.errorServerUnavailable, 'OSRA is not responding right now. Try again in a few minutes.');
-    expect(ar.errorServerUnavailable, 'خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.');
+    expect(ar.errorServerUnavailable, 'خدمة أسرة لا تستجيب الآن. حاول مرة أخرى بعد بضع دقائق.');
 
     // Line 4: 429
     expect(en.mfaTooManyAttempts, 'Too many attempts. Wait a minute and try again.');
-    expect(ar.mfaTooManyAttempts, 'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.');
+    expect(ar.mfaTooManyAttempts, 'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.');
 
     // Line 5: wrong credentials
     expect(en.onboardingWrongPassword, 'The email or password is incorrect. Check it and try again.');
-    expect(ar.onboardingWrongPassword, 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقق منها وحاول مجددًا.');
+    expect(ar.onboardingWrongPassword, 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مرة أخرى.');
 
     // Line 6: anything else (aligned across errorSomethingWentWrong and authSignInFailed)
     expect(en.errorSomethingWentWrong, 'Something went wrong. Try again.');
     expect(en.authSignInFailed, 'Something went wrong. Try again.');
-    expect(ar.errorSomethingWentWrong, 'حدث خطأ. حاول مجددًا.');
-    expect(ar.authSignInFailed, 'حدث خطأ. حاول مجددًا.');
+    expect(ar.errorSomethingWentWrong, 'حدث خطأ. حاول مرة أخرى.');
+    expect(ar.authSignInFailed, 'حدث خطأ. حاول مرة أخرى.');
   });
 
   test('onboardingAuthError fallback returns authSignInFailed key, not errorSomethingWentWrong (#763 M5)', () {

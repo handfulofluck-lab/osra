@@ -46,6 +46,17 @@ String languageAutonym(String? languageCode) {
   return kLanguageAutonyms[primary] ?? kLanguageAutonyms['en']!;
 }
 
+/// Short toggle label shown on the coaching card's inline language switch.
+/// Keeps `'EN'` and `'عربي'` for the English/Arabic toggle (#16 / coach_test)
+/// and uses the native autonym when switching back to another shipped locale.
+String coachToggleLabel(String targetLanguageCode) {
+  return switch (targetLanguageCode.trim().toLowerCase()) {
+    'en' => 'EN',
+    'ar' => 'عربي',
+    final code => languageAutonym(code),
+  };
+}
+
 /// Persisted locale override, matching the `ThemeModeNotifier` pattern in
 /// `theme_provider.dart` (same async read, same silent fallback when prefs are
 /// unavailable in a test).
