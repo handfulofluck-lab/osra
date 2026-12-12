@@ -189,6 +189,8 @@ final List<RouteBase> appRoutes = [
 
 final router = GoRouter(
   initialLocation: '/starting',
+  // #1714: an Undo snackbar leaves the screen with the page it belongs to.
+  observers: [UndoSnackBarRouteObserver()],
   refreshListenable: Listenable.merge([
     authRouterListenable,
     onboardingRouterListenable,

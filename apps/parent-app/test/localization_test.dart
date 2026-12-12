@@ -830,6 +830,7 @@ void main() {
         'location_disabled',
         'location_restored',
         'accessibility_restored',
+        'battery_exemption_lost',
         'replaced',
         'device_silent',
         'accessibility',

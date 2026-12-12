@@ -1566,5 +1566,7 @@
   "stUsedToday": "{used} terpakai hari ini",
   "stView": "Lihat",
   "stWeekend": "Akhir pekan",
-  "stWhereTimeWent": "Penggunaan waktu hari ini"
+  "stWhereTimeWent": "Penggunaan waktu hari ini",
+  "alertTitleBatteryExemptionLost": "Pengaturan baterai perlu perhatian",
+  "alertBodyBatteryExemptionLost": "Ponsel ini tidak mengizinkan OSRA berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA dan atur baterai ke \"Tidak ada pembatasan\"."
 }

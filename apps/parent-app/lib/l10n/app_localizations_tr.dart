@@ -5805,4 +5805,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost => 'Pil ayarı dikkat gerektiriyor';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Bu telefon OSRA\'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA\'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
 }

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app_messenger.dart';
 import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -2037,36 +2038,34 @@ Future<void> _renameDevice(
     );
     ref.invalidate(familyProvider);
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: kRenameDeviceUndoWindow,
-        content: Text(l10n.renameDeviceSuccess),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            setOverride(previousDisplayName);
-            unawaited(() async {
-              try {
-                await api.patch(
-                  '/v1/devices/${device.id}',
-                  data: {'displayName': previousDisplayName},
-                );
-                ref.invalidate(familyProvider);
-              } catch (e) {
-                setOverride(nextDisplayName);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
-                    ),
-                  ),
-                );
-              }
-            }());
-          },
-        ),
-      ),
+    // #1714: times out after the undo window and leaves with this screen (it used to stay until
+    // dismissed and follow the parent to Home).
+    showUndoSnackBar(
+      messenger,
+      duration: kRenameDeviceUndoWindow,
+      message: l10n.renameDeviceSuccess,
+      undoLabel: l10n.undo,
+      onUndo: () {
+        setOverride(previousDisplayName);
+        unawaited(() async {
+          try {
+            await api.patch(
+              '/v1/devices/${device.id}',
+              data: {'displayName': previousDisplayName},
+            );
+            ref.invalidate(familyProvider);
+          } catch (e) {
+            setOverride(nextDisplayName);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                ),
+              ),
+            );
+          }
+        }());
+      },
     );
   } catch (e) {
     restoreOverride();
