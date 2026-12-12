@@ -187,11 +187,12 @@ jobs:
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          # #1694 adds three school-week limit cases (434 -> 437).
+          # #1694 adds three school-week limit cases (434 -> 437); #1607 adds six daily-shield cases (437 -> 443)
+          # and three threshold-marker cases (443 -> 446).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 437:
-              print(f"macOS test count changed: expected 437, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 437:
+          if len(tests) != 446:
+              print(f"macOS test count changed: expected 446, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 446:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
