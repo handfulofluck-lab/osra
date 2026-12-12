@@ -149,6 +149,7 @@ class PairingActivity : ComponentActivity() {
      * behaviour.
      */
     private val deviceAdminLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        ownPromptResultPending = false
         deviceAdmin.applyUninstallProtection()
         val elapsedMs = if (adminSheetLaunchedAtMs == 0L) {
             Long.MAX_VALUE
@@ -182,12 +183,14 @@ class PairingActivity : ComponentActivity() {
     /** Launches the admin sheet through one place, so every return can be timed (issue #188). */
     private fun launchAdminSheet() {
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         adminSheetLaunchedAtMs = SystemClock.elapsedRealtime()
         deviceAdminLauncher.launch(deviceAdmin.requestAdminIntent())
     }
 
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        ownPromptResultPending = false
         com.familyshield.agent.vpn.VpnState.endOwnConsent()
         if (result.resultCode == RESULT_OK) {
             com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
@@ -198,6 +201,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun launchVpnConsent(intent: Intent) {
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         com.familyshield.agent.vpn.VpnState.beginOwnConsent()
         runCatching { vpnConsentLauncher.launch(intent) }
             .onFailure { com.familyshield.agent.vpn.VpnState.endOwnConsent() }
@@ -206,6 +210,7 @@ class PairingActivity : ComponentActivity() {
     /** ADR-0010: parent-PIN gate for Re-pair / Remove protection; RESULT_OK means the PIN was verified. */
     private var pendingGuardedAction: (() -> Unit)? = null
     private val guardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        ownPromptResultPending = false
         val action = pendingGuardedAction
         pendingGuardedAction = null
         if (result.resultCode == RESULT_OK) {
@@ -481,7 +486,22 @@ class PairingActivity : ComponentActivity() {
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
+    /**
+     * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
+     * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
+     */
     private var awaitingExternalSetupReturn = false
+        set(value) {
+            field = value
+            if (value) {
+                ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
+                ownPromptResultPending = false
+            }
+        }
+    private var ownPromptOpenedAtElapsedMs = 0L
+
+    /** osra-security#143: a prompt launched for a result (PIN, VPN consent, admin sheet) that has not answered yet. */
+    private var ownPromptResultPending = false
     private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
 
     /**
@@ -548,6 +568,7 @@ class PairingActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        closeParentSettingsIfReturnIsStale()
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -561,6 +582,21 @@ class PairingActivity : ComponentActivity() {
         stopChildHomeRefresh()
         accessibilityBindObserver.stop()
         super.onPause()
+    }
+
+    /**
+     * osra-security#143: parent settings stays open behind a prompt this screen opened (`onStop` does not close
+     * it), so the way back must be bounded. `onStart` runs before any activity result and before `onResume`, on
+     * every way back to this screen (Back from the prompt, Recents, the prompt finishing). A return later than
+     * [SetupResumePolicy.OWN_PROMPT_RETURN_WINDOW_MS] after the prompt was opened closes parent settings first,
+     * so the resume and the result that follow draw Child Home and the PIN is asked again.
+     */
+    private fun closeParentSettingsIfReturnIsStale() {
+        if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
+        if (SetupResumePolicy.ownPromptReturnIsFresh(ownPromptOpenedAtElapsedMs, SystemClock.elapsedRealtime())) return
+        DeviceSetupHandoffGate.clear()
+        forceLegacyStatusView = false
+        legacyStatusVisible = false
     }
 
     override fun onStop() {
@@ -610,8 +646,11 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        val returningFromExternalSetup = awaitingExternalSetupReturn
+        // osra-security#143: a prompt launched for a result that resumes this screen without answering was not
+        // returned from; it does not count.
+        val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
         awaitingExternalSetupReturn = false
+        ownPromptResultPending = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
@@ -1353,6 +1392,7 @@ class PairingActivity : ComponentActivity() {
         if (!pinStore.isConfigured()) { action(false); return }
         pendingGuardedAction = { action(true) }
         awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
