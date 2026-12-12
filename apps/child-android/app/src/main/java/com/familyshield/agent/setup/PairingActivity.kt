@@ -412,6 +412,12 @@ class PairingActivity : ComponentActivity() {
         consumeOpenDeviceSetupIntent(intent)
         // NOTE: reading the token (not the cache) — a fresh process has empty caches.
         lifecycleScope.launch {
+            if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
+                activeGuidedStage = null
+                skippedPermissionSteps.clear()
+                showForm()
+                return@launch
+            }
             if (settings.isPaired()) {
                 SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
                 val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
@@ -675,6 +681,12 @@ class PairingActivity : ComponentActivity() {
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
         lifecycleScope.launch {
+            if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
+                activeGuidedStage = null
+                skippedPermissionSteps.clear()
+                showForm()
+                return@launch
+            }
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
@@ -2110,23 +2122,45 @@ class PairingActivity : ComponentActivity() {
                 addWebFilterRow(this)
                 addView(
                     Button(this@PairingActivity).apply {
+                        val repairButton = this
                         text = getString(R.string.status_repair)
+                        isEnabled = !RepairHandoffCoordinator.isInProgress()
                         setOnClickListener {
+                            if (RepairHandoffCoordinator.isInProgress()) return@setOnClickListener
                             requirePin(TamperGuardActivity.REASON_REPAIR) {
-                                // #1647 Part 2 (Items B & C): confirm plainly that protection and remote control
-                                // stop until reconnected, and notify the parent before clearing device credentials.
+                                // #1647 Part 2 + follow-up (osra-security#139 point 3): confirm plainly
+                                // that protection and remote control stop until reconnected, disable the
+                                // button during handoff, and run alert + clearPairing() in an
+                                // application-scoped single-flight coordinator so Activity destruction
+                                // cannot split the pair.
                                 android.app.AlertDialog.Builder(this@PairingActivity)
                                     .setTitle(R.string.repair_confirm_title)
                                     .setMessage(R.string.repair_confirm_body)
                                     .setNegativeButton(R.string.repair_confirm_cancel, null)
                                     .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
-                                        lifecycleScope.launch {
-                                            com.familyshield.agent.security.UninstallAlertNotifier
-                                                .postUnpairedByParentPinBeforeClear(applicationContext)
-                                            settings.clearPairing()
-                                            activeGuidedStage = null
-                                            skippedPermissionSteps.clear()
-                                            showForm()
+                                        repairButton.isEnabled = false
+                                        val started = RepairHandoffCoordinator.startRepairHandoff(
+                                            context = applicationContext,
+                                            settings = settings,
+                                            onComplete = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        activeGuidedStage = null
+                                                        skippedPermissionSteps.clear()
+                                                        showForm()
+                                                    }
+                                                }
+                                            },
+                                            onFailure = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        repairButton.isEnabled = true
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        if (started == null && !RepairHandoffCoordinator.isInProgress()) {
+                                            repairButton.isEnabled = true
                                         }
                                     }
                                     .show()

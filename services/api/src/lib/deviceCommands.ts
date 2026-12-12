@@ -131,6 +131,16 @@ export function coalesceLockKey(deviceId: string, type: string): string {
 }
 
 /**
+ * #1647 follow-up (osra-security#139 point 1): per-device advisory lock shared by
+ * `enqueueDeviceCommand` and `retireSupersededDevices` so parent command creation and
+ * same-phone re-pair retirement serialize cleanly. Always acquired BEFORE `coalesceLockKey`
+ * to maintain a strict lock order.
+ */
+export function deviceLifecycleLockKey(deviceId: string): string {
+  return `device-lifecycle:${deviceId}`;
+}
+
+/**
  * C-04 (#1179): a coalesced row stands for the LATEST change, so it carries the latest actor. If a second adult
  * (or a routine, with no name) changes the rules before the phone drains, the pending row takes the newer payload;
  * it is still pending, so nothing delivered is rewritten.
@@ -147,6 +157,7 @@ async function coalesceInLock(
   input: Record<string, unknown>,
   opts: EnqueueOptions,
 ): Promise<Row> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${coalesceLockKey(deviceId, type)}))`;
   const now = new Date();
   const ttl = opts.ttlSeconds ?? ttlFor(type);
@@ -214,18 +225,29 @@ export async function enqueueDeviceCommand(
     await wakeForDeviceCommand(message);
     return message;
   }
-  if (type === "stop_ring" || type === "consent_revoked") {
-    await expireOpenRingCommands(deviceId);
-  }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
-  const row = await prisma.deviceCommand.create({
-    data: {
-      deviceId,
-      type,
-      payload: payload as Prisma.InputJsonValue,
-      requestedBy: opts.requestedBy ?? "system",
-      expiresAt: new Date(Date.now() + ttl * 1000),
-    },
+  // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
+  // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
+  // a superseded row mid-retirement without being accounted for.
+  const row = await prisma.$transaction(async (tx) => {
+    if (typeof tx.$executeRaw === "function") {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    }
+    if (type === "stop_ring" || type === "consent_revoked") {
+      await tx.deviceCommand.updateMany({
+        where: { deviceId, type: "ring", status: { in: ["pending", "delivered"] } },
+        data: { status: "expired" },
+      });
+    }
+    return tx.deviceCommand.create({
+      data: {
+        deviceId,
+        type,
+        payload: payload as Prisma.InputJsonValue,
+        requestedBy: opts.requestedBy ?? "system",
+        expiresAt: new Date(Date.now() + ttl * 1000),
+      },
+    });
   });
   const message = toMessage(row);
   // Wake-up only: an agent that misses this still finds the row on its next drain.
