@@ -3690,5 +3690,7 @@
   "stUsedToday": "Temps utilisé aujourd’hui : {used}",
   "stView": "Afficher",
   "stWeekend": "Week-end",
-  "stWhereTimeWent": "Répartition du temps aujourd’hui"
+  "stWhereTimeWent": "Répartition du temps aujourd’hui",
+  "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
+  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction »."
 }
