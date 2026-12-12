@@ -1336,7 +1336,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
 
   @override
-  String get categoryLgbt => 'مجتمع الميم';
+  String get categoryLgbt => 'الشذوذ الجنسي';
 
   @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
