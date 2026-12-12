@@ -585,23 +585,24 @@ def test_provider_deadline_for_staging_mode(setup_qa, monkeypatch, mode, expires
 
 
 def test_scored_outcome_accepts_v11_models_and_hybrid_helper_flags_french_only():
-    # Mutant: omitting v11/v11b from ScoredOutcome.model or enabling hybrid second-look outside French breaks this.
+    # Mutant: omitting v11/v11b/r14b from ScoredOutcome.model or enabling hybrid second-look outside French breaks this.
     import own_model_service as svc
     from pydantic import ValidationError
 
     probs = {label: 0.1 for label in CATEGORIES if label != "safe"}
-    for tag in ("v11", "v11b"):
+    for tag in ("v11", "v11b", "r14b"):
         outcome = staging_qa.ScoredOutcome(
-            model=tag, language="ar" if tag == "v11b" else "ms", flagged=False,
+            model=tag, language="ar" if tag == "v11b" else ("ur" if tag == "r14b" else "ms"), flagged=False,
             severity="info", categories=probs, flagged_categories=[],
         )
         assert outcome.model == tag
 
-    with pytest.raises(ValidationError):
-        staging_qa.ScoredOutcome(
-            model="v10", language="en", flagged=False,
-            severity="info", categories=probs, flagged_categories=[],
-        )
+    for bad_tag in ("v10", "r14a"):
+        with pytest.raises(ValidationError):
+            staging_qa.ScoredOutcome(
+                model=bad_tag, language="en", flagged=False,
+                severity="info", categories=probs, flagged_categories=[],
+            )
 
     default_cfg = svc.load_serving_config()
     swap_cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)

@@ -704,6 +704,51 @@ def test_v11_swap_prep_routes_each_language_and_supports_en_v11_toggle(armed_env
     assert res_en_v11b.json()["model"] == "osra-own-v11b"
 
 
+def test_r14b_model_tag_loads_routes_and_rejects_unapproved_neighbor(armed_env, monkeypatch, tmp_path):
+    # Mutant: removing "r14b" from SUPPORTED_MODEL_TAGS fails load_serving_config with AdapterUnavailable.
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    raw_cfg = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+    for lang in ("en", "id", "tr", "ur"):
+        raw_cfg["model_by_lang"][lang] = "r14b"
+    r14b_path = tmp_path / "serving-r14b.json"
+    r14b_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
+    r14b_path.write_bytes(r14b_bytes)
+    r14b_sha = hashlib.sha256(r14b_bytes).hexdigest()
+
+    cfg = svc.load_serving_config(r14b_path, expected_sha256=r14b_sha)
+    assert cfg.active_tags == ("r14b", "v11", "v9b")
+
+    calls: list[tuple[str, str]] = []
+    stub_models = {
+        tag: svc.LoadedModel(
+            tag=tag,
+            model_name=f"osra-own-{tag}",
+            model_sha256=(chr(ord("a") + idx)) * 64,
+            scorer=(lambda t, _tag=tag: (calls.append((_tag, t)) or _zero_probs())),
+        )
+        for idx, tag in enumerate(("r14b", "v11", "v9b"))
+    }
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", str(r14b_path))
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", r14b_sha)
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
+    client = TestClient(app)
+
+    for lang, expected_tag in (("en", "r14b"), ("id", "r14b"), ("tr", "r14b"), ("ur", "r14b"), ("ms", "v11"), ("ar", "v9b"), ("fr", "v9b")):
+        calls.clear()
+        res = client.post(PATH, json=_payload("synthetic check", lang=lang))
+        assert res.status_code == 200
+        assert res.json()["model"] == f"osra-own-{expected_tag}"
+        assert calls == [(expected_tag, "synthetic check")]
+
+    # Unapproved neighbor tag must still fail closed.
+    bad_cfg = {**raw_cfg, "model_by_lang": {**raw_cfg["model_by_lang"], "en": "r14a"}}
+    bad_path = tmp_path / "serving-r14a.json"
+    bad_bytes = json.dumps(bad_cfg).encode("utf-8")
+    bad_path.write_bytes(bad_bytes)
+    with pytest.raises(svc.AdapterUnavailable, match="unsupported model tag"):
+        svc.load_serving_config(bad_path, expected_sha256=hashlib.sha256(bad_bytes).hexdigest())
+
+
 def test_serving_config_rejects_unpinned_custom_config_and_invalid_tags_or_hybrid(monkeypatch, tmp_path):
     # Mutant M10: accepting unpinned custom config, unknown tags (v10/v12), or invalid hybrid langs breaks this.
     base = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
