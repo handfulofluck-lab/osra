@@ -239,14 +239,27 @@ class WorkerStallPartB1658Test {
             "app/src/main/java/com/familyshield/agent/services/CallEnforcer.kt" to "TYPE_BLOCK_BYPASS",
             "app/src/main/java/com/familyshield/agent/security/TamperGuardActivity.kt" to "TYPE_PIN_LOCKOUT",
         )
+        val delayedAccessibilityGraceAllowed = setOf(
+            "app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt",
+            "app/src/main/java/com/familyshield/agent/recovery/ServiceRecovery.kt",
+        )
         for ((path, typeConst) in directCallSites) {
             val src = readSource(path)
             assertTrue("$path must call enqueueAndPostImmediately for $typeConst", src.contains("TamperAlertWorker.enqueueAndPostImmediately("))
             assertTrue("$path must still reference $typeConst", src.contains(typeConst))
-            assertFalse(
-                "$path must not leave bare WorkManager-only TamperAlertWorker.enqueue( behind",
-                src.contains("TamperAlertWorker.enqueue("),
-            )
+            if (path in delayedAccessibilityGraceAllowed) {
+                // #1706: ENABLED_BUT_NOT_BOUND waits a 90s grace period via delayed WorkManager enqueue;
+                // once delaySeconds == 0 (or on explicit DISABLED) it must route through enqueueAndPostImmediately.
+                assertTrue(
+                    "$path may only call bare TamperAlertWorker.enqueue( inside the delaySeconds > 0L grace branch",
+                    src.contains("if (delaySeconds > 0L)") && src.contains("initialDelaySeconds = delaySeconds"),
+                )
+            } else {
+                assertFalse(
+                    "$path must not leave bare WorkManager-only TamperAlertWorker.enqueue( behind",
+                    src.contains("TamperAlertWorker.enqueue("),
+                )
+            }
         }
 
         val workerSrc = readSource("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
@@ -257,6 +270,7 @@ class WorkerStallPartB1658Test {
         assertTrue("enqueueAndPostImmediately shares DISPATCH_MUTEX", helper.contains("DISPATCH_MUTEX.withLock"))
         assertTrue("enqueueAndPostImmediately shares TamperAlertDispatcher", helper.contains("TamperAlertDispatcher("))
         assertTrue("enqueueAndPostImmediately checks setup completion", helper.contains("SetupCompletionStore.isCompletedForDevice("))
+        assertTrue("enqueueAndPostImmediately stamps accessibilityOffReportedAt on direct send", helper.contains("TamperState.setAccessibilityOffReportedAt("))
         assertTrue("doWork classifies TLS errors separately", workerSrc.contains("val tlsError = isTlsException(e)"))
     }
 
