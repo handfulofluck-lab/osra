@@ -90,11 +90,16 @@ class OnboardingPolicyTest {
         assertNull(OnboardingPolicy.oemHint(Grant.OVERLAY, "samsung"))
         assertNull(OnboardingPolicy.oemHint(Grant.BATTERY, "Google"))
         assertNull(OnboardingPolicy.oemHint(Grant.BATTERY, null))
-        // #1568: Xiaomi chips come from EN/AR resources; other makers keep the English text.
+        // #1568 / #1148: every OEM hint family resolves to a localized 7-language resource.
         assertEquals(R.string.oem_hint_xiaomi_overlay, OnboardingPolicy.oemHintRes(Grant.OVERLAY, "Redmi"))
         assertEquals(R.string.oem_hint_xiaomi_battery, OnboardingPolicy.oemHintRes(Grant.BATTERY, "xiaomi"))
         assertEquals(R.string.oem_hint_xiaomi_accessibility, OnboardingPolicy.oemHintRes(Grant.ACCESSIBILITY, "POCO"))
-        assertNull(OnboardingPolicy.oemHintRes(Grant.BATTERY, "samsung"))
+        assertEquals(R.string.oem_hint_samsung_battery, OnboardingPolicy.oemHintRes(Grant.BATTERY, "samsung"))
+        assertEquals(R.string.oem_hint_samsung_accessibility, OnboardingPolicy.oemHintRes(Grant.ACCESSIBILITY, "Samsung"))
+        assertEquals(R.string.oem_hint_huawei_battery, OnboardingPolicy.oemHintRes(Grant.BATTERY, "HUAWEI"))
+        assertEquals(R.string.oem_hint_coloros_battery, OnboardingPolicy.oemHintRes(Grant.BATTERY, "OnePlus"))
+        assertNull(OnboardingPolicy.oemHintRes(Grant.OVERLAY, "samsung"))
+        assertNull(OnboardingPolicy.oemHintRes(Grant.BATTERY, "Google"))
         assertNull(OnboardingPolicy.oemHintRes(Grant.USAGE_ACCESS, "xiaomi"))
     }
 

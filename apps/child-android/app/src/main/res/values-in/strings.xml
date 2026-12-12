@@ -489,4 +489,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Pengaturan baterai berubah</string>
     <string name="battery_drop_notice_body">Ponsel Anda berhenti mengizinkan OSRA berjalan di latar belakang. Ketuk untuk mengatur baterai ke \"Tidak ada pembatasan\" lagi.</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">PIN minimal harus %1$s digit.</string>
+    <string name="pin_error_too_long">PIN maksimal %1$s digit.</string>
+    <string name="pin_error_digits_only">PIN hanya boleh berisi angka.</string>
+    <string name="pin_error_same_digit">Pilih PIN yang tidak terdiri dari angka yang sama semua.</string>
+    <string name="pin_error_weak">Pilih PIN yang tidak mudah ditebak.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Pengaturan › Baterai › Batas penggunaan latar belakang → tambahkan \"OSRA\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis, lalu matikan \"Nonaktifkan apl yg tdk dipakai\".</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA\" → Aktif. Jika mati sendiri, tambahkan \"OSRA\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
+    <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
+    <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
+    <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
 </resources>

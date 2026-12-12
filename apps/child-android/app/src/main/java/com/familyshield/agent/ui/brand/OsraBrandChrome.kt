@@ -84,7 +84,7 @@ fun OsraBrandBlock(
         Text(
             text = brandLabel,
             style = MaterialTheme.typography.titleMedium.copy(
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
             color = palette.ink,
             textAlign = TextAlign.Center,
@@ -139,7 +139,7 @@ fun OsraEmergencyNoteBox(
                 .fillMaxWidth()
                 .padding(horizontal = spaces.lg, vertical = spaces.md),
             style = MaterialTheme.typography.bodySmall.copy(
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
             color = palette.muted,
             textAlign = TextAlign.Center,
@@ -173,7 +173,7 @@ fun OsraSloganFooter(
             Text(
                 text = slogan,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,

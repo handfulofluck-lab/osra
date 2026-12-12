@@ -260,17 +260,33 @@ object OnboardingPolicy {
      * parent where the hidden switch is. Null when there is nothing OEM-specific to say.
      */
     /**
-     * #1568 (Arabic Bureau 7451315703): the Xiaomi chips are localised (EN + AR string resources). Null for
-     * every other maker and grant, where [oemHint]'s English text is still used.
+     * #1568 / #1148: localized OEM permission hints across all 7 shipped languages for every OEM
+     * family that hides background/accessibility/overlay switches (Samsung, Xiaomi/Redmi/POCO,
+     * Huawei/Honor, Oppo/Realme/OnePlus).
      */
     @StringRes
     fun oemHintRes(grant: Grant, manufacturer: String?): Int? {
         val m = manufacturer?.trim()?.lowercase() ?: return null
-        if (!(m.contains("xiaomi") || m.contains("redmi") || m.contains("poco"))) return null
-        return when (grant) {
-            Grant.BATTERY -> R.string.oem_hint_xiaomi_battery
-            Grant.OVERLAY -> R.string.oem_hint_xiaomi_overlay
-            Grant.ACCESSIBILITY -> R.string.oem_hint_xiaomi_accessibility
+        return when {
+            m.contains("samsung") -> when (grant) {
+                Grant.BATTERY -> R.string.oem_hint_samsung_battery
+                Grant.ACCESSIBILITY -> R.string.oem_hint_samsung_accessibility
+                else -> null
+            }
+            m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> when (grant) {
+                Grant.BATTERY -> R.string.oem_hint_xiaomi_battery
+                Grant.OVERLAY -> R.string.oem_hint_xiaomi_overlay
+                Grant.ACCESSIBILITY -> R.string.oem_hint_xiaomi_accessibility
+                else -> null
+            }
+            m.contains("huawei") || m.contains("honor") -> when (grant) {
+                Grant.BATTERY -> R.string.oem_hint_huawei_battery
+                else -> null
+            }
+            m.contains("oppo") || m.contains("realme") || m.contains("oneplus") -> when (grant) {
+                Grant.BATTERY -> R.string.oem_hint_coloros_battery
+                else -> null
+            }
             else -> null
         }
     }

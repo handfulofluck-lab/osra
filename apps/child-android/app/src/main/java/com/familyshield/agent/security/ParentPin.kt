@@ -21,22 +21,44 @@ object ParentPin {
     const val MAX_LENGTH = 8
 
     /**
-     * A PIN is 4–8 digits. Returns null when acceptable, else a human-readable reason.
+     * Structured validation failure reasons (#1148) so UI callers localize the error message via
+     * Android string resources while JVM callers/vectors keep [validationError] unchanged.
+     */
+    enum class ValidationReason {
+        TOO_SHORT,
+        TOO_LONG,
+        DIGITS_ONLY,
+        ALL_SAME_DIGIT,
+        WEAK_PIN,
+    }
+
+    fun validationReason(pin: String): ValidationReason? {
+        val normalized = Digits.normalize(pin)
+        return when {
+            normalized.length < MIN_LENGTH -> ValidationReason.TOO_SHORT
+            normalized.length > MAX_LENGTH -> ValidationReason.TOO_LONG
+            !Digits.isAsciiDigits(normalized) -> ValidationReason.DIGITS_ONLY
+            normalized.toSet().size == 1 -> ValidationReason.ALL_SAME_DIGIT
+            normalized in WEAK_PINS -> ValidationReason.WEAK_PIN
+            else -> null
+        }
+    }
+
+    /**
+     * A PIN is 4–8 digits. Returns null when acceptable, else an English reason (kept for shared
+     * cross-platform JVM vectors; Android UI callers use [validationReason] + `R.string.pin_error_*`).
      *
      * `٠–٩` and `۰–۹` are accepted as the digits they are (#771): the value is normalised before the
      * length, digit and weak-PIN checks, and [hash]/[verify] normalise the same way, so a PIN typed on
      * an Arabic keyboard is the same PIN typed on any other.
      */
-    fun validationError(pin: String): String? {
-        val normalized = Digits.normalize(pin)
-        return when {
-            normalized.length < MIN_LENGTH -> "PIN must be at least $MIN_LENGTH digits."
-            normalized.length > MAX_LENGTH -> "PIN must be at most $MAX_LENGTH digits."
-            !Digits.isAsciiDigits(normalized) -> "PIN must be digits only."
-            normalized.toSet().size == 1 -> "Choose a PIN that is not all the same digit."
-            normalized in WEAK_PINS -> "Choose a less predictable PIN."
-            else -> null
-        }
+    fun validationError(pin: String): String? = when (validationReason(pin)) {
+        ValidationReason.TOO_SHORT -> "PIN must be at least $MIN_LENGTH digits."
+        ValidationReason.TOO_LONG -> "PIN must be at most $MAX_LENGTH digits."
+        ValidationReason.DIGITS_ONLY -> "PIN must be digits only."
+        ValidationReason.ALL_SAME_DIGIT -> "Choose a PIN that is not all the same digit."
+        ValidationReason.WEAK_PIN -> "Choose a less predictable PIN."
+        null -> null
     }
 
     /**
