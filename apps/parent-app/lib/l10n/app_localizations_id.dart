@@ -3245,7 +3245,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return 'Diblokir di semua perangkat $childName';
+    return 'Diblokir untuk $childName';
   }
 
   @override

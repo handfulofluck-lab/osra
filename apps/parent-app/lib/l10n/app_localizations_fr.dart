@@ -3273,7 +3273,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return 'Bloqué sur tous les appareils de $childName';
+    return 'Bloqué pour $childName';
   }
 
   @override

@@ -123,9 +123,9 @@ void main() {
     response.complete({'blocked': true});
     await _settle(tester);
     expect(find.text('Blocked'), findsOneWidget);
+    // The rules response confirms the save while devices apply it separately.
     expect(
-        find.text("Blocked on all of ${firstStrongIsolate('Alex')}'s devices"),
-        findsOneWidget);
+        find.text("Blocked for ${firstStrongIsolate('Alex')}"), findsOneWidget);
     expect(tester.widget<FilledButton>(_button).onPressed, isNull);
 
     // Mutant: latch the success on this alert instead of reading fresh rules.

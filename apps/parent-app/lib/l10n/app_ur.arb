@@ -870,7 +870,7 @@
   "alertTitleSuggestiveSite": "ایسی ویب سائٹ کھولی جو شاید ان کی عمر کے لیے مناسب نہ ہو",
   "alertBodySuggestiveSite": "{childName} نے {site} کھولی۔",
   "alertActionBlockSite": "یہ سائٹ بلاک کریں",
-  "alertActionBlockSiteDone": "{childName} کی تمام ڈیوائسز پر بلاک کر دی گئی",
+  "alertActionBlockSiteDone": "{childName} کے لیے بلاک کر دی گئی",
   "alertActionBlockSiteFailed": "سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
   "blockedSiteDomainLine": "سائٹ: {domain}",
   "blockedSiteNamesNotCollected": "سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔",

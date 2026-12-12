@@ -870,7 +870,7 @@
   "alertTitleSuggestiveSite": "Mengunjungi situs web yang mungkin tidak sesuai usianya",
   "alertBodySuggestiveSite": "{childName} membuka {site}.",
   "alertActionBlockSite": "Blokir situs ini",
-  "alertActionBlockSiteDone": "Diblokir di semua perangkat {childName}",
+  "alertActionBlockSiteDone": "Diblokir untuk {childName}",
   "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
   "blockedSiteDomainLine": "Situs: {domain}",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",

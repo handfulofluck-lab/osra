@@ -1066,7 +1066,7 @@
   "alertTitleSuggestiveSite": "تمت زيارة موقع قد لا يناسب عمر طفلك",
   "alertBodySuggestiveSite": "فُتح الموقع {site} على جهاز {childName}.",
   "alertActionBlockSite": "حظر هذا الموقع",
-  "alertActionBlockSiteDone": "تم الحظر على جميع أجهزة {childName}",
+  "alertActionBlockSiteDone": "تم حظر الموقع على {childName}",
   "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
   "blockedSiteDomainLine": "الموقع: {domain}",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",

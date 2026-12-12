@@ -3238,7 +3238,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return '$childName adlı çocuğun tüm cihazlarında engellendi';
+    return '$childName için engellendi';
   }
 
   @override

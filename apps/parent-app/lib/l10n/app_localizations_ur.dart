@@ -3253,7 +3253,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return '$childName کی تمام ڈیوائسز پر بلاک کر دی گئی';
+    return '$childName کے لیے بلاک کر دی گئی';
   }
 
   @override

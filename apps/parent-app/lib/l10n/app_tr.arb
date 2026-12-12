@@ -870,7 +870,7 @@
   "alertTitleSuggestiveSite": "Yaşına uygun olmayabilecek bir web sitesini ziyaret etti",
   "alertBodySuggestiveSite": "{childName}, {site} sitesini açtı.",
   "alertActionBlockSite": "Bu siteyi engelle",
-  "alertActionBlockSiteDone": "{childName} adlı çocuğun tüm cihazlarında engellendi",
+  "alertActionBlockSiteDone": "{childName} için engellendi",
   "alertActionBlockSiteFailed": "Site engellenemedi. Tekrar dene.",
   "blockedSiteDomainLine": "Site: {domain}",
   "blockedSiteNamesNotCollected": "Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.",

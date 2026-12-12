@@ -5361,7 +5361,7 @@ abstract class AppLocalizations {
   /// Disabled action after the site is present in the child blocked-site rules.
   ///
   /// In en, this message translates to:
-  /// **'Blocked on all of {childName}\'s devices'**
+  /// **'Blocked for {childName}'**
   String alertActionBlockSiteDone(String childName);
 
   /// No description provided for @alertActionBlockSiteFailed.

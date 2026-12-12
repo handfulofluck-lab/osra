@@ -1845,7 +1845,7 @@
   "alertTitleSuggestiveSite": "Visited a website that may not suit their age",
   "alertBodySuggestiveSite": "{childName} opened {site}.",
   "alertActionBlockSite": "Block this site",
-  "alertActionBlockSiteDone": "Blocked on all of {childName}'s devices",
+  "alertActionBlockSiteDone": "Blocked for {childName}",
   "alertActionBlockSiteFailed": "Couldn't block this site. Try again.",
   "@alertBodySuggestiveSite": {
     "description": "In-app alert body for an age-inappropriate site visit. The site is a hostname.",

@@ -3413,7 +3413,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return 'تم الحظر على جميع أجهزة $childName';
+    return 'تم حظر الموقع على $childName';
   }
 
   @override

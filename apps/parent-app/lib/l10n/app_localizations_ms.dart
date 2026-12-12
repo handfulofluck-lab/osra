@@ -3247,7 +3247,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertActionBlockSiteDone(String childName) {
-    return 'Disekat pada semua peranti $childName';
+    return 'Disekat untuk $childName';
   }
 
   @override
