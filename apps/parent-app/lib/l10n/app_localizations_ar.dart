@@ -6160,4 +6160,61 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get changePasswordMenu => 'تغيير كلمة المرور';
+
+  @override
+  String get cpIntro =>
+      'يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. لن يُسجَّل خروجك من هذا الهاتف.';
+
+  @override
+  String get cpCurrent => 'كلمة المرور الحالية';
+
+  @override
+  String get cpNew => 'كلمة المرور الجديدة';
+
+  @override
+  String get cpNewHint => 'استخدم 12 حرفًا على الأقل.';
+
+  @override
+  String get cpConfirm => 'اكتب كلمة المرور الجديدة مرة أخرى';
+
+  @override
+  String get cpCode => 'رمز تطبيق المصادقة أو رمز الاسترداد';
+
+  @override
+  String get cpCodeHint => 'التحقق بخطوتين مفعّل، لذلك يلزم إدخال رمز أيضًا.';
+
+  @override
+  String get cpBusy => 'جارٍ التغيير…';
+
+  @override
+  String get cpMismatch => 'كلمتا المرور الجديدتان غير متطابقتين.';
+
+  @override
+  String get cpWrongCurrent => 'كلمة المرور الحالية غير صحيحة.';
+
+  @override
+  String get cpCodeNeeded =>
+      'أدخل رمزًا حاليًا من تطبيق المصادقة، أو رمز استرداد لم يُستخدم من قبل.';
+
+  @override
+  String get cpSame => 'اختر كلمة مرور مختلفة عن كلمة المرور الحالية.';
+
+  @override
+  String get cpRateLimited =>
+      'محاولات كثيرة جدًا. انتظر بضع دقائق ثم حاول مرة أخرى.';
+
+  @override
+  String get cpFailed =>
+      'لم تتغيّر كلمة المرور. تحقّق من اتصالك وحاول مرة أخرى.';
+
+  @override
+  String get cpDone =>
+      'تم تغيير كلمة المرور، وتم تسجيل الخروج من أجهزتك الأخرى.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'تُرسَل رموز تسجيل الدخول إلى رقم هاتفك، ولا يُرسَل أي رمز عند تغيير كلمة المرور. أدخل أحد رموز الاسترداد. إذا لم يبقَ لديك أي رمز، فافتح «التحقق بخطوتين» وأنشئ رموز استرداد جديدة أولًا.';
 }

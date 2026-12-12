@@ -78,6 +78,16 @@ void main() {
         reason: 'there are no recovery codes to open while two-step verification is off');
   });
 
+  testWidgets('#716: Change password is a row whether two-step verification is on or off',
+      (tester) async {
+    for (final twoStepOn in [true, false]) {
+      await pump(tester, twoStepOn: twoStepOn);
+      final row = find.byKey(const ValueKey('settingsRow-changePassword'));
+      expect(row, findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Change password')), findsOneWidget);
+    }
+  });
+
 
 
 
