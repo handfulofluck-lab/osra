@@ -187,6 +187,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         const val TYPE_LOCATION_DISABLED = "location_disabled"
         /** Issue #1438: child turned system Location services back on after an off episode. */
         const val TYPE_LOCATION_RESTORED = "location_restored"
+        /**
+         * #1707: Android does not exempt OSRA from battery limits on a paired, set-up phone. Sent once per
+         * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
+         */
+        const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -201,6 +206,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         internal fun severityFor(type: String): String = when (type) {
             TYPE_SETUP_INCOMPLETE -> "warning"
+            // #1707: protection may stop, but nobody tampered: a warning, like unfinished setup.
+            TYPE_BATTERY_EXEMPTION_LOST -> "warning"
             TYPE_LOCATION_RESTORED -> "info"
             else -> "critical"
         }
@@ -215,6 +222,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
+            TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -225,6 +233,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
+            TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
         )
 
         /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
@@ -273,6 +282,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
             TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
             TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
+            // #1707: one row per episode; a retry of the same episode carries the same instant.
+            TYPE_BATTERY_EXEMPTION_LOST ->
+                eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
             else -> null
         }
 
@@ -322,6 +334,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #1438: one work item per location off/on transition so a rapid toggle never cancels the off-alert retry.
             (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
+            // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
+            type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -337,7 +351,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_ACCESSIBILITY_OFF ||
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
-                type == TYPE_LOCATION_RESTORED
+                type == TYPE_LOCATION_RESTORED ||
+                type == TYPE_BATTERY_EXEMPTION_LOST
             ) {
                 eventAtMs
             } else {

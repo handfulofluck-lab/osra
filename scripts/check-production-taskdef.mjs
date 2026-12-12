@@ -194,7 +194,7 @@ const OPTIONAL = {
   WHATSAPP_TEMPLATE_LANG: (v) => (/^[a-z]{2}(?:_[A-Z]{2})?$/.test(v) ? null : 'must be a Meta template language code like "en" or "ar" (#1645)'),
   // #1691: the per-language templates Meta has approved; the API uses the parent's language only when it is listed here.
   WHATSAPP_TEMPLATE_LANGS: (v) => (v.split(',').map((x) => x.trim()).filter(Boolean).every((x) => ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'].includes(x)) ? null : 'must be a comma-separated list drawn from en, ar, fr, id, ms, tr, ur (#1691)'),
-  WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v20.0" (#1645)'),
+  WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v25.0" (#1645)'),
   // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
   FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
   FULL_ANDROID_LATEST_RELEASED_AT: (v) => (Number.isFinite(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) ? null : 'latest Child Full Android release timestamp: an ISO-8601 timestamp (#1646)'),

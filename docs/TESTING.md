@@ -29,6 +29,14 @@ clock direction, and 48 dp tap targets. For device evidence, send an Android dai
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
 
+For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
+`OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
+The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
+durable totals in Home, Screen time and Insights. It checks the default UTC family's automatic
+fill through login and through the authenticated, owner-only app-start setter, plus
+UTC history, custom school days and reset before the first upload of the new day.
+The companion client tests and device comparison are tracked in #1731.
+
 Run the iOS launch classifier fixtures with
 `bash apps/child-ios/scripts/test-classify-launch-failure.sh`. A failure log that contains
 both an explicit target-app crash and a simulator launch error or runner stall is ambiguous
@@ -861,8 +869,9 @@ swift test list
 swift test
 ```
 
-The discovery step requires 360 macOS tests and names one case each from pairing, HMAC signing, rule
-interpretation and both localisation string suites. Five iOS-only authorization tests remain behind
+The discovery step requires 437 macOS tests and checks named cases for pairing, HMAC signing,
+rule interpretation, localisation and other shared behavior. It requires all three school-week
+limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
 and client tests still run. Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
 turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
@@ -1866,6 +1875,19 @@ and `pnpm --filter @familyshield/api exec vitest run test/stagingProviderOutcome
 from the repository root. Emoji, digits and Cyrillic without a calibrated route produce an
 `uncertain` receipt without a checkpoint score. The API records `fallback: false` and still runs
 local rules. A malformed receipt or a failed provider continues to count as unavailable.
+
+### Daily extra time on Windows and in Insights (#1700)
+
+Run the Windows agent unit suite with `dotnet test tests/FamilyShield.Agent.Tests` from
+`apps/agent-desktop`. Check that a full-day grant lifts only today's daily cap, bedtime still
+locks the workstation, and a replay after reopening the local store produces one grant and one
+retryable receipt.
+
+Run `pnpm --filter @familyshield/api exec vitest run test/insights-daily-extra-time-db.test.ts`
+on the dedicated loopback `OSRA_TEST_DATABASE_URL`. Its synthetic Dubai family crosses midnight
+while the UTC date is unchanged. The regression checks that Insights counts only this day's
+acknowledged grants from the primary device. It also checks that a Windows bonus-only poll
+replays the grant while leaving other delivered commands alone.
 
 ## 6. Traps that have cost real time here
 

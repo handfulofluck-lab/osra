@@ -68,14 +68,6 @@ extension AppLocalizationsLabels on AppLocalizations {
     return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
   }
 
-  String consentMethod(String method) => switch (method) {
-        'sms_plus' => consentMethodSmsPlus,
-        'kba' => consentMethodKba,
-        'face_match' => consentMethodFaceMatch,
-        'credit_card' => consentMethodCreditCard,
-        _ => method,
-      };
-
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
         'gambling' => categoryGambling,
@@ -161,6 +153,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            // #1707: the child phone is not exempt from battery limits (sent once per episode).
+            'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.

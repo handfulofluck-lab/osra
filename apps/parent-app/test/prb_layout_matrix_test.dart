@@ -941,11 +941,10 @@ void main() {
           }
         }
 
-        final expectedSmsPlus = matrix.locale.languageCode == 'ar'
-            ? 'رسالة نصية مع تأكيد'
-            : 'Text message plus confirmation';
-        expect(l10n.consentMethodSmsPlus, expectedSmsPlus);
-        expect(find.text(expectedSmsPlus), findsOneWidget);
+        // #1291: the fixture record is stored as `sms_plus`; it reads as the parent's declaration.
+        final expectedMethod = matrix.locale.languageCode == 'ar' ? 'إقرار وليّ الأمر' : 'Declared by parent';
+        expect(l10n.consentDeclaredByParent, expectedMethod);
+        expect(find.text(expectedMethod), findsOneWidget);
 
         final revokeFinder = find.byKey(const ValueKey('consentRevokeButton'));
         await tester.scrollUntilVisible(revokeFinder, 200);

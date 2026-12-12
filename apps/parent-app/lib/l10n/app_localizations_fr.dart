@@ -414,18 +414,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentMethodLabel => 'Mode de vérification du consentement';
 
   @override
-  String get consentMethodSmsPlus => 'SMS suivi d’une confirmation';
-
-  @override
-  String get consentMethodKba => 'Questions de vérification d’identité';
-
-  @override
-  String get consentMethodFaceMatch => 'Comparaison des visages';
-
-  @override
-  String get consentMethodCreditCard => 'Carte bancaire';
-
-  @override
   String get jurisdictionLabel => 'Où vit votre famille ?';
 
   @override
@@ -2638,7 +2626,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.';
+      'Confirmez que vous êtes le parent ou le représentant légal de cet enfant.';
 
   @override
   String get consentWithdrawAction => 'Retirer le consentement';
@@ -3265,6 +3253,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleAppBlocked => 'App bloquée';
+
+  @override
+  String get alertTitleTimeRequest => 'Demande de temps supplémentaire';
 
   @override
   String get alertTitleGeofence => 'Alerte de lieu';
@@ -5722,4 +5713,162 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Configurer';
+
+  @override
+  String get consentDeclaredByParent => 'Déclaré par le parent';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Limites, temps supplémentaire et utilisation du jour';
+
+  @override
+  String get stAddTimeHeader => 'Ajouter du temps · aujourd’hui uniquement';
+
+  @override
+  String get stEveryWeekHeader => 'Chaque semaine';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'Il reste $left aujourd’hui';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Moins de temps ($label)';
+  }
+
+  @override
+  String get stLoadFailed => 'Impossible de charger le temps d’écran.';
+
+  @override
+  String stMore(String label) {
+    return 'Plus de temps ($label)';
+  }
+
+  @override
+  String get stNeverCounted => 'Toujours autorisées';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count applications sont toujours autorisées',
+      one: '1 application est toujours autorisée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone =>
+      'Aucune application n’est toujours autorisée pour le moment';
+
+  @override
+  String get stNoLimit => 'Aucune limite';
+
+  @override
+  String get stNoLimitSet => 'Aucune limite quotidienne définie';
+
+  @override
+  String get stNoUseYet =>
+      'Aucune utilisation d’application signalée aujourd’hui';
+
+  @override
+  String stOverLimit(String over) {
+    return '$over au-delà de la limite du jour';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'L’heure du coucher et les applications bloquées continuent de s’appliquer.';
+
+  @override
+  String get stRestOfTodayHold =>
+      'Suppression de la limite pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Supprimer la limite de temps d’écran pour le reste de la journée';
+
+  @override
+  String get stSameAsSchoolDays => 'Identique aux jours d’école';
+
+  @override
+  String get stSaveFailed => 'Impossible d’enregistrer la limite.';
+
+  @override
+  String get stSaved =>
+      'Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.';
+
+  @override
+  String get stSchoolDays => 'Jours d’école';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'Temps utilisé : $used sur $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'Temps utilisé aujourd’hui : $used';
+  }
+
+  @override
+  String get stView => 'Afficher';
+
+  @override
+  String get stWeekend => 'Week-end';
+
+  @override
+  String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
+
+  @override
+  String get aboutDeviceMenu => 'À propos de cet appareil';
+
+  @override
+  String get aboutDeviceRowApp => 'Application OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Version';
+
+  @override
+  String get aboutDeviceRowEdition => 'Édition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Complète';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'Système';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Application mise à jour le $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Paramètre de batterie à vérifier';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction ».';
 }

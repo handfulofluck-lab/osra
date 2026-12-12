@@ -1,0 +1,4 @@
+### Child Android & API — weekend screen-time limits follow the family's school days (#1202)
+- `RuleEngine.isWeekend`, `RuleEngine.effectiveDailyLimitMinutes`, `RuleEngine.effectiveAppLimitMinutes`, and `BlockExplainPolicy` now treat any day not in the family's synced school days as a weekend day (with Saturday/Sunday as the fallback when no valid days are synced), matching the parent app's `activeLimitKindFor`. A Sun–Thu family now gets weekend daily and per-app limits on Friday and Saturday and weekday limits on Sunday–Thursday.
+- `agentSchoolHours` in `services/api/src/lib/ruleSync.ts` now preserves `screenTime.schoolDays` when `schoolHoursEnabled` is `false` (while still clearing `schoolHours.days` to `[]` so the school-hours blocking window stays off on old and new builds), so Sun–Thu families with School hours off keep Fri/Sat weekend limits.
+- Unit tests: `WeekendDays1202Test.kt` and `weekend-days-1202.test.ts`.
