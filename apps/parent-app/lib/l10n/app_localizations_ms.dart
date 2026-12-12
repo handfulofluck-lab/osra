@@ -5820,4 +5820,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Tetapan bateri memerlukan perhatian';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Telefon ini tidak membenarkan OSRA berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA dan tetapkan bateri kepada \"Tiada sekatan\".';
 }
