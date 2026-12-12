@@ -1,0 +1,102 @@
+namespace FamilyShield.Agent.Services;
+
+/// <summary>
+/// #1066 part C — turns one foreground executable into at most one first-use alert.
+///
+/// The rules live in <see cref="AppFirstRunPolicy"/>; this is the plumbing, kept separate so it can be
+/// driven by a fake clock and a fake API. It seeds on the first observation after pairing and reports
+/// nothing then, for the same reason the install reporter does: everything running before the parent
+/// paired is their own machine, not news.
+/// </summary>
+public sealed class AppFirstRunReporter
+{
+    private const string Title = "New app used for the first time";
+
+    private readonly LocalRuleStore _store;
+    private readonly ApiClient _api;
+    private readonly AgentConfig _config;
+    private readonly Func<DateTimeOffset> _now;
+
+    /// <summary>Creates a reporter.</summary>
+    public AppFirstRunReporter(
+        LocalRuleStore store,
+        ApiClient api,
+        AgentConfig config,
+        Func<DateTimeOffset>? now = null)
+    {
+        _store = store;
+        _api = api;
+        _config = config;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    /// Observes one foreground executable. Returns true when a first-use alert was sent.
+    /// </summary>
+    /// <param name="fullPath">From <c>Process.MainModule.FileName</c>; null when it cannot be read.</param>
+    /// <param name="fileName">The executable's file name, always available.</param>
+    /// <param name="displayName">Product name or file description, falling back to the file name.</param>
+    /// <param name="ct">Cancellation.</param>
+    public async Task<bool> ObserveAsync(
+        string? fullPath,
+        string fileName,
+        string? displayName,
+        CancellationToken ct = default)
+    {
+        var identity = AppFirstRunPolicy.Identity(fullPath, fileName);
+        if (identity.Length == 0) return false;
+
+        // The baseline is the set of things running when the family paired. One pass seeds it and
+        // reports nothing; a baseline built later would page the parent about their own desktop.
+        if (!_store.FirstRunSeedRecorded())
+        {
+            _store.RecordFirstRunSeed(new[] { identity });
+            return false;
+        }
+
+        if (_store.FirstRunSeen(identity)) return false;
+
+        var action = AppFirstRunPolicy.Decide(
+            identity,
+            Path.GetFileName(Environment.ProcessPath ?? string.Empty),
+            seeded: true,
+            alreadySeen: false,
+            systemSurface: AppFirstRunPolicy.IsSystemSurface(fullPath));
+
+        if (action == AppFirstRunPolicy.FirstRunAction.RememberSilently)
+        {
+            _store.RememberFirstRun(identity);
+            return false;
+        }
+
+        if (action != AppFirstRunPolicy.FirstRunAction.Alert) return false;
+
+        // The parent must never get an alert with no name: product name or description first, the file
+        // name as the floor. The identity stays in metadata so the server can treat a package id or a
+        // bare path as "no name" and send the NoName line.
+        var label = (displayName ?? string.Empty).Trim();
+        if (label.Length == 0) label = Path.GetFileNameWithoutExtension(fileName);
+
+        var sent = await _api.PostAlert(new AlertDto
+        {
+            ChildId = _config.ChildId,
+            DeviceId = _config.DeviceId,
+            Severity = "info",
+            Category = "app_first_used",
+            Title = Title,
+            Body = $"{label} was opened for the first time on this device",
+            Metadata = new Dictionary<string, object>
+            {
+                ["packageId"] = identity,
+                ["appName"] = label,
+            },
+            DedupeKey = AppFirstRunPolicy.DedupeKey(identity),
+        }, ct).ConfigureAwait(false);
+
+        // Remembered only after the POST was accepted, so a failure is retried on the next foreground
+        // observation rather than lost.
+        if (!sent) return false;
+        _store.RememberFirstRun(identity);
+        return true;
+    }
+}

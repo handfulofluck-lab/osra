@@ -506,6 +506,102 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    // ---- #1066 part C: first-run state -----------------------------------------------------------
+    //
+    // A second set of seen identities, for foreground executables rather than installs. Kept apart from
+    // the install state on purpose: the same app can be installed and first-run at different moments, and
+    // merging the two sets would make an app that was installed before pairing look "already opened".
+
+    private const string FirstRunStateKey = "first_run_state_v1";
+
+    /// <summary>Whether the pairing baseline for foreground executables has been recorded.</summary>
+    public bool FirstRunSeedRecorded()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadFirstRunState().Seeded;
+    }
+
+    /// <summary>Records the pairing baseline: every identity is seen, and none of them alerts.</summary>
+    public void RecordFirstRunSeed(IEnumerable<string> identities)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var state = ReadFirstRunState();
+            foreach (var identity in identities)
+            {
+                var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+                if (key.Length > 0) state.Seen.Add(key);
+            }
+            state.Seeded = true;
+            WriteFirstRunState(state);
+        }
+    }
+
+    /// <summary>True when this identity has been seen (seeded or already reported).</summary>
+    public bool FirstRunSeen(string identity)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+            return key.Length > 0 && ReadFirstRunState().Seen.Contains(key);
+        }
+    }
+
+    /// <summary>Marks an identity seen, so it is never news again. Called after the alert was accepted.</summary>
+    public void RememberFirstRun(string identity)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+            if (key.Length == 0) return;
+            var state = ReadFirstRunState();
+            if (!state.Seen.Add(key)) return;
+            WriteFirstRunState(state);
+        }
+    }
+
+    private FirstRunState ReadFirstRunState()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", FirstRunStateKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new FirstRunState();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<FirstRunState>(raw, JsonOptions);
+            if (parsed is null) return new FirstRunState();
+            parsed.Seen = new HashSet<string>(parsed.Seen.Select(v => v.Trim().ToLowerInvariant()), StringComparer.Ordinal);
+            return parsed;
+        }
+        catch (JsonException)
+        {
+            // A corrupt row must not stop the agent; "no baseline" is the safe side.
+            return new FirstRunState();
+        }
+    }
+
+    private void WriteFirstRunState(FirstRunState state)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", FirstRunStateKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(state, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
+    private sealed class FirstRunState
+    {
+        public bool Seeded { get; set; }
+        public HashSet<string> Seen { get; set; } = new(StringComparer.Ordinal);
+    }
+
     private static string NormalizeInstallId(string? packageId) =>
         (packageId ?? string.Empty).Trim().ToLowerInvariant();
 
