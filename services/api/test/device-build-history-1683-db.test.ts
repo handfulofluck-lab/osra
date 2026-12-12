@@ -272,6 +272,39 @@ describeDatabase("ADR-0060: device build history on real Postgres", () => {
     }
   }, 60_000);
 
+  // Codex 7648802634: the bound must never be left broken. The change and the prune are one transaction, so a
+  // prune that fails takes the change back with it and the next report redoes it. A trigger makes the prune fail
+  // on a real database. Mutant: run the two statements outside a transaction and the failed report leaves the
+  // Device changed and 51 rows, which the unchanged retry never repairs.
+  it("a failed prune rolls the change back; the next report makes it again and the bound holds", async () => {
+    const { HISTORY_KEEP, recordDeviceBuild } = await import("../src/lib/deviceBuildHistory.js");
+    await db.deviceClientBuild.deleteMany({ where: { deviceId: "dev-new" } });
+    for (let build = 201; build < 201 + HISTORY_KEEP; build++) {
+      await db.deviceClientBuild.create({
+        data: { deviceId: "dev-new", app: "child-android", version: "0.6.0", build, flavour: "full" },
+      });
+    }
+    await db.device.update({ where: { id: "dev-new" }, data: { clientBuild: 250, clientVersion: "0.6.0" } });
+    const id = { app: "child-android", version: "0.6.0", build: 251, flavour: "full" } as const;
+    await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION "${SCHEMA}".fail_prune_1683() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'prune refused (test)'; END; $$ LANGUAGE plpgsql`);
+    await db.$executeRawUnsafe(`CREATE TRIGGER fail_prune_1683 BEFORE DELETE ON "${SCHEMA}"."DeviceClientBuild"
+      FOR EACH ROW EXECUTE FUNCTION "${SCHEMA}".fail_prune_1683()`);
+    try {
+      await expect(recordDeviceBuild(db, "dev-new", id)).rejects.toThrow();
+      expect((await db.device.findUniqueOrThrow({ where: { id: "dev-new" } })).clientBuild).toBe(250);
+      expect(await db.deviceClientBuild.count({ where: { deviceId: "dev-new" } })).toBe(HISTORY_KEEP);
+    } finally {
+      await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fail_prune_1683 ON "${SCHEMA}"."DeviceClientBuild"`);
+    }
+    expect(await recordDeviceBuild(db, "dev-new", id)).toEqual({ fromBuild: 250, toBuild: 251 });
+    const kept = (await db.deviceClientBuild.findMany({ where: { deviceId: "dev-new" }, select: { build: true } }))
+      .map((r) => r.build).sort((a, b) => a - b);
+    expect(kept).toEqual(Array.from({ length: HISTORY_KEEP }, (_, i) => 202 + i));
+    expect(await recordDeviceBuild(db, "dev-new", id)).toBeNull();
+    expect(await db.deviceClientBuild.count({ where: { deviceId: "dev-new" } })).toBe(HISTORY_KEEP);
+  }, 60_000);
+
   // ADR-0060 claims 4 and 5 for the ops tool. Mutants: select `model`/`displayName` in DEVICE_FIELDS, or join the
   // child's name → the "no names" row fails; drop pending rows from the census → the total row fails; remove
   // `SET TRANSACTION READ ONLY` → the read-only row fails.

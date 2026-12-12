@@ -13,9 +13,14 @@ export interface BuildChange {
   toBuild: number;
 }
 
-/** The subset of a Prisma client this needs, so a transaction client or a test double fits. */
+/**
+ * The subset of a Prisma client this needs, so a transaction client or a test double fits. A root client also
+ * has `$transaction`, which runs the two statements below as one transaction; a transaction client is already
+ * inside one.
+ */
 export interface RawQueryClient {
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;
+  $transaction?: (queries: Promise<unknown>[]) => Promise<unknown[]>;
 }
 
 /**
@@ -32,11 +37,15 @@ export interface RawQueryClient {
  *
  * The prune is its own statement on purpose (Codex 7648689894). Inside step 1, a second writer that waited on the
  * first one's `Device` row lock still reads history from the snapshot its statement started with, which misses
- * the first writer's row, so pruning there left `HISTORY_KEEP + 1` rows. A later statement takes a fresh
- * snapshot. Every insert is followed by its own prune, and the last prune to start sees every insert committed
- * before it, so the bound holds after any overlap. A prune that sees an older state only removes rows that are
- * older than `HISTORY_KEEP` others, which the final state would remove too. A crash between the two statements
- * leaves one extra row until the next change.
+ * the first writer's row, so pruning there left `HISTORY_KEEP + 1` rows. A later statement in READ COMMITTED takes
+ * a fresh snapshot and sees it.
+ *
+ * Both statements run in **one transaction** (Codex 7648802634), so the bound is never left broken: if the prune
+ * fails, or the task dies between the two, the change and its row roll back and the next report simply makes the
+ * change again (the change log line is written by the caller only after this returns). The prune runs on every
+ * report, so it reads at most `HISTORY_KEEP + 1` index entries of one device and, on an unchanged report, deletes
+ * nothing: an unchanged report still writes nothing. The cost of that is one transaction (two statements) per
+ * report instead of one statement.
  *
  * The comparison is `IS DISTINCT FROM`, which is null-safe: a device reporting for the first time (all four
  * columns null) is a change (#528 review advisory 1).
@@ -48,7 +57,7 @@ export async function recordDeviceBuild(
   deviceId: string,
   client: ClientIdentity,
 ): Promise<BuildChange | null> {
-  const rows = await db.$queryRaw<Array<{ fromBuild: number | null }>>(Prisma.sql`
+  const change = db.$queryRaw<Array<{ fromBuild: number | null }>>(Prisma.sql`
     WITH upd AS (
       UPDATE "Device"
       SET "previousClientVersion" = "clientVersion",
@@ -76,8 +85,7 @@ export async function recordDeviceBuild(
            (SELECT count(*) FROM ins)::int AS "inserted"
     FROM upd
   `);
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  await db.$queryRaw(Prisma.sql`
+  const prune = db.$queryRaw(Prisma.sql`
     DELETE FROM "DeviceClientBuild"
     WHERE "deviceId" = ${deviceId}
       AND "id" NOT IN (
@@ -88,6 +96,11 @@ export async function recordDeviceBuild(
       )
     RETURNING "id"
   `);
+  // Prisma queries are lazy: nothing runs until they are awaited or handed to `$transaction`.
+  const [rows] = db.$transaction
+    ? ((await db.$transaction([change, prune])) as [Array<{ fromBuild: number | null }>, unknown])
+    : [await change, await prune];
+  if (!Array.isArray(rows) || rows.length === 0) return null;
   const fromBuild = rows[0]?.fromBuild;
   return { fromBuild: typeof fromBuild === "number" ? fromBuild : null, toBuild: client.build };
 }

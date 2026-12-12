@@ -155,7 +155,10 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       headers: { ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+7 (full)" },
     });
 
-    const sql = prismaMock.$queryRaw.mock.calls.at(-1)?.[0] as { values?: unknown[]; strings?: string[] } | undefined;
+    // The change statement (the prune that follows it in the same transaction carries only the device id).
+    const sql = prismaMock.$queryRaw.mock.calls
+      .map((c: unknown[]) => c[0] as { values?: unknown[]; strings?: string[] })
+      .find((q) => (q?.strings ?? []).join("$").includes('UPDATE "Device"'));
     expect(sql?.values).toEqual(expect.arrayContaining(["dev-1", "child-android", "0.2.0", 7, "full"]));
   });
 
@@ -173,7 +176,9 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       headers: { ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+7 (full)" },
     });
 
-    const text = ((prismaMock.$queryRaw.mock.calls.at(-1)?.[0] as { strings?: string[] })?.strings ?? []).join("$");
+    const text = prismaMock.$queryRaw.mock.calls
+      .map((c: unknown[]) => ((c[0] as { strings?: string[] })?.strings ?? []).join("$"))
+      .find((t: string) => t.includes('UPDATE "Device"')) ?? "";
     for (const column of ["clientApp", "clientVersion", "clientBuild", "clientFlavour"]) {
       expect(text).toContain(`"${column}" IS DISTINCT FROM`);
     }
