@@ -17,6 +17,7 @@ import '../providers/notification_levels_provider.dart'
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
+import 'notification_history.dart';
 
 /// What a wake did. Every path returns one; none throws, because a background
 /// isolate that throws is a wake the OS may stop scheduling.
@@ -121,8 +122,9 @@ class BackgroundAlertWake {
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
   final LocalNotifier notifier;
-  final Future<Set<String>> Function() readShown;
-  final Future<void> Function(Set<String>) writeShown;
+  final Future<Set<String>> Function(Set<String> candidates) readShown;
+  /// Adds presentation keys without replacing earlier history.
+  final Future<void> Function(Set<String> keys) writeShown;
   final AlertPresentationClaimer claimer;
   final bool presentGroupedDeliveries;
 
@@ -158,7 +160,13 @@ class BackgroundAlertWake {
         throw ArgumentError('unexpected fetch result: $other');
     }
 
-    final shown = await readShown();
+    final candidates = notificationHistoryKeys(alerts);
+    final Set<String> shown;
+    try {
+      shown = await readShown(candidates);
+    } catch (_) {
+      return WakeOutcome.failed;
+    }
     final plan = planNotifications(
       alerts: alerts,
       alreadyShown: shown,
@@ -195,54 +203,41 @@ class BackgroundAlertWake {
         claimedToShow.add(delivery);
       }
     }
-    if (claimedToShow.isEmpty) {
-      if (silenced.isNotEmpty) {
-        final latestShown = await readShown();
-        final shownNow = plan.toShow.map((d) => d.rememberKey).toSet();
-        final merged = {
-          ...latestShown,
-          ...shown,
-          ...plan.remember.where((id) => !shownNow.contains(id) || silenced.contains(id)),
-        };
-        await writeShown(compactShownNotificationKeys(merged, limit: maxRememberedIds));
-      }
-      return WakeOutcome.nothingNew;
-    }
-
+    final toShowKeys = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
     final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
+    final handled = {
+      for (final key in plan.remember)
+        if (!toShowKeys.contains(key) || silenced.contains(key)) key,
+    };
+    if (claimedToShow.isEmpty && silenced.isEmpty) return WakeOutcome.nothingNew;
+
     try {
+      // A wake that was reading settings while another presenter posted may
+      // acquire the claim after that presenter has released it. Check only the
+      // current page again so a stale plan cannot post that delivery twice.
+      final latest = await readShown(candidates);
+      final stillFresh = planNotifications(
+        alerts: alerts,
+        alreadyShown: latest,
+        presentGroupedDeliveries: presentGroupedDeliveries,
+      ).toShow.map((delivery) => delivery.key).toSet();
+      var didShow = false;
       for (final delivery in claimedToShow) {
+        if (!stillFresh.contains(delivery.key)) continue;
         final quiet = notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.quiet;
         await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet));
+        handled.add(delivery.rememberKey);
+        didShow = true;
       }
+      if (handled.isNotEmpty) await writeShown(handled);
+      return didShow ? WakeOutcome.shown : WakeOutcome.nothingNew;
     } catch (_) {
-      // A post failed: release claims and write nothing, so the next wake
-      // retries these alerts cleanly (#395 review F5, #1028).
-      claimer.releaseAll(claimedIds);
+      // A post failed. Releasing claims allows the next wake to retry.
       return WakeOutcome.failed;
-    }
-
-    try {
-      // Re-read shown before merging so concurrent handlers never clobber
-      // each other's persisted ids.
-      final latestShown = await readShown();
-      final claimedSet = claimedToShow.map((delivery) => delivery.rememberKey).toSet();
-      final toShowSet = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-      final remember =
-          plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
-      final merged = {...latestShown, ...shown, ...remember};
-      // Bounded so the store cannot grow without limit across months of wakes.
-      final bounded = compactShownNotificationKeys(merged, limit: maxRememberedIds);
-      await writeShown(bounded);
     } finally {
       claimer.releaseAll(claimedIds);
     }
-    return WakeOutcome.shown;
   }
-
-  /// How many shown-alert ids are kept. A wake reads at most a page of alerts,
-  /// so this only has to cover recent history, not everything ever shown.
-  static const maxRememberedIds = 50;
 }
 
 /// Which language a lock-screen row speaks (#395 review, #1148 7-locale rollout).
@@ -289,8 +284,6 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await (await buildWake()).run();
 }
 
-const _shownKey = 'push.shownAlertIds';
-
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
 Future<BackgroundAlertWake> buildWake({
@@ -298,6 +291,7 @@ Future<BackgroundAlertWake> buildWake({
   HttpClientAdapter? httpClientAdapter,
 }) async {
   const storage = FlutterSecureStorage();
+  final history = NotificationHistory();
   final prefs = await SharedPreferences.getInstance();
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
@@ -348,19 +342,8 @@ Future<BackgroundAlertWake> buildWake({
       }
     },
     notifier: FlutterLocalNotifier(),
-    readShown: () async {
-      final p = await SharedPreferences.getInstance();
-      // #1028: reload so the foreground isolate sees alert ids persisted by the
-      // background isolate (and vice versa), preventing duplicate notifications.
-      try {
-        await p.reload();
-      } catch (_) {}
-      return (p.getStringList(_shownKey) ?? const []).toSet();
-    },
-    writeShown: (ids) async {
-      final p = await SharedPreferences.getInstance();
-      await p.setStringList(_shownKey, ids.toList(growable: false));
-    },
+    readShown: history.read,
+    writeShown: history.record,
     toVisible: (alert) => VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en'),
   );
 }

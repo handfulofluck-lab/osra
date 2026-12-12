@@ -1,0 +1,1 @@
+- Fixed Parent notifications replaying an older unread alert after newer notifications filled the recent-history list. Background and iOS foreground presentation now keep persisted delivery records across wakes and preserve existing local history on upgrade (#1802).
