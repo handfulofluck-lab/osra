@@ -1472,6 +1472,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "Telefon {child} perlu dikemas kini",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "Telefon anak perlu dikemas kini",
+  "alertBodyUpdateBlocked": "Telefon tidak dapat mengemas kini OSRA sendiri. Buka OSRA pada telefon itu dan ketik pemberitahuan kemas kini untuk memasangnya.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
   "playProtectUpdateWaitingTitle": "Kemas kini memerlukan satu ketikan pada telefon {childName}",

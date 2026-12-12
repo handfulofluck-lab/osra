@@ -55,4 +55,14 @@ internal object ChildUpdateSchedule {
             OneTimeWorkRequestBuilder<FullUpdateWorker>().build(),
         )
     }
+
+    /** #1704: triggers an immediate update check when a retained APK is missing or fails re-verification on tap. */
+    fun requestImmediate(context: Context) {
+        if (FullUpdateConfig.forBuild() == null) return
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_UPDATE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<FullUpdateWorker>().build(),
+        )
+    }
 }

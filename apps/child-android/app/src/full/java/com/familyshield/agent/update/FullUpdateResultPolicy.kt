@@ -12,10 +12,12 @@ import com.familyshield.agent.network.dto.AlertDto
 internal object FullUpdateResultPolicy {
 
     const val CATEGORY_UPDATE_DECLINED = "update_declined"
+    const val TYPE_UPDATE_BLOCKED = "update_blocked"
     const val REASON_ABORTED = "aborted"
     const val REASON_BLOCKED = "blocked"
     const val REASON_FAILURE = "failure"
     const val REASON_GUIDE_DISMISSED = "guide_dismissed"
+    const val REASON_SYSTEM_BLOCKED = "system_blocked"
 
     enum class Outcome {
         NEEDS_CONFIRMATION,
@@ -106,4 +108,72 @@ internal object FullUpdateResultPolicy {
         },
         dedupeKey = dedupeKey(deviceId, targetVersion),
     )
+
+    /** #1704: one blocked-auto-update parent alert per target build. */
+    fun shouldAlertBlocked(targetVersion: Long, lastAlertedVersion: Long): Boolean =
+        targetVersion > 0L && targetVersion != lastAlertedVersion
+
+    fun blockedDedupeKey(deviceId: String?, targetVersion: Long): String? {
+        if (deviceId.isNullOrBlank() || targetVersion <= 0L) return null
+        return "$deviceId|$TYPE_UPDATE_BLOCKED|$targetVersion"
+    }
+
+    /**
+     * #1704: parent alert when the phone itself blocked background installation (e.g. MIUI
+     * `PKMSImpl` pre-prompt `INSTALL_FAILED_ABORTED`). Distinct from `update_declined` so the
+     * child is never blamed, carries zero raw Android status codes, and is canonicalized by the
+     * server into `alertBodyUpdateBlocked` with the child's display name.
+     */
+    fun buildBlockedAlert(
+        childId: String,
+        deviceId: String?,
+        targetVersion: Long,
+    ): AlertDto = AlertDto(
+        childId = childId,
+        deviceId = deviceId,
+        severity = "warning",
+        category = CATEGORY_UPDATE_DECLINED,
+        title = "Update needed on child's phone",
+        body = "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+        metadata = buildMap {
+            put("type", TYPE_UPDATE_BLOCKED)
+            if (targetVersion > 0L) put("targetBuild", targetVersion.toString())
+            put("reason", REASON_SYSTEM_BLOCKED)
+        },
+        dedupeKey = blockedDedupeKey(deviceId, targetVersion),
+    )
+}
+
+/** #1704: persisted proof metadata for the retained verified Child Full update APK. */
+internal data class RetainedUpdateMetadata(
+    val versionCode: Long,
+    val sha256: String,
+    val size: Long,
+)
+
+/**
+ * #1704: pure gating policy for reusing a previously downloaded, signature-verified Child Full APK
+ * on notification tap without re-downloading it, and cleaning it up once installed.
+ */
+internal object RetainedUpdatePolicy {
+    private val sha256Hex = Regex("^[a-fA-F0-9]{64}$")
+
+    fun canInstallRetained(
+        metadata: RetainedUpdateMetadata?,
+        installedVersion: Long,
+        expectedTargetVersion: Long,
+        fileExists: Boolean,
+        fileSize: Long,
+    ): Boolean {
+        if (metadata == null || !fileExists) return false
+        if (metadata.versionCode <= installedVersion) return false
+        if (expectedTargetVersion > 0L && metadata.versionCode != expectedTargetVersion) return false
+        if (metadata.size <= 0L || fileSize != metadata.size) return false
+        return sha256Hex.matches(metadata.sha256)
+    }
+
+    fun shouldDeleteRetained(
+        metadata: RetainedUpdateMetadata?,
+        installedVersion: Long,
+    ): Boolean = metadata != null && installedVersion >= metadata.versionCode
 }

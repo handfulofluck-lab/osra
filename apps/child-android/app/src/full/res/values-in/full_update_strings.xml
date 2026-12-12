@@ -13,4 +13,6 @@
     <string name="full_update_guide_anim_done_title">Diperbarui</string>
     <string name="full_update_guide_continue">Lanjutkan pemasangan</string>
     <string name="full_update_guide_not_now">Nanti saja</string>
+    <string name="full_update_blocked_title">OSRA perlu diperbarui</string>
+    <string name="full_update_blocked_body">Ketuk untuk memasangnya, atau minta orang tuamu.</string>
 </resources>

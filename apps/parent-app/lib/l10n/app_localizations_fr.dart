@@ -5630,6 +5630,19 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'Mise à jour nécessaire sur le téléphone de $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'Mise à jour nécessaire sur le téléphone de l’enfant';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.';
+
+  @override
   String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
 
   @override

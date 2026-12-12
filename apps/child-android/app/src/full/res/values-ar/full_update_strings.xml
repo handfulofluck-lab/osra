@@ -12,4 +12,6 @@
     <string name="full_update_guide_anim_done_title">تم التحديث</string>
     <string name="full_update_guide_continue">المتابعة للتثبيت</string>
     <string name="full_update_guide_not_now">ليس الآن</string>
+    <string name="full_update_blocked_title">يحتاج تطبيق أسرة إلى تحديث</string>
+    <string name="full_update_blocked_body">اضغط لتثبيته، أو اطلب من وليّ أمرك.</string>
 </resources>

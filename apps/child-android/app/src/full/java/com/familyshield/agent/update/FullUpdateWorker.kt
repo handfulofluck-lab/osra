@@ -39,6 +39,7 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
     }
 
     private fun checkAndUpdate(config: FullUpdateConfig) {
+        FullUpdater.cleanupInstalledRetainedApk(applicationContext, BuildConfig.VERSION_CODE.toLong())
         val transport = FullUpdateTransport(config.endpoints)
         val store = FullUpdateState(applicationContext)
         val bytes = transport.read(config.endpoints.manifestUrl, FullUpdatePolicy.MAX_MANIFEST_BYTES.toLong()) {
@@ -185,6 +186,36 @@ internal class FullUpdateState(context: Context) {
         prefs.edit().putLong("declined_alerted_version", targetVersion).commit()
     }
 
+    /** #1704: one parent alert per target build when background installation is blocked by the OS/OEM. */
+    fun claimBlockedAlert(targetVersion: Long): Boolean = synchronized(blockedLock) {
+        val previous = prefs.getLong("blocked_alerted_version", 0L)
+        if (!FullUpdateResultPolicy.shouldAlertBlocked(targetVersion, previous)) return false
+        prefs.edit().putLong("blocked_alerted_version", targetVersion).commit()
+    }
+
+    fun saveRetainedUpdate(versionCode: Long, sha256: String, size: Long): Boolean =
+        prefs.edit()
+            .putLong("retained_version", versionCode)
+            .putString("retained_sha256", sha256)
+            .putLong("retained_size", size)
+            .commit()
+
+    fun retainedUpdate(): RetainedUpdateMetadata? {
+        val version = prefs.getLong("retained_version", 0L)
+        val sha256 = prefs.getString("retained_sha256", null)?.trim().orEmpty()
+        val size = prefs.getLong("retained_size", 0L)
+        if (version <= 0L || sha256.isEmpty() || size <= 0L) return null
+        return RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+    }
+
+    fun clearRetainedUpdate() {
+        prefs.edit()
+            .remove("retained_version")
+            .remove("retained_sha256")
+            .remove("retained_size")
+            .apply()
+    }
+
     fun isStale(): Boolean = prefs.getBoolean("stale", false)
 
     fun stale() {
@@ -206,5 +237,6 @@ internal class FullUpdateState(context: Context) {
     companion object {
         private const val PROMPT_INTERVAL_MS = 6 * 60 * 60 * 1000L
         private val declinedLock = Any()
+        private val blockedLock = Any()
     }
 }

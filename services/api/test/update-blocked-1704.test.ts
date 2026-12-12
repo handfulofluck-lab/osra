@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { ALERT_BODY_KEYS } from "@familyshield/shared-types";
+import { signV2 } from "../src/lib/internalAuth.js";
+import { alertsRoutes } from "../src/routes/alerts.js";
+import {
+  runOutdatedFullUpdateCheck,
+  updateBlockedDedupeKey,
+  updateDeclinedDedupeKey,
+  updateOverdueDedupeKey,
+} from "../src/jobs/outdatedFullUpdate.js";
+import { clearOpenUpdateBlockedAlertsForBuild } from "../src/lib/updateBlockedRecovery.js";
+import { buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+
+/**
+ * #1704: MIUI / OEM blocked Child Full auto-update recovery (`update_blocked` immediate parent
+ * alert, 24 h backstop dedupe, and clearing when telemetry reports the new build).
+ *
+ * Fail-first mutants caught:
+ * - M1: Remove `"alertBodyUpdateBlocked"` from `ALERT_BODY_KEYS` or skip `isUpdateBlocked`
+ *   canonicalization in `alerts.ts` -> canonicalization + dedupe test fails.
+ * - M2: Drop `blockedKey` from `runOutdatedFullUpdateCheck` dedupe query -> backstop double-page
+ *   prevention test fails.
+ * - M3: Skip `type === "update_blocked"` or `reportedBuild < targetBuild` check in
+ *   `clearOpenUpdateBlockedAlertsForBuild` -> build-report clearing test fails.
+ */
+
+vi.mock("../src/db.js", async () => {
+  const { prismaMock } = await import("./helpers.js");
+  return { prisma: prismaMock };
+});
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ notifyParentsOfAlert: vi.fn(async () => undefined) }));
+
+describe("#1704 POST /v1/alerts/internal update_blocked", () => {
+  let app: FastifyInstance;
+  const SECRET = "test-internal-secret-1704";
+
+  beforeEach(async () => {
+    resetPrismaMock();
+    process.env.INTERNAL_HMAC_SECRET = SECRET;
+    app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Zayd",
+      family: { timezone: "Asia/Dubai" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null });
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      deviceKeyHash: null,
+      revokedAt: null,
+      pairedAt: new Date("2026-12-01T00:00:00.000Z"),
+      setupCompletedAt: new Date("2026-12-01T00:10:00.000Z"),
+    });
+  });
+
+  afterEach(async () => app.close());
+
+  it("canonicalizes update_blocked with server-owned bodyKey and dedupes once per (device, targetBuild)", async () => {
+    expect(ALERT_BODY_KEYS).toContain("alertBodyUpdateBlocked");
+
+    const payload = {
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "critical",
+      category: "update_declined",
+      title: "RAW PKMSImpl error",
+      body: "Spoofed client text",
+      metadata: { type: "update_blocked", targetBuild: "1788", reason: "aborted" },
+      dedupeKey: "arbitrary-client-key",
+    };
+    const raw = JSON.stringify(payload);
+    const headers = {
+      "content-type": "application/json",
+      ...signV2(SECRET, raw, { caller: "ai-engine" }),
+    };
+
+    let stored: Record<string, unknown> | null = null;
+    prismaMock.alert.findFirst.mockImplementation(async () => stored);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      stored = { id: "alert-blk-1", ...data };
+      return stored;
+    });
+
+    const first = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(first.statusCode).toBe(201);
+    const alert = first.json().alert;
+    expect(alert.category).toBe("update_declined");
+    expect(alert.severity).toBe("warning");
+    expect(alert.title).toBe("Update needed on Zayd's phone");
+    expect(alert.body).toBe(
+      "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+    );
+    expect(alert.metadata).toMatchObject({
+      type: "update_blocked",
+      targetBuild: 1788,
+      reason: "system_blocked",
+      bodyKey: "alertBodyUpdateBlocked",
+      bodyParams: { childName: "Zayd" },
+    });
+    expect(alert.dedupeKey).toBe(updateBlockedDedupeKey("dev-1", 1788));
+
+    // Repeated MIUI pre-prompt failure for the same target build deduplicates onto the single row.
+    const second = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(second.statusCode).toBe(200);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves update_declined classification unchanged for real declines", async () => {
+    const payload = {
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "update_declined",
+      title: "OSRA update not installed",
+      body: "Fallback",
+      metadata: { type: "update_declined", targetBuild: "1788", reason: "aborted" },
+    };
+    const raw = JSON.stringify(payload);
+    const headers = {
+      "content-type": "application/json",
+      ...signV2(SECRET, raw, { caller: "ai-engine" }),
+    };
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "alert-dec-1",
+      ...data,
+    }));
+
+    const res = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(res.statusCode).toBe(201);
+    const alert = res.json().alert;
+    expect(alert.metadata).toMatchObject({
+      type: "update_declined",
+      bodyKey: "alertBodyUpdateDeclined",
+    });
+    expect(alert.dedupeKey).toBe(updateDeclinedDedupeKey("dev-1", 1788));
+  });
+});
+
+describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
+  beforeEach(() => resetPrismaMock());
+
+  it("does not raise 24 h update_overdue when update_blocked already alerted for that build", async () => {
+    const now = new Date("2026-12-12T12:00:00.000Z");
+    prismaMock.device.findMany.mockResolvedValue([
+      {
+        id: "dev-1",
+        childId: "child-1",
+        capabilities: {
+          client: { app: "child-android", version: "0.2.0", build: 1688, flavour: "full" },
+          grants: { install_updates: "granted" },
+          features: { app_blocking: "ready" },
+          pendingUpdate: { currentBuild: 1688, readyBuild: 1788, detectedAt: "2026-12-10T00:00:00.000Z" },
+        },
+        child: { familyId: "fam-1", displayName: "Zayd" },
+      },
+    ]);
+    let seenKeys: string[] = [];
+    prismaMock.alert.findFirst.mockImplementation(async (args: { where?: { dedupeKey?: { in?: string[] } } }) => {
+      seenKeys = args?.where?.dedupeKey?.in ?? [];
+      return seenKeys.includes(updateBlockedDedupeKey("dev-1", 1788)) ? { id: "existing-blk" } : null;
+    });
+
+    const raised = await runOutdatedFullUpdateCheck(now, {});
+    expect(raised).toBe(0);
+    expect(seenKeys).toEqual([
+      updateDeclinedDedupeKey("dev-1", 1788),
+      updateBlockedDedupeKey("dev-1", 1788),
+      updateOverdueDedupeKey("dev-1", 1788),
+    ]);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("clears only open update_blocked alerts whose targetBuild <= reportedBuild, leaving declines and newer targets open", async () => {
+    const now = new Date("2026-12-12T04:00:00.000Z");
+    prismaMock.alert.findMany.mockResolvedValue([
+      { id: "blk-1788", metadata: { type: "update_blocked", targetBuild: 1788, reason: "system_blocked" } },
+      { id: "blk-1800", metadata: { type: "update_blocked", targetBuild: 1800, reason: "system_blocked" } },
+      { id: "dec-1788", metadata: { type: "update_declined", targetBuild: 1788, reason: "aborted" } },
+    ]);
+    const updated: Array<{ id: string; data: Record<string, unknown> }> = [];
+    prismaMock.alert.update.mockImplementation(
+      async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        updated.push({ id: where.id, data });
+        return { id: where.id, ...data };
+      },
+    );
+
+    const cleared = await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1788, now);
+    expect(cleared).toBe(1);
+    expect(updated).toHaveLength(1);
+    expect(updated[0].id).toBe("blk-1788");
+    expect(updated[0].data).toMatchObject({
+      acknowledged: true,
+      metadata: {
+        type: "update_blocked",
+        targetBuild: 1788,
+        resolvedByBuild: 1788,
+        resolvedAt: now.toISOString(),
+      },
+    });
+  });
+});

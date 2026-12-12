@@ -5582,6 +5582,18 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'Ponsel $child perlu diperbarui';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric => 'Ponsel anak perlu diperbarui';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Ponsel tidak dapat memperbarui OSRA sendiri. Buka OSRA di ponsel tersebut dan ketuk notifikasi pembaruan untuk memasangnya.';
+
+  @override
   String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
