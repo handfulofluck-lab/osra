@@ -117,6 +117,16 @@ public sealed class BlocklistCategoryDto
     [JsonPropertyName("appsWindows")] public List<string>? AppsWindows { get; set; }
 }
 
+/// <summary>#1811: alert-only helpline entry from GET /v1/blocklists (never blocked).</summary>
+public sealed class HelplineEntryDto
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("topic")] public string? Topic { get; set; }
+    [JsonPropertyName("domains")] public List<string>? Domains { get; set; }
+    [JsonPropertyName("paths")] public List<string>? Paths { get; set; }
+}
+
 /// <summary>Wire shape of GET /v1/blocklists (BlocklistPack, see packages/shared-types world-class.ts).</summary>
 public sealed class BlocklistPackDto
 {
@@ -128,6 +138,9 @@ public sealed class BlocklistPackDto
 
     /// <summary>Per-category domain and app lists.</summary>
     [JsonPropertyName("categories")] public List<BlocklistCategoryDto>? Categories { get; set; }
+
+    /// <summary>#1811: alert-only helplines (never blocked; raise one deduped alert per service/day).</summary>
+    [JsonPropertyName("helplines")] public List<HelplineEntryDto>? Helplines { get; set; }
 }
 
 /// <summary>A pending device command polled from GET /v1/devices/:id/commands.</summary>
@@ -169,6 +182,9 @@ public sealed class AlertDto
 
     /// <summary>Free-form metadata.</summary>
     [JsonPropertyName("metadata")] public Dictionary<string, object>? Metadata { get; set; }
+
+    /// <summary>Optional producer idempotency key (#225 / #1811).</summary>
+    [JsonPropertyName("dedupeKey")] public string? DedupeKey { get; set; }
 }
 
 /// <summary>One buffered URL log row.</summary>

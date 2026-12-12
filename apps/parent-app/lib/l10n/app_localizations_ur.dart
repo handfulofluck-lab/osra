@@ -6425,4 +6425,19 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بیونس آئرس';
+
+  @override
+  String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
+
+  @override
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کا دورہ کیا گیا';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'کسی مدد یا ہنگامی خدمت کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔';
 }

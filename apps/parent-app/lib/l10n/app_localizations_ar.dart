@@ -6696,4 +6696,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بوينس آيرس';
+
+  @override
+  String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
+
+  @override
+  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'تمت زيارة $service. لا تُحظر خدمات المساعدة والطوارئ أبدًا.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'تمت زيارة خدمة مساعدة أو طوارئ. لا تُحظر خدمات المساعدة والطوارئ أبدًا.';
 }

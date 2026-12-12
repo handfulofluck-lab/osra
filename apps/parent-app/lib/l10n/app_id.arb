@@ -1737,5 +1737,17 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "alertCategoryHelplineVisit": "Layanan bantuan dan krisis",
+  "alertTitleHelplineVisit": "Layanan bantuan atau krisis dikunjungi",
+  "alertBodyHelplineVisit": "Mengunjungi {service}. Layanan bantuan dan krisis tidak pernah diblokir.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Sebuah layanan bantuan atau krisis dikunjungi. Layanan bantuan dan krisis tidak pernah diblokir."
 }

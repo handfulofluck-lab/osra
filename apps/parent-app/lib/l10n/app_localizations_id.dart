@@ -6424,4 +6424,20 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Layanan bantuan dan krisis';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Layanan bantuan atau krisis dikunjungi';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'Mengunjungi $service. Layanan bantuan dan krisis tidak pernah diblokir.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Sebuah layanan bantuan atau krisis dikunjungi. Layanan bantuan dan krisis tidak pernah diblokir.';
 }

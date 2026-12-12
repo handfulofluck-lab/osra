@@ -23,6 +23,7 @@ public sealed class WebFilterProxy : BackgroundService
     private object? _previousProxyServer;
     private DateTime _lastBlockAlertUtc = DateTime.MinValue;
     private DateTime _lastProxyFailedAlertUtc = DateTime.MinValue;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _sentHelplinesByDay = new();
 
     /// <summary>Creates the proxy service.</summary>
     public WebFilterProxy(ILogger<WebFilterProxy> log, LocalRuleStore store, ApiClient api, AgentConfig config)
@@ -149,6 +150,16 @@ public sealed class WebFilterProxy : BackgroundService
             var url = request.RequestUri?.AbsoluteUri ?? request.Url;
             if (string.IsNullOrWhiteSpace(host)) return;
 
+            // #1811: Precedence 0 — alert-only helplines stay reachable even under Web Filter or
+            // Pause Internet, and raise at most one deduped `helpline_visit` alert per service/day
+            // carrying only `serviceId` (never the raw URL or page path).
+            var helplineServiceId = _store.MatchHelpline(host, url);
+            if (helplineServiceId is not null)
+            {
+                RaiseHelplineAlert(helplineServiceId);
+                return;
+            }
+
             // Feature #11: while paused, sinkhole everything except the rule set's allowedDomains.
             // NOTE: this gate sees plain HTTP and (with inspection on) decrypted HTTPS; opaque
             // CONNECT tunnels still pass while decryptSsl is off — pausing is fail-open for
@@ -222,6 +233,25 @@ public sealed class WebFilterProxy : BackgroundService
         }
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>#1811: Raises at most one deduped helpline_visit warning alert per service per UTC day (zero URL/path).</summary>
+    private void RaiseHelplineAlert(string serviceId)
+    {
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        var key = HelplinePolicy.DedupeKey(serviceId, DateTime.UtcNow);
+        if (!_sentHelplinesByDay.TryAdd(key, 0)) return;
+        _ = _api.PostAlert(new AlertDto
+        {
+            ChildId = _config.ChildId,
+            DeviceId = _config.DeviceId,
+            Severity = "warning",
+            Category = "helpline_visit",
+            Title = "Help or crisis service visited",
+            Body = "A help or crisis service was visited. Help and crisis services are never blocked.",
+            Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
+            DedupeKey = key,
+        });
     }
 
     /// <summary>Raises a throttled web_threat alert so blocked sites appear in the parent app.</summary>

@@ -2350,5 +2350,17 @@
   "tzCityNewYork": "نيويورك",
   "tzCityChicago": "شيكاغو",
   "tzCityLosAngeles": "لوس أنجلوس",
-  "tzCityBuenosAires": "بوينس آيرس"
+  "tzCityBuenosAires": "بوينس آيرس",
+  "alertCategoryHelplineVisit": "خدمات المساعدة والطوارئ",
+  "alertTitleHelplineVisit": "تمت زيارة خدمة مساعدة أو طوارئ",
+  "alertBodyHelplineVisit": "تمت زيارة {service}. لا تُحظر خدمات المساعدة والطوارئ أبدًا.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. لا تُحظر خدمات المساعدة والطوارئ أبدًا."
 }

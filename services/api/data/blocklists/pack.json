@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-11T00:00:00.000Z",
+  "updatedAt": "2026-12-13T00:00:00.000Z",
   "categories": [
     {
       "category": "pornography",
@@ -404,6 +404,111 @@
       ],
       "appsAndroid": [],
       "appsWindows": []
+    }
+  ],
+  "helplines": [
+    {
+      "id": "988lifeline",
+      "name": "988 Suicide & Crisis Lifeline",
+      "topic": "crisis",
+      "domains": ["988lifeline.org", "suicidepreventionlifeline.org"]
+    },
+    {
+      "id": "crisistextline",
+      "name": "Crisis Text Line",
+      "topic": "crisis",
+      "domains": ["crisistextline.org"]
+    },
+    {
+      "id": "samaritans",
+      "name": "Samaritans",
+      "topic": "crisis",
+      "domains": ["samaritans.org"]
+    },
+    {
+      "id": "befrienders",
+      "name": "Befrienders Worldwide",
+      "topic": "crisis",
+      "domains": ["befrienders.org"]
+    },
+    {
+      "id": "findahelpline",
+      "name": "Find A Helpline",
+      "topic": "crisis",
+      "domains": ["findahelpline.com"]
+    },
+    {
+      "id": "lifeline_au",
+      "name": "Lifeline",
+      "topic": "crisis",
+      "domains": ["lifeline.org.au"]
+    },
+    {
+      "id": "kidshelpphone",
+      "name": "Kids Help Phone",
+      "topic": "crisis",
+      "domains": ["kidshelpphone.ca"]
+    },
+    {
+      "id": "childline_uk",
+      "name": "Childline",
+      "topic": "abuse",
+      "domains": ["childline.org.uk"]
+    },
+    {
+      "id": "childhelp",
+      "name": "Childhelp National Child Abuse Hotline",
+      "topic": "abuse",
+      "domains": ["childhelphotline.org", "childhelp.org"]
+    },
+    {
+      "id": "thehotline",
+      "name": "National Domestic Violence Hotline",
+      "topic": "abuse",
+      "domains": ["thehotline.org"]
+    },
+    {
+      "id": "nspcc",
+      "name": "NSPCC",
+      "topic": "abuse",
+      "domains": ["nspcc.org.uk"]
+    },
+    {
+      "id": "dfwac_uae",
+      "name": "Dubai Foundation for Women and Children",
+      "topic": "abuse",
+      "domains": ["dfwac.ae"]
+    },
+    {
+      "id": "moi_child_uae",
+      "name": "UAE Child Protection Centre",
+      "topic": "abuse",
+      "domains": ["moi-cpc.gov.ae"]
+    },
+    {
+      "id": "redcross",
+      "name": "Red Cross / Red Crescent",
+      "topic": "disaster",
+      "domains": ["redcross.org", "redcross.org.uk", "rcrc.ae", "ifrc.org"]
+    },
+    {
+      "id": "fema",
+      "name": "FEMA Disaster Assistance",
+      "topic": "disaster",
+      "domains": ["fema.gov", "ready.gov", "disasterassistance.gov"]
+    },
+    {
+      "id": "ncema_uae",
+      "name": "UAE National Emergency Crisis & Disasters Management",
+      "topic": "disaster",
+      "domains": ["ncema.gov.ae"]
+    },
+    {
+      "id": "reddit_suicidewatch",
+      "name": "SuicideWatch (Reddit)",
+      "topic": "crisis",
+      "domains": [],
+      "paths": ["reddit.com/r/suicidewatch"]
     }
   ]
 }

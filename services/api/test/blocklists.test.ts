@@ -71,6 +71,58 @@ describe("blocklist pack (Feature #1)", () => {
     }
     const lgbt = body.categories.find((c: { category: string }) => c.category === "lgbt");
     expect(lgbt.paths).toContain("reddit.com/r/lgbt");
+
+    // #1811: alert-only helplines are strictly disjoint from every blocked category (including lgbt)
+    // and carry well-formed lowercase ids, domains, and host/path rules.
+    // Mutant: copy a helpline domain into any blocked category (or copy an #1810 lgbt helpline into
+    // `helplines`) and this assertion fails immediately.
+    expect(Array.isArray(body.helplines)).toBe(true);
+    expect(body.helplines.length).toBeGreaterThanOrEqual(15);
+    const blockedDomains = new Set<string>();
+    const blockedPaths = new Set<string>();
+    for (const entry of body.categories) {
+      for (const d of entry.domains as string[]) blockedDomains.add(d.toLowerCase());
+      for (const p of (entry.paths ?? []) as string[]) blockedPaths.add(p.toLowerCase());
+    }
+    const lgbtHelplineDomains = new Set([
+      "thetrevorproject.org",
+      "trevorspace.org",
+      "translifeline.org",
+      "lgbthotline.org",
+      "glbthotline.org",
+      "switchboard.lgbt",
+      "lgbt.foundation",
+      "mindout.org.uk",
+      "mermaidsuk.org.uk",
+      "itgetsbetter.org",
+      "qchatspace.org",
+      "pflag.org",
+    ]);
+    const seenIds = new Set<string>();
+    for (const h of body.helplines as Array<{
+      id: string;
+      name: string;
+      topic: string;
+      domains: string[];
+      paths?: string[];
+    }>) {
+      expect(h.id).toMatch(/^[a-z0-9_-]{2,48}$/);
+      expect(seenIds.has(h.id)).toBe(false);
+      seenIds.add(h.id);
+      expect(h.name.trim().length).toBeGreaterThan(0);
+      expect(["crisis", "abuse", "disaster", "support"]).toContain(h.topic);
+      expect(h.domains.length + (h.paths?.length ?? 0)).toBeGreaterThan(0);
+      for (const d of h.domains) {
+        expect(d).toBe(d.toLowerCase());
+        expect(blockedDomains.has(d)).toBe(false);
+        expect(lgbtHelplineDomains.has(d)).toBe(false);
+      }
+      for (const p of h.paths ?? []) {
+        expect(p).toBe(p.toLowerCase());
+        expect(p).toMatch(/^[a-z0-9.-]+\.[a-z]{2,}\/[^\s?#]+$/);
+        expect(blockedPaths.has(p)).toBe(false);
+      }
+    }
     await app.close();
   });
 

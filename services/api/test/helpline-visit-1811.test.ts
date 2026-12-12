@@ -1,0 +1,191 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import Fastify, { type FastifyInstance } from "fastify";
+import fastifyJwt from "@fastify/jwt";
+import { alertsRoutes } from "../src/routes/alerts.js";
+import { resolveHelplineAlert } from "../src/lib/helplines.js";
+import {
+  NOTIFICATION_CATEGORIES,
+  NotificationLevelsWriteSchema,
+  isLockedCategory,
+  levelFor,
+} from "../src/lib/notificationLevels.js";
+import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
+import { createHmac } from "node:crypto";
+
+vi.mock("../src/db.js", async () => {
+  const { prismaMock } = await import("./helpers.js");
+  return { prisma: prismaMock };
+});
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
+
+const TEST_HMAC_VALUE = "test-internal-hmac-value-for-1811";
+
+let nonceSeq = 0;
+
+function signInternal(body: string): Record<string, string> {
+  const secret = process.env.INTERNAL_HMAC_SECRET ?? "";
+  const ts = String(Math.floor(Date.now() / 1000));
+  const nonce = `helpline-1811-nonce-${++nonceSeq}-${"a".repeat(16)}`;
+  const sig = createHmac("sha256", secret).update(`${ts}.${nonce}.${body}`).digest("hex");
+  return {
+    "content-type": "application/json",
+    "x-familyshield-timestamp": ts,
+    "x-familyshield-nonce": nonce,
+    "x-familyshield-caller": "ai-engine",
+    "x-familyshield-signature": sig,
+  };
+}
+
+async function buildApp(): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false });
+  await app.register(fastifyJwt, { secret: "test-secret" });
+  await app.register(alertsRoutes, { prefix: "/v1/alerts" });
+  await app.ready();
+  return app;
+}
+
+/**
+ * #1811: helpline visits stay open and alert the parent with server-authoritative
+ * service names, zero URL/path metadata, per-service-per-UTC-day dedupe, severity
+ * warning, and an unlocked `helpline_visit` notification level defaulting to `alert`.
+ *
+ * Mutants:
+ * - Pass client `metadata.serviceName` or `metadata.url` through untouched → fails sanitization test.
+ * - Drop `helpline_visit` from `NOTIFICATION_CATEGORIES` or lock it → fails notification-level test.
+ * - Allow client `severity: "info"` to override `"warning"` → fails severity test.
+ */
+describe("helpline_visit alerts (#1811)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    process.env.INTERNAL_HMAC_SECRET = TEST_HMAC_VALUE;
+  });
+
+  it("resolves known helpline IDs from pack.json and strips untrusted client fields", () => {
+    const fixed = new Date("2026-12-13T10:00:00.000Z");
+    const resolved = resolveHelplineAlert(
+      {
+        serviceId: "988lifeline",
+        serviceName: "Forged Name",
+        url: "https://988lifeline.org/chat/private-path",
+        path: "/chat/private-path",
+      },
+      fixed,
+    );
+    expect(resolved.metadata).toEqual({
+      serviceId: "988lifeline",
+      serviceName: "988 Suicide & Crisis Lifeline",
+      topic: "crisis",
+    });
+    expect(resolved.bodyKey).toBe("alertBodyHelplineVisit");
+    expect(resolved.params).toEqual({ service: "988 Suicide & Crisis Lifeline" });
+    expect(resolved.dedupeKey).toBe("helpline:988lifeline:2026-12-13");
+  });
+
+  it("fails closed to alertBodyHelplineVisitNoName for unknown or missing serviceId", () => {
+    const fixed = new Date("2026-12-13T10:00:00.000Z");
+    const resolved = resolveHelplineAlert(
+      { serviceId: "unknown-spoof", serviceName: "Spoofed", url: "https://evil.test/x" },
+      fixed,
+    );
+    expect(resolved.metadata).toEqual({});
+    expect(resolved.bodyKey).toBe("alertBodyHelplineVisitNoName");
+    expect(resolved.params).toEqual({});
+    expect(resolved.dedupeKey).toBe("helpline:unknown:2026-12-13");
+  });
+
+  it("includes helpline_visit in NOTIFICATION_CATEGORIES as unlocked default alert", () => {
+    expect(NOTIFICATION_CATEGORIES).toContain("helpline_visit");
+    expect(isLockedCategory("helpline_visit")).toBe(false);
+    expect(levelFor(null, "helpline_visit")).toBe("alert");
+    expect(NotificationLevelsWriteSchema.safeParse({ levels: { helpline_visit: "quiet" } }).success).toBe(true);
+    expect(NotificationLevelsWriteSchema.safeParse({ levels: { helpline_visit: "app_only" } }).success).toBe(true);
+  });
+
+  it("POST /v1/alerts/internal writes server-authoritative warning alert with zero URL/path and dedupes per service/day", async () => {
+    const app = await buildApp();
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Alex",
+      family: { timezone: "UTC" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "consent-1",
+      childId: "child-1",
+      revokedAt: null,
+      expiresAt: null,
+    });
+    const createdRow = {
+      id: "alert-hl-1",
+      childId: "child-1",
+      familyId: "fam-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "helpline_visit",
+      title: "Help or crisis service visited",
+      body: "Visited Childline. Help and crisis services are never blocked.",
+      metadata: {
+        serviceId: "childline_uk",
+        serviceName: "Childline",
+        topic: "abuse",
+        bodyKey: "alertBodyHelplineVisit",
+        bodyParams: { service: "Childline" },
+      },
+      dedupeKey: `helpline:childline_uk:${new Date().toISOString().slice(0, 10)}`,
+      acknowledged: false,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    };
+    prismaMock.alert.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(createdRow);
+    prismaMock.alert.create.mockResolvedValue(createdRow);
+    prismaMock.parent.findMany.mockResolvedValue([]);
+
+    const payload = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "info",
+      category: "helpline_visit",
+      title: "Untrusted client title",
+      body: "Untrusted client body",
+      metadata: {
+        serviceId: "childline_uk",
+        serviceName: "Spoofed Name",
+        url: "https://childline.org.uk/get-support/1-2-1-counsellor-chat",
+      },
+    });
+
+    const first = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: signInternal(payload),
+      payload,
+    });
+    expect(first.statusCode).toBe(201);
+    const createCall = prismaMock.alert.create.mock.calls[0]?.[0]?.data;
+    expect(createCall.severity).toBe("warning");
+    expect(createCall.title).toBe("Help or crisis service visited");
+    expect(createCall.metadata).toEqual({
+      serviceId: "childline_uk",
+      serviceName: "Childline",
+      topic: "abuse",
+      bodyKey: "alertBodyHelplineVisit",
+      bodyParams: { service: "Childline" },
+    });
+    expect(createCall.metadata.url).toBeUndefined();
+    expect(createCall.dedupeKey).toMatch(/^helpline:childline_uk:\d{4}-\d{2}-\d{2}$/);
+
+    // Second visit to the same service on the same UTC day deduplicates (200, no second insert).
+    const second = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: signInternal(payload),
+      payload,
+    });
+    expect(second.statusCode).toBe(200);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+});

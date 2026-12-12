@@ -3863,5 +3863,17 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
+  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
+  "alertBodyHelplineVisit": "Consultation de {service}. Les services d’aide et d’urgence ne sont jamais bloqués.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Les services d’aide et d’urgence ne sont jamais bloqués."
 }

@@ -37,6 +37,7 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { resolveHelplineAlert } from "../lib/helplines.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -81,6 +82,7 @@ const InternalAlertSchema = z.object({
     "update_declined",
     "unknown_contact",
     "ring",
+    "helpline_visit",
   ]),
   title: z.string().min(1),
   body: z.string().min(1),
@@ -622,17 +624,28 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "info";
     }
 
+    // #1811: helpline visits are alert-only (never blocked), severity warning, server-authoritative
+    // service name lookup from pack.json (zero URL/path stored), deduped once per service per UTC day.
+    const resolvedHelpline = category === "helpline_visit" ? resolveHelplineAlert(acceptedMetadata) : null;
+    if (resolvedHelpline) {
+      acceptedMetadata = resolvedHelpline.metadata;
+      effectiveTitle = resolvedHelpline.title;
+      effectiveBody = resolvedHelpline.body;
+      effectiveSeverity = "warning";
+    }
+
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
     // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
     const redactSite = category === "web_threat" && !siteNamesEnabled();
     const safeMetadata = redactSite ? redactBlockedSiteHost(metadata) : acceptedMetadata;
     // ADR-0047: held retries share a separate namespace so a real post-setup event with the
     // producer's original key creates a new visible row instead of deduplicating the held one.
+    const baseDedupeKey = resolvedHelpline ? resolvedHelpline.dedupeKey : effectiveDedupeKey;
     const safeDedupeKey = redactSite
       ? redactedBlockedSiteKey()
-      : heldDuringSetup && effectiveDedupeKey
-        ? `held|${effectiveDedupeKey}`
-        : effectiveDedupeKey;
+      : heldDuringSetup && baseDedupeKey
+        ? `held|${baseDedupeKey}`
+        : baseDedupeKey;
 
     // #1222 (Karim, 26 Nov): blocked sites and apps follow the #1139 grouped-alert rule. The first attempts
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
@@ -680,13 +693,15 @@ export async function alertsRoutes(app: FastifyInstance) {
           : redactSite
             ? "Your child tried to open a blocked site."
             : effectiveBody,
-      ...(isUpdateBlocked
-        ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
-        : isUpdateDeclined
-          ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
-          : isUnpairedByParentPin
-            ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-            : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+      ...(resolvedHelpline
+        ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }
+        : isUpdateBlocked
+          ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
+          : isUpdateDeclined
+            ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
+            : isUnpairedByParentPin
+              ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
+              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

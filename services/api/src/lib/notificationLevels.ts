@@ -36,6 +36,7 @@ export const NOTIFICATION_CATEGORIES = [
   "sos",
   "tamper",
   "self_harm",
+  "helpline_visit",
   "grooming",
   "cyberbullying",
   "ai_concern",

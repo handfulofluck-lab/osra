@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 class FilterVpnService : VpnService() {
     @Inject lateinit var rules: RuleRepository
     @Inject lateinit var blocklist: BlocklistStore
+    @Inject lateinit var helplineReporter: HelplineAlertReporter
     @Inject lateinit var api: com.familyshield.agent.network.ApiService
     @Inject lateinit var settings: com.familyshield.agent.data.AgentSettings
     // S1 (osra-security#39): this service became a collector in #830/#841, so it is the one collector that
@@ -317,6 +318,7 @@ class FilterVpnService : VpnService() {
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
             packLoaded = blocklist.packStored(),
             blockedCategories = wf?.blockedCategories ?: emptyList(),
+            helplineDomains = blocklist.helplineDomains().keys,
         )
     }
 
@@ -445,6 +447,12 @@ class FilterVpnService : VpnService() {
             val d = DnsFilterPolicy.decide(q.name, config)
             when (d.action) {
                 DnsFilterPolicy.Action.FORWARD -> {
+                    // #1811: alert-only helpline visits always stay open and raise one deduped warning per service/day.
+                    if (d.reason == "helpline") {
+                        HelplinePolicy.matchDomain(q.name, blocklist.helplineDomains())?.let { serviceId ->
+                            helplineReporter.report(serviceId)
+                        }
+                    }
                     // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
                     // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
                     // later merge cannot drop the feature and leave the tests green.
