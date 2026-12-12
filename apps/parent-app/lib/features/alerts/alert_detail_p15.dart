@@ -9,6 +9,7 @@ import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -186,7 +187,16 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final contactName = contactUncertain ? null : alert.socialContactName;
     final contactDisplay =
         contactName != null ? firstStrongIsolate(contactName) : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
+    // #1735: header, coaching card and the block action follow who wrote the flagged line. Until the
+    // message is loaded, when the phone could not tell, or when the alert's flagged messages do not all
+    // have the same direction, that is "not known" and the header and card are neutral.
+    final flaggedDirection = alertFlaggedDirection(alert, exactEvent, linkedEvents);
+    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
+    final showHelpBlock = showsHelpBlockAction(
+      flaggedDirection: flaggedDirection,
+      category: alert.category,
+      concernTypes: concernTypes,
+    );
 
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
@@ -207,7 +217,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final availability =
         resolveSocialPreviewAvailability(alert, eventsAsync, exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = coachCardFor(alert.category, concernTypes);
+    final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('p15AlertDetailScroll'),
@@ -461,18 +471,20 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             }
           },
         ),
-        const SizedBox(height: AppSpace.xs),
-        _ActionTile(
-          tileKey: const ValueKey('p15Action-helpBlock'),
-          icon: Icons.person_off_outlined,
-          title: l10n.p15HelpChildBlockContact(childName, contactDisplay),
-          onTap: () => _showHelpBlockDialog(
-            context,
-            childDisplay: childName,
-            contactDisplay: contactDisplay,
-            appDisplay: appDisplay,
+        if (showHelpBlock) ...[
+          const SizedBox(height: AppSpace.xs),
+          _ActionTile(
+            tileKey: const ValueKey('p15Action-helpBlock'),
+            icon: Icons.person_off_outlined,
+            title: l10n.p15HelpChildBlockContact(childName, contactDisplay),
+            onTap: () => _showHelpBlockDialog(
+              context,
+              childDisplay: childName,
+              contactDisplay: contactDisplay,
+              appDisplay: appDisplay,
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: AppSpace.xs),
         _ActionTile(
           tileKey: const ValueKey('p15Action-limits'),

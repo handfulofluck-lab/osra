@@ -5077,6 +5077,19 @@ class AppLocalizationsId extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Terkirim';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Dikirim ke $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Chat dengan $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Pengirim belum dipastikan';
+
+  @override
   String get chatNameUncertainTitle => 'Nama obrolan belum pasti';
 
   @override
@@ -5588,6 +5601,19 @@ class AppLocalizationsId extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return 'Ponsel $childName menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'OSRA perlu diperbarui di ponsel $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'OSRA perlu diperbarui di ponsel anak Anda';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Ponsel tidak dapat memperbarui OSRA sendiri. Buka OSRA di ponsel tersebut dan ketuk notifikasi pembaruan untuk memasangnya.';
 
   @override
   String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
