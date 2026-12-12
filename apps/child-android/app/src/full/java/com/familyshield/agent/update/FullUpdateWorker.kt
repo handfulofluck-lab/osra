@@ -35,6 +35,8 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         } catch (_: SecurityException) {
             Log.w(TAG, "update_install_permission_unavailable")
             Result.success()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 

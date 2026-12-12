@@ -150,17 +150,19 @@ class PlaceNameText extends ConsumerWidget {
   final LocationPing ping;
   final TextStyle? style;
   final int maxLines;
-  const PlaceNameText({super.key, required this.ping, this.style, this.maxLines = 2});
+  final String? unavailableText;
+  const PlaceNameText({super.key, required this.ping, this.style, this.maxLines = 2, this.unavailableText});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
     final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang)));
+    final unavailable = unavailableText ?? l10n.locationAddressUnavailable;
     final text = place.when(
-      data: (name) => name ?? l10n.locationAddressUnavailable,
+      data: (name) => name ?? unavailable,
       loading: () => l10n.locationFindingAddress,
-      error: (_, __) => l10n.locationAddressUnavailable,
+      error: (_, __) => unavailable,
     );
     return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }

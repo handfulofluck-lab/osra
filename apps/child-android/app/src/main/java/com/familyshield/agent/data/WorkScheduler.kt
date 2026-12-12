@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit
  */
 object WorkScheduler {
 
-    /** Enqueues (or keeps) the rules-sync (6 h), command-poll (60 s), telemetry (15 min) and
-     * midnight-reset (24 h) jobs. */
+    /** Enqueues (or updates) the rules-sync (6 h), command-poll (15 min backstop), scan-flush (15 min),
+     * pending-ping (30 min), telemetry (15 min) and midnight-reset (24 h) jobs. */
     fun scheduleAll(context: Context) {
         val wm = WorkManager.getInstance(context)
         // #1658: one-time work enqueued by an older build under these names still carries the network
@@ -39,18 +39,22 @@ object WorkScheduler {
             PeriodicWorkRequestBuilder<RulesSyncWorker>(6, TimeUnit.HOURS)
                 .build(),
         )
-        // NOTE: §14.2 keeps FCM receivers but adds HTTP polling so testers without FCM get commands.
-        // NOTE: WorkManager clamps any periodic interval below 15 min up to 15 min, so this "60 s"
-        // poll effectively runs every ~15 min; the true 60 s cadence is covered by LocationService's
-        // in-process command loop while the foreground service runs.
+        // NOTE: §14.2 keeps FCM receivers and adds HTTP polling so testers without FCM get commands.
+        // #1658 Part B (item 5): WorkManager's minimum periodic interval is 15 min (an older 60 s request
+        // was silently clamped up to 15 min). Real sub-minute command latency comes from LocationService's
+        // in-process poll loop (10 s while locked/paused, <=60 s screen on, X-Poll-After 600 s / 60 s idle)
+        // plus expedited CommandPollWorker.requestFetchNow on FCM wake; this periodic job is the 15-min
+        // backstop when LocationService is not running.
         wm.enqueueUniquePeriodicWork(
             CommandPollWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<CommandPollWorker>(60, TimeUnit.SECONDS)
+            PeriodicWorkRequestBuilder<CommandPollWorker>(15, TimeUnit.MINUTES)
                 .build(),
         )
         // Plan 2.6: the scan queue's periodic drain.
         com.familyshield.agent.social.ScanFlushWorker.schedulePeriodic(context)
+        // #1658 Part B: register PendingPingWorker here too so fresh pairing schedules it before first reboot.
+        com.familyshield.agent.services.PendingPingWorker.schedule(context)
         wm.enqueueUniquePeriodicWork(
             TelemetryWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,

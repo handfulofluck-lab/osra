@@ -48,8 +48,16 @@ const String kMapsApiKey = String.fromEnvironment('MAPS_API_KEY');
 bool mapIsAvailable(TargetPlatform platform, {String key = kMapsApiKey}) =>
     platform != TargetPlatform.iOS || key.isNotEmpty;
 
-/// Issue #672: a point the map was opened **for** — an SOS alert's fix. The map is the same screen the
-/// tab shows; a focus only decides where the camera starts and adds one marker, so there is no second map.
+/// Open the system map at an explicit point when the family map cannot render.
+Uri platformMapPinUri(TargetPlatform platform, {required double lat, required double lng, required String label}) {
+  final point = '$lat,$lng';
+  final encodedLabel = Uri.encodeComponent(label);
+  return platform == TargetPlatform.android
+      ? Uri.parse('geo:$point?q=$point($encodedLabel)')
+      : Uri.parse('https://maps.apple.com/?ll=$point&q=$encodedLabel');
+}
+
+/// A location the family map was opened for.
 @immutable
 class MapFocus {
   final LatLng position;
@@ -62,12 +70,18 @@ class MapFocus {
   /// the child pins already draw. Null means the circle is not drawn — never a guessed radius.
   final double? accuracyM;
 
-  const MapFocus({required this.position, this.label = '', this.accuracyM});
+  final bool isAlert;
+  final String? childId;
+
+  const MapFocus({required this.position, this.label = '', this.accuracyM, this.isAlert = true, this.childId});
 
   /// From the fix an alert carried. The one conversion the alerts screen needs, so it never imports
   /// `google_maps_flutter` to open the map.
   factory MapFocus.fromFix(AlertFix fix, {String label = '', double? accuracyM}) =>
       MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: accuracyM ?? fix.accuracyM);
+
+  factory MapFocus.fromPing(LocationPing fix, {required String childId, required String label}) =>
+      MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: fix.accuracyM, isAlert: false, childId: childId);
 }
 
 /// Where a map visit starts, and how close: the alert's fix when the map was opened for one, else the first
@@ -81,7 +95,7 @@ class MapFocus {
 class FamilyMapScreen extends ConsumerWidget {
   const FamilyMapScreen({super.key, this.focus});
 
-  /// Issue #672: set when the map was opened on an alert's fix. Absent for the tab.
+  /// Set when the map opens on a specific fix. Absent for the tab.
   final MapFocus? focus;
 
   /// Center for a new fence: the first child's latest ping, else 0,0 — a
@@ -342,25 +356,31 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     // #672: the alert's fix is drawn whatever the children's pings say — the whole point of the visit is a
     // point in the past, and a child whose last ping is elsewhere must not hide it.
     final focus = widget.focus;
+    final focusColor = focus?.isAlert == false ? context.tokens.primary : context.tokens.danger;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final useExistingPin = focus != null && markers.any(
+      (marker) => marker.markerId.value == focus.childId && marker.position == focus.position,
+    );
     if (focus != null) {
-      markers.add(Marker(
-        markerId: const MarkerId('alert-fix'),
-        position: focus.position,
-        // The marker helper takes a hue, not a colour, so the `danger` token cannot be applied directly;
-        // hueRed is the same red the token carries (#672 UI/UX review, noted in the PR).
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-        infoWindow: InfoWindow(title: focus.label),
-      ));
+      final focusId = focus.isAlert ? 'alert-fix' : 'child-card-fix';
+      if (!useExistingPin) {
+        markers.add(Marker(
+          markerId: MarkerId(focusId),
+          position: focus.position,
+          icon: BitmapDescriptor.defaultMarkerWithHue(focus.isAlert ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure),
+          infoWindow: InfoWindow(title: focus.label),
+        ));
+      }
       // The accuracy circle the child pins already draw: a parent deciding whether the point is a house or
       // a street needs to know how sure the fix is (#672 UI/UX review).
       final accuracy = focus.accuracyM;
       if (accuracy != null && accuracy > 0) {
         circles.add(Circle(
-          circleId: const CircleId('alert-fix-accuracy'),
+          circleId: CircleId('$focusId-accuracy'),
           center: focus.position,
           radius: accuracy,
-          fillColor: context.tokens.danger.withValues(alpha: 0.12),
-          strokeColor: context.tokens.danger,
+          fillColor: focusColor.withValues(alpha: 0.12),
+          strokeColor: focusColor,
           strokeWidth: 1,
         ));
       }
@@ -433,8 +453,8 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     radius: focus.accuracyM!,
                     useRadiusInMeter: true,
-                    color: context.tokens.danger.withValues(alpha: 0.12),
-                    borderColor: context.tokens.danger,
+                    color: focusColor.withValues(alpha: 0.12),
+                    borderColor: focusColor,
                     borderStrokeWidth: 1,
                   ),
               ]),
@@ -442,14 +462,14 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                 for (final pin in osmPins)
                   fm.Marker(
                     point: ll.LatLng(pin.ping.lat, pin.ping.lng),
-                    width: 140,
-                    height: 72,
+                    width: (140 * textScale).clamp(140.0, 220.0),
+                    height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
                     child: GestureDetector(
                       key: ValueKey('osmPin-${pin.child.id}'),
                       onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Material(
                             elevation: 1,
@@ -464,13 +484,13 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       ),
                     ),
                   ),
-                if (focus != null)
+                if (focus != null && !useExistingPin)
                   fm.Marker(
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     width: 40,
                     height: 40,
                     alignment: Alignment.topCenter,
-                    child: OutlinedPin(color: context.tokens.danger),
+                    child: OutlinedPin(color: focusColor),
                   ),
               ]),
               const OsmAttribution(),

@@ -506,6 +506,14 @@ public final class RingController: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             guard generation == self.deadlineGeneration,
                   let current = self.state, current.commandId == id, current.stopSource == nil else { return }
+            // #1744: the wait is over and this task now does the timeout's work. `stop()` and
+            // `armDeadline()` both start with `cancelDeadline()`, which cancels `deadlineTask`; while the
+            // handle still pointed at this task that cancelled the task doing the stop, and the "timed
+            // out" report was then sent from a cancelled task. `URLSession` refuses a request from a
+            // cancelled task, so the report stayed pending until the next resume. Dropping the handle
+            // here means a later `cancelDeadline()` has no waiting task to cancel; a newer operation is
+            // still told apart by `deadlineGeneration` and `operationGeneration`, as before.
+            self.deadlineTask = nil
             guard RingPolicy.hasTimedOut(current, nowWall: self.now(), nowMonotonic: self.monotonic(),
                                          restarted: self.restarted) else {
                 self.armDeadline()
