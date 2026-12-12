@@ -44,7 +44,12 @@ export function shouldPush(alert: Pick<AlertLike, "severity" | "category" | "met
   // Issue #889 (UI/UX Bureau ruling): routine `info` restarts (< 30 min gap) stay in the Alerts list
   // and unread badge without waking the parent's phone; `warning` restarts (>= 30 min gap) still push.
   if (alert.category === "device_restarted" && sev === "info") return false;
-  // SOS and tamper always wake the parent regardless of the floor.
+  // #1010: the informational agent-update notice stays in Alerts without waking the phone.
+  // Other informational tamper rows, such as setup completion, keep their established delivery policy.
+  const tamperType = typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
+    ? (alert.metadata as Record<string, unknown>).type
+    : undefined;
+  if (alert.category === "tamper" && sev === "info" && tamperType === "replaced") return false;
   if (alert.category === "sos" || alert.category === "tamper") return true;
   return SEVERITY_RANK[sev] >= SEVERITY_RANK[min];
 }

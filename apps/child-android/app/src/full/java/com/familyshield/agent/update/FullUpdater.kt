@@ -337,10 +337,10 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             state.clearRetainedUpdateIfAtOrBelow(upToVersion)
             val remainingActive = state.retainedUpdate()
             val dir = retainedDir(context)
-            runCatching {
-                pruneRetainedArchivesUpTo(dir, upToVersion, remainingActive)
-                pruneOrphanedTempFiles(dir)
-            }
+            // #1763 follow-up (Fable): isolate archive pruning and temp pruning so an exception in one
+            // never skips the other on the same cleanup pass.
+            runCatching { pruneRetainedArchivesUpTo(dir, upToVersion, remainingActive) }
+            runCatching { pruneOrphanedTempFiles(dir) }
         }
 
         internal fun cleanupInstalledRetainedApk(context: Context, installedVersion: Long) {

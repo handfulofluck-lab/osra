@@ -6,6 +6,13 @@ import com.familyshield.agent.setup.AccessibilityBindingState
  * #1706: pure, JVM-testable policy for distinguishing brief transient accessibility unbinds
  * (e.g., UiAutomation 1.7 s suspend, MIUI OneKeyClean 2.2 s restart, app replace 5.6 s) from a
  * real protection switch-off, and for emitting at most one "back on" recovery update per off/on pair.
+ *
+ * Whole-process kill note (#1726 follow-up): if Android kills the entire OSRA process without
+ * invoking `onUnbind`, no unbind timestamp is persisted; the 10 s grace window on a poll
+ * `ENABLED_BUT_NOT_BOUND` sighting is therefore counted from the first check after restart, and a
+ * rebind within 10 s of that check is treated as brief regardless of total process downtime.
+ * Prolonged process absence cannot be measured locally by the agent and is covered by the server's
+ * silent-device alert instead.
  */
 object AccessibilityRecoveryPolicy {
 
@@ -75,6 +82,10 @@ object AccessibilityRecoveryPolicy {
      * Evaluated inside `AccessibilityOffReceiver.checkOnce()` (60 s poll). A real switch-off
      * (`DISABLED`) never defers; an `ENABLED_BUT_NOT_BOUND` observation defers while inside the
      * [BRIEF_UNBIND_GRACE_MS] window so a poll ticking mid-rebind cannot fire a false positive.
+     *
+     * Note (#1726 follow-up): after a full process kill with no persisted `disabledAtMs`, the
+     * 10 s grace starts at this first post-restart check; prolonged process downtime is covered by
+     * the server's silent-device alert.
      */
     fun shouldDeferPollUnbound(
         bindingState: AccessibilityBindingState,
@@ -104,6 +115,37 @@ object AccessibilityRecoveryPolicy {
      */
     fun shouldSendRestoredUpdate(paired: Boolean, reportedOffAtMs: Long): Boolean =
         paired && reportedOffAtMs > 0L
+
+    /**
+     * #1726 follow-up (Fable): atomically coordinates post-send "accessibility off reported" state
+     * with `AccessibilityMonitorService.onServiceConnected()` under [withLock].
+     *
+     * Inside [withLock], if the service is already running (`isServiceRunning() == true`), any
+     * stored reported-off timestamp is cleared (`consumeReportedOff()`) and [emitRestored] is
+     * invoked immediately *after* releasing the lock (never holding the lock across WorkManager
+     * IPC). Otherwise [recordOffReported] arms the next `onServiceConnected()` call. Paired with
+     * `onServiceConnected()` setting `isRunning = true` and consuming the timestamp inside the
+     * same lock, every concurrent off-POST + rebind interleaving emits "back on" exactly once.
+     */
+    fun recordOffPostedOrEmitRestored(
+        withLock: (() -> Boolean) -> Boolean,
+        isServiceRunning: () -> Boolean,
+        consumeReportedOff: () -> Unit,
+        recordOffReported: () -> Unit,
+        emitRestored: () -> Unit,
+    ): Boolean {
+        val alreadyRunning = withLock {
+            if (isServiceRunning()) {
+                consumeReportedOff()
+                true
+            } else {
+                recordOffReported()
+                false
+            }
+        }
+        if (alreadyRunning) emitRestored()
+        return alreadyRunning
+    }
 
     /**
      * WorkManager throws `IllegalArgumentException` if `setExpedited` and `setInitialDelay` are
