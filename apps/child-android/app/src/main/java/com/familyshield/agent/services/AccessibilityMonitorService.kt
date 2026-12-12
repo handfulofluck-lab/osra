@@ -286,6 +286,17 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val guardCover by lazy { PipCoverOverlay(this) }
     private var guardCoverBounds: WindowBounds? = null
 
+    /**
+     * Issue #1236 (gated behind [com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled]):
+     * full-screen `TYPE_ACCESSIBILITY_OVERLAY` backstop covers when MIUI silently aborts
+     * Lock/Block/Guard Activity starts past their retry budgets.
+     */
+    private val lockBackstopCover by lazy { PipCoverOverlay(this) }
+    private val blockBackstopCover by lazy { PipCoverOverlay(this) }
+    private val guardBackstopCover by lazy { PipCoverOverlay(this) }
+    private val guardRetryBudget = OverlayRetryBudget()
+    private var blockBackstopActive = false
+
     /** #1717: bounded teardown of a matched Settings/MIUI task after `TamperGuardTaskActivity.goHome()`. */
     private var settingsTeardownState: SettingsTaskTeardownPolicy.State? = null
     private var settingsTeardownCoverView: android.view.View? = null
@@ -726,6 +737,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         rules.removeRulesChangedListener(rulesChanged)
         pipCover.remove()
         guardCover.remove()
+        removeAllMiuiBackstopCovers()
         finishSettingsTaskTeardown(sendHome = false)
         removeSettingsTeardownCover()
         updateFilterRecoveryCovers(emptySet())
@@ -813,6 +825,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             TamperScreenPolicy.mayHostProtectionScreen(eventPkg)
         ) coverSharedProtectionScreens()
         if (eventPkg == packageName) {
+            // Issue #1236: OSRA's own Activity reached the foreground, so any MIUI backstop cover is unnecessary.
+            removeAllMiuiBackstopCovers()
             // #1442 (Ahmed's rule 7410550983) + #284: every OSRA screen (Home, SOS, block, lock, PIN, ring)
             // counts toward the device's screen time on an unlocked screen, credited to the screen-on bucket
             // and never to the blocked app behind an overlay.
@@ -858,6 +872,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         // records, captures and enforces nothing.
         if (consentState.isPaused()) {
             pipCover.remove()
+            clearBlockBackstop()
+            clearLockBackstop()
             updateFilterRecoveryCovers(emptySet())
             updateLocationOffCovers(emptySet())
             // #460 review: consent withdrawn inside the fallback window must not still show a block
@@ -1112,6 +1128,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
         if (requiredGrantsIncompleteForPairedDevice()) {
             pipCover.update(null)
+            clearBlockBackstop()
             cancelDeferredRaise()
             return
         }
@@ -1125,6 +1142,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         if (found == null) {
             pipCover.update(null)
+            clearBlockBackstop()
             return
         }
         val (pkg, verdict, step) = found
@@ -1158,6 +1176,18 @@ class AccessibilityMonitorService : AccessibilityService() {
                 layout = layout.name.lowercase(),
             )
         }
+        val blockBackstop = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.decideBlockBypass(
+            enabled = com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled,
+            manufacturer = android.os.Build.MANUFACTURER,
+            reportBypass = step.reportBypass,
+            alreadyCovering = blockBackstopActive,
+        )
+        blockBackstopActive = blockBackstop.showAccessibilityCover
+        applyMiuiBackstop(
+            cover = blockBackstopCover,
+            surface = com.familyshield.agent.setup.MiuiBackstopSurface.BLOCK,
+            decision = blockBackstop,
+        )
     }
 
     /**
@@ -1192,18 +1222,15 @@ class AccessibilityMonitorService : AccessibilityService() {
         signature: String,
         layout: WindowLayout,
         what: String,
-    ): Boolean = when (budget.attempt(signature)) {
-        RetryDecision.ATTEMPT -> true
-        RetryDecision.EXHAUSTED_ONCE -> {
+    ): RetryDecision = budget.attempt(signature).also { decision ->
+        if (decision == RetryDecision.EXHAUSTED_ONCE) {
             Log.w(
                 TAG,
                 "$what overlay: retry budget exhausted in ${layout.name.lowercase()} " +
                     "[$signature] — the window state (picture-in-picture / split screen) did not " +
                     "change; not starting another overlay",
             )
-            false
         }
-        RetryDecision.EXHAUSTED -> false
     }
 
     /**
@@ -1531,9 +1558,15 @@ class AccessibilityMonitorService : AccessibilityService() {
                 heldNow = { specialAccessHeld() },
             )
         }
-        if (!settings.isPairedSync()) return
+        if (!settings.isPairedSync()) {
+            clearGuardBackstop()
+            return
+        }
         // Issue #1174 (path 1): never block Settings changes while initial required grants are incomplete.
-        if (requiredGrantsIncompleteForPairedDevice()) return
+        if (requiredGrantsIncompleteForPairedDevice()) {
+            clearGuardBackstop()
+            return
+        }
         // #1717: while tearing down a dismissed Settings/MIUI task underneath our opaque cover,
         // advance teardown on window changes and never re-launch the gate or bump the attempt count.
         val activeTeardown = settingsTeardownState
@@ -1619,8 +1652,14 @@ class AccessibilityMonitorService : AccessibilityService() {
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
         )
-        if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) return // no filter to bypass yet
-        if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
+        if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
+            clearGuardBackstop()
+            return // no filter to bypass yet
+        }
+        if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) {
+            clearGuardBackstop()
+            return
+        }
         if (GuardDismissSettlePolicy.shouldIgnoreTeardown(
                 nowMs = now,
                 lastGuardMs = lastGuardMs,
@@ -1637,6 +1676,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         guardedWindowId = event.windowId
         guardedScreen = screen
         guardedPackage = pkg
+        val guardSignature = "${pkg.orEmpty()}:${screen.name}:${event.windowId}"
+        val guardBackstop = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.decide(
+            enabled = com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled,
+            manufacturer = android.os.Build.MANUFACTURER,
+            retryDecision = guardRetryBudget.attempt(guardSignature),
+        )
+        applyMiuiBackstop(
+            cover = guardBackstopCover,
+            surface = com.familyshield.agent.setup.MiuiBackstopSurface.GUARD,
+            decision = guardBackstop,
+        )
         stepIn(screen, pkg, now)
     }
 
@@ -2071,7 +2121,10 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = effectiveLockMode()
-        if (!LockEnforcementPolicy.isLockingMode(mode)) return
+        if (!LockEnforcementPolicy.isLockingMode(mode)) {
+            clearLockBackstop()
+            return
+        }
         // osra-security#95: never launch LockActivity while the system keyguard is still locked
         // (LockActivity defers to keyguard per #87, so launching over keyguard/AOD only burns lockRetryBudget).
         if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
@@ -2102,17 +2155,85 @@ class AccessibilityMonitorService : AccessibilityService() {
                 protectedOwnScreenShowing,
             )
         }
-        if (!shouldRaise) return
+        if (!shouldRaise) {
+            clearLockBackstop()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastReraiseMs < LockEnforcementPolicy.RERAISE_DEBOUNCE_MS) return
         val signature = snapshot.signature.ifEmpty { "fallback:${fallbackPackage.orEmpty()}" }
-        if (!allowOverlay(lockRetryBudget, signature, snapshot.layout, "lock")) return
+        val retryDecision = allowOverlay(lockRetryBudget, signature, snapshot.layout, "lock")
+        val backstop = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.decide(
+            enabled = com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled,
+            manufacturer = android.os.Build.MANUFACTURER,
+            retryDecision = retryDecision,
+        )
+        if (retryDecision != RetryDecision.ATTEMPT) {
+            applyMiuiBackstop(
+                cover = lockBackstopCover,
+                surface = com.familyshield.agent.setup.MiuiBackstopSurface.LOCK,
+                decision = backstop,
+            )
+            return
+        }
+        lockBackstopCover.remove()
         lastReraiseMs = now
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode),
         )
+    }
+
+    private fun clearLockBackstop() {
+        lockBackstopCover.remove()
+        lockRetryBudget.reset()
+    }
+
+    private fun clearBlockBackstop() {
+        blockBackstopCover.remove()
+        blockBackstopActive = false
+    }
+
+    private fun clearGuardBackstop() {
+        guardBackstopCover.remove()
+        guardRetryBudget.reset()
+    }
+
+    private fun removeAllMiuiBackstopCovers() {
+        clearLockBackstop()
+        clearBlockBackstop()
+        clearGuardBackstop()
+    }
+
+    private fun fullScreenBackstopBounds(): WindowBounds? {
+        val dm = resources.displayMetrics
+        return com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.fullScreenBounds(dm.widthPixels, dm.heightPixels)
+    }
+
+    private fun applyMiuiBackstop(
+        cover: PipCoverOverlay,
+        surface: com.familyshield.agent.setup.MiuiBackstopSurface,
+        decision: com.familyshield.agent.setup.MiuiBackstopDecision,
+    ) {
+        if (!decision.showAccessibilityCover) {
+            cover.remove()
+            return
+        }
+        val bounds = fullScreenBackstopBounds()
+        if (bounds != null) {
+            cover.update(bounds)
+        }
+        if (decision.alertParent) {
+            Log.w(TAG, "MIUI backstop: ${surface.wire} launch aborted; raised accessibility cover (#1236)")
+            TamperAlertWorker.enqueue(
+                this,
+                TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED,
+                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.alertBody(surface),
+                eventAtMs = System.currentTimeMillis(),
+                app = surface.wire,
+            )
+        }
     }
 
     private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<CharSequence?>, depth: Int) {

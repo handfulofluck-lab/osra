@@ -3704,6 +3704,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get grantFullScreenIntent => 'تنبيهات ملء الشاشة';
 
   @override
+  String get grantMiuiPopup => 'النوافذ المنبثقة في الخلفية';
+
+  @override
   String get grantFamilyControls => 'مدة استخدام الجهاز (Family Controls)';
 
   @override

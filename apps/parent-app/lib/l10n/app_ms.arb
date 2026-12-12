@@ -947,6 +947,7 @@
   "phoneSetupUpdateStale": "Telefon ini tidak dapat menyemak kemas kini OSRA terkini.",
   "grantNotificationListener": "Akses pemberitahuan",
   "grantFullScreenIntent": "Amaran skrin penuh",
+  "grantMiuiPopup": "Tetingkap timbul di latar belakang",
   "grantFamilyControls": "Masa Skrin (Kawalan Keluarga)",
   "grantBackgroundRefresh": "Muat semula apl latar belakang",
   "appGroupsTitle": "Kumpulan apl pada iPhone ini",
