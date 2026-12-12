@@ -3330,6 +3330,23 @@
   "socialContextAfterLabel": "Later messages",
   "socialContextDirectionInbound": "Received",
   "socialContextDirectionOutbound": "Sent",
+  "socialAlertSentToContact": "Sent to {contact}",
+  "@socialAlertSentToContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertChatWithContact": "Chat with {contact}",
+  "@socialAlertChatWithContact": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialContextDirectionUnknown": "Sender not confirmed",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
   "chatNameUncertainButton": "Got it",

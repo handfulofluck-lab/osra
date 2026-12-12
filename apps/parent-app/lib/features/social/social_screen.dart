@@ -876,7 +876,8 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
             // Feature #16: same coaching card as alert details,
             // keyed off the AI concern types.
             CoachCardSection(
-                card: coachCardFor('social_concern', e.concernTypes)),
+                card: coachCardFor(
+                    'social_concern', e.concernTypes, e.flaggedDirection)),
           ],
         );
       }),
