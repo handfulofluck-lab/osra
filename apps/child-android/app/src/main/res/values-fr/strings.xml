@@ -488,4 +488,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Paramètre de batterie modifié</string>
     <string name="battery_drop_notice_body">Votre téléphone a cessé de laisser OSRA fonctionner en arrière-plan. Appuyez pour remettre la batterie sur « Aucune restriction ».</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">Le code PIN doit contenir au moins %1$s chiffres.</string>
+    <string name="pin_error_too_long">Le code PIN doit contenir au maximum %1$s chiffres.</string>
+    <string name="pin_error_digits_only">Le code PIN ne doit contenir que des chiffres.</string>
+    <string name="pin_error_same_digit">Choisissez un code PIN dont tous les chiffres ne sont pas identiques.</string>
+    <string name="pin_error_weak">Choisissez un code PIN moins prévisible.</string>
+    <string name="oem_hint_samsung_battery">Samsung : Paramètres › Batterie › Limites utilisation arrière-plan → ajoutez « OSRA » à la liste des applications jamais mises en veille, puis désactivez « Mise en veille applis inutilisées ».</string>
+    <string name="oem_hint_samsung_accessibility">Samsung : Paramètres › Accessibilité › Applications installées › « OSRA » → Activé. Si le service se désactive seul, ajoutez « OSRA » à la liste des applications jamais mises en veille (Paramètres › Batterie › Limites utilisation arrière-plan).</string>
+    <string name="oem_hint_huawei_battery">Huawei : ouvrez les paramètres de lancement d’application dans la batterie pour « OSRA », désactivez la gestion automatique et autorisez le lancement automatique, le lancement secondaire et l’exécution en arrière-plan.</string>
+    <string name="oem_hint_coloros_battery">ColorOS : ouvrez les paramètres de batterie et d’application pour « OSRA », puis autorisez l’activité en arrière-plan et le démarrage automatique.</string>
+    <string name="device_admin_add_explanation">OSRA a besoin des droits d’administrateur de l’appareil pour empêcher la désinstallation de cette application et verrouiller l’appareil lorsque votre parent le demande.</string>
+    <string name="device_admin_disable_warning">La désactivation de l’administrateur OSRA coupe la protection du contrôle parental sur cet appareil. Votre parent en sera informé.</string>
 </resources>
