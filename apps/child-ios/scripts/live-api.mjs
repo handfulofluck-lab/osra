@@ -13,6 +13,7 @@
  * the `screen_time_exceeded` alert the tests sent for that child, tagged with this run's marker.
  */
 import { appendFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const API = process.env.API_BASE ?? "http://127.0.0.1:3000";
 // The seed's development credentials (services/api/scripts/seed.ts, used when SEED_DEMO_PASSWORD is
@@ -38,11 +39,18 @@ const LIVE_RULES = {
 };
 
 async function call(method, path, { token, body } = {}) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    // #1749: no answer at all (connection refused or reset) is reported as status 0 with its reason,
+    // not as an unhandled rejection that ends the script with a stack and no step named.
+    return { status: 0, data: null, error: String(err?.cause?.code ?? err?.cause?.message ?? err?.message ?? err) };
+  }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
   return { status: res.status, data };
@@ -53,9 +61,35 @@ function fail(message) {
   process.exit(1);
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** How an answer reads in a log line: its status, or why there was none. */
+export function describeAnswer(res) {
+  return res.status === 0 ? `no answer (${res.error ?? "unknown"})` : `${res.status}`;
+}
+
+/**
+ * #1749: what a slow macOS runner produces and a second try can cure. 503 is the API's own answer when a
+ * database transaction ran past its limit (PR #1745, job 150440982067: 7.3 s against 5 s while the test
+ * child was created); 0 is no answer at all. The product's limits are not changed for the test's sake.
+ */
+export const SETUP_RETRYABLE = new Set([0, 503]);
+export const SETUP_RETRY_DELAY_MS = 3000;
+
+/** Runs [attempt]; on a retryable answer says so, waits, and runs it exactly once more. Never a third time. */
+export async function withOneRetry(label, attempt, { sleep = wait, log = console.log, delayMs = SETUP_RETRY_DELAY_MS } = {}) {
+  const first = await attempt();
+  if (!SETUP_RETRYABLE.has(first.status)) return first;
+  log(`live-api: ${label} answered ${describeAnswer(first)}; trying once more in ${delayMs / 1000} s`);
+  await sleep(delayMs);
+  const second = await attempt();
+  log(`live-api: ${label} answered ${describeAnswer(second)} on the second try`);
+  return second;
+}
+
 async function login() {
-  const res = await call("POST", "/v1/auth/login", { body: PARENT });
-  if (res.status !== 200 || !res.data?.token) fail(`seeded parent login answered ${res.status}`);
+  const res = await withOneRetry("seeded parent login", () => call("POST", "/v1/auth/login", { body: PARENT }));
+  if (res.status !== 200 || !res.data?.token) fail(`seeded parent login answered ${describeAnswer(res)}`);
   return res.data.token;
 }
 
@@ -67,17 +101,19 @@ function exportEnv(name, value, { secret = false } = {}) {
 
 async function setup() {
   const token = await login();
-  const child = await call("POST", "/v1/family/children", {
+  // #1749: each seeding call gets one more try on a 503 or no answer. A 503 here means the transaction was
+  // rolled back, so the second try does not double anything.
+  const child = await withOneRetry("creating the child", () => call("POST", "/v1/family/children", {
     token,
     body: { displayName: "iOS Live", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
-  });
+  }));
   const childId = child.data?.child?.id ?? child.data?.id;
-  if (child.status !== 201 || !childId) fail(`creating the child answered ${child.status}`);
+  if (child.status !== 201 || !childId) fail(`creating the child answered ${describeAnswer(child)}`);
   // The rules case (6) reads these back as the iPhone (5.5 PR C): one blocked app, one routine on Mon and Sun.
-  const rules = await call("PUT", `/v1/rules/${childId}`, { token, body: LIVE_RULES });
-  if (rules.status !== 200) fail(`setting the child's rules answered ${rules.status}`);
-  const pair = await call("POST", "/v1/devices/pair", { token, body: { childId } });
-  if (pair.status !== 201 || !/^\d{6}$/.test(pair.data?.code ?? "")) fail(`minting a pairing code answered ${pair.status}`);
+  const rules = await withOneRetry("setting the child's rules", () => call("PUT", `/v1/rules/${childId}`, { token, body: LIVE_RULES }));
+  if (rules.status !== 200) fail(`setting the child's rules answered ${describeAnswer(rules)}`);
+  const pair = await withOneRetry("minting a pairing code", () => call("POST", "/v1/devices/pair", { token, body: { childId } }));
+  if (pair.status !== 201 || !/^\d{6}$/.test(pair.data?.code ?? "")) fail(`minting a pairing code answered ${describeAnswer(pair)}`);
   exportEnv("TEST_RUNNER_OSRA_TEST_API_BASE", API);
   exportEnv("TEST_RUNNER_OSRA_TEST_CHILD_ID", childId);
   exportEnv("TEST_RUNNER_OSRA_TEST_PAIR_CODE", pair.data.code, { secret: true });
@@ -140,33 +176,97 @@ async function verify() {
 }
 
 /**
+ * #1749: the approver waits as long as the pairing code lives (600 s). It used to give up after 300 s,
+ * while case 1 kept polling until the code expired, so a claim that arrived late on a slow runner could
+ * never be allowed.
+ */
+export const APPROVE_TIMEOUT_MS = 600_000;
+export const APPROVE_PROGRESS_MS = 30_000;
+
+/** An answer the approver waits through instead of stopping on: no answer, rate limited, or a server error. */
+export function isTransient(status) {
+  return status === 0 || status === 429 || status >= 500;
+}
+
+/**
  * Plan 2.7: the parent approves each new device. Case 1's claim waits for this: it watches the code from
  * the parent's side, checks the pending claim is the simulator's (`platform: "ios"`, the case's device
- * name), taps Allow, and exits 0. It fails rather than approving anything else, and gives up after 5 min.
+ * name), taps Allow, and returns. It throws rather than approving anything else.
+ *
+ * #1749 (main `7268e848`, job 150443793736: case 1 polled 202 for nine minutes and ended "expired", and
+ * nothing said why the parent side never allowed it): a 5xx, a 429 or no answer no longer ends the wait,
+ * it is logged and the watch goes on until the deadline; a progress line every 30 s shows the watch is
+ * alive and what the claim last looked like; and every way out names the number of polls and the last
+ * answer. Kept free of `process.exit` and of the real clock so the test can drive it.
  */
+export async function waitForClaimAndApprove({
+  call: callApi, code, token,
+  now = Date.now, sleep = wait, log = console.log,
+  timeoutMs = APPROVE_TIMEOUT_MS, pollMs = 1000, progressMs = APPROVE_PROGRESS_MS,
+}) {
+  const started = now();
+  let polls = 0;
+  let unusable = 0;
+  let last = "no poll yet";
+  let lastProgress = started;
+  const seconds = () => Math.round((now() - started) / 1000);
+  while (now() - started < timeoutMs) {
+    const res = await callApi("GET", `/v1/devices/pair/${code}/claim`, { token });
+    polls += 1;
+    if (res.status === 200) {
+      last = `200, claim status ${JSON.stringify(res.data?.status ?? null)}`;
+      if (res.data?.status === "pending") {
+        log(`pending claim as the parent sees it: platform=${res.data.platform} deviceName=${res.data.deviceName}`);
+        if (res.data.platform !== "ios" || res.data.deviceName !== "iOS live test") {
+          throw new Error(`the pending claim is not the simulator's (after ${polls} polls, ${seconds()} s)`);
+        }
+        const path = `/v1/devices/pair/claims/${encodeURIComponent(res.data.claimId)}/approve`;
+        let allow = await callApi("POST", path, { token });
+        if (isTransient(allow.status)) {
+          log(`live-api: approving the claim answered ${describeAnswer(allow)}; trying once more in ${pollMs / 1000} s`);
+          await sleep(pollMs);
+          allow = await callApi("POST", path, { token });
+        }
+        if (allow.status !== 200) {
+          throw new Error(`approving the claim answered ${describeAnswer(allow)} (after ${polls} polls, ${seconds()} s)`);
+        }
+        log(`live-api: the parent allowed the iPhone after ${polls} polls, ${seconds()} s`);
+        return { polls, unusable };
+      }
+    } else if (isTransient(res.status)) {
+      unusable += 1;
+      last = describeAnswer(res);
+      log(`live-api: watching the claim answered ${last} at ${seconds()} s; still watching`);
+    } else {
+      const hint = res.status === 404 ? " (404 means the pairing code is unknown or has expired)" : "";
+      throw new Error(`watching the claim answered ${res.status}${hint} after ${polls} polls, ${seconds()} s; last answer before it: ${last}`);
+    }
+    if (now() - lastProgress >= progressMs) {
+      lastProgress = now();
+      log(`live-api: still waiting for the iPhone's claim at ${seconds()} s: ${polls} polls, ${unusable} without a usable answer, last answer: ${last}`);
+    }
+    await sleep(pollMs);
+  }
+  throw new Error(`gave up: no claim was allowed within ${timeoutMs / 1000} s (${polls} polls, ${unusable} without a usable answer, last answer: ${last})`);
+}
+
 async function approve() {
   const code = process.env.OSRA_TEST_PAIR_CODE;
   if (!code) fail("OSRA_TEST_PAIR_CODE is not set (run setup first)");
   const token = await login();
-  const deadline = Date.now() + 300_000;
-  while (Date.now() < deadline) {
-    const res = await call("GET", `/v1/devices/pair/${code}/claim`, { token });
-    if (res.status !== 200) fail(`GET /v1/devices/pair/:code/claim answered ${res.status}`);
-    if (res.data?.status === "pending") {
-      console.log(`pending claim as the parent sees it: platform=${res.data.platform} deviceName=${res.data.deviceName}`);
-      if (res.data.platform !== "ios" || res.data.deviceName !== "iOS live test") fail("the pending claim is not the simulator's");
-      const allow = await call("POST", `/v1/devices/pair/claims/${encodeURIComponent(res.data.claimId)}/approve`, { token });
-      if (allow.status !== 200) fail(`approving the claim answered ${allow.status}`);
-      console.log("live-api: the parent allowed the iPhone");
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 1000));
+  console.log("live-api: the parent is signed in and watching for the iPhone's claim");
+  try {
+    await waitForClaimAndApprove({ call, code, token });
+  } catch (err) {
+    fail(err.message);
   }
-  fail("no claim arrived within 5 minutes");
 }
 
-const mode = process.argv[2];
-if (mode === "setup") await setup();
-else if (mode === "approve") await approve();
-else if (mode === "verify") await verify();
-else fail("usage: live-api.mjs setup|approve|verify");
+// Only when run as a script: the test imports the helpers above without starting a mode.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const mode = process.argv[2];
+  if (mode === "setup") await setup();
+  else if (mode === "approve") await approve();
+  else if (mode === "verify") await verify();
+  else fail("usage: live-api.mjs setup|approve|verify");
+}
