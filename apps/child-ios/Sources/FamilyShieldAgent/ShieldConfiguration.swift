@@ -73,9 +73,10 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         let situation = resolved
         let appKeys = targets.compactMap { $0 }
         let categoryKeys = categoryTargets.compactMap { $0 }
-        var recorded = true
+        var failure: ShieldCauseStore.Failure?
         for target in appKeys + categoryKeys {
-            recorded = ShieldCauseStore.record(situation, for: [target]) && recorded
+            // Every target of this shield is filed with the same cause the text shows.
+            if let failed = ShieldCauseStore.recordFailure(situation, for: [target]) { failure = failed }
         }
         let isDaily: Bool
         switch situation {
@@ -84,7 +85,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         }
         // #1787 device row: which tokens this shield could be tapped on, and whether the record landed. Kinds and
         // counts only — never a token, a bundle identifier or a child or device id.
-        logger.info("shield_cause drawn daily=\(isDaily, privacy: .public) app_keys=\(appKeys.count, privacy: .public) category_keys=\(categoryKeys.count, privacy: .public) recorded=\(recorded, privacy: .public)")
+        logger.info("shield_cause drawn daily=\(isDaily, privacy: .public) app_keys=\(appKeys.count, privacy: .public) category_keys=\(categoryKeys.count, privacy: .public) recorded=\(failure == nil, privacy: .public) failure=\(failure?.rawValue ?? "none", privacy: .public)")
         return ShieldText.make(situation: situation, language: ShieldText.resolvedLanguage())
     }
 
@@ -168,12 +169,38 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         for category: ActivityCategoryToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        respond(to: action, target: ShieldTargetKey.make("category", category), completionHandler: completionHandler)
+        respond(to: action, target: ShieldTargetKey.make("category", category),
+                otherStoreShieldsTarget: { Self.otherStoreShields(category: category) },
+                completionHandler: completionHandler)
+    }
+
+    /// #1787: whether an OSRA store other than the daily limit shields `category`: the parent's rules, app groups,
+    /// Lock or Pause internet. Bedtime and routines are covered by `ShieldText.anyWindowActive`. An unknown policy
+    /// counts as "shields it", so the tap never invents a time request.
+    static func otherStoreShields(category: ActivityCategoryToken) -> Bool {
+        let names = [ScreenTimeController.rulesStoreName, ScreenTimeController.groupsStoreName]
+            + ShieldSet.allCases.map(\.name)
+        for name in names {
+            guard let policy = ManagedSettingsStore(named: name).shield.applicationCategories else { continue }
+            switch policy {
+            case .all:
+                return true
+            case .specific(let tokens, _):
+                if tokens.contains(category) { return true }
+            case .none:
+                continue
+            @unknown default:
+                return true
+            }
+        }
+        return false
     }
 
     /// Routes the tap through `ShieldTapPolicy` (#602): Request access alerts the parent and keeps the shield;
     /// Exit to Home closes the app, is counted, and sends nothing.
-    private func respond(to action: ShieldAction, target: String, completionHandler: (ShieldActionResponse) -> Void) {
+    private func respond(to action: ShieldAction, target: String,
+                         otherStoreShieldsTarget: () -> Bool = { true },
+                         completionHandler: (ShieldActionResponse) -> Void) {
         let tap: ShieldTapPolicy.Tap
         switch action {
         case .primaryButtonPressed: tap = .requestAccess
@@ -181,15 +208,20 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         default: tap = .other
         }
         let outcome = ShieldTapPolicy.outcome(tap)
-        // #1279 / #1787 device row, in every build: which handler fired ('app'/'web'/'category') and what the store
-        // holds for that target ('daily', 'window' or 'missing'). Kinds only — never a token or an id.
+        // #1787: decided on the tap side (`ShieldTapCause`): a recorded row wins, otherwise the daily limit is
+        // derived only when nothing else can be holding the screen.
         let kind = String(target.prefix(while: { $0 != ":" }))
-        let found: String
-        switch ShieldCauseStore.cause(for: target) {
-        case .none: found = "missing"
-        case .some(let cause): found = cause.isDailyLimit ? "daily" : "window"
-        }
-        Self.logger.info("shield_tap handler=\(kind, privacy: .public) action=\(String(describing: action), privacy: .public) cause=\(found, privacy: .public)")
+        let decision = ShieldTapCause.timeRequestResetsAt(
+            target: target, handler: kind,
+            dailyLimitResetsAt: FamilyShieldConfigurationDataSource.dailyLimitResetsAt(),
+            anyWindowActive: ShieldText.anyWindowActive(now: Date(), timeZone: .current,
+                                                        bedtimeStart: RuleStore.bedtimeStart(),
+                                                        bedtimeEnd: RuleStore.bedtimeEnd(),
+                                                        routines: RuleStore.routineSchedules()),
+            otherStoreShieldsTarget: otherStoreShieldsTarget)
+        // #1279 / #1787 device row, in every build: the handler kind, whether it asks for time, and where that
+        // answer came from ('recorded', 'derived' or 'none'). Kinds only — never a token or an id.
+        Self.logger.info("shield_tap handler=\(kind, privacy: .public) action=\(String(describing: action), privacy: .public) time=\(decision.resetsAt != nil, privacy: .public) source=\(decision.source.rawValue, privacy: .public)")
         // #744: one request per target every few minutes; further taps keep the shield and send nothing.
         if outcome.alertsParent,
            ShieldTapPolicy.shouldSendRequest(target: target, defaults: UserDefaults(suiteName: AgentIdentityStore.suiteName)) {
@@ -197,7 +229,7 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
             // the parent's time-request card renders it rather than a generic access alert.
             // U105, Codex's findings: the tap follows the cause the shield was **drawn** with, not a fresh guess,
             // and a sent request is recorded against its reset so the next configuration shows the confirmation.
-            if let resetsAt = ShieldCauseStore.timeRequestResetsAt(for: target) {
+            if let resetsAt = decision.resetsAt {
                 ShieldTimeRequest.send(resetsAt: resetsAt, childId: AlertReporter.pairedChildId(),
                                        deviceId: AlertReporter.pairedDeviceId()) { done in
                     // Case 2: the key names the window it belongs to, so retries inside one day collapse on the

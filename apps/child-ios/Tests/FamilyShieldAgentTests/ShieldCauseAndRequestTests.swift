@@ -59,9 +59,62 @@ final class ShieldCauseAndRequestTests: XCTestCase {
         try Data("x".utf8).write(to: blocker)
         defer { try? FileManager.default.removeItem(at: blocker) }
         ShieldCauseStore.directoryOverride = blocker
+        XCTAssertEqual(ShieldCauseStore.recordFailure(.dailyLimit(resetsAt: day), for: ["app:A"]), .directory,
+                       "the log names the step that failed")
         XCTAssertFalse(ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: ["app:A"]))
         XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: "app:A"))
         ShieldCauseStore.directoryOverride = causeDirectory
+    }
+
+    // MARK: - #1787 device row: the tap decides when the draw could not record
+
+    private func decide(_ target: String, handler: String, daily: Date?, window: Bool = false,
+                        otherStore: Bool = false) -> (resetsAt: Date?, source: ShieldTapCause.Source) {
+        ShieldTapCause.timeRequestResetsAt(target: target, handler: handler, dailyLimitResetsAt: daily,
+                                           anyWindowActive: window, otherStoreShieldsTarget: { otherStore })
+    }
+
+    /// The test iPhone, 12 Dec: `recorded=false`, then a tap on the category handler with no row. The daily limit
+    /// is the only thing that can be holding the screen, so the tap asks for time.
+    func testACategoryTapWithNoRowAsksForTimeWhenOnlyTheDailyLimitHolds() {
+        let result = decide("category:C", handler: "category", daily: day)
+        XCTAssertEqual(result.resetsAt, day)
+        XCTAssertEqual(result.source, .derived)
+    }
+
+    /// A recorded row is the screen's own answer and always wins, both ways.
+    func testARecordedRowWinsOverTheDerivation() {
+        ShieldCauseStore.record(.window(.bedtime(endsAt: "07:00")), for: ["category:C"])
+        let window = decide("category:C", handler: "category", daily: day)
+        XCTAssertNil(window.resetsAt, "drawn as Bedtime, so it asks for access even with the limit spent")
+        XCTAssertEqual(window.source, .recorded)
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: ["app:A"])
+        XCTAssertEqual(decide("app:A", handler: "app", daily: nil).resetsAt, day)
+    }
+
+    /// Every condition holds the derivation back on its own: an app or web tap, no spent limit, a running window,
+    /// or another OSRA store on that category.
+    func testNothingButTheDailyLimitAloneDerivesATimeRequest() {
+        XCTAssertNil(decide("app:A", handler: "app", daily: day).resetsAt, "the daily store shields categories only")
+        XCTAssertNil(decide("web:W", handler: "web", daily: day).resetsAt)
+        XCTAssertNil(decide("category:C", handler: "category", daily: nil).resetsAt, "the limit is not spent")
+        XCTAssertNil(decide("category:C", handler: "category", daily: day, window: true).resetsAt,
+                     "a routine or bedtime may be what the screen shows")
+        XCTAssertNil(decide("category:C", handler: "category", daily: day, otherStore: true).resetsAt,
+                     "the parent's rules, a group, Lock or Pause may be what the screen shows")
+        XCTAssertEqual(decide("category:C", handler: "category", daily: nil).source, .none)
+    }
+
+    func testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let late = ISO8601DateFormatter().date(from: "2030-02-04T23:30:00Z")!
+        let noon = ISO8601DateFormatter().date(from: "2030-02-04T12:00:00Z")!
+        XCTAssertTrue(ShieldText.anyWindowActive(now: late, timeZone: utc, bedtimeStart: "21:00", bedtimeEnd: "07:00",
+                                                 routines: []))
+        XCTAssertFalse(ShieldText.anyWindowActive(now: noon, timeZone: utc, bedtimeStart: "21:00", bedtimeEnd: "07:00",
+                                                  routines: []))
+        XCTAssertFalse(ShieldText.anyWindowActive(now: late, timeZone: utc, bedtimeStart: nil, bedtimeEnd: nil,
+                                                  routines: []))
     }
 
     /// Unpairing also drops the first version's `UserDefaults` map, so nothing of it is left behind.
@@ -176,7 +229,7 @@ final class ShieldCauseAndRequestTests: XCTestCase {
                       "the resolved situation is used for the text and the cause, never a second answer")
         XCTAssertFalse(text.contains("conservative"),
                       "no blanket override: it stripped the daily shield's time request and the window line")
-        XCTAssertTrue(text.contains("ShieldCauseStore.record(situation, for: [target])"),
+        XCTAssertTrue(text.contains("ShieldCauseStore.recordFailure(situation, for: [target])"),
                       "every target of this shield is filed with the same cause the text shows")
     }
 
