@@ -1,0 +1,4 @@
+### Child Android — synchronize accessibility-off reported state with service rebind (#1726 follow-up)
+
+- Closed the millisecond race window noted in the `#1726` review where `AccessibilityMonitorService.onServiceConnected()` could run between the `isRunning` check and `setAccessibilityOffReportedAt` after an `accessibility_off` POST succeeded: `isRunning` transitions and reported-off state reads/writes now execute under `TamperState.withAccessibilityRecoveryLock` via `AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored` (covering worker, direct POST, and poll paths) while keeping WorkManager enqueue outside the lock.
+- Documented the whole-process-kill behaviour in `AccessibilityRecoveryPolicy` (when Android kills the process without `onUnbind`, the 10 s grace starts at the first post-restart poll check and prolonged process absence is covered by the silent-device alert).
