@@ -34,8 +34,10 @@ if ! [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
   echo "::error::BUILD_NUMBER must be a positive integer"
   exit 1
 fi
+SYNTHETIC_MAPS_KEY="osra-synthetic-maps-placeholder"
 if [[ "${CI_SYNTHETIC:-0}" == "1" ]]; then
   unset OSRA_UPLOAD_KEYSTORE OSRA_UPLOAD_KEYSTORE_PASSWORD OSRA_UPLOAD_KEY_ALIAS OSRA_UPLOAD_KEY_PASSWORD
+  export MAPS_API_KEY="$SYNTHETIC_MAPS_KEY"
 fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -124,6 +126,34 @@ grep -q "package: name='com.osratech.parent' versionCode='${BUILD_NUMBER}'" "$BA
 "$AAPT" dump permissions "$APK" > "$PERMISSIONS"
 grep -q "name='android.permission.INTERNET'" "$PERMISSIONS" || { echo "::error::INTERNET is missing"; exit 1; }
 grep -q "name='android.permission.POST_NOTIFICATIONS'" "$PERMISSIONS" || { echo "::error::POST_NOTIFICATIONS is missing"; exit 1; }
+python - "$AAPT" "$APK" "${CI_SYNTHETIC:-0}" "$SYNTHETIC_MAPS_KEY" <<'PY'
+import re
+import subprocess
+import sys
+
+aapt, apk, synthetic, fixture = sys.argv[1:]
+try:
+    manifest = subprocess.run(
+        [aapt, "dump", "xmltree", apk, "AndroidManifest.xml"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+except (OSError, subprocess.CalledProcessError):
+    raise SystemExit("::error::Could not read the packaged Android manifest")
+
+entries = [
+    block for block in re.split(r"(?m)^[ \t]*E: ", manifest)
+    if block.startswith("meta-data ")
+    and re.search(r'android:name\([^)]*\)="com\.google\.android\.geo\.API_KEY"', block)
+]
+value = re.search(r'android:value\([^)]*\)="([^"]*)"', entries[0]) if len(entries) == 1 else None
+key = value.group(1).strip() if value else ""
+if synthetic == "1":
+    if key != fixture:
+        raise SystemExit("::error::Synthetic Parent staging APK does not contain the expected Maps fixture")
+elif not key or key == fixture or key.startswith("${"):
+    raise SystemExit("::error::Parent staging APK has no configured Maps key. Check the approved builder input.")
+print("Parent staging Maps manifest entry verified (value withheld)")
+PY
 if [[ "$APKSIGNER" == *.bat ]]; then
   cmd.exe //c "$APKSIGNER" verify --print-certs "$APK" > "$SIGNER_LOG"
 else
@@ -145,4 +175,4 @@ with open(sys.argv[1], "rb") as handle:
     digest = hashlib.file_digest(handle, "sha256")
 print(f"{digest.hexdigest()} *{sys.argv[1]}")
 PY
-echo "Parent staging APK verified: package, versionCode ${BUILD_NUMBER}, Firebase resources, INTERNET, POST_NOTIFICATIONS and signer"
+echo "Parent staging APK verified: package, versionCode ${BUILD_NUMBER}, Firebase resources, Maps metadata, INTERNET, POST_NOTIFICATIONS and signer"
