@@ -97,6 +97,14 @@ object TamperAlertDedupe {
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_LOCATION_DISABLED}|$eventAtMs"
 
     /**
+     * #1707: one alert per battery episode. Keyed on the instant the watchdog reported it, so WorkManager
+     * retries dedupe on the client and the server while a later episode (after the exemption came back and
+     * was lost again) is a new row.
+     */
+    fun batteryExemptionLostKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST}|$eventAtMs"
+
+    /**
      * #1438: one recovery alert when location is turned back on after an off episode.
      */
     fun locationRestoredKey(deviceId: String?, eventAtMs: Long): String =
