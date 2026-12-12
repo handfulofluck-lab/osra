@@ -3552,6 +3552,24 @@ abstract class AppLocalizations {
   /// **'That password or code was not accepted.'**
   String get mfaReauthFailed;
 
+  /// Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your account password to create new recovery codes.'**
+  String get mfaReauthPasswordExplanation;
+
+  /// No description provided for @mfaReauthPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password.'**
+  String get mfaReauthPasswordRequired;
+
+  /// No description provided for @mfaReauthPasswordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That password was not accepted.'**
+  String get mfaReauthPasswordFailed;
+
   /// No description provided for @mfaEnrollTitle.
   ///
   /// In en, this message translates to:

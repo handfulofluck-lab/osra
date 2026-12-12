@@ -163,7 +163,10 @@ const MfaEnrollSchema = z.object({
  * ADR-0023: the same proof of parentage that replaces a TOTP secret also guards replacing the codes
  * that survive it — a stolen session alone must not hand itself a fresh batch.
  */
-const MfaRecoveryCodeRequestSchema = MfaEnrollSchema;
+const MfaRecoveryCodeRequestSchema = MfaEnrollSchema.extend({
+  // The same bound as change-password: argon2 never runs on an unbounded string from a session holder.
+  password: z.string().min(1).max(256).optional(),
+});
 
 /** ADR-0023: recovery takes the account password and one unused code, nothing else. */
 const MfaRecoverSchema = z.object({
@@ -782,21 +785,25 @@ export async function authRoutes(app: FastifyInstance) {
    * Issue a fresh batch of one-time recovery codes (ADR-0023).
    *
    * Generation and regeneration are the same operation: a batch exists only as hashes, so "show me
-   * the codes again" is not possible by design — the only way to get codes is to replace them. When
-   * a secret exists this requires the #139 proof of parentage, because it invalidates the parent's
-   * saved list; a first batch for an account with no secret needs only the session, exactly as a
-   * first enrolment does.
+   * the codes again" is not possible by design — the only way to get codes is to replace them.
+   *
+   * Every batch needs the #139 proof of parentage, **with or without an authenticator**: the account
+   * password, or a current authenticator code when one is set up. A recovery code signs a parent in
+   * without the second factor they have, so a session alone must not be able to mint them — for a
+   * parent whose second factor is text-message codes only, the password is the proof (hardening,
+   * osra-security#150). A wrong or missing proof is the same neutral `401 reauth_required`, and the
+   * route keeps the shared auth rate limit (`RL`).
    */
   app.post("/mfa/recovery-codes", { preHandler: requireJwt, config: RL }, async (req, reply) => {
     const user = req.user as { sub: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
-    if (parent.mfaSecret) {
-      const parsed = MfaRecoveryCodeRequestSchema.safeParse(req.body ?? {});
-      if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-      if (!(await provesParent(req, parent, parsed.data))) {
-        return reply.code(401).send({ error: "reauth_required" });
-      }
+    const parsed = MfaRecoveryCodeRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    // `provesParent` accepts an authenticator code only when `mfaSecret` exists, so a parent without one
+    // can pass with the password alone.
+    if (!(await provesParent(req, parent, parsed.data))) {
+      return reply.code(401).send({ error: "reauth_required" });
     }
     const issuedAt = new Date();
     const { codes, rows } = newRecoveryCodeRows(parent.id, issuedAt);

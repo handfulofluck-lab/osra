@@ -2123,6 +2123,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mfaReauthFailed => 'That password or code was not accepted.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Enter your account password to create new recovery codes.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Enter your password.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'That password was not accepted.';
+
+  @override
   String get mfaEnrollTitle => 'Set up two-step verification';
 
   @override

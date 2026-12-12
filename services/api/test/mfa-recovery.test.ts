@@ -539,16 +539,37 @@ describe("MFA recovery codes (ADR-0023)", () => {
     await app.close();
   });
 
-  it("a first batch for an account with no secret needs only the session (onboarding stays open)", async () => {
+  // Hardening (osra-security#150): a session alone no longer mints recovery codes, with or without an
+  // authenticator. A parent with no authenticator (text-message codes only, or no second factor yet) proves
+  // themselves with the account password. Mutant: restore the `if (parent.mfaSecret)` guard → the empty and
+  // wrong-password rows answer 200 and this test fails.
+  it("an account with no authenticator needs the password for a batch: none, wrong or code-only is the same 401", async () => {
+    const { app } = await setup();
+    const post = (payload: Record<string, unknown>) =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/recovery-codes", headers: authHeader(app), payload });
+
+    for (const payload of [{}, { password: "not-the-password" }, { code: "123456" }]) {
+      const refused = await post(payload);
+      expect(refused.statusCode).toBe(401);
+      expect(refused.json()).toEqual({ error: "reauth_required" });
+    }
+    expect(prismaMock.parentMfaRecoveryCode.createMany).not.toHaveBeenCalled();
+
+    const ok = await post({ password: PASSWORD });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().recoveryCodes).toHaveLength(10);
+    await app.close();
+  });
+
+  it("an over-long password is refused before argon2 runs (same bound as change-password)", async () => {
     const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: authHeader(app),
-      payload: {},
+      payload: { password: "x".repeat(257) },
     });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().recoveryCodes).toHaveLength(10);
+    expect(res.statusCode).toBe(400);
     await app.close();
   });
 

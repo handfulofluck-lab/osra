@@ -2161,6 +2161,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthFailed => 'Ce mot de passe ou code n’a pas été accepté.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Saisissez le mot de passe de votre compte pour créer de nouveaux codes de récupération.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Saisissez votre mot de passe.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Ce mot de passe n’a pas été accepté.';
+
+  @override
   String get mfaEnrollTitle => 'Configurer la vérification en deux étapes';
 
   @override
