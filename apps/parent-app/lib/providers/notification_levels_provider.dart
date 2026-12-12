@@ -59,6 +59,7 @@ const kNotificationCategories = [
   'web_threat',
   'app_blocked',
   'install_request',
+  'app_first_used',
   'vpn_detected',
   'screen_time_exceeded',
   'geofence',

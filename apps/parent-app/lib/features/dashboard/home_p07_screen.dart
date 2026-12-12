@@ -9,8 +9,9 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
-import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
+import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -38,6 +39,7 @@ import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
+import '../rules/screen_time_today.dart';
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -128,26 +130,35 @@ class HomeTimeSummary {
 /// over-reporting from stale `bonusMinutesToday`.
 HomeTimeSummary computeHomeTimeSummary({
   required int usedMinutes,
+  String? usageDay,
   required RuleSet? rules,
   required DateTime now,
   required int? utcOffsetMinutes,
   required Iterable<DeviceCommand> primaryDeviceHistory,
 }) {
-  final wallNow = familyWallClock(now, utcOffsetMinutes);
-  final isWeekend = wallNow.weekday == DateTime.saturday ||
-      wallNow.weekday == DateTime.sunday;
-  final baseLimit = rules == null
+  final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
+  final wallNow = familyWallClock(now, offset);
+  final st = rules?.screenTime;
+  final configuredDays = usageDay == null
+      ? null
+      : st?.schoolDays.where((d) => d >= 1 && d <= 7).toList();
+  final schoolDays = configuredDays == null || configuredDays.isEmpty
+      ? const [1, 2, 3, 4, 5]
+      : configuredDays;
+  final isWeekend =
+      activeLimitKindFor(wallNow, schoolDays) == ScreenTimeLimitKind.weekend;
+  final baseLimit = st == null || (usageDay != null && st.dailyLimitMinutes <= 0)
       ? 0
-      : (isWeekend && rules.screenTime.weekendLimitMinutes > 0
-          ? rules.screenTime.weekendLimitMinutes
-          : rules.screenTime.dailyLimitMinutes);
+      : (isWeekend && st.weekendLimitMinutes > 0
+          ? st.weekendLimitMinutes
+          : st.dailyLimitMinutes);
 
   var ackedBonusToday = 0;
   for (final cmd in primaryDeviceHistory) {
     if (cmd.type != 'bonus_time' || cmd.status != 'acked') continue;
     final stamp = cmd.ackedAt ?? cmd.createdAt;
     if (stamp == null) continue;
-    final wallStamp = familyWallClock(stamp, utcOffsetMinutes);
+    final wallStamp = familyWallClock(stamp, offset);
     if (wallStamp.year == wallNow.year &&
         wallStamp.month == wallNow.month &&
         wallStamp.day == wallNow.day) {
@@ -162,7 +173,12 @@ HomeTimeSummary computeHomeTimeSummary({
   }
 
   final effectiveLimit = baseLimit > 0 ? baseLimit + ackedBonusToday : 0;
-  final safeUsed = usedMinutes < 0 ? 0 : usedMinutes;
+  final reportedDay = usageDay == null ? null : DateTime.tryParse(usageDay);
+  final currentUsage = reportedDay == null ||
+      (reportedDay.year == wallNow.year &&
+          reportedDay.month == wallNow.month &&
+          reportedDay.day == wallNow.day);
+  final safeUsed = currentUsage && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
   final progress = effectiveLimit > 0
@@ -175,6 +191,24 @@ HomeTimeSummary computeHomeTimeSummary({
     progress: progress,
   );
 }
+
+/// #1577: the value "Rest of today" sends.
+///
+/// The bonus endpoint *increments* a counter that resets daily (`routes/controls.ts:90`), and the
+/// child treats base + bonus >= 1440 as no limit for that local day (`RuleEngine.kt:198-200`). So the
+/// whole cap is the honest value: minutes-until-midnight would often leave a child who has already
+/// used part of today still limited, while the card would already have said "No limit for the rest
+/// of today."
+const int kRestOfTodayMinutes = 1440;
+
+/// #1577: whether "Rest of today" is worth showing on the Home card.
+///
+/// Hidden once today already has no limit, because the grant would change nothing a parent can see.
+/// `computeHomeTimeSummary` already folds today's acked bonus into `effectiveLimitMinutes`, so this
+/// is the same comparison the time-left block above makes — kept pure so the boundary is unit-tested
+/// without pumping the screen.
+bool showRestOfTodayExtra(HomeTimeSummary summary) =>
+    summary.effectiveLimitMinutes < kNoLimitMinutes;
 
 bool _inClockWindow(int minutesOfDay, String start, String end) {
   int? parse(String v) {
@@ -1298,16 +1332,17 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     });
 
     if (messenger != null) {
-      final reason = await messenger
-          .showSnackBar(SnackBar(
-            key: const ValueKey('homeAckUndoSnack'),
-            content: Text(l10n.alertReviewed),
-            duration: kAckUndoWindow,
-            // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
-            persist: false,
-            action: SnackBarAction(label: l10n.undo, onPressed: () {}),
-          ))
-          .closed;
+      final reason = await showUndoSnackBar(
+        messenger,
+        key: const ValueKey('homeAckUndoSnack'),
+        message: l10n.alertReviewed,
+        undoLabel: l10n.undo,
+        duration: kAckUndoWindow,
+        // #1738: the acks wait for this to close, so it ends after the accessible window and when the app
+        // goes to the background. See [showUndoSnackBar].
+        accessibleWindow: kAckAccessibleUndoWindow,
+        onUndo: () {},
+      ).closed;
       if (reason == SnackBarClosedReason.action) {
         if (mounted) {
           setState(() {
@@ -1573,7 +1608,10 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     }
   }
 
-  void _scheduleBonusGrant(int minutes) {
+  /// #1577: grants extra screen time today. [restOfToday] is the fifth extra, which sends the
+  /// maximum the endpoint accepts (1440) rather than a duration the parent picked, and therefore
+  /// words its hold and sent lines differently from the +15/+30/+1 h/+2 h buttons.
+  void _scheduleBonusGrant(int minutes, {bool restOfToday = false}) {
     if (_pendingBonusMinutes != null || _grantingBonus) return;
     final l10n = context.l10n;
     final hold = ref.read(p07BonusHoldDurationProvider);
@@ -1582,32 +1620,29 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       _bonusSentWaitingAck = false;
     });
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
-          content: Text(
-            l10n.homeSendingBonusSnack(formatHomeDuration(l10n, minutes, genitive: true)),
-          ),
-          action: SnackBarAction(
-            label: l10n.undo,
-            onPressed: _cancelPendingBonus,
-          ),
-        ),
-      );
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
+      message: restOfToday
+          ? l10n.stRestOfTodayHold
+          : l10n.homeSendingBonusSnack(
+              formatHomeDuration(l10n, minutes, genitive: true),
+            ),
+      undoLabel: l10n.undo,
+      onUndo: _cancelPendingBonus,
+    );
 
     if (hold <= Duration.zero) {
-      unawaited(_executeBonusGrant(minutes));
+      unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
     } else {
       _bonusHoldTimer = Timer(hold, () {
         if (!mounted || _pendingBonusMinutes != minutes) return;
-        unawaited(_executeBonusGrant(minutes));
+        unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
       });
     }
   }
 
-  Future<void> _executeBonusGrant(int minutes) async {
+  Future<void> _executeBonusGrant(int minutes, {bool restOfToday = false}) async {
     final l10n = context.l10n;
     setState(() {
       _pendingBonusMinutes = null;
@@ -1628,7 +1663,13 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text(l10n.bonusGranted(minutes))),
+            SnackBar(
+              content: Text(
+                restOfToday
+                    ? l10n.homeBonusRestOfTodayGranted
+                    : l10n.bonusGranted(minutes),
+              ),
+            ),
           );
       }
     } on DioException catch (e) {
@@ -1667,17 +1708,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         final nextLabel = currentlyPaused
             ? l10n.homeResumeInternet
             : l10n.homePauseInternet;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('$nextLabel · ${l10n.homeSentToPhone}'),
-              action: SnackBarAction(
-                label: l10n.undo,
-                onPressed: () => unawaited(_toggleChildInternet(!currentlyPaused)),
-              ),
-            ),
-          );
+        showUndoSnackBar(
+          ScaffoldMessenger.of(context),
+          message: '$nextLabel · ${l10n.homeSentToPhone}',
+          undoLabel: l10n.undo,
+          onUndo: () => unawaited(_toggleChildInternet(!currentlyPaused)),
+        );
       }
     } on ControlsRefusal catch (r) {
       if (mounted) {
@@ -1722,18 +1758,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         final actionText = currentlyLocked
             ? l10n.homeUnlockAllDevices
             : l10n.homeLockAllDevices;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('$actionText · ${l10n.homeSentToPhone}'),
-              action: SnackBarAction(
-                label: l10n.undo,
-                onPressed: () =>
-                    unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
-              ),
-            ),
-          );
+        showUndoSnackBar(
+          ScaffoldMessenger.of(context),
+          message: '$actionText · ${l10n.homeSentToPhone}',
+          undoLabel: l10n.undo,
+          onUndo: () => unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -1818,6 +1848,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
+      usageDay: child.screenTimeUsageDay,
       rules: rules,
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
@@ -1921,7 +1952,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               ],
             ),
             const SizedBox(height: AppSpace.md),
-            if (iosOnly && child.screenTimeTodayMinutes == 0)
+            if (iosOnly && timeSummary.usedMinutes == 0)
               Text(
                 l10n.homeNotYetOnIphone,
                 key: ValueKey('homeIosTimeNotYet-${child.id}'),
@@ -1992,6 +2023,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               onPlus30: () => _scheduleBonusGrant(30),
               onPlus60: () => _scheduleBonusGrant(60),
               onPlus120: () => _scheduleBonusGrant(120),
+              // #1577 / Claude 23:40: the endpoint increments a daily-reset bonus, so "rest of today"
+              // is the whole cap (1440) rather than the minutes left on the clock — the latter would
+              // often leave the child still limited, contradicting the line the parent is shown.
+              showRestOfToday: showRestOfTodayExtra(timeSummary),
+              onRestOfToday: () => _scheduleBonusGrant(
+                kRestOfTodayMinutes,
+                restOfToday: true,
+              ),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
               onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
@@ -2210,6 +2249,11 @@ class _ChildActionGroup extends StatelessWidget {
   final VoidCallback onPlus30;
   final VoidCallback onPlus60;
   final VoidCallback onPlus120;
+
+  /// #1577: the fifth extra, "Rest of today", is full width under the four duration buttons and is
+  /// hidden when today already has no limit — the grant would change nothing a parent can see.
+  final bool showRestOfToday;
+  final VoidCallback onRestOfToday;
   final VoidCallback onToggleInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onIosNotYetTap;
@@ -2229,6 +2273,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.onPlus30,
     required this.onPlus60,
     required this.onPlus120,
+    required this.showRestOfToday,
+    required this.onRestOfToday,
     required this.onToggleInternet,
     required this.onToggleLock,
     required this.onIosNotYetTap,
@@ -2421,6 +2467,32 @@ class _ChildActionGroup extends StatelessWidget {
               pairRow(extras.sublist(2, 4)),
             ] else
               pairRow(extras),
+            if (showRestOfToday) ...[
+              const SizedBox(height: AppSpace.xs),
+              // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
+              // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
+              // alone does not say what is removed or that bedtime still applies.
+              SizedBox(
+                width: double.infinity,
+                child: Semantics(
+                  button: true,
+                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
+                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
+                  // to hear the label but not press it. The action and the enabled state belong here.
+                  enabled: !bonusBusy,
+                  label: l10n.stRestOfTodayLabel,
+                  hint: l10n.stRestOfTodayHint,
+                  onTap: bonusBusy ? null : onRestOfToday,
+                  excludeSemantics: true,
+                  child: _extraButton(
+                    context,
+                    key: ValueKey('homeActionRestOfToday-$childId'),
+                    label: l10n.homeBonusRestOfToday,
+                    onPressed: bonusBusy ? null : onRestOfToday,
+                  ),
+                ),
+              ),
+            ],
             if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
             if (singleColumn)
               for (var i = 0; i < rest.length; i++) ...[

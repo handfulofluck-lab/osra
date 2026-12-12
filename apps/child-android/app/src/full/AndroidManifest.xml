@@ -33,6 +33,22 @@
 
     <application>
         <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
+        <!-- #1704: private FileProvider serving only the signature-verified pending Full update APK. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.full_update.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/full_update_file_paths" />
+        </provider>
+        <!-- #1704: foreground installer handoff when MIUI/OEM blocks background PackageInstaller.commit(). -->
+        <activity
+            android:name=".update.FullUpdateInstallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- #1646: Play Protect pre-install walkthrough shown before every Full update that needs a tap. -->
         <activity
             android:name=".update.PlayProtectUpdateGuideActivity"

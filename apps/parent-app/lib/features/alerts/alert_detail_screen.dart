@@ -11,6 +11,7 @@ import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
@@ -75,6 +76,36 @@ String formatChildDeletedAlertTitle(
       : l10n.alertCategoryChildDeleted;
 }
 
+/// The label an app alert carries, or `""` when there is none worth showing.
+///
+/// #1066 E (Neon, adcfca98 finding 2): `PackageManager.getApplicationLabel` returns the package id for an APK
+/// with no label, and older agents fell back to it on any error — so an `appName` equal to the package id is
+/// treated as absent here too. The Bureau's `{app}` is the label or the NoName sentence, never the id.
+String alertAppLabel(Alert alert) {
+  final raw = alert.metadata['appName'];
+  final label = raw is String ? raw.trim() : '';
+  if (label.isEmpty) return '';
+  final packageId = alert.metadata['packageId']?.toString().trim() ?? '';
+  return label.toLowerCase() == packageId.toLowerCase() ? '' : label;
+}
+
+/// `{app} was opened for the first time on {child}'s phone.`, or the Bureau's NoName line.
+///
+/// The named sentence needs both the app and the child: `{child}` is the parent app's family data, so a child
+/// it cannot name yet takes NoName rather than reading "on your child's phone" inside the named sentence.
+String appFirstUsedBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyAppFirstUsedNoName;
+  return l10n.alertBodyAppFirstUsed(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
+
+/// `{app} was installed on {child}'s phone.`, or the Bureau's NoName line — same fallbacks as first use.
+String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyInstallNoName;
+  return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -82,6 +113,7 @@ String formatGeneralAlertBody(
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+  String? childName,
 }) {
   final isEnglish = localeName.startsWith('en');
   if (alert.category == 'ring') {
@@ -200,6 +232,15 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
+    // #1707: the child phone sends an English fallback sentence; the parent reads their own language.
+    case 'alertBodyBatteryExemptionLost':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_exemption_lost':
+      return l10n.alertBodyBatteryExemptionLost;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -249,18 +290,41 @@ String formatGeneralAlertBody(
       }
     case 'alertBodyVpnDetected':
       return l10n.alertBodyVpnDetected;
-    case 'alertBodyInstallRequest':
-      return l10n.alertBodyInstallRequest;
+    // #1066 B+E: both app alerts name the app and, when the family snapshot has the child, whose
+    // phone it was. The Bureau's NoName line is the fallback for a missing app label (its stated
+    // rule) and for a child the parent app cannot name yet, so a row is never blank in a non-English
+    // locale rather than leaking the agent's English sentence.
+    case 'alertBodyAppFirstUsed':
+      return appFirstUsedBody(l10n, stringParam('app'), childName);
+    case 'alertBodyAppFirstUsedNoName':
+      return l10n.alertBodyAppFirstUsedNoName;
+    case 'alertBodyAppInstalled':
+      return appInstalledBody(l10n, stringParam('app'), childName);
+    case 'alertBodyInstallNoName':
+      return l10n.alertBodyInstallNoName;
+    // #1066 E blocker (Neon, adcfca98 finding 1): the server now owns the key, but rows written before it
+    // did — and rows from an older API — carry no `bodyKey` at all. Those are localized from the category and
+    // the label the producer sent, so a stored first-use or install alert is never raw agent English.
+    case null when alert.category == 'app_first_used':
+      return appFirstUsedBody(l10n, alertAppLabel(alert), childName);
+    case null when alert.category == 'install_request':
+      return appInstalledBody(l10n, alertAppLabel(alert), childName);
+    // #1646 arrived on main while this branch was open. Its locals are named apart from this function's
+    // `childName` parameter on purpose: a shadowing local reads as the same thing and is not.
     case 'alertBodyUpdateDeclined':
-      final childName = stringParam('childName');
-      if (childName.isNotEmpty) {
-        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(childName));
+      final declinedChild = stringParam('childName');
+      if (declinedChild.isNotEmpty) {
+        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(declinedChild));
       }
     case 'alertBodyUpdateOverdue':
-      final childName = stringParam('childName');
-      if (childName.isNotEmpty) {
-        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(childName));
+      final overdueChild = stringParam('childName');
+      if (overdueChild.isNotEmpty) {
+        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
       }
+    case 'alertBodyUpdateBlocked':
+    case null when alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked':
+      return l10n.alertBodyUpdateBlocked;
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -666,7 +730,6 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
             ? l10n.socialAlertLatestAt(latestClock)
@@ -691,8 +754,19 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
+    // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
+    // This screen loads one message. For an alert that groups several it cannot see whether they all
+    // agree, so it uses only what the alert itself carries.
+    final flaggedEvent = concernId == null || alert.socialSourceEventIds.length > 1
+        ? null
+        : eventsAsync.valueOrNull
+            ?.where((event) => event.id == concernId)
+            .firstOrNull;
+    final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard = coachCardForAlert(alert.category, concernTypes);
+    final coachCard =
+        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1079,6 +1153,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 alert.title,
                 isEnglish: isEnglish,
                 tamperType: alert.metadata['type']?.toString(),
+                childName: child?.displayName ??
+                    (alert.metadata['bodyParams'] as Map?)?['childName']
+                        ?.toString(),
               );
     final sevDot = tokens.severityDot(alert.severity);
     final contextParts = isChildDeleted
@@ -1102,6 +1179,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             l10n: l10n,
             localeName: context.localeName,
             now: nowProvider?.call(),
+            // #1066: the real name only — an unknown child must take the Bureau's NoName line
+            // rather than read "on Your child's phone" inside the named sentence.
+            childName: child?.displayName,
           );
     final voteEventId = socialVoteEventId(alert);
     final voteEventsAsync = voteEventId == null

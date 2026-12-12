@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/models.dart';
+import '../core/ltr_isolate.dart';
 
 import 'app_localizations.dart';
 
@@ -33,6 +34,7 @@ const serverAlertCategories = <String>[
   'tamper',
   'vpn_detected',
   'install_request',
+  'app_first_used',
   'update_declined',
   'unknown_contact',
   'ring',
@@ -66,14 +68,6 @@ extension AppLocalizationsLabels on AppLocalizations {
     final names = [for (final day in ordered) weekdayShort(day)];
     return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
   }
-
-  String consentMethod(String method) => switch (method) {
-        'sms_plus' => consentMethodSmsPlus,
-        'kba' => consentMethodKba,
-        'face_match' => consentMethodFaceMatch,
-        'credit_card' => consentMethodCreditCard,
-        _ => method,
-      };
 
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
@@ -113,6 +107,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => alertCategoryTamper,
         'vpn_detected' => alertCategoryVpnDetected,
         'install_request' => alertCategoryInstallRequest,
+        // #1066 Part E: Claude's ruling (10 Dec) — no new English for the category label; it points
+        // at the title the Bureau already signed, so it cannot drift from the alert it describes.
+        'app_first_used' => alertTitleAppFirstUsed,
         'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
@@ -135,7 +132,13 @@ extension AppLocalizationsLabels on AppLocalizations {
    * server's own [serverTitle] (it is already English, and it beats a bare "Alert"), any other locale shows
    * the translated generic, so English never leaks onto an Arabic screen. Hence [isEnglish].
    */
-  String alertTitleFor(String category, String serverTitle, {required bool isEnglish, String? tamperType}) => switch (category) {
+  String alertTitleFor(
+    String category,
+    String serverTitle, {
+    required bool isEnglish,
+    String? tamperType,
+    String? childName,
+  }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
@@ -157,6 +160,9 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            'accessibility_restored' => alertTitleAccessibilityRestored,
+            // #1707: the child phone is not exempt from battery limits (sent once per episode).
+            'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -172,9 +178,14 @@ extension AppLocalizationsLabels on AppLocalizations {
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
-        'update_declined' => tamperType == 'update_overdue'
-            ? alertTitleUpdateOverdue
-            : alertTitleUpdateDeclined,
+        'app_first_used' => alertTitleAppFirstUsed,
+        'update_declined' => switch (tamperType) {
+            'update_overdue' => alertTitleUpdateOverdue,
+            'update_blocked' => (childName != null && childName.trim().isNotEmpty)
+                ? alertTitleUpdateBlocked(firstStrongIsolate(childName.trim()))
+                : alertTitleUpdateBlockedGeneric,
+            _ => alertTitleUpdateDeclined,
+          },
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,

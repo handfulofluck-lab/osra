@@ -21,6 +21,11 @@ int _int(dynamic v, [int fallback = 0]) {
 
 bool _bool(dynamic v, [bool fallback = false]) => v is bool ? v : fallback;
 String? _strOrNull(dynamic v) => v == null ? null : _str(v);
+
+String? _blankToNull(String? v) {
+  final t = v?.trim();
+  return (t == null || t.isEmpty) ? null : t;
+}
 double? _doubleOrNull(dynamic v) {
   if (v is num) return v.isFinite ? v.toDouble() : null;
   if (v is String) {
@@ -150,6 +155,7 @@ class Child {
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
+  final String? screenTimeUsageDay;
 
   /// Issue #475: the ruleset's version and the version the child's phones report they have applied.
   ///
@@ -167,6 +173,7 @@ class Child {
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
+    this.screenTimeUsageDay,
     this.rulesVersion,
     this.appliedRulesVersion,
   });
@@ -179,6 +186,7 @@ class Child {
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(json['screenTimeTodayMinutes']),
+        screenTimeUsageDay: _strOrNull(json['screenTimeUsageDay']),
         rulesVersion:
             json['rulesVersion'] is num ? _int(json['rulesVersion']) : null,
         appliedRulesVersion: json['appliedRulesVersion'] is num
@@ -237,6 +245,22 @@ class Device {
   /// Whether the server sent [setupCompletedAt], distinguishing an explicit null from a legacy response.
   final bool hasSetupCompletedAtField;
 
+  /// ADR-0060 (#1687): the OSRA app on this device, as its last authenticated request reported it
+  /// (`child-android`, `child-ios`, `agent-desktop`, `agent-macos`). Null until the device reports.
+  final String? clientApp;
+
+  /// The app's version name, for example `0.2.0`. Null until the device reports.
+  final String? clientVersion;
+
+  /// The app's build number, for example `1788`. Null until the device reports.
+  final int? clientBuild;
+
+  /// The app's edition as reported (`full` or `play` on Android).
+  final String? clientFlavour;
+
+  /// When the server last saw the reported app change (an update). Null on servers before #1683.
+  final DateTime? clientChangedAt;
+
   const Device({
     required this.id,
     required this.childId,
@@ -253,6 +277,11 @@ class Device {
     this.capabilityFlavour = '',
     this.setupCompletedAt,
     this.hasSetupCompletedAtField = false,
+    this.clientApp,
+    this.clientVersion,
+    this.clientBuild,
+    this.clientFlavour,
+    this.clientChangedAt,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -271,6 +300,13 @@ class Device {
         pushToken: _strOrNull(json['pushToken']),
         setupCompletedAt: DateTime.tryParse(_str(json['setupCompletedAt'])),
         hasSetupCompletedAtField: json.containsKey('setupCompletedAt'),
+        clientApp: _blankToNull(_strOrNull(json['clientApp'])),
+        clientVersion: _blankToNull(_strOrNull(json['clientVersion'])),
+        clientBuild: json['clientBuild'] is int && (json['clientBuild'] as int) > 0
+            ? json['clientBuild'] as int
+            : null,
+        clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
+        clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -347,6 +383,11 @@ class Device {
         capabilityFlavour: capabilityFlavour,
         setupCompletedAt: setupCompletedAt,
         hasSetupCompletedAtField: hasSetupCompletedAtField,
+        clientApp: clientApp,
+        clientVersion: clientVersion,
+        clientBuild: clientBuild,
+        clientFlavour: clientFlavour,
+        clientChangedAt: clientChangedAt,
       );
 }
 

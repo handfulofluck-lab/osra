@@ -249,6 +249,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Parental consent'), findsOneWidget);
 
+      // #1291: the parent ticks the declaration before Continue does anything.
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Child details'), findsOneWidget);
@@ -263,6 +266,7 @@ void main() {
       expect(posts.single.body['displayName'], 'New Kid');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
+      expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));
