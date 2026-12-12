@@ -1,0 +1,5 @@
+### Parent — a bedtime typed with Arabic-Indic digits is accepted (#771)
+- The Rules editor's bedtime and school-hours fields now open an app-owned time entry instead of Material's `showTimePicker` input mode. `٢٢:٣٠`, `۲۲:۳۰` and `22:30` all save as the same time; before this, the Material dialog parsed its fields with `int.tryParse`, so a time typed on an Arabic or Urdu keyboard left the dialog with **no value and no message** (Codex, `7522370737`).
+- The entry follows the phone's clock, as the UI/UX Bureau asked (`22:05 UAE`): 12-hour with AM/PM where the phone uses 12-hour time, 24-hour otherwise. The tile shows the time in the same clock the entry uses; Western digits are kept on screen in both. Nothing is stored differently — the server still gets `HH:mm`.
+- `parseTime` also normalises Arabic-Indic and Extended Arabic-Indic digits, so a stored value in either family reads correctly.
+- Not changed: the routine dialog's start/end picker still uses Material's dialog, and the iOS pairing-code field has no digit helper — flagged for its owner.
