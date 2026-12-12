@@ -45,7 +45,7 @@ import com.familyshield.agent.ui.theme.OsraTokens
  * is a translation debt with a comment on it.
  *
  * **The code cells are always left to right**, in Arabic too — a six-digit code is a number, and the design says
- * so. Everything else takes its direction from the text: `TextDirection.Content` is what the composable sets, and
+ * so. Everything else takes its direction from the text: `TextDirection.Unspecified` is what the composable sets, and
  * the platform resolves it from the locale.
  */
 @Composable
