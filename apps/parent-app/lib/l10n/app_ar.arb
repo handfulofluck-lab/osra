@@ -2014,9 +2014,9 @@
   "whatsappErrDeliveryFailed": "تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
   "whatsappErrWrongCode": "هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.",
   "alertCategoryUpdateDeclined": "تحديث أسرة",
-  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث أسرة",
-  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من أسرة",
-  "alertBodyUpdateDeclined": "لم يثبّت {childName} تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.",
+  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال",
+  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من تطبيق أسرة للأطفال",
+  "alertBodyUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال على هاتف {childName}. يبقى الهاتف على الإصدار القديم حتى يُثبَّت التحديث.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -2025,7 +2025,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.",
+  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -2201,7 +2201,7 @@
     }
   },
   "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
-  "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».",
+  "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
   "changePasswordMenu": "تغيير كلمة المرور",
   "cpIntro": "يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. لن يُسجَّل خروجك من هذا الهاتف.",
   "cpCurrent": "كلمة المرور الحالية",
