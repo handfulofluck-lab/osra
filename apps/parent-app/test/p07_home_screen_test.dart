@@ -1293,6 +1293,80 @@ void main() {
 
     /// Mutant: enable bonus/pause/lock POSTs for an iPhone-only child and unsupported
     /// API calls are sent instead of showing `Not yet available on iPhone`.
+    /// #1787 device row (Codex, Parent 60 + Kids 61): the Home card took its iPhone-only branch and showed
+    /// "Not yet available on iPhone" before it reached the grant controls. Mutant: put that branch back and the
+    /// first row finds no buttons.
+    for (final screenTime in ['ready', 'unavailable']) {
+      testWidgets('#1787: an iPhone-only child\'s time request on Home with Screen Time $screenTime', (tester) async {
+        final request = <String, dynamic>{
+          'id': 'req-ios-1',
+          'childId': 'child-ios',
+          'deviceId': 'dev-ios',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {'requestType': 'time', 'reason': 'daily_limit', 'minutes': 15},
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+        };
+        final api = FakeApiClient({
+          ...p07Routes(
+            alerts: [request],
+            familyMe: {
+              ...familyMeTwoChildren(),
+              'children': [
+                {
+                  'id': 'child-ios',
+                  'familyId': 'fam-1',
+                  'displayName': 'Maya',
+                  'birthYear': 2014,
+                  'screenTimeTodayMinutes': 60,
+                },
+              ],
+              'devices': [
+                {
+                  'id': 'dev-ios',
+                  'childId': 'child-ios',
+                  'platform': 'ios',
+                  'model': 'iPhone 14',
+                  'osVersion': '17.4',
+                  'status': 'online',
+                  'batteryPct': 88,
+                  'lastSeen': weekdayNow.toIso8601String(),
+                  'setup': {
+                    'reportedAt': weekdayNow.toIso8601String(),
+                    'features': {'screen_time': screenTime},
+                  },
+                },
+              ],
+            },
+          ),
+          'GET /v1/rules/child-ios': (_) => ruleSetPayload('child-ios'),
+          'GET /v1/controls/children/child-ios/status': (_) => {'paused': false},
+          'GET /v1/devices/dev-ios/commands/history': (_) => {'items': <dynamic>[]},
+          'GET /v1/location/child-ios/latest': (_) => {'latest': null},
+        });
+
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+
+        final card = find.byKey(const ValueKey('homeTimeRequestActions-req-ios-1'));
+        expect(card, findsOneWidget, reason: 'the Home card always hands a time request to TimeRequestActions');
+        final grant = find.descendant(of: card, matching: find.byKey(const ValueKey('time-request-grant-15')));
+        if (screenTime == 'ready') {
+          expect(grant, findsOneWidget);
+          expect(find.descendant(of: card, matching: find.byKey(const ValueKey('time-request-decline'))),
+              findsOneWidget);
+          expect(find.descendant(of: card, matching: find.text('Not yet available on iPhone')), findsNothing);
+        } else {
+          expect(grant, findsNothing);
+          expect(find.descendant(of: card, matching: find.text('Not available')), findsOneWidget);
+        }
+      });
+    }
+
     testWidgets('G6: iPhone-only child shows Not yet available on iPhone and sends 0 unsupported commands', (tester) async {
       final api = FakeApiClient({
         ...p07Routes(

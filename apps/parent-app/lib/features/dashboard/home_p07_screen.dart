@@ -1217,10 +1217,6 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
           ? child!.displayName.trim()
           : l10n.childFallback,
     );
-    final devices = widget.overview.devicesFor(widget.alert.childId);
-    final iosOnly = devices.isNotEmpty &&
-        devices.every((d) => d.platform.toLowerCase() == 'ios');
-
     final title = _isTimeRequest
         ? l10n.timeRequestTitle(childName, _requestedMinutes)
         : l10n.homeAccessRequestTitle(childName, ltrIsolate(_appLabel));
@@ -1234,20 +1230,14 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
           children: [
             Text(title, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: AppSpace.sm),
+            // #1787: an iPhone answers a time request too. Whether this device can take the minutes is decided in
+            // one place, `TimeRequestActions` (`canGrantTimeOn`), so Home and the alert screens cannot disagree.
             if (_isTimeRequest)
-              iosOnly
-                  ? Text(
-                      l10n.homeNotYetOnIphone,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: context.tokens.onSurfaceVariant),
-                    )
-                  : TimeRequestActions(
-                      key: ValueKey('homeTimeRequestActions-${widget.alert.id}'),
-                      alert: widget.alert,
-                      onResolved: widget.onTimeRequestResolved,
-                    )
+              TimeRequestActions(
+                key: ValueKey('homeTimeRequestActions-${widget.alert.id}'),
+                alert: widget.alert,
+                onResolved: widget.onTimeRequestResolved,
+              )
             else
               Wrap(
                 spacing: AppSpace.sm,
