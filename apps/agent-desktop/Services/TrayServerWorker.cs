@@ -72,7 +72,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         return Task.CompletedTask;
     }
 
-    public void Synchronize()
+    public void Synchronize(CancellationToken stoppingToken = default)
     {
         var active = ListSessions().Where(s => s.SessionId > 0 && s.IsActive).GroupBy(s => s.SessionId);
         foreach (var group in active)
@@ -115,7 +115,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         foreach (var message in pending) slot.Enqueue(message);
                     }
                     _slots.Add(session.SessionId, slot);
-                    _ = slot.RunAsync();
+                    _ = slot.RunAsync(stoppingToken);
                 }
                 catch (Exception ex)
                 {
@@ -131,7 +131,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         {
             try
             {
-                Synchronize();
+                Synchronize(stoppingToken);
             }
             catch (Exception ex)
             {
@@ -280,6 +280,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private Task? _runTask;
         private bool _stopDisposed;
         private volatile bool _completed;
+        private int _disposed;
 
         public int SessionId => _session.SessionId;
         public bool IsCompleted => _completed;
