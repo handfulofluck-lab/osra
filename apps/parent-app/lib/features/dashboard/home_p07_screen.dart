@@ -11,7 +11,7 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
-import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
+import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -1323,14 +1323,11 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         message: l10n.alertReviewed,
         undoLabel: l10n.undo,
         duration: kAckUndoWindow,
+        // #1738: the acks wait for this to close, so it ends after the accessible window and when the app
+        // goes to the background. See [showUndoSnackBar].
+        accessibleWindow: kAckAccessibleUndoWindow,
         onUndo: () {},
-      ).closed.timeout(
-      kAckUndoWindow,
-      // #1738: with `persist: true` the snackbar never closes by itself, so `.closed` never completed
-      // and the acknowledgement was never sent — worst for a screen-reader user, who heard "Reviewed"
-      // and had nothing sent even on leaving. The undo window is the promise; after it, the ack stands.
-      onTimeout: () => SnackBarClosedReason.timeout,
-    );
+      ).closed;
       if (reason == SnackBarClosedReason.action) {
         if (mounted) {
           setState(() {
