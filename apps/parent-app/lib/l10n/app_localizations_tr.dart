@@ -5139,6 +5139,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu cihazda konum yeniden açıldı. Normal kullanım devam ediyor.';
 
   @override
+  String get alertTitleAccessibilityRestored =>
+      'Erişilebilirlik yeniden açıldı';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Bu cihazda erişilebilirlik yeniden açıldı. Koruma devam ediyor.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$device cihazında Konum kapalı olduğu için $command çalıştırılamadı. Telefonun ayarlarından Konum\'u açıp tekrar deneyin.';
   }
