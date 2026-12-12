@@ -4000,5 +4000,22 @@
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
-  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\"."
+  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".",
+  "changePasswordMenu": "Change password",
+  "cpIntro": "Changing your password signs you out on every other device. This phone stays signed in.",
+  "cpCurrent": "Current password",
+  "cpNew": "New password",
+  "cpNewHint": "Use at least 12 characters.",
+  "cpConfirm": "Type the new password again",
+  "cpCode": "Authenticator code or recovery code",
+  "cpCodeHint": "Two-step verification is on, so a code is needed too.",
+  "cpBusy": "Changing…",
+  "cpMismatch": "The two new passwords don't match.",
+  "cpWrongCurrent": "Your current password isn't right.",
+  "cpCodeNeeded": "Enter a current code from your authenticator app, or an unused recovery code.",
+  "cpSame": "Choose a password that's different from your current one.",
+  "cpRateLimited": "Too many tries. Wait a few minutes, then try again.",
+  "cpFailed": "Your password wasn't changed. Check your connection and try again.",
+  "cpDone": "Password changed. Your other devices are signed out.",
+  "cpRecoveryCodeNeeded": "Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first."
 }
