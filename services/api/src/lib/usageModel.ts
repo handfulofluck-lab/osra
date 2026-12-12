@@ -6,6 +6,7 @@ import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays } from "./siteNames.js";
+import { isValidTimeZone, localParts } from "./digestSchedule.js";
 
 /**
  * Phase 2c (ADR-0013): the durable usage model.
@@ -20,7 +21,9 @@ import { hostOf, isExcludedSiteHost, siteVisitRetentionDays } from "./siteNames.
  *  - Erasure: `eraseChildData()` is the one place that lists every child-scoped table and Redis key,
  *    so a GDPR delete leaves zero rows and no orphaned keys.
  *
- * All instants are bound from JS (never `NOW()` in SQL — issue #53), and `day` is the UTC calendar day.
+ * `AppUsageLocalDaily` stores family calendar date labels. Local activity rollups and their raw source
+ * events commit together, so the legacy nightly repair only scans rows without a local date.
+ * All instants are bound from JS (never `NOW()` in SQL — issue #53).
  */
 
 /** Device-reported day total (telemetry `totalMinutes`), kept apart from per-app rows. */
@@ -77,6 +80,16 @@ export function utcDay(at: Date = new Date()): Date {
   return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 }
 
+/** The date label stored in PostgreSQL for the family's calendar. */
+export function usageDay(at: Date, timeZone?: string | null): Date {
+  if (!timeZone || timeZone === "UTC") return utcDay(at);
+  try {
+    return new Date(`${localParts(at, timeZone).date}T00:00:00.000Z`);
+  } catch {
+    return utcDay(at);
+  }
+}
+
 export function dayKey(day: Date): string {
   return day.toISOString().slice(0, 10);
 }
@@ -84,7 +97,7 @@ export function dayKey(day: Date): string {
 type IncomingEvent = { ts?: string; type: string; payload: Record<string, unknown> };
 
 /** Minutes per (day, app) from app_usage events, ignoring live heartbeats; hosts from url events. */
-export function bucketEvents(events: IncomingEvent[]): {
+export function bucketEvents(events: IncomingEvent[], timeZone?: string | null): {
   usage: Map<string, { day: Date; app: string; minutes: number }>;
   visits: Array<{ ts: Date; domain: string; url: string; blocked: boolean; category: string }>;
 } {
@@ -99,7 +112,7 @@ export function bucketEvents(events: IncomingEvent[]): {
       const minutes = typeof p.minutes === "number" && Number.isFinite(p.minutes) ? Math.max(0, Math.round(p.minutes)) : 0;
       if (minutes === 0) continue;
       const app = typeof p.app === "string" && p.app ? p.app.slice(0, 200) : "unknown";
-      const day = utcDay(ts);
+      const day = usageDay(ts, timeZone);
       const key = `${dayKey(day)}|${app}`;
       const cur = usage.get(key);
       if (cur) cur.minutes += minutes;
@@ -125,12 +138,35 @@ export function bucketEvents(events: IncomingEvent[]): {
 }
 
 /** Upsert-increment one (child, device, day, app) row. */
-async function addMinutes(childId: string, deviceId: string, day: Date, app: string, minutes: number): Promise<void> {
-  await prisma.appUsageDaily.upsert({
+async function addMinutes(childId: string, deviceId: string, day: Date, app: string, minutes: number, db: Prisma.TransactionClient = prisma): Promise<void> {
+  await db.appUsageDaily.upsert({
     where: { childId_deviceId_day_app: { childId, deviceId, day, app } },
     create: { childId, deviceId, day, app, minutes },
     update: { minutes: { increment: minutes } },
   });
+}
+
+type DailyMinutes = { day: Date; app: string; minutes: number };
+
+async function addLocalMinutes(
+  db: Prisma.TransactionClient,
+  childId: string,
+  deviceId: string,
+  day: Date,
+  rows: Iterable<DailyMinutes>,
+  column: "telemetryMinutes" | "activityMinutes",
+): Promise<void> {
+  await db.child.updateMany({
+    where: { id: childId, OR: [{ usageLocalStartDay: null }, { usageLocalStartDay: { gt: day } }] },
+    data: { usageLocalStartDay: day },
+  });
+  for (const { day: rowDay, app, minutes } of rows) {
+    await db.appUsageLocalDaily.upsert({
+      where: { childId_deviceId_day_app: { childId, deviceId, day: rowDay, app } },
+      create: { childId, deviceId, day: rowDay, app, [column]: minutes },
+      update: { [column]: { increment: minutes } },
+    });
+  }
 }
 
 /**
@@ -168,10 +204,26 @@ export async function recordActivityUsage(
   childId: string,
   deviceId: string,
   events: IncomingEvent[],
-  options: { siteNames?: boolean } = {},
+  options: { siteNames?: boolean; calendar?: FamilyUsageCalendar | null; at?: Date; tx?: Prisma.TransactionClient } = {},
 ): Promise<{ usageRows: number; visits: number }> {
-  const { usage, visits } = bucketEvents(events);
-  for (const { day, app, minutes } of usage.values()) await addMinutes(childId, deviceId, day, app, minutes);
+  const { calendar } = options;
+  const at = options.at ?? new Date();
+  const dated = events.map((event) => ({ ...event, ts: event.ts ?? at.toISOString() }));
+  const { usage, visits } = bucketEvents(dated, calendar?.timeZone);
+  if (calendar && usage.size) {
+    const startDay = calendar.startDay ?? usageDay(at, calendar.timeZone);
+    const local = [...usage.values()].filter((row) => row.day >= startDay);
+    if (local.length) {
+      if (options.tx) await addLocalMinutes(options.tx, childId, deviceId, startDay, local, "activityMinutes");
+      else await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes"));
+    }
+    const historical = dated.filter((e) => usageDay(new Date(e.ts), calendar.timeZone) < startDay && utcDay(new Date(e.ts)) < startDay);
+    for (const { day, app, minutes } of bucketEvents(historical).usage.values()) {
+      await addMinutes(childId, deviceId, day, app, minutes, options.tx);
+    }
+  } else {
+    for (const { day, app, minutes } of usage.values()) await addMinutes(childId, deviceId, day, app, minutes, options.tx);
+  }
   // #830 gating (Fable B1, Claude's conditions): with the flag off, a name that was not blocked never
   // becomes a row — the server drops it even if a phone sends it. A blocked attempt is not browsing
   // history (it is the parent's own rule reporting itself), so it stays. The exclusion list applies in
@@ -183,7 +235,7 @@ export async function recordActivityUsage(
     ? visits.filter((v) => v.domain !== "unknown" && !isExcludedSiteHost(v.domain))
     : [];
   if (keep.length > 0) {
-    await prisma.webVisit.createMany({ data: keep.map((v) => ({ childId, deviceId, ...v })) });
+    await (options.tx ?? prisma).webVisit.createMany({ data: keep.map((v) => ({ childId, deviceId, ...v })) });
   }
   return { usageRows: usage.size, visits: keep.length };
 }
@@ -198,18 +250,19 @@ export async function recordActivityUsage(
  * every family on every device, while the day total (from `totalMinutes`) was right. That is exactly the
  * "22 minutes, no breakdown" a parent saw on the Flip4.
  *
- * `*` is skipped: the total has its own writer ([recordDeviceTotal]) and two writers for one counter would
- * double it. Entries are bounded, and a malformed one costs that entry rather than the upload — telemetry
- * is the heartbeat, not the report.
+ * The total has its own `*` row. Entries are bounded and a malformed item does not reject the report.
  */
-export async function recordAppUsage(
+export async function recordUsageTelemetry(
   childId: string,
   deviceId: string,
+  totalMinutes: number,
   entries: ReadonlyArray<{ packageId: string; minutes: number }>,
-  at: Date = new Date(),
-): Promise<number> {
-  const day = utcDay(at);
-  let written = 0;
+  at: Date,
+  calendar: FamilyUsageCalendar | null,
+): Promise<void> {
+  const day = usageDay(at, calendar?.timeZone);
+  const rows: DailyMinutes[] = [];
+  if (totalMinutes > 0) rows.push({ day, app: DEVICE_TOTAL_APP, minutes: Math.round(totalMinutes) });
   for (const entry of entries.slice(0, MAX_APP_USAGE_ENTRIES)) {
     // N1 (Antigravity's review of #901): the same bounds `bucketEvents` applies — a 200-character package id
     // and a 1440-minute ceiling, which is every minute of one day. Without them an oversized float reaches an
@@ -218,16 +271,14 @@ export async function recordAppUsage(
     const raw = typeof entry?.minutes === "number" && Number.isFinite(entry.minutes) ? Math.round(entry.minutes) : 0;
     const minutes = Math.min(raw, MAX_MINUTES_PER_DAY);
     if (!app || app === DEVICE_TOTAL_APP || !(minutes > 0)) continue;
-    await addMinutes(childId, deviceId, day, app, minutes);
-    written += 1;
+    rows.push({ day, app, minutes });
   }
-  return written;
-}
-
-/** Telemetry hook: the device-reported running total for the day (delta windows accumulate, #31). */
-export async function recordDeviceTotal(childId: string, deviceId: string, minutes: number, at: Date = new Date()): Promise<void> {
-  if (!(minutes > 0)) return;
-  await addMinutes(childId, deviceId, utcDay(at), DEVICE_TOTAL_APP, Math.round(minutes));
+  if (!rows.length) return;
+  if (calendar) {
+    await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, day, rows, "telemetryMinutes"));
+  } else {
+    for (const row of rows) await addMinutes(childId, deviceId, row.day, row.app, row.minutes);
+  }
 }
 
 /**
@@ -235,8 +286,13 @@ export async function recordDeviceTotal(childId: string, deviceId: string, minut
  * one, else the per-app sum. Used when the Redis `usage:child:<id>:<day>` cache is missing (flushed,
  * restarted, or expired) — the number must not drop to 0 because a cache did.
  */
-export async function screenTimeTodayFromDb(childId: string, at: Date = new Date()): Promise<number> {
-  const rows = await prisma.appUsageDaily.findMany({ where: { childId, day: utcDay(at) }, select: { app: true, minutes: true } });
+export async function screenTimeTodayFromDb(
+  childId: string, at: Date = new Date(), calendar?: FamilyUsageCalendar | null,
+): Promise<number> {
+  const day = usageDay(at, calendar?.timeZone);
+  const rows = calendar
+    ? await localUsageRows(childId, day, day)
+    : await prisma.appUsageDaily.findMany({ where: { childId, day }, select: { app: true, minutes: true } });
   const totals = rows.filter((r) => r.app === DEVICE_TOTAL_APP);
   const pick = totals.length > 0 ? totals : rows;
   return pick.reduce((n, r) => n + r.minutes, 0);
@@ -248,11 +304,65 @@ export interface UsageDay {
   apps: Array<{ app: string; minutes: number }>;
 }
 
+export interface FamilyUsageCalendar {
+  timeZone: string;
+  startDay: Date | null;
+}
+
+export async function readFamilyUsageCalendar(childId: string): Promise<FamilyUsageCalendar | null> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { usageLocalStartDay: true, family: { select: { timezone: true, timezoneSource: true } } },
+  });
+  return familyUsageCalendar(child?.family?.timezone, child?.usageLocalStartDay, child?.family?.timezoneSource);
+}
+
+export function familyUsageCalendar(
+  timeZone?: string | null,
+  startDay?: Date | null,
+  timezoneSource?: string,
+): FamilyUsageCalendar | null {
+  if (!startDay && timezoneSource === "default") return null;
+  const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
+  if (zone === "UTC" && !startDay && timezoneSource !== "parent" && timezoneSource !== "device") return null;
+  return { timeZone: zone, startDay: startDay ?? null };
+}
+
+export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receivedAt: Date): Date | null {
+  const day = usageDay(at, calendar.timeZone);
+  return day >= (calendar.startDay ?? usageDay(receivedAt, calendar.timeZone)) ? day : null;
+}
+
+async function localUsageRows(childId: string, from: Date, to: Date) {
+  const rows = await prisma.appUsageLocalDaily.findMany({
+    where: { childId, day: { gte: from, lte: to } },
+    select: { day: true, app: true, telemetryMinutes: true, activityMinutes: true },
+  });
+  return rows.map(({ day, app, telemetryMinutes, activityMinutes }) => ({
+    day,
+    app,
+    // A device may report the same activity through telemetry and timestamped events.
+    minutes: Math.max(telemetryMinutes, activityMinutes),
+  }));
+}
+
 /** Per-day series for the trailing `days` days (today included), oldest first; days with no data are 0. */
-export async function usageSeries(childId: string, days: number, at: Date = new Date()): Promise<UsageDay[]> {
-  const today = utcDay(at);
+export async function usageSeries(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<UsageDay[]> {
+  const today = usageDay(at, calendar?.timeZone);
   const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
-  const rows = (await prisma.appUsageDaily.findMany({ where: { childId, day: { gte: from, lte: today } } })) ?? [];
+  const localFrom = calendar?.startDay ?? today;
+  const [legacy, local] = await Promise.all([
+    !calendar || localFrom > from ? prisma.appUsageDaily.findMany({
+      where: { childId, day: { gte: from, ...(calendar ? { lt: localFrom } : { lte: today }) } },
+    }) : [],
+    calendar ? localUsageRows(childId, localFrom > from ? localFrom : from, today) : [],
+  ]);
+  const rows = [...(legacy ?? []), ...local];
   const byDay = new Map<string, UsageDay>();
   for (let i = 0; i < days; i += 1) {
     const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
@@ -343,7 +453,7 @@ export async function rollupDay(day: Date): Promise<number> {
   const from = utcDay(day);
   const to = new Date(from.getTime() + MS_PER_DAY);
   const events = await prisma.activityEvent.findMany({
-    where: { type: "app_usage", ts: { gte: from, lt: to } },
+    where: { type: "app_usage", usageLocalDay: null, ts: { gte: from, lt: to } },
     select: { childId: true, deviceId: true, ts: true, type: true, payload: true },
   });
   // (child, device) → bucket
@@ -400,7 +510,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
-  const [a, url, w, s, l, u, al] = await Promise.all([
+  const [a, url, w, s, l, u, localUsage, al] = await Promise.all([
     prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
@@ -409,6 +519,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
     prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
     prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
+    prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
     prisma.alert.deleteMany({ where: { createdAt: { lt: alertCutoff } } }),
@@ -438,7 +549,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     webVisits: w.count,
     socialEvents: s.count,
     locationPings: l.count,
-    usageDays: u.count,
+    usageDays: u.count + localUsage.count,
     alerts: al.count,
     alertLocations,
   };
@@ -462,6 +573,7 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "installRequest",
   "webVisit",
   "appUsageDaily",
+  "appUsageLocalDaily",
   "device",
   "ruleSet",
   "geofence",
@@ -506,6 +618,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.installRequest.deleteMany({ where: { childId } }),
     prisma.webVisit.deleteMany({ where: { childId } }),
     prisma.appUsageDaily.deleteMany({ where: { childId } }),
+    prisma.appUsageLocalDaily.deleteMany({ where: { childId } }),
     prisma.device.deleteMany({ where: { childId } }),
     prisma.ruleSet.deleteMany({ where: { childId } }),
     prisma.geofence.deleteMany({ where: { childId } }),
