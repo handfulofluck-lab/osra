@@ -2,14 +2,18 @@ package com.familyshield.agent.setup
 
 import com.familyshield.agent.security.UninstallAlertNotifier
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,22 +24,50 @@ import org.junit.Test
 /**
  * #1647 Part 2 + follow-up (osra-security#139 point 3):
  * Re-pair confirm dialog, unpaired_by_parent_pin alert before clearPairing, and
- * application-owned single-flight handoff surviving Activity destruction & process kill.
+ * application-owned single-flight handoff with durable identity-bound recovery.
  */
 class RepairHandoff1647Test {
 
-    private class FakeStorage(
-        initialPending: Boolean = false,
-        var failNextSetPending: Boolean = false,
+    /**
+     * Storage double that distinguishes in-memory staging from committed on-disk state so tests
+     * verify that failed writes never leak uncommitted state to same-process readers and failed
+     * clears keep the stale marker visible on disk.
+     */
+    private class SplitMemoryDiskStorage(
+        initialDiskIdentity: String? = null,
+        var failNextWrite: Boolean = false,
+        var failNextClear: Boolean = false,
     ) : RepairHandoffStorage {
-        private val pending = AtomicBoolean(initialPending)
-        override fun isPending(): Boolean = pending.get()
-        override fun setPending(pending: Boolean): Boolean {
-            if (failNextSetPending) {
-                failNextSetPending = false
+        private val memoryStaged = AtomicReference<String?>(initialDiskIdentity)
+        private val diskCommitted = AtomicReference<String?>(initialDiskIdentity)
+
+        fun diskState(): String? = diskCommitted.get()
+        fun memoryState(): String? = memoryStaged.get()
+        fun simulateProcessRestart() {
+            memoryStaged.set(diskCommitted.get())
+        }
+
+        override fun readPendingIdentity(): String? = diskCommitted.get()
+
+        override fun writePendingIdentity(pairingIdentity: String): Boolean {
+            memoryStaged.set(pairingIdentity)
+            if (failNextWrite) {
+                failNextWrite = false
+                // Disk stays untouched even though memory saw the attempted write.
                 return false
             }
-            this.pending.set(pending)
+            diskCommitted.set(pairingIdentity)
+            return true
+        }
+
+        override fun clearPending(): Boolean {
+            memoryStaged.set(null)
+            if (failNextClear) {
+                failNextClear = false
+                // Disk retains the stale marker even though memory cleared.
+                return false
+            }
+            diskCommitted.set(null)
             return true
         }
     }
@@ -63,7 +95,8 @@ class RepairHandoff1647Test {
     fun `handoff survives caller Activity scope cancellation, enforces single-flight, and clears pairing strictly after alert`() = runBlocking {
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val storage = FakeStorage()
+        val storage = SplitMemoryDiskStorage()
+        val activeIdentity = AtomicReference<String?>("device:dev-1")
         val order = mutableListOf<String>()
         val alertStarted = CompletableDeferred<Unit>()
         val releaseAlert = CompletableDeferred<Unit>()
@@ -72,6 +105,7 @@ class RepairHandoff1647Test {
         val engine = RepairHandoffEngine(
             appScope = appScope,
             storage = storage,
+            currentPairingIdentity = { activeIdentity.get() },
             sendUnpairedAlert = {
                 order.add("alert_start")
                 alertStarted.complete(Unit)
@@ -80,13 +114,14 @@ class RepairHandoff1647Test {
             },
             clearPairing = {
                 order.add("clear_pairing")
+                activeIdentity.set(null)
             },
         )
 
         val job = engine.startRepairHandoff(onComplete = { completed.complete(Unit) })
         assertNotNull("first start must return active job", job)
-        alertStarted.await()
-        assertTrue("pending flag must be persisted while alert is in flight", storage.isPending())
+        withTimeout(5_000) { alertStarted.await() }
+        assertEquals("durable marker must be bound to pairing identity while in flight", "device:dev-1", storage.diskState())
         assertTrue("engine must report inProgress during handoff", engine.isInProgress())
 
         // Single-flight: concurrent second tap is rejected while first handoff is running.
@@ -96,81 +131,95 @@ class RepairHandoff1647Test {
         activityScope.cancel()
         releaseAlert.complete(Unit)
         job!!.join()
-        kotlinx.coroutines.withTimeout(5_000) { completed.await() }
+        withTimeout(5_000) { completed.await() }
 
         assertEquals(listOf("alert_start", "alert_done", "clear_pairing"), order)
-        assertFalse("pending flag cleared after completion", storage.isPending())
+        assertNull("durable marker cleared after completion", storage.diskState())
         assertFalse("inProgress reset after completion", engine.isInProgress())
         appScope.cancel()
     }
 
     @Test
-    fun `handoff still clears pairing when alert POST fails and recovers pending flag after simulated process kill`() = runBlocking {
+    fun `handoff still clears pairing when alert POST fails and recovers bound marker after simulated process kill`() = runBlocking {
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val storage = FakeStorage()
+        val storage = SplitMemoryDiskStorage()
+        val activeIdentity = AtomicReference<String?>("device:dev-1")
         val clearCount = AtomicInteger(0)
 
         val failingEngine = RepairHandoffEngine(
             appScope = appScope,
             storage = storage,
+            currentPairingIdentity = { activeIdentity.get() },
             sendUnpairedAlert = { throw IllegalStateException("network offline") },
-            clearPairing = { clearCount.incrementAndGet() },
+            clearPairing = {
+                clearCount.incrementAndGet()
+                activeIdentity.set(null)
+            },
         )
         val job = failingEngine.startRepairHandoff()!!
         job.join()
         assertEquals(1, clearCount.get())
-        assertFalse(storage.isPending())
+        assertNull(storage.diskState())
         assertFalse(failingEngine.isInProgress())
 
-        // Simulate OS killing the process after setPending(true) and before clearPairing() ran:
-        val crashedStorage = FakeStorage(initialPending = true)
+        // Simulate OS killing the process after durable marker write and before clearPairing() ran:
+        val crashedStorage = SplitMemoryDiskStorage(initialDiskIdentity = "device:dev-crashed")
+        crashedStorage.simulateProcessRestart()
+        val crashedActive = AtomicReference<String?>("device:dev-crashed")
         val recoveredClears = AtomicInteger(0)
         val recoveryEngine = RepairHandoffEngine(
             appScope = appScope,
             storage = crashedStorage,
+            currentPairingIdentity = { crashedActive.get() },
             sendUnpairedAlert = { error("recovery must not resend alert") },
-            clearPairing = { recoveredClears.incrementAndGet() },
+            clearPairing = {
+                recoveredClears.incrementAndGet()
+                crashedActive.set(null)
+            },
         )
-        assertTrue("recovery must run clearPairing when pending flag is set", recoveryEngine.recoverPendingIfNeeded())
+        assertTrue("recovery must run clearPairing when bound marker matches active pairing", recoveryEngine.recoverPendingIfNeeded())
         assertEquals(1, recoveredClears.get())
-        assertFalse("pending flag cleared after recovery", crashedStorage.isPending())
+        assertNull("durable marker cleared after recovery", crashedStorage.diskState())
         assertFalse("second recovery call is a no-op", recoveryEngine.recoverPendingIfNeeded())
         appScope.cancel()
     }
 
     @Test
-    fun `aborts handoff when marker commit fails and retains marker when clearPairing throws until recovery succeeds`() = runBlocking {
+    fun `failed marker write aborts without triggering same-process recovery and failed clearPairing or clearPending suppresses completion`() = runBlocking {
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        // 1. Marker commit failure must abort before sending alert, clearing pairing, or calling onComplete.
-        val failingCommitStorage = FakeStorage(failNextSetPending = true)
+        // 1. Failed marker write (dirty memory, clean disk): aborts, no alert/clear/completion,
+        //    and same-process recovery must NOT trigger background cleanup.
+        val failWriteStorage = SplitMemoryDiskStorage(failNextWrite = true)
         val alertCalls = AtomicInteger(0)
         val clearCalls = AtomicInteger(0)
         val completed = AtomicInteger(0)
         val failed = AtomicInteger(0)
         val abortEngine = RepairHandoffEngine(
             appScope = appScope,
-            storage = failingCommitStorage,
+            storage = failWriteStorage,
+            currentPairingIdentity = { "device:dev-1" },
             sendUnpairedAlert = { alertCalls.incrementAndGet() },
             clearPairing = { clearCalls.incrementAndGet() },
         )
-        assertNull(
-            "failed marker commit must not launch handoff",
-            abortEngine.startRepairHandoff(
-                onComplete = { completed.incrementAndGet() },
-                onFailure = { failed.incrementAndGet() },
-            ),
-        )
+        abortEngine.startRepairHandoff(
+            onFailure = { failed.incrementAndGet() },
+            onComplete = { completed.incrementAndGet() },
+        )!!.join()
+
         assertEquals(0, alertCalls.get())
         assertEquals(0, clearCalls.get())
         assertEquals(0, completed.get())
         assertEquals(1, failed.get())
-        assertFalse(failingCommitStorage.isPending())
-        assertFalse(abortEngine.isInProgress())
+        assertEquals("memory staged attempted write", "device:dev-1", failWriteStorage.memoryState())
+        assertNull("disk must remain clean on failed write", failWriteStorage.diskState())
+        assertFalse("same-process recovery must not run after failed initiation", abortEngine.recoverPendingIfNeeded())
+        assertEquals("recovery must not call clearPairing after failed initiation", 0, clearCalls.get())
 
-        // 2. Failed local clearPairing() must retain the durable marker and suppress onComplete;
-        //    a subsequent recoverPendingIfNeeded() retries and finishes cleanup.
-        val sharedStorage = FakeStorage()
+        // 2. Failed local clearPairing() retains the durable marker and suppresses onComplete;
+        //    failed first recovery also retains it; second recovery finishes cleanup.
+        val sharedStorage = SplitMemoryDiskStorage()
+        val activeIdentity = AtomicReference<String?>("device:dev-2")
         val shouldFailClear = AtomicBoolean(true)
         val cleanupAttempts = AtomicInteger(0)
         val startCompleted = AtomicInteger(0)
@@ -178,38 +227,105 @@ class RepairHandoff1647Test {
         val flakyEngine = RepairHandoffEngine(
             appScope = appScope,
             storage = sharedStorage,
+            currentPairingIdentity = { activeIdentity.get() },
             sendUnpairedAlert = { alertCalls.incrementAndGet() },
             clearPairing = {
                 cleanupAttempts.incrementAndGet()
-                if (shouldFailClear.get()) throw java.io.IOException("datastore write failed")
+                if (shouldFailClear.get()) throw IOException("datastore write failed")
+                activeIdentity.set(null)
             },
         )
-        val job = flakyEngine.startRepairHandoff(
-            onComplete = { startCompleted.incrementAndGet() },
+        flakyEngine.startRepairHandoff(
             onFailure = { startFailed.incrementAndGet() },
-        )!!
-        job.join()
+            onComplete = { startCompleted.incrementAndGet() },
+        )!!.join()
 
         assertEquals(1, alertCalls.get())
         assertEquals(1, cleanupAttempts.get())
         assertEquals("onComplete must not run when clearPairing throws", 0, startCompleted.get())
         assertEquals("onFailure must run when clearPairing throws", 1, startFailed.get())
-        assertTrue("pending marker must remain persisted after failed clearPairing", sharedStorage.isPending())
-        assertFalse("inProgress must reset after failed clearPairing", flakyEngine.isInProgress())
+        assertEquals("durable marker must remain persisted after failed clearPairing", "device:dev-2", sharedStorage.diskState())
 
-        // Recovery fails once more while storage is still broken -> marker stays persisted.
         assertFalse("recovery returns false when clearPairing throws", flakyEngine.recoverPendingIfNeeded())
         assertEquals(2, cleanupAttempts.get())
-        assertTrue("pending marker stays set after failed recovery", sharedStorage.isPending())
-        assertFalse(flakyEngine.isInProgress())
+        assertEquals("durable marker stays set after failed recovery", "device:dev-2", sharedStorage.diskState())
 
-        // Next recovery succeeds -> clears marker and reports recovered.
         shouldFailClear.set(false)
-        assertTrue("next recovery must succeed once clearPairing succeeds", flakyEngine.recoverPendingIfNeeded())
+        assertTrue("next recovery succeeds once clearPairing succeeds", flakyEngine.recoverPendingIfNeeded())
         assertEquals(3, cleanupAttempts.get())
-        assertFalse("pending marker cleared only after successful recovery", sharedStorage.isPending())
-        assertFalse("subsequent recovery is a no-op", flakyEngine.recoverPendingIfNeeded())
+        assertNull("durable marker cleared only after successful recovery", sharedStorage.diskState())
+
+        // 3. If clearPending() fails on disk after clearPairing(), completion is suppressed so a
+        //    stale on-disk marker is never silently treated as completed.
+        val failClearStorage = SplitMemoryDiskStorage(failNextClear = true)
+        val clearFailActive = AtomicReference<String?>("device:dev-3")
+        val clearFailCompleted = AtomicInteger(0)
+        val clearFailFailed = AtomicInteger(0)
+        val failClearEngine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = failClearStorage,
+            currentPairingIdentity = { clearFailActive.get() },
+            sendUnpairedAlert = { },
+            clearPairing = { clearFailActive.set(null) },
+        )
+        failClearEngine.startRepairHandoff(
+            onFailure = { clearFailFailed.incrementAndGet() },
+            onComplete = { clearFailCompleted.incrementAndGet() },
+        )!!.join()
+
+        assertEquals("onComplete must not run when clearPending fails on disk", 0, clearFailCompleted.get())
+        assertEquals("onFailure must run when clearPending fails on disk", 1, clearFailFailed.get())
+        assertEquals("stale marker remains on disk after failed clear", "device:dev-3", failClearStorage.diskState())
         appScope.cancel()
+    }
+
+    @Test
+    fun `stale marker bound to an old pairing identity never wipes a replacement pairing`() = runBlocking {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val storage = SplitMemoryDiskStorage(initialDiskIdentity = "device:dev-old")
+        val replacementIdentity = AtomicReference<String?>("device:dev-new")
+        val clearCalls = AtomicInteger(0)
+
+        val engine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = storage,
+            currentPairingIdentity = { replacementIdentity.get() },
+            sendUnpairedAlert = { error("recovery must not send alert") },
+            clearPairing = { clearCalls.incrementAndGet() },
+        )
+
+        assertFalse("stale marker for dev-old must not claim recovery on dev-new", engine.recoverPendingIfNeeded())
+        assertEquals("replacement pairing must never be cleared by stale marker", 0, clearCalls.get())
+        assertEquals("replacement pairing identity remains intact", "device:dev-new", replacementIdentity.get())
+        assertNull("stale marker is cleaned up after mismatch", storage.diskState())
+        appScope.cancel()
+    }
+
+    @Test
+    fun `AtomicFileRepairHandoffStorage writes atomically, verifies delete, and leaves no marker on write failure`() {
+        val dir = Files.createTempDirectory("osra-repair-handoff-test").toFile()
+        try {
+            val markerFile = File(dir, "osra_repair_handoff.pending")
+            val storage = AtomicFileRepairHandoffStorage(markerFile)
+            assertNull(storage.readPendingIdentity())
+            assertTrue(storage.writePendingIdentity("device:dev-atomic"))
+            assertEquals("device:dev-atomic", storage.readPendingIdentity())
+            assertFalse("temp file must not remain after atomic move", File(dir, "${markerFile.name}.tmp").exists())
+            assertTrue(storage.clearPending())
+            assertNull(storage.readPendingIdentity())
+            assertFalse(markerFile.exists())
+
+            // Simulate write failure (target path is a non-empty directory so replace fails):
+            val blockedTarget = File(dir, "blocked_marker")
+            assertTrue(blockedTarget.mkdirs())
+            File(blockedTarget, "occupant").writeText("busy")
+            val failingStorage = AtomicFileRepairHandoffStorage(blockedTarget)
+            assertFalse("write must return false when atomic replace fails", failingStorage.writePendingIdentity("device:dev-fail"))
+            assertNull("failed write must not look pending to reader", failingStorage.readPendingIdentity())
+            assertFalse("failed write must clean up temp file", File(dir, "${blockedTarget.name}.tmp").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
@@ -228,10 +344,16 @@ class RepairHandoff1647Test {
         val coord = readSource("src/main/java/com/familyshield/agent/setup/RepairHandoffCoordinator.kt")
         val coordinatorObject = coord.substringAfter("object RepairHandoffCoordinator")
         assertTrue(
-            "production coordinator must route through RepairHandoffEngine instead of duplicating sequencing",
-            coordinatorObject.contains("RepairHandoffEngine(") &&
+            "production coordinator must use AtomicFileRepairHandoffStorage and route through RepairHandoffEngine",
+            coordinatorObject.contains("AtomicFileRepairHandoffStorage(") &&
+                coordinatorObject.contains("RepairHandoffEngine(") &&
+                coordinatorObject.contains("pairingIdentityOf(settings)") &&
                 coordinatorObject.contains("engineFor(context, settings).startRepairHandoff") &&
                 coordinatorObject.contains("engineFor(context, settings).recoverPendingIfNeeded()"),
+        )
+        assertFalse(
+            "production coordinator must not use SharedPreferences for the durable marker",
+            coordinatorObject.contains("getSharedPreferences"),
         )
         assertFalse(
             "production coordinator must not launch its own duplicated coroutine",

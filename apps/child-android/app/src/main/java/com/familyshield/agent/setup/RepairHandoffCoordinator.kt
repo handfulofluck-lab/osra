@@ -3,6 +3,12 @@ package com.familyshield.agent.setup
 import android.content.Context
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.security.UninstallAlertNotifier
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,12 +18,83 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Persistence seam for the durable pending-repair flag so process-kill and write-failure recovery
- * are pure-JVM testable.
+ * Durable marker seam for the pending-repair identity so atomic disk writes, failed clears,
+ * process-kill recovery, and replacement-pairing isolation are pure-JVM testable.
  */
 interface RepairHandoffStorage {
-    fun isPending(): Boolean
-    fun setPending(pending: Boolean): Boolean
+    /** Returns the durably persisted pairing identity awaiting cleanup, or `null` if none. */
+    fun readPendingIdentity(): String?
+
+    /**
+     * Atomically and durably persists [pairingIdentity] to disk without exposing uncommitted
+     * in-memory state to readers. Returns `true` only when the durable write succeeded.
+     */
+    fun writePendingIdentity(pairingIdentity: String): Boolean
+
+    /**
+     * Durably removes the pending marker from disk.
+     * Returns `true` only when the marker is confirmed absent on disk.
+     */
+    fun clearPending(): Boolean
+}
+
+/**
+ * Atomic file-backed marker store (`tmp` + `fsync` + atomic replace; verified `delete()`).
+ * Unlike `SharedPreferences.commit()`, a failed write never mutates an in-memory map visible to
+ * same-process readers, and `clearPending()` reports the real on-disk removal outcome.
+ */
+class AtomicFileRepairHandoffStorage(
+    private val markerFile: File,
+) : RepairHandoffStorage {
+
+    override fun readPendingIdentity(): String? {
+        if (!markerFile.isFile) return null
+        return runCatching {
+            markerFile.readText(Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    override fun writePendingIdentity(pairingIdentity: String): Boolean {
+        val normalized = pairingIdentity.trim()
+        if (normalized.isEmpty()) return false
+        val parent = markerFile.parentFile ?: return false
+        if (!parent.exists() && !parent.mkdirs()) return false
+        val tmp = File(parent, "${markerFile.name}.tmp")
+        return try {
+            FileOutputStream(tmp).use { out ->
+                out.write(normalized.toByteArray(Charsets.UTF_8))
+                out.flush()
+                out.fd.sync()
+            }
+            try {
+                Files.move(
+                    tmp.toPath(),
+                    markerFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tmp.toPath(),
+                    markerFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+            markerFile.isFile && readPendingIdentity() == normalized
+        } catch (_: Throwable) {
+            runCatching { tmp.delete() }
+            false
+        }
+    }
+
+    override fun clearPending(): Boolean {
+        if (!markerFile.exists()) return true
+        return try {
+            markerFile.delete() && !markerFile.exists()
+        } catch (_: Throwable) {
+            false
+        }
+    }
 }
 
 /**
@@ -25,19 +102,21 @@ interface RepairHandoffStorage {
  *
  * Guarantees that once the parent confirms Re-pair:
  *  1. Double-taps cannot launch a second concurrent handoff (`AtomicBoolean` single-flight guard).
- *  2. A durable `pending` flag is synchronously committed BEFORE awaiting the pre-clear
- *     `unpaired_by_parent_pin` alert; if persisting the marker fails, handoff aborts without
- *     sending the alert or signalling completion.
+ *  2. The current pairing identity is read and durably persisted via [RepairHandoffStorage.writePendingIdentity]
+ *     BEFORE awaiting the pre-clear `unpaired_by_parent_pin` alert; if persisting fails, handoff aborts
+ *     with no alert, no cleanup, no completion callback, and no uncommitted pending state left behind.
  *  3. Execution runs on an application/process-scoped [CoroutineScope] (never an Activity's `lifecycleScope`),
  *     so Activity destruction, rotation, fold, or pressing Home cannot cancel `clearPairing()`.
  *  4. Even if the alert throws/times out, `clearPairing()` still runs.
- *  5. The durable marker is cleared and `onComplete` fires ONLY after `clearPairing()` returns
- *     without throwing; if `clearPairing()` throws, the marker stays set so [recoverPendingIfNeeded]
- *     retries cleanup on the next launch or resume.
+ *  5. `onComplete` fires ONLY after BOTH `clearPairing()` and [RepairHandoffStorage.clearPending] succeed;
+ *     if either fails, `onFailure` runs and recovery remains possible.
+ *  6. [recoverPendingIfNeeded] checks that the active pairing identity matches the persisted marker before
+ *     calling `clearPairing()`, so a stale marker can never wipe a replacement pairing.
  */
 class RepairHandoffEngine(
     private val appScope: CoroutineScope,
     private val storage: RepairHandoffStorage,
+    private val currentPairingIdentity: suspend () -> String?,
     private val sendUnpairedAlert: suspend () -> Unit,
     private val clearPairing: suspend () -> Unit,
     private val inProgress: AtomicBoolean = AtomicBoolean(false),
@@ -49,26 +128,22 @@ class RepairHandoffEngine(
         onComplete: (() -> Unit)? = null,
     ): Job? {
         if (!inProgress.compareAndSet(false, true)) return null
-        val persisted = runCatching { storage.setPending(true) }.getOrDefault(false)
-        if (!persisted) {
-            inProgress.set(false)
-            onFailure?.let { callback -> runCatching { callback() } }
-            return null
-        }
         return appScope.launch {
-            var cleared = false
+            var completed = false
             try {
-                runCatching { sendUnpairedAlert() }
-                clearPairing()
-                cleared = true
-                runCatching { storage.setPending(false) }
+                val identity = currentPairingIdentity()?.trim().orEmpty()
+                if (identity.isNotEmpty() && runCatching { storage.writePendingIdentity(identity) }.getOrDefault(false)) {
+                    runCatching { sendUnpairedAlert() }
+                    clearPairing()
+                    completed = runCatching { storage.clearPending() }.getOrDefault(false)
+                }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 // Retain the durable pending marker so the next launch / resume retries clearPairing().
             } finally {
                 inProgress.set(false)
             }
-            if (cleared) {
+            if (completed) {
                 onComplete?.let { callback -> runCatching { callback() } }
             } else {
                 onFailure?.let { callback -> runCatching { callback() } }
@@ -77,12 +152,20 @@ class RepairHandoffEngine(
     }
 
     suspend fun recoverPendingIfNeeded(): Boolean {
-        if (inProgress.get() || !storage.isPending()) return false
+        if (inProgress.get()) return false
+        if (runCatching { storage.readPendingIdentity() }.getOrNull() == null) return false
         if (!inProgress.compareAndSet(false, true)) return false
         return try {
+            val pendingIdentity = runCatching { storage.readPendingIdentity() }.getOrNull() ?: return false
+            val activeIdentity = currentPairingIdentity()?.trim().orEmpty()
+            if (activeIdentity.isEmpty() || activeIdentity != pendingIdentity) {
+                // Original pairing is already gone or replaced by a newer pairing:
+                // never wipe the replacement pairing; clean up the stale marker instead.
+                runCatching { storage.clearPending() }
+                return false
+            }
             clearPairing()
-            runCatching { storage.setPending(false) }
-            true
+            runCatching { storage.clearPending() }.getOrDefault(false)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             // Retain the pending marker so a subsequent resume/launch can finish cleanup.
@@ -94,21 +177,25 @@ class RepairHandoffEngine(
 }
 
 object RepairHandoffCoordinator {
-    private const val PREFS_NAME = "osra_repair_handoff"
-    private const val KEY_PENDING_CLEAR = "pending_repair_clear"
+    private const val MARKER_FILENAME = "osra_repair_handoff.pending"
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inProgress = AtomicBoolean(false)
 
     fun isInProgress(): Boolean = inProgress.get()
 
-    private fun storageFor(context: Context): RepairHandoffStorage {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return object : RepairHandoffStorage {
-            override fun isPending(): Boolean = prefs.getBoolean(KEY_PENDING_CLEAR, false)
-            override fun setPending(pending: Boolean): Boolean =
-                prefs.edit().putBoolean(KEY_PENDING_CLEAR, pending).commit()
-        }
+    private fun storageFor(context: Context): RepairHandoffStorage =
+        AtomicFileRepairHandoffStorage(File(context.applicationContext.filesDir, MARKER_FILENAME))
+
+    private suspend fun pairingIdentityOf(settings: AgentSettings): String? {
+        val deviceId = settings.deviceId()?.trim().orEmpty()
+        if (deviceId.isNotEmpty()) return "device:$deviceId"
+        val token = settings.deviceToken()?.trim().orEmpty()
+        if (token.isEmpty()) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "token:$digest"
     }
 
     private fun engineFor(
@@ -119,6 +206,7 @@ object RepairHandoffCoordinator {
         return RepairHandoffEngine(
             appScope = appScope,
             storage = storageFor(appContext),
+            currentPairingIdentity = { pairingIdentityOf(settings) },
             sendUnpairedAlert = { UninstallAlertNotifier.postUnpairedByParentPinBeforeClear(appContext) },
             clearPairing = { settings.clearPairing() },
             inProgress = inProgress,
