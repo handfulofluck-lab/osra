@@ -62,7 +62,12 @@ class FullUpdateResultReceiverTest {
                     entryPoints.`when`<WorkerEntryPoint> {
                         EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
                     }.thenReturn(entry)
-                    receiver.onReceive(context, intent)
+                    try {
+                        receiver.onReceive(context, intent)
+                    } catch (error: Throwable) {
+                        error.printStackTrace()
+                        throw error
+                    }
                 }
             }
         }
