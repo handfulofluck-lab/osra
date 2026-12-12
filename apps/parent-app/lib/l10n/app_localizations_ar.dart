@@ -2311,6 +2311,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaReauthFailed => 'لم يتم قبول كلمة المرور أو الرمز.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'أدخل كلمة مرور حسابك لإنشاء رموز استرداد جديدة.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'أدخل كلمة المرور.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'لم يتم قبول كلمة المرور.';
+
+  @override
   String get mfaEnrollTitle => 'إعداد التحقق بخطوتين';
 
   @override
