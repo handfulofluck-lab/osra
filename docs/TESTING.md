@@ -29,6 +29,14 @@ clock direction, and 48 dp tap targets. For device evidence, send an Android dai
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
 
+For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
+`OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
+The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
+durable totals in Home, Screen time and Insights. It checks the default UTC family's automatic
+fill through login and through the authenticated, owner-only app-start setter, plus
+UTC history, custom school days and reset before the first upload of the new day.
+The companion client tests and device comparison are tracked in #1731.
+
 Run the iOS launch classifier fixtures with
 `bash apps/child-ios/scripts/test-classify-launch-failure.sh`. A failure log that contains
 both an explicit target-app crash and a simulator launch error or runner stall is ambiguous

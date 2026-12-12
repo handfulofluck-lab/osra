@@ -58,6 +58,7 @@ export const MOCKED_MODELS = [
   "pairingDecision",
   "installRequest",
   "appUsageDaily",
+  "appUsageLocalDaily",
   "webVisit",
   "accountDeletionToken",
   "emailVerificationToken",
