@@ -424,7 +424,7 @@ class ConversationCapturePolicyTest {
         // Mutant (#1721 narrow fix): dropping `activeNamedByWindow` lookup creates a fresh anonymous bucket when
         // `conversation_contact_name` disappears on chat close / MIUI transition, re-emitting all 4 lines.
         var nowMs = 1_000L
-        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
         val namedNodes = listOf(
             header("Alex Rivera").copy(windowId = 42),
             row().copy(windowId = 42),
@@ -460,7 +460,7 @@ class ConversationCapturePolicyTest {
         // Mutant: collapsing all unlinked headerless windows into one shared anonymous bucket drops
         // identical lines captured from a second distinct anonymous OS window (windowId=72).
         var nowMs = 1_000L
-        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
         val anonWindowA = listOf(
             row().copy(windowId = 71),
             bubble("same anonymous words").copy(windowId = 71),
@@ -479,12 +479,13 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
-    fun `named window link expires after active-visit bridge without refreshing on headerless redraws and drops on window transition (#1721)`() {
-        // Mutant 1: letting headerless snapshots refresh `namedSeenAtMs` (or using the 30-min history TTL)
-        // keeps the named link alive at t=6_500ms after the last named header at t=1_000ms.
-        // Mutant 2: ignoring `windowGeneration` / `invalidateWindowLinks` keeps bridging across a window transition.
-        var nowMs = 1_000L
-        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
+    fun `named window link uses monotonic elapsed time, ignores wall-clock rollback, and blocks straddling reads (#1721)`() {
+        // Mutant 1: using wall clock instead of monotonic elapsed time lets wall-clock rollback extend the 5 s bridge.
+        // Mutant 2: letting headerless snapshots refresh `namedSeenAtMonoMs` keeps the link alive at mono=6_500ms.
+        // Mutant 3: ignoring `allowWindowLink = false` creates or consumes a link during a straddling visit change.
+        var wallMs = 1_000_000L
+        var monoMs = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
         val namedNodes = listOf(
             header("Alex").copy(windowId = 42),
             row().copy(windowId = 42),
@@ -496,36 +497,46 @@ class ConversationCapturePolicyTest {
         )
         assertEquals(1, tracker.newCaptures("whatsapp", namedNodes, windowGeneration = 1L).size)
 
-        // At t=4_000ms (3 s since named header): bridged, and MUST NOT refresh namedSeenAtMs.
-        nowMs = 4_000L
+        // At mono=4_000ms (3 s since named header): bridged, and MUST NOT refresh namedSeenAtMonoMs.
+        monoMs = 4_000L
+        wallMs = 1_003_000L
         assertEquals(0, tracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 1L).size)
 
-        // At t=6_500ms (5.5 s since named header, only 2.5 s since last headerless redraw): bridge expired ->
-        // routes to window-scoped anonymous bucket and emits independently.
-        nowMs = 6_500L
+        // Wall clock rolls back 10 minutes, while monotonic clock advances to 6_500ms (5.5 s > 5 s bridge):
+        // bridge MUST expire because monotonic elapsed time passed 5 s regardless of wall-clock rollback.
+        monoMs = 6_500L
+        wallMs = 400_000L
         assertEquals(1, tracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 1L).size)
+
+        // Straddling read (`allowWindowLink = false`) on a named snapshot processes independently
+        // without installing a continuity link for subsequent headerless snapshots.
+        val straddleTracker = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 10_000L
+        assertEquals(1, straddleTracker.newCaptures("whatsapp", namedNodes, windowGeneration = null, allowWindowLink = false).size)
+        monoMs = 10_100L
+        assertEquals(1, straddleTracker.newCaptures("whatsapp", headerlessNodes, windowGeneration = 2L, allowWindowLink = true).size)
 
         // Fresh named capture on generation 2, followed 100 ms later by window generation bump to 3:
         // even within 100 ms, a window state transition drops the link immediately.
-        val tracker2 = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
-        nowMs = 10_000L
+        val tracker2 = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 20_000L
         assertEquals(1, tracker2.newCaptures("whatsapp", namedNodes, windowGeneration = 2L).size)
-        nowMs = 10_100L
+        monoMs = 20_100L
         assertEquals(1, tracker2.newCaptures("whatsapp", headerlessNodes, windowGeneration = 3L).size)
 
         // Explicit invalidateWindowLinks (called on TYPE_WINDOW_STATE_CHANGED) also drops the link immediately.
-        val tracker3 = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
-        nowMs = 20_000L
+        val tracker3 = ConversationCapturePolicy.SeenTracker(clock = { wallMs }, monotonicClock = { monoMs })
+        monoMs = 30_000L
         assertEquals(1, tracker3.newCaptures("whatsapp", namedNodes, windowGeneration = 5L).size)
         tracker3.invalidateWindowLinks("com.whatsapp", userId = 0)
-        nowMs = 20_100L
+        monoMs = 30_100L
         assertEquals(1, tracker3.newCaptures("whatsapp", headerlessNodes, windowGeneration = 5L).size)
     }
 
     @Test
     fun `same text in a different named chat or Dual Apps profile is never swallowed (#1721)`() {
         var nowMs = 1_000L
-        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs })
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { nowMs })
         val chatA = listOf(
             header("Alex").copy(windowId = 42),
             row().copy(windowId = 42),

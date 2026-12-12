@@ -254,7 +254,8 @@ class SocialCapture @Inject constructor(
                     userId = profileUserId,
                 )
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
-                if (generationBefore != generationAfter) {
+                val stableVisit = generationBefore == generationAfter
+                if (!stableVisit) {
                     conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
                 }
                 val captures = conversationSeen.newCaptures(
@@ -262,7 +263,8 @@ class SocialCapture @Inject constructor(
                     conversation,
                     packageId = pkg,
                     userId = profileUserId,
-                    windowGeneration = generationAfter,
+                    windowGeneration = if (stableVisit) generationAfter else null,
+                    allowWindowLink = stableVisit,
                 ).map {
                     it.copy(
                         verifiedChatKey = assessment.verifiedChatKey,

@@ -111,11 +111,12 @@ internal object ConversationCapturePolicy {
         private val ttlMs: Long = 30 * 60 * 1000L,
         private val headerLossBridgeMs: Long = HEADER_LOSS_BRIDGE_MS,
         private val clock: () -> Long = System::currentTimeMillis,
+        private val monotonicClock: () -> Long = ::defaultMonotonicMs,
     ) {
         private data class ActiveWindowLink(
             val namedKey: String,
-            /** Timestamp of the last snapshot that actually carried a named header (never refreshed by headerless redraws). */
-            val namedSeenAtMs: Long,
+            /** Monotonic elapsed ms of the last snapshot that carried a named header (never refreshed by headerless redraws). */
+            val namedSeenAtMonoMs: Long,
             /** Active-visit window generation when the named header was observed (invalidated on window state change). */
             val windowGeneration: Long?,
         )
@@ -144,9 +145,10 @@ internal object ConversationCapturePolicy {
             packageId: String = "com.whatsapp",
             userId: Int = 0,
             windowGeneration: Long? = null,
+            allowWindowLink: Boolean = true,
         ): List<Capture> {
             val conversation = parse(nodes, packageId) ?: return emptyList()
-            return newCaptures(appKey, conversation, packageId, userId, windowGeneration)
+            return newCaptures(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink)
         }
 
         fun newCaptures(
@@ -155,29 +157,39 @@ internal object ConversationCapturePolicy {
             packageId: String = "com.whatsapp",
             userId: Int = 0,
             windowGeneration: Long? = null,
+            allowWindowLink: Boolean = true,
         ): List<Capture> {
             prune()
-            val nowMs = clock()
+            val nowMonoMs = monotonicClock()
             val trimmedContact = conversation.contact?.trim()?.takeIf { it.isNotEmpty() }
             val winKey = conversation.windowId?.let { windowKey(packageId, appKey, userId, it) }
             val key = if (trimmedContact != null) {
                 conversationKey(appKey, trimmedContact, packageId, userId).also { namedKey ->
                     if (winKey != null) {
-                        activeNamedByWindow[winKey] = ActiveWindowLink(
-                            namedKey = namedKey,
-                            namedSeenAtMs = nowMs,
-                            windowGeneration = windowGeneration,
-                        )
+                        if (allowWindowLink) {
+                            activeNamedByWindow[winKey] = ActiveWindowLink(
+                                namedKey = namedKey,
+                                namedSeenAtMonoMs = nowMonoMs,
+                                windowGeneration = windowGeneration,
+                            )
+                        } else {
+                            // A read straddling a visit change processes independently and must never
+                            // create or refresh a continuity link under the new generation.
+                            activeNamedByWindow.remove(winKey)
+                        }
                     }
                 }
             } else {
                 // #1721 narrow fix: a brief headerless snapshot of the SAME OS window during the SAME
-                // active visit (same windowGeneration, within headerLossBridgeMs of the last named header)
-                // continues that named conversation. Headerless snapshots never extend the bridge window.
+                // stable active visit (allowWindowLink, same windowGeneration, within monotonic
+                // headerLossBridgeMs of the last named header) continues that named conversation.
+                // Headerless snapshots never extend the bridge window.
                 val link = winKey?.let { activeNamedByWindow[it] }
-                val withinBridge = link != null &&
+                val elapsedMs = if (link != null) nowMonoMs - link.namedSeenAtMonoMs else Long.MAX_VALUE
+                val withinBridge = allowWindowLink &&
+                    link != null &&
                     link.namedKey in seen &&
-                    nowMs - link.namedSeenAtMs <= headerLossBridgeMs &&
+                    elapsedMs in 0..headerLossBridgeMs &&
                     (windowGeneration == null || link.windowGeneration == null || link.windowGeneration == windowGeneration)
                 if (withinBridge) {
                     link!!.namedKey
@@ -368,12 +380,13 @@ internal object ConversationCapturePolicy {
             val nowMs = clock()
             val cutoff = nowMs - ttlMs
             seen.entries.removeAll { it.value.touchedAtMs < cutoff }
-            pruneWindowLinks(nowMs)
+            pruneWindowLinks(monotonicClock())
         }
 
-        private fun pruneWindowLinks(nowMs: Long = clock()) {
+        private fun pruneWindowLinks(nowMonoMs: Long = monotonicClock()) {
             activeNamedByWindow.entries.removeAll { (_, link) ->
-                link.namedKey !in seen || nowMs - link.namedSeenAtMs > headerLossBridgeMs
+                val elapsed = nowMonoMs - link.namedSeenAtMonoMs
+                link.namedKey !in seen || elapsed !in 0..headerLossBridgeMs
             }
         }
 
@@ -388,8 +401,12 @@ internal object ConversationCapturePolicy {
         }
 
         companion object {
-            /** Active-visit transition bridge window (5 s) from the last observed named header. */
+            /** Active-visit transition bridge window (5 s, monotonic elapsed time) from the last observed named header. */
             const val HEADER_LOSS_BRIDGE_MS: Long = 5_000L
+
+            private fun defaultMonotonicMs(): Long =
+                runCatching { android.os.SystemClock.elapsedRealtime().takeIf { it > 0L } }.getOrNull()
+                    ?: (System.nanoTime() / 1_000_000L)
         }
     }
 

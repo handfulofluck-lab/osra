@@ -2101,4 +2101,69 @@ class SocialCaptureTest {
         assertEquals(listOf("first conversation", "flagged after same-label switch"), enqueueInvocations(queue).map { it.arguments[2] })
         assertEquals(0, Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") })
     }
+
+    @Test
+    fun `whatsapp read straddling a window state change invalidates links and installs no new link (#1721)`() {
+        // Mutant: passing allowWindowLink=true with generationAfter when generationBefore != generationAfter
+        // installs a continuity link from the straddling snapshot, causing the later headerless snapshot on
+        // window 42 to be swallowed instead of emitted independently.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        fun withWindowId(target: AccessibilityNodeInfo, id: Int): AccessibilityNodeInfo = target.apply {
+            Mockito.`when`(windowId).thenReturn(id)
+        }
+        fun waRoot(contact: String?, message: String, winId: Int, onHeaderReread: (() -> Unit)? = null): AccessibilityNodeInfo {
+            val bubble = withWindowId(node(message, "com.whatsapp:id/message_text"), winId)
+            val date = withWindowId(node("18:42", "com.whatsapp:id/date"), winId)
+            val textRow = withWindowId(node(null, "com.whatsapp:id/conversation_text_row", children = listOf(bubble, date)), winId)
+            val row = withWindowId(node(null, "com.whatsapp:id/conversation_row_text", children = listOf(textRow)), winId)
+            val headerNode = contact?.let { withWindowId(node(it, "com.whatsapp:id/conversation_contact_name"), winId) }
+            val root = withWindowId(
+                node(null, "com.whatsapp:id/root", children = listOfNotNull(headerNode, row)),
+                winId,
+            )
+            Mockito.`when`(root.packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenAnswer {
+                    onHeaderReread?.invoke()
+                    listOfNotNull(headerNode)
+                }
+            return root
+        }
+
+        // 1. Stable named read on window 42 establishes a named link for "Old Peer".
+        val firstRoot = waRoot("Old Peer", "old message", winId = 42)
+        fire(capture, "com.whatsapp", firstRoot, nowMs = 1_000L)
+        assertEquals(listOf("old message"), enqueueInvocations(queue).map { it.arguments[2] })
+
+        // 2. Second read straddles a TYPE_WINDOW_STATE_CHANGED mid-read: existing link is invalidated,
+        //    the straddling snapshot is still processed independently, and NO new link is installed.
+        val stateChangedEvent = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(stateChangedEvent.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(stateChangedEvent.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        val straddlingRoot = waRoot("Straddle Peer", "straddle line", winId = 42) {
+            capture.onAccessibilityEvent(stateChangedEvent, rootProvider = { null }, nowMs = 3_000L)
+        }
+        fire(capture, "com.whatsapp", straddlingRoot, nowMs = 3_000L)
+        assertEquals(listOf("old message", "straddle line"), enqueueInvocations(queue).map { it.arguments[2] })
+
+        // 3. Subsequent headerless snapshot on window 42 with the same text MUST emit independently
+        //    (neither "Old Peer" nor "Straddle Peer" holds an active link after the straddling read).
+        val headerlessAfterStraddle = waRoot(null, "straddle line", winId = 42)
+        fire(capture, "com.whatsapp", headerlessAfterStraddle, nowMs = 5_000L)
+        assertEquals(
+            listOf("old message", "straddle line", "straddle line"),
+            enqueueInvocations(queue).map { it.arguments[2] },
+        )
+    }
 }
