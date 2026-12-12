@@ -1816,6 +1816,9 @@ class AlertTile extends ConsumerWidget {
                   alert.title,
                   isEnglish: context.localeName.startsWith('en'),
                   tamperType: alert.metadata['type']?.toString(),
+                  childName: child?.displayName ??
+                      (alert.metadata['bodyParams'] as Map?)?['childName']
+                          ?.toString(),
                 );
       socialLatestLine = null;
       final category = isTimeRequest

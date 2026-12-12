@@ -388,9 +388,15 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: Text(
-                      l10n.alertTitleFor(alert.category, alert.title,
-                          isEnglish: dialogContext.localeName.startsWith('en'),
-                          tamperType: alert.metadata['type']?.toString()),
+                      l10n.alertTitleFor(
+                        alert.category,
+                        alert.title,
+                        isEnglish: dialogContext.localeName.startsWith('en'),
+                        tamperType: alert.metadata['type']?.toString(),
+                        childName: (alert.metadata['bodyParams'] as Map?)?[
+                                'childName']
+                            ?.toString(),
+                      ),
                       style: Theme.of(dialogContext).textTheme.titleMedium)),
             ],
           ),

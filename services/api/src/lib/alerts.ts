@@ -90,6 +90,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyInstallNoName: [],
   alertBodyUpdateDeclined: ["childName"],
   alertBodyUpdateOverdue: ["childName"],
+  alertBodyUpdateBlocked: ["childName"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**

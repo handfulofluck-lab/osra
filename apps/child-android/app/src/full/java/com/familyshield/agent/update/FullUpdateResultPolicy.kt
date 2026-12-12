@@ -2,6 +2,7 @@ package com.familyshield.agent.update
 
 import android.content.pm.PackageInstaller
 import com.familyshield.agent.network.dto.AlertDto
+import java.security.MessageDigest
 
 /**
  * #1646: pure classification of [PackageInstaller] session results and one-alert-per-version
@@ -12,10 +13,12 @@ import com.familyshield.agent.network.dto.AlertDto
 internal object FullUpdateResultPolicy {
 
     const val CATEGORY_UPDATE_DECLINED = "update_declined"
+    const val TYPE_UPDATE_BLOCKED = "update_blocked"
     const val REASON_ABORTED = "aborted"
     const val REASON_BLOCKED = "blocked"
     const val REASON_FAILURE = "failure"
     const val REASON_GUIDE_DISMISSED = "guide_dismissed"
+    const val REASON_SYSTEM_BLOCKED = "system_blocked"
 
     enum class Outcome {
         NEEDS_CONFIRMATION,
@@ -106,4 +109,248 @@ internal object FullUpdateResultPolicy {
         },
         dedupeKey = dedupeKey(deviceId, targetVersion),
     )
+
+    /** #1704: one blocked-auto-update parent alert per target build. */
+    fun shouldAlertBlocked(targetVersion: Long, lastAlertedVersion: Long): Boolean =
+        targetVersion > 0L && targetVersion != lastAlertedVersion
+
+    /**
+     * #1704 / osra-security#146: enrollment-scoped once-per-build claim for `update_blocked`.
+     * Distinct from `update_declined`, and allows redelivery of the same build after re-pairing.
+     */
+    fun blockedClaimKey(enrollmentKey: String?, targetVersion: Long): String? {
+        val key = enrollmentKey?.trim().orEmpty()
+        if (key.isEmpty() || targetVersion <= 0L) return null
+        return "$key|$targetVersion"
+    }
+
+    fun shouldClaimBlockedForEnrollment(
+        enrollmentKey: String?,
+        targetVersion: Long,
+        previousClaimKey: String?,
+    ): Boolean {
+        val next = blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        return next != previousClaimKey
+    }
+
+    /**
+     * #1704 / osra-security#146: deterministic enrollment-scoped WorkManager unique name so
+     * retries from an earlier enrollment cannot collide with or suppress a later enrollment.
+     */
+    fun blockedWorkName(enrollmentKey: String, targetVersion: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(enrollmentKey.trim().toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        return "update_blocked_${digest}_$targetVersion"
+    }
+
+    /**
+     * #1704 / osra-security#146: verifies the queued alert still belongs to the active enrollment
+     * before using current credentials or attributing the alert to a child/device.
+     */
+    fun shouldSendBlockedForEnrollment(
+        originEnrollmentKey: String?,
+        currentEnrollmentKey: String?,
+        currentChildId: String?,
+    ): Boolean {
+        val origin = originEnrollmentKey?.trim().orEmpty()
+        val current = currentEnrollmentKey?.trim().orEmpty()
+        val child = currentChildId?.trim().orEmpty()
+        return origin.isNotEmpty() && current == origin && child.isNotEmpty()
+    }
+
+    fun blockedDedupeKey(deviceId: String?, targetVersion: Long): String? {
+        if (deviceId.isNullOrBlank() || targetVersion <= 0L) return null
+        return "$deviceId|$TYPE_UPDATE_BLOCKED|$targetVersion"
+    }
+
+    /**
+     * #1704: parent alert when the phone itself blocked background installation (e.g. MIUI
+     * `PKMSImpl` pre-prompt `INSTALL_FAILED_ABORTED`). Distinct from `update_declined` so the
+     * child is never blamed, carries zero raw Android status codes, and is canonicalized by the
+     * server into `alertBodyUpdateBlocked` with the child's display name.
+     */
+    fun buildBlockedAlert(
+        childId: String,
+        deviceId: String?,
+        targetVersion: Long,
+    ): AlertDto = AlertDto(
+        childId = childId,
+        deviceId = deviceId,
+        severity = "warning",
+        category = CATEGORY_UPDATE_DECLINED,
+        title = "OSRA update needed on your child's phone",
+        body = "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+        metadata = buildMap {
+            put("type", TYPE_UPDATE_BLOCKED)
+            if (targetVersion > 0L) put("targetBuild", targetVersion.toString())
+            put("reason", REASON_SYSTEM_BLOCKED)
+        },
+        dedupeKey = blockedDedupeKey(deviceId, targetVersion),
+    )
+}
+
+/** #1704: persisted proof metadata for an immutable retained Child Full update APK. */
+internal data class RetainedUpdateMetadata(
+    val versionCode: Long,
+    val sha256: String,
+    val size: Long,
+)
+
+/**
+ * #1704 / osra-security#145: pure gating and lifetime policy for immutable target-and-digest
+ * retained Child Full APK archives. Each verified archive lives under its own immutable filename
+ * (`osra-update-<versionCode>-<sha256>.apk`) so a newer download never mutates bytes behind an
+ * in-flight installer URI, stale notification taps preserve newer valid files, and cleanup stays
+ * strictly scoped to builds at or below the completed version.
+ */
+internal object RetainedUpdatePolicy {
+    private val sha256Hex = Regex("^[a-fA-F0-9]{64}$")
+    private val archivePattern = Regex("^osra-update-([1-9]\\d*)-([a-fA-F0-9]{64})\\.apk$")
+
+    enum class TapAction {
+        /** Verify and hand off [TapResolution.archiveToVerify] directly to Android's system installer. */
+        VERIFY_AND_INSTALL,
+        /** Stale notification tapped while a newer build is already retained; preserve newer file and refresh notice. */
+        REFRESH_NOTICE_FOR_NEWER,
+        /** No valid retained archive available for this tap; request a fresh update check. */
+        REQUEST_FRESH_CHECK,
+    }
+
+    data class TapResolution(
+        val action: TapAction,
+        val archiveToVerify: RetainedUpdateMetadata? = null,
+        val clearObsoleteSlot: Boolean = false,
+    )
+
+    fun archiveFileName(versionCode: Long, sha256: String): String =
+        "osra-update-$versionCode-${sha256.lowercase()}.apk"
+
+    fun parseArchiveVersion(fileName: String): Long? =
+        archivePattern.matchEntire(fileName)?.groupValues?.getOrNull(1)?.toLongOrNull()
+
+    fun isWellFormed(metadata: RetainedUpdateMetadata?): Boolean =
+        metadata != null &&
+            metadata.versionCode > 0L &&
+            metadata.size > 0L &&
+            sha256Hex.matches(metadata.sha256)
+
+    /** osra-security#145: single-value serialization so retained metadata is written and read atomically. */
+    fun encodeMetadata(metadata: RetainedUpdateMetadata): String =
+        "${metadata.versionCode}|${metadata.sha256.lowercase()}|${metadata.size}"
+
+    fun decodeMetadata(raw: String?): RetainedUpdateMetadata? {
+        val parts = raw?.trim()?.split('|') ?: return null
+        if (parts.size != 3) return null
+        val version = parts[0].toLongOrNull() ?: return null
+        val sha256 = parts[1].trim().lowercase()
+        val size = parts[2].toLongOrNull() ?: return null
+        val candidate = RetainedUpdateMetadata(versionCode = version, sha256 = sha256, size = size)
+        return if (isWellFormed(candidate)) candidate else null
+    }
+
+    /** Atomic publish gate: never regress a newer retained build back to an older one. */
+    fun shouldPublishRetained(
+        current: RetainedUpdateMetadata?,
+        candidate: RetainedUpdateMetadata,
+    ): Boolean {
+        if (!isWellFormed(candidate)) return false
+        if (current != null && candidate.versionCode < current.versionCode) return false
+        return true
+    }
+
+    fun resolveForTap(
+        current: RetainedUpdateMetadata?,
+        expectedTargetVersion: Long,
+        installedVersion: Long,
+    ): TapResolution {
+        if (!isWellFormed(current)) {
+            return TapResolution(TapAction.REQUEST_FRESH_CHECK, clearObsoleteSlot = current != null)
+        }
+        val active = requireNotNull(current)
+        if (active.versionCode <= installedVersion) {
+            return TapResolution(TapAction.REQUEST_FRESH_CHECK, clearObsoleteSlot = true)
+        }
+        if (expectedTargetVersion > 0L && active.versionCode > expectedTargetVersion) {
+            // Stale notification tap while a newer build is already retained: preserve the newer archive.
+            return TapResolution(
+                action = TapAction.REFRESH_NOTICE_FOR_NEWER,
+                archiveToVerify = active,
+                clearObsoleteSlot = false,
+            )
+        }
+        if (expectedTargetVersion > 0L && active.versionCode < expectedTargetVersion) {
+            // Current slot holds an older build than requested; do not delete it, fetch fresh instead.
+            return TapResolution(TapAction.REQUEST_FRESH_CHECK, clearObsoleteSlot = false)
+        }
+        return TapResolution(
+            action = TapAction.VERIFY_AND_INSTALL,
+            archiveToVerify = active,
+            clearObsoleteSlot = false,
+        )
+    }
+
+    fun canInstallRetained(
+        metadata: RetainedUpdateMetadata?,
+        installedVersion: Long,
+        expectedTargetVersion: Long,
+        fileExists: Boolean,
+        fileSize: Long,
+    ): Boolean {
+        if (!isWellFormed(metadata) || !fileExists) return false
+        val active = requireNotNull(metadata)
+        if (active.versionCode <= installedVersion) return false
+        if (expectedTargetVersion > 0L && active.versionCode != expectedTargetVersion) return false
+        return fileSize == active.size
+    }
+
+    fun shouldDeleteRetained(
+        metadata: RetainedUpdateMetadata?,
+        installedVersion: Long,
+    ): Boolean = metadata != null && installedVersion >= metadata.versionCode
+
+    /** Scoped metadata cleanup: only clear the slot when its build is at or below [upToVersion]. */
+    fun shouldClearMetadataOnCleanup(
+        current: RetainedUpdateMetadata?,
+        upToVersion: Long,
+    ): Boolean = current != null && upToVersion > 0L && current.versionCode <= upToVersion
+
+    /** Scoped verification-failure cleanup: only clear the slot if it still names the exact failed archive. */
+    fun shouldClearMetadataOnVerifyFailure(
+        current: RetainedUpdateMetadata?,
+        failed: RetainedUpdateMetadata,
+    ): Boolean = current != null &&
+        current.versionCode == failed.versionCode &&
+        current.sha256.equals(failed.sha256, ignoreCase = true)
+
+    /**
+     * Scoped file cleanup: deletes legacy mutable `pending.apk`, temp files, and immutable archives
+     * for builds `<= upToVersion`, while preserving any immutable archive for a newer build
+     * (`> upToVersion`) or the active retained identity when it is newer than [upToVersion].
+     */
+    fun shouldDeleteArchiveOnCleanup(
+        fileName: String,
+        upToVersion: Long,
+        activeIdentity: RetainedUpdateMetadata?,
+    ): Boolean {
+        if (activeIdentity != null &&
+            activeIdentity.versionCode > upToVersion &&
+            fileName == archiveFileName(activeIdentity.versionCode, activeIdentity.sha256)
+        ) {
+            return false
+        }
+        if (fileName == "pending.apk" || fileName == "pending.apk.tmp") return true
+        val parsedVersion = parseArchiveVersion(fileName) ?: return false
+        return upToVersion > 0L && parsedVersion <= upToVersion
+    }
+
+    /** Picks the target version to advertise on a notice without regressing behind an already-retained newer build. */
+    fun effectiveNoticeTargetVersion(
+        callbackTargetVersion: Long,
+        currentRetained: RetainedUpdateMetadata?,
+    ): Long {
+        val activeVersion = currentRetained?.versionCode ?: 0L
+        return maxOf(callbackTargetVersion, activeVersion)
+    }
 }

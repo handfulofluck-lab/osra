@@ -5598,6 +5598,19 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateBlocked(String child) {
+    return '$child کے فون پر OSRA کی اپ ڈیٹ درکار ہے';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'آپ کے بچے کے فون پر OSRA کی اپ ڈیٹ درکار ہے';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'فون OSRA کو خود اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA کھولیں اور انسٹال کرنے کے لیے اپ ڈیٹ کی اطلاع پر ٹیپ کریں۔';
+
+  @override
   String get playProtectPairingCardTitle => 'اگر Google Play Protect پوچھے';
 
   @override
