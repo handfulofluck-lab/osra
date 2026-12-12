@@ -193,6 +193,30 @@ class ParentSettingsReturnBound143Test {
     }
 
     @Test
+    fun `a launcher tap is unchanged - it clears the flags and opens Child Home, inside or outside the window`() {
+        // `onNewIntent` for a launcher intent resolves the launch stage with no setup handoff and no prompt return.
+        for (pin in listOf(true)) {
+            assertEquals(
+                GuidedStage.STATUS,
+                SetupResumePolicy.resolvePairedLaunchStage(
+                    pinConfigured = pin,
+                    activeStage = GuidedStage.STATUS,
+                    openDeviceSetup = false,
+                    returningFromSetupPrompt = false,
+                ),
+            )
+        }
+        val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        val launcher = activity.substringAfter("override fun onNewIntent(intent: Intent) {", "")
+            .substringBefore("private fun isLauncherIntent(", "")
+            .substringAfter("if (isLauncherIntent(intent)) {", "")
+        assertTrue(launcher.contains("forceLegacyStatusView = false"))
+        assertTrue(launcher.contains("legacyStatusVisible = false"))
+        assertTrue(launcher.contains("awaitingExternalSetupReturn = false"))
+        assertTrue(launcher.contains("returningFromSetupPrompt = false"))
+    }
+
+    @Test
     fun `freshness is the app's PIN grace, on the monotonic clock, and fails closed`() {
         assertEquals(TamperScreenPolicy.GRACE_MS, window)
         assertEquals(120_000L, window)

@@ -136,7 +136,7 @@ object SetupResumePolicy {
      * #1725: whether a redraw of the paired status screen keeps parent settings on display.
      *
      * A prompt opened from parent settings (VPN consent for the web filter, the admin sheet, a location
-     * prompt) reports its result to the activity, and three rows redraw the screen a moment after their tap.
+     * prompt) reports its result to the activity, and two rows redraw the screen a moment after their tap.
      * Each used to draw the STATUS stage, which is Child Home, so the parent had to enter the PIN again.
      *
      * Parent settings is only ever on display after the PIN was passed, and `onStop` or a refused PIN closes
