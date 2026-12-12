@@ -592,7 +592,7 @@
 
     <!-- #1440: Call a parent when no parent has added a verified phone number yet (pending Arabic Bureau review). -->
     <string name="call_parent_no_number_title">لا يوجد رقم هاتف لأهلك بعد</string>
-    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق أسرة على هاتفهم لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
+    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق أسرة على هاتفهم لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائمًا.</string>
 
     <!-- #1148: Arabic Language Bureau 7191839045 rule (space before waw, none after; no commas). -->
     <string name="adults_join_two">%1$s و%2$s</string>
