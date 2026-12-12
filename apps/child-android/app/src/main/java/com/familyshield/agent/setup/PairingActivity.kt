@@ -1307,7 +1307,14 @@ class PairingActivity : ComponentActivity() {
                     text = getString(R.string.pair_pin_save)
                     setOnClickListener {
                         val p = Digits.normalize(pin.text.toString())
-                        val reason = ParentPin.validationError(p) ?: if (p != Digits.normalize(again.text.toString())) getString(R.string.pair_pin_mismatch) else null
+                        val reason = when (ParentPin.validationReason(p)) {
+                            ParentPin.ValidationReason.TOO_SHORT -> getString(R.string.pin_error_too_short, ParentPin.MIN_LENGTH)
+                            ParentPin.ValidationReason.TOO_LONG -> getString(R.string.pin_error_too_long, ParentPin.MAX_LENGTH)
+                            ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
+                            ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
+                            ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)
+                            null -> if (p != Digits.normalize(again.text.toString())) getString(R.string.pair_pin_mismatch) else null
+                        }
                         if (reason != null) {
                             error.text = reason
                             error.visibility = View.VISIBLE
@@ -1531,8 +1538,7 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
-                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
-                        ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
                         c05 -> getString(g.c05ButtonRes)
@@ -1663,8 +1669,7 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
-            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
-                ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) },
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
@@ -1851,7 +1856,7 @@ class PairingActivity : ComponentActivity() {
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
-        OnboardingPolicy.oemHint(g, Build.MANUFACTURER)?.let { container.addView(label(it)) }
+        OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { container.addView(label(getString(it))) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
             setOnClickListener { requestGrant(g) }

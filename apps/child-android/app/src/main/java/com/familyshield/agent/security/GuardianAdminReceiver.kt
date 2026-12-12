@@ -123,8 +123,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             }
         }.onFailure { Log.w(TAG, "onDisableRequested guard handling failed", it) }
 
-        return "Removing OSRA admin turns off the parental-control protections on this device. " +
-            "Your parent will be notified."
+        return context.getString(com.familyshield.agent.R.string.device_admin_disable_warning)
     }
 
     override fun onDisabled(context: Context, intent: Intent) {

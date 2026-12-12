@@ -820,7 +820,7 @@ private fun FilterRecoveryScreen(onReconnect: () -> Unit, onExit: () -> Unit) {
             Text(
                 text = stringResource(R.string.setup_web_filter_disconnected),
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
@@ -884,7 +884,7 @@ private fun BlockScreen(
                         if (timeLimit) R.string.block_title_time_limit else R.string.block_title_blocked,
                     ),
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.ink,
                     textAlign = TextAlign.Center,
@@ -893,7 +893,7 @@ private fun BlockScreen(
                 Text(
                     text = appLabel,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.muted,
                     textAlign = TextAlign.Center,
@@ -911,7 +911,7 @@ private fun BlockScreen(
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                         textAlign = TextAlign.Center,
@@ -922,7 +922,7 @@ private fun BlockScreen(
                     Text(
                         text = stringResource(R.string.block_request_sent),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.ok,
                         textAlign = TextAlign.Center,
@@ -943,7 +943,7 @@ private fun BlockScreen(
                         Text(
                             text = stringResource(R.string.block_request_access),
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             textAlign = TextAlign.Center,
                         )
@@ -957,7 +957,7 @@ private fun BlockScreen(
                     Text(
                         text = stringResource(R.string.block_exit_home),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.primary,
                         textAlign = TextAlign.Center,

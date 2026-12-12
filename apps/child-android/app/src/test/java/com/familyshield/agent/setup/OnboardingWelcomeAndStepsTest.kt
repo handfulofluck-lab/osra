@@ -56,7 +56,13 @@ class OnboardingWelcomeAndStepsTest {
         assertTrue(screenSrc.contains("OsraTheme.LocalOsraRadii.current"))
         assertTrue(screenSrc.contains("OsraTokens.sizes.primaryButtonHeight"))
         assertTrue(screenSrc.contains("maxLines = 2"))
-        assertTrue(screenSrc.contains("TextDirection.Content"))
+        // Hydrogen #1148 Finding #1: localized Compose copy must inherit LocalLayoutDirection
+        // (TextDirection.Unspecified) instead of TextDirection.Content so Latin-leading Urdu
+        // sentences ("OSRA ...") keep RTL base paragraph direction.
+        assertFalse(
+            "Welcome/step composables must not use TextDirection.Content (flips Latin-leading Urdu to LTR)",
+            screenSrc.contains("TextDirection.Content"),
+        )
         assertFalse(
             "Welcome/step composables must not hardcode Color(0x...) literals",
             screenSrc.contains("Color(0x"),

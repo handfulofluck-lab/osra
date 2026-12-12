@@ -604,4 +604,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
     <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">يجب أن يتكوّن رمز PIN من %1$d أرقام على الأقل.</string>
+    <string name="pin_error_too_long">يجب ألا يزيد رمز PIN عن %1$d أرقام.</string>
+    <string name="pin_error_digits_only">يجب أن يتكوّن رمز PIN من أرقام فقط.</string>
+    <string name="pin_error_same_digit">اختر رمز PIN لا تتكرر فيه الأرقام نفسها.</string>
+    <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
+    <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود الاستخدام في الخلفية › التطبيقات التي لا تدخل في وضع السكون مطلقًا ← أضف «OSRA»؛ وأوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
+    <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبّتة › «OSRA» › تفعيل. إذا أُوقفت تلقائيًا، فأضف «OSRA» إلى التطبيقات التي لا تدخل في وضع السكون مطلقًا.</string>
+    <string name="oem_hint_huawei_battery">هواوي: الإعدادات › البطارية › تشغيل التطبيقات › «OSRA» ← الإدارة يدويًا، وفعّل الخيارات الثلاثة كلها.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: الإعدادات › البطارية › مزيد من الإعدادات › «OSRA» ← السماح بالنشاط في الخلفية؛ وتفعيل التشغيل التلقائي.</string>
+    <string name="device_admin_add_explanation">يحتاج تطبيق أسرة للأطفال إلى صلاحية مسؤول الجهاز لمنع إزالة التطبيق ولقفل الجهاز عندما يطلب أهلك ذلك.</string>
+    <string name="device_admin_disable_warning">إلغاء صلاحية مسؤول الجهاز لتطبيق أسرة للأطفال يوقف حماية الرقابة الأبوية على هذا الجهاز، وسيُبلَّغ أهلك بذلك.</string>
 </resources>

@@ -273,7 +273,7 @@ fun ChildHomeScreen(
             title = {
                 Text(
                     text = copy.whatAdultsSeeTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                 )
             },
             text = {
@@ -281,7 +281,7 @@ fun ChildHomeScreen(
                     copy.transparencyLines.forEach { line ->
                         Text(
                             text = line,
-                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                             color = palette.ink,
                         )
                     }
@@ -299,7 +299,7 @@ fun ChildHomeScreen(
                     ) {
                         Text(
                             text = copy.openDeviceSetupLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
                             color = palette.primary,
                             textAlign = TextAlign.Center,
                         )
@@ -326,7 +326,7 @@ fun ChildHomeScreen(
             title = {
                 Text(
                     text = copy.myActivityTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                 )
             },
             text = {
@@ -334,7 +334,7 @@ fun ChildHomeScreen(
                     if (copy.activityItems.isEmpty()) {
                         Text(
                             text = copy.activityEmptyLine,
-                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                             color = palette.muted,
                         )
                     } else {
@@ -347,12 +347,12 @@ fun ChildHomeScreen(
                                 Text(
                                     text = item.appName,
                                     modifier = Modifier.weight(1f).padding(end = spaces.sm),
-                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                                     color = palette.ink,
                                 )
                                 Text(
                                     text = item.durationText,
-                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                                     color = palette.muted,
                                 )
                             }
@@ -422,7 +422,7 @@ private fun TodayTabContent(
             Text(
                 text = copy.windDownBanner,
                 modifier = Modifier.padding(spaces.lg),
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
             )
         }
     }
@@ -476,13 +476,13 @@ private fun TodayTabContent(
                         ) {
                             Text(
                                 text = copy.timeLeftHeadline,
-                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
                                 color = palette.ink,
                                 textAlign = TextAlign.Center,
                             )
                             Text(
                                 text = copy.usedOfLimitLine,
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                                 color = palette.muted,
                                 textAlign = TextAlign.Center,
                             )
@@ -506,12 +506,12 @@ private fun TodayTabContent(
                         ) {
                             Text(
                                 text = copy.timeLeftHeadline,
-                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
                                 color = palette.ink,
                             )
                             Text(
                                 text = copy.usedOfLimitLine,
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                                 color = palette.muted,
                             )
                         }
@@ -531,7 +531,7 @@ private fun TodayTabContent(
                 ) {
                     Text(
                         text = copy.askMoreTimeLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -539,12 +539,12 @@ private fun TodayTabContent(
                 Column(verticalArrangement = Arrangement.spacedBy(spaces.xs)) {
                     Text(
                         text = copy.timeLeftHeadline,
-                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                         color = palette.ink,
                     )
                     Text(
                         text = copy.usedOfLimitLine,
-                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                         color = palette.muted,
                     )
                 }
@@ -631,7 +631,7 @@ private fun TodayTabContent(
                         text = copy.latestSectionLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                     )
@@ -644,12 +644,12 @@ private fun TodayTabContent(
                 }
                 Text(
                     text = copy.latestDecision.title,
-                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                     color = palette.ink,
                 )
                 Text(
                     text = copy.latestDecision.subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                     color = palette.muted,
                 )
             }
@@ -714,7 +714,7 @@ private fun TodayTabContent(
     ) {
         Text(
             text = copy.sendSosLabel,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
             textAlign = TextAlign.Center,
         )
     }
@@ -735,7 +735,7 @@ private fun RequestsTabContent(
 
     Text(
         text = copy.requestsHeaderTitle,
-        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
         color = palette.ink,
     )
 
@@ -763,20 +763,20 @@ private fun RequestsTabContent(
         ) {
             Text(
                 text = copy.requestsGoesToLine,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                 color = palette.muted,
             )
             if (!copy.hasDailyLimit) {
                 Text(
                     text = copy.requestsDisabledLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                     color = palette.muted,
                 )
             } else {
                 if (requestSendState == TimeRequestSendState.FAILED && copy.requestFailedLine.isNotBlank()) {
                     Text(
                         text = copy.requestFailedLine,
-                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                         color = palette.warn,
                     )
                 }
@@ -863,7 +863,7 @@ private fun MessagesTabContent(
 
     Text(
         text = copy.messagesHeaderTitle,
-        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
         color = palette.ink,
     )
 
@@ -877,7 +877,7 @@ private fun MessagesTabContent(
             Text(
                 text = copy.messagesEmptyLine,
                 modifier = Modifier.padding(spaces.lg),
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                 color = palette.muted,
             )
         }
@@ -897,12 +897,12 @@ private fun MessagesTabContent(
                 ) {
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                         color = palette.ink,
                     )
                     Text(
                         text = item.subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                         color = palette.muted,
                     )
                     Surface(
@@ -915,7 +915,7 @@ private fun MessagesTabContent(
                             modifier = Modifier.padding(horizontal = spaces.sm, vertical = spaces.xs),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                         )
                     }
@@ -948,7 +948,7 @@ private fun HeaderIdentity(avatarInitial: String, title: String) {
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
             color = palette.ink,
         )
     }
@@ -969,7 +969,7 @@ private fun CallParentPill(label: String, shape: RoundedCornerShape, onClick: ()
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
         )
     }
 }
@@ -1015,7 +1015,7 @@ private fun TimeLeftRing(
             if (ChildHomePolicy.shouldShowRingCaption(fontScale) && unit.isNotBlank()) {
                 Text(
                     text = unit,
-                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
                     color = palette.muted,
                     maxLines = 1,
                 )
@@ -1050,13 +1050,13 @@ private fun InfoTileCard(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.muted,
             )
             Text(
                 text = body,
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
             )
         }
@@ -1088,12 +1088,12 @@ private fun PendingRequestCard(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
             )
             if (sentLine.isNotBlank()) {
                 Text(
                     text = sentLine,
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                     color = if (isWaiting) palette.onWarnContainer else palette.muted,
                 )
             }
@@ -1108,7 +1108,7 @@ private fun PendingRequestCard(
                         modifier = Modifier.padding(horizontal = spaces.sm, vertical = spaces.xs),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                     )
                 }
@@ -1143,18 +1143,18 @@ private fun NavigationListRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.muted,
             )
         }
         Text(
             text = actionLabel,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
             color = palette.primary,
         )
     }
@@ -1181,7 +1181,7 @@ private fun TimeOptionButton(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
             textAlign = TextAlign.Center,
         )
     }
@@ -1215,7 +1215,7 @@ private fun BottomTabButton(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 textAlign = TextAlign.Center,
             )

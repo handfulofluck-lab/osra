@@ -535,4 +535,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">بیٹری کی ترتیب بدل گئی</string>
     <string name="battery_drop_notice_body">آپ کے فون نے OSRA کو پسِ منظر میں چلنے سے روک دیا ہے۔ بیٹری کو دوبارہ \"کوئی پابندی نہیں\" پر سیٹ کرنے کے لیے ٹیپ کریں۔</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">PIN کم از کم %1$d ہندسوں کا ہونا چاہیے۔</string>
+    <string name="pin_error_too_long">PIN زیادہ سے زیادہ %1$d ہندسوں کا ہونا چاہیے۔</string>
+    <string name="pin_error_digits_only">PIN صرف ہندسوں پر مشتمل ہونا چاہیے۔</string>
+    <string name="pin_error_same_digit">ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔</string>
+    <string name="pin_error_weak">ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔</string>
+    <string name="oem_hint_samsung_battery">Samsung: ترتیبات › بیٹری › پسِ منظر استعمال کی حدود › کبھی نہ سونے والی ایپس ← OSRA شامل کریں؛ اور \"غیر استعمال شدہ ایپس کو سلیپ موڈ میں ڈالیں\" بند کریں۔</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: ترتیبات › رسائی › انسٹال شدہ ایپس › OSRA › آن۔ اگر یہ خود بند ہو جائے تو OSRA کو کبھی نہ سونے والی ایپس میں شامل کریں۔</string>
+    <string name="oem_hint_huawei_battery">Huawei: ترتیبات › بیٹری › ایپ لانچ › OSRA ← دستی طور پر منظم کریں، تینوں اختیارات آن کریں۔</string>
+    <string name="oem_hint_coloros_battery">ColorOS: ترتیبات › بیٹری › مزید ترتیبات › OSRA ← پسِ منظر کی سرگرمی کی اجازت دیں؛ آٹو لانچ آن کریں۔</string>
+    <string name="device_admin_add_explanation">OSRA کو اس ایپ کو ان انسٹال ہونے سے روکنے اور والدین کے کہنے پر فون لاک کرنے کے لیے ڈیوائس ایڈمن کے حقوق درکار ہیں۔</string>
+    <string name="device_admin_disable_warning">OSRA ایڈمن ہٹانے سے اس ڈیوائس پر والدین کے کنٹرول کا تحفظ بند ہو جاتا ہے۔ آپ کے والدین کو اطلاع دی جائے گی۔</string>
 </resources>

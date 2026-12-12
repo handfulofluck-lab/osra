@@ -27,7 +27,7 @@ fun CallParentChooser(
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
             )
         },
         text = {
@@ -45,13 +45,13 @@ fun CallParentChooser(
                             Text(
                                 text = presentation.displayName,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                             )
                             Text(
                                 text = presentation.phoneE164,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                             )
                         }
@@ -83,13 +83,13 @@ fun CallParentNoNumberDialog(
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
             )
         },
         text = {
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
             )
         },
         confirmButton = {
