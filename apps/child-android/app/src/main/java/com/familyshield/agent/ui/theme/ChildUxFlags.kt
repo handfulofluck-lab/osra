@@ -13,6 +13,14 @@ object ChildUxFlags {
     @Volatile
     var c05FirstRunEnabled: Boolean = true
 
+    /**
+     * Issue #1236 (after-test contingency): default-off switch for Xiaomi/MIUI fallback when MIUI
+     * still aborts Lock/Block/Guard Activity starts (`TYPE_ACCESSIBILITY_OVERLAY` backstop + daily
+     * parent alert) and separate `capabilities.grants.miui_popup` (`confirmed_unverified`) reporting.
+     */
+    @Volatile
+    var miuiLockBackstopEnabled: Boolean = false
+
     /** C-02 Time's up / blocked screen; when false, [com.familyshield.agent.enforcement.BlockActivity] renders the legacy fallback. */
     @Volatile
     var c02BlockedScreenEnabled: Boolean = true

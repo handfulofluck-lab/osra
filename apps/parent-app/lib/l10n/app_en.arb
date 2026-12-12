@@ -2003,6 +2003,7 @@
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA update.",
   "grantNotificationListener": "Notification access",
   "grantFullScreenIntent": "Full-screen alerts",
+  "grantMiuiPopup": "Background pop-up windows",
   "grantFamilyControls": "Screen Time (Family Controls)",
   "grantBackgroundRefresh": "Background app refresh",
   "appGroupsTitle": "App groups on this iPhone",
