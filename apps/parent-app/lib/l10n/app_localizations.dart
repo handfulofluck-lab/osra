@@ -8240,6 +8240,18 @@ abstract class AppLocalizations {
   /// **'Location is back on for this device. Normal use has resumed.'**
   String get alertBodyLocationRestored;
 
+  /// No description provided for @alertTitleAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility turned back on'**
+  String get alertTitleAccessibilityRestored;
+
+  /// No description provided for @alertBodyAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility is back on for this device. Protection has resumed.'**
+  String get alertBodyAccessibilityRestored;
+
   /// No description provided for @commandRefusedLocationServicesDisabled.
   ///
   /// In en, this message translates to:

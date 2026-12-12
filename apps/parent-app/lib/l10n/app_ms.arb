@@ -1345,6 +1345,8 @@
   "alertBodyLocationDisabled": "Perkhidmatan lokasi telah dimatikan pada peranti ini. Apl lain disekat sehingga lokasi dihidupkan semula.",
   "alertTitleLocationRestored": "Lokasi dihidupkan semula",
   "alertBodyLocationRestored": "Lokasi dihidupkan semula untuk peranti ini. Penggunaan biasa disambung semula.",
+  "alertTitleAccessibilityRestored": "Kebolehcapaian dihidupkan semula",
+  "alertBodyAccessibilityRestored": "Kebolehcapaian dihidupkan semula untuk peranti ini. Perlindungan disambung semula.",
   "commandRefusedLocationServicesDisabled": "{command} tidak dapat dijalankan kerana Lokasi dimatikan pada {device}. Hidupkan Lokasi dalam tetapan telefon dan cuba lagi.",
   "homeAddPhoneTitle": "Tambah nombor telefon anda",
   "homeAddPhoneBody": "Tambahkan nombor telefon yang disahkan supaya anak anda dapat menghubungi anda apabila mereka mengetik Hubungi ibu bapa.",

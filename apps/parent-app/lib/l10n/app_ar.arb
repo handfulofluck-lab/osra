@@ -1906,6 +1906,8 @@
   "alertBodyLocationDisabled": "تم إيقاف خدمات الموقع على هذا الهاتف. ستبقى التطبيقات الأخرى محجوبة حتى يُعاد تشغيل الموقع.",
   "alertTitleLocationRestored": "أُعيد تشغيل الموقع",
   "alertBodyLocationRestored": "أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.",
+  "alertTitleAccessibilityRestored": "أُعيد تشغيل إمكانية الوصول",
+  "alertBodyAccessibilityRestored": "أُعيد تشغيل خدمة إمكانية الوصول على هذا الهاتف، وعادت الحماية.",
   "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.",
   "homeAddPhoneTitle": "أضف رقم هاتفك",
   "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",

@@ -5159,6 +5159,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Lokasi dihidupkan semula untuk peranti ini. Penggunaan biasa disambung semula.';
 
   @override
+  String get alertTitleAccessibilityRestored =>
+      'Kebolehcapaian dihidupkan semula';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Kebolehcapaian dihidupkan semula untuk peranti ini. Perlindungan disambung semula.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command tidak dapat dijalankan kerana Lokasi dimatikan pada $device. Hidupkan Lokasi dalam tetapan telefon dan cuba lagi.';
   }
