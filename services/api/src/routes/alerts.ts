@@ -489,6 +489,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       : false;
 
     const isUpdateDeclined = category === "update_declined";
+    const isUpdateBlocked = isUpdateDeclined && acceptedMetadata.type === "update_blocked";
     const rawTargetBuild = isUpdateDeclined ? acceptedMetadata.targetBuild : undefined;
     const parsedTargetBuild =
       typeof rawTargetBuild === "number"
@@ -502,10 +503,19 @@ export async function alertsRoutes(app: FastifyInstance) {
         : null;
     const allowedUpdateReasons = new Set(["aborted", "blocked", "failure", "guide_dismissed"]);
     const updateDeclinedReason =
-      isUpdateDeclined && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
+      isUpdateDeclined && !isUpdateBlocked && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
         ? acceptedMetadata.reason
         : "aborted";
-    if (isUpdateDeclined) {
+    if (isUpdateBlocked) {
+      acceptedMetadata = {
+        type: "update_blocked",
+        ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
+        reason: "system_blocked",
+      };
+      if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
+        effectiveDedupeKey = `${effectiveDeviceId}|update_blocked|${updateDeclinedTargetBuild}`;
+      }
+    } else if (isUpdateDeclined) {
       acceptedMetadata = {
         type: "update_declined",
         ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
@@ -602,21 +612,27 @@ export async function alertsRoutes(app: FastifyInstance) {
       category,
       // A redacted web_threat carries no client text either: the title and body are free text that could
       // name a site, so the server owns both while the flag is off (Fable's blocker B).
-      title: isUpdateDeclined
-        ? "OSRA update not installed"
-        : redactSite
-          ? "Blocked site opened"
-          : effectiveTitle,
-      body: isUpdateDeclined
-        ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
-        : redactSite
-          ? "Your child tried to open a blocked site."
-          : effectiveBody,
-      ...(isUpdateDeclined
-        ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
-        : isUnpairedByParentPin
-          ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-          : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+      title: isUpdateBlocked
+        ? `OSRA update needed on ${child.displayName}'s phone`
+        : isUpdateDeclined
+          ? "OSRA update not installed"
+          : redactSite
+            ? "Blocked site opened"
+            : effectiveTitle,
+      body: isUpdateBlocked
+        ? "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it."
+        : isUpdateDeclined
+          ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
+          : redactSite
+            ? "Your child tried to open a blocked site."
+            : effectiveBody,
+      ...(isUpdateBlocked
+        ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
+        : isUpdateDeclined
+          ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
+          : isUnpairedByParentPin
+            ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
+            : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

@@ -18,6 +18,7 @@ import {
   protectionOffAt,
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
+import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -1325,6 +1326,14 @@ export async function deviceRoutes(app: FastifyInstance) {
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
       await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
+      if (
+        capabilitiesParsed.client.app === "child-android" &&
+        capabilitiesParsed.client.flavour === "full" &&
+        capabilitiesParsed.client.build > 0
+      ) {
+        await clearOpenUpdateBlockedAlertsForBuild(id, capabilitiesParsed.client.build, now)
+          .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
+      }
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window

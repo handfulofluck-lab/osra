@@ -46,6 +46,10 @@ export function updateDeclinedDedupeKey(deviceId: string, readyBuild: number): s
   return `${deviceId}|update_declined|${readyBuild}`;
 }
 
+export function updateBlockedDedupeKey(deviceId: string, readyBuild: number): string {
+  return `${deviceId}|update_blocked|${readyBuild}`;
+}
+
 export function updateOverdueDedupeKey(deviceId: string, readyBuild: number): string {
   return `${deviceId}|update_overdue|${readyBuild}`;
 }
@@ -79,14 +83,15 @@ export async function runOutdatedFullUpdateCheck(
     if (!overdue) continue;
 
     const declinedKey = updateDeclinedDedupeKey(device.id, overdue.readyBuild);
+    const blockedKey = updateBlockedDedupeKey(device.id, overdue.readyBuild);
     const overdueKey = updateOverdueDedupeKey(device.id, overdue.readyBuild);
 
-    // One-alert-per-version backstop: if the parent was already notified of this build (declined or overdue), skip.
+    // One-alert-per-version backstop: if the parent was already notified of this build (declined, blocked, or overdue), skip.
     const existing = await prisma.alert.findFirst({
       where: {
         deviceId: device.id,
         category: "update_declined",
-        dedupeKey: { in: [declinedKey, overdueKey] },
+        dedupeKey: { in: [declinedKey, blockedKey, overdueKey] },
       },
       select: { id: true },
     });

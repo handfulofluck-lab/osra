@@ -3598,6 +3598,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "Mise à jour d’OSRA nécessaire sur le téléphone de {child}",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA nécessaire sur le téléphone de votre enfant",
+  "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
   "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
   "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",

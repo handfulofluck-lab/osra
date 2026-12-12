@@ -1521,6 +1521,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "{child} adlı çocuğun telefonunda OSRA güncellemesi gerekli",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "Çocuğunuzun telefonunda OSRA güncellemesi gerekli",
+  "alertBodyUpdateBlocked": "Telefon OSRA'yı kendiliğinden güncelleyemedi. O telefonda OSRA'yı açın ve yüklemek için güncelleme bildirimine dokunun.",
   "playProtectPairingCardTitle": "Google Play Protect sorarsa",
   "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
   "playProtectUpdateWaitingTitle": "{childName} telefonunda güncelleme için bir dokunuş gerekiyor",
