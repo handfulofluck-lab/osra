@@ -260,7 +260,7 @@ describe("#1237 overlapping rules saves are decided under one lock per device", 
   };
   let store: Cmd[] = [];
   let seq = 0;
-  let tail: Promise<void> = Promise.resolve();
+  let tails = new Map<string, Promise<void>>();
   let lockKeys: string[] = [];
   let onCommit: Array<() => void> = [];
   const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -300,19 +300,25 @@ describe("#1237 overlapping rules saves are decided under one lock per device", 
     resetPrismaMock();
     store = [];
     seq = 0;
-    tail = Promise.resolve();
+    tails = new Map();
     lockKeys = [];
     onCommit = [];
     for (const fn of Object.values(queue)) fn.mockClear();
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
-      let release = () => {};
+      const held = new Map<string, () => void>();
       const tx = {
         deviceCommand: queue,
         $executeRaw: vi.fn(async (_sql: TemplateStringsArray, key: string) => {
-          lockKeys.push(key);
-          const prev = tail;
-          tail = new Promise<void>((resolve) => { release = resolve; });
+          if (held.has(key)) {
+            lockKeys.push(key);
+            return 1;
+          }
+          const prev = tails.get(key) ?? Promise.resolve();
+          let release = () => {};
+          tails.set(key, new Promise<void>((resolve) => { release = resolve; }));
+          held.set(key, release);
           await prev;
+          lockKeys.push(key);
           return 1;
         }),
       };
@@ -321,7 +327,7 @@ describe("#1237 overlapping rules saves are decided under one lock per device", 
         onCommit.shift()?.();
         return out;
       } finally {
-        release();
+        for (const release of held.values()) release();
       }
     });
   });
@@ -346,7 +352,12 @@ describe("#1237 overlapping rules saves are decided under one lock per device", 
     await Promise.all(order.map(([name, v]) => save(name, v)));
     expect(store).toHaveLength(1);
     expect(store[0]).toMatchObject({ status: "pending", payload: { rulesVersion: 5, byName: "Mama Sara" } });
-    expect(lockKeys).toEqual(["device-command:dev-1:rules_updated", "device-command:dev-1:rules_updated"]);
+    expect(lockKeys).toEqual([
+      "device-lifecycle:dev-1",
+      "device-command:dev-1:rules_updated",
+      "device-lifecycle:dev-1",
+      "device-command:dev-1:rules_updated",
+    ]);
   });
 
   it("the newest save's command already drained: the older save that lands after it adds nothing", async () => {

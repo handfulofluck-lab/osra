@@ -234,7 +234,7 @@ class FilterVpnService : VpnService() {
             serviceStopping = true
             try {
                 if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-                    TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+                    TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
                 }
             } finally {
                 transientResetController.handleServiceStopOnServiceThread()
@@ -697,7 +697,7 @@ class FilterVpnService : VpnService() {
             return
         }
         if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-            TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+            TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
         }
         val restartInstanceId = instanceId
         lifecycleHandler.post {

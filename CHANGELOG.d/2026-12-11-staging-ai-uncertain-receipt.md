@@ -1,0 +1,1 @@
+- Fix staged content checks that mislabeled messages in an undetermined language as an AI outage. The staging analyzer now records uncertainty without attributing a model score. Local rules still apply. (#1654)

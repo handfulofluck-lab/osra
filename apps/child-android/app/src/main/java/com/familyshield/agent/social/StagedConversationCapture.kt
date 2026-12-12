@@ -23,6 +23,7 @@ internal class StagedConversationCapture(
         direction: Direction?,
         occurrenceId: String,
         redactedText: String,
+        profileUserId: Int = 0,
     ) {
         if (!eligible()) {
             invalidateAllLocked()
@@ -38,7 +39,7 @@ internal class StagedConversationCapture(
         activePairingGeneration = generation
         if (verifiedChatKey.isNullOrBlank() || direction == null || redactedText.isBlank()) return
 
-        val scope = ConversationScope(generation, appPackage, verifiedChatKey)
+        val scope = ConversationScope(generation, appPackage, verifiedChatKey, profileUserId)
         val currentSink = sink ?: return
         if (scope !in scopes && scopes.size >= MAX_SCOPES) {
             invalidateLocked(scopes.first())

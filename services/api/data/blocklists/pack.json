@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "updatedAt": "2026-09-16T00:00:00.000Z",
+  "version": 2,
+  "updatedAt": "2026-12-11T00:00:00.000Z",
   "categories": [
     {
       "category": "pornography",
@@ -362,6 +362,48 @@
         "chai.exe",
         "kindroid.exe"
       ]
+    },
+    {
+      "category": "lgbt",
+      "domains": [
+        "lgbtqnation.com",
+        "advocate.com",
+        "pinknews.co.uk",
+        "them.us",
+        "out.com",
+        "autostraddle.com",
+        "queerty.com",
+        "gaytimes.com",
+        "gaytimes.co.uk",
+        "lgbtqreads.com"
+      ],
+      "paths": [
+        "reddit.com/r/lgbt",
+        "reddit.com/r/ainbow",
+        "reddit.com/r/lgbteens",
+        "reddit.com/r/ask_lgbt",
+        "reddit.com/r/lgbtmemes",
+        "reddit.com/r/gay",
+        "reddit.com/r/gaybros",
+        "reddit.com/r/gay_irl",
+        "reddit.com/r/askgaybros",
+        "reddit.com/r/lesbian",
+        "reddit.com/r/actuallesbians",
+        "reddit.com/r/bisexual",
+        "reddit.com/r/transgender",
+        "reddit.com/r/asktransgender",
+        "reddit.com/r/traa",
+        "reddit.com/r/egg_irl",
+        "reddit.com/r/mtf",
+        "reddit.com/r/ftm",
+        "reddit.com/r/nonbinary",
+        "reddit.com/r/genderqueer",
+        "reddit.com/r/queer",
+        "reddit.com/r/pan",
+        "reddit.com/r/asexuality"
+      ],
+      "appsAndroid": [],
+      "appsWindows": []
     }
   ]
 }

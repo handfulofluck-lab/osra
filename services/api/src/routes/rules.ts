@@ -28,6 +28,10 @@ const ScreenTimeSchema = z.object({
   weekendLimitMinutes: z.number().int().min(0).max(MINUTES_PER_DAY),
   bedtimeStart: z.string().regex(HHMM),
   bedtimeEnd: z.string().regex(HHMM),
+  // #1172: optional so an older parent app that sends a full ruleset without it leaves the stored value alone.
+  bedtimeEnabled: z.boolean().optional(),
+  // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
+  schoolHoursEnabled: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -149,6 +153,8 @@ function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
     weekendLimitMinutes: data.screenTime.weekendLimitMinutes,
     bedtimeStart: data.screenTime.bedtimeStart,
     bedtimeEnd: data.screenTime.bedtimeEnd,
+    ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
+    ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -180,12 +186,35 @@ function overlapError(data: z.infer<typeof RuleSetInputSchema>): ScheduleOverlap
   if (data.allowOverlap) return null;
   const { bedtimeStart, bedtimeEnd, schoolHours } = data.screenTime;
   if (schoolHours.days.length === 0) return null;
+  // #1172: a Bedtime that is switched off cannot collide with anything.
+  if (data.screenTime.bedtimeEnabled === false) return null;
+  // #1172: nor can School hours that are switched off, whatever days they keep.
+  if (data.screenTime.schoolHoursEnabled === false) return null;
   if (!windowsOverlap(bedtimeStart, bedtimeEnd, schoolHours.start, schoolHours.end)) return null;
   return {
     error: "schedule_overlap",
     windows: {
       bedtime: { start: bedtimeStart, end: bedtimeEnd },
       schoolHours,
+    },
+  };
+}
+
+/**
+ * #1172 review (Codex, 7533423647): the switches a full save leaves in force. An older parent app sends a full
+ * ruleset without them, so each one is the request's value, else the stored row's, else (no row yet) the same
+ * off default the read path shows for a new child. Overlap is checked against these, and an insert writes them.
+ */
+function withEffectiveSwitches(
+  data: z.infer<typeof RuleSetInputSchema>,
+  stored: { bedtimeEnabled: boolean; schoolHoursEnabled: boolean },
+): z.infer<typeof RuleSetInputSchema> {
+  return {
+    ...data,
+    screenTime: {
+      ...data.screenTime,
+      bedtimeEnabled: data.screenTime.bedtimeEnabled ?? stored.bedtimeEnabled,
+      schoolHoursEnabled: data.screenTime.schoolHoursEnabled ?? stored.schoolHoursEnabled,
     },
   };
 }
@@ -210,8 +239,6 @@ export async function rulesRoutes(app: FastifyInstance) {
   app.put("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const parsed = RuleSetInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const overlap = overlapError(parsed.data);
-    if (overlap) return reply.code(400).send(overlap);
     const { childId } = req.params as { childId: string };
     const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
@@ -223,14 +250,22 @@ export async function rulesRoutes(app: FastifyInstance) {
       const previous = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
         : { childId, ...DEFAULT_RULESET };
+      // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
+      // them is checked against the routines actually in force.
+      const effective = withEffectiveSwitches(parsed.data, previous.screenTime);
+      const overlap = overlapError(effective);
+      if (overlap) return { ok: false as const, body: overlap };
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(parsed.data, childId),
+        // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
+        // writes only the switches the request sent, so an omitted one keeps its stored value.
+        create: toRow(effective, childId),
         update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: parsed.data });
-      return { row, resolvedAlerts };
+      return { ok: true as const, row, resolvedAlerts };
     });
+    if (!outcome.ok) return reply.code(400).send(outcome.body);
     const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
     await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
@@ -270,7 +305,8 @@ export async function rulesRoutes(app: FastifyInstance) {
       // Only validate when the patch actually changes a bedtime/school window.
       const sp = parsed.data.screenTime;
       const windowsTouched =
-        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined;
+        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined ||
+        sp?.bedtimeEnabled !== undefined || sp?.schoolHoursEnabled !== undefined;
       if (windowsTouched) {
         const overlap = overlapError(validated.data);
         if (overlap) return { ok: false as const, status: 400 as const, body: overlap };

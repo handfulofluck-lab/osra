@@ -1,0 +1,18 @@
+<resources>
+    <!-- ADR-0042 D1: Turkish (`tr`). -->
+    <string name="full_update_channel">OSRA uygulama güncellemeleri</string>
+    <string name="full_update_install">OSRA\'nın güncellenmesi gerekiyor. Yüklemek için dokunun.</string>
+    <string name="full_update_permission">OSRA\'nın güncellemelerini yüklemek için izne ihtiyacı var. Ayarlar\'ı açmak için dokunun.</string>
+    <string name="full_update_guide_title">OSRA\'yı güncelle</string>
+    <string name="full_update_guide_body">Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; sonraki ekranda Yine de yükle seçeneğine dokunun.</string>
+    <string name="full_update_guide_step_scan">Google Play Protect güncellemeyi tarar</string>
+    <string name="full_update_guide_step_install_anyway">Yine de yükle seçeneğine dokunun</string>
+    <string name="full_update_guide_step_done">Güncelleme otomatik olarak tamamlanır</string>
+    <string name="full_update_guide_anim_scan_title">Play Protect taraması</string>
+    <string name="full_update_guide_anim_tap_button">Yine de yükle</string>
+    <string name="full_update_guide_anim_done_title">Güncellendi</string>
+    <string name="full_update_guide_continue">Yüklemeye devam et</string>
+    <string name="full_update_guide_not_now">Şimdi değil</string>
+    <string name="full_update_blocked_title">OSRA\'nın güncellenmesi gerekiyor</string>
+    <string name="full_update_blocked_body">Yüklemek için dokun veya ebeveyninden yardım iste.</string>
+</resources>

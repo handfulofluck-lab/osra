@@ -1,0 +1,18 @@
+<resources>
+    <!-- ADR-0042 D1: Android uses legacy `values-in` for Indonesian (`id`). -->
+    <string name="full_update_channel">Pembaruan aplikasi OSRA</string>
+    <string name="full_update_install">OSRA perlu diperbarui. Ketuk untuk memasang.</string>
+    <string name="full_update_permission">OSRA memerlukan izin untuk memasang pembaruannya. Ketuk untuk membuka Pengaturan.</string>
+    <string name="full_update_guide_title">Perbarui OSRA</string>
+    <string name="full_update_guide_body">Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" di layar berikutnya.</string>
+    <string name="full_update_guide_step_scan">Google Play Protect memindai pembaruan</string>
+    <string name="full_update_guide_step_install_anyway">Ketuk \"Tetap instal\"</string>
+    <string name="full_update_guide_step_done">Pembaruan selesai secara otomatis</string>
+    <string name="full_update_guide_anim_scan_title">Pemindaian Play Protect</string>
+    <string name="full_update_guide_anim_tap_button">Tetap instal</string>
+    <string name="full_update_guide_anim_done_title">Diperbarui</string>
+    <string name="full_update_guide_continue">Lanjutkan pemasangan</string>
+    <string name="full_update_guide_not_now">Nanti saja</string>
+    <string name="full_update_blocked_title">OSRA perlu diperbarui</string>
+    <string name="full_update_blocked_body">Ketuk untuk memasangnya, atau tanya orang tuamu.</string>
+</resources>

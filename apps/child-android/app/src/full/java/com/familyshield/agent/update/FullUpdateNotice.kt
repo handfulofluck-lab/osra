@@ -12,7 +12,12 @@ internal object FullUpdateNotice {
     private const val CHANNEL = "full_update"
     private const val NOTICE = 1425
 
-    fun show(context: Context, action: Intent, text: Int) {
+    fun show(
+        context: Context,
+        action: Intent,
+        text: Int,
+        titleRes: Int = R.string.full_update_channel,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.full_update_channel), NotificationManager.IMPORTANCE_DEFAULT)
@@ -23,7 +28,7 @@ internal object FullUpdateNotice {
         val message = context.getString(text)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(context.getString(R.string.full_update_channel))
+            .setContentTitle(context.getString(titleRes))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(tap)

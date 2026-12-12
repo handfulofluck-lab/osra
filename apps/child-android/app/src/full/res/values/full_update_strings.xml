@@ -2,4 +2,16 @@
     <string name="full_update_channel">OSRA app updates</string>
     <string name="full_update_install">OSRA needs to update. Tap to install.</string>
     <string name="full_update_permission">OSRA needs permission to install its updates. Tap to open Settings.</string>
+    <string name="full_update_guide_title">Update OSRA</string>
+    <string name="full_update_guide_body">Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway on the next screen.</string>
+    <string name="full_update_guide_step_scan">Google Play Protect scans the update</string>
+    <string name="full_update_guide_step_install_anyway">Tap Install anyway</string>
+    <string name="full_update_guide_step_done">Update finishes automatically</string>
+    <string name="full_update_guide_anim_scan_title">Play Protect scan</string>
+    <string name="full_update_guide_anim_tap_button">Install anyway</string>
+    <string name="full_update_guide_anim_done_title">Updated</string>
+    <string name="full_update_guide_continue">Continue to install</string>
+    <string name="full_update_guide_not_now">Not now</string>
+    <string name="full_update_blocked_title">OSRA needs an update</string>
+    <string name="full_update_blocked_body">Tap to install it, or ask your parent.</string>
 </resources>

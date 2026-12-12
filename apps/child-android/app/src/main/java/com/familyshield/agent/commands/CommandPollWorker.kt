@@ -5,11 +5,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
 import com.familyshield.agent.R
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
@@ -24,8 +22,8 @@ import dagger.hilt.android.EntryPointAccessors
 /**
  * WorkManager wiring for the command poll (§14.2) and the fallback of a push wake-up (#319,
  * Decision 2). The fetch itself is [CommandPoller.pollOnce] — the same call the in-process wake-up
- * makes — so this worker only decides *when* it runs (the 60-second periodic job, or a one-shot
- * expedited [requestFetchNow]) and *what a failure means* (up to three retries).
+ * makes — so this worker only decides *when* it runs (the 15-minute periodic backstop job, or a
+ * one-shot expedited [requestFetchNow]) and *what a failure means* (up to three retries).
  *
  * Roadmap 5.8 (#353): the periodic run is skipped while [LocationService] is running, since that
  * service polls on the server's cadence ([IdleCadence.workerShouldPoll]); a run [requestFetchNow]
@@ -38,22 +36,26 @@ class CommandPollWorker(
 
     /** Runs one poll pass; a failed fetch is retried up to three attempts, then fails the work. */
     override suspend fun doWork(): Result {
-        recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
-        val wake = inputData.getBoolean(KEY_WAKE, false)
-        if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
-        val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         return try {
-            entryPoint.commandPoller().pollOnce()
-            Result.success()
-        } catch (e: Exception) {
-            Log.w(TAG, "command poll failed", e)
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+            recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
+            val wake = inputData.getBoolean(KEY_WAKE, false)
+            if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
+            val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            try {
+                entryPoint.commandPoller().pollOnce()
+                Result.success()
+            } catch (e: Exception) {
+                Log.w(TAG, "command poll failed", e)
+                if (runAttemptCount < 3) Result.retry() else Result.failure()
+            }
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
     /**
      * Expedited work runs as a foreground service below Android 12, and WorkManager refuses a worker
-     * that cannot describe its notification. Only [requestFetchNow] takes this path; the 60-second
+     * that cannot describe its notification. Only [requestFetchNow] takes this path; the 15-minute
      * periodic poll is never expedited. The channel is created here because the worker has no
      * `onCreate` and the wake may be the process's first work.
      */
@@ -86,7 +88,8 @@ class CommandPollWorker(
          * because WorkManager's unique-name space is shared: enqueuing one-shot work under
          * `command_poll` would collide with (and replace) the periodic poll itself.
          */
-        const val WAKE_WORK_NAME: String = "command_poll_wake"
+        // #1658: renamed from "command_poll_wake", whose old network-constrained work WorkScheduler cancels.
+        const val WAKE_WORK_NAME: String = "command_poll_wake_v2"
 
         /** Input-data flag set by [requestFetchNow]: a push woke this run, so it fetches even while [LocationService] runs. */
         const val KEY_WAKE: String = "wake"
@@ -110,15 +113,14 @@ class CommandPollWorker(
          * `RUN_AS_NON_EXPEDITED` fallback when the expedited quota is spent. `KEEP` rather than
          * `REPLACE`: a burst of pushes collapses into the one pending/running fetch (it drains the
          * whole queue anyway), and the fallback must not cancel a fetch that is already under way.
-         * Network-constrained like the periodic poll, because a fetch without network can only fail.
+         * No network constraint (#1658): with OSRA's VPN up, Android can leave a constrained job waiting for hours
+         * while the phone is online. A fetch that fails offline retries with backoff instead.
          */
         fun requestFetchNow(context: Context) {
-            val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WAKE_WORK_NAME,
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<CommandPollWorker>()
-                    .setConstraints(network)
                     .setInputData(workDataOf(KEY_WAKE to true))
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build(),

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
 
 /// Karim's 22 Nov test: the child card showed raw coordinates and the child profile showed a grey
@@ -63,7 +64,9 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   String? name;
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
-    if (marks.isNotEmpty) name = formatPlacemark(marks.first, separator: q.languageCode == 'ar' ? '، ' : ', ');
+    if (marks.isNotEmpty) {
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+    }
   } catch (_) {
     name = null;
   }
@@ -147,17 +150,19 @@ class PlaceNameText extends ConsumerWidget {
   final LocationPing ping;
   final TextStyle? style;
   final int maxLines;
-  const PlaceNameText({super.key, required this.ping, this.style, this.maxLines = 2});
+  final String? unavailableText;
+  const PlaceNameText({super.key, required this.ping, this.style, this.maxLines = 2, this.unavailableText});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
     final place = ref.watch(placeNameProvider(PlaceQuery(ping.lat, ping.lng, lang)));
+    final unavailable = unavailableText ?? l10n.locationAddressUnavailable;
     final text = place.when(
-      data: (name) => name ?? l10n.locationAddressUnavailable,
+      data: (name) => name ?? unavailable,
       loading: () => l10n.locationFindingAddress,
-      error: (_, __) => l10n.locationAddressUnavailable,
+      error: (_, __) => unavailable,
     );
     return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }

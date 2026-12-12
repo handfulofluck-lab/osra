@@ -133,8 +133,14 @@ public sealed class BlocklistPackDto
 /// <summary>A pending device command polled from GET /v1/devices/:id/commands.</summary>
 public sealed class DeviceCommandDto
 {
+    /// <summary>Server command ID for the application receipt.</summary>
+    [JsonPropertyName("id")] public string? Id { get; set; }
+
     /// <summary>Command type: lock|unlock|ring|sos_clear|rules_updated.</summary>
     [JsonPropertyName("type")] public string? Type { get; set; }
+
+    /// <summary>When the server queued the command.</summary>
+    [JsonPropertyName("ts")] public DateTimeOffset? IssuedAt { get; set; }
 
     /// <summary>Optional command payload; contents are command-specific.</summary>
     [JsonPropertyName("payload")] public JsonElement? Payload { get; set; }

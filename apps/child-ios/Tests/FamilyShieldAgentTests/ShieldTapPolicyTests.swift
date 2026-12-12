@@ -6,10 +6,10 @@ final class ShieldTapPolicyTests: XCTestCase {
 
     // A predicate that omits either the command lock or the OS check fails this matrix.
     func testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems() {
-        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, supportsOpeningOSRA: true), .openOSRA)
-        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, supportsOpeningOSRA: false), .requestAccess)
-        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, supportsOpeningOSRA: true), .requestAccess)
-        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, supportsOpeningOSRA: false), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, iOSCanOpenParentalControlsApp: true), .openOSRA)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, iOSCanOpenParentalControlsApp: false), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, iOSCanOpenParentalControlsApp: true), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, iOSCanOpenParentalControlsApp: false), .requestAccess)
         XCTAssertEqual(ShieldTapPolicy.outcome(.openOSRA),
                        .init(alertsParent: false, closesApp: false, countsDismissal: false))
     }
@@ -17,6 +17,37 @@ final class ShieldTapPolicyTests: XCTestCase {
     func testTheOpenOSRAActionUsesLocalizedButtonCopy() {
         XCTAssertEqual(ShieldText.openOSRAButton(language: "en"), "Open OSRA Kids")
         XCTAssertEqual(ShieldText.openOSRAButton(language: "ar"), "افتح أسرة للأطفال")
+    }
+
+    func testCommandLockTakesPrecedenceOnDailyLimitShields() {
+        let reset = Date(timeIntervalSince1970: 1_800_000_000)
+        assertPrimaryAction(.dailyLimit(resetsAt: reset), unlockedLabel: "Ask for more time")
+        assertPrimaryAction(.dailyLimitRequestSent(resetsAt: reset), unlockedLabel: "Ask for more time")
+    }
+
+    func testCommandLockTakesPrecedenceOnBedtimeShields() {
+        assertPrimaryAction(.window(.bedtime(endsAt: "07:00")), unlockedLabel: "Request access")
+    }
+
+    func testCommandLockTakesPrecedenceOnRoutineShields() {
+        assertPrimaryAction(.window(.routine(name: "Homework", endsAt: "18:00")), unlockedLabel: "Request access")
+    }
+
+    func testCommandLockTakesPrecedenceOnGenericShields() {
+        assertPrimaryAction(.window(nil), unlockedLabel: "Request access")
+    }
+
+    // Mutant: leave a shield's ordinary button label in place during a command lock.
+    private func assertPrimaryAction(_ situation: ShieldText.Situation, unlockedLabel: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let text = ShieldText.make(situation: situation, language: "en")
+        let locked = ShieldTapPolicy.primaryTap(commandLockActive: true, iOSCanOpenParentalControlsApp: true)
+        let unlocked = ShieldTapPolicy.primaryTap(commandLockActive: false, iOSCanOpenParentalControlsApp: true)
+
+        XCTAssertEqual(locked, .openOSRA, file: file, line: line)
+        XCTAssertEqual(text.primaryButtonLabel(for: locked, language: "en"), "Open OSRA Kids", file: file, line: line)
+        XCTAssertEqual(unlocked, .requestAccess, file: file, line: line)
+        XCTAssertEqual(text.primaryButtonLabel(for: unlocked, language: "en"), unlockedLabel, file: file, line: line)
     }
 
     func testRequestAccessAlertsTheParentAndKeepsTheShield() {

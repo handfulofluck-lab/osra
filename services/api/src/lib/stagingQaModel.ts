@@ -1,10 +1,19 @@
 import type { ProviderMode } from "./stagingProviderOutcomes.js";
 import { createHash, randomUUID } from "node:crypto";
+import { normalizeSocialMonitoring } from "./ruleSync.js";
 
 export const STAGING_QA_MODEL = "openai.gpt-oss-20b-1:0";
 export const STAGING_QA_REGION = "eu-central-1";
 
-export type StagingQaModel = { endpoint: URL; expiresAt: number; traceId: string; fixtureNumber: number | null; providerMode?: ProviderMode; allChildren?: true };
+export type StagingQaModel = {
+  endpoint: URL;
+  expiresAt: number;
+  traceId: string;
+  fixtureNumber: number | null;
+  providerMode?: ProviderMode;
+  allChildren?: true;
+  hybridSecondLook?: true;
+};
 
 // App keys emitted by Android MonitoredApps.appKeyFor plus SMS (#1435, full flavor only).
 const ANDROID_MONITORED_APPS = new Set([
@@ -27,9 +36,10 @@ export function stagingQaModelEnabled(env: NodeJS.ProcessEnv = process.env): boo
 }
 
 export function stagingAiAllChildrenEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const hybridFlag = env.OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED ?? "0";
   return env.OSRA_STAGING_AI_ALL_CHILDREN === "1" && stagingQaModelEnabled(env) &&
     env.OSRA_STAGING_QA_ENGINE === "own" && env.OSRA_OWN_MODEL_REGION === "eu-north-1" &&
-    (env.AWS_REGION ?? "eu-north-1") === "eu-north-1";
+    (env.AWS_REGION ?? "eu-north-1") === "eu-north-1" && hybridFlag === "0";
 }
 
 export function assertStagingAiScope(env: NodeJS.ProcessEnv = process.env): void {
@@ -120,11 +130,57 @@ export function stagingQaModel(capture: Capture, env: NodeJS.ProcessEnv = proces
   if (!endpoint) return null;
   const providerMode = env.OSRA_STAGING_QA_ENGINE;
   if (providerMode !== undefined && providerMode !== "own" && providerMode !== "bedrock" && providerMode !== "both") return null;
-  return { endpoint, expiresAt, traceId: randomUUID(), fixtureNumber, providerMode };
+  const hybridFlag = env.OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED ?? "0";
+  if (hybridFlag !== "0" && hybridFlag !== "1") return null;
+  const hybridSecondLook = providerMode === "own" && hybridFlag === "1" ? true : undefined;
+  return { endpoint, expiresAt, traceId: randomUUID(), fixtureNumber, providerMode, ...(hybridSecondLook ? { hybridSecondLook } : {}) };
 }
 
 /** Absolute cutoff for an already validated staging capture. */
 export function stagingQaDeadline(qa: StagingQaModel, batchDeadline: number, now: number): number {
   if (qa.providerMode === "own") return Math.min(qa.expiresAt, now + 10000, batchDeadline);
   return Math.min(qa.expiresAt, now + 2600);
+}
+
+type ContentCapture = {
+  device: { id: string; childId: string } | null | undefined;
+  deviceId: string | undefined;
+  childId: string;
+  kind: "web_search" | "youtube";
+  text: string;
+  socialMonitoring?: unknown;
+};
+
+/**
+ * Select the private Stockholm own-model analyzer for a paired search or YouTube watch capture
+ * when broad consented staging own-model scoring (`OSRA_STAGING_AI_ALL_CHILDREN=1`) is armed.
+ */
+export function stagingQaContentModel(
+  capture: ContentCapture,
+  env: NodeJS.ProcessEnv = process.env,
+): StagingQaModel | null {
+  if (
+    !stagingAiAllChildrenEnabled(env) ||
+    !capture.device ||
+    !capture.childId ||
+    capture.device.childId !== capture.childId ||
+    (capture.deviceId && capture.device.id !== capture.deviceId) ||
+    !capture.text ||
+    !capture.text.trim() ||
+    Buffer.byteLength(capture.text, "utf8") > 1024
+  ) {
+    return null;
+  }
+  const normalized = normalizeSocialMonitoring(capture.socialMonitoring);
+  if (normalized[capture.kind] === false) return null;
+  const endpoint = privateAnalyzerUrl(env, true);
+  if (!endpoint) return null;
+  return {
+    endpoint,
+    expiresAt: Infinity,
+    traceId: randomUUID(),
+    fixtureNumber: null,
+    providerMode: "own",
+    allChildren: true,
+  };
 }

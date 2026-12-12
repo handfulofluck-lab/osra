@@ -168,6 +168,8 @@
     <string name="c05_cat_proxies_vpn">Proxies &amp; VPN</string>
     <string name="c05_cat_warez">Piracy</string>
     <string name="c05_cat_ai_chatbots">AI chatbots</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">This page is blocked by your parent.</string>
     <string name="c05_cat_social_media">Social media</string>
     <string name="c05_cat_chat">Chat</string>
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
@@ -315,6 +317,7 @@
     <string name="pin_gate_reason_remove">Removing protection needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_ring">Stopping the ring needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_settings">Changing this setting needs your parent\'s PIN.\nYour parent has been notified.</string>
+    <string name="pin_gate_reason_parent_settings">Opening parent settings needs your parent\'s PIN.</string>
 
     <!-- RingActivity: the ring screen, read by the child. -->
     <string name="ring_title">🔔 Your parent is ringing this phone</string>
@@ -545,6 +548,9 @@
     <string name="c03_reply_granted_line">Your parent gave you more screen time.</string>
     <string name="c03_reply_declined_title">Not today</string>
     <string name="c03_reply_declined_line">Your parent didn\'t add extra time right now.</string>
+    <!-- #1710: child notification when parent answers a "more time" request outside C-03. -->
+    <string name="time_request_notice_approved">Your parent added %1$s.</string>
+    <string name="time_request_notice_declined">Not today. No time was added.</string>
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
@@ -554,6 +560,8 @@
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">Parent settings</string>
     <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="c01_finish_setup_title">Finish setup</string>
+    <string name="c01_finish_setup_subtitle">Last step left — ask your parent (parent PIN)</string>
     <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
 
     <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
@@ -565,4 +573,15 @@
     <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
     <string name="call_parent_no_number_title">No parent phone number yet</string>
     <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
+
+    <!-- #1148: Localized conjunctions joining 2 or 3 adult/parent names (each wrapped in FSI/PDI). -->
+    <string name="adults_join_two">%1$s and %2$s</string>
+    <string name="adults_join_three">%1$s, %2$s and %3$s</string>
+    <string name="repair_confirm_title">Disconnect and re-pair?</string>
+    <string name="repair_confirm_body">This phone will stop being protected and controlled (Lock, Ring and alerts) until you connect it again.</string>
+    <string name="repair_confirm_proceed">Disconnect and re-pair</string>
+    <string name="repair_confirm_cancel">Cancel</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Battery setting changed</string>
+    <string name="battery_drop_notice_body">Your phone stopped letting OSRA run in the background. Tap to set battery to \"No restrictions\" again.</string>
 </resources>

@@ -7,6 +7,7 @@ import {
   holdSocialPushBudget,
   nextPushDelivery,
   parseSocialWindowMetadata,
+  SOCIAL_PENDING_RELEASE_SCRIPT,
   socialAlertWindowMs,
   socialAlertWindowSeconds,
   replayDeferredSocialObservations,
@@ -116,7 +117,10 @@ export async function runSocialAlertSummarySweep(
     if (!meta || !meta.summaryPending) continue;
     const endsAtMs = Date.parse(meta.windowEndsAt);
     if (!Number.isFinite(endsAtMs) || endsAtMs > nowMs) continue;
-    const delta = meta.flaggedCount - meta.pushedCount;
+    const reviewed = rawMeta?.reviewedFlaggedCount;
+    const reviewedCount = typeof reviewed === "number" && Number.isSafeInteger(reviewed) &&
+      reviewed > 0 && reviewed <= meta.flaggedCount ? reviewed : 0;
+    const delta = meta.flaggedCount - Math.max(meta.pushedCount, reviewedCount);
     if (delta <= 0) continue;
 
     if (!familyId || !row.childId) continue;
@@ -155,12 +159,21 @@ export async function runSocialAlertSummarySweep(
         : { pushDeliverySeq: rawMeta?.pushDeliverySeq ?? 0, summaryGroupedInto: groupPush!.alertId }),
     };
 
-    // A summary delivers existing observations. A new flagged observation reopens the alert at ingestion.
-    const updated = await prisma.alert.update({
-      where: { id: row.id },
+    // A review or a new observation can make the old snapshot stale before it is sent.
+    const updated = await prisma.alert.updateMany({
+      where: {
+        id: row.id,
+        acknowledged: row.acknowledged,
+        attemptCount: row.attemptCount,
+        metadata: { equals: rawMeta as Prisma.InputJsonValue },
+      },
       data: { metadata: nextMetadata as Prisma.InputJsonValue },
     });
-    const updatedAlert = updated ?? { ...row, metadata: nextMetadata };
+    if (updated.count !== 1) {
+      await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, claimKey, nowIso).catch(() => undefined);
+      continue;
+    }
+    const updatedAlert = { ...row, metadata: nextMetadata };
 
     // Atomically start the next 10-minute window at this summary push ONLY if no newer window has
     // already claimed this contact's throttle key (Codex #1033 review). If a delayed sweep runs
@@ -195,6 +208,14 @@ export async function runSocialAlertSummarySweep(
     const item: SocialSummaryPushedItem = { alertId: row.id, childId: row.childId, app: meta.app, delta };
     pushedByGroup.set(groupKey, item);
     pushed.push(item);
+  }
+
+  // A group with no successful summary can try again on the next sweep.
+  for (const [groupKey, claimed] of claimedGroups) {
+    if (claimed && !pushedByGroup.has(groupKey)) {
+      await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, `jobs:social-summary-group:${groupKey}`, nowIso)
+        .catch(() => undefined);
+    }
   }
 
   if (pushed.length > 0 && env.NODE_ENV !== "test") {

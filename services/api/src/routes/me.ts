@@ -36,7 +36,7 @@ import {
   recordConsent,
 } from "../lib/parentConsent.js";
 
-/** ADR-0043 D2: where an app tick happened. Sign-up uses `app_signup`, written by the register route. */
+/** ADR-0059 D2: where an app tick happened. Sign-up uses `app_signup`, written by the register route. */
 const SETTINGS_SURFACE = "app_settings";
 
 /**
@@ -54,7 +54,7 @@ const PushTokenSchema = z.object({
 
 type AuthedUser = ParentSessionClaims & { sub: string; familyId: string };
 
-/** ADR-0043 D3: a write from the app. The version and locale are the wording the parent was shown. */
+/** ADR-0059 D3: a write from the app. The version and locale are the wording the parent was shown. */
 const ConsentWriteSchema = z.object({
   granted: z.boolean(),
   textVersion: z.string().min(1).max(64),
@@ -202,7 +202,7 @@ export async function meRoutes(app: FastifyInstance) {
   });
 
   /**
-   * ADR-0043 D3/D4 / #846 part A step 3: the parent's own consent state, with the copy to show.
+   * ADR-0059 D3/D4 / #846 part A step 3: the parent's own consent state, with the copy to show.
    *
    * `requiresAcceptance` is the re-accept signal D6 asks for: an account created before step 2 — or one
    * whose `terms_privacy` row predates a wording change — has no granted row at the version served today,
@@ -248,14 +248,14 @@ export async function meRoutes(app: FastifyInstance) {
     };
   });
 
-  /** ADR-0043 D3: the parent's own rows, oldest and newest alike — a data-subject answer, not a UI feed. */
+  /** ADR-0059 D3: the parent's own rows, oldest and newest alike — a data-subject answer, not a UI feed. */
   app.get("/consents/history", { preHandler: requireParent }, async (req) => {
     const user = req.user as AuthedUser;
     return { items: await consentHistory(user.sub) };
   });
 
   /**
-   * ADR-0043 D3/D5/D8: tick a purpose from the app. Withdrawing the terms is account deletion, and the two
+   * ADR-0059 D3/D5/D8: tick a purpose from the app. Withdrawing the terms is account deletion, and the two
    * parked purposes are refused while their switches are off — both by name, so the app can say why.
    * `ai_improvement` accepts grant and withdrawal while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1).
    */

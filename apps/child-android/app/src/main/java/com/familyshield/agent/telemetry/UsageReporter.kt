@@ -21,6 +21,7 @@ import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.UsageEventEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
+import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.capabilities.CapabilityReporter
 import com.familyshield.agent.capabilities.CapabilityUploadPolicy
 import com.familyshield.agent.network.dto.AppUsageDto
@@ -111,6 +112,78 @@ class UsageReporter @Inject constructor(
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
+            // #1066 B: after the accounting, so a slow alert POST cannot delay the upload that the
+            // parent's screen-time view depends on.
+            reportFirstUseIfNeeded(pkg)
+        }
+    }
+
+    /**
+     * #1066 B: the first foreground use of a package the agent has never seen raises one
+     * `app_first_used` alert, once per package for the life of the install.
+     *
+     * The decision is [AppFirstUsedPolicy]; this is the Android edge. The package joins the seen set
+     * only after the POST was accepted, so a failed alert is retried on the next foreground instead of
+     * being lost — the package-keyed dedupe key keeps a retried observation to one server-side row.
+     */
+    private suspend fun reportFirstUseIfNeeded(packageId: String) {
+        val action = AppFirstUsedPolicy.decide(
+            packageId = packageId,
+            selfPackage = context.packageName,
+            seeded = settings.firstUseSeeded(),
+            alreadySeen = packageId in settings.firstUseSeen(),
+            // #1066 (Fable QA 7626097326 / ADR-0021): the seed reads `getInstalledPackages(0)`, which returns
+            // launcher-visible apps, while the foreground stream also sees the permission dialog, the share
+            // sheet, the package installer and OEM overlays. Those have no launcher entry, so they are not an
+            // app the child opened — remember them silently instead of paging the parent with no name to show.
+            launchable = AppFirstUsedPolicy.isLaunchable(
+                runCatching { context.packageManager.getLaunchIntentForPackage(packageId) }.getOrNull(),
+            ),
+        )
+        if (action == AppFirstUsedPolicy.FirstUseAction.REMEMBER_SILENTLY) {
+            // Nothing to post and nothing can fail, so remembering here cannot lose an alert.
+            settings.addFirstUseSeen(packageId)
+            return
+        }
+        if (action != AppFirstUsedPolicy.FirstUseAction.ALERT) return
+        val childId = settings.childId() ?: return
+        // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing. PackageManager returns the
+        // package id for an APK with no `android:label`, and a lookup error used to fall back to it — which
+        // defeats the server's NoName sentence and puts a package id in front of the parent. The Bureau's
+        // rule is that `{app}` is the label, never the package id, so an unusable label is dropped here and
+        // the server sends the NoName line instead.
+        val appLabel = AppLabelPolicy.labelOrNull(
+            raw = runCatching {
+                val info = context.packageManager.getApplicationInfo(packageId, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrNull(),
+            packageId = packageId,
+        )
+        runCatching {
+            api.postInternalAlert(
+                AlertDto(
+                    childId = childId,
+                    deviceId = settings.deviceId(),
+                    severity = "info",
+                    category = "app_first_used",
+                    title = "New app used for the first time",
+                    body = if (appLabel != null) {
+                        "$appLabel was opened for the first time on this device"
+                    } else {
+                        "A new app was opened for the first time on this device"
+                    },
+                    metadata = buildMap {
+                        put("packageId", packageId)
+                        if (appLabel != null) put("appName", appLabel)
+                    },
+                    dedupeKey = AppFirstUsedPolicy.dedupeKey(packageId),
+                ),
+            )
+        }.onSuccess {
+            // Only on success: a failed POST must leave the package unseen so the next foreground retries.
+            settings.addFirstUseSeen(packageId)
+        }.onFailure {
+            Log.w(TAG, "first-use alert failed for $packageId")
         }
     }
 

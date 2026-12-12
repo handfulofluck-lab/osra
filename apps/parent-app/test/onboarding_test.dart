@@ -13,6 +13,7 @@ import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
+import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/features/onboarding/welcome_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
@@ -310,6 +311,49 @@ void main() {
       expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
     });
 
+    testWidgets('#1290: continuing with a child that already existed goes straight to pairing and sends no rules',
+        (tester) async {
+      // Codex on #1672: the wizard must not change an existing child's rules (Bureau rule 4).
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byType(SetupPairScreen));
+      expect(currentPath(), '/setup/pair');
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('#1290: a child created here whose routine step was left unfinished returns to it', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+        'setup_routine_owed:child-1': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+      expect(currentPath(), '/setup/routine');
+    });
+
     testWidgets(
         'an in-progress monitoring step reopens for the persisted child and advances to Done (#1156)',
         (tester) async {
@@ -432,9 +476,64 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
     await waitFor(tester, find.byType(PairingQrScreen));
+    // #1290: the route now checks the routine gate first, so the pairing screen mounts a frame later;
+    // let its first request finish before unmounting.
+    await flush(tester);
     expect(find.byType(PairingQrScreen), findsOneWidget);
     // `context.push` keeps the dashboard underneath, so the route stack is
     // asserted by the screen rather than by `currentConfiguration.uri`.
+    await unmount(tester);
+  });
+
+  testWidgets(
+      '#1290: after a failed "nothing on" save, Pair now on the dashboard opens the routine step, not pairing',
+      (tester) async {
+    // Codex on #1672 (7625571834): the dashboard banner pushes the shared `/child/:id/pair` route. A child
+    // still owed the step must not reach the pairing screen through it with the stored daily limit.
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kPairingPendingKey: true,
+      kOnboardingChildIdKey: 'child-1',
+      'setup_routine_owed:child-1': true,
+    });
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    var fail = true;
+    final api = FakeApiClient({
+      ...onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []),
+      'PATCH /v1/rules/child-1': (_) => fail ? const FakeHttpError(500) : {'ok': true},
+    });
+    await pumpApp(tester, api);
+    await flush(tester);
+    await waitFor(tester, find.byKey(const ValueKey('finishSetupPairNow')));
+
+    // The first "nothing on" write fails: the step shows Try again and pairing is not reached.
+    await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
+    await waitFor(tester, find.text('Try again'));
+    expect(find.byType(SetupRoutineScreen), findsOneWidget);
+    expect(find.byType(PairingQrScreen), findsNothing);
+
+    // Back, then Pair now again: the same step, still no pairing, the child still owed.
+    await tester.pageBack();
+    await flush(tester);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(find.byType(PairingQrScreen), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
+    await waitFor(tester, find.text('Try again'));
+    expect(find.byType(PairingQrScreen), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('setup_routine_owed:child-1'), isTrue);
+
+    // The write goes through and the parent confirms: pairing opens.
+    fail = false;
+    await tester.tap(find.text('Try again'));
+    await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    final cont = find.byKey(const ValueKey('setupRoutineContinue'));
+    await scrollTo(tester, cont);
+    await tester.tap(cont);
+    await waitFor(tester, find.byType(PairingQrScreen));
+    await flush(tester);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(prefs.getBool('setup_routine_owed:child-1'), isNull);
     await unmount(tester);
   });
 
@@ -479,6 +578,13 @@ void main() {
     await tester.ensureVisible(add);
     await tester.pumpAndSettle();
     await tester.tap(add);
+    await flush(tester);
+
+    // #1290: the parent confirms the daily routine before pairing.
+    await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    expect(currentPath(), '/setup/routine');
+    await scrollTo(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    await tester.tap(find.byKey(const ValueKey('setupRoutineContinue')));
     await flush(tester);
     await waitFor(tester, find.text('482916'));
 
@@ -528,9 +634,22 @@ void main() {
     await tester.pumpAndSettle();
 
     final rulePatches = api.calls('PATCH', '/v1/rules/child-new');
-    expect(rulePatches, hasLength(1));
+    // #1290: the routine step first stores "nothing time-based on" for the new child (this fake stores
+    // both windows on), then what the parent confirmed, then the monitored-app choice.
+    expect(rulePatches, hasLength(3));
+    expect(rulePatches[0].body, {
+      'screenTime': {
+        'dailyLimitMinutes': 1440,
+        'weekendLimitMinutes': 1440,
+        'bedtimeEnabled': false,
+        'schoolHoursEnabled': false,
+      },
+    });
+    expect(rulePatches[1].body, {
+      'screenTime': {'dailyLimitMinutes': 120, 'weekendLimitMinutes': 240, 'bedtimeEnabled': true},
+    });
     final sentMap = Map<String, dynamic>.from(
-        rulePatches.single.body['socialMonitoring'] as Map);
+        rulePatches.last.body['socialMonitoring'] as Map);
     expect(sentMap['instagram'], isFalse);
     expect(sentMap['whatsapp'], isTrue);
 

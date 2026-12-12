@@ -50,14 +50,14 @@ extension ShieldSet {
     }
 
     /// OSRA Kids' own bundle: the one exemption a Lock or Pause cannot do without.
-    public static let osraBundleIdentifier = "com.osratech.child"
+    public static let osraBundleIdentifier = ShieldPolicy.osraApps[0]
 
     /// The apps a Lock or Pause must never shield. OSRA Kids stays openable after a force-quit so the app can
     /// receive Unlock and Resume; without this a child who force-quits while locked has no way back. Phone stays
     /// reachable for emergency calls, and the parent's always-on list is honoured as it is during bedtime.
     public static var alwaysAllowedBundleIdentifiers: [String] {
         var seen = Set<String>()
-        return ([osraBundleIdentifier] + ShieldPolicy.essentialApps + RuleStore.alwaysAllowedApps())
+        return (ShieldPolicy.osraApps + ShieldPolicy.essentialApps + RuleStore.alwaysAllowedApps())
             .filter { seen.insert($0).inserted }
     }
 }

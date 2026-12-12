@@ -44,7 +44,11 @@ object CapabilitiesPolicy {
 
     const val GRANTED = "granted"
     const val MISSING = "missing"
+    const val CONFIRMED_UNVERIFIED = "confirmed_unverified"
     const val NOT_APPLICABLE = "not_applicable"
+
+    /** Issue #1236: separate Xiaomi background pop-up grant key so parent-confirmed unread states stay visible. */
+    const val GRANT_MIUI_POPUP = "miui_popup"
 
     const val READY = "ready"
     const val DEGRADED = "degraded"
@@ -74,6 +78,10 @@ object CapabilitiesPolicy {
         val profiles: ProfilePolicy.Report?,
         val installUpdates: Boolean? = null,
         val updateStale: Boolean = false,
+        /** #1646: verified ready Full build code (`versionCode`) newer than [versionCode], if any. */
+        val pendingUpdateBuild: Long? = null,
+        /** #1646: epoch ms when [pendingUpdateBuild] was first accepted on this device. */
+        val pendingUpdateDetectedAtMs: Long? = null,
         /**
          * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
          * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
@@ -81,6 +89,8 @@ object CapabilitiesPolicy {
          */
         val webFilter: com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState =
             com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
+        /** Issue #1236: optional `grants.miui_popup` wire state (`granted` / `missing` / `confirmed_unverified` / `not_applicable`). */
+        val miuiPopupState: String? = null,
     )
 
     /**
@@ -107,6 +117,18 @@ object CapabilitiesPolicy {
         out["grants"] = grants(facts)
         out["features"] = features(facts)
         if (facts.fullBuild && facts.updateStale) out["updateStatus"] = "update_stale"
+        if (facts.fullBuild) {
+            val ready = facts.pendingUpdateBuild
+            if (ready != null && ready > versionCode.toLong()) {
+                val pending = LinkedHashMap<String, Any>()
+                pending["currentBuild"] = versionCode
+                pending["readyBuild"] = ready
+                facts.pendingUpdateDetectedAtMs?.takeIf { it > 0L }?.let { ms ->
+                    pending["detectedAt"] = java.time.Instant.ofEpochMilli(ms).toString()
+                }
+                out["pendingUpdate"] = pending
+            }
+        }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
     }
@@ -124,6 +146,7 @@ object CapabilitiesPolicy {
                 },
             )
         }
+        facts.miuiPopupState?.let { put(GRANT_MIUI_POPUP, it) }
         if (facts.fullBuild) facts.installUpdates?.let {
             put("install_updates", if (it) GRANTED else MISSING)
         }

@@ -392,6 +392,27 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("persists the flagged line's direction on a single scan (#1708)", async () => {
+    // Mutant: omit direction from eventData or infer it from source.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    try {
+      vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { cyberbullying: 0.9 } }));
+      prismaMock.child.findUnique.mockResolvedValue(CHILD);
+      const response = await postScan(app, scanBody({
+        text: "A synthetic flagged line",
+        source: "screen",
+        direction: "outbound",
+      }));
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ flagged: true });
+      expect(prismaMock.socialEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ direction: "outbound" }),
+      }));
+    } finally {
+      await app.close();
+    }
+  });
+
   it("the day key is the family's zone, and a broken zone falls back to UTC (#897 review, u4/u9)", () => {
     // 21:30 UTC is 01:30 the next day in Dubai. A UTC key would file that scan under yesterday, and a
     // monthly figure would drift by a day per family without anyone seeing it. Tested on the pure function
@@ -741,6 +762,35 @@ describe("social routes", () => {
       await app.close();
     });
 
+    it("keeps each flagged line's direction independently, including unknown (#1708)", async () => {
+      // Mutants: borrow direction across items, assume inbound, or reject missing/unknown metadata.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      try {
+        vi.stubGlobal("fetch", flaggedAi());
+        prismaMock.child.findUnique.mockResolvedValue(CHILD);
+        const res = await postScan(app, { items: [
+          scanBody({ contact: "fixture-in", direction: "inbound" }),
+          scanBody({ contact: "fixture-out", direction: "outbound" }),
+          scanBody({ contact: "fixture-legacy", source: "notification" }),
+          scanBody({ contact: "fixture-null", direction: null }),
+          scanBody({ contact: "fixture-other", direction: "unknown" }),
+        ] });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().results.map((item: { flagged?: boolean }) => item.flagged)).toEqual([true, true, true, true, true]);
+        const events = prismaMock.socialEvent.create.mock.calls.map(([call]) =>
+          (call as { data: { contact: string; direction: string | null } }).data);
+        expect(Object.fromEntries(events.map(({ contact, direction }) => [contact, direction]))).toEqual({
+          "fixture-in": "inbound",
+          "fixture-out": "outbound",
+          "fixture-legacy": null,
+          "fixture-null": null,
+          "fixture-other": null,
+        });
+      } finally {
+        await app.close();
+      }
+    });
+
     it("takes exactly 6 items and refuses 7 as a whole", async () => {
       const app = await buildApp(socialRoutes, "/v1/social");
       vi.stubGlobal("fetch", aiOk({ flagged: false, severity: "info", categories: { safe: 1 } }));
@@ -962,12 +1012,13 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         row = {
-          id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parentName: values[5],
-          firstVotedAt: values[6], lastChangedAt: values[7], changeCount: 0, modelVersion: values[8], lang: values[9],
-          topCategory: values[10], topScore: values[11], cutoff: values[12], path: values[13], severity: values[14],
+          id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
+          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7], lang: values[8],
+          topCategory: values[9], topScore: values[10], cutoff: values[11], path: values[12], severity: values[13],
         };
         return [row];
       });
+      prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async () => row);
       prismaMock.socialEventFeedback.findFirst.mockImplementation(async () => row);
 
       const res = await app.inject({
@@ -982,7 +1033,7 @@ describe("social routes", () => {
       expect(row).toMatchObject({
         socialEventId: event.id,
         parentId: "parent-1",
-        parentName: "Parent One",
+        parent: { displayName: "Parent One" },
         verdict: "concerning",
         changeCount: 0,
         modelVersion: "v9b",
@@ -1008,8 +1059,8 @@ describe("social routes", () => {
         await Promise.resolve();
         if (row) return [];
         row = {
-          id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parentName: values[5],
-          firstVotedAt: values[6], lastChangedAt: values[7], changeCount: 0,
+          id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
+          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0,
         };
         return [row];
       });
@@ -1040,8 +1091,8 @@ describe("social routes", () => {
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
-          ? { ...row, verdict, lastChangedAt: values[7], changeCount: 1 }
-          : { id: values[1], socialEventId: values[2], parentId: values[3], verdict, parentName: values[5], firstVotedAt: values[6], lastChangedAt: values[7], changeCount: 0 };
+          ? { ...row, verdict, lastChangedAt: values[6], changeCount: 1 }
+          : { id: values[1], socialEventId: values[2], parentId: values[3], verdict, parent: { displayName: "Parent One" }, firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0 };
         return [row];
       });
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async () => row);
@@ -1067,7 +1118,7 @@ describe("social routes", () => {
       const app = await buildApp(socialRoutes, "/v1/social");
       mockEvent();
       const initial = {
-        id: "vote-1", socialEventId: event.id, parentId: "parent-1", verdict: "concerning", parentName: "Parent One",
+        id: "vote-1", socialEventId: event.id, parentId: "parent-1", verdict: "concerning", parent: { displayName: "Parent One" },
         firstVotedAt: new Date("2026-11-01T00:00:00Z"), lastChangedAt: new Date("2026-11-01T00:00:00Z"), changeCount: 0,
       };
       let row: Record<string, unknown> = { ...initial };
@@ -1077,7 +1128,7 @@ describe("social routes", () => {
         if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row.verdict === verdict) return [];
-        row = { ...row, verdict, lastChangedAt: values[7], changeCount: Number(row.changeCount) + 1 };
+        row = { ...row, verdict, lastChangedAt: values[6], changeCount: Number(row.changeCount) + 1 };
         return [row];
       });
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async () => row);
@@ -1114,8 +1165,8 @@ describe("social routes", () => {
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
-          ? { ...row, verdict, lastChangedAt: values[7], changeCount: 1 }
-          : { id: values[1], socialEventId: values[2], parentId: values[3], verdict, parentName: values[5], firstVotedAt: values[6], lastChangedAt: values[7], changeCount: 0 };
+          ? { ...row, verdict, lastChangedAt: values[6], changeCount: 1 }
+          : { id: values[1], socialEventId: values[2], parentId: values[3], verdict, parent: { displayName: "Parent One" }, firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0 };
         return [row];
       });
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async () => row);
@@ -1182,7 +1233,7 @@ describe("social routes", () => {
         if (previous?.verdict === verdict) return [];
         const row = previous
           ? { ...previous, verdict, lastChangedAt: new Date(clock += 1000), changeCount: Number(previous.changeCount) + 1 }
-          : { id: values[1], socialEventId: values[2], parentId, verdict, parentName: values[5], firstVotedAt: values[6], lastChangedAt: new Date(clock += 1000), changeCount: 0 };
+          : { id: values[1], socialEventId: values[2], parentId, verdict, parent: { displayName: parentId === "parent-1" ? "Parent One" : "Parent Two" }, firstVotedAt: values[5], lastChangedAt: new Date(clock += 1000), changeCount: 0 };
         rows = [...rows.filter((item) => item.parentId !== parentId), row];
         return [row];
       });
@@ -1219,6 +1270,34 @@ describe("social routes", () => {
       const cleared = await withdraw("parent-1");
       expect(cleared.json()).toEqual({ feedback: null, latestFeedback: expect.objectContaining({ parentDisplayName: "Parent Two", verdict: "not_concerning" }) });
       expect((await withdraw("parent-2")).json()).toEqual({ feedback: null, latestFeedback: null });
+      await app.close();
+    });
+
+    it("reads the current parent display name through the relation, not a stale copied name (#1113)", async () => {
+      const app = await buildApp(socialRoutes, "/v1/social");
+      mockEvent();
+      prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", displayName: "Current parent", role: "owner", permissions: [] });
+      const row = {
+        id: "vote-1", socialEventId: "se-feedback", parentId: "parent-1", verdict: "concerning",
+        parent: { displayName: "Current parent" },
+        firstVotedAt: new Date("2026-01-01T00:00:00Z"), lastChangedAt: new Date("2026-01-01T00:00:00Z"), changeCount: 0,
+      };
+      prismaMock.socialEventFeedback.findUnique.mockResolvedValue(row);
+      prismaMock.socialEventFeedback.findFirst.mockResolvedValue(row);
+
+      const res = await app.inject({
+        method: "POST", url: "/v1/social/events/se-feedback/feedback",
+        headers: authHeader(app, "fam-1", "parent-1"), payload: { verdict: "concerning" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().feedback.parentDisplayName).toBe("Current parent");
+      expect(res.json().latestFeedback.parentDisplayName).toBe("Current parent");
+      expect(prismaMock.socialEventFeedback.findFirst).toHaveBeenCalledWith({
+        where: { socialEventId: "se-feedback" },
+        orderBy: { lastChangedAt: "desc" },
+        include: { parent: { select: { displayName: true } } },
+      });
       await app.close();
     });
 
@@ -1274,8 +1353,8 @@ describe("social routes", () => {
     prismaMock.socialEvent.findMany.mockResolvedValue([
       { id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", contactUncertain: true, previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T10:00:00Z",
         feedback: [
-          { parentId: "parent-2", verdict: "not_concerning", parentName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 },
-          { parentId: "parent-1", verdict: "concerning", parentName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 },
+          { parentId: "parent-2", verdict: "not_concerning", parent: { displayName: "Parent Two" }, firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 },
+          { parentId: "parent-1", verdict: "concerning", parent: { displayName: "Parent One" }, firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 },
         ] },
       { id: "se-2", app: "whatsapp", contact: "c-2", severity: "critical", previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T09:00:00Z", feedback: [] },
     ]);
@@ -1291,7 +1370,7 @@ describe("social routes", () => {
         where: { childId: "child-1", app: "whatsapp", severity: "critical" },
         orderBy: { createdAt: "desc" },
         take: 10,
-        include: { feedback: { orderBy: { lastChangedAt: "desc" } } },
+        include: { feedback: { orderBy: { lastChangedAt: "desc" }, include: { parent: { select: { displayName: true } } } } },
       }),
     );
     const item = res.json().items[0];
@@ -1300,6 +1379,8 @@ describe("social routes", () => {
     expect(item.latestFeedback).toEqual({ verdict: "not_concerning", parentDisplayName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 });
     expect(item.ownFeedback).toEqual({ verdict: "concerning", parentDisplayName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 });
     expect(res.json().items[1].contactUncertain).toBe(false);
+    // An older event with no direction still returns its preview and an explicit null.
+    expect(res.json().items[1]).toMatchObject({ preview: "are you alone tonight?", flaggedDirection: null });
     expect(res.json().items[1].latestFeedback).toBeNull();
     expect(res.json().items[1].ownFeedback).toBeNull();
     await app.close();
@@ -1310,9 +1391,9 @@ describe("social routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     const previewCipher = JSON.stringify(encryptForFamily("A synthetic event preview", VAULT_KEY));
     const events = [
-      { id: "se-newer", childId: CHILD.id, createdAt: "2026-09-16T10:00:00Z" },
+      { id: "se-newer", childId: CHILD.id, direction: "inbound", createdAt: "2026-09-16T10:00:00Z" },
       { id: "se-other-child", childId: "child-2", createdAt: "2026-09-16T09:30:00Z" },
-      { id: "se-target", childId: CHILD.id, createdAt: "2026-09-16T09:00:00Z" },
+      { id: "se-target", childId: CHILD.id, direction: "outbound", createdAt: "2026-09-16T09:00:00Z" },
     ].map((event) => ({ ...event, app: "whatsapp", contact: "c-1", severity: "warning", previewCipher, concernTypes: [] }));
     prismaMock.socialEvent.findMany.mockImplementation(async ({ where, take }) => events
       .filter((event) => (where.childId === undefined || event.childId === where.childId)
@@ -1327,7 +1408,8 @@ describe("social routes", () => {
 
     const target = await get("se-target");
     expect(target.statusCode).toBe(200);
-    expect(target.json().items.map((event: { id: string }) => event.id)).toEqual(["se-target"]);
+    // Mutant: omit flaggedDirection or get it from a newer event in the same conversation.
+    expect(target.json().items).toMatchObject([{ id: "se-target", flaggedDirection: "outbound" }]);
     expect(prismaMock.socialEvent.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { childId: CHILD.id, id: "se-target" },
       take: 1,
@@ -1691,11 +1773,14 @@ describe("sender mute from a vote (#1531, osra-security#121)", () => {
     resetPrismaMock();
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
     prismaMock.socialSenderMute.upsert.mockResolvedValue({ id: "mute-1" });
-    prismaMock.$queryRaw.mockImplementation(async () => [{
-      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parentName: "Parent One",
+    const feedbackRow = {
+      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parent: { displayName: "Parent One" },
       firstVotedAt: new Date(), lastChangedAt: new Date(), changeCount: 0,
       modelVersion: "v9b", lang: "en", topCategory: "cyberbullying", topScore: 0.4, cutoff: null, path: "own", severity: "warning",
-    }]);
+    };
+    prismaMock.$queryRaw.mockImplementation(async () => [feedbackRow]);
+    prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(feedbackRow);
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(feedbackRow);
   });
 
   async function vote(event: Record<string, unknown>, verdict: "not_concerning" | "concerning") {

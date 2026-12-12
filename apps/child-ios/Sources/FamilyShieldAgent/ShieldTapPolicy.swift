@@ -7,8 +7,8 @@ import Foundation
 public enum ShieldTapPolicy {
     public enum Tap: Equatable { case requestAccess, openOSRA, exitHome, other }
 
-    public static func primaryTap(commandLockActive: Bool, supportsOpeningOSRA: Bool) -> Tap {
-        commandLockActive && supportsOpeningOSRA ? .openOSRA : .requestAccess
+    public static func primaryTap(commandLockActive: Bool, iOSCanOpenParentalControlsApp: Bool) -> Tap {
+        commandLockActive && iOSCanOpenParentalControlsApp ? .openOSRA : .requestAccess
     }
 
     public struct Outcome: Equatable {

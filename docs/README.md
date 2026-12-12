@@ -39,7 +39,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Document | Contents |
 |---|---|
 | [`TESTING.md`](TESTING.md) | Every suite and gate: how to run it, what it covers, how to read failures, the hardware procedure, environment traps |
-| [`LOCALIZATION.md`](LOCALIZATION.md) | English/Arabic UI: the ARB layout, how to add a string or a language, the RTL rules, and exactly which screens are translated |
+| [`LOCALIZATION.md`](LOCALIZATION.md) | English/Arabic UI: the ARB layout, how to add a string or a language, the RTL rules, and exactly which screens are translated. Also the **Arabic Language Bureau**: the Arabic writing rules, the word list, Karim's corrections, and what each phone calls its settings in Arabic |
 | [`../services/ai-engine/EVAL.md`](../services/ai-engine/EVAL.md) | The child-safety scorer measured per category and per language, with the generated table and how to read it (plan 4.3) |
 | [`../services/ai-engine/eval/README.md`](../services/ai-engine/eval/README.md) | The labelled evaluation set: where the text comes from, the content rule, how to run or add a bank (plan 4.2) |
 | [`test-guides/CI-SECRETS.md`](test-guides/CI-SECRETS.md) | Every secret CI and deployment read from the environment, and what happens when one is missing |
@@ -48,6 +48,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | [`superpowers/plans/2026-11-29-parent-email-verification.md`](superpowers/plans/2026-11-29-parent-email-verification.md) | #1305 item 12 implementation plan: durable tokens, non-enumerating registration, confirmation/recovery, enforcement, Parent UI and the staging-only QA fixture |
 | [`ops/ci-cost-2026-11.md`](ops/ci-cost-2026-11.md) | Measured 31-day GitHub Actions usage and the 2026 USD cost model behind the cheaper-CI workflow changes (#613) |
 | [`ops/runbook-rds-failover.md`](ops/runbook-rds-failover.md) | What to do when the database fails over or reboots: confirm, check API recovery, force a redeploy if needed, record it; quarterly drill (1 Dec 2026 load test) |
+| [`ops/runbook-whatsapp-auth-template.md`](ops/runbook-whatsapp-auth-template.md) | Ready-to-submit Meta/AWS WhatsApp authentication template (`osra_verification_code`, 7 locales), `create-whatsapp-message-template` commands, Bureau edit boundaries, and staging rollout switches (#1689) |
 | [`adr/`](adr/README.md) | Architecture decision records — context, decision, reasoning, rejected alternatives, costs |
 | [Consented staging own-model scoring](adr/0046-consented-staging-own-model-scoring.md) | #1144 staging-only analyzer routing, quotas and rollout guards |
 | [Parent email verification](adr/0051-parent-email-verification.md) | #1305 item 12: uniform registration, durable single-use links, legacy migration, recovery and server-side verification guards |

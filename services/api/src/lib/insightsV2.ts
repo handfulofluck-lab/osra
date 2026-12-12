@@ -1,7 +1,9 @@
 import { prisma } from "../db.js";
 import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
+import { effectiveDeviceStatus } from "./deviceStatus.js";
+import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import { hostOf, isExcludedSiteHost } from "./siteNames.js";
-import { dayKey, usageSeries, utcDay, type UsageDay } from "./usageModel.js";
+import { dayKey, readFamilyUsageCalendar, usageDay, usageSeries, utcDay, type UsageDay } from "./usageModel.js";
 
 export type AppCategory =
   | "social"
@@ -94,6 +96,7 @@ export interface ChildInsightsV2 {
 }
 
 const MS_PER_DAY = 86_400_000;
+const NO_DAILY_LIMIT_MINUTES = 1440;
 const DEFAULT_DAILY_LIMIT_MINUTES = 180;
 const DEFAULT_WEEKEND_LIMIT_MINUTES = 300;
 const TIMELINE_LIMIT = 50;
@@ -296,11 +299,63 @@ function parseAppRules(raw: unknown): ParsedAppRule[] {
   return rules;
 }
 
-function limitForIsoDay(dayIso: string, weekdayLimit: number, weekendLimit: number): number {
+function limitForIsoDay(dayIso: string, weekdayLimit: number, weekendLimit: number, schoolDays?: number[]): number {
   const parsed = new Date(`${dayIso}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return weekdayLimit;
-  const dow = parsed.getUTCDay();
-  return dow === 0 || dow === 6 ? weekendLimit : weekdayLimit;
+  if (!schoolDays) return parsed.getUTCDay() === 0 || parsed.getUTCDay() === 6 ? weekendLimit : weekdayLimit;
+  if (weekdayLimit <= 0) return 0;
+  const isoDay = parsed.getUTCDay() || 7;
+  return !schoolDays.includes(isoDay) && weekendLimit > 0 ? weekendLimit : weekdayLimit;
+}
+
+async function acknowledgedDailyExtraTime(childId: string, now: Date): Promise<number> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: {
+      family: { select: { timezone: true } },
+      devices: {
+        where: { pairedAt: { not: null } },
+        orderBy: [{ lastSeen: "desc" }, { id: "asc" }],
+        select: { id: true, platform: true, status: true, lastSeen: true, protectionRemovedAt: true },
+      },
+    },
+  });
+  const devices = child?.devices ?? [];
+  const nonIos = devices.filter((device) => device.platform.toLowerCase() !== "ios");
+  // Match the Home card's primary-device preference. Each grant is fanned out to
+  // every device, so summing every device's acknowledgments would multiply it.
+  const candidates = nonIos.length > 0 ? nonIos : devices;
+  const primary = candidates.find((device) => effectiveDeviceStatus(device, now) === "online") ?? candidates[0];
+  if (!primary) return 0;
+
+  const familyZone = child?.family?.timezone;
+  const zone = familyZone && isValidTimeZone(familyZone) ? familyZone : "UTC";
+  const today = localParts(now, zone).date;
+  const grants = await prisma.deviceCommand.findMany({
+    where: {
+      deviceId: primary.id,
+      type: "bonus_time",
+      status: "acked",
+      // The index on deviceId/createdAt bounds the query. The calendar check below
+      // handles local midnight, including days whose length changes with DST.
+      createdAt: { gte: new Date(now.getTime() - 2 * MS_PER_DAY), lte: now },
+      OR: [{ ackedAt: { lte: now } }, { ackedAt: null }],
+    },
+    select: { createdAt: true, payload: true },
+  });
+
+  let minutes = 0;
+  for (const grant of grants) {
+    if (localParts(grant.createdAt, zone).date !== today) continue;
+    const payload = grant.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) continue;
+    const raw = payload.minutes;
+    const amount = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    minutes += Math.min(amount, NO_DAILY_LIMIT_MINUTES - minutes);
+    if (minutes === NO_DAILY_LIMIT_MINUTES) break;
+  }
+  return minutes;
 }
 
 /**
@@ -320,18 +375,21 @@ export async function buildChildInsights(
   options: { siteNames?: boolean; includeSocial?: boolean; now?: Date } = {},
 ): Promise<ChildInsightsV2> {
   const now = options.now ?? new Date();
-  const today = utcDay(now);
+  const calendar = await readFamilyUsageCalendar(childId);
+  const today = usageDay(now, calendar?.timeZone);
+  const localStart = calendar?.startDay ?? today;
   const todayKey = dayKey(today);
   const since = new Date(now.getTime() - days * MS_PER_DAY);
   const siteNames = options.siteNames === true;
   const includeSocial = options.includeSocial !== false;
   const readWeb = siteNames && includeSocial;
 
-  const [rawEvents, series, deviceApps, ruleSet, webRows, socialRows] = await Promise.all([
+  const [rawEvents, series, deviceApps, ruleSet, bonusMinutes, webRows, socialRows] = await Promise.all([
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
-    usageSeries(childId, days, now),
+    usageSeries(childId, days, now, calendar),
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     prisma.ruleSet.findUnique({ where: { childId } }),
+    acknowledgedDailyExtraTime(childId, now),
     readWeb
       ? prisma.webVisit.findMany({
           where: { childId, ts: { gte: since } },
@@ -350,7 +408,7 @@ export async function buildChildInsights(
       : Promise.resolve([]),
   ]);
 
-  const events = (rawEvents ?? []) as Array<{ id?: string; ts: Date | string; type: string; payload: unknown }>;
+  const events = (rawEvents ?? []) as Array<{ id?: string; ts: Date | string; type: string; payload: unknown; usageLocalDay?: Date | null }>;
   const appRules = parseAppRules(ruleSet?.appRules);
 
   // Build packageId <-> displayName lookup from DeviceApp and RuleSet.appRules.
@@ -454,7 +512,6 @@ export async function buildChildInsights(
     const tsDate = event.ts instanceof Date ? event.ts : new Date(event.ts);
     if (Number.isNaN(tsDate.getTime())) continue;
     const tsIso = tsDate.toISOString();
-    const dKey = dayKey(utcDay(tsDate));
     const payload = asRecord(event.payload);
     const id = typeof event.id === "string" && event.id ? event.id : `evt-${idx}`;
 
@@ -465,8 +522,15 @@ export async function buildChildInsights(
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
       if (minutes > 0) {
-        addAppDay(eventAppDays, key, dKey, minutes);
-        eventByDay.set(dKey, (eventByDay.get(dKey) ?? 0) + minutes);
+        const legacyDay = utcDay(tsDate);
+        const localDay = usageDay(tsDate, calendar?.timeZone);
+        const storedDay = event.usageLocalDay ?? legacyDay;
+        const overlapsCutover = calendar && !event.usageLocalDay && (localDay >= localStart || legacyDay >= localStart);
+        const dKey = dayKey(storedDay);
+        if (!overlapsCutover && (!calendar || rollupByDay.has(dKey))) {
+          addAppDay(eventAppDays, key, dKey, minutes);
+          eventByDay.set(dKey, (eventByDay.get(dKey) ?? 0) + minutes);
+        }
         timelineItems.push({
           id,
           ts: tsIso,
@@ -662,15 +726,16 @@ export async function buildChildInsights(
   // Build daily trend series (oldest first) with weekday/weekend limits.
   const weekdayLimit = ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
   const weekendLimit = ruleSet?.weekendLimitMinutes ?? DEFAULT_WEEKEND_LIMIT_MINUTES;
-  const bonusMinutes = Math.max(0, ruleSet?.bonusMinutesToday ?? 0);
+  const configuredDays = (ruleSet?.schoolDays ?? []).filter((day) => day >= 1 && day <= 7);
+  const schoolDays = calendar ? (configuredDays.length ? configuredDays : [1, 2, 3, 4, 5]) : undefined;
 
   const dayTotalFor = (d: string) =>
     Math.max(rollupByDay.get(d) ?? 0, eventByDay.get(d) ?? 0, reconciledPerAppSumByDay.get(d) ?? 0);
 
   const trend: InsightsTrendPoint[] = (series as UsageDay[]).map((d) => ({
     day: d.day,
-    minutes: dayTotalFor(d.day),
-    limitMinutes: limitForIsoDay(d.day, weekdayLimit, weekendLimit),
+    minutes: calendar && d.day === todayKey ? d.minutes : dayTotalFor(d.day),
+    limitMinutes: limitForIsoDay(d.day, weekdayLimit, weekendLimit, schoolDays),
   }));
 
   const allDayKeys = new Set<string>([
@@ -708,8 +773,8 @@ export async function buildChildInsights(
   // Daily + per-app limit rings (today's reconciled usage vs configured limits).
   const todayTrendMinutes = trend.length > 0 ? trend[trend.length - 1].minutes : 0;
   const todayPerAppSum = [...reconciledTodayByApp.values()].reduce((sum, m) => sum + m, 0);
-  const todayUsedMinutes = Math.max(todayTrendMinutes, todayPerAppSum);
-  const todayLimitMinutes = limitForIsoDay(todayKey, weekdayLimit, weekendLimit);
+  const todayUsedMinutes = calendar ? (rollupByDay.get(todayKey) ?? 0) : Math.max(todayTrendMinutes, todayPerAppSum);
+  const todayLimitMinutes = limitForIsoDay(todayKey, weekdayLimit, weekendLimit, schoolDays);
 
   const appLimitRings: InsightsAppLimitRing[] = [...limitByKey.values()]
     .map(({ rule, key }) => {
@@ -767,7 +832,9 @@ export async function buildChildInsights(
         usedMinutes: todayUsedMinutes,
         limitMinutes: todayLimitMinutes,
         bonusMinutes,
-        effectiveLimitMinutes: todayLimitMinutes > 0 ? todayLimitMinutes + bonusMinutes : 0,
+        effectiveLimitMinutes: todayLimitMinutes > 0
+          ? Math.min(NO_DAILY_LIMIT_MINUTES, todayLimitMinutes + bonusMinutes)
+          : 0,
       },
       apps: appLimitRings,
     },

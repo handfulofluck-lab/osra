@@ -97,8 +97,10 @@ void main() {
       expect(fieldByLabel('Server'), findsOneWidget);
       expect(fieldByLabel('Email'), findsOneWidget);
       expect(fieldByLabel('Password'), findsOneWidget);
-      expect(fieldByLabel('Authenticator code'), findsOneWidget);
-      expect(find.text('Only if two-step verification is on for your account.'), findsOneWidget);
+      // #1259: the authenticator code is asked for on its own second step, only when the account
+      // has two-step verification on. The first step never shows it.
+      expect(fieldByLabel('Authenticator code'), findsNothing);
+      expect(find.text('Only if two-step verification is on for your account.'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
@@ -247,6 +249,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Parental consent'), findsOneWidget);
 
+      // #1291: the parent ticks the declaration before Continue does anything.
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Child details'), findsOneWidget);
@@ -261,6 +266,7 @@ void main() {
       expect(posts.single.body['displayName'], 'New Kid');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
+      expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));
@@ -848,6 +854,30 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
+      // Flip4, 11 Dec: recommended protection never switches on an optional category.
+      await reveal(tester, categoryTile('lgbt'));
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+    });
+
+    // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
+    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the "stays unchecked" line above.
+    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+      final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
+      await pumpWebFilter(tester, api);
+
+      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
+      await reveal(tester, categoryTile('lgbt'));
+      expect(find.text('LGBT'), findsOneWidget);
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+
+      await tester.tap(categoryTile('lgbt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect((patches.single.body['webFilter'] as Map)['blockedCategories'], contains('lgbt'));
     });
   });
 

@@ -17,6 +17,7 @@ import okhttp3.Response
  * Endpoints requiring v2 HMAC (`authenticateInternalRequest` on the server):
  *  - `POST /v1/alerts/internal`
  *  - `POST /v1/social/scan`
+ *  - `POST /v1/social/context` (#1479: was missing, so every context upload got 401 `missing_signature`)
  *  - `POST /v1/content/search-event`
  *  - `POST /v1/content/youtube-watch`
  *
@@ -32,6 +33,7 @@ class SignatureInterceptor(
     enum class SignedRouteCode(val wire: String) {
         ALERTS_INTERNAL("alerts_internal"),
         SOCIAL_SCAN("social_scan"),
+        SOCIAL_CONTEXT("social_context"),
         CONTENT_SEARCH_EVENT("content_search_event"),
         CONTENT_YOUTUBE_WATCH("content_youtube_watch"),
         DEVICES_COMMANDS_UPDATE_PROOF("devices_commands_update_proof"),
@@ -100,6 +102,7 @@ class SignatureInterceptor(
 
         private val SIGNED_ENDPOINT_TAILS: Set<List<String>> = setOf(
             listOf("v1", "social", "scan"),
+            listOf("v1", "social", "context"),
             listOf("v1", "content", "search-event"),
             listOf("v1", "content", "youtube-watch"),
         )
@@ -111,6 +114,7 @@ class SignatureInterceptor(
                 when (clean.takeLast(3)) {
                     listOf("v1", "alerts", "internal") -> return SignedRouteCode.ALERTS_INTERNAL
                     listOf("v1", "social", "scan") -> return SignedRouteCode.SOCIAL_SCAN
+                    listOf("v1", "social", "context") -> return SignedRouteCode.SOCIAL_CONTEXT
                     listOf("v1", "content", "search-event") -> return SignedRouteCode.CONTENT_SEARCH_EVENT
                     listOf("v1", "content", "youtube-watch") -> return SignedRouteCode.CONTENT_YOUTUBE_WATCH
                 }

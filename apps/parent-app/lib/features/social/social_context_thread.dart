@@ -10,8 +10,8 @@ import '../../theme/app_tokens.dart';
 /// Chat-style directional bubbles (sent at end in `primaryContainer`, received at start
 /// in `surfaceVariant` with a 1 dp `outlineVariant` border, max 85% row width) keep
 /// known speaker direction visually distinct across light/dark themes, 320 px / 200% scale,
-/// and Arabic RTL. Unknown direction has no Received/Sent label and uses neutral,
-/// non-outbound presentation.
+/// and Arabic RTL. #1735: a line whose sender is not known sits on neither side: it takes the
+/// full row width, in the neutral surface, and says "Sender not confirmed".
 class SocialContextThread extends StatelessWidget {
   final String flaggedText;
   final String severity;
@@ -45,7 +45,8 @@ class SocialContextThread extends StatelessWidget {
         ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionOutbound}'
         : isFlaggedInbound
             ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionInbound}'
-            : l10n.socialContextFlaggedLabel;
+            : '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionUnknown}';
+    final isFlaggedUnknown = !isFlaggedOutbound && !isFlaggedInbound;
     final flaggedBaseColor =
         isFlaggedOutbound ? scheme.primaryContainer : tokens.surfaceVariant;
     final flaggedBodyColor =
@@ -78,6 +79,7 @@ class SocialContextThread extends StatelessWidget {
                   key: ValueKey('socialContextBefore-$i'),
                   line: before[i],
                   maxWidth: maxBubbleWidth,
+                  fullWidth: hasFiniteWidth ? constraints.maxWidth : double.infinity,
                   selectable: selectable,
                 ),
                 if (i < before.length - 1) const SizedBox(height: AppSpace.xs),
@@ -88,9 +90,17 @@ class SocialContextThread extends StatelessWidget {
               key: const ValueKey('socialContextFlaggedAlign'),
               alignment: isFlaggedOutbound
                   ? AlignmentDirectional.centerEnd
-                  : AlignmentDirectional.centerStart,
+                  : isFlaggedUnknown
+                      ? AlignmentDirectional.center
+                      : AlignmentDirectional.centerStart,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                // #1735: not known is on neither side, so it fills the row.
+                constraints: isFlaggedUnknown
+                    ? BoxConstraints(
+                        minWidth: hasFiniteWidth ? constraints.maxWidth : 0,
+                        maxWidth: hasFiniteWidth ? constraints.maxWidth : double.infinity,
+                      )
+                    : BoxConstraints(maxWidth: maxBubbleWidth),
                 child: Container(
                   key: const ValueKey('socialContextFlagged'),
                   padding: const EdgeInsets.all(AppSpace.md),
@@ -154,6 +164,7 @@ class SocialContextThread extends StatelessWidget {
                   key: ValueKey('socialContextAfter-$i'),
                   line: after[i],
                   maxWidth: maxBubbleWidth,
+                  fullWidth: hasFiniteWidth ? constraints.maxWidth : double.infinity,
                   selectable: selectable,
                 ),
                 if (i < after.length - 1) const SizedBox(height: AppSpace.xs),
@@ -169,12 +180,14 @@ class SocialContextThread extends StatelessWidget {
 class _ContextBubble extends StatelessWidget {
   final SocialContextLine line;
   final double maxWidth;
+  final double fullWidth;
   final bool selectable;
 
   const _ContextBubble({
     super.key,
     required this.line,
     required this.maxWidth,
+    required this.fullWidth,
     required this.selectable,
   });
 
@@ -185,19 +198,27 @@ class _ContextBubble extends StatelessWidget {
     final tokens = context.tokens;
     final l10n = context.l10n;
     final isOutbound = line.isOutbound;
-    final isUnknown = line.direction == 'unknown';
+    final isUnknown = !isOutbound && line.direction != 'inbound';
     final directionLabel = isOutbound
         ? l10n.socialContextDirectionOutbound
         : isUnknown
-            ? null
+            ? l10n.socialContextDirectionUnknown
             : l10n.socialContextDirectionInbound;
 
     return Align(
       alignment: isOutbound
           ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
+          : isUnknown
+              ? AlignmentDirectional.center
+              : AlignmentDirectional.centerStart,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
+        // #1735: a line whose sender is not known is on neither side, so it fills the row.
+        constraints: isUnknown
+            ? BoxConstraints(
+                minWidth: fullWidth.isFinite ? fullWidth : 0,
+                maxWidth: fullWidth,
+              )
+            : BoxConstraints(maxWidth: maxWidth),
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md,
@@ -214,7 +235,7 @@ class _ContextBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (directionLabel != null) ...[
+              ...[
                 Text(
                   directionLabel,
                   style: theme.textTheme.labelSmall?.copyWith(

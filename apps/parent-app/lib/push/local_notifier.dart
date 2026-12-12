@@ -69,7 +69,7 @@ class VisibleAlert {
       body = RestartAlertText.tryFormat(
             alert,
             l10n: l10n,
-            localeName: isEnglish ? 'en' : 'ar',
+            localeName: l10n.localeName,
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;
@@ -78,17 +78,25 @@ class VisibleAlert {
     } else if (alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall') {
       body = l10n.alertBodyProtectionRemovedForUninstall;
+    } else if (alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked') {
+      body = l10n.alertBodyUpdateBlocked;
     } else {
       body = l10n.alertPushBodyGeneric;
     }
+    final title = alert.requestedScreenTimeMinutes != null
+        ? l10n.alertTitleTimeRequest
+        : l10n.alertTitleFor(
+            alert.category,
+            alert.title,
+            isEnglish: isEnglish,
+            tamperType: alert.metadata['type']?.toString(),
+            childName: (alert.metadata['bodyParams'] as Map?)?['childName']
+                ?.toString(),
+          );
     return VisibleAlert(
       alertId: alert.id,
-      title: l10n.alertTitleFor(
-        alert.category,
-        alert.title,
-        isEnglish: isEnglish,
-        tamperType: alert.metadata['type']?.toString(),
-      ),
+      title: title,
       body: body,
     );
   }

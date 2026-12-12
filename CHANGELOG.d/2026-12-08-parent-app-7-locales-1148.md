@@ -1,0 +1,5 @@
+### Parent app — 7-language localization wiring and no-hardcoded-UI-text gate (#1148)
+- Combined all seven shipped language catalogs (`en`, `ar`, `tr`, `ur`, `id`, `ms`, `fr`) from `#1609` (`id`/`ms`), `#1610` (`tr`/`ur`), and French-Bureau-approved `#1612` (`fr` @ `4f6ad0c9b4`), and regenerated `flutter gen-l10n` once for all seven locales.
+- Wired `localeProvider`, `AppearanceScreen`, `SettingsScreen`, and background push (`resolveAlertLanguage` and `VisibleAlert.from` `localeName`) across all seven languages; extended RTL isolation and R9 Western-digit date formatting to Urdu (`ur`) alongside Arabic (`ar`).
+- Added Android `locales_config.xml`, `android:localeConfig="@xml/locales_config"`, `values-{ar,tr,ur,in,ms,fr}/strings.xml`, iOS `CFBundleLocalizations` (all 7 tags), `project.pbxproj` variant groups/regions, and all 7 `Runner/*.lproj` catalogs.
+- Replaced the remaining `LoginScreen` `'OSRA'` literal with `l10n.appName` and added `test/multi_locale_1148_test.dart` enforcing 7-locale ARB/Android/iOS parity, R9 Western digits, Urdu RTL rendering, and a fail-first no-hardcoded-UI-text source gate.

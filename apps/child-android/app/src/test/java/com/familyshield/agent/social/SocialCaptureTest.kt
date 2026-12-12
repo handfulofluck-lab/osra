@@ -1,6 +1,7 @@
 package com.familyshield.agent.social
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
@@ -38,6 +39,8 @@ class SocialCaptureTest {
         editable: Boolean = false,
         focused: Boolean = false,
         children: List<AccessibilityNodeInfo> = emptyList(),
+        boundsLeft: Int? = null,
+        boundsRight: Int? = null,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(viewIdResourceName).thenReturn(id)
         Mockito.`when`(this.text).thenReturn(text)
@@ -47,6 +50,14 @@ class SocialCaptureTest {
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
         Mockito.`when`(childCount).thenReturn(children.size)
+        if (boundsLeft != null && boundsRight != null) {
+            Mockito.doAnswer { inv ->
+                val rect = inv.getArgument<Rect>(0)
+                rect.left = boundsLeft
+                rect.right = boundsRight
+                null
+            }.`when`(this).getBoundsInScreen(Mockito.any(Rect::class.java))
+        }
         children.forEachIndexed { index, child ->
             Mockito.`when`(getChild(index)).thenReturn(child)
             Mockito.`when`(child.parent).thenReturn(this)
@@ -815,21 +826,32 @@ class SocialCaptureTest {
                 if (outgoing) node(null, "com.whatsapp:id/status", "android.widget.ImageView") else null,
             ))
             val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
-                node(text, "com.whatsapp:id/message_text"),
+                node(
+                    text,
+                    "com.whatsapp:id/message_text",
+                    boundsLeft = if (outgoing) 540 else 40,
+                    boundsRight = if (outgoing) 960 else 460,
+                ),
                 date,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+            return node(
+                null,
+                "com.whatsapp:id/conversation_row_text",
+                children = listOf(main),
+                boundsLeft = 0,
+                boundsRight = 1000,
+            )
         }
         val root = node(null, "com.whatsapp:id/root", children = listOf(
             node("Peer", "com.whatsapp:id/conversation_contact_name"),
             messageRow("received", outgoing = false),
             messageRow("sent", outgoing = true),
-        ))
+        ), boundsLeft = 0, boundsRight = 1000)
         val out = mutableListOf<ConversationCapturePolicy.VisibleNode>()
 
         capture().collectVisibleText(root, StringBuilder(), out)
-        val parsed = ConversationCapturePolicy.parse(out)
+        val parsed = ConversationCapturePolicy.parse(out, containerLeft = 0, containerRight = 1000)
 
         assertEquals(listOf("received", "sent"), parsed?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
@@ -855,10 +877,10 @@ class SocialCaptureTest {
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
         val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
-            node("hello", "com.whatsapp:id/message_text"), date,
+            node("hello", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460), date,
         ))
         val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main), boundsLeft = 0, boundsRight = 1000)
         val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer))
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
             .thenReturn(listOf(header))
@@ -868,7 +890,9 @@ class SocialCaptureTest {
         val args = enqueueInvocations(queue).single().arguments
         assertEquals(false, args[6])
         assertEquals(1, lines.size)
-        assertEquals(Direction.INBOUND, lines.single().direction)
+        // osra-security#148: a single row with no status tick and no WhatsApp layout anchor stays UNKNOWN
+        // (never guesses LTR from OSRA's app locale) while still scanning and staging with verified chat key.
+        assertEquals(Direction.UNKNOWN, lines.single().direction)
         assertEquals(22, lines.single().scope.verifiedChatKey.length)
         assertTrue(!lines.single().scope.verifiedChatKey.contains("Saved Peer"))
     }
@@ -898,14 +922,14 @@ class SocialCaptureTest {
         })
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val received = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
-            node("received line", "com.whatsapp:id/message_text"),
+            node("received line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
             node("14:00", "com.whatsapp:id/date"),
-        ))
+        ), boundsLeft = 0, boundsRight = 1000)
         val sent = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
-            node("sent line", "com.whatsapp:id/message_text"),
+            node("sent line", "com.whatsapp:id/message_text", boundsLeft = 540, boundsRight = 960),
             node("14:00", "com.whatsapp:id/date"),
             node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
-        ))
+        ), boundsLeft = 0, boundsRight = 1000)
         val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent))
         val root = node(null, "com.whatsapp:id/root", children = listOf(header, list))
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
@@ -1273,16 +1297,29 @@ class SocialCaptureTest {
                 null
             }
             val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOfNotNull(
-                node(message, "com.whatsapp:id/message_text"), date, status,
+                node(
+                    message,
+                    "com.whatsapp:id/message_text",
+                    boundsLeft = if (outbound) 540 else 40,
+                    boundsRight = if (outbound) 960 else 460,
+                ),
+                date,
+                status,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+            return node(
+                null,
+                "com.whatsapp:id/conversation_row_text",
+                children = listOf(main),
+                boundsLeft = 0,
+                boundsRight = 1000,
+            )
         }
         return node(null, "com.whatsapp:id/root", children = listOf(
             header,
             row("incoming line", outbound = false),
             row("outgoing line", outbound = true),
-        )).apply {
+        ), boundsLeft = 0, boundsRight = 1000).apply {
             Mockito.`when`(packageName).thenReturn("com.whatsapp")
             Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
                 .thenReturn(listOf(header))
@@ -1297,7 +1334,7 @@ class SocialCaptureTest {
         val controlRoot = chatTreeWithBothDirections()
         val collected = mutableListOf<ConversationCapturePolicy.VisibleNode>()
         capture.collectVisibleText(controlRoot, StringBuilder(), collected)
-        val control = ConversationCapturePolicy.parse(collected)
+        val control = ConversationCapturePolicy.parse(collected, containerLeft = 0, containerRight = 1000)
         assertEquals(listOf("incoming line", "outgoing line"), control?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), control?.directions)
 
@@ -2100,5 +2137,124 @@ class SocialCaptureTest {
 
         assertEquals(listOf("first conversation", "flagged after same-label switch"), enqueueInvocations(queue).map { it.arguments[2] })
         assertEquals(0, Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") })
+    }
+
+    @Test
+    fun `whatsapp capture never reads OSRA app layoutDirection or falls back to whole root bounds (#1708)`() {
+        // Mutant (osra-security#148): consulting context.resources.configuration.layoutDirection or
+        // falling back to root.getBoundsInScreen fails this row.
+        val source = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        assertFalse("SocialCapture must not derive WhatsApp direction from OSRA's app layoutDirection", source.contains("layoutDirection"))
+        assertFalse("SocialCapture must not fall back to whole-root bounds for conversation geometry", source.contains("root.getBoundsInScreen"))
+
+        // End-to-end check: whole root has bounds (0..1000) while row and list expose none ->
+        // status-tick row stays OUTBOUND and geometry-only row stays UNKNOWN (still scanned).
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val unanchoredRow = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("unanchored line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
+            node("14:00", "com.whatsapp:id/date"),
+        ))
+        val tickRow = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("tick sent line", "com.whatsapp:id/message_text", boundsLeft = 540, boundsRight = 960),
+            node("14:01", "com.whatsapp:id/date"),
+            node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
+        ))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, unanchoredRow, tickRow), boundsLeft = 0, boundsRight = 1000)
+        Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name")).thenReturn(listOf(header))
+
+        fire(capture, "com.whatsapp", root)
+
+        val enqueued = enqueueInvocations(queue)
+        assertEquals(listOf("unanchored line", "tick sent line"), enqueued.map { it.arguments[2] })
+        assertEquals(listOf(Direction.UNKNOWN, Direction.OUTBOUND), enqueued.map { it.arguments[8] })
+    }
+
+    @Test
+    fun `whatsapp read straddling a window state change invalidates links and installs no new link (#1721)`() {
+        // Mutant: passing allowWindowLink=true with generationAfter when generationBefore != generationAfter
+        // installs a continuity link from the straddling snapshot, causing the later headerless snapshot on
+        // window 42 to be swallowed instead of emitted independently.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        fun withWindowId(target: AccessibilityNodeInfo, id: Int): AccessibilityNodeInfo = target.apply {
+            Mockito.`when`(windowId).thenReturn(id)
+        }
+        fun waRoot(contact: String?, message: String, winId: Int, onHeaderReread: (() -> Unit)? = null): AccessibilityNodeInfo {
+            val bubble = withWindowId(node(message, "com.whatsapp:id/message_text"), winId)
+            val date = withWindowId(node("18:42", "com.whatsapp:id/date"), winId)
+            val textRow = withWindowId(node(null, "com.whatsapp:id/conversation_text_row", children = listOf(bubble, date)), winId)
+            val row = withWindowId(node(null, "com.whatsapp:id/conversation_row_text", children = listOf(textRow)), winId)
+            val headerNode = contact?.let { withWindowId(node(it, "com.whatsapp:id/conversation_contact_name"), winId) }
+            val root = withWindowId(
+                node(null, "com.whatsapp:id/root", children = listOfNotNull(headerNode, row)),
+                winId,
+            )
+            Mockito.`when`(root.packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenAnswer {
+                    onHeaderReread?.invoke()
+                    listOfNotNull(headerNode)
+                }
+            return root
+        }
+
+        // 1. Stable named read on window 42 establishes a named link for "Old Peer".
+        val firstRoot = waRoot("Old Peer", "old message", winId = 42)
+        fire(capture, "com.whatsapp", firstRoot, nowMs = 1_000L)
+        assertEquals(listOf("old message"), enqueueInvocations(queue).map { it.arguments[2] })
+
+        // 2. Second read straddles a TYPE_WINDOW_STATE_CHANGED mid-read: existing link is invalidated,
+        //    the straddling snapshot is still processed independently, and NO new link is installed.
+        val stateChangedEvent = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(stateChangedEvent.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(stateChangedEvent.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        val straddlingRoot = waRoot("Straddle Peer", "straddle line", winId = 42) {
+            capture.onAccessibilityEvent(stateChangedEvent, rootProvider = { null }, nowMs = 3_000L)
+        }
+        fire(capture, "com.whatsapp", straddlingRoot, nowMs = 3_000L)
+        assertEquals(listOf("old message", "straddle line"), enqueueInvocations(queue).map { it.arguments[2] })
+
+        // 3. Subsequent headerless snapshot on window 42 with the same text MUST emit independently
+        //    (neither "Old Peer" nor "Straddle Peer" holds an active link after the straddling read).
+        val headerlessAfterStraddle = waRoot(null, "straddle line", winId = 42)
+        fire(capture, "com.whatsapp", headerlessAfterStraddle, nowMs = 5_000L)
+        assertEquals(
+            listOf("old message", "straddle line", "straddle line"),
+            enqueueInvocations(queue).map { it.arguments[2] },
+        )
+        // Straddling capture must also keep contactUncertain=true.
+        assertEquals(true, enqueueInvocations(queue)[1].arguments[6])
+    }
+
+    @Test
+    fun `generationAfter and onWindowStateChanged are serialized inside the capture lock (#1721)`() {
+        // Mutant: reading generationAfter before `synchronized(lock)` or calling onWindowStateChanged
+        // outside `synchronized(lock)` opens a race between trailing reads and accessibility events.
+        val source = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        val stateChangedIdx = source.indexOf("eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED")
+        val stateChangedSync = source.indexOf("synchronized(lock)", stateChangedIdx)
+        val onWinChangedIdx = source.indexOf("identity.onWindowStateChanged(", stateChangedIdx)
+        assertTrue("onWindowStateChanged must run inside synchronized(lock)", stateChangedSync in (stateChangedIdx + 1) until onWinChangedIdx)
+
+        val finallyIdx = source.indexOf("root.recycle()", onWinChangedIdx)
+        val acceptSync = source.indexOf("synchronized(lock)", finallyIdx)
+        val genAfterIdx = source.indexOf("val generationAfter =", finallyIdx)
+        assertTrue("generationAfter must be read inside the acceptance synchronized(lock)", acceptSync in (finallyIdx + 1) until genAfterIdx)
     }
 }
