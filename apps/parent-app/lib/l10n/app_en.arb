@@ -1277,7 +1277,9 @@
   "mfaReauthPasswordExplanation": "Enter your account password to create new recovery codes.",
   "mfaReauthPasswordRequired": "Enter your password.",
   "mfaReauthPasswordFailed": "That password was not accepted.",
-  "@mfaReauthPasswordExplanation": {"description": "Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening)."},
+  "@mfaReauthPasswordExplanation": {
+    "description": "Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening)."
+  },
   "mfaEnrollTitle": "Set up two-step verification",
   "mfaEnrollIntro": "Scan this code with an authenticator app, then enter the six-digit code it shows.",
   "mfaEnrollManual": "Cannot scan? Enter this key in the app:",
@@ -4188,5 +4190,89 @@
   "coachDefaultTip1": "Take a breath before you start — calm is contagious.",
   "coachDefaultTip2": "Say why you care, not just what the rule is.",
   "coachDefaultTip3": "Ask open questions: what happened, how do you feel.",
-  "coachDefaultTip4": "End with a plan you agree on together."
+  "coachDefaultTip4": "End with a plan you agree on together.",
+  "languageAlwaysOn": "{name} is always on.",
+  "@languageAlwaysOn": {
+    "description": "Status line in Settings > Appearance when a specific app language is pinned.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "p01PreviewChild1Name": "Layla",
+  "@p01PreviewChild1Name": {
+    "description": "First example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild1Initial": "L",
+  "@p01PreviewChild1Initial": {
+    "description": "Avatar initial for the first example child on P-01 Welcome."
+  },
+  "p01PreviewChild2Name": "Omar",
+  "@p01PreviewChild2Name": {
+    "description": "Second example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild2Initial": "O",
+  "@p01PreviewChild2Initial": {
+    "description": "Avatar initial for the second example child on P-01 Welcome."
+  },
+  "p01PreviewChild3Name": "Maya",
+  "@p01PreviewChild3Name": {
+    "description": "Third example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild3Initial": "M",
+  "@p01PreviewChild3Initial": {
+    "description": "Avatar initial for the third example child on P-01 Welcome."
+  },
+  "p01PreviewChild4Name": "Zaid",
+  "@p01PreviewChild4Name": {
+    "description": "Fourth example child name shown on the P-01 Welcome preview card."
+  },
+  "p01PreviewChild4Initial": "Z",
+  "@p01PreviewChild4Initial": {
+    "description": "Avatar initial for the fourth example child on P-01 Welcome."
+  },
+  "notificationChannelAlertsName": "OSRA alerts",
+  "@notificationChannelAlertsName": {
+    "description": "Android notification channel name for standard OSRA family alerts."
+  },
+  "notificationChannelAlertsDesc": "Lock screen, screen time and safety alerts from your family",
+  "@notificationChannelAlertsDesc": {
+    "description": "Android notification channel description for standard OSRA family alerts."
+  },
+  "notificationChannelQuietName": "OSRA silent alerts",
+  "@notificationChannelQuietName": {
+    "description": "Android notification channel name for silent OSRA alerts."
+  },
+  "notificationChannelQuietDesc": "Alerts you chose to receive silently",
+  "@notificationChannelQuietDesc": {
+    "description": "Android notification channel description for silent OSRA alerts."
+  },
+  "privacyCopyEmailSubject": "Data copy request",
+  "@privacyCopyEmailSubject": {
+    "description": "Email subject line prefilled when requesting a copy of family data."
+  },
+  "tzCityUtc": "UTC",
+  "tzCityDubai": "Dubai",
+  "tzCityRiyadh": "Riyadh",
+  "tzCityKuwait": "Kuwait",
+  "tzCityDoha": "Doha",
+  "tzCityManama": "Manama",
+  "tzCityMuscat": "Muscat",
+  "tzCityAmman": "Amman",
+  "tzCityCairo": "Cairo",
+  "tzCityLondon": "London",
+  "tzCityBerlin": "Berlin",
+  "tzCityParis": "Paris",
+  "tzCityIstanbul": "Istanbul",
+  "tzCityKarachi": "Karachi",
+  "tzCityMumbai": "Mumbai",
+  "tzCityJakarta": "Jakarta",
+  "tzCityKualaLumpur": "Kuala Lumpur",
+  "tzCitySingapore": "Singapore",
+  "tzCityTokyo": "Tokyo",
+  "tzCityNewYork": "New York",
+  "tzCityChicago": "Chicago",
+  "tzCityLosAngeles": "Los Angeles",
+  "tzCityBuenosAires": "Buenos Aires"
 }

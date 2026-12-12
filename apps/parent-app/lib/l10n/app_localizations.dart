@@ -9961,6 +9961,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End with a plan you agree on together.'**
   String get coachDefaultTip4;
+
+  /// Status line in Settings > Appearance when a specific app language is pinned.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is always on.'**
+  String languageAlwaysOn(String name);
+
+  /// First example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Layla'**
+  String get p01PreviewChild1Name;
+
+  /// Avatar initial for the first example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'L'**
+  String get p01PreviewChild1Initial;
+
+  /// Second example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Omar'**
+  String get p01PreviewChild2Name;
+
+  /// Avatar initial for the second example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'O'**
+  String get p01PreviewChild2Initial;
+
+  /// Third example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Maya'**
+  String get p01PreviewChild3Name;
+
+  /// Avatar initial for the third example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'M'**
+  String get p01PreviewChild3Initial;
+
+  /// Fourth example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Zaid'**
+  String get p01PreviewChild4Name;
+
+  /// Avatar initial for the fourth example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Z'**
+  String get p01PreviewChild4Initial;
+
+  /// Android notification channel name for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alerts'**
+  String get notificationChannelAlertsName;
+
+  /// Android notification channel description for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen, screen time and safety alerts from your family'**
+  String get notificationChannelAlertsDesc;
+
+  /// Android notification channel name for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA silent alerts'**
+  String get notificationChannelQuietName;
+
+  /// Android notification channel description for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts you chose to receive silently'**
+  String get notificationChannelQuietDesc;
+
+  /// Email subject line prefilled when requesting a copy of family data.
+  ///
+  /// In en, this message translates to:
+  /// **'Data copy request'**
+  String get privacyCopyEmailSubject;
+
+  /// No description provided for @tzCityUtc.
+  ///
+  /// In en, this message translates to:
+  /// **'UTC'**
+  String get tzCityUtc;
+
+  /// No description provided for @tzCityDubai.
+  ///
+  /// In en, this message translates to:
+  /// **'Dubai'**
+  String get tzCityDubai;
+
+  /// No description provided for @tzCityRiyadh.
+  ///
+  /// In en, this message translates to:
+  /// **'Riyadh'**
+  String get tzCityRiyadh;
+
+  /// No description provided for @tzCityKuwait.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuwait'**
+  String get tzCityKuwait;
+
+  /// No description provided for @tzCityDoha.
+  ///
+  /// In en, this message translates to:
+  /// **'Doha'**
+  String get tzCityDoha;
+
+  /// No description provided for @tzCityManama.
+  ///
+  /// In en, this message translates to:
+  /// **'Manama'**
+  String get tzCityManama;
+
+  /// No description provided for @tzCityMuscat.
+  ///
+  /// In en, this message translates to:
+  /// **'Muscat'**
+  String get tzCityMuscat;
+
+  /// No description provided for @tzCityAmman.
+  ///
+  /// In en, this message translates to:
+  /// **'Amman'**
+  String get tzCityAmman;
+
+  /// No description provided for @tzCityCairo.
+  ///
+  /// In en, this message translates to:
+  /// **'Cairo'**
+  String get tzCityCairo;
+
+  /// No description provided for @tzCityLondon.
+  ///
+  /// In en, this message translates to:
+  /// **'London'**
+  String get tzCityLondon;
+
+  /// No description provided for @tzCityBerlin.
+  ///
+  /// In en, this message translates to:
+  /// **'Berlin'**
+  String get tzCityBerlin;
+
+  /// No description provided for @tzCityParis.
+  ///
+  /// In en, this message translates to:
+  /// **'Paris'**
+  String get tzCityParis;
+
+  /// No description provided for @tzCityIstanbul.
+  ///
+  /// In en, this message translates to:
+  /// **'Istanbul'**
+  String get tzCityIstanbul;
+
+  /// No description provided for @tzCityKarachi.
+  ///
+  /// In en, this message translates to:
+  /// **'Karachi'**
+  String get tzCityKarachi;
+
+  /// No description provided for @tzCityMumbai.
+  ///
+  /// In en, this message translates to:
+  /// **'Mumbai'**
+  String get tzCityMumbai;
+
+  /// No description provided for @tzCityJakarta.
+  ///
+  /// In en, this message translates to:
+  /// **'Jakarta'**
+  String get tzCityJakarta;
+
+  /// No description provided for @tzCityKualaLumpur.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuala Lumpur'**
+  String get tzCityKualaLumpur;
+
+  /// No description provided for @tzCitySingapore.
+  ///
+  /// In en, this message translates to:
+  /// **'Singapore'**
+  String get tzCitySingapore;
+
+  /// No description provided for @tzCityTokyo.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokyo'**
+  String get tzCityTokyo;
+
+  /// No description provided for @tzCityNewYork.
+  ///
+  /// In en, this message translates to:
+  /// **'New York'**
+  String get tzCityNewYork;
+
+  /// No description provided for @tzCityChicago.
+  ///
+  /// In en, this message translates to:
+  /// **'Chicago'**
+  String get tzCityChicago;
+
+  /// No description provided for @tzCityLosAngeles.
+  ///
+  /// In en, this message translates to:
+  /// **'Los Angeles'**
+  String get tzCityLosAngeles;
+
+  /// No description provided for @tzCityBuenosAires.
+  ///
+  /// In en, this message translates to:
+  /// **'Buenos Aires'**
+  String get tzCityBuenosAires;
 }
 
 class _AppLocalizationsDelegate
