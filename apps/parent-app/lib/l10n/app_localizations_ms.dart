@@ -3234,6 +3234,27 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleBlockedSite => 'Cubaan mengakses laman disekat';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Melawati laman web yang mungkin tidak sesuai dengan umurnya';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName membuka $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Sekat laman web ini';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Disekat pada semua peranti $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Laman web ini tidak dapat disekat. Cuba lagi.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Laman: $domain';
   }

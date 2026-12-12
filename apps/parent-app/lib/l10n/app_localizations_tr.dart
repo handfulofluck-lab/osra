@@ -3225,6 +3225,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName, $site sitesini açtı.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bu siteyi engelle';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return '$childName adlı çocuğun tüm cihazlarında engellendi';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site: $domain';
   }

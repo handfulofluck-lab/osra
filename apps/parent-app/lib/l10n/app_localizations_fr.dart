@@ -3260,6 +3260,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'A consulté un site qui pourrait ne pas convenir à son âge';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName a ouvert $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bloquer ce site';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Bloqué sur tous les appareils de $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Impossible de bloquer ce site. Réessayez.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site : $domain';
   }

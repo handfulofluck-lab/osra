@@ -3401,6 +3401,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
 
   @override
+  String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return 'فُتح الموقع $site على جهاز $childName.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'حظر هذا الموقع';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'تم الحظر على جميع أجهزة $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'الموقع: $domain';
   }

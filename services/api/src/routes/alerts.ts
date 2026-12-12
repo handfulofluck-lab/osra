@@ -5,7 +5,7 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
+import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -37,6 +37,7 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -120,6 +121,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       heldDuringSetup: false,
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(suggestiveSiteAlertsEnabled() ? {} : { NOT: { category: SUGGESTIVE_SITE_CATEGORY } }),
       ...(query.ack !== undefined ? { acknowledged: query.ack === "true" } : {}),
     };
     const total = await prisma.alert.count({ where });
@@ -236,6 +238,23 @@ export async function alertsRoutes(app: FastifyInstance) {
       return { alertId: alert.id, childId: alert.childId, engine, items };
     },
   );
+
+  /** Add a server-classified site's domain to the alerted child's rules for every enrolled device. */
+  app.post("/:id/block-site", {
+    preHandler: [requireParent, requirePermission("alerts"), requirePermission("rules"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    if (!emptyBlockSiteSchema.safeParse(req.body === undefined ? {} : req.body).success) {
+      return reply.code(400).send({ error: "invalid_request" });
+    }
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert) return reply.code(404).send({ error: "not_found" });
+    const outcome = await blockSiteFromAlert(alert);
+    if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+    if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+    if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
+    if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
+    return { blocked: true };
+  });
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {

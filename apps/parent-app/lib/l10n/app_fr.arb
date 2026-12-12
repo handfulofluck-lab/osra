@@ -1804,6 +1804,11 @@
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
   "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
+  "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
+  "alertActionBlockSite": "Bloquer ce site",
+  "alertActionBlockSiteDone": "Bloqué sur tous les appareils de {childName}",
+  "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
   "blockedSiteDomainLine": "Site : {domain}",
   "@blockedSiteDomainLine": {
     "placeholders": {

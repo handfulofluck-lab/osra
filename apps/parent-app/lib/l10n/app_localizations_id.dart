@@ -3232,6 +3232,27 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleBlockedSite => 'Percobaan buka situs diblokir';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Mengunjungi situs yang mungkin tidak sesuai dengan usianya';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName membuka $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Blokir situs ini';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Diblokir di semua perangkat $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Situs ini tidak dapat diblokir. Coba lagi.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Situs: $domain';
   }

@@ -62,6 +62,9 @@ class SearchCapture internal constructor(
      */
     @Volatile var onAddressRead: ((pkg: String, address: String?) -> Boolean)? = null
 
+    /** Only a listed, visible foreground browser control can supply a visit for #1817. */
+    @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
+
     init {
         consent.addListener { paused -> if (paused) tracker.clear() }
     }
@@ -239,8 +242,10 @@ class SearchCapture internal constructor(
                     // A focused address bar is being edited; its text is a draft, not the page the child is on.
                     if (node.isFocused) continue
                     sawUnfocusedListedBar = true
-                    if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
+                    val address = node.text?.toString()
+                    if (onAddressRead?.invoke(pkg, address) == true) return
+                    if (node.isVisibleToUser && !node.isPassword) onForegroundPageRead?.invoke(address)
+                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address)
                         ?: continue
                     sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
                     return
@@ -264,8 +269,9 @@ class SearchCapture internal constructor(
                 return
             }
             for (node in candidates) {
-                if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
+                val address = node.text?.toString()
+                if (onAddressRead?.invoke(pkg, address) == true) return
+                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address, allowLookalike = true)
                     ?: continue
                 sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
                 return

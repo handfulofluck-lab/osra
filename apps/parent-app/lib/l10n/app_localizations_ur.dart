@@ -3240,6 +3240,27 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleBlockedSite => 'بلاک شدہ سائٹ کھولنے کی کوشش';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'ایسی ویب سائٹ کھولی جو شاید ان کی عمر کے لیے مناسب نہ ہو';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName نے $site کھولی۔';
+  }
+
+  @override
+  String get alertActionBlockSite => 'یہ سائٹ بلاک کریں';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return '$childName کی تمام ڈیوائسز پر بلاک کر دی گئی';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'سائٹ: $domain';
   }
