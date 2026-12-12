@@ -1,6 +1,6 @@
 <resources>
     <!-- ADR-0042 D1: Android uses legacy `values-in` for Indonesian (`id`). -->
-    <string name="full_update_channel">Pembaruan aplikasi OSRA</string>
+    <string name="full_update_channel">Pembaruan aplikasi OSRA Kids</string>
     <string name="full_update_install">OSRA perlu diperbarui. Ketuk untuk memasang.</string>
     <string name="full_update_permission">OSRA memerlukan izin untuk memasang pembaruannya. Ketuk untuk membuka Pengaturan.</string>
     <string name="full_update_guide_title">Perbarui OSRA</string>

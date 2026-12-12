@@ -37,8 +37,9 @@ class MultiLocaleStringsTest {
     /** BCP-47 tags declared in `res/xml/locales_config.xml` (Android 13+ uses `id` while res dir is `values-in`). */
     private val expectedLocaleConfigTags = setOf("en", "ar", "tr", "ur", "id", "ms", "fr")
 
-    /** Brand names kept only in `values/strings.xml` (`ChildScreenStringsTest` / `ChildSystemStringsTest`). */
-    private val englishOnly = setOf("app_name", "app_name_ar")
+    /** Brand names kept only in `values/strings.xml`; `values-ar` overrides `app_name` to «أسرة للأطفال» (#1697). */
+    private val defaultOnlyNonArabic = setOf("app_name", "app_name_ar")
+    private val defaultOnlyArabic = setOf("app_name_ar")
 
     private class ResTable(
         val strings: Map<String, String>,
@@ -49,10 +50,10 @@ class MultiLocaleStringsTest {
     fun `every shipped locale has exact string, plural, placeholder, and full-updater parity with English`() {
         val enMain = parseRes("src/main/res/values/strings.xml")
         val enFull = parseRes("src/full/res/values/full_update_strings.xml")
-        val expectedMainKeys = enMain.strings.keys - englishOnly
         val nonWesternDigits = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
 
         for (qual in translatedQualifiers) {
+            val expectedMainKeys = enMain.strings.keys - if (qual == "ar") defaultOnlyArabic else defaultOnlyNonArabic
             val main = parseRes("src/main/res/values-$qual/strings.xml")
             assertEquals(
                 "values-$qual/strings.xml string key mismatch vs English (minus englishOnly)",
