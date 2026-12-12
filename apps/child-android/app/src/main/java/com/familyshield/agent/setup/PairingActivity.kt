@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -57,6 +58,7 @@ import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.commands.CommandPollWorker
 import com.familyshield.agent.comms.CommsCapture
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
@@ -2572,6 +2574,14 @@ class PairingActivity : ComponentActivity() {
             localBonusMinutes = bonusMinutes,
             totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
+        if (ruleSet != null && Log.isLoggable(SCREEN_TIME_LOG_TAG, Log.DEBUG)) {
+            val weekend = RuleEngine.isWeekend(ruleSet.screenTime, now.toLocalDateTime())
+            val dayType = if (weekend) "weekend" else "school"
+            Log.d(
+                SCREEN_TIME_LOG_TAG,
+                "limit=${budget.effectiveLimitMinutes ?: 0} used=${budget.usedMinutes} bonus=$bonusMinutes dayType=$dayType",
+            )
+        }
         val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)
         val nextRoutine = com.familyshield.agent.ui.home.ChildHomePolicy.nextRoutine(ruleSet, now)
         val bedtime = com.familyshield.agent.ui.home.ChildHomePolicy.bedtimeStart(ruleSet)
@@ -2938,6 +2948,7 @@ class PairingActivity : ComponentActivity() {
     )
 
     companion object {
+        private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
         /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */

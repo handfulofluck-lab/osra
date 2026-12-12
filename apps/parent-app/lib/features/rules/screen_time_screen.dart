@@ -330,6 +330,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
         : const <DeviceCommand>[];
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
+      usageDay: child.screenTimeUsageDay,
       rules: rules,
       now: ref.watch(clockProvider)(),
       utcOffsetMinutes: overview?.family.utcOffsetMinutes,
@@ -355,7 +356,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
-      _TodayRing(used: child.screenTimeTodayMinutes, limit: limit),
+      _TodayRing(used: timeSummary.usedMinutes, limit: limit),
       const SizedBox(height: AppSpace.sm),
       Card(
         child: Padding(

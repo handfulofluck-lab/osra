@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
@@ -91,6 +92,7 @@ class AuthState {
 }
 
 const _sentinel = Object();
+const _familyTimezoneChannel = MethodChannel('dev.familyshield.parent/family_timezone');
 
 /// Listenable that fires on AuthState changes to trigger GoRouter refresh.
 class AuthRouterListenable extends ChangeNotifier {
@@ -375,7 +377,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
       if (superseded()) return false;
       _loggingOut = false;
-      _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family));
+      final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
+      _setState(session);
+      unawaited(_fillDeviceTimezone(session));
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
@@ -404,6 +408,48 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     }
     return false;
+  }
+
+  Future<void> _fillDeviceTimezone(AuthState session) async {
+    final family = session.family;
+    if (family == null || family.timezoneSource != 'default' || session.parent?.role != 'owner') return;
+
+    bool sessionIsCurrent() => !_disposed && !_loggingOut && identical(state, session);
+
+    try {
+      final zone = await _familyTimezoneChannel.invokeMethod<Object?>('ianaTimezone');
+      if (zone is! String || zone.isEmpty || !sessionIsCurrent()) return;
+      final response = await _api.raw.patch(
+        '/v1/family/me/device-timezone',
+        data: {'familyId': family.id, 'timezone': zone},
+        options: Options(receiveTimeout: const Duration(seconds: 3)),
+      );
+      if (!sessionIsCurrent()) return;
+      final body = response.data;
+      final updated = body is Map ? body['family'] : null;
+      if (updated is! Map || updated['id'] != family.id) return;
+      final timezone = updated['timezone'];
+      final source = updated['timezoneSource'];
+      final offset = updated['utcOffsetMinutes'];
+      if (timezone is! String || source is! String || offset is! num) return;
+      _setState(session.copyWith(
+        family: Family(
+          id: family.id,
+          name: family.name,
+          region: family.region,
+          createdAt: family.createdAt,
+          timezone: timezone,
+          timezoneSource: source,
+          utcOffsetMinutes: offset.toInt(),
+        ),
+      ));
+    } on MissingPluginException {
+      // The family session is already usable without a native zone.
+    } on PlatformException {
+      // Keep the family session if the device cannot provide a zone.
+    } on DioException {
+      // An older API or offline phone can still use the loaded family session.
+    }
   }
 
   /// Deletes the stored tokens and resets to the logged-out state.
