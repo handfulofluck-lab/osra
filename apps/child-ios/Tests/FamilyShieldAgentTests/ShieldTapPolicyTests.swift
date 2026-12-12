@@ -16,7 +16,7 @@ final class ShieldTapPolicyTests: XCTestCase {
 
     func testTheOpenOSRAActionUsesLocalizedButtonCopy() {
         XCTAssertEqual(ShieldText.openOSRAButton(language: "en"), "Open OSRA Kids")
-        XCTAssertEqual(ShieldText.openOSRAButton(language: "ar"), "افتح أسرة للأطفال")
+        XCTAssertEqual(ShieldText.openOSRAButton(language: "ar"), "فتح تطبيق أسرة للأطفال")
     }
 
     func testCommandLockTakesPrecedenceOnDailyLimitShields() {
