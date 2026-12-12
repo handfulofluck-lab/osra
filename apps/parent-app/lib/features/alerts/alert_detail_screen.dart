@@ -324,7 +324,7 @@ String formatGeneralAlertBody(
     case 'alertBodyUpdateBlocked':
     case null when alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked':
-      return l10n.alertBodyUpdateBlocked;
+      return l10n.blockedUpdateBody(alert.metadata['reason']);
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -536,7 +536,7 @@ class AlertDetailScreen extends ConsumerWidget {
               message:
                   friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
-                ref.invalidate(alertsProvider(const AlertFilter()));
+                ref.invalidate(alertsProvider);
                 ref.invalidate(alertByIdProvider(alertId));
               },
             ),
@@ -556,7 +556,7 @@ class AlertDetailScreen extends ConsumerWidget {
                 ErrorRetryView(
                   message: l10n.alertsLoadFailed,
                   onRetry: () {
-                    ref.invalidate(alertsProvider(const AlertFilter()));
+                    ref.invalidate(alertsProvider);
                     ref.invalidate(alertByIdProvider(alertId));
                   },
                 ),

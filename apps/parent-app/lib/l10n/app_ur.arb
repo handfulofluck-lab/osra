@@ -1540,7 +1540,9 @@
     }
   },
   "alertTitleUpdateBlockedGeneric": "آپ کے بچے کے فون پر OSRA Kids کی اپ ڈیٹ درکار ہے",
-  "alertBodyUpdateBlocked": "فون OSRA Kids کو خود اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور انسٹال کرنے کے لیے اپ ڈیٹ کی اطلاع پر ٹیپ کریں۔",
+  "alertBodyUpdateBlocked": "فون OSRA Kids کو خودکار طور پر اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور اپ ڈیٹ کی ہدایات پر عمل کریں۔",
+  "alertBodyUpdateNotificationsBlocked": "اس فون پر OSRA Kids کی اطلاعات بند ہیں۔ اپ ڈیٹ جاری رکھنے کے لیے وہاں OSRA Kids کھولیں۔",
+  "alertBodyUpdateVerificationRefused": "Android نے تصدیق کے دوران OSRA Kids کی اپ ڈیٹ روک دی۔ اپ ڈیٹ دیکھنے کے لیے اس فون پر OSRA Kids کھولیں۔",
   "playProtectPairingCardTitle": "اگر Google Play Protect پوچھے",
   "playProtectPairingCardBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA Kids محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔",
   "playProtectUpdateWaitingTitle": "{childName} کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے",

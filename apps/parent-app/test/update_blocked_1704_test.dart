@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const locales = ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'];
 
-  Alert makeBlockedAlert({bool withBodyKey = true}) => Alert(
+  Alert makeBlockedAlert({bool withBodyKey = true, String reason = 'system_blocked'}) => Alert(
         id: 'alert-blk-1704',
         childId: 'child-1',
         deviceId: 'dev-1',
@@ -25,13 +25,13 @@ void main() {
         category: 'update_declined',
         title: "OSRA update needed on Zayd's phone",
         body:
-            'The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.',
+            'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.',
         acknowledged: false,
         createdAt: DateTime.utc(2026, 12, 12, 4, 0),
         metadata: {
           'type': 'update_blocked',
           'targetBuild': 1788,
-          'reason': 'system_blocked',
+          'reason': reason,
           if (withBodyKey) 'bodyKey': 'alertBodyUpdateBlocked',
           'bodyParams': {'childName': 'Zayd'},
         },
@@ -81,6 +81,21 @@ void main() {
 
     expect(titles, hasLength(7));
     expect(bodies, hasLength(7));
+  });
+
+  test('blocked notification and verifier reasons use their localized guidance', () {
+    // Mutant: always show the generic blocked-update message despite a known reason.
+    for (final code in locales) {
+      final l10n = lookupAppLocalizations(Locale(code));
+      for (final (reason, expected) in [
+        ('notifications_blocked', l10n.alertBodyUpdateNotificationsBlocked),
+        ('verification_refused', l10n.alertBodyUpdateVerificationRefused),
+      ]) {
+        final alert = makeBlockedAlert(reason: reason);
+        expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: code == 'en').body, expected);
+        expect(formatGeneralAlertBody(alert, l10n: l10n, localeName: code), expected);
+      }
+    }
   });
 
   test('#1704 VisibleAlert.from localizes update_blocked push notification with child name', () {

@@ -5592,7 +5592,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyUpdateBlocked =>
-      'The phone could not update OSRA Kids by itself. Open OSRA Kids on that phone and tap the update notice to install it.';
+      'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.';
 
   @override
   String get playProtectPairingCardTitle => 'If Google Play Protect asks';

@@ -3835,7 +3835,9 @@
     }
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids update needed on your child's phone",
-  "alertBodyUpdateBlocked": "The phone could not update OSRA Kids by itself. Open OSRA Kids on that phone and tap the update notice to install it.",
+  "alertBodyUpdateBlocked": "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
+  "alertBodyUpdateNotificationsBlocked": "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.",
+  "alertBodyUpdateVerificationRefused": "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.",
   "playProtectPairingCardTitle": "If Google Play Protect asks",
   "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.",
   "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",
