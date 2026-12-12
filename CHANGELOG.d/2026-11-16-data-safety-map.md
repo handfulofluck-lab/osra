@@ -11,6 +11,9 @@
 - Refreshed again against `main` on 12 Dec 2026: line numbers moved to today's code, and rows added for what
   merged since 8 Dec: the family time zone (and screen time counted by the family's calendar day), who wrote a
   flagged line (sent or received), and which app build each phone and each parent's install runs.
+  After a reviewer's check the SOS location row says 30 days (the coordinates leave the alert then; the alert
+  stays a year), the direction row names both places it is kept, and rows were added for saved places and
+  purchase history.
 - It records the **flavour split** that decides the form: SMS, call log and notification access are Full-only
   (`src/full/AndroidManifest.xml`), while the accessibility service, and with it chat-text and search reading, is
   in both builds.
