@@ -5937,4 +5937,365 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get cpRecoveryCodeNeeded =>
       'آپ کے سائن ان کوڈ آپ کے فون نمبر پر بھیجے جاتے ہیں، اور پاس ورڈ کی تبدیلی کے لیے کوئی کوڈ نہیں بھیجا جاتا۔ اپنا کوئی ایک ریکوری کوڈ درج کریں۔ اگر کوئی باقی نہیں تو پہلے دو مرحلہ توثیق کھول کر نئے ریکوری کوڈز بنائیں۔';
+
+  @override
+  String get coachSectionHeading => 'اس بارے میں بچے سے بات کیسے کریں';
+
+  @override
+  String get helpEmergencyUnknown => 'اپنے ملک کے ایمرجنسی نمبر پر کال کریں';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'ایمرجنسی سروسز کو کال کریں: $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'اپنے ملک کی کرائسس ہیلپ لائن پر کال کریں';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'کرائسس ہیلپ لائن پر کال کریں: $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'اپنے ملک کے چائلڈ پروٹیکشن ادارے سے رابطہ کریں';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'چائلڈ پروٹیکشن ہیلپ لائن پر کال کریں: $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'اور آپشن 4 منتخب کریں';
+
+  @override
+  String get helpHoursOpen24h => '(24 گھنٹے کھلا)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(روزانہ 08:00–20:00 کھلا؛ رمضان میں 12:00 تا آدھی رات)';
+
+  @override
+  String get helpHoursSaChildProtection => '(روزانہ 07:00–23:00 کھلا)';
+
+  @override
+  String get helpHoursSaCrisis => '(08:00–20:00 کھلا؛ ہفتہ 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(ہفتہ تا جمعرات 08:00–18:00 کھلا)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(اتوار تا جمعرات 08:00–20:00، جمعہ اور ہفتہ 09:00–17:00 کھلا)';
+
+  @override
+  String get helpHoursGbChildProtection => '(پیر تا جمعہ 10:00–16:00 کھلا)';
+
+  @override
+  String get coachSelfHarmTitle => 'اگر آپ کا بچہ خود کو نقصان پہنچا رہا ہو';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'ہر علامت کو سنجیدگی سے لیں — خود کو نقصان پہنچانے کا ذکر شاذ و نادر ہی «صرف توجہ حاصل کرنے» کے لیے ہوتا ہے۔ پُرسکون رہیں، خاموش وقت منتخب کریں اور براہِ راست پوچھیں: «کیا آپ خود کو نقصان پہنچانے کے بارے میں سوچ رہے ہیں؟» کھل کر پوچھنے سے یہ خیال پیدا نہیں ہوتا، بلکہ بچے کو احساس ہوتا ہے کہ وہ آپ سے بات کر سکتا ہے۔ اس پر یقین کریں، اس کے جذبات کو سنجیدگی سے لیں اور جلد از جلد کسی ماہرِ نفسیات سے رجوع کریں۔ بحران کی صورت میں $crisis۔ اگر فوری خطرہ ہو تو $emergency۔';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'پُرسکون رہیں اور خاموش و نجی وقت منتخب کریں۔';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'براہِ راست پوچھیں — کھلے سوالات سچائی کی حوصلہ افزائی کرتے ہیں۔';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'بغیر کسی تنقید یا جذبات کو کم تر سمجھے سنیں۔';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'اگر فوری خطرہ ہو تو بچے کے ساتھ رہیں اور $emergency۔';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'ہفتوں نہیں بلکہ چند دنوں کے اندر کسی کونسلر یا ڈاکٹر سے رجوع کریں۔';
+
+  @override
+  String get coachGroomingTitle =>
+      'جب کوئی بالغ آپ کے بچے کو پھسلانے کی کوشش کر رہا ہو';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'آن لائن استحصال کرنے والے آہستہ آہستہ اعتماد بناتے ہیں: تعریفیں، تحائف، «مذاق»، پھر رازداری اور گفتگو کو نجی چینلز پر لے جانا۔ آپ کا بچہ قصوروار نہیں بلکہ متاثرہ ہے — اس رابطے کا الزام کبھی بچے پر نہ لگائیں۔ ثبوت محفوظ رکھیں: اسکرین شاٹس لیں اور گفتگو حذف نہ کریں۔ اکاؤنٹ کی رپورٹ کریں اور اسے بلاک کریں؛ اگر دھمکیاں یا جنسی نوعیت کے مطالبات ہوں تو $childProtection یا پولیس سے رابطہ کریں۔ اگر فوری خطرہ ہو تو $emergency۔';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'بچے کو تسلی دیں: «آپ کسی مصیبت میں نہیں ہیں — مجھے خوشی ہے کہ آپ نے مجھے بتایا۔»';
+
+  @override
+  String get coachGroomingTip2 =>
+      'اسکرین شاٹس محفوظ کریں؛ ثبوت محفوظ کرنے سے پہلے چیٹ حذف یا بلاک نہ کریں۔';
+
+  @override
+  String get coachGroomingTip3 =>
+      'پلیٹ فارم پر اکاؤنٹ کی رپورٹ کریں اور اسے بلاک کریں۔';
+
+  @override
+  String get coachGroomingTip4 =>
+      'رازداری، تحائف اور نجی ایپس پر منتقل ہونے کی درخواستوں پر نظر رکھیں۔';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'اگر مطالبات جنسی یا دھمکی آمیز ہوں تو $childProtection یا پولیس سے رابطہ کریں۔ اگر فوری خطرہ ہو تو $emergency۔';
+  }
+
+  @override
+  String get coachCyberbullyingTitle =>
+      'اگر آپ کا بچہ آن لائن بُلیئنگ کا شکار ہو رہا ہو';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'پہلے سنیں۔ پہلے ردعمل کے طور پر فون چھین لینا بچے کو سزا دیتا ہے اور بات چیت کا دروازہ بند کر دیتا ہے — بُلیئنگ بچے کی غلطی نہیں ہے۔ اسے پوری بات بتانے دیں، تاریخوں اور اسکرین شاٹس کے ساتھ تفصیل محفوظ کریں، پھر مل کر بُلی کرنے والے کو بلاک اور رپورٹ کریں۔ اگر ہم جماعت شامل ہوں تو اسکول سے رابطہ کریں؛ مسلسل دھمکیوں کی اطلاع پلیٹ فارم اور سنگین صورت میں پولیس کو دیں۔';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'بات کاٹے بغیر سنیں اور بتانے پر بچے کا شکریہ ادا کریں۔';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'پہلے قدم کے طور پر ڈیوائس نہ لیں — اس سے بچہ مزید تنہائی کا شکار ہوتا ہے۔';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'سب کچھ محفوظ کریں: اسکرین شاٹس، تاریخیں، یوزر نیمز۔';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'پلیٹ فارم پر بُلی کرنے والے کو بلاک اور رپورٹ کریں۔';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'جب ہم جماعت شامل ہوں تو اسکول کو آگاہ کریں۔';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'اگر آپ کے بچے نے کوئی دل آزار پیغام بھیجا ہو';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'الزام لگانے کے بجائے سوال سے آغاز کریں۔ سیاق و سباق کے بغیر کوئی پیغام زیادہ برا لگ سکتا ہے: یہ دوستوں کے درمیان مذاق، پہلے دل دکھنے کا جواب یا واقعی تلخ بات ہو سکتی ہے۔ چیٹ ساتھ پڑھیں اور بچے کو بتانے دیں کہ اس سے پہلے کیا ہوا تھا۔ اگر مقصد واقعی دل دکھانا تھا تو واضح طور پر کہیں کہ یہ ٹھیک نہیں، اسے دوسرے شخص کے احساسات سمجھنے میں مدد دیں، اور تلافی کا طریقہ طے کریں: معذرت کرنا، پیغام حذف کرنا یا کچھ دیر کے لیے چیٹ سے الگ ہو جانا۔ پہلے قدم کے طور پر فون چھین لینا نرمی نہیں بلکہ باتیں چھپانا سکھاتا ہے۔';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'پُرسکون اور نجی وقت منتخب کریں؛ دوسروں کے سامنے سرزنش نہ کریں۔';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'پوچھیں کہ پیغام سے پہلے کیا ہوا تھا اور پوری بات سنیں۔';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'بچے کو نہیں بلکہ رویے کو نام دیں: «یہ پیغام دل آزار تھا»، نہ کہ «تم بُلی ہو»۔';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'تلافی میں مدد کریں: معذرت کریں، پیغام حذف کریں یا کچھ عرصے کے لیے گروپ چھوڑ دیں۔';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'اگر یہ بار بار ہو یا ہم جماعت شامل ہوں تو اسکول سے بات کریں۔';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'آپ کے بچے کی چیٹ میں ایک دل آزار پیغام';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA اس بات کی تصدیق نہیں کر سکا کہ یہ پیغام کس نے لکھا، اس لیے پہلے سے کوئی مفروضہ نہ بنائیں۔ اپنے بچے کے ساتھ چیٹ کھولیں اور پوچھیں کہ کیا ہوا۔ اگر یہ پیغام بچے کو ملا ہو تو پہلے سنیں اور اسے یاد دلائیں کہ یہ اس کی غلطی نہیں؛ اسکرین شاٹس محفوظ کریں، پھر مل کر بلاک اور رپورٹ کریں۔ اگر پیغام بچے نے لکھا ہو تو پوچھیں کہ ایسا کیوں ہوا، واضح کہیں کہ دل آزار الفاظ قابلِ قبول نہیں، اور تلافی میں مدد کریں۔ دونوں صورتوں میں پُرسکون رہیں: پہلے قدم پر فون چھین لینا بات چیت بند کر دیتا ہے۔';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'کوئی بھی فیصلہ کرنے سے پہلے چیٹ مل کر دیکھیں۔';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'کھلے سوالات پوچھیں: «یہاں کیا ہو رہا تھا؟»';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'اگر بچے کو موصول ہوا ہو: سنیں، اسکرین شاٹس محفوظ کریں، پھر بلاک اور رپورٹ کریں۔';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'اگر بچے نے بھیجا ہو: بچے کو نہیں رویے کو نام دیں اور تلافی میں مدد کریں۔';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'جب ہم جماعت شامل ہوں تو اسکول کو آگاہ کریں۔';
+
+  @override
+  String get coachSexualContentTitle => 'جنسی مواد کے بارے میں بات کرنا';
+
+  @override
+  String get coachSexualContentBody =>
+      'عمر کے مطابق سچائی سے جواب دیں — جن بچوں کو گھر میں جواب مل جاتا ہے وہ انٹرنیٹ سے کم پوچھتے ہیں۔ اس موضوع کو شرمندگی نہیں بلکہ حفاظت کے طور پر پیش کریں: ان کا جسم، ان کی پرائیویسی اور اپنی تصاویر کبھی شیئر نہ کرنا۔ اگر بچے کو کوئی غیر مطلوبہ مواد ملا ہو تو پُرسکون رہیں اور دیکھنے پر سزا دینے کے بجائے بھیجنے والے اور اسے بلاک کرنے پر توجہ دیں۔';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'درست اور پُرسکون الفاظ استعمال کریں — شرمندگی بچوں کو خاموش کر دیتی ہے۔';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'سمجھائیں کہ نجی تصاویر کبھی بھیجنی یا مانگنی نہیں چاہئیں۔';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'عجیب پیغامات بغیر کسی ڈانٹ ڈپٹ کے بتانے کے اصول پر متفق ہوں۔';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'پرائیویسی سیٹنگز مل کر چیک کریں اور نامعلوم رابطے بلاک کریں۔';
+
+  @override
+  String get coachViolenceTitle =>
+      'اگر آپ کا بچہ پرتشدد مواد دیکھے یا شیئر کرے';
+
+  @override
+  String get coachViolenceBody =>
+      'غصے کے بجائے سمجھنے کی کوشش کریں۔ پوچھیں کہ بچے نے کیا دیکھا اور اسے کیسا محسوس ہوا؛ پرتشدد مواد بار بار یا جوش سے دیکھنا صرف بلاک کرنے کی نہیں بلکہ سمجھنے کی علامت ہے۔ افسانے اور حقیقی نقصان کا فرق واضح کریں، صاف حدود طے کریں، اور اگر ہم جماعت یا جھگڑے شامل ہوں تو اسکول سے بات کریں۔';
+
+  @override
+  String get coachViolenceTip1 =>
+      'ردعمل دینے سے پہلے پوچھیں کہ بچے نے کیا دیکھا۔';
+
+  @override
+  String get coachViolenceTip2 => 'جذبات کو نام دیں — خوف، جوش یا تجسس۔';
+
+  @override
+  String get coachViolenceTip3 =>
+      'پرتشدد مواد شیئر کرنے کے بارے میں واضح اصول طے کریں۔';
+
+  @override
+  String get coachViolenceTip4 =>
+      'اگر دوسرے بچے شامل ہوں تو اسکول کو آگاہ کریں۔';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'جب آپ کا بچہ نفرت انگیز گفتگو سے دوچار ہو';
+
+  @override
+  String get coachHateSpeechBody =>
+      'توہین آمیز الفاظ اور نفرت انگیز میمز کو، چاہے ہدف کوئی بھی ہو، سیکھنے کا موقع بنائیں۔ پوچھیں کہ ان کے خیال میں ان الفاظ کا کیا مطلب ہے اور یہ کسے تکلیف دیتے ہیں، اور اپنے خاندان کی اقدار سادہ الفاظ میں سمجھائیں۔ بچے اکثر وہی دہراتے ہیں جس پر آن لائن ہنسی آتی ہے — سوال اٹھانے پر ان کی حوصلہ افزائی کریں اور ان گروپس کا جائزہ لیں جن میں وہ وقت گزارتے ہیں۔';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'پہلے پوچھیں کہ بچے کے نزدیک ان الفاظ کا کیا مطلب ہے۔';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'اثر سمجھائیں: ایسے «مذاق» حقیقی لوگوں کا دل دکھاتے ہیں۔';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'اپنے خاندان کی اقدار واضح اور مستقل انداز میں بیان کریں۔';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'ان گروپس اور چینلز کا جائزہ لیں جنہیں وہ فالو کرتے ہیں۔';
+
+  @override
+  String get coachSocialConcernTitle => 'تشویشناک پیغام — کیسے ردعمل دیں';
+
+  @override
+  String get coachSocialConcernBody =>
+      'الزام کے بجائے تجسس اور ہمدردی سے آغاز کریں۔ پُرسکون لمحہ منتخب کریں، جو بات آپ نے محسوس کی اسے لفظ بہ لفظ دہرائے بغیر بیان کریں اور کھلے سوالات پوچھیں: «آپ اس شخص کو کیسے جانتے ہیں؟» باقاعدہ مختصر گفتگو ایک بڑی تلخ بات چیت سے زیادہ مؤثر ہوتی ہے۔';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'غصے کے لمحے کے بجائے پُرسکون وقت منتخب کریں۔';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'بچے کے دوستوں پر حکم لگانے کے بجائے وہ بیان کریں جو آپ نے محسوس کیا۔';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'کھلے سوالات پوچھیں اور بچے کو بات مکمل کرنے دیں۔';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'باقاعدگی سے حال احوال پوچھتے رہیں — چھوٹی گفتگو بڑی گفتگو سے بہتر ہوتی ہے۔';
+
+  @override
+  String get coachScreenTimeTitle => 'اسکرین ٹائم کی حدود مل کر طے کرنا';
+
+  @override
+  String get coachScreenTimeBody =>
+      'حدود کو سزا نہیں بلکہ باہمی تعاون کے طور پر پیش کریں: حدود نیند، ہوم ورک اور خاندان کے وقت کی حفاظت کرتی ہیں — یہ بچے کی پسندیدہ ایپس کے خلاف فیصلہ نہیں۔ اصول مل کر طے کریں، انہیں لکھ لیں اور خود بھی مثال بنیں۔ وقت ختم ہونے پر اچانک بند کرنے کے بجائے اختیار دیں («پہلے ہوم ورک، پھر گیم؟») اور اضافی منٹس کو سودے بازی نہیں بلکہ حوصلہ افزائی کے طور پر استعمال کریں۔';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'حدود صرف بچے کے لیے نہیں بلکہ بچے کے ساتھ مل کر طے کریں۔';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'وجہ سمجھائیں: نیند، اسکول، مزاج اور خاندان کا وقت۔';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'وقت ختم ہونے سے پہلے اطلاع دیں — اچانک بند کرنے سے تنازع بڑھتا ہے۔';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'اپنے اسکرین کے استعمال سے صحت مند عادات کی مثال قائم کریں۔';
+
+  @override
+  String get coachScreenTimeTip5 => 'ہر چند ہفتوں بعد مل کر حدود کا جائزہ لیں۔';
+
+  @override
+  String get coachGamingChatTitle => 'گیمنگ چیٹس میں محفوظ رہنا';
+
+  @override
+  String get coachGamingChatBody =>
+      'گیمنگ ایک سماجی سرگرمی ہے — ٹیم کے ساتھی جلدی «دوست» بن جاتے ہیں، اور ان میں سے سب بچے نہیں ہوتے۔ انٹرنیٹ کے وہی اصول یہاں بھی سمجھائیں: کوئی ذاتی معلومات نہیں، اجنبیوں کے ساتھ نجی چیٹس پر منتقل نہ ہونا، اور تحائف یا چیٹس کی پیشکش کرنے والوں سے محتاط رہنا۔ کبھی کبھار ساتھ گیم کھیلیں؛ کھیل میں شریک رہنے سے گفتگو کھلی رہتی ہے۔';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'پوچھیں کہ وہ کس کے ساتھ کھیلتے ہیں اور ان کی ملاقات کیسے ہوئی۔';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'متفق ہوں: چیٹس میں اصل نام، پتہ، اسکول یا تصاویر شیئر نہیں کی جائیں گی۔';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'تحائف کی پیشکش اور چیٹ لنکس کو خطرے کی علامت سمجھیں۔';
+
+  @override
+  String get coachGamingChatTip4 => 'کبھی کبھار ان کے ساتھ گیم میں شریک ہوں۔';
+
+  @override
+  String get coachDefaultTitle => 'پُرسکون پہلی گفتگو';
+
+  @override
+  String get coachDefaultBody =>
+      'الرٹ کسی بھی چیز کے بارے میں ہو، پہلی گفتگو ماحول طے کرتی ہے۔ پُرسکون رہیں، سچائی سے بتائیں کہ آپ ان کا خیال رکھتے ہیں، اور ان کے احساسات و واقعات کے بارے میں کھلے سوالات پوچھیں۔ مقصد ایسا بچہ ہے جو آپ کو بات بتائے — نہ کہ وہ جو باتیں بہتر انداز میں چھپائے۔';
+
+  @override
+  String get coachDefaultTip1 =>
+      'شروع کرنے سے پہلے گہرا سانس لیں — سکون دوسروں تک منتقل ہوتا ہے۔';
+
+  @override
+  String get coachDefaultTip2 =>
+      'صرف اصول نہیں بلکہ یہ بھی بتائیں کہ آپ کو ان کی فکر کیوں ہے۔';
+
+  @override
+  String get coachDefaultTip3 =>
+      'کھلے سوالات پوچھیں: کیا ہوا، آپ کیسا محسوس کر رہے ہیں۔';
+
+  @override
+  String get coachDefaultTip4 =>
+      'ایسے منصوبے پر بات ختم کریں جس پر آپ دونوں متفق ہوں۔';
 }
