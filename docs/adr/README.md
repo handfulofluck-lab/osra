@@ -67,6 +67,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0055](0055-access-request-resolution.md) | Keep blocked writes an explicit block; access requests receive one durable, transactionally reconciled outcome and a per-request identity (#1299); supersedes ADR-0048's Deny/lifecycle clauses | accepted |
 | [0059](0059-sign-up-consent-choices.md) | Parent sign-up records acceptance of the Terms and Privacy Policy with one required box in counsel's final wording (`signup-v1`); each acceptance is an append-only row with wording version, language, text hash and server time; wording lives on the server; the optional training choice stays off and unbuilt until its clearances exist; no marketing box (counsel, 16 Nov) | proposed |
 | [0061](0061-family-local-usage-days.md) | Report usage by the family calendar while preserving existing UTC rollups | accepted |
+| [0062](0062-cross-source-chat-capture-pairing.md) | Pair two chat captures only when their sources corroborate a shared message identity | proposed |
 
 ## Writing a new ADR
 

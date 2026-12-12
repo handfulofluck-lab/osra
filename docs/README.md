@@ -50,6 +50,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | [`ops/runbook-rds-failover.md`](ops/runbook-rds-failover.md) | What to do when the database fails over or reboots: confirm, check API recovery, force a redeploy if needed, record it; quarterly drill (1 Dec 2026 load test) |
 | [`ops/runbook-whatsapp-auth-template.md`](ops/runbook-whatsapp-auth-template.md) | Ready-to-submit Meta/AWS WhatsApp authentication template (`osra_verification_code`, 7 locales), `create-whatsapp-message-template` commands, Bureau edit boundaries, and staging rollout switches (#1689) |
 | [`adr/`](adr/README.md) | Architecture decision records — context, decision, reasoning, rejected alternatives, costs |
+| [ADR-0062](adr/0062-cross-source-chat-capture-pairing.md) | Proposed rules for pairing chat captures from separate sources |
 | [Consented staging own-model scoring](adr/0046-consented-staging-own-model-scoring.md) | #1144 staging-only analyzer routing, quotas and rollout guards |
 | [Parent email verification](adr/0051-parent-email-verification.md) | #1305 item 12: uniform registration, durable single-use links, legacy migration, recovery and server-side verification guards |
 | [Bounded Mac metadata access](adr/0043-bounded-mac-metadata-access.md) | Proposed implementation record for #893; reviewed inputs, operating limits and private evidence prerequisites |
