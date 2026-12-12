@@ -24,11 +24,19 @@ import org.junit.Test
  */
 class RepairHandoff1647Test {
 
-    private class FakeStorage(initialPending: Boolean = false) : RepairHandoffStorage {
+    private class FakeStorage(
+        initialPending: Boolean = false,
+        var failNextSetPending: Boolean = false,
+    ) : RepairHandoffStorage {
         private val pending = AtomicBoolean(initialPending)
         override fun isPending(): Boolean = pending.get()
-        override fun setPending(pending: Boolean) {
+        override fun setPending(pending: Boolean): Boolean {
+            if (failNextSetPending) {
+                failNextSetPending = false
+                return false
+            }
             this.pending.set(pending)
+            return true
         }
     }
 
@@ -75,7 +83,7 @@ class RepairHandoff1647Test {
             },
         )
 
-        val job = engine.startRepairHandoff { completed.complete(Unit) }
+        val job = engine.startRepairHandoff(onComplete = { completed.complete(Unit) })
         assertNotNull("first start must return active job", job)
         alertStarted.await()
         assertTrue("pending flag must be persisted while alert is in flight", storage.isPending())
@@ -88,7 +96,7 @@ class RepairHandoff1647Test {
         activityScope.cancel()
         releaseAlert.complete(Unit)
         job!!.join()
-        completed.await()
+        kotlinx.coroutines.withTimeout(5_000) { completed.await() }
 
         assertEquals(listOf("alert_start", "alert_done", "clear_pairing"), order)
         assertFalse("pending flag cleared after completion", storage.isPending())
@@ -131,6 +139,80 @@ class RepairHandoff1647Test {
     }
 
     @Test
+    fun `aborts handoff when marker commit fails and retains marker when clearPairing throws until recovery succeeds`() = runBlocking {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        // 1. Marker commit failure must abort before sending alert, clearing pairing, or calling onComplete.
+        val failingCommitStorage = FakeStorage(failNextSetPending = true)
+        val alertCalls = AtomicInteger(0)
+        val clearCalls = AtomicInteger(0)
+        val completed = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+        val abortEngine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = failingCommitStorage,
+            sendUnpairedAlert = { alertCalls.incrementAndGet() },
+            clearPairing = { clearCalls.incrementAndGet() },
+        )
+        assertNull(
+            "failed marker commit must not launch handoff",
+            abortEngine.startRepairHandoff(
+                onComplete = { completed.incrementAndGet() },
+                onFailure = { failed.incrementAndGet() },
+            ),
+        )
+        assertEquals(0, alertCalls.get())
+        assertEquals(0, clearCalls.get())
+        assertEquals(0, completed.get())
+        assertEquals(1, failed.get())
+        assertFalse(failingCommitStorage.isPending())
+        assertFalse(abortEngine.isInProgress())
+
+        // 2. Failed local clearPairing() must retain the durable marker and suppress onComplete;
+        //    a subsequent recoverPendingIfNeeded() retries and finishes cleanup.
+        val sharedStorage = FakeStorage()
+        val shouldFailClear = AtomicBoolean(true)
+        val cleanupAttempts = AtomicInteger(0)
+        val startCompleted = AtomicInteger(0)
+        val startFailed = AtomicInteger(0)
+        val flakyEngine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = sharedStorage,
+            sendUnpairedAlert = { alertCalls.incrementAndGet() },
+            clearPairing = {
+                cleanupAttempts.incrementAndGet()
+                if (shouldFailClear.get()) throw java.io.IOException("datastore write failed")
+            },
+        )
+        val job = flakyEngine.startRepairHandoff(
+            onComplete = { startCompleted.incrementAndGet() },
+            onFailure = { startFailed.incrementAndGet() },
+        )!!
+        job.join()
+
+        assertEquals(1, alertCalls.get())
+        assertEquals(1, cleanupAttempts.get())
+        assertEquals("onComplete must not run when clearPairing throws", 0, startCompleted.get())
+        assertEquals("onFailure must run when clearPairing throws", 1, startFailed.get())
+        assertTrue("pending marker must remain persisted after failed clearPairing", sharedStorage.isPending())
+        assertFalse("inProgress must reset after failed clearPairing", flakyEngine.isInProgress())
+
+        // Recovery fails once more while storage is still broken -> marker stays persisted.
+        assertFalse("recovery returns false when clearPairing throws", flakyEngine.recoverPendingIfNeeded())
+        assertEquals(2, cleanupAttempts.get())
+        assertTrue("pending marker stays set after failed recovery", sharedStorage.isPending())
+        assertFalse(flakyEngine.isInProgress())
+
+        // Next recovery succeeds -> clears marker and reports recovered.
+        shouldFailClear.set(false)
+        assertTrue("next recovery must succeed once clearPairing succeeds", flakyEngine.recoverPendingIfNeeded())
+        assertEquals(3, cleanupAttempts.get())
+        assertFalse("pending marker cleared only after successful recovery", sharedStorage.isPending())
+        assertFalse("subsequent recovery is a no-op", flakyEngine.recoverPendingIfNeeded())
+        appScope.cancel()
+    }
+
+    @Test
     fun `PairingActivity delegates Re-pair confirm to app-scoped RepairHandoffCoordinator and recovers on resume`() {
         val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         val repairBlock = activity.substringAfter("requirePin(TamperGuardActivity.REASON_REPAIR) {", "")
@@ -138,14 +220,26 @@ class RepairHandoff1647Test {
         assertTrue("Re-pair must show confirm dialog", repairBlock.contains("R.string.repair_confirm_title"))
         assertTrue("Re-pair must explain protection stops", repairBlock.contains("R.string.repair_confirm_body"))
         assertTrue("Re-pair must disable button while in flight", repairBlock.contains("repairButton.isEnabled = false"))
+        assertTrue("Re-pair must re-enable button on failure", repairBlock.contains("repairButton.isEnabled = true"))
         assertTrue("Re-pair must delegate to RepairHandoffCoordinator", repairBlock.contains("RepairHandoffCoordinator.startRepairHandoff"))
         assertFalse("Re-pair must NOT run inside Activity lifecycleScope", repairBlock.contains("lifecycleScope.launch"))
         assertTrue("onResume must invoke recoverPendingIfNeeded", activity.contains("RepairHandoffCoordinator.recoverPendingIfNeeded"))
 
         val coord = readSource("src/main/java/com/familyshield/agent/setup/RepairHandoffCoordinator.kt")
-        val notifyIdx = coord.indexOf("postUnpairedByParentPinBeforeClear(appContext)")
-        val clearIdx = coord.indexOf("settings.clearPairing()")
-        assertTrue("unpaired_by_parent_pin must be awaited before clearPairing", notifyIdx in 0 until clearIdx)
+        val coordinatorObject = coord.substringAfter("object RepairHandoffCoordinator")
+        assertTrue(
+            "production coordinator must route through RepairHandoffEngine instead of duplicating sequencing",
+            coordinatorObject.contains("RepairHandoffEngine(") &&
+                coordinatorObject.contains("engineFor(context, settings).startRepairHandoff") &&
+                coordinatorObject.contains("engineFor(context, settings).recoverPendingIfNeeded()"),
+        )
+        assertFalse(
+            "production coordinator must not launch its own duplicated coroutine",
+            coordinatorObject.contains("appScope.launch"),
+        )
+        val notifyIdx = coordinatorObject.indexOf("postUnpairedByParentPinBeforeClear(appContext)")
+        val clearIdx = coordinatorObject.indexOf("settings.clearPairing()")
+        assertTrue("coordinator must pass alert before clearPairing to engine", notifyIdx in 0 until clearIdx)
     }
 
     @Test

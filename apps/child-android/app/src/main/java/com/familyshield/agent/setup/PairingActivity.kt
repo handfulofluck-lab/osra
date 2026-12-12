@@ -2042,17 +2042,28 @@ class PairingActivity : ComponentActivity() {
                                     .setNegativeButton(R.string.repair_confirm_cancel, null)
                                     .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
                                         repairButton.isEnabled = false
-                                        RepairHandoffCoordinator.startRepairHandoff(
+                                        val started = RepairHandoffCoordinator.startRepairHandoff(
                                             context = applicationContext,
                                             settings = settings,
-                                        ) {
-                                            runOnUiThread {
-                                                if (!isFinishing && !isDestroyed) {
-                                                    activeGuidedStage = null
-                                                    skippedPermissionSteps.clear()
-                                                    showForm()
+                                            onComplete = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        activeGuidedStage = null
+                                                        skippedPermissionSteps.clear()
+                                                        showForm()
+                                                    }
                                                 }
-                                            }
+                                            },
+                                            onFailure = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        repairButton.isEnabled = true
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        if (started == null && !RepairHandoffCoordinator.isInProgress()) {
+                                            repairButton.isEnabled = true
                                         }
                                     }
                                     .show()
