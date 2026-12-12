@@ -10,12 +10,14 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 import 'test_app.dart';
 
 const _domain = 'example.com';
@@ -63,6 +65,8 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadFrameFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('formats an isolated hostname only inside the authenticated app', () {
@@ -218,4 +222,70 @@ void main() {
       expect(find.textContaining(_domain), findsOneWidget);
     }
   });
+
+  for (final (locale, name) in [
+    (const Locale('en'), 'Sara'),
+    (const Locale('ar'), 'سارة'),
+  ]) {
+    testWidgets(
+        'long-host warning detail at 320 dp and 200% ${locale.languageCode}',
+        (tester) async {
+      // Mutant: force the domain into a single non-wrapping row or remove
+      // bidi isolation in the rendered detail body.
+      const host = 'long-website-name-for-parent-alerts.example.com';
+      final alertJson = {
+        ..._alertJson,
+        'metadata': {
+          'domain': host,
+          'bodyKey': 'alertBodySuggestiveSite',
+          'bodyParams': {'childName': name, 'site': host},
+        },
+      };
+      final alert = Alert.fromJson(alertJson);
+      final api = FakeApiClient(standardRoutes(
+        familyMe: familyMeTwoChildren(alexName: name),
+        alerts: [alertJson],
+      ));
+      tester.view.physicalSize = const Size(320, 1150);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: localizedTestApp(
+          RepaintBoundary(
+            key: const ValueKey('frameRoot'),
+            child: AlertDetailScreen(
+              alertId: alert.id,
+              initialAlert: alert,
+              nowProvider: () => DateTime(2026, 12, 13, 1),
+            ),
+          ),
+          locale: locale,
+          textDirection: locale.languageCode == 'ar'
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          theme: withFrameFonts(AppTheme.light),
+        ),
+      ));
+      await _settle(tester);
+
+      final l10n = lookupAppLocalizations(locale);
+      expect(find.text(l10n.alertTitleSuggestiveSite), findsOneWidget);
+      expect(
+        find.text(l10n.alertBodySuggestiveSite(
+            firstStrongIsolate(name), ltrIsolate(host))),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.alertActionBlockSite), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await maybeCaptureFrame(
+          tester, '1817-detail-${locale.languageCode}-320-200.png');
+    });
+  }
 }
