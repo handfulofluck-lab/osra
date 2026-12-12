@@ -664,6 +664,48 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(raced.statusCode).toBe(401);
     expect(raced.json()).toEqual({ error: "invalid_or_expired_challenge" });
 
+    // osra-security#151 (Codex 7648110141): the challenge carries the version its password check saw. A change
+    // that commits after the challenge was created (here without its challenge invalidation, to isolate this
+    // guard) leaves the snapshot and the post-spend row agreeing, so only the stored version catches it.
+    // Mutant: drop the parentSessionVersion comparison in sms-verify and this answers 200.
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parentRow }));
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login");
+    const loginStep3 = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(loginStep3.json().error).toBe("mfa_sms_required");
+    const thirdCode = extractSixDigitCode(sms.sent.at(-1)!.body);
+    parentRow.sessionVersion += 1;
+    const afterChange = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login/sms-verify",
+      payload: { challengeId: loginStep3.json().challengeId, code: thirdCode },
+    });
+    expect(afterChange.statusCode).toBe(401);
+    expect(afterChange.json()).toEqual({ error: "invalid_or_expired_challenge" });
+
+    // The challenge itself is only created while the row still has the checked version: a change that commits
+    // between the password check and the challenge write gets the neutral refusal, and no text is sent.
+    // Mutant: drop the locked-version check before the challenge create and a text goes out (sent grows).
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login");
+    const sentBefore = sms.sent.length;
+    let emailReads = 0;
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { email?: string } }) => {
+      const copy = { ...parentRow };
+      if (where?.email && ++emailReads === 1) parentRow.sessionVersion += 1; // commits right after the check's read
+      return copy;
+    });
+    const staleLogin = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(staleLogin.statusCode).toBe(401);
+    expect(staleLogin.json()).toEqual({ error: "invalid_credentials" });
+    expect(sms.sent).toHaveLength(sentBefore);
+
     await app.close();
   });
 

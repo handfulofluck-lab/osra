@@ -479,7 +479,14 @@ export async function authRoutes(app: FastifyInstance) {
           targetPhone: normalizedPhone,
           code: otpCode,
         });
-        await prisma.$transaction(async (tx) => {
+        // osra-security#151: the challenge is created under the same `Parent` row lock a credential change takes
+        // (`invalidateSessionsBefore`), and only while the row still has the sessions version whose password was
+        // checked above. That version is stored on the challenge and compared again at `/login/sms-verify`.
+        const checkedVersion = parent.sessionVersion ?? 0;
+        const created = await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+          const locked = await tx.parent.findUnique({ where: { id: parent.id }, select: { sessionVersion: true } });
+          if (!locked || (locked.sessionVersion ?? 0) !== checkedVersion) return false;
           await tx.phoneVerificationChallenge.updateMany({
             where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
             data: { invalidatedAt: now },
@@ -492,9 +499,16 @@ export async function authRoutes(app: FastifyInstance) {
               targetPhone: normalizedPhone,
               codeDigest,
               expiresAt,
+              parentSessionVersion: checkedVersion,
             },
           });
+          return true;
         });
+        if (!created) {
+          // The credentials changed after they were checked: no text, no challenge, the neutral refusal.
+          await releaseSmsCooldown(parent.id, "login");
+          return reply.code(401).send({ error: "invalid_credentials" });
+        }
         const otpSender = getOtpSender();
         let smsStatus: "accepted" | "temporarily_failed" | "permanently_failed" | "disabled" = "temporarily_failed";
         try {
@@ -1882,9 +1896,14 @@ export async function authRoutes(app: FastifyInstance) {
     // against a row that already carries the new version (sign-ins also re-check the version they read,
     // `mintFencedSession`), and a failure anywhere rolls all of it back: old password, old sessions, code unspent.
     const codeSpent = new Error("recovery_code_spent");
+    const staleSnapshot = new Error("credentials_changed");
     let committed: number | null;
     try {
       committed = await revokeAllRefreshTokens(parent.id, async (tx) => {
+        // Under the row lock: the account must still have the sessions version whose current password (and
+        // second step) was checked above. Otherwise another change committed in between; refuse, write nothing.
+        const locked = await tx.parent.findUnique({ where: { id: parent.id }, select: { sessionVersion: true } });
+        if (!locked || (locked.sessionVersion ?? 0) !== (parent.sessionVersion ?? 0)) throw staleSnapshot;
         if (recoveryCodeId) {
           // One-time use: of two concurrent requests with the same code, exactly one flips `usedAt`.
           const claimed = await tx.parentMfaRecoveryCode.updateMany({
@@ -1903,6 +1922,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (err === codeSpent) {
         return reply.code(401).send({ error: parent.mfaSecret ? "mfa_required" : "mfa_recovery_code_required" });
       }
+      if (err === staleSnapshot) return reply.code(401).send({ error: "invalid_credentials" });
       throw err;
     }
     if (committed === null) throw new Error("password change committed no sessions version");
@@ -1966,7 +1986,13 @@ export async function authRoutes(app: FastifyInstance) {
     allowedPurposes: PhoneChallengePurpose[];
     code: string;
   }): Promise<
-    | { ok: true; challenge: { id: string; parentId: string; purpose: PhoneChallengePurpose; targetPhone: string } }
+    | {
+      ok: true;
+      challenge: {
+        id: string; parentId: string; purpose: PhoneChallengePurpose; targetPhone: string;
+        parentSessionVersion: number | null;
+      };
+    }
     | { ok: false; statusCode: number; error: string }
   > => {
     const challenge = await prisma.phoneVerificationChallenge.findUnique({ where: { id: opts.challengeId } });
@@ -2069,6 +2095,7 @@ export async function authRoutes(app: FastifyInstance) {
         parentId: challenge.parentId,
         purpose: challenge.purpose as PhoneChallengePurpose,
         targetPhone: challenge.targetPhone,
+        parentSessionVersion: typeof challenge.parentSessionVersion === "number" ? challenge.parentSessionVersion : null,
       },
     };
   };
@@ -2445,6 +2472,12 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "invalid_or_expired_challenge" });
     }
     if (!snapshot || snapshot.id !== parent.id || (snapshot.sessionVersion ?? 0) !== (parent.sessionVersion ?? 0)) {
+      return reply.code(401).send({ error: "invalid_or_expired_challenge" });
+    }
+    // osra-security#151: the version whose password check created this challenge must still be the account's.
+    // A challenge with none (written before the column) is refused; a new one is a sign-in away.
+    if (verification.challenge.parentSessionVersion === null ||
+        verification.challenge.parentSessionVersion !== (parent.sessionVersion ?? 0)) {
       return reply.code(401).send({ error: "invalid_or_expired_challenge" });
     }
     // No downgrade: if TOTP was enrolled while this SMS login challenge was open, refuse SMS login.

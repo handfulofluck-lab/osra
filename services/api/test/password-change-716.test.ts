@@ -383,6 +383,25 @@ describe("password change and sign-in share one session fence", () => {
     await app.close();
   });
 
+  // Codex 7648110141: the write itself requires the version that was checked. Mutant: drop the locked-version
+  // comparison inside the change transaction and this answers 200 with the new password written.
+  it("a change whose checked account state moved before the write is refused and writes nothing", async () => {
+    const app = await setup();
+    let reads = 0;
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) => {
+      const p = parents.find((x) => x.id === where.id)!;
+      const copy = { ...p };
+      if (++reads === 1) p.sessionVersion += 1; // another change commits right after this request's check read
+      return copy;
+    });
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: "invalid_credentials" });
+    expect(await argon2.verify(parents[0].passwordHash, PASSWORD)).toBe(true);
+    expect(writes.filter((w) => w.fields.includes("passwordHash") || w.fields.includes("sessionVersion"))).toEqual([]);
+    await app.close();
+  });
+
   it("the caller's replacement session carries the version the change committed and stays valid", async () => {
     const app = await setup();
     const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
