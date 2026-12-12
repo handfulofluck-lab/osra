@@ -58,6 +58,34 @@ Future<FakeApiClient> _pump(
   return api;
 }
 
+/// #1787: the fixture's `dev-1` (the device that sent the request) with a Screen Time report.
+Map<String, dynamic> _withIphoneScreenTime(
+    Map<String, dynamic> family, String state) {
+  return _editDev1(family, (d) => {
+        ...d,
+        'platform': 'ios',
+        'setup': {
+          'reportedAt': DateTime.now().toUtc().toIso8601String(),
+          'features': {'screen_time': state},
+        },
+      });
+}
+
+/// #1787: the fixture's `dev-1` on another platform.
+Map<String, dynamic> _withPlatform(Map<String, dynamic> family, String platform) =>
+    _editDev1(family, (d) => {...d, 'platform': platform});
+
+Map<String, dynamic> _editDev1(Map<String, dynamic> family,
+    Map<String, dynamic> Function(Map<String, dynamic>) edit) {
+  return {
+    ...family,
+    'devices': [
+      for (final d in (family['devices'] as List).cast<Map<String, dynamic>>())
+        d['id'] == 'dev-1' ? edit(d) : d,
+    ],
+  };
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -219,12 +247,52 @@ void main() {
     expect(api.calls('POST', _decisionPath), hasLength(1));
   });
 
-  testWidgets('known iOS requests do not expose the Android decision controls',
+  // #1787: the iPhone daily-limit shield now sends a real time request, so the parent answers it here.
+  testWidgets('an iPhone with Screen Time running offers the grant controls',
+      (tester) async {
+    final api = await _pump(tester, (_) => _grant,
+        family: _withIphoneScreenTime(familyMeMixedDevices(), 'ready'));
+    expect(_button('grant-15'), findsOneWidget);
+    expect(_button('grant-30'), findsOneWidget);
+    expect(_button('grant-60'), findsOneWidget);
+    expect(_button('decline'), findsOneWidget);
+    expect(find.text('Not available'), findsNothing);
+    await tester.tap(_button('grant-30'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', _decisionPath), hasLength(1));
+  });
+
+  testWidgets('an iPhone that has not reported yet still offers the grant',
       (tester) async {
     await _pump(tester, (_) => throw StateError('unexpected decision'),
         family: familyMeMixedDevices());
+    expect(_button('grant-15'), findsOneWidget);
+    expect(_button('decline'), findsOneWidget);
+  });
+
+  for (final state in ['unavailable', 'not_supported']) {
+    testWidgets('an iPhone whose Screen Time is $state keeps "Unavailable"',
+        (tester) async {
+      await _pump(tester, (_) => throw StateError('unexpected decision'),
+          family: _withIphoneScreenTime(familyMeMixedDevices(), state));
+      expect(_button('grant-15'), findsNothing);
+      expect(_button('decline'), findsNothing);
+      expect(find.text('Not available'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a computer never offers the time grant', (tester) async {
+    await _pump(tester, (_) => throw StateError('unexpected decision'),
+        family: _withPlatform(familyMeMixedDevices(), 'windows'));
     expect(_button('grant-15'), findsNothing);
-    expect(_button('decline'), findsNothing);
+    expect(find.text('Not available'), findsOneWidget);
+  });
+
+  testWidgets('the Android path is unchanged', (tester) async {
+    await _pump(tester, (_) => throw StateError('unexpected decision'),
+        family: _withPlatform(familyMeMixedDevices(), 'android'));
+    expect(_button('grant-15'), findsOneWidget);
+    expect(_button('decline'), findsOneWidget);
   });
 
   testWidgets('alert tile uses the P-20 build switch', (tester) async {
