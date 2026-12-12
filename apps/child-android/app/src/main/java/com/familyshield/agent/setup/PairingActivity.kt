@@ -365,6 +365,7 @@ class PairingActivity : ComponentActivity() {
     private var composeCode: String = ""
     private var composeName: String = ""
 
+    private var shownUpdate: String? = null
     private lateinit var root: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -744,6 +745,13 @@ class PairingActivity : ComponentActivity() {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
+                if (activityResumed && !parentSettingsOnDisplay() && pinStore.isConfigured() &&
+                    (stage == null || stage == GuidedStage.STATUS)
+                ) {
+                    shownUpdate = ChildUpdateSchedule.showForegroundUpdate(this@PairingActivity, shownUpdate)
+                } else {
+                    ChildUpdateSchedule.resumePending(applicationContext)
+                }
                 val resumeAction = SetupResumePolicy.pairedResumeAction(
                     pinConfigured = pinStore.isConfigured(),
                     activeStage = stage,

@@ -5,9 +5,9 @@
     <string name="brand_domain">osratech.com</string>
     <string name="lock_emergency_note">Acil aramalar çalışmaya devam eder.</string>
     <string name="sos_tile_label">OSRA SOS</string>
-    <string name="accessibility_service_label">OSRA erişilebilirlik</string>
+    <string name="accessibility_service_label">OSRA Kids erişilebilirlik</string>
     <string name="accessibility_description">OSRA, ebeveyninin ekran süresi kurallarını uygulamak için uygulama kullanımını izler.</string>
-    <string name="device_admin_label">OSRA ebeveyn denetimleri</string>
+    <string name="device_admin_label">OSRA Kids ebeveyn denetimleri</string>
     <string name="device_admin_description">OSRA\'nın cihazı kilitlemesine izin verir ve uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler.</string>
 
     <!-- ADR-0031 show_reset_code -->
@@ -154,7 +154,7 @@
     <string name="c05_grant_accessibility_title">Erişilebilirlik</string>
     <string name="c05_grant_accessibility_why">OSRA\'nın uygulamaları engellemesini ve sınırları uygulamasını sağlar. OSRA bu olmadan çalışamaz.</string>
     <string name="c05_grant_accessibility_button">Erişilebilirliğe izin ver</string>
-    <string name="setup_accessibility_settings_unavailable">Erişilebilirlik ayarları açılamadı. Ayarlar → Erişilebilirlik → İndirilen uygulamalar → OSRA yolunu açın ve OSRA\'yı etkinleştirin.</string>
+    <string name="setup_accessibility_settings_unavailable">Erişilebilirlik ayarları açılamadı. Ayarlar → Erişilebilirlik → İndirilen uygulamalar → OSRA Kids yolunu açın ve OSRA Kids\'i etkinleştirin.</string>
     <string name="c05_grant_usage_title">Kullanım erişimi</string>
     <string name="c05_grant_usage_why">Sınırların doğru işlemesi için her uygulamadaki ekran süreni sayar.</string>
     <string name="c05_grant_usage_button">Kullanım erişimine izin ver</string>
@@ -347,9 +347,9 @@
     <string name="lock_paused_internet_body">Eğitim uygulamaları çalışmaya devam eder.</string>
     <string name="miui_popup_confirm_hint">Bu telefon arka plan açılır pencerelerine ve kilit ekranına izin verilip verilmediğini bildirmiyor. Diğer izinler\'i açın, \"Arka planda çalışırken açılır pencereleri görüntüle\" ve \"Kilit ekranında göster\" seçeneklerini açıp aşağıdan onaylayın.</string>
     <string name="miui_popup_confirm_button">İkisini de açtım</string>
-    <string name="oem_hint_xiaomi_battery">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA › Otomatik başlatma Açık ve Pil tasarrufu → Kısıtlama yok.</string>
-    <string name="oem_hint_xiaomi_overlay">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA › Diğer izinler › Arka planda çalışırken açılır pencereleri görüntüle → İzin ver ve Kilit ekranında göster → İzin ver.</string>
-    <string name="oem_hint_xiaomi_accessibility">Xiaomi: OSRA için Otomatik başlatma açık değilse MIUI, yeniden başlatma sonrasında hizmeti kapatabilir.</string>
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA Kids › Otomatik başlatma Açık ve Pil tasarrufu → Kısıtlama yok.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA Kids › Diğer izinler › Arka planda çalışırken açılır pencereleri görüntüle → İzin ver ve Kilit ekranında göster → İzin ver.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: OSRA Kids için Otomatik başlatma açık değilse MIUI, yeniden başlatma sonrasında hizmeti kapatabilir.</string>
     <string name="miui_autostart_confirm_button">Bitti, ikisi de açık</string>
     <string name="miui_autostart_confirm_hint">Bu telefon \"Kısıtlama yok\" ayarını otomatik olarak kontrol edemiyor. Otomatik başlatma ve Kısıtlama yok açıldığında aşağıya dokunun.</string>
     <string name="miui_battery_part2_badge">Bölüm 2 / 2</string>
@@ -546,10 +546,10 @@
     <string name="pin_error_digits_only">PIN yalnızca rakamlardan oluşmalıdır.</string>
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
-    <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
-    <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA\" → Açık. Kendiliğinden kapanırsa \"OSRA\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
-    <string name="oem_hint_huawei_battery">Huawei: \"OSRA\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
-    <string name="oem_hint_coloros_battery">ColorOS: \"OSRA\" için pil ve uygulama ayarlarını açın; arka plan etkinliğine ve otomatik başlatmaya izin verin.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
+    <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: \"OSRA Kids\" için pil ve uygulama ayarlarını açın; arka plan etkinliğine ve otomatik başlatmaya izin verin.</string>
     <string name="device_admin_add_explanation">OSRA, bu uygulamanın kaldırılmasını önlemek ve ebeveynin istediğinde cihazı kilitlemek için cihaz yöneticisi iznine ihtiyaç duyar.</string>
     <string name="device_admin_disable_warning">OSRA cihaz yöneticisini kaldırmak bu cihazdaki ebeveyn denetimi korumasını kapatır. Ebeveyninize bildirim gönderilir.</string>
 </resources>

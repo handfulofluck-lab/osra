@@ -654,17 +654,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA et de l’accorder.';
+    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA et d’accorder l’accès à la localisation.';
+    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.';
+      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -672,11 +672,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA sur cet appareil et réessayez.';
+      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.';
+      'Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1394,7 +1394,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return 'Ouvrez OSRA sur l’iPhone de $child et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.';
+    return 'Ouvrez OSRA Kids sur l’iPhone de $child et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.';
   }
 
   @override
@@ -1779,7 +1779,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'Les données d’OSRA ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.';
+      'Les données d’OSRA Kids ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.';
 
   @override
   String get appearanceTitle => 'Apparence';
@@ -2396,7 +2396,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return 'Ouvrez OSRA sur le téléphone de $childName et choisissez Associer avec un code.';
+    return 'Ouvrez OSRA Kids sur le téléphone de $childName et choisissez Associer avec un code.';
   }
 
   @override
@@ -2472,12 +2472,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return 'Ouvrez OSRA sur l’appareil de $childName et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.';
+    return 'Ouvrez OSRA Kids sur l’appareil de $childName et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'Ce téléphone peut arrêter OSRA pour économiser la batterie. Autorisez OSRA à fonctionner en arrière-plan.';
+      'Ce téléphone peut arrêter OSRA Kids pour économiser la batterie. Autorisez OSRA Kids à fonctionner en arrière-plan.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3305,10 +3305,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleDataCleared =>
-      'Les données d’OSRA ont été effacées sur un téléphone';
+      'Les données d’OSRA Kids ont été effacées sur un téléphone';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA a été désinstallé';
+  String get alertTitleAppUninstalled => 'OSRA Kids a été désinstallé';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3549,11 +3549,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get grantInstallUpdates =>
-      'Autoriser OSRA à installer ses mises à jour';
+      'Autoriser OSRA Kids à installer ses mises à jour';
 
   @override
   String get phoneSetupUpdateStale =>
-      'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.';
+      'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
   String get grantNotificationListener => 'Accès aux notifications';
@@ -3618,7 +3618,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA.';
+      'Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA Kids.';
 
   @override
   String get alertTitleRing => 'Sonnerie du téléphone';
@@ -3662,7 +3662,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA et d’activer la sonnerie dans Réglages.';
+    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.';
   }
 
   @override
@@ -3972,7 +3972,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return 'Ouvrez OSRA sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
+    return 'Ouvrez OSRA Kids sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
   }
 
   @override
@@ -4120,12 +4120,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return 'OSRA a été réinstallé sur $model. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.';
+    return 'OSRA Kids a été réinstallé sur $model. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA a été désinstallé de l’appareil $model de $childName.';
+    return 'OSRA Kids a été désinstallé de l’appareil $model de $childName.';
   }
 
   @override
@@ -5449,7 +5449,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela.';
 
   @override
-  String get alertTitleAgentUpdated => 'OSRA a été mis à jour sur un téléphone';
+  String get alertTitleAgentUpdated =>
+      'OSRA Kids a été mis à jour sur un téléphone';
 
   @override
   String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
@@ -5524,7 +5525,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.';
 
   @override
-  String get alertBodyAgentUpdated => 'OSRA a été mis à jour sur un téléphone.';
+  String get alertBodyAgentUpdated =>
+      'OSRA Kids a été mis à jour sur un téléphone.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5654,43 +5656,52 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce code est incorrect. Vérifiez WhatsApp et réessayez.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA';
+  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA Kids';
 
   @override
-  String get alertTitleUpdateDeclined => 'Mise à jour OSRA non installée';
+  String get alertTitleUpdateDeclined => 'Mise à jour OSRA Kids non installée';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA utilise une ancienne version';
+  String get alertTitleUpdateOverdue =>
+      'OSRA Kids utilise une ancienne version';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
+    return '$childName n’a pas installé la mise à jour d’OSRA Kids. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
+    return 'Le téléphone de $childName utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.';
   }
 
   @override
   String alertTitleUpdateBlocked(String child) {
-    return 'Mise à jour d’OSRA nécessaire sur le téléphone de $child';
+    return 'Mise à jour d’OSRA Kids nécessaire sur le téléphone de $child';
   }
 
   @override
   String get alertTitleUpdateBlockedGeneric =>
-      'Mise à jour d’OSRA nécessaire sur le téléphone de votre enfant';
+      'Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant';
 
   @override
   String get alertBodyUpdateBlocked =>
-      'Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.';
+      'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.';
 
   @override
   String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5699,7 +5710,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5926,7 +5937,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction ».';
+      'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
 
   @override
   String get changePasswordMenu => 'Modifier le mot de passe';

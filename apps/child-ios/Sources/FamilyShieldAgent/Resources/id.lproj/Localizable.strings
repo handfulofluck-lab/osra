@@ -1,6 +1,7 @@
 /* #511: the iPhone block screen, the same wording as the Android agent (values-in/strings.xml). */
 "block_title_blocked" = "Aplikasi ini diblokir oleh orang tuamu";
 "block_request_access" = "Minta akses";
+"block_open_osra" = "Buka OSRA Kids";
 "block_exit_home" = "Tutup aplikasi";
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Diblokir oleh %1$@ hingga %2$@";

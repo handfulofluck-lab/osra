@@ -1,5 +1,5 @@
 <resources>
-    <string name="full_update_channel">OSRA ایپ اپ ڈیٹس</string>
+    <string name="full_update_channel">OSRA Kids ایپ اپ ڈیٹس</string>
     <string name="full_update_install">OSRA کو اپ ڈیٹ کی ضرورت ہے۔ انسٹال کرنے کے لیے ٹیپ کریں۔</string>
     <string name="full_update_permission">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت درکار ہے۔ ترتیبات کھولنے کے لیے ٹیپ کریں۔</string>
     <string name="full_update_guide_title">OSRA اپ ڈیٹ کریں</string>
@@ -14,4 +14,6 @@
     <string name="full_update_guide_not_now">ابھی نہیں</string>
     <string name="full_update_blocked_title">OSRA کو اپ ڈیٹ کی ضرورت ہے</string>
     <string name="full_update_blocked_body">انسٹال کرنے کے لیے ٹیپ کریں، یا اپنے والدین سے پوچھیں۔</string>
+    <string name="full_update_ready_body">OSRA Kids کا نیا ورژن تیار ہے۔ انسٹال جاری رکھیں پر ٹیپ کریں۔</string>
+    <string name="full_update_verification_refused">Android نے تصدیق کے دوران یہ اپ ڈیٹ روک دی۔ اپنے والدین سے مدد مانگیں۔</string>
 </resources>

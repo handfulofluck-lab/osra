@@ -648,17 +648,17 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA dan memberikannya.';
+    return '$command tidak dihantar kepada $device: telefon belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA Kids dan memberikannya.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon tiada kebenaran lokasi. Minta anak anda membuka OSRA dan memberikan kebenaran lokasi.';
+    return '$command tidak dihantar kepada $device: telefon tiada kebenaran lokasi. Minta anak anda membuka OSRA Kids dan memberikan kebenaran lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA di sana.';
+      'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA Kids di sana.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -666,11 +666,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Henti sementara internet tidak dapat dimulakan pada telefon anak anda. Buka OSRA di sana dan cuba lagi.';
+      'Henti sementara internet tidak dapat dimulakan pada telefon anak anda. Buka OSRA Kids di sana dan cuba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA yang lebih baharu pada telefon anak anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baharu pada telefon anak anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1380,7 +1380,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return 'Buka OSRA pada iPhone $child dan pilih apl yang ingin anda uruskan. Apl tersebut akan muncul di sini.';
+    return 'Buka OSRA Kids pada iPhone $child dan pilih apl yang ingin anda uruskan. Apl tersebut akan muncul di sini.';
   }
 
   @override
@@ -1674,7 +1674,7 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
-  String get scanQr => 'Imbas kod QR ini dengan apl anak OSRA.';
+  String get scanQr => 'Imbas kod QR ini dengan apl OSRA Kids.';
 
   @override
   String get typeSixDigit =>
@@ -1758,7 +1758,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'Data OSRA telah dikosongkan pada telefon ini, jadi perlindungannya terhenti. Benarkan hanya jika anda menjangkakan perkara ini.';
+      'Data OSRA Kids telah dikosongkan pada telefon ini, jadi perlindungannya terhenti. Benarkan hanya jika anda menjangkakan perkara ini.';
 
   @override
   String get appearanceTitle => 'Penampilan';
@@ -2371,7 +2371,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return 'Buka OSRA pada telefon $childName dan pilih Gandingkan dengan kod.';
+    return 'Buka OSRA Kids pada telefon $childName dan pilih Gandingkan dengan kod.';
   }
 
   @override
@@ -2447,12 +2447,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return 'Buka OSRA pada peranti $childName dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.';
+    return 'Buka OSRA Kids pada peranti $childName dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'Telefon ini mungkin menghentikan OSRA untuk menjimatkan bateri. Benarkan OSRA berjalan di latar belakang.';
+      'Telefon ini mungkin menghentikan OSRA Kids untuk menjimatkan bateri. Benarkan OSRA Kids berjalan di latar belakang.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3277,10 +3277,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Apl panggilan telah disekat, tetapi panggilannya terus berjalan di bawah skrin sekatan. OSRA tidak boleh menamatkan panggilan apl lain, jadi skrin kekal disekat sehingga panggilan tamat.';
 
   @override
-  String get alertTitleDataCleared => 'Data OSRA dikosongkan pada telefon';
+  String get alertTitleDataCleared => 'Data OSRA Kids dikosongkan pada telefon';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA telah dinyahpasang';
+  String get alertTitleAppUninstalled => 'OSRA Kids telah dinyahpasang';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3512,11 +3512,11 @@ class AppLocalizationsMs extends AppLocalizations {
   String get grantUsbDebugging => 'Nyahpepijat USB dimatikan';
 
   @override
-  String get grantInstallUpdates => 'Benarkan OSRA memasang kemas kininya';
+  String get grantInstallUpdates => 'Benarkan OSRA Kids memasang kemas kininya';
 
   @override
   String get phoneSetupUpdateStale =>
-      'Telefon ini tidak dapat menyemak kemas kini OSRA terkini.';
+      'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
   String get grantNotificationListener => 'Akses pemberitahuan';
@@ -3581,7 +3581,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'Pada iPhone, apl ini disembunyikan dan bukannya memaparkan skrin OSRA.';
+      'Pada iPhone, apl ini disembunyikan dan bukannya memaparkan skrin OSRA Kids.';
 
   @override
   String get alertTitleRing => 'Deringan telefon';
@@ -3624,7 +3624,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device tidak berdering: deringan dimatikan pada peranti itu. Minta anak anda membuka OSRA di situ dan hidupkan deringan dalam Tetapan.';
+    return '$device tidak berdering: deringan dimatikan pada peranti itu. Minta anak anda membuka OSRA Kids di situ dan hidupkan deringan dalam Tetapan.';
   }
 
   @override
@@ -3932,7 +3932,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return 'Buka OSRA pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
+    return 'Buka OSRA Kids pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
   }
 
   @override
@@ -4080,12 +4080,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return 'OSRA telah dipasang semula pada $model. Perlindungannya dimatikan sehingga ia digandingkan semula.';
+    return 'OSRA Kids telah dipasang semula pada $model. Perlindungannya dimatikan sehingga ia digandingkan semula.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA telah dinyahpasang daripada $model milik $childName.';
+    return 'OSRA Kids telah dinyahpasang daripada $model milik $childName.';
   }
 
   @override
@@ -5402,7 +5402,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleAgentUpdated =>
-      'OSRA telah dikemas kini pada sebuah telefon';
+      'OSRA Kids telah dikemas kini pada sebuah telefon';
 
   @override
   String get alertTitleDeviceSilent => 'Sebuah telefon berhenti melapor';
@@ -5478,7 +5478,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyAgentUpdated =>
-      'OSRA telah dikemas kini pada sebuah telefon.';
+      'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5606,43 +5606,51 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kod itu tidak betul. Semak WhatsApp dan cuba lagi.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'Kemas kini OSRA';
+  String get alertCategoryUpdateDeclined => 'Kemas kini OSRA Kids';
 
   @override
-  String get alertTitleUpdateDeclined => 'Kemas kini OSRA tidak dipasang';
+  String get alertTitleUpdateDeclined => 'Kemas kini OSRA Kids tidak dipasang';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+  String get alertTitleUpdateOverdue => 'OSRA Kids masih versi lama';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
+    return '$childName tidak memasang kemas kini OSRA Kids. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Telefon $childName menggunakan OSRA versi lama. Versi lama terus melindungi buat masa ini.';
+    return 'Telefon $childName menggunakan OSRA Kids versi lama. Versi lama terus melindungi buat masa ini.';
   }
 
   @override
   String alertTitleUpdateBlocked(String child) {
-    return 'OSRA perlu dikemas kini pada telefon $child';
+    return 'OSRA Kids perlu dikemas kini pada telefon $child';
   }
 
   @override
   String get alertTitleUpdateBlockedGeneric =>
-      'OSRA perlu dikemas kini pada telefon anak anda';
+      'OSRA Kids perlu dikemas kini pada telefon anak anda';
 
   @override
   String get alertBodyUpdateBlocked =>
-      'Telefon tidak dapat mengemas kini OSRA sendiri. Buka OSRA pada telefon itu dan ketik pemberitahuan kemas kini untuk memasangnya.';
+      'Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android menyekat kemas kini OSRA Kids semasa pengesahan. Buka OSRA Kids pada telefon itu untuk menyemak kemas kini.';
 
   @override
   String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5651,7 +5659,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\".';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5871,7 +5879,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'Telefon ini tidak membenarkan OSRA berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA dan tetapkan bateri kepada \"Tiada sekatan\".';
+      'Telefon ini tidak membenarkan OSRA Kids berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids dan tetapkan bateri kepada \"Tiada sekatan\".';
 
   @override
   String get changePasswordMenu => 'Tukar kata laluan';
