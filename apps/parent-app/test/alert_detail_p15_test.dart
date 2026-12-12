@@ -35,6 +35,7 @@ FakeApiClient _makeApi({
   String platform = 'android',
   bool withContext = false,
   bool contactUncertain = false,
+  String? direction,
 }) =>
     FakeApiClient({
       ...standardRoutes(
@@ -69,6 +70,7 @@ FakeApiClient _makeApi({
                 'preview': 'Flagged excerpt',
                 'contactUncertain': contactUncertain,
                 'createdAt': '2026-11-26T11:42:00Z',
+                if (direction != null) 'flaggedDirection': direction,
                 if (withContext) ...{
                   'flaggedDirection': 'inbound',
                   'contextBefore': [
@@ -196,7 +198,8 @@ void main() {
   // Mutant: forcing the P-15 switch branch to `if (false)` fails `p15AlertDetailScroll` / `p15Sender`.
   testWidgets('P-15 ON shows sender (#1059), can-be-wrong framing, Fix 2 Help Alex block Jay, #1065 vote footer, and NO Mark reviewed / encrypted banner',
       (tester) async {
-    final api = _makeApi();
+    // #1735: "Help Alex block Jay" belongs to a line the child received, so this row is an inbound one.
+    final api = _makeApi(direction: 'inbound');
     await tester.pumpWidget(_harness(api: api, p15Enabled: true));
     await tester.pumpAndSettle();
 

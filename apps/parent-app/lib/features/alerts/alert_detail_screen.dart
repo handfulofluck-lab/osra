@@ -11,6 +11,7 @@ import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
@@ -231,6 +232,15 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
+    // #1707: the child phone sends an English fallback sentence; the parent reads their own language.
+    case 'alertBodyBatteryExemptionLost':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_exemption_lost':
+      return l10n.alertBodyBatteryExemptionLost;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -311,6 +321,10 @@ String formatGeneralAlertBody(
       if (overdueChild.isNotEmpty) {
         return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
       }
+    case 'alertBodyUpdateBlocked':
+    case null when alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked':
+      return l10n.alertBodyUpdateBlocked;
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -716,7 +730,6 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
             ? l10n.socialAlertLatestAt(latestClock)
@@ -741,8 +754,19 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
+    // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
+    // This screen loads one message. For an alert that groups several it cannot see whether they all
+    // agree, so it uses only what the alert itself carries.
+    final flaggedEvent = concernId == null || alert.socialSourceEventIds.length > 1
+        ? null
+        : eventsAsync.valueOrNull
+            ?.where((event) => event.id == concernId)
+            .firstOrNull;
+    final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard = coachCardForAlert(alert.category, concernTypes);
+    final coachCard =
+        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1129,6 +1153,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 alert.title,
                 isEnglish: isEnglish,
                 tamperType: alert.metadata['type']?.toString(),
+                childName: child?.displayName ??
+                    (alert.metadata['bodyParams'] as Map?)?['childName']
+                        ?.toString(),
               );
     final sevDot = tokens.severityDot(alert.severity);
     final contextParts = isChildDeleted

@@ -418,6 +418,8 @@
     <string name="c03_reply_granted_line">Ibu bapa anda memberikan lebih masa skrin kepada anda.</string>
     <string name="c03_reply_declined_title">Bukan hari ini</string>
     <string name="c03_reply_declined_line">Ibu bapa anda tidak menambah masa tambahan buat masa ini.</string>
+    <string name="time_request_notice_approved">Ibu bapa kamu menambah %1$s.</string>
+    <string name="time_request_notice_declined">Bukan hari ini. Tiada masa ditambah.</string>
     <string name="c03_sent_to_line">Dihantar kepada %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tiada had masa skrin harian aktif buat masa ini.</string>
     <string name="c03_footer_honest">Anda akan melihat jawapannya dalam Permintaan. Satu permintaan pada satu masa.</string>

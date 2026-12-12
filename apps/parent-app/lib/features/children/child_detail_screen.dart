@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app_messenger.dart';
 import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -44,7 +45,9 @@ import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
+import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
+import '../social/social_direction.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -291,14 +294,17 @@ class _OverviewTab extends ConsumerWidget {
                           ),
                           key: ValueKey('deviceCardSubtitle-${d.id}'),
                         ),
-                        trailing: canManageDevices
-                            ? PopupMenuButton<String>(
+                        // #1687: every parent who sees the card reaches "About this device"; the
+                        // manage entries appear only for a parent who can manage devices.
+                        trailing: PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
                                 tooltip: MaterialLocalizations.of(context)
                                     .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'rename') {
+                                  if (value == 'about') {
+                                    showAboutDeviceSheet(context, d);
+                                  } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
@@ -308,7 +314,8 @@ class _OverviewTab extends ConsumerWidget {
                                   final errorColor = Theme.of(menuContext)
                                       .colorScheme
                                       .error;
-                                  return [
+                                  return <PopupMenuEntry<String>>[
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('renameDeviceMenuItem-${d.id}'),
                                       value: 'rename',
@@ -321,6 +328,20 @@ class _OverviewTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    PopupMenuItem(
+                                      key: ValueKey('aboutDeviceMenuItem-${d.id}'),
+                                      value: 'about',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.info_outline, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.aboutDeviceMenu)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (canManageDevices) const PopupMenuDivider(),
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('removeDeviceMenuItem-${d.id}'),
                                       value: 'remove',
@@ -341,8 +362,7 @@ class _OverviewTab extends ConsumerWidget {
                                     ),
                                   ];
                                 },
-                              )
-                            : null,
+                              ),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
@@ -526,6 +546,19 @@ class _OverviewTab extends ConsumerWidget {
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
+            // above moves and main's owner-only remove-child block stays last.
+            Card(
+              child: ListTile(
+                key: const ValueKey('screenTimeScreenTile'),
+                leading: const Icon(Icons.hourglass_bottom),
+                title: Text(l10n.screenTime),
+                subtitle: Text(l10n.screenTimeOpenDesc),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
+                onTap: () => context.push('/child/$childId/screen-time'),
               ),
             ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
@@ -1729,9 +1762,13 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        ? l10n.socialAlertFromContactOnly(contactName == null
-            ? l10n.socialAlertUnknownContact
-            : firstStrongIsolate(contactName))
+        // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+        ? socialContactHeaderLine(
+            l10n,
+            alertFlaggedDirection(alert),
+            contactName == null
+                ? l10n.socialAlertUnknownContact
+                : firstStrongIsolate(contactName))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
@@ -1784,6 +1821,9 @@ class AlertTile extends ConsumerWidget {
                   alert.title,
                   isEnglish: context.localeName.startsWith('en'),
                   tamperType: alert.metadata['type']?.toString(),
+                  childName: child?.displayName ??
+                      (alert.metadata['bodyParams'] as Map?)?['childName']
+                          ?.toString(),
                 );
       socialLatestLine = null;
       final category = isTimeRequest
@@ -2006,36 +2046,34 @@ Future<void> _renameDevice(
     );
     ref.invalidate(familyProvider);
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: kRenameDeviceUndoWindow,
-        content: Text(l10n.renameDeviceSuccess),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            setOverride(previousDisplayName);
-            unawaited(() async {
-              try {
-                await api.patch(
-                  '/v1/devices/${device.id}',
-                  data: {'displayName': previousDisplayName},
-                );
-                ref.invalidate(familyProvider);
-              } catch (e) {
-                setOverride(nextDisplayName);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
-                    ),
-                  ),
-                );
-              }
-            }());
-          },
-        ),
-      ),
+    // #1714: times out after the undo window and leaves with this screen (it used to stay until
+    // dismissed and follow the parent to Home).
+    showUndoSnackBar(
+      messenger,
+      duration: kRenameDeviceUndoWindow,
+      message: l10n.renameDeviceSuccess,
+      undoLabel: l10n.undo,
+      onUndo: () {
+        setOverride(previousDisplayName);
+        unawaited(() async {
+          try {
+            await api.patch(
+              '/v1/devices/${device.id}',
+              data: {'displayName': previousDisplayName},
+            );
+            ref.invalidate(familyProvider);
+          } catch (e) {
+            setOverride(nextDisplayName);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                ),
+              ),
+            );
+          }
+        }());
+      },
     );
   } catch (e) {
     restoreOverride();

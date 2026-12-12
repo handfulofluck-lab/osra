@@ -409,18 +409,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get consentMethodLabel => 'Metode persetujuan';
 
   @override
-  String get consentMethodSmsPlus => 'SMS disertai konfirmasi';
-
-  @override
-  String get consentMethodKba => 'Pertanyaan berbasis pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Pencocokan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kartu kredit';
-
-  @override
   String get jurisdictionLabel => 'Di mana keluarga Anda tinggal?';
 
   @override
@@ -2616,7 +2604,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Konfirmasi cara Anda memastikan bahwa Anda adalah orang tua atau wali anak ini.';
+      'Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
   String get consentWithdrawAction => 'Cabut persetujuan';
@@ -3237,6 +3225,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleAppBlocked => 'Aplikasi diblokir';
+
+  @override
+  String get alertTitleTimeRequest => 'Permintaan waktu tambahan';
 
   @override
   String get alertTitleGeofence => 'Peringatan tempat';
@@ -5086,6 +5077,19 @@ class AppLocalizationsId extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Terkirim';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Dikirim ke $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Chat dengan $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Pengirim belum dipastikan';
+
+  @override
   String get chatNameUncertainTitle => 'Nama obrolan belum pasti';
 
   @override
@@ -5157,6 +5161,14 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyLocationRestored =>
       'Lokasi kembali aktif untuk perangkat ini. Penggunaan normal dilanjutkan.';
+
+  @override
+  String get alertTitleAccessibilityRestored =>
+      'Aksesibilitas diaktifkan kembali';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Aksesibilitas kembali aktif untuk perangkat ini. Perlindungan dilanjutkan.';
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
@@ -5591,6 +5603,19 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'OSRA perlu diperbarui di ponsel $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'OSRA perlu diperbarui di ponsel anak Anda';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Ponsel tidak dapat memperbarui OSRA sendiri. Buka OSRA di ponsel tersebut dan ketuk notifikasi pembaruan untuk memasangnya.';
+
+  @override
   String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
@@ -5672,4 +5697,160 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Atur';
+
+  @override
+  String get consentDeclaredByParent => 'Dinyatakan oleh orang tua';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Batas, waktu tambahan, dan penggunaan hari ini';
+
+  @override
+  String get stAddTimeHeader => 'Tambah waktu · hari ini saja';
+
+  @override
+  String get stEveryWeekHeader => 'Setiap minggu';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Belum tersedia di iPhone: waktu terpakai dan batas harian hanya berlaku di ponsel Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'Tersisa $left hari ini';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Kurangi waktu untuk $label';
+  }
+
+  @override
+  String get stLoadFailed => 'Tidak dapat memuat durasi layar.';
+
+  @override
+  String stMore(String label) {
+    return 'Tambah waktu untuk $label';
+  }
+
+  @override
+  String get stNeverCounted => 'Selalu diizinkan';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi selalu diizinkan',
+      one: '1 aplikasi selalu diizinkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Belum ada aplikasi yang selalu diizinkan';
+
+  @override
+  String get stNoLimit => 'Tanpa batas';
+
+  @override
+  String get stNoLimitSet => 'Belum ada batas harian';
+
+  @override
+  String get stNoUseYet =>
+      'Belum ada penggunaan aplikasi yang dilaporkan hari ini';
+
+  @override
+  String stOverLimit(String over) {
+    return 'Melebihi batas hari ini sebesar $over';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
+
+  @override
+  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Hapus batas durasi layar untuk sisa hari ini';
+
+  @override
+  String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
+
+  @override
+  String get stSaveFailed => 'Tidak dapat menyimpan batas.';
+
+  @override
+  String get stSaved =>
+      'Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.';
+
+  @override
+  String get stSchoolDays => 'Hari sekolah';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used terpakai dari $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used terpakai hari ini';
+  }
+
+  @override
+  String get stView => 'Lihat';
+
+  @override
+  String get stWeekend => 'Akhir pekan';
+
+  @override
+  String get stWhereTimeWent => 'Penggunaan waktu hari ini';
+
+  @override
+  String get aboutDeviceMenu => 'Tentang perangkat ini';
+
+  @override
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Versi';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Lengkap';
+
+  @override
+  String get aboutDeviceEditionStore => 'Toko';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi diperbarui $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Akan muncul setelah perangkat ini terhubung lagi.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Pengaturan baterai perlu perhatian';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Ponsel ini tidak mengizinkan OSRA berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA dan atur baterai ke \"Tidak ada pembatasan\".';
 }

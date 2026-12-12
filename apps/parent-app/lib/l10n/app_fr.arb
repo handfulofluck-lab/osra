@@ -179,10 +179,6 @@
   "childDetails": "Détails de l’enfant",
   "consentNotice": "Avant d’ajouter un enfant, nous devons confirmer que vous êtes son parent ou son représentant légal.",
   "consentMethodLabel": "Mode de vérification du consentement",
-  "consentMethodSmsPlus": "SMS suivi d’une confirmation",
-  "consentMethodKba": "Questions de vérification d’identité",
-  "consentMethodFaceMatch": "Comparaison des visages",
-  "consentMethodCreditCard": "Carte bancaire",
   "jurisdictionLabel": "Où vit votre famille ?",
   "childNameLabel": "Nom de l’enfant",
   "birthYearLabel": "Année de naissance",
@@ -1515,7 +1511,7 @@
   "consentGrantBusy": "Enregistrement…",
   "consentRenewTitle": "Renouveler le consentement",
   "consentRenewNote": "Le consentement expire bientôt. Renouvelez-le maintenant pour que la surveillance se poursuive sans interruption.",
-  "consentRegrantNotice": "Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.",
+  "consentRegrantNotice": "Confirmez que vous êtes le parent ou le représentant légal de cet enfant.",
   "consentWithdrawAction": "Retirer le consentement",
   "consentWithdrawOnlyOwner": "Seule la personne responsable de la famille peut retirer le consentement.",
   "consentWithdrawUnavailable": "Il n’y a aucun consentement actif à retirer.",
@@ -1816,6 +1812,7 @@
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
+  "alertTitleTimeRequest": "Demande de temps supplémentaire",
   "alertTitleGeofence": "Alerte de lieu",
   "alertTitleAiConcern": "Contenu préoccupant",
   "alertTitleCyberbullying": "Cyberharcèlement possible",
@@ -2307,7 +2304,7 @@
       }
     }
   },
-  "socialAlertFromContactOnly": "Avec {contact}",
+  "socialAlertFromContactOnly": "De {contact}",
   "@socialAlertFromContactOnly": {
     "placeholders": {
       "contact": {
@@ -3208,6 +3205,9 @@
   "socialContextAfterLabel": "Messages ultérieurs",
   "socialContextDirectionInbound": "Reçu",
   "socialContextDirectionOutbound": "Envoyé",
+  "socialAlertSentToContact": "Envoyé à {contact}",
+  "socialAlertChatWithContact": "Avec {contact}",
+  "socialContextDirectionUnknown": "Expéditeur non confirmé",
   "chatNameUncertainTitle": "Nom de la conversation incertain",
   "chatNameUncertainBody": "Nous n’avons pas pu déterminer avec certitude de quelle conversation provient ce message. Si le message vous inquiète, parlez-en avec votre enfant et regardez son téléphone ensemble.",
   "chatNameUncertainButton": "Compris",
@@ -3278,6 +3278,8 @@
   "alertBodyLocationDisabled": "Les services de localisation ont été désactivés sur cet appareil. Les autres applications sont bloquées jusqu’à ce que la localisation soit réactivée.",
   "alertTitleLocationRestored": "Localisation réactivée",
   "alertBodyLocationRestored": "La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.",
+  "alertTitleAccessibilityRestored": "Accessibilité réactivée",
+  "alertBodyAccessibilityRestored": "L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.",
   "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres du téléphone et réessayez.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {
@@ -3601,6 +3603,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "Mise à jour d’OSRA nécessaire sur le téléphone de {child}",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA nécessaire sur le téléphone de votre enfant",
+  "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
   "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
   "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",
@@ -3654,5 +3667,46 @@
   "setupRoutineSkip": "Passer pour le moment",
   "setupRoutineCardTitle": "Configurer la routine de {child}",
   "setupRoutineCardBody": "Aucune limite de temps d’écran, d’heure du coucher ni d’heures d’école pour l’instant.",
-  "setupRoutineCardAction": "Configurer"
+  "setupRoutineCardAction": "Configurer",
+  "consentDeclaredByParent": "Déclaré par le parent",
+  "aboutDeviceMenu": "À propos de cet appareil",
+  "aboutDeviceRowApp": "Application OSRA",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Édition",
+  "aboutDeviceEditionFull": "Complète",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "Système",
+  "aboutDeviceAppUpdated": "Application mise à jour le {date}",
+  "aboutDeviceNotReported": "Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.",
+  "aboutDeviceAppKids": "OSRA Kids",
+  "screenTimeOpenDesc": "Limites, temps supplémentaire et utilisation du jour",
+  "stAddTimeHeader": "Ajouter du temps · aujourd’hui uniquement",
+  "stEveryWeekHeader": "Chaque semaine",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.",
+  "stLeftToday": "Il reste {left} aujourd’hui",
+  "stLess": "Moins de temps ({label})",
+  "stLoadFailed": "Impossible de charger le temps d’écran.",
+  "stMore": "Plus de temps ({label})",
+  "stNeverCounted": "Toujours autorisées",
+  "stNeverCountedCount": "{count, plural, =1{1 application est toujours autorisée} other{{count} applications sont toujours autorisées}}",
+  "stNeverCountedNone": "Aucune application n’est toujours autorisée pour le moment",
+  "stNoLimit": "Aucune limite",
+  "stNoLimitSet": "Aucune limite quotidienne définie",
+  "stNoUseYet": "Aucune utilisation d’application signalée aujourd’hui",
+  "stOverLimit": "{over} au-delà de la limite du jour",
+  "stRestOfTodayHint": "L’heure du coucher et les applications bloquées continuent de s’appliquer.",
+  "stRestOfTodayHold": "Suppression de la limite pour le reste de la journée",
+  "stRestOfTodayLabel": "Supprimer la limite de temps d’écran pour le reste de la journée",
+  "stSameAsSchoolDays": "Identique aux jours d’école",
+  "stSaveFailed": "Impossible d’enregistrer la limite.",
+  "stSaved": "Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.",
+  "stSchoolDays": "Jours d’école",
+  "stUsedOf": "Temps utilisé : {used} sur {limit}",
+  "stUsedToday": "Temps utilisé aujourd’hui : {used}",
+  "stView": "Afficher",
+  "stWeekend": "Week-end",
+  "stWhereTimeWent": "Répartition du temps aujourd’hui",
+  "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
+  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction »."
 }

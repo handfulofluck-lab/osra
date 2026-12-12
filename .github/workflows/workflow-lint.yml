@@ -76,6 +76,16 @@ jobs:
         # them was a test. This runs the six fixtures; it needs no simulator and takes a second.
         run: bash apps/child-ios/scripts/test-classify-launch-failure.sh
 
+      - name: The iPhone real-API job's parent side retries and reports as its rows say (#1749)
+        # `live-api.mjs` seeds the job and allows the iPhone's pairing claim. Two failures in one night came from
+        # a slow runner and left no cause in the log. These rows drive its retry and its claim watch with a fake
+        # API and a fake clock: one retry and never a second, a 503 does not end the watch, nothing but the
+        # simulator's claim is allowed, and giving up names the polls and the last answer. The second line checks, on fixtures, that the log
+        # printer keeps the cause when five hundred claim polls follow it. No simulator needed.
+        run: |
+          node --test apps/child-ios/scripts/live-api.test.mjs
+          bash apps/child-ios/scripts/test-show-live-api-logs.sh
+
       - name: Each suite's path filter covers what the suite reads (2026-10-24)
         # The build-and-test workflows run only when their paths change, so a path list that misses an
         # input is a suite that silently stops running on the PRs that can break it. The self-test proves

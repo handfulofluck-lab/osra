@@ -310,6 +310,9 @@ model Child {
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+  usageLocalDays AppUsageLocalDaily[]
+  /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
+  usageLocalStartDay DateTime? @db.Date
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -525,6 +528,7 @@ model ActivityEvent {
   ts        DateTime @default(now())
   type      String
   payload   Json     @default("{}")
+  usageLocalDay DateTime? @db.Date
   @@index([childId, ts])
 }
 
@@ -542,6 +546,21 @@ model AppUsageDaily {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   @@unique([childId, deviceId, day, app])
   @@index([childId, day])
+}
+
+/// Family-local reporting totals (#1712). `day` is the local calendar date, independent of the UTC archive.
+model AppUsageLocalDaily {
+  childId           String
+  deviceId          String   @default("")
+  day               DateTime @db.Date
+  app               String
+  telemetryMinutes  Int      @default(0)
+  activityMinutes   Int      @default(0)
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([childId, deviceId, day, app])
+  @@index([childId, day])
+  @@index([day])
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
@@ -580,6 +599,8 @@ model SocialEvent {
   templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
+  /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
+  direction     String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
