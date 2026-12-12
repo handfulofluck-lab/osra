@@ -17,6 +17,12 @@ internal object ConversationCapturePolicy {
         val windowId: Int? = null,
         /** #1476 (Kimi Code): adapter position of the list item this node sits in, when the list exposes it. */
         val listItemIndex: Int? = null,
+        /** #1708: optional horizontal screen bounds of this node (positive width only) for bubble side verification. */
+        val boundsLeft: Int? = null,
+        val boundsRight: Int? = null,
+        /** #1708 / osra-security#148: horizontal bounds of this bubble's enclosing `conversation_row_text` container. */
+        val rowBoundsLeft: Int? = null,
+        val rowBoundsRight: Int? = null,
     )
 
     data class Conversation(
@@ -59,6 +65,9 @@ internal object ConversationCapturePolicy {
         nodes: List<VisibleNode>,
         packageId: String = "com.whatsapp",
         listItemCount: Int? = null,
+        containerLeft: Int? = null,
+        containerRight: Int? = null,
+        isRtl: Boolean? = null,
     ): Conversation? {
         if (nodes.isEmpty()) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
@@ -71,12 +80,29 @@ internal object ConversationCapturePolicy {
             ScanQueuePolicy.textLines(node.text).map { text -> node to text }
         }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
+        val resolvedIsRtl = isRtl ?: inferWhatsAppRtlFromStatusAnchors(
+            messageNodes = messageRows.map { it.first },
+            nodes = nodes,
+            packageId = packageId,
+            containerLeft = containerLeft,
+            containerRight = containerRight,
+        )
         val windowId = messageRows.mapNotNull { it.first.windowId }.distinct().singleOrNull()
             ?: nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }?.windowId
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
-            directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            directions = messageRows.map { (node, _) ->
+                directionFor(
+                    rowKey = node.conversationRowKey,
+                    bubbleNode = node,
+                    nodes = nodes,
+                    packageId = packageId,
+                    containerLeft = node.rowBoundsLeft ?: containerLeft,
+                    containerRight = node.rowBoundsRight ?: containerRight,
+                    isRtl = resolvedIsRtl,
+                )
+            },
             listItemCount = listItemCount?.takeIf { it > 0 },
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
             windowId = windowId,
@@ -93,7 +119,94 @@ internal object ConversationCapturePolicy {
     private fun isBubbleParent(parentId: String, packageId: String): Boolean =
         matches(parentId, "conversation_text_row", packageId) || matches(parentId, "conversation_row_text", packageId)
 
-    private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
+    /**
+     * #1708: positive-only direction classification for a recognised WhatsApp bubble row.
+     *
+     * - Returns `null` when the row lacks a verified `date` sibling (partial/unverified row).
+     * - Returns [Direction.OUTBOUND] when WhatsApp's `status` tick `ImageView` is present in the row.
+     * - **Never assumes [Direction.INBOUND] from the absence of `status`:** on MIUI and freshly sent
+     *   rows, `status` can be absent or unexposed on the child's own sent messages. Without `status`,
+     *   direction is verified ONLY when clear horizontal bubble alignment inside the conversation
+     *   container separates start-aligned (`INBOUND`) from end-aligned (`OUTBOUND`) bubbles (respecting
+     *   RTL layout direction); otherwise returns [Direction.UNKNOWN] so Parent never shows an inverted
+     *   "Received" label or victim coaching for the child's own message.
+     */
+    private enum class BubbleSide { LEFT, RIGHT, AMBIGUOUS }
+
+    private fun bubbleSide(
+        bubbleLeft: Int?,
+        bubbleRight: Int?,
+        containerLeft: Int?,
+        containerRight: Int?,
+    ): BubbleSide {
+        if (bubbleLeft == null || bubbleRight == null || containerLeft == null || containerRight == null) {
+            return BubbleSide.AMBIGUOUS
+        }
+        val containerWidth = containerRight - containerLeft
+        val bubbleWidth = bubbleRight - bubbleLeft
+        if (containerWidth <= 0 || bubbleWidth <= 0) return BubbleSide.AMBIGUOUS
+        if (bubbleLeft < containerLeft - containerWidth / 10 || bubbleRight > containerRight + containerWidth / 10) {
+            return BubbleSide.AMBIGUOUS
+        }
+        val leftMargin = (bubbleLeft - containerLeft).coerceAtLeast(0)
+        val rightMargin = (containerRight - bubbleRight).coerceAtLeast(0)
+        val maxAnchorMargin = (containerWidth * 20) / 100
+        val minAsymmetry = (containerWidth * 15) / 100
+        return when {
+            rightMargin <= maxAnchorMargin && (leftMargin - rightMargin) >= minAsymmetry -> BubbleSide.RIGHT
+            leftMargin <= maxAnchorMargin && (rightMargin - leftMargin) >= minAsymmetry -> BubbleSide.LEFT
+            else -> BubbleSide.AMBIGUOUS
+        }
+    }
+
+    /**
+     * #1708 / osra-security#148: infers WhatsApp's own layout direction (`false` = LTR, `true` = RTL)
+     * strictly from WhatsApp's own captured conversation tree (never from OSRA's app configuration).
+     * Any `status`-tick-verified outgoing bubble with unambiguous horizontal alignment inside its own
+     * conversation container anchors the outgoing edge (right = LTR, left = RTL). Returns `null` when
+     * no anchor is present or anchors disagree so geometry-only lines remain [Direction.UNKNOWN].
+     */
+    private fun inferWhatsAppRtlFromStatusAnchors(
+        messageNodes: List<VisibleNode>,
+        nodes: List<VisibleNode>,
+        packageId: String,
+        containerLeft: Int?,
+        containerRight: Int?,
+    ): Boolean? {
+        val inferred = messageNodes.mapNotNull { bubbleNode ->
+            val rowKey = bubbleNode.conversationRowKey ?: return@mapNotNull null
+            val row = nodes.filter { it.conversationRowKey == rowKey }
+            val hasDate = row.any { matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank() }
+            val hasStatus = row.any {
+                matches(it.viewIdResourceName, "status", packageId) &&
+                    (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
+            }
+            if (!hasDate || !hasStatus) return@mapNotNull null
+            when (
+                bubbleSide(
+                    bubbleLeft = bubbleNode.boundsLeft,
+                    bubbleRight = bubbleNode.boundsRight,
+                    containerLeft = bubbleNode.rowBoundsLeft ?: containerLeft,
+                    containerRight = bubbleNode.rowBoundsRight ?: containerRight,
+                )
+            ) {
+                BubbleSide.RIGHT -> false
+                BubbleSide.LEFT -> true
+                BubbleSide.AMBIGUOUS -> null
+            }
+        }.distinct()
+        return inferred.singleOrNull()
+    }
+
+    private fun directionFor(
+        rowKey: String?,
+        bubbleNode: VisibleNode,
+        nodes: List<VisibleNode>,
+        packageId: String,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean?,
+    ): Direction? {
         if (rowKey == null) return null
         val row = nodes.filter { it.conversationRowKey == rowKey }
         val hasDate = row.any {
@@ -101,9 +214,37 @@ internal object ConversationCapturePolicy {
         }
         if (!hasDate) return null
         val hasStatus = row.any {
-            matches(it.viewIdResourceName, "status", packageId) && it.className == "android.widget.ImageView"
+            matches(it.viewIdResourceName, "status", packageId) &&
+                (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
         }
-        return if (hasStatus) Direction.OUTBOUND else Direction.INBOUND
+        if (hasStatus) return Direction.OUTBOUND
+        return directionFromBounds(
+            bubbleLeft = bubbleNode.boundsLeft,
+            bubbleRight = bubbleNode.boundsRight,
+            containerLeft = containerLeft,
+            containerRight = containerRight,
+            isRtl = isRtl,
+        )
+    }
+
+    /**
+     * Verifies bubble alignment against the conversation container when BOTH bounds and WhatsApp's
+     * layout direction [isRtl] are positively established. Missing [isRtl] (`null`) or missing/wide
+     * bounds honestly return [Direction.UNKNOWN] rather than defaulting to LTR.
+     */
+    internal fun directionFromBounds(
+        bubbleLeft: Int?,
+        bubbleRight: Int?,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean? = null,
+    ): Direction {
+        if (isRtl == null) return Direction.UNKNOWN
+        return when (bubbleSide(bubbleLeft, bubbleRight, containerLeft, containerRight)) {
+            BubbleSide.RIGHT -> if (isRtl) Direction.INBOUND else Direction.OUTBOUND
+            BubbleSide.LEFT -> if (isRtl) Direction.OUTBOUND else Direction.INBOUND
+            BubbleSide.AMBIGUOUS -> Direction.UNKNOWN
+        }
     }
 
     class SeenTracker(

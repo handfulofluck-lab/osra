@@ -44,6 +44,14 @@ object NotificationCapturePolicy {
         val postedAtMs: Long = 0L,
         /** #1642: Android user profile id (`0` = primary, `95`/`999` = Dual Messenger / Dual Apps clone). */
         val userId: Int = 0,
+        /** #1708 / osra-security#147: stable `key:` or `uri:` identity from `EXTRA_MESSAGING_PERSON` (never display name). */
+        val selfPersonId: String? = null,
+        /** #1708 / osra-security#147: stable `key:` or `uri:` identity per MessagingStyle message from `sender_person`. */
+        val messageSenderIds: List<String?> = emptyList(),
+        /** #1708 / osra-security#147: true when a MessagingStyle message omits both `sender_person` and `sender` (documented self-message signal). */
+        val messageExplicitSelf: List<Boolean> = emptyList(),
+        /** #1708 / osra-security#147: true when the notification carries `EXTRA_MESSAGING_PERSON` or `EXTRA_SELF_DISPLAY_NAME`. */
+        val hasMessagingSelf: Boolean = false,
     )
 
     /** One thing worth scanning: the app key the backend knows, the sender, and the newest line. */
@@ -56,6 +64,8 @@ object NotificationCapturePolicy {
         val occurrenceId: String = "",
         /** #1642: Android user profile id (`0` = primary, `> 0` = second app copy). */
         val userId: Int = 0,
+        /** #1708: verified direction from MessagingStyle self vs sender, or [Direction.UNKNOWN] when unconfirmed. */
+        val direction: Direction = Direction.UNKNOWN,
     ) {
         val secondCopy: Boolean get() = userId > 0
     }
@@ -65,8 +75,28 @@ object NotificationCapturePolicy {
             if (capture.userId == 0) "${capture.key}:${capture.postedAtMs}" else "u${capture.userId}:${capture.key}:${capture.postedAtMs}"
         }
 
-    /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, its time and sender. */
-    data class Entry(val text: CharSequence?, val atMs: Long?, val sender: CharSequence? = null)
+    /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, its time, sender label, stable identity and explicit-self bit. */
+    data class Entry(
+        val text: CharSequence?,
+        val atMs: Long?,
+        val sender: CharSequence? = null,
+        val senderId: String? = null,
+        val isExplicitSelf: Boolean = false,
+    )
+
+    /**
+     * #1708 / osra-security#147: extracts a stable, comparable identity from an Android [android.app.Person]
+     * (`key:` or `uri:`). Display names are explicitly ignored because different people can share a name.
+     */
+    @Suppress("NewApi")
+    internal fun stablePersonId(person: android.app.Person?): String? {
+        if (person == null || android.os.Build.VERSION.SDK_INT < 28) return null
+        val key = person.key?.trim()?.takeIf { it.isNotEmpty() }
+        if (key != null) return "key:$key"
+        val uri = person.uri?.trim()?.takeIf { it.isNotEmpty() }
+        if (uri != null) return "uri:$uri"
+        return null
+    }
 
     /**
      * Issue #1027, review finding (Codex, on #1032): the platform fills `EXTRA_MESSAGES` with
@@ -86,26 +116,39 @@ object NotificationCapturePolicy {
     @Suppress("DEPRECATION")
     private fun entryOf(item: Any?): Entry? = when (item) {
         null -> null
-        is Notification.MessagingStyle.Message -> Entry(
-            item.text,
-            item.timestamp.takeIf { it > 0L },
-            if (android.os.Build.VERSION.SDK_INT >= 28) item.senderPerson?.name ?: item.sender else item.sender,
-        )
-        is Bundle -> Entry(item.getCharSequence(KEY_TEXT), item.getLong(KEY_TIME).takeIf { it > 0L }, senderOf(item))
+        is Notification.MessagingStyle.Message -> {
+            val person = if (android.os.Build.VERSION.SDK_INT >= 28) item.senderPerson else null
+            val legacySender = item.sender
+            Entry(
+                text = item.text,
+                atMs = item.timestamp.takeIf { it > 0L },
+                sender = person?.name ?: legacySender,
+                senderId = stablePersonId(person),
+                isExplicitSelf = person == null && legacySender == null,
+            )
+        }
+        is Bundle -> {
+            val person = senderPersonOf(item)
+            val legacySender = item.getCharSequence(KEY_SENDER)
+            Entry(
+                text = item.getCharSequence(KEY_TEXT),
+                atMs = item.getLong(KEY_TIME).takeIf { it > 0L },
+                sender = person?.name ?: legacySender,
+                senderId = stablePersonId(person),
+                isExplicitSelf = person == null && legacySender == null,
+            )
+        }
         is CharSequence -> Entry(item, null)
         else -> null
     }
 
     @Suppress("DEPRECATION")
-    private fun senderOf(bundle: Bundle): CharSequence? {
-        val person = when {
-            android.os.Build.VERSION.SDK_INT >= 33 ->
-                bundle.getParcelable(KEY_SENDER_PERSON, android.app.Person::class.java)
-            android.os.Build.VERSION.SDK_INT >= 28 ->
-                bundle.getParcelable(KEY_SENDER_PERSON) as? android.app.Person
-            else -> null
-        }
-        return person?.name ?: bundle.getCharSequence(KEY_SENDER)
+    private fun senderPersonOf(bundle: Bundle): android.app.Person? = when {
+        android.os.Build.VERSION.SDK_INT >= 33 ->
+            bundle.getParcelable(KEY_SENDER_PERSON, android.app.Person::class.java)
+        android.os.Build.VERSION.SDK_INT >= 28 ->
+            bundle.getParcelable(KEY_SENDER_PERSON) as? android.app.Person
+        else -> null
     }
 
     /** The keys `Notification.MessagingStyle.Message.getBundle()` writes; not part of the public SDK. */
@@ -135,6 +178,9 @@ object NotificationCapturePolicy {
             // fromNotification takes CharSequence, so the upcast is explicit rather than positional.
             snapshot.messages.map { it as CharSequence? },
         ) ?: return null
+        val lastIndex = snapshot.messages.lastIndex
+        val lastSenderId = if (lastIndex >= 0) snapshot.messageSenderIds.getOrNull(lastIndex) else null
+        val lastExplicitSelf = if (lastIndex >= 0) snapshot.messageExplicitSelf.getOrNull(lastIndex) == true else false
         return Capture(
             appKey = appKey,
             contact = contact,
@@ -142,6 +188,7 @@ object NotificationCapturePolicy {
             key = snapshot.key,
             postedAtMs = snapshot.postedAtMs,
             userId = snapshot.userId,
+            direction = directionFor(snapshot, lastSenderId, lastExplicitSelf),
         )
     }
 
@@ -206,6 +253,8 @@ object NotificationCapturePolicy {
                 messages = allowedIndices.map { snapshot.messages[it] },
                 messageTimesMs = allowedIndices.map { snapshot.messageTimesMs.getOrNull(it) },
                 messageSenders = allowedIndices.map { snapshot.messageSenders.getOrNull(it) },
+                messageSenderIds = allowedIndices.map { snapshot.messageSenderIds.getOrNull(it) },
+                messageExplicitSelf = allowedIndices.map { snapshot.messageExplicitSelf.getOrNull(it) == true },
             )
         }
         return if (summaryAuthorized) authorized else authorized.copy(text = null, bigText = null)
@@ -223,6 +272,32 @@ object NotificationCapturePolicy {
         ScanQueuePolicy.contactOf(sender)
             ?: ScanQueuePolicy.contactOf(snapshot.conversationTitle)
             ?: ScanQueuePolicy.contactOf(snapshot.title)
+
+    /**
+     * #1708 / osra-security#147: positive-only direction for a notification line across all 14 monitored apps.
+     *
+     * - Returns [Direction.OUTBOUND] when Android's documented `MessagingStyle.Message` null-sender self
+     *   signal is present on a `MessagingStyle` notification (`isExplicitSelf` && `hasMessagingSelf` / `selfPersonId`).
+     * - Returns [Direction.OUTBOUND] / [Direction.INBOUND] when BOTH [Snapshot.selfPersonId] and the message's
+     *   [senderId] carry comparable stable `Person` identities in the same scheme (`key:` vs `key:` or `uri:` vs `uri:`).
+     * - Never compares display names: a display-name-only, missing, or incomparable identity returns [Direction.UNKNOWN]
+     *   while leaving scanning enabled.
+     */
+    internal fun directionFor(
+        snapshot: Snapshot,
+        senderId: String?,
+        isExplicitSelf: Boolean,
+    ): Direction {
+        if (isExplicitSelf && (snapshot.hasMessagingSelf || !snapshot.selfPersonId.isNullOrBlank())) {
+            return Direction.OUTBOUND
+        }
+        val selfId = snapshot.selfPersonId?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        val cleanSenderId = senderId?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        val selfScheme = selfId.substringBefore(':', "")
+        val senderScheme = cleanSenderId.substringBefore(':', "")
+        if (selfScheme.isEmpty() || selfScheme != senderScheme) return Direction.UNKNOWN
+        return if (cleanSenderId == selfId) Direction.OUTBOUND else Direction.INBOUND
+    }
 
     /**
      * Issue #1027: the stateful half of the capture decision — which lines of a notification have already been
@@ -320,17 +395,26 @@ object NotificationCapturePolicy {
                     postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
                     occurrenceId = occurrenceId(snapshot, indexed.index),
                     userId = snapshot.userId,
+                    direction = directionFor(snapshot, indexed.value.senderId, indexed.value.isExplicitSelf),
                 )
             }
         }
 
-        private data class Line(val text: String, val atMs: Long?, val sender: String?)
+        private data class Line(
+            val text: String,
+            val atMs: Long?,
+            val sender: String?,
+            val senderId: String? = null,
+            val isExplicitSelf: Boolean = false,
+        )
 
         private data class TimestampedLine(
             val text: String,
             val atMs: Long,
             val textSignature: String,
             val sender: String?,
+            val senderId: String? = null,
+            val isExplicitSelf: Boolean = false,
         )
 
         private fun newTimestampedCaptures(
@@ -347,6 +431,8 @@ object NotificationCapturePolicy {
                     atMs = atMs,
                     textSignature = ConversationCapturePolicy.occurrenceSignature(line.text),
                     sender = line.sender,
+                    senderId = line.senderId,
+                    isExplicitSelf = line.isExplicitSelf,
                 )
             }
             val previous = state?.occurrences?.filter { it.atMs != null }.orEmpty()
@@ -401,6 +487,7 @@ object NotificationCapturePolicy {
                     postedAtMs = line.atMs,
                     occurrenceId = occurrence.occurrenceId,
                     userId = snapshot.userId,
+                    direction = directionFor(snapshot, line.senderId, line.isExplicitSelf),
                 )
             }
         }
@@ -456,7 +543,13 @@ object NotificationCapturePolicy {
         private fun linesOf(snapshot: Snapshot): List<Line> {
             val fromMessages = snapshot.messages.flatMapIndexed { index, raw ->
                 ScanQueuePolicy.textLines(raw).mapNotNull(ScanQueuePolicy::cleanText).map { text ->
-                    Line(text, snapshot.messageTimesMs.getOrNull(index), snapshot.messageSenders.getOrNull(index))
+                    Line(
+                        text = text,
+                        atMs = snapshot.messageTimesMs.getOrNull(index),
+                        sender = snapshot.messageSenders.getOrNull(index),
+                        senderId = snapshot.messageSenderIds.getOrNull(index),
+                        isExplicitSelf = snapshot.messageExplicitSelf.getOrNull(index) == true,
+                    )
                 }
             }
             if (fromMessages.isNotEmpty()) return fromMessages
