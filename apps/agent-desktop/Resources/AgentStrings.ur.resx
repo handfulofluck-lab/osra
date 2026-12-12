@@ -82,7 +82,7 @@
     <value>یہ PC والدین نے موقوف کر دیا ہے۔ اسے دوبارہ شروع کرنے یا PIN درج کرنے کے لیے والدین سے کہیں۔</value>
   </data>
   <data name="OverlayWindDownMessage" xml:space="preserve">
-    <value>آرام کا وقت: اسکرین لاک کر دی گئی ہے۔</value>
+    <value>سونے کی تیاری: اسکرین لاک کر دی گئی ہے۔</value>
   </data>
   <data name="OverlayBedtimeMessage" xml:space="preserve">
     <value>سونے کا وقت فعال ہے۔ ان لاک کرنے کے لیے والدین سے PIN درج کرنے کو کہیں۔</value>

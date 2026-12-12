@@ -82,7 +82,7 @@
     <value>Cet ordinateur a été mis en pause par un parent. Demandez à un parent de le réactiver ou de saisir le code PIN.</value>
   </data>
   <data name="OverlayWindDownMessage" xml:space="preserve">
-    <value>Temps calme : écran verrouillé.</value>
+    <value>Retour au calme : écran verrouillé.</value>
   </data>
   <data name="OverlayBedtimeMessage" xml:space="preserve">
     <value>Heure du coucher active. Demandez à un parent de saisir le code PIN pour déverrouiller.</value>

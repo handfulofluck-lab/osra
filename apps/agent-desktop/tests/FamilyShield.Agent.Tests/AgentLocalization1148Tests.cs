@@ -120,6 +120,13 @@ public sealed class AgentLocalization1148Tests
         Assert.Contains("8", pinMsg);
         Assert.DoesNotMatch(NonWesternDigits, pinMsg);
 
+        // Arabic Bureau #1784: isolate English ex.Message with FSI/PDI (U+2068..U+2069) in RTL locales.
+        var failedMsg = AgentStrings.PairingErrorFailed("Connection refused.", regionalCulture);
+        if (expectedRtl)
+            Assert.Contains("\u2068Connection refused.\u2069", failedMsg);
+        else
+            Assert.Contains("Connection refused.", failedMsg);
+
         // Block page HTML carries UTF-8 charset, proper lang, and RTL/LTR direction.
         var html = AgentStrings.BuildBlockPageHtml(regionalCulture);
         Assert.Contains("<meta charset=\"utf-8\">", html);

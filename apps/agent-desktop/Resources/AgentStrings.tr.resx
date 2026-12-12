@@ -82,10 +82,10 @@
     <value>Bu bilgisayar bir ebeveyn tarafından duraklatıldı. Devam ettirmesi veya PIN’i girmesi için bir ebeveynden yardım isteyin.</value>
   </data>
   <data name="OverlayWindDownMessage" xml:space="preserve">
-    <value>Dinlenme zamanı: ekran kilitlendi.</value>
+    <value>Uyku hazırlığı: ekran kilitlendi.</value>
   </data>
   <data name="OverlayBedtimeMessage" xml:space="preserve">
-    <value>Uyku zamanı etkin. Kilidi açmak için bir ebeveynden PIN’i girmesini isteyin.</value>
+    <value>Uyku vakti etkin. Kilidi açmak için bir ebeveynden PIN’i girmesini isteyin.</value>
   </data>
   <data name="OverlayScreenTimeMessage" xml:space="preserve">
     <value>Ekran süresi sınırına ulaşıldı. Bir ebeveynden PIN’i girmesini isteyin.</value>

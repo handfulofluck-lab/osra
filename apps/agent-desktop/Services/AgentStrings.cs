@@ -74,8 +74,11 @@ internal static class AgentStrings
     internal static string PairingStatusPairing(CultureInfo? c = null) => Get("PairingStatusPairing", c);
     internal static string PairingStatusWaiting(CultureInfo? c = null) => Get("PairingStatusWaiting", c);
     internal static string PairingErrorRejected(CultureInfo? c = null) => Get("PairingErrorRejected", c);
-    internal static string PairingErrorFailed(string detail, CultureInfo? c = null) =>
-        Format("PairingErrorFailed", c, detail);
+    internal static string PairingErrorFailed(string detail, CultureInfo? c = null)
+    {
+        var isolated = IsRtl(c) ? $"\u2068{detail}\u2069" : detail;
+        return Format("PairingErrorFailed", c, isolated);
+    }
     internal static string PairingRefusedCodeInUse(CultureInfo? c = null) => Get("PairingRefusedCodeInUse", c);
     internal static string PairingRefusedConsentRequired(CultureInfo? c = null) => Get("PairingRefusedConsentRequired", c);
     internal static string PairingRefusedDeclined(CultureInfo? c = null) => Get("PairingRefusedDeclined", c);
