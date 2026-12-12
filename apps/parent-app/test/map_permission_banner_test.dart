@@ -8,10 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/map/location_p13_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'fake_api_client.dart';
+import 'test_app.dart';
 
 /// #406, Claude's ruling: a refused location or geofence read names the owner instead of looking like
 /// "no location yet". The helper has its own rows; these check the dashboard and the map actually render it.
@@ -80,14 +82,16 @@ void main() {
     });
   });
 
-/// #598: on iOS the Google Maps SDK aborts in `checkServicePreconditions` when `GMSServices.provideAPIKey`
-/// was never called. `mapIsAvailable` is the pure decision; these rows pin that the screen honours it, which
-/// is the half a unit test of the predicate cannot see.
-  test("a build with no iOS maps key draws no map view, and does not throw", () {
+/// #598 / #1812: neither iOS nor Android may claim Google Maps is available without a key.
+/// Mutant: restore `platform != TargetPlatform.iOS || key.isNotEmpty` -> the Android no-key row fails.
+  test("a build with no maps key reports map unavailable on both iOS and Android", () {
     expect(mapIsAvailable(TargetPlatform.iOS, key: ""), isFalse);
+    expect(mapIsAvailable(TargetPlatform.iOS, key: "   "), isFalse);
     expect(mapIsAvailable(TargetPlatform.iOS, key: "a-real-key"), isTrue);
-    // Android gets its key from the Gradle manifest, which Dart cannot read; the crash is iOS-only.
-    expect(mapIsAvailable(TargetPlatform.android, key: ""), isTrue);
+    expect(mapIsAvailable(TargetPlatform.android, key: ""), isFalse);
+    expect(mapIsAvailable(TargetPlatform.android, key: "   "), isFalse);
+    expect(mapIsAvailable(TargetPlatform.android, key: "a-real-key"), isTrue);
+    expect(mapIsAvailable(TargetPlatform.android, key: "", configured: true), isTrue);
   });
 
   testWidgets("on iOS with no key compiled in, the map screen draws OpenStreetMap instead of a GoogleMap", (tester) async {
@@ -98,6 +102,69 @@ void main() {
       expect(find.byType(GoogleMap), findsNothing);
       expect(find.byType(fm.FlutterMap), findsOneWidget);
       expect(find.text('Not available'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  /// Mutant: keep Android returning `true` from `mapIsAvailable` with no key -> `GoogleMap` mounts instead of `FlutterMap`.
+  testWidgets("on Android with no key compiled in, the map screen draws OpenStreetMap instead of a blank GoogleMap", (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await pumpWith(tester, const FamilyMapScreen(), const []);
+      expect(find.byType(GoogleMap), findsNothing);
+      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  /// Mutant: remove `_armLoadWatchdog` / `_handleGoogleMapLoadFailure` -> `GoogleMap` stays blank and `geo:` is never launched.
+  testWidgets("#1812: a GoogleMap load error on Android switches to OSM and opens the system map at the exact pin", (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final launched = <Uri>[];
+    try {
+      const focus = MapFocus(
+        position: LatLng(25.1121357, 55.1921357),
+        label: 'Alex',
+        accuracyM: 12,
+        isAlert: false,
+        childId: 'child-1',
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+          p13LocationEnabledProvider.overrideWithValue(false),
+          locationProvider('child-1').overrideWith((_) async => null),
+          geofencesProvider('child-1').overrideWith((_) async => const []),
+          locationProvider('child-2').overrideWith((_) async => null),
+          geofencesProvider('child-2').overrideWith((_) async => const []),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(milliseconds: 50)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: localizedTestApp(const FamilyMapScreen(focus: focus)),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byType(GoogleMap), findsOneWidget);
+      expect(launched, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump();
+      expect(find.byType(GoogleMap), findsNothing);
+      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(launched, hasLength(1));
+      expect(launched.single.scheme, 'geo');
+      expect(launched.single.queryParameters['q'], contains('25.1121357,55.1921357'));
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

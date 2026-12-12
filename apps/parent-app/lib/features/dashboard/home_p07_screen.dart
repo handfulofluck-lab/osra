@@ -571,13 +571,18 @@ class _ChildFilterChipsRow extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: ChoiceChip(
               key: ValueKey('homeFilterChip-${child.id}'),
-              avatar: CircleAvatar(
-                radius: 12,
-                child: Text(
-                  child.initials,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
+              // #1812 (UI/UX Bureau 7659133682): when selected, the Material check
+              // replaces the avatar in the same leading slot so the initial is never covered.
+              showCheckmark: true,
+              avatar: selectedChildId == child.id
+                  ? null
+                  : CircleAvatar(
+                      radius: 12,
+                      child: Text(
+                        child.initials,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
               label: Text(firstStrongIsolate(child.displayName)),
               selected: selectedChildId == child.id,
               onSelected: (_) => onSelect(child.id),

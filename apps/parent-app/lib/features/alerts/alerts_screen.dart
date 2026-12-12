@@ -30,7 +30,7 @@ import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/sos_fix_text.dart';
 import '../social/social_direction.dart';
 
@@ -535,7 +535,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
             if (alert.category == 'sos' && alert.location != null)
               ...sosAlertActions(
                 l10n: l10n,
-                mapAvailable: mapIsAvailable(Theme.of(dialogContext).platform),
+                mapAvailable:
+                    ref.watch(mapAvailableProvider)(Theme.of(dialogContext).platform),
                 onShowOnMap: () {
                   final fix = alert.location!;
                   final text = SosFixText.of(alert, fix, DateTime.now());

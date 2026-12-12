@@ -109,6 +109,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -159,6 +161,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -189,6 +193,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -220,6 +226,8 @@ void main() {
           apiClientProvider.overrideWithValue(api),
           p13LocationEnabledProvider.overrideWithValue(true),
           placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -339,6 +347,34 @@ void main() {
 
     expect(find.byKey(const ValueKey('p13MapCard')), findsNothing);
     expect(find.byKey(const ValueKey('p13PlaceCard')), findsNothing);
+  });
+
+  /// Mutant: return `true` from `mapIsAvailable(TargetPlatform.android, key: '')`
+  /// -> `p13AllChildrenMap` (`GoogleMap`) mounts instead of `p13AllChildrenOsmMap`.
+  testWidgets('#1812: P-13 Location on Android without a Maps key renders OpenStreetMap instead of a blank GoogleMap', (tester) async {
+    final api = buildApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
+    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsOneWidget);
+    expect(find.byKey(const ValueKey('osmPin-child-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('osmPin-child-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final cfg in [
