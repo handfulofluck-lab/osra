@@ -488,7 +488,7 @@ describe("how the pages read the JSON routes' answers", () => {
       JSON.parse(readFileSync(fileURLToPath(new URL(`../../../apps/parent-app/lib/l10n/app_${lang}.arb`, import.meta.url)), "utf8")) as Record<string, string>;
     const en = arb("en").mfaTooManyAttempts;
     const ar = arb("ar").mfaTooManyAttempts;
-    expect(ar).toBe("محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.");
+    expect(ar).toBe("محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.");
     const app = await stubApp({ status: 429, body: { error: "rate_limited" } });
     const res = await app.inject({ method: "POST", url: "/mfa/reset/confirm", ...form({ token: confirmToken(app) }) });
     expect(res.statusCode).toBe(429);
