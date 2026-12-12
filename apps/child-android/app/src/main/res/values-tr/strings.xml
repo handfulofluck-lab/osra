@@ -505,6 +505,8 @@
     <string name="c03_reply_granted_line">Ebeveynin sana ek ekran süresi verdi.</string>
     <string name="c03_reply_declined_title">Bugün değil</string>
     <string name="c03_reply_declined_line">Ebeveynin şu anda ek süre eklemedi.</string>
+    <string name="time_request_notice_approved">Ebeveynin %1$s ekledi.</string>
+    <string name="time_request_notice_declined">Bugün değil. Süre eklenmedi.</string>
     <string name="c03_sent_to_line">Alıcı: %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Şu anda etkin bir günlük ekran süresi sınırı yok.</string>
     <string name="c03_footer_honest">Yanıtı İstekler bölümünde göreceksin. Aynı anda yalnızca bir istek gönderilebilir.</string>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
+import { alertsRoutes } from "../src/routes/alerts.js";
 import { socialRoutes } from "../src/routes/social.js";
 import {
   SOCIAL_ALERT_WINDOW_MS,
@@ -19,7 +20,7 @@ import { SOCIAL_WINDOW_ROLLOVER_SCRIPT, runSocialAlertSummarySweep } from "../sr
 import { setPushProviders } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider } from "../src/lib/push/types.js";
 import { getRedis } from "../src/redis.js";
-import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MockRedis, authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -233,17 +234,23 @@ describe("social alert per-contact window (#1029)", () => {
     }) as never);
     prismaMock.alert.findUnique.mockImplementation((async (args: { where: { id: string } }) => {
       const row = alerts.get(args.where.id);
-      return row ? structuredClone(row) : null;
+      return row ? { ...structuredClone(row), child: { familyId: CHILD.familyId } } : null;
     }) as never);
     prismaMock.alert.findMany.mockImplementation((async () =>
       [...alerts.values()].map((row) => ({
         ...structuredClone(row),
         child: { familyId: CHILD.familyId, displayName: CHILD.displayName },
       }))) as never);
-    prismaMock.alert.updateMany.mockImplementation((async (args: { where: { id: string; attemptCount?: number }; data: Record<string, unknown> }) => {
+    prismaMock.alert.updateMany.mockImplementation((async (args: { where: { id: string; attemptCount?: number; acknowledged?: boolean; metadata?: { equals: unknown } }; data: Record<string, unknown> }) => {
       const existing = alerts.get(args.where.id);
       if (!existing) return { count: 0 };
       if (args.where.attemptCount !== undefined && existing.attemptCount !== args.where.attemptCount) {
+        return { count: 0 };
+      }
+      if (args.where.acknowledged !== undefined && existing.acknowledged !== args.where.acknowledged) {
+        return { count: 0 };
+      }
+      if (args.where.metadata && JSON.stringify(existing.metadata) !== JSON.stringify(args.where.metadata.equals)) {
         return { count: 0 };
       }
       const next: StoredAlert = {
@@ -262,6 +269,17 @@ describe("social alert per-contact window (#1029)", () => {
       alerts.set(next.id, next);
       return { count: 1 };
     }) as never);
+    prismaMock.$executeRaw.mockImplementation(async (sql: TemplateStringsArray, id: string) => {
+      const row = alerts.get(id);
+      if (!row || row.acknowledged) return 0;
+      expect(sql.join(" ")).toContain("'{reviewedFlaggedCount}', to_jsonb(\"attemptCount\")");
+      alerts.set(id, {
+        ...row,
+        acknowledged: true,
+        metadata: { ...row.metadata, reviewedFlaggedCount: row.attemptCount },
+      });
+      return 1;
+    });
     prismaMock.alert.update.mockImplementation((async (args: { where: { id: string }; data: Record<string, unknown> }) => {
       const existing = alerts.get(args.where.id);
       if (!existing) throw new Error(`Alert ${args.where.id} not found`);
@@ -394,7 +412,7 @@ describe("social alert per-contact window (#1029)", () => {
     await app.close();
   });
 
-  it("4 flagged messages from the same contact in 10 min give 1 push, in-place count=4, 1 summary push ('3 more'), and start a fresh window", async () => {
+  it("a legacy acknowledged row without a review count still sends its pending summary and stays acknowledged", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
 
@@ -1146,9 +1164,81 @@ describe("social alert per-contact window (#1029)", () => {
   //   new push notification while the phone is locked, and without consuming budget slots meant for other
   //   contacts. Only a strict severity escalation (e.g. warning -> critical) or explicit
   //   SOCIAL_ALERT_PUSH_EVERY_MESSAGE=1 pushes mid-window; window-close summary covers unsent repeats.
+  // 2026-12-12 (#1711): a summary covers only observations beyond the last push or recorded review.
+  // A legacy row with no review count still gets its pending summary. Immediate severity pushes remain in place.
   describe("#1139 / #1430 first-push budget, quiet same-contact repeats, and grouped summaries", () => {
     beforeEach(() => {
       vi.stubEnv("SOCIAL_ALERT_FIRST_PUSHES", "");
+    });
+
+    it.each(["before read", "before write"] as const)(
+      "#1711 a social alert acknowledged %s sends no window summary",
+      async (when) => {
+        const app = await buildApp(socialRoutes, "/v1/social");
+        try {
+          vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+          for (const text of ["first flagged observation", "second flagged observation"]) {
+            const response = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text });
+            expect(response.statusCode).toBe(200);
+          }
+          expect(pushRounds()).toBe(1);
+          const row = [...alerts.values()][0]!;
+          expect(row.metadata).toMatchObject({ flaggedCount: 2, pushedCount: 1, summaryPending: true });
+          const markRead = () => {
+            row.acknowledged = true;
+            row.metadata.reviewedFlaggedCount = row.attemptCount;
+          };
+
+          if (when === "before read") {
+            markRead();
+          } else {
+            // The worker gets the earlier unread snapshot. Removing the conditional write must fail this case.
+            const read = prismaMock.alert.findMany.getMockImplementation()!;
+            prismaMock.alert.findMany.mockImplementationOnce(async (args) => {
+              const snapshot = await read(args);
+              markRead();
+              return snapshot;
+            });
+          }
+
+          vi.setSystemTime(Date.now() + socialAlertWindowMs() + 1_000);
+          const sweep = await runSocialAlertSummarySweep(new Date());
+          expect(sweep.pushed).toHaveLength(0);
+          expect(pushRounds()).toBe(1);
+          expect(alerts.get(row.id)).toMatchObject({ acknowledged: true, metadata: { pushDeliverySeq: 1 } });
+        } finally {
+          await app.close();
+        }
+      },
+    );
+
+    it("#1711 the summary counts only observations after the parent's recorded review", async () => {
+      const app = await buildApp(socialRoutes, "/v1/social");
+      const parent = await buildApp(alertsRoutes, "/v1/alerts");
+      try {
+        vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+        for (const text of ["one", "two", "three", "four", "five"]) {
+          const response = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text });
+          expect(response.statusCode).toBe(200);
+          if (text === "two") {
+            const row = [...alerts.values()][0]!;
+            const review = await parent.inject({
+              method: "POST", url: `/v1/alerts/${row.id}/ack`, headers: authHeader(parent),
+            });
+            expect(review.statusCode).toBe(200);
+            expect(review.json().alert).toMatchObject({ acknowledged: true, metadata: { reviewedFlaggedCount: 2 } });
+          }
+        }
+        expect(pushRounds()).toBe(1);
+        vi.setSystemTime(Date.now() + socialAlertWindowMs() + 1_000);
+        const sweep = await runSocialAlertSummarySweep(new Date());
+        expect(sweep.pushed).toHaveLength(1);
+        expect(sweep.pushed[0]!.delta).toBe(3);
+        expect(pushRounds()).toBe(2);
+      } finally {
+        await parent.close();
+        await app.close();
+      }
     });
 
     it("5 flagged messages from one contact give 1 immediate push (quiet repeats) + 1 window-close summary (#1430)", async () => {
