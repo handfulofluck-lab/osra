@@ -153,7 +153,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 com.familyshield.agent.setup.SetupCompletionStore.recordNotifiedMissingFingerprint(this, deviceId, fingerprint)
                 val labels = missing.map { getString(it.titleRes) }
                 runCatching {
-                    TamperAlertWorker.enqueue(
+                    TamperAlertWorker.enqueueAndPostImmediately(
                         this,
                         TamperAlertWorker.TYPE_SETUP_INCOMPLETE,
                         detail = com.familyshield.agent.setup.FirstRunOrderPolicy.missingPermissionsAlertBody(labels),
@@ -666,29 +666,42 @@ class AccessibilityMonitorService : AccessibilityService() {
             if (delaySeconds != null) {
                 val isEnabledButNotBound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
                 val recheckBeforeSend = com.familyshield.agent.security.AccessibilityRecoveryPolicy.requiresRecheckBeforeSend(bindingState)
+                val accessibilityState = if (isEnabledButNotBound) {
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
+                } else {
+                    ""
+                }
+                val recoveryRoute = if (isEnabledButNotBound) {
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(this, bindingState)
+                } else {
+                    ""
+                }
                 runCatching {
-                    TamperAlertWorker.enqueue(
-                        this,
-                        TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                        detail = "The OSRA accessibility service was turned off on this device",
-                        eventAtMs = unboundAt,
-                        accessibilityState = if (isEnabledButNotBound) {
-                            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
-                        } else {
-                            ""
-                        },
-                        recoveryRoute = if (isEnabledButNotBound) {
-                            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(this, bindingState)
-                        } else {
-                            ""
-                        },
-                        initialDelaySeconds = delaySeconds,
-                        recheckBeforeSend = recheckBeforeSend,
-                    )
-                    if (recheckBeforeSend) {
-                        TamperState.setPendingAccessibilityOffWorkName(
+                    if (delaySeconds > 0L) {
+                        TamperAlertWorker.enqueue(
                             this,
-                            TamperAlertWorker.uniqueWorkName(TamperAlertWorker.TYPE_ACCESSIBILITY_OFF, unboundAt),
+                            TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                            detail = "The OSRA accessibility service was turned off on this device",
+                            eventAtMs = unboundAt,
+                            accessibilityState = accessibilityState,
+                            recoveryRoute = recoveryRoute,
+                            initialDelaySeconds = delaySeconds,
+                            recheckBeforeSend = recheckBeforeSend,
+                        )
+                        if (recheckBeforeSend) {
+                            TamperState.setPendingAccessibilityOffWorkName(
+                                this,
+                                TamperAlertWorker.uniqueWorkName(TamperAlertWorker.TYPE_ACCESSIBILITY_OFF, unboundAt),
+                            )
+                        }
+                    } else {
+                        TamperAlertWorker.enqueueAndPostImmediately(
+                            this,
+                            TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                            detail = "The OSRA accessibility service was turned off on this device",
+                            eventAtMs = unboundAt,
+                            accessibilityState = accessibilityState,
+                            recoveryRoute = recoveryRoute,
                         )
                     }
                 }.onFailure { Log.w(TAG, "could not enqueue the accessibility-off alert (#29)", it) }
@@ -1150,7 +1163,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         if (step.reportBypass) {
             Log.w(TAG, "block overlay: $pkg still visible in ${layout.name.lowercase()} after the raises; telling the parent (#175)")
-            TamperAlertWorker.enqueue(
+            TamperAlertWorker.enqueueAndPostImmediately(
                 this,
                 TamperAlertWorker.TYPE_BLOCK_BYPASS,
                 eventAtMs = step.episodeStartMs,

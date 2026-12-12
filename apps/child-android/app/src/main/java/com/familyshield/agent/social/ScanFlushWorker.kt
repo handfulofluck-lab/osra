@@ -21,10 +21,14 @@ import java.util.concurrent.TimeUnit
 class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-        val queue = entry.socialScanQueue()
-        runCatching { queue.flush() }
-        return if (queue.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+        return try {
+            val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            val queue = entry.socialScanQueue()
+            runCatching { queue.flush() }
+            if (queue.pendingCount() > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
+        }
     }
 
     companion object {
