@@ -689,7 +689,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.';
+      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
@@ -2279,15 +2279,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get forgotPasswordInvalidEmail =>
-      'تحقّق من عنوان البريد الإلكتروني وحاول مجددًا.';
+      'تحقّق من عنوان البريد الإلكتروني وحاول مرة أخرى.';
 
   @override
   String get forgotPasswordUnavailable =>
-      'تعذّر إرسال الرابط الآن. حاول مجددًا بعد دقيقة.';
+      'تعذّر إرسال الرابط الآن. حاول مرة أخرى بعد دقيقة.';
 
   @override
   String get forgotPasswordNetwork =>
-      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مجددًا.';
+      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مرة أخرى.';
 
   @override
   String get mfaEnabledOtherDevicesSignedOut =>
@@ -2357,11 +2357,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaTooManyAttempts =>
-      'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.';
+      'محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.';
 
   @override
   String get mfaNetworkError =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get mfaRequestFailed => 'تعذّر إتمام العملية. حاول مرة أخرى.';
@@ -2465,7 +2465,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingWrongPassword =>
-      'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقق منها وحاول مجددًا.';
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مرة أخرى.';
 
   @override
   String get onboardingInvalidMfaCode =>
@@ -2473,7 +2473,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get onboardingChildTitle => 'أضف طفلك';
@@ -2641,7 +2641,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'ما هو مسجّل حاليًا على الخادم بشأن $childName.';
+    return 'ما هو مسجّل حاليًا لدى خدمة أسرة بشأن $childName.';
   }
 
   @override
@@ -3840,7 +3840,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.';
 
   @override
   String get errorCheckServerAddress =>
@@ -3848,13 +3848,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorServerUnavailable =>
-      'خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.';
+      'خدمة أسرة لا تستجيب الآن. حاول مرة أخرى بعد بضع دقائق.';
 
   @override
-  String get errorSomethingWentWrong => 'حدث خطأ. حاول مجددًا.';
+  String get errorSomethingWentWrong => 'حدث خطأ. حاول مرة أخرى.';
 
   @override
-  String get authSignInFailed => 'حدث خطأ. حاول مجددًا.';
+  String get authSignInFailed => 'حدث خطأ. حاول مرة أخرى.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -4333,7 +4333,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestAllowFailed(String app) {
-    return 'تعذّر السماح باستخدام $app. تحقّق من اتصالك وحاول مجددًا.';
+    return 'تعذّر السماح باستخدام $app. تحقّق من اتصالك وحاول مرة أخرى.';
   }
 
   @override
@@ -5432,7 +5432,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteChildRateLimited =>
-      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.';
+      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى. لم يُحذف أي شيء.';
 
   @override
   String deleteChildFailed(String child) {
@@ -5480,7 +5480,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مرة أخرى.';
   }
 
   @override
@@ -5488,7 +5488,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeAddPhoneBody =>
-      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+      'أضف رقم هاتف موثّقًا حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 
   @override
   String get alertMarkReviewed => 'تأكيد المراجعة';
