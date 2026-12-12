@@ -127,6 +127,21 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     installPrisma();
   });
 
+  it("keeps server-owned localization keys on creation and every grouped update", async () => {
+    const forged = {
+      packageId: "com.zhiliaoapp.musically", appName: "TikTok",
+      bodyKey: "alertBodySearchFlagged", bodyParams: { engine: "forged" },
+    };
+    await attempt("app_blocked", 0, { metadata: forged });
+    expect(rows[0].metadata).toMatchObject({ bodyKey: "alertBodyAppBlocked", bodyParams: {} });
+
+    await attempt("app_blocked", 1, { metadata: forged });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attemptCount).toBe(2);
+    expect(rows[0].metadata).toMatchObject({ bodyKey: "alertBodyAppBlocked", bodyParams: {} });
+    expect(rows[0].metadata.bodyParams).not.toEqual({ engine: "forged" });
+  });
+
   it("a burst of 5 inside 10 minutes: 3 pushes, then one grouped summary", async () => {
     for (const m of [0, 1, 2, 3, 4]) await attempt("app_blocked", m);
     expect(rows).toHaveLength(1);

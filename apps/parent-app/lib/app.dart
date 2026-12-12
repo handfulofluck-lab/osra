@@ -36,6 +36,7 @@ import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
+import 'features/settings/change_password_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
 import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
@@ -167,6 +168,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // #716: change the password while signed in.
+  GoRoute(path: '/settings/password', builder: (_, __) => const ChangePasswordScreen()),
   // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
   GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).

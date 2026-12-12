@@ -1027,11 +1027,44 @@ describe("auth routes", () => {
     const failed = await confirmReset(app, token);
     expect(failed.statusCode).toBe(503);
     expect(failed.json().error).toBe("reset_unavailable");
-    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
+    // No re-read of the account to classify the error: the only later read is the sessions-version load
+    // that the password write now commits together with (osra-security#151), never a whole-row lookup.
+    const laterReads = prismaMock.parent.findUnique.mock.calls.slice(1).map((c: unknown[]) => c[0]);
+    expect(laterReads).toEqual([{ where: { id: "parent-1" }, select: { sessionVersion: true } }]);
     expect(store.get(`reset:${claims.jti}`)).toBe("parent-1");
 
     const retry = await confirmReset(app, token);
     expect(retry.statusCode).toBe(200);
+  });
+
+  // osra-security#151 (the session fence point from private review): the reset's new hash and the sessions-version
+  // bump that ends every session are one transaction. Mutant: write the hash in its own `$transaction` and run
+  // `revokeAllRefreshTokens(sub)` after it (the old order), and the two writes land in different transactions.
+  it("#151: a reset writes the new hash in the same transaction as the sessions-version bump", async () => {
+    const app = await buildApp(authRoutes, "/v1/auth");
+    wireRedisStore();
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", email: registerBody.email, passwordHash: await argon2.hash(PASSWORD), sessionVersion: 0 });
+    const token = await requestResetToken(app);
+    let txCount = 0;
+    let currentTx: number | null = null;
+    prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      const outer = currentTx;
+      currentTx = ++txCount;
+      try { return await (arg as (tx: unknown) => unknown)(prismaMock); } finally { currentTx = outer; }
+    });
+    const seen: { fields: string[]; tx: number | null }[] = [];
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      seen.push({ fields: Object.keys(data), tx: currentTx });
+      return { id: "parent-1", sessionVersion: 1 };
+    });
+    const res = await confirmReset(app, token);
+    expect(res.statusCode).toBe(200);
+    const hashWrite = seen.find((w) => w.fields.includes("passwordHash"));
+    const bump = seen.find((w) => w.fields.includes("sessionVersion"));
+    expect(hashWrite?.tx).not.toBeNull();
+    expect(hashWrite?.tx).toBe(bump?.tx);
+    await app.close();
   });
 
   // #167 review, blocker 2: a Prisma-shaped error from the update used to be rethrown, and server.ts's
@@ -1113,7 +1146,7 @@ describe("auth routes", () => {
         "\nInvalid `prisma.parent.update()` invocation:\n\nCan't reach database server at `localhost:5432`",
         { code: "P1001", clientVersion: "5.14.0" },
       );
-    prismaMock.parent.update.mockRejectedValueOnce(outage());
+    prismaMock.parent.update.mockRejectedValue(outage());
     // "Any subsequent call rejects": if the route re-reads the parent to classify the error, that
     // read fails too, and a `.catch(() => null)` would answer 404 here.
     prismaMock.parent.findUnique.mockRejectedValue(outage());

@@ -224,7 +224,9 @@ internal data class RetainedUpdateMetadata(
 internal object RetainedUpdatePolicy {
     private val sha256Hex = Regex("^[a-fA-F0-9]{64}$")
     private val archivePattern = Regex("^osra-update-([1-9]\\d*)-([a-fA-F0-9]{64})\\.apk$")
-    private val stageTempPattern = Regex("^tmp-[1-9]\\d*-\\d+\\.apk$")
+    // #1763 follow-up (Fable): Android's monotonic System.nanoTime() is non-negative, while JVM hosts
+    // may produce negative origins; allow an optional leading '-' on the nanoTime suffix so both prune cleanly.
+    private val stageTempPattern = Regex("^tmp-[1-9]\\d*--?\\d+\\.apk$")
 
     /** #1755: age floor before pruning an orphaned `tmp-*.apk` staging copy (spares any in-flight write). */
     const val ORPHANED_TMP_MAX_AGE_MS = 10L * 60L * 1000L

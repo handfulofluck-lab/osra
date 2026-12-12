@@ -526,10 +526,27 @@ void main() {
       insightsOverride: payload,
     );
 
+    // Calls and texts carries the Bureau wording (#857), whose longer title wraps onto more lines at
+    // 320 px / 200 % and pushes the limit rings card below the fold, so check the screen as first
+    // drawn, then scroll the card into view before reading it.
+    expect(find.text(AppLocalizationsAr().callsAndTexts), findsOneWidget);
+    expect(find.textContaining('·'), findsNothing);
+    expect(tester.takeException(), isNull);
+    final ringsCard = find.byKey(const ValueKey('insightsLimitRingsSection'));
+    await tester.scrollUntilVisible(
+      ringsCard,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('حدود اليوم'), findsOneWidget);
     expect(find.text('تجاوز الحد: ساعتان و45 دقيقة'), findsOneWidget);
     expect(find.text('يشمل وقتًا إضافيًا: 15 دقيقة'), findsOneWidget);
-    expect(find.textContaining('·'), findsNothing);
+    expect(
+      find.descendant(of: ringsCard, matching: find.textContaining('·')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 

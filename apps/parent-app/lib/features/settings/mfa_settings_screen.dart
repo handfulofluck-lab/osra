@@ -7,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
+import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
@@ -35,6 +36,7 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
   bool _busy = false;
   MfaFailureKind? _error;
   bool _noCodes = false;
+  bool _passwordOnlyError = false;
 
   Future<void> _openEnrollment() async {
     await Navigator.of(context).push<void>(MaterialPageRoute(
@@ -42,8 +44,22 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
     ));
   }
 
+  /// True only when the server says this parent has no authenticator app, so
+  /// the password is the only proof the API can accept. Unknown (the status
+  /// call failed) keeps both fields, which is never wrong, only less tidy.
+  Future<bool> _passwordOnly() async {
+    try {
+      final status = await ref.read(phoneMfaStatusProvider.future);
+      return !status.totpEnabled;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _regenerate() async {
-    final proof = await showReauthDialog(context);
+    final passwordOnly = await _passwordOnly();
+    if (!mounted) return;
+    final proof = await showReauthDialog(context, passwordOnly: passwordOnly);
     if (proof == null) return;
     if (!mounted) return;
     setState(() {
@@ -73,6 +89,7 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
       setState(() {
         _busy = false;
         _error = failure.kind;
+        _passwordOnlyError = passwordOnly;
       });
     }
   }
@@ -172,7 +189,9 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
             const SizedBox(height: AppSpace.md),
             if (_error != null) ...[
               Text(
-                mfaFailureText(l10n, _error!),
+                _passwordOnlyError && _error == MfaFailureKind.reauthRequired
+                    ? l10n.mfaReauthPasswordFailed
+                    : mfaFailureText(l10n, _error!),
                 key: const ValueKey('mfaSettingsError'),
                 style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger),
               ),

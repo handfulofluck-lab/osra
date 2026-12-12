@@ -68,6 +68,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0059](0059-sign-up-consent-choices.md) | Parent sign-up records acceptance of the Terms and Privacy Policy with one required box in counsel's final wording (`signup-v1`); each acceptance is an append-only row with wording version, language, text hash and server time; wording lives on the server; the optional training choice stays off and unbuilt until its clearances exist; no marketing box (counsel, 16 Nov) | proposed |
 | [0060](0060-server-knows-every-device-build.md) | The server always knows which build each device runs: `X-OSRA-Client` on every request, per-device build history written only on change, an IAM-gated ops tool for one-device lookup and a per-build census (ids and counts only), self-update status in the capability report, and the child app version behind the three-dots menu of the parent's device card (#1682) | proposed |
 | [0061](0061-family-local-usage-days.md) | Report usage by the family calendar while preserving existing UTC rollups | accepted |
+| [0062](0062-feedback-export-consent-and-name-source.md) | Feedback aggregation reuses active consent, including jurisdiction, at export time; parent names come only from the Parent relation and migration 0067 drops the copied column | accepted |
 
 ## Writing a new ADR
 

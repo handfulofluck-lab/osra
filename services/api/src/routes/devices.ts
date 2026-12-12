@@ -184,8 +184,19 @@ const TelemetrySchema = z
     // whole upload. Typed `unknown` here on purpose — putting the strict schema in this object would make
     // one bad report reject the telemetry beside it.
     capabilities: z.unknown().optional(),
+    // ADR-0060 decision 7 (#1683): the OS version as the phone reads it now, so `Device.osVersion` does not stay
+    // at its pairing value after an OS update. Cleaned like the claim's (`cleanDeviceText`); typed `unknown`
+    // like `capabilities` so a bad value is dropped and never rejects the upload beside it.
+    osVersion: z.unknown().optional(),
   })
   .passthrough();
+
+/** ADR-0060: a reported OS version after the claim's cleaning, or null when there is nothing usable. */
+function reportedOsVersion(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 1000) return null;
+  const cleaned = cleanDeviceText(raw);
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 /** What `GET /v1/devices/:id` returns from the stored telemetry: the named fields and `receivedAt`. */
 const TELEMETRY_READ_FIELDS = new Set<string>([...Object.keys(TelemetrySchema.shape), "receivedAt"]);
@@ -589,8 +600,31 @@ export async function deviceRoutes(app: FastifyInstance) {
     // cannot prove it has no way to ask the server to remove its own row — so it stays offline and
     // invisible to the parent until `middleware/pairedAt.ts` clears pending on its first accepted
     // request. `jobs/pendingDevices.ts` removes it if that never comes.
+    // ADR-0060 decision 2 (#1683): the build the claim's report named becomes the device's build and its first
+    // history row, so a freshly paired device is never "unknown". Read through the same strict parser as at
+    // claim time; a claim without a report (an older client) leaves both empty until its first request.
+    const claimedClient =
+      record.capabilities !== undefined ? parseCapabilities(record.capabilities, record.platform) : null;
+    const firstBuild = claimedClient?.ok ? claimedClient.value.client : null;
     const device = await prisma.device.create({
       data: {
+        ...(firstBuild
+          ? {
+              clientApp: firstBuild.app,
+              clientVersion: firstBuild.version,
+              clientBuild: firstBuild.build,
+              clientFlavour: firstBuild.flavour,
+              clientBuilds: {
+                create: {
+                  app: firstBuild.app,
+                  version: firstBuild.version,
+                  build: firstBuild.build,
+                  flavour: firstBuild.flavour,
+                  osVersion: record.osVersion,
+                },
+              },
+            }
+          : {}),
         platform: record.platform as z.infer<typeof PLATFORM>,
         model: record.deviceName ?? record.model,
         osVersion: record.osVersion,
@@ -1206,7 +1240,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     // `bootedAt`/`bootCount` are device state, not the latest payload: they live on `Device.lastBootAt` /
     // `Device.lastBootCount` (written below) and are read back there, so copying them into the cached blob
     // would be a second source of truth — and a clock-ahead report that was dropped would keep reappearing.
-    const { capabilities: rawCapabilities, bootedAt: _bootedAt, bootCount: _bootCount, ...telemetryFields } = parsed.data;
+    const { capabilities: rawCapabilities, bootedAt: _bootedAt, bootCount: _bootCount, osVersion: rawOsVersion, ...telemetryFields } = parsed.data;
+    const osVersion = reportedOsVersion(rawOsVersion);
     await setJson(`device:${id}:telemetry`, { ...telemetryFields, receivedAt: new Date().toISOString() }, 86400);
 
     // Issue #830/S1: the per-app split the same uploads already carry. Without this the parent's usage
@@ -1255,6 +1290,8 @@ export async function deviceRoutes(app: FastifyInstance) {
       data: {
         lastSeen: now,
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
+        // ADR-0060 decision 7: in the write this upload already makes, so it costs no extra statement.
+        ...(osVersion !== null ? { osVersion } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
         // so the command route can tell a fresh grant from a stale one (a refusal on a stale report

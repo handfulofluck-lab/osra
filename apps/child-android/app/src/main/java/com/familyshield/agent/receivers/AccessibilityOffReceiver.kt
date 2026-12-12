@@ -101,7 +101,15 @@ class AccessibilityOffReceiver {
         }.onSuccess {
             settings.recordAccessibilityEnabled(false)
             settings.recordTamperAlert(AccessibilityOffPolicy.TYPE, nowMs)
-            TamperState.setAccessibilityOffReportedAt(context, eventAtMs)
+            com.familyshield.agent.security.AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(context) },
+                recordOffReported = { TamperState.setAccessibilityOffReportedAt(context, eventAtMs) },
+                emitRestored = {
+                    com.familyshield.agent.security.TamperAlertWorker.emitAccessibilityRestoredNow(context, eventAtMs)
+                },
+            )
         }
     }
 }

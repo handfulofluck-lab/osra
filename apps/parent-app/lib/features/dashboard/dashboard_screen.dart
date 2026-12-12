@@ -85,6 +85,7 @@ class DashboardScreen extends ConsumerWidget {
               'appearance' => '/settings/appearance',
               'mfa' => '/settings/mfa',
               'privacy' => '/settings/privacy',
+              'password' => '/settings/password',
               'delete-account' => '/settings/delete-account',
               _ => '/settings/digests',
             }),
@@ -105,6 +106,7 @@ class DashboardScreen extends ConsumerWidget {
                 PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
                 PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
                 PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
+                PopupMenuItem(value: 'password', child: Text(l10n.changePasswordMenu)),
               ],
               // P-22 replaces the links that now live inside Settings, and only those. "Privacy and data"
               // arrived on main while this branch was open and has no row in P-22's approved list, so it

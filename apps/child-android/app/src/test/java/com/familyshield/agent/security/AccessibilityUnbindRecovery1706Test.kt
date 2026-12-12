@@ -2,6 +2,10 @@ package com.familyshield.agent.security
 
 import com.familyshield.agent.setup.AccessibilityBindingState
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -21,6 +25,9 @@ import org.junit.Test
  * - Ignore `ENABLED_BUT_NOT_BOUND` grace in `shouldDeferPollUnbound`: `pollDefersTransientUnboundInsideGraceWindowAndAlertsAfterGraceOrRealSwitchOff` fails.
  * - Drop `TYPE_ACCESSIBILITY_RESTORED` dedupe key or retry policy: `restoredUpdateKeyedOncePerOffEpisodeAndRetriesOffline` fails.
  * - Combine `setExpedited` with `setInitialDelay` in `TamperAlertWorker.enqueue`: `delayedWorkNeverCombinesExpeditedFlagAndSourceWiringIsIntact` fails.
+ * - Drop `withLock` around `isServiceRunning()` and `recordOffReported()` in `recordOffPostedOrEmitRestored`, or bypass
+ *   `TamperState.withAccessibilityRecoveryLock` in `TamperAlertWorker` / `AccessibilityMonitorService` / `AccessibilityOffReceiver`:
+ *   `offPostedAndRebindInterleavingAlwaysEmitsExactlyOneRestoredUpdate` fails.
  */
 class AccessibilityUnbindRecovery1706Test {
 
@@ -227,6 +234,137 @@ class AccessibilityUnbindRecovery1706Test {
         val receiverSrc = sourceFile("app/src/main/java/com/familyshield/agent/receivers/AccessibilityOffReceiver.kt")
         assertTrue("poll defers inside transient grace window", receiverSrc.contains("shouldDeferPollUnbound"))
         assertTrue("poll records reported off episode on success", receiverSrc.contains("setAccessibilityOffReportedAt"))
+    }
+
+    @Test
+    fun offPostedAndRebindInterleavingAlwaysEmitsExactlyOneRestoredUpdate() {
+        val lock = Any()
+
+        // Case 1: off POST finishes first (service still down), then onServiceConnected rebinds ->
+        // service consumes reportedOffAt and emits restored once; lock is not held during emitRestored.
+        var running = false
+        var reportedOffAt = 0L
+        var emitted = 0
+        var emitSawLockHeld = false
+
+        val workerEmittedFirst = AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+            withLock = { block -> synchronized(lock) { block() } },
+            isServiceRunning = { running },
+            consumeReportedOff = { reportedOffAt = 0L },
+            recordOffReported = { reportedOffAt = 123_456L },
+            emitRestored = {
+                emitSawLockHeld = Thread.holdsLock(lock)
+                emitted += 1
+            },
+        )
+        assertFalse(workerEmittedFirst)
+        assertEquals(123_456L, reportedOffAt)
+        assertEquals(0, emitted)
+
+        val consumedByRebind = synchronized(lock) {
+            running = true
+            val v = reportedOffAt
+            reportedOffAt = 0L
+            v
+        }
+        if (consumedByRebind > 0L) emitted += 1
+        assertEquals(123_456L, consumedByRebind)
+        assertEquals(0L, reportedOffAt)
+        assertEquals(1, emitted)
+
+        // Case 2: onServiceConnected rebinds first (consumes 0), then off POST finishes ->
+        // worker sees running == true under the same lock and emits restored immediately outside lock.
+        running = true
+        reportedOffAt = 0L
+        emitted = 0
+        val workerEmittedSecond = AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+            withLock = { block -> synchronized(lock) { block() } },
+            isServiceRunning = { running },
+            consumeReportedOff = { reportedOffAt = 0L },
+            recordOffReported = { reportedOffAt = 999_000L },
+            emitRestored = {
+                emitSawLockHeld = Thread.holdsLock(lock)
+                emitted += 1
+            },
+        )
+        assertTrue(workerEmittedSecond)
+        assertFalse("emitRestored must run outside the recovery lock", emitSawLockHeld)
+        assertEquals(0L, reportedOffAt)
+        assertEquals(1, emitted)
+
+        // Case 3: concurrent race across 200 iterations — every off-POST + rebind pair emits
+        // exactly 1 "back on" update (never 0 stranded, never 2 duplicated).
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            repeat(200) { idx ->
+                val iterLock = Any()
+                var iterRunning = false
+                var iterReported = 0L
+                val iterEmitted = AtomicInteger(0)
+                val ready = CountDownLatch(2)
+                val go = CountDownLatch(1)
+                val done = CountDownLatch(2)
+
+                pool.execute {
+                    ready.countDown()
+                    go.await(5, TimeUnit.SECONDS)
+                    AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                        withLock = { block -> synchronized(iterLock) { block() } },
+                        isServiceRunning = { iterRunning },
+                        consumeReportedOff = { iterReported = 0L },
+                        recordOffReported = { iterReported = 1_000L + idx },
+                        emitRestored = { iterEmitted.incrementAndGet() },
+                    )
+                    done.countDown()
+                }
+                pool.execute {
+                    ready.countDown()
+                    go.await(5, TimeUnit.SECONDS)
+                    val consumed = synchronized(iterLock) {
+                        iterRunning = true
+                        val v = iterReported
+                        iterReported = 0L
+                        v
+                    }
+                    if (consumed > 0L) iterEmitted.incrementAndGet()
+                    done.countDown()
+                }
+
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                go.countDown()
+                assertTrue(done.await(5, TimeUnit.SECONDS))
+                assertEquals("iteration $idx must emit exactly once", 1, iterEmitted.get())
+                assertEquals("iteration $idx must leave no stranded reportedOffAt", 0L, iterReported)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        // Source-wiring assertions for #1726 follow-up lock & whole-process-kill doc note.
+        val workerSrc = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
+        assertTrue(
+            "worker coordinates off-POST state via recordOffPostedOrEmitRestored",
+            workerSrc.contains("AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored("),
+        )
+        assertTrue(
+            "worker acquires TamperState.withAccessibilityRecoveryLock",
+            workerSrc.contains("TamperState.withAccessibilityRecoveryLock("),
+        )
+        val serviceSrc = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        assertTrue(
+            "onServiceConnected pairs isRunning=true and consume under withAccessibilityRecoveryLock",
+            serviceSrc.contains("TamperState.withAccessibilityRecoveryLock {"),
+        )
+        val receiverSrc = sourceFile("app/src/main/java/com/familyshield/agent/receivers/AccessibilityOffReceiver.kt")
+        assertTrue(
+            "poll path coordinates off-POST state via recordOffPostedOrEmitRestored",
+            receiverSrc.contains("AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored("),
+        )
+        val policySrc = sourceFile("app/src/main/java/com/familyshield/agent/security/AccessibilityRecoveryPolicy.kt")
+        assertTrue(
+            "policy documents whole-process-kill grace behaviour",
+            policySrc.contains("silent-device alert"),
+        )
     }
 
     private fun sourceFile(relPath: String): String {

@@ -230,6 +230,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Re-reads the family from the confirmation screen; a temporary failure can be retried.
   Future<bool> refreshVerification() => _restoreSession(confirmationSession: state);
 
+  /// #716: stores the token pair a password change hands back. The change revoked every earlier session,
+  /// this device's included, so the old pair must be replaced before the next request.
+  Future<void> adoptSession(String token, String? refreshToken) async {
+    await _storage.write(key: 'jwt', value: token);
+    if (refreshToken != null) await _storage.write(key: 'refresh', value: refreshToken);
+    // The change also retired this device's push row with the old session, so alerts would stop arriving until
+    // the next sign-in. Put it back under the new session. Best effort (register() never throws), and only when
+    // a token was registered before, so no permission prompt can appear here.
+    final push = _push;
+    if (!_disposed && push != null && push.registeredToken != null) unawaited(push.register());
+  }
+
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
     await _applyServerUrl();

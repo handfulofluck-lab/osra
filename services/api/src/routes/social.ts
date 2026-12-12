@@ -520,7 +520,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 
 type FeedbackView = {
   verdict: string;
-  parentName: string;
+  parent: { displayName: string | null } | null;
   firstVotedAt: Date | string;
   lastChangedAt: Date | string;
   changeCount: number;
@@ -529,7 +529,7 @@ type FeedbackView = {
 function feedbackView(row: FeedbackView) {
   return {
     verdict: row.verdict,
-    parentDisplayName: row.parentName,
+    parentDisplayName: row.parent?.displayName ?? "",
     firstVotedAt: row.firstVotedAt,
     lastChangedAt: row.lastChangedAt,
     changeCount: row.changeCount,
@@ -540,6 +540,7 @@ async function latestFeedback(socialEventId: string) {
   const row = await prisma.socialEventFeedback.findFirst({
     where: { socialEventId },
     orderBy: { lastChangedAt: "desc" },
+    include: { parent: { select: { displayName: true } } },
   });
   return row ? feedbackView(row) : null;
 }
@@ -794,26 +795,34 @@ export async function socialRoutes(app: FastifyInstance) {
       child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
-    const existing = await prisma.socialEventFeedback.findUnique({ where });
+    const existing = await prisma.socialEventFeedback.findUnique({
+      where,
+      include: { parent: { select: { displayName: true } } },
+    });
     const verdictUnchanged = existing?.verdict === parsed.data.verdict;
     const parent = verdictUnchanged
       ? null
-      : await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
-    const feedbackRow = verdictUnchanged
-      ? existing!
-      : await writeSocialEventFeedback({
-          socialEventId: event.id,
-          parentId,
-          parentName: parent?.displayName ?? "",
-          verdict: parsed.data.verdict,
-          modelVersion: event.modelVersion,
-          lang: event.lang,
-          topCategory: event.topCategory,
-          topScore: event.topScore,
-          cutoff: event.cutoff,
-          path: event.path,
-          severity: event.severity,
-        });
+      : await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
+    let feedbackRow = existing;
+    if (!verdictUnchanged) {
+      await writeSocialEventFeedback({
+        socialEventId: event.id,
+        parentId,
+        verdict: parsed.data.verdict,
+        modelVersion: event.modelVersion,
+        lang: event.lang,
+        topCategory: event.topCategory,
+        topScore: event.topScore,
+        cutoff: event.cutoff,
+        path: event.path,
+        severity: event.severity,
+      });
+      feedbackRow = await prisma.socialEventFeedback.findUniqueOrThrow({
+        where,
+        include: { parent: { select: { displayName: true } } },
+      });
+    }
+    if (!feedbackRow) throw new Error("feedback_write_failed");
     const childId = event.childId ?? event.child?.id;
     const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
     // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
@@ -905,7 +914,7 @@ export async function socialRoutes(app: FastifyInstance) {
       },
       orderBy: { createdAt: "desc" },
       take: q.limit,
-      include: { feedback: { orderBy: { lastChangedAt: "desc" } } },
+      include: { feedback: { orderBy: { lastChangedAt: "desc" }, include: { parent: { select: { displayName: true } } } } },
     });
     const items = rows.map((row) => {
       const context = decryptSocialContext((row as { contextCipher?: string | null }).contextCipher);
