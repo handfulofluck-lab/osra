@@ -1276,6 +1276,8 @@
   "locationUpdatedDays": "{count, plural, =1{آخر تحديث قبل يوم} =2{آخر تحديث قبل يومين} few{آخر تحديث قبل {count} أيام} many{آخر تحديث قبل {count} يومًا} other{آخر تحديث قبل {count} يوم}}",
   "locationUpdatedUnknown": "وقت التحديث غير معروف",
   "locationFindingAddress": "جارٍ تحديد العنوان…",
+  "childLocationAtPlace": "في {place}",
+  "childLocationNearPlace": "قرب {place}",
   "locationAddressUnavailable": "العنوان غير متوفر",
   "locationMapSemantics": "خريطة تُظهر مكان {name}",
   "locationRecentre": "توسيط الخريطة على آخر موقع",

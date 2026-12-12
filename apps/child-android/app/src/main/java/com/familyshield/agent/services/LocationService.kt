@@ -96,6 +96,11 @@ class LocationService : Service() {
     private val memoryPings = ArrayList<LocationPingDto>()
     private val accessibilityOffReceiver = AccessibilityOffReceiver()
 
+    /** #1658 Part B (item 4): foreground stall-watchdog monotonic timestamps. */
+    @Volatile private var serviceStartedElapsedMs: Long = 0L
+    @Volatile private var lastSuccessfulHttpElapsedMs: Long? = null
+    @Volatile private var lastWatchdogRecoveryElapsedMs: Long? = null
+
     /** #1066 A: this service hears PACKAGE_ADDED at runtime, because the manifest receiver cannot. */
     @Volatile private var installReceiverRegistered = false
     private val installAddedReceiver = object : android.content.BroadcastReceiver() {
@@ -224,6 +229,7 @@ class LocationService : Service() {
         startUpdates(STATIONARY_INTERVAL_MS)
         if (!flushLoopStarted) {
             flushLoopStarted = true
+            serviceStartedElapsedMs = SystemClock.elapsedRealtime()
             serviceScope.launch {
                 var wasInteractive = isInteractive()
                 while (isActive) {
@@ -239,6 +245,8 @@ class LocationService : Service() {
                     wasInteractive = interactive
                     // Features #19/#20: 60 s tamper checks (accessibility disabled, VPN routing).
                     runCatching { tamperChecksOnce() }
+                    // #1658 Part B (item 4): 30-min foreground worker-stall watchdog.
+                    runCatching { checkWorkerStallWatchdog() }
                 }
             }
         }
@@ -448,6 +456,7 @@ class LocationService : Service() {
         if (all.isEmpty()) return@withLock false
         try {
             api.postLocationPings(LocationPingBatchDto(all))
+            lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
             dropBuffered(mem)
             db.pendingPingDao().clear()
             // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
@@ -568,6 +577,7 @@ class LocationService : Service() {
             commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
+            lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
             consentState.onPollStatus(200)
             val commands = response.body().orEmpty()
             if (commands.isNotEmpty()) {
@@ -617,6 +627,74 @@ class LocationService : Service() {
             .onFailure { Log.w(TAG, "private dns check failed", it) }
         runCatching { overlayCheckOnce(nowMs) }
             .onFailure { Log.w(TAG, "overlay check failed", it) }
+    }
+
+    /**
+     * #1658 Part B (item 4): if the phone is online and no WorkManager worker has completed for
+     * over 30 minutes, log `worker_stall_detected` (transports + capabilities only, zero PII) and
+     * run in-process recovery: command poll, social scan queue flush, and pending tamper alerts.
+     */
+    private suspend fun checkWorkerStallWatchdog() {
+        val now = SystemClock.elapsedRealtime()
+        val snapshot = com.familyshield.agent.recovery.WatchdogNetworkSnapshot.read(this)
+        val online = com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.isOnline(
+            lastSuccessfulHttpElapsedMs = lastSuccessfulHttpElapsedMs,
+            hasUnderlyingInternetTransport = snapshot.hasUnderlyingInternetTransport,
+            nowElapsedMs = now,
+        )
+        val lastWorkerAt = com.familyshield.agent.recovery.WorkerHeartbeat.lastCompletedElapsedMs()
+        if (!com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.shouldRecover(
+                paired = settings.isPairedSync(),
+                consentPaused = consentState.isPaused(),
+                online = online,
+                lastWorkerCompletedElapsedMs = lastWorkerAt,
+                serviceStartedElapsedMs = serviceStartedElapsedMs,
+                lastRecoveryElapsedMs = lastWatchdogRecoveryElapsedMs,
+                nowElapsedMs = now,
+            )
+        ) {
+            return
+        }
+        lastWatchdogRecoveryElapsedMs = now
+        val stallMin = com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.stallDurationMinutes(
+            lastWorkerCompletedElapsedMs = lastWorkerAt,
+            serviceStartedElapsedMs = serviceStartedElapsedMs,
+            nowElapsedMs = now,
+        )
+        Log.w(
+            TAG,
+            com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.formatStallLogLine(
+                stallMinutes = stallMin,
+                transports = snapshot.transports,
+                capabilities = snapshot.capabilities,
+            ),
+        )
+        runCatching { pollCommandsOnce() }
+            .onFailure { Log.w(TAG, "stall watchdog command poll failed", it) }
+        runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                applicationContext,
+                com.familyshield.agent.di.WorkerEntryPoint::class.java,
+            ).socialScanQueue().flush()
+        }.onFailure { Log.w(TAG, "stall watchdog scan queue flush failed", it) }
+        runCatching { drainPendingTamperAlertsInProcess() }
+            .onFailure { Log.w(TAG, "stall watchdog tamper drain failed", it) }
+    }
+
+    /** #1658 Part B (item 4): drains pending admin/protection-removed/tamper alerts directly in-process. */
+    private suspend fun drainPendingTamperAlertsInProcess() {
+        if (TamperState.isAdminDisabledPending(this)) {
+            val atMs = TamperState.adminDisabledAtMs(this).takeIf { it > 0L } ?: System.currentTimeMillis()
+            runCatching {
+                com.familyshield.agent.security.TamperAlertWorker.postAdminRemovedNow(this, atMs)
+            }.onFailure { Log.w(TAG, "stall watchdog direct admin-removed POST failed", it) }
+        }
+        if (TamperState.pendingProtectionRemoved(this) != null) {
+            runCatching {
+                com.familyshield.agent.security.ProtectionRemovedWorker.dispatchNow(this)
+            }.onFailure { Log.w(TAG, "stall watchdog direct protection-removed POST failed", it) }
+        }
+        tamperChecksOnce()
     }
 
     /**
