@@ -59,7 +59,10 @@ public sealed class RegistryInstalledApps : IInstalledAppSource
                     using var entry = uninstall.OpenSubKey(subName);
                     var label = entry?.GetValue("DisplayName") as string;
                     // No display name: a patch, a redistributable or a half-removed entry. Not news.
-                    if (string.IsNullOrWhiteSpace(label)) continue; // LABEL
+                    if (string.IsNullOrWhiteSpace(label)) continue;
+                    // Our own install is not the child's news. Filtered by label because the uninstall
+                    // key name is assigned by the installer and is not settled yet (#927 / #625).
+                    if (label.TrimStart().StartsWith("OSRA", StringComparison.OrdinalIgnoreCase)) continue;
                     var id = subName.Trim();
                     if (id.Length == 0) continue;
                     apps.TryAdd(id, new InstalledApp(id, label.Trim()));
