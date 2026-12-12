@@ -2028,6 +2028,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "تحديث OSRA مطلوب على هاتف {child}",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "تحديث OSRA مطلوب على هاتف طفلك",
+  "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث OSRA تلقائيًا. افتح OSRA على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.",
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
   "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
   "playProtectUpdateWaitingTitle": "يحتاج تحديث إلى ضغطة واحدة على هاتف {childName}",

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/models.dart';
+import '../core/ltr_isolate.dart';
 
 import 'app_localizations.dart';
 
@@ -131,7 +132,13 @@ extension AppLocalizationsLabels on AppLocalizations {
    * server's own [serverTitle] (it is already English, and it beats a bare "Alert"), any other locale shows
    * the translated generic, so English never leaks onto an Arabic screen. Hence [isEnglish].
    */
-  String alertTitleFor(String category, String serverTitle, {required bool isEnglish, String? tamperType}) => switch (category) {
+  String alertTitleFor(
+    String category,
+    String serverTitle, {
+    required bool isEnglish,
+    String? tamperType,
+    String? childName,
+  }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
@@ -172,9 +179,13 @@ extension AppLocalizationsLabels on AppLocalizations {
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
         'app_first_used' => alertTitleAppFirstUsed,
-        'update_declined' => tamperType == 'update_overdue'
-            ? alertTitleUpdateOverdue
-            : alertTitleUpdateDeclined,
+        'update_declined' => switch (tamperType) {
+            'update_overdue' => alertTitleUpdateOverdue,
+            'update_blocked' => (childName != null && childName.trim().isNotEmpty)
+                ? alertTitleUpdateBlocked(firstStrongIsolate(childName.trim()))
+                : alertTitleUpdateBlockedGeneric,
+            _ => alertTitleUpdateDeclined,
+          },
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,

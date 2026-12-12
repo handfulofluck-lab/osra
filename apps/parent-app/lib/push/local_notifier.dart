@@ -78,6 +78,9 @@ class VisibleAlert {
     } else if (alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall') {
       body = l10n.alertBodyProtectionRemovedForUninstall;
+    } else if (alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked') {
+      body = l10n.alertBodyUpdateBlocked;
     } else {
       body = l10n.alertPushBodyGeneric;
     }
@@ -88,6 +91,8 @@ class VisibleAlert {
             alert.title,
             isEnglish: isEnglish,
             tamperType: alert.metadata['type']?.toString(),
+            childName: (alert.metadata['bodyParams'] as Map?)?['childName']
+                ?.toString(),
           );
     return VisibleAlert(
       alertId: alert.id,
