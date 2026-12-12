@@ -36,6 +36,10 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnackBar(
   Duration duration = kUndoSnackBarDuration,
   Key? key,
 }) {
+  // #1733 (UI/UX Bureau): four seconds is not enough to reach "Undo" with TalkBack or VoiceOver, so in that
+  // mode the snackbar stays until the parent acts on it or leaves the page — the route observer still takes it
+  // away on a page change. Everything else keeps the four-second window.
+  final accessible = MediaQuery.maybeOf(messenger.context)?.accessibleNavigation ?? false;
   // Drop what is queued, then take the current one off without its exit animation, so this snackbar is
   // the one on screen from the next frame.
   messenger
@@ -44,7 +48,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnackBar(
   final controller = messenger.showSnackBar(SnackBar(
     key: key,
     duration: duration,
-    persist: false,
+    persist: accessible,
     content: Text(message),
     action: SnackBarAction(label: undoLabel, onPressed: onUndo),
   ));
