@@ -3233,7 +3233,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleSuggestiveSite =>
-      'Mengunjungi situs yang mungkin tidak sesuai dengan usianya';
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya';
 
   @override
   String alertBodySuggestiveSite(String childName, String site) {
@@ -3250,7 +3250,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertActionBlockSiteFailed =>
-      'Situs ini tidak dapat diblokir. Coba lagi.';
+      'Tidak dapat memblokir situs ini. Coba lagi.';
 
   @override
   String blockedSiteDomainLine(String domain) {

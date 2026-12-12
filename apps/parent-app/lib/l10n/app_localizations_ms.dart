@@ -3235,7 +3235,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleSuggestiveSite =>
-      'Melawati laman web yang mungkin tidak sesuai dengan umurnya';
+      'Melawati laman web yang mungkin tidak sesuai dengan usianya';
 
   @override
   String alertBodySuggestiveSite(String childName, String site) {
@@ -3243,7 +3243,7 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
-  String get alertActionBlockSite => 'Sekat laman web ini';
+  String get alertActionBlockSite => 'Sekat laman ini';
 
   @override
   String alertActionBlockSiteDone(String childName) {
@@ -3252,7 +3252,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertActionBlockSiteFailed =>
-      'Laman web ini tidak dapat disekat. Cuba lagi.';
+      'Tidak dapat menyekat laman ini. Cuba lagi.';
 
   @override
   String blockedSiteDomainLine(String domain) {
