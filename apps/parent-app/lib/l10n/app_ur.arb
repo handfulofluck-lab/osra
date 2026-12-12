@@ -1342,6 +1342,8 @@
   "alertBodyLocationDisabled": "اس ڈیوائس پر مقام کی خدمات بند کر دی گئی ہیں۔ جب تک مقام دوبارہ آن نہ کیا جائے دیگر ایپس بلاک رہیں گی۔",
   "alertTitleLocationRestored": "مقام دوبارہ آن ہو گیا",
   "alertBodyLocationRestored": "اس ڈیوائس پر مقام دوبارہ آن ہو گیا ہے۔ معمول کا استعمال بحال ہو گیا ہے۔",
+  "alertTitleAccessibilityRestored": "رسائی کی سہولت دوبارہ آن ہو گئی",
+  "alertBodyAccessibilityRestored": "اس ڈیوائس پر رسائی کی سہولت دوبارہ آن ہو گئی ہے۔ تحفظ بحال ہو گیا ہے۔",
   "commandRefusedLocationServicesDisabled": "{command} نہیں چل سکا کیونکہ {device} پر مقام بند ہے۔ فون کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔",
   "homeAddPhoneTitle": "اپنا فون نمبر شامل کریں",
   "homeAddPhoneBody": "ایک تصدیق شدہ فون نمبر شامل کریں تاکہ آپ کا بچہ \"والدین کو کال کریں\" پر ٹیپ کر کے آپ سے رابطہ کر سکے۔",
@@ -1613,5 +1615,7 @@
   "stUsedToday": "آج {used} استعمال ہوا",
   "stView": "دیکھیں",
   "stWeekend": "ویک اینڈ",
-  "stWhereTimeWent": "آج کا وقت کہاں گزرا"
+  "stWhereTimeWent": "آج کا وقت کہاں گزرا",
+  "alertTitleBatteryExemptionLost": "بیٹری کی ترتیب پر توجہ درکار ہے",
+  "alertBodyBatteryExemptionLost": "یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔"
 }

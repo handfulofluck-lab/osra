@@ -5163,6 +5163,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس ڈیوائس پر مقام دوبارہ آن ہو گیا ہے۔ معمول کا استعمال بحال ہو گیا ہے۔';
 
   @override
+  String get alertTitleAccessibilityRestored =>
+      'رسائی کی سہولت دوبارہ آن ہو گئی';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'اس ڈیوائس پر رسائی کی سہولت دوبارہ آن ہو گئی ہے۔ تحفظ بحال ہو گیا ہے۔';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command نہیں چل سکا کیونکہ $device پر مقام بند ہے۔ فون کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔';
   }
@@ -5817,4 +5825,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'بیٹری کی ترتیب پر توجہ درکار ہے';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔';
 }

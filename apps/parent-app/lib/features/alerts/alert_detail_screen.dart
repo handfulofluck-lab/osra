@@ -231,6 +231,15 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
+    // #1707: the child phone sends an English fallback sentence; the parent reads their own language.
+    case 'alertBodyBatteryExemptionLost':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_exemption_lost':
+      return l10n.alertBodyBatteryExemptionLost;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');

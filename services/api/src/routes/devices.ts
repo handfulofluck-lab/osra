@@ -30,7 +30,7 @@ import {
 } from "../lib/pollCadence.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
-import { gateActivityEvents, recordActivityUsage, recordAppUsage, recordDeviceTotal } from "../lib/usageModel.js";
+import { activityUsageDay, gateActivityEvents, readFamilyUsageCalendar, recordActivityUsage, recordUsageTelemetry } from "../lib/usageModel.js";
 import { siteNamesEnabled } from "../lib/siteNames.js";
 import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEADER } from "../lib/stagingUpdateChannel.js";
 
@@ -50,6 +50,7 @@ import {
   type SetupTransitionDevice,
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -1207,21 +1208,6 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { capabilities: rawCapabilities, bootedAt: _bootedAt, bootCount: _bootCount, ...telemetryFields } = parsed.data;
     await setJson(`device:${id}:telemetry`, { ...telemetryFields, receivedAt: new Date().toISOString() }, 86400);
 
-    // Accumulate daily usage per child (Issue #31: delta windows must accumulate, not overwrite)
-    if (parsed.data.totalMinutes && parsed.data.totalMinutes > 0 && device?.childId) {
-      const today = new Date().toISOString().slice(0, 10);
-      const childUsageKey = `usage:child:${device.childId}:${today}`;
-      const redis = getRedis();
-      await redis.incrby(childUsageKey, parsed.data.totalMinutes);
-      await redis.expire(childUsageKey, 86400 * 2);
-      // Phase 2c: the same delta into the durable day total, so "today" survives a Redis flush.
-      try {
-        await recordDeviceTotal(device.childId, id, parsed.data.totalMinutes);
-      } catch (err) {
-        req.log.warn({ err }, "usage rollup write failed (telemetry)");
-      }
-    }
-
     // Issue #830/S1: the per-app split the same uploads already carry. Without this the parent's usage
     // report has a total and no breakdown on every device, because the only other per-app writer is fed
     // by persistent activity events and the agent's are all `live` (filtered above by BUG-002).
@@ -1232,14 +1218,19 @@ export async function deviceRoutes(app: FastifyInstance) {
       parsed.data.appUsage && parsed.data.appUsage.length > 0
         ? parsed.data.appUsage
         : Object.entries(parsed.data.perAppMinutes ?? {}).map(([packageId, minutes]) => ({ packageId, minutes }));
-    if (appUsageEntries.length > 0 && device?.childId) {
+    const totalMinutes = parsed.data.totalMinutes ?? 0;
+    if (device?.childId && (totalMinutes > 0 || appUsageEntries.length > 0)) {
       try {
-        await recordAppUsage(device.childId, id, appUsageEntries);
+        const calendar = await readFamilyUsageCalendar(device.childId);
+        if (!calendar && totalMinutes > 0) {
+          const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
+          const redis = getRedis();
+          await redis.incrby(childUsageKey, totalMinutes);
+          await redis.expire(childUsageKey, 86400 * 2);
+        }
+        await recordUsageTelemetry(device.childId, id, totalMinutes, appUsageEntries, now, calendar);
       } catch (err) {
-        // Best-effort, like the total: the phone's next tick re-reports the same minutes and the row is
-        // an increment, not a snapshot — a lost write under-counts one app for one day, it does not lie.
-        req.log.warn({ err }, "per-app usage rollup write failed (telemetry)");
-
+        req.log.warn({ err }, "usage rollup write failed (telemetry)");
       }
     }
 
@@ -1335,6 +1326,19 @@ export async function deviceRoutes(app: FastifyInstance) {
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
       await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
+      const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      if (
+        recoveryFamilyId &&
+        capabilitiesParsed.grants.accessibility === "granted" &&
+        capabilitiesParsed.features.app_blocking === "ready"
+      ) {
+        await markOpenAccessibilityOffAlertsRestored({
+          deviceId: id,
+          familyId: recoveryFamilyId,
+          restoredAt: now,
+          source: "telemetry",
+        }).catch((err) => req.log.warn({ err, deviceId: id }, "accessibility recovery metadata stamp failed (telemetry)"));
+      }
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window
@@ -1414,21 +1418,36 @@ export async function deviceRoutes(app: FastifyInstance) {
       siteNames,
     );
     if (persistentEvents.length > 0) {
-      await prisma.activityEvent.createMany({
-        data: persistentEvents.map((e) => ({
+      const at = new Date();
+      const calendar = await readFamilyUsageCalendar(device.childId);
+      const datedEvents = persistentEvents.map((event) => ({
+        ...event, ts: activityEventTs(event.ts, at).toISOString(),
+      }));
+      const rawRows = datedEvents.map((e) => {
+        const ts = new Date(e.ts);
+        const usageLocalDay = calendar && e.type === "app_usage" ? activityUsageDay(ts, calendar, at) : null;
+        return {
           childId: device.childId,
           deviceId: id,
-          ts: activityEventTs(e.ts),
+          ts,
           type: e.type,
           payload: e.payload as Prisma.InputJsonValue,
-        })),
+          ...(usageLocalDay ? { usageLocalDay } : {}),
+        };
       });
-      // Phase 2c: fold the batch into AppUsageDaily / WebVisit. A failure here must not reject the
-      // batch (the raw log is the source of truth; the nightly rollup reconciles from it).
-      try {
-        await recordActivityUsage(device.childId, id, persistentEvents, { siteNames });
-      } catch (err) {
-        req.log.warn({ err }, "usage rollup write failed (activity)");
+      if (calendar) {
+        // Retain the assigned calendar date alongside each raw event and commit both writes together.
+        await prisma.$transaction(async (tx) => {
+          await tx.activityEvent.createMany({ data: rawRows });
+          await recordActivityUsage(device.childId, id, datedEvents, { siteNames, calendar, at, tx });
+        });
+      } else {
+        await prisma.activityEvent.createMany({ data: rawRows });
+        try {
+          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+        } catch (err) {
+          req.log.warn({ err }, "usage rollup write failed (activity)");
+        }
       }
     }
     // Live activity (#29): broadcast the latest app_usage event of the batch so the

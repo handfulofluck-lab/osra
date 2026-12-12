@@ -130,14 +130,36 @@ object ServiceRecovery {
         }
         val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
         if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return
-        com.familyshield.agent.security.TamperAlertWorker.enqueueAndPostImmediately(
-            context = context,
-            type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-            detail = "The OSRA accessibility service was turned off on this device",
-            eventAtMs = eventAtMs,
-            accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
-            recoveryRoute = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
-        )
+        val delaySeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
+        val recoveryRoute = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState)
+        if (delaySeconds > 0L) {
+            com.familyshield.agent.security.TamperAlertWorker.enqueue(
+                context = context,
+                type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                detail = "The OSRA accessibility service was turned off on this device",
+                eventAtMs = eventAtMs,
+                accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                recoveryRoute = recoveryRoute,
+                initialDelaySeconds = delaySeconds,
+                recheckBeforeSend = true,
+            )
+            com.familyshield.agent.security.TamperState.setPendingAccessibilityOffWorkName(
+                context,
+                com.familyshield.agent.security.TamperAlertWorker.uniqueWorkName(
+                    com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                    eventAtMs,
+                ),
+            )
+        } else {
+            com.familyshield.agent.security.TamperAlertWorker.enqueueAndPostImmediately(
+                context = context,
+                type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                detail = "The OSRA accessibility service was turned off on this device",
+                eventAtMs = eventAtMs,
+                accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                recoveryRoute = recoveryRoute,
+            )
+        }
     }
 
     /** "Allow all the time": below Android 10 the fine grant is the whole of it (same rule as the reporter). */

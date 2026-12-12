@@ -8222,6 +8222,18 @@ abstract class AppLocalizations {
   /// **'Location is back on for this device. Normal use has resumed.'**
   String get alertBodyLocationRestored;
 
+  /// No description provided for @alertTitleAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility turned back on'**
+  String get alertTitleAccessibilityRestored;
+
+  /// No description provided for @alertBodyAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility is back on for this device. Protection has resumed.'**
+  String get alertBodyAccessibilityRestored;
+
   /// No description provided for @commandRefusedLocationServicesDisabled.
   ///
   /// In en, this message translates to:
@@ -9211,6 +9223,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
+
+  /// No description provided for @alertTitleBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery setting needs attention'**
+  String get alertTitleBatteryExemptionLost;
+
+  /// No description provided for @alertBodyBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".'**
+  String get alertBodyBatteryExemptionLost;
 }
 
 class _AppLocalizationsDelegate

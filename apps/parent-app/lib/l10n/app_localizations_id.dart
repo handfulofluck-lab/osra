@@ -5150,6 +5150,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Lokasi kembali aktif untuk perangkat ini. Penggunaan normal dilanjutkan.';
 
   @override
+  String get alertTitleAccessibilityRestored =>
+      'Aksesibilitas diaktifkan kembali';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Aksesibilitas kembali aktif untuk perangkat ini. Perlindungan dilanjutkan.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.';
   }
@@ -5745,7 +5753,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get stRestOfTodayLabel =>
-      'Hapus batas waktu layar untuk sisa hari ini';
+      'Hapus batas durasi layar untuk sisa hari ini';
 
   @override
   String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
@@ -5811,4 +5819,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Pengaturan baterai perlu perhatian';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Ponsel ini tidak mengizinkan OSRA berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA dan atur baterai ke \"Tidak ada pembatasan\".';
 }

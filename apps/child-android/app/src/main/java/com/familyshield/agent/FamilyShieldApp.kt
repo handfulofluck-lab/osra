@@ -48,6 +48,15 @@ class FamilyShieldApp : Application() {
         // Without this, a death between `clearPairing()` and dropping device admin leaves an unpaired
         // phone holding a grant nobody can remove — no device id means no poll ever calls the unlinker.
         val entry = EntryPointAccessors.fromApplication(this, WorkerEntryPoint::class.java)
+        // #1710: route matched server-projected time-request decisions to a de-duplicated child
+        // notification whenever AskParentActivity is not in front.
+        val ruleRepo = entry.ruleRepository()
+        ruleRepo.addRulesChangedListener {
+            com.familyshield.agent.enforcement.TimeRequestReplyNotice.onRulesRefreshed(
+                context = this@FamilyShieldApp,
+                decisions = ruleRepo.cachedRules()?.recentRequestDecisions.orEmpty(),
+            )
+        }
         appScope.launch {
             val unlinkPending = entry.agentSettings().unlinkPending()
             if (unlinkPending) {

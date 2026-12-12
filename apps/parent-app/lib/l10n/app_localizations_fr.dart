@@ -5193,6 +5193,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.';
 
   @override
+  String get alertTitleAccessibilityRestored => 'Accessibilité réactivée';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres du téléphone et réessayez.';
   }
@@ -5863,4 +5870,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Paramètre de batterie à vérifier';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction ».';
 }
