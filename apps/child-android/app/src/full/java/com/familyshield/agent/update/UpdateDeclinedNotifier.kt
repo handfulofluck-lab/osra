@@ -162,11 +162,11 @@ internal object UpdateBlockedNotifier {
     }
 
     /**
-     * Pure JVM-testable delivery engine (`osra-security#146` + `#1752` note c):
+     * Pure JVM-testable delivery engine (`osra-security#146` + `#1752` note c + `#1755`):
      * verifies that [originEnrollmentKey] still matches the active enrollment and carries a valid
-     * paired `(childId, deviceId)` identity immediately before invoking transport. Even if an
-     * enrollment change occurs concurrently on the wire, the server independently authenticates the
-     * device bearer token on `/v1/alerts/internal` and rejects any cross-device mismatch (403).
+     * paired `(childId, deviceId)` identity immediately before invoking transport. This narrows
+     * the client-side window; on the wire, the server independently authenticates the device HMAC
+     * signature on `/v1/alerts/internal` and rejects a cross-device mismatch (400).
      */
     internal suspend fun deliverForEnrollment(
         originEnrollmentKey: String,

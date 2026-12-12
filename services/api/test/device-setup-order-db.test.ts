@@ -33,6 +33,26 @@ vi.mock("../src/db.js", async () => {
   }
   return { prisma: new PrismaClient({ datasources: { db: { url } } }) };
 });
+// #1777: the stale-retry wait (`noticeFirstSeen`) lives in Redis. These rows used to reach whatever Redis
+// REDIS_URL pointed at, so they passed in CI (which runs one) and failed on a seat without one, where the
+// documented no-Redis fallback (terminal drop) answered instead. An in-memory stand-in makes the file
+// independent of the host; `down` drives the fallback on purpose.
+const redisStub = vi.hoisted(() => ({ store: new Map<string, string>(), down: false }));
+vi.mock("../src/redis.js", () => {
+  const guard = () => { if (redisStub.down) throw new Error("redis unreachable (test)"); };
+  return {
+    getRedis: () => ({
+      async set(key: string, value: string, ...args: unknown[]) {
+        guard();
+        if (args.includes("NX") && redisStub.store.has(key)) return null;
+        redisStub.store.set(key, value);
+        return "OK";
+      },
+      async get(key: string) { guard(); return redisStub.store.get(key) ?? null; },
+      async del(...keys: string[]) { guard(); return keys.reduce((n, k) => n + (redisStub.store.delete(k) ? 1 : 0), 0); },
+    }),
+  };
+});
 vi.mock("../src/realtime/gateway.js", () => ({
   publishFamilyEvent: vi.fn(async () => { sent.events.push("publish"); }),
 }));
@@ -114,6 +134,8 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
 
   beforeEach(() => {
     sent.events.length = 0;
+    redisStub.store.clear();
+    redisStub.down = false;
   });
 
   afterAll(async () => {
@@ -227,6 +249,16 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     const { device, notice, pairedAt } = await pairing(new Date(Date.now() - 30 * 60_000), "granted");
     expect(await raisePhoneSetupNotice(device.id, pairedAt, notice)).toBe(AWAIT_REPORT);
     await prisma.device.update({ where: { id: device.id }, data: { capabilitiesReportedAt: new Date(Date.now() + 1_000) } });
+    expect(await raisePhoneSetupNotice(device.id, pairedAt, notice)).toBeNull();
+    expect(await noticeRows(device.id)).toHaveLength(0);
+    expect(sent.events).toEqual([]);
+  });
+
+  // #1777: the fallback the doc comment promises. Mutant: make `noticeFirstSeen` answer "now" on a Redis error and
+  // this row gets AWAIT_REPORT; the row above, with Redis up, is the one that needs the wait.
+  it("stale retry without Redis: the old terminal drop applies at once; nothing written", async () => {
+    const { device, notice, pairedAt } = await pairing(new Date(Date.now() - 30 * 60_000), "granted");
+    redisStub.down = true;
     expect(await raisePhoneSetupNotice(device.id, pairedAt, notice)).toBeNull();
     expect(await noticeRows(device.id)).toHaveLength(0);
     expect(sent.events).toEqual([]);

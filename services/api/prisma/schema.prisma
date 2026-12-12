@@ -161,6 +161,10 @@ model PhoneVerificationChallenge {
   usedAt        DateTime?
   invalidatedAt DateTime?
   createdAt     DateTime  @default(now())
+  /// osra-security#151: for a sign-in challenge, the `Parent.sessionVersion` whose password check created it.
+  /// The text-message step issues a session only while the account still has this version. Null on other
+  /// purposes and on rows written before the column (such a sign-in challenge is refused; it lives 10 minutes).
+  parentSessionVersion Int?
   parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId, purpose])
@@ -629,7 +633,6 @@ model SocialEventFeedback {
   socialEventId String
   parentId      String
   verdict       String
-  parentName    String
   firstVotedAt  DateTime    @default(now()) @db.Timestamptz(3)
   lastChangedAt DateTime    @default(now()) @db.Timestamptz(3)
   changeCount   Int         @default(0)
