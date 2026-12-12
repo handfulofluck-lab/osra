@@ -344,6 +344,16 @@ that pairs a device does all three steps as the parent it already logs in as: `c
 simulator and allows only the simulator's own claim. A script that still expects `201` from the claim
 itself is out of date.
 
+**When the iOS live job fails on a slow runner (#1749).** `live-api.mjs setup` tries each seeding call
+once more on a 503 or no answer, never a third time. `live-api.mjs approve` watches for the claim as long
+as the pairing code lives (600 s), keeps watching through a 5xx, a 429 or a dropped connection, writes a
+line every 30 s, and names the number of polls and the last answer when it stops. The job prints
+`approve.log` however the test step ends, and on failure prints the API log through
+`apps/child-ios/scripts/show-live-api-logs.sh api`, which leaves out the claim polls answered 202 so the
+cause is not pushed out of view. Rows: `node --test apps/child-ios/scripts/live-api.test.mjs` and
+`bash apps/child-ios/scripts/test-show-live-api-logs.sh` (both run in the workflow-lint job). No product
+limit is changed for the test.
+
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
 visible and witness-eligible. The `G2j` race does the same before reading the device list. Without it,
