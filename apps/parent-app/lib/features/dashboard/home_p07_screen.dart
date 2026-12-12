@@ -2453,21 +2453,24 @@ class _ChildActionGroup extends StatelessWidget {
               // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
               // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
               // alone does not say what is removed or that bedtime still applies.
-              Semantics(
-                button: true,
-                // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
-                // own, the wrapper replaced the button's semantics and left a screen-reader user able
-                // to hear the label but not press it. The action and the enabled state belong here.
-                enabled: !bonusBusy,
-                label: l10n.stRestOfTodayLabel,
-                hint: l10n.stRestOfTodayHint,
-                onTap: bonusBusy ? null : onRestOfToday,
-                excludeSemantics: true,
-                child: _extraButton(
-                  context,
-                  key: ValueKey('homeActionRestOfToday-$childId'),
-                  label: l10n.homeBonusRestOfToday,
-                  onPressed: bonusBusy ? null : onRestOfToday,
+              SizedBox(
+                width: double.infinity,
+                child: Semantics(
+                  button: true,
+                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
+                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
+                  // to hear the label but not press it. The action and the enabled state belong here.
+                  enabled: !bonusBusy,
+                  label: l10n.stRestOfTodayLabel,
+                  hint: l10n.stRestOfTodayHint,
+                  onTap: bonusBusy ? null : onRestOfToday,
+                  excludeSemantics: true,
+                  child: _extraButton(
+                    context,
+                    key: ValueKey('homeActionRestOfToday-$childId'),
+                    label: l10n.homeBonusRestOfToday,
+                    onPressed: bonusBusy ? null : onRestOfToday,
+                  ),
                 ),
               ),
             ],
