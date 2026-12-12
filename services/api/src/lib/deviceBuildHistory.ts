@@ -21,16 +21,22 @@ export interface RawQueryClient {
 /**
  * Store a device's reported build, and its history, **only when it changed**.
  *
- * One SQL statement, so it is atomic without an explicit transaction and an unchanged poll costs exactly what
- * it cost before ADR-0060: one `UPDATE` that matches no row (the roadmap 5.8 load rule). When the build did
- * change, the same statement:
- *   1. moves the old version and build into `previousClientVersion` / `previousClientBuild` (in an `UPDATE`,
- *      a right-hand column reads the row as it was before the statement), sets the four fields and
- *      `clientChangedAt` to the server's clock;
- *   2. inserts one `DeviceClientBuild` row with the device's current `osVersion`;
- *   3. deletes all but the newest `HISTORY_KEEP - 1` older rows of that device (the snapshot the `DELETE`
- *      sees does not contain the row step 2 adds, so `HISTORY_KEEP` remain). "Newest" is insertion order
- *      (`seq`), never `firstSeenAt`: two changes in one millisecond share a timestamp.
+ * An unchanged poll costs exactly what it cost before ADR-0060: one `UPDATE` that matches no row (the roadmap
+ * 5.8 load rule). When the build did change:
+ *   1. one statement moves the old version and build into `previousClientVersion` / `previousClientBuild` (in an
+ *      `UPDATE`, a right-hand column reads the row as it was before the statement), sets the four fields and
+ *      `clientChangedAt` to the server's clock, and inserts one `DeviceClientBuild` row with the device's current
+ *      `osVersion`; the change and its history row are atomic;
+ *   2. a second statement keeps the newest `HISTORY_KEEP` rows of that device by insertion order (`seq`, never
+ *      `firstSeenAt`: two changes in one millisecond share a timestamp) and deletes the rest.
+ *
+ * The prune is its own statement on purpose (Codex 7648689894). Inside step 1, a second writer that waited on the
+ * first one's `Device` row lock still reads history from the snapshot its statement started with, which misses
+ * the first writer's row, so pruning there left `HISTORY_KEEP + 1` rows. A later statement takes a fresh
+ * snapshot. Every insert is followed by its own prune, and the last prune to start sees every insert committed
+ * before it, so the bound holds after any overlap. A prune that sees an older state only removes rows that are
+ * older than `HISTORY_KEEP` others, which the final state would remove too. A crash between the two statements
+ * leaves one extra row until the next change.
  *
  * The comparison is `IS DISTINCT FROM`, which is null-safe: a device reporting for the first time (all four
  * columns null) is a change (#528 review advisory 1).
@@ -65,25 +71,23 @@ export async function recordDeviceBuild(
              upd."osVersion", CURRENT_TIMESTAMP
       FROM upd
       RETURNING "deviceId"
-    ),
-    pruned AS (
-      DELETE FROM "DeviceClientBuild" h
-      USING upd
-      WHERE h."deviceId" = upd."id"
-        AND h."id" NOT IN (
-          SELECT k."id" FROM "DeviceClientBuild" k
-          WHERE k."deviceId" = upd."id"
-          ORDER BY k."seq" DESC
-          LIMIT ${HISTORY_KEEP - 1}
-        )
-      RETURNING h."id"
     )
     SELECT upd."previousClientBuild" AS "fromBuild",
-           (SELECT count(*) FROM ins)::int AS "inserted",
-           (SELECT count(*) FROM pruned)::int AS "pruned"
+           (SELECT count(*) FROM ins)::int AS "inserted"
     FROM upd
   `);
   if (!Array.isArray(rows) || rows.length === 0) return null;
+  await db.$queryRaw(Prisma.sql`
+    DELETE FROM "DeviceClientBuild"
+    WHERE "deviceId" = ${deviceId}
+      AND "id" NOT IN (
+        SELECT k."id" FROM "DeviceClientBuild" k
+        WHERE k."deviceId" = ${deviceId}
+        ORDER BY k."seq" DESC
+        LIMIT ${HISTORY_KEEP}
+      )
+    RETURNING "id"
+  `);
   const fromBuild = rows[0]?.fromBuild;
   return { fromBuild: typeof fromBuild === "number" ? fromBuild : null, toBuild: client.build };
 }

@@ -232,6 +232,46 @@ describeDatabase("ADR-0060: device build history on real Postgres", () => {
     expect(shown.length).toBeGreaterThan(2);
   }, 60_000);
 
+  // Codex 7648689894: two overlapping build reports for one device. Writer A changes the build inside an open
+  // transaction (holding the Device row lock); writer B starts while A is open, waits on that lock, and finishes
+  // after A commits. Mutant: prune inside the change statement (B's history snapshot predates A's commit) and
+  // 51 rows remain.
+  it("two overlapping reports still leave exactly the newest 50 rows", async () => {
+    const { HISTORY_KEEP, recordDeviceBuild } = await import("../src/lib/deviceBuildHistory.js");
+    await db.deviceClientBuild.deleteMany({ where: { deviceId: "dev-new" } });
+    for (let build = 101; build < 101 + HISTORY_KEEP; build++) {
+      await db.deviceClientBuild.create({
+        data: { deviceId: "dev-new", app: "child-android", version: "0.5.0", build, flavour: "full" },
+      });
+    }
+    const id = (build: number) => ({ app: "child-android", version: "0.5.0", build, flavour: "full" }) as const;
+    const writerB = new PrismaClient({ datasources: { db: { url: schemaUrl } } });
+    try {
+      let bDone: Promise<unknown> | undefined;
+      await db.$transaction(async (tx) => {
+        expect(await recordDeviceBuild(tx, "dev-new", id(151))).not.toBeNull();
+        bDone = recordDeviceBuild(writerB, "dev-new", id(152));
+        // B is now blocked on A's row lock; wait until Postgres shows it waiting, then let A commit.
+        for (let i = 0; i < 50; i++) {
+          const waiting = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+          if ((waiting[0]?.n ?? 0) > 0) break;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      }, { timeout: 15_000 });
+      expect(await bDone).not.toBeNull();
+      const kept = (await db.deviceClientBuild.findMany({ where: { deviceId: "dev-new" }, select: { build: true } }))
+        .map((r) => r.build).sort((a, b) => a - b);
+      expect(kept).toEqual(Array.from({ length: HISTORY_KEEP }, (_, i) => 153 - HISTORY_KEEP + i));
+      // An unchanged report after all that still writes nothing.
+      const before = await db.deviceClientBuild.count({ where: { deviceId: "dev-new" } });
+      expect(await recordDeviceBuild(db, "dev-new", id(152))).toBeNull();
+      expect(await db.deviceClientBuild.count({ where: { deviceId: "dev-new" } })).toBe(before);
+    } finally {
+      await writerB.$disconnect();
+    }
+  }, 60_000);
+
   // ADR-0060 claims 4 and 5 for the ops tool. Mutants: select `model`/`displayName` in DEVICE_FIELDS, or join the
   // child's name → the "no names" row fails; drop pending rows from the census → the total row fails; remove
   // `SET TRANSACTION READ ONLY` → the read-only row fails.
