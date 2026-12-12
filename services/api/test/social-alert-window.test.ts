@@ -394,6 +394,36 @@ describe("social alert per-contact window (#1029)", () => {
     await app.close();
   });
 
+  it.each([
+    { directions: ["outbound", "outbound"], expected: ["outbound", "outbound"] },
+    { directions: ["inbound", "outbound", "outbound"], expected: ["inbound", null, null] },
+    { directions: [undefined, "inbound"], expected: [null, null] },
+    { directions: ["inbound", undefined], expected: ["inbound", null] },
+  ])("keeps one direction only if every flagged message agrees: $directions (#1708)", async ({ directions, expected }) => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+
+    try {
+      for (const [index, direction] of directions.entries()) {
+        const res = await postScan(app, {
+          childId: CHILD.id,
+          app: "WhatsApp",
+          contact: "Test Contact",
+          text: `Synthetic flagged line ${index}`,
+          direction,
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().flagged).toBe(true);
+        expect(alerts.size).toBe(1);
+        const [alert] = alerts.values();
+        // Mutants: omit scan metadata, use only the latest line, or ignore an unknown direction.
+        expect(alert?.metadata.flaggedDirection).toBe(expected[index]);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it("4 flagged messages from the same contact in 10 min give 1 push, in-place count=4, 1 summary push ('3 more'), and start a fresh window", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
@@ -853,6 +883,7 @@ describe("social alert per-contact window (#1029)", () => {
       category: "social_concern",
       severity: "warning",
       concernTypes: ["cyberbullying"],
+      flaggedDirection: "outbound",
       pendingWaitMs: 30,
     });
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -865,6 +896,7 @@ describe("social alert per-contact window (#1029)", () => {
       category: "social_concern",
       severity: "critical",
       concernTypes: ["self_harm"],
+      flaggedDirection: "outbound",
       pendingWaitMs: 30,
     });
     await Promise.all([p1, p2]);
@@ -875,6 +907,8 @@ describe("social alert per-contact window (#1029)", () => {
     expect(row.metadata.flaggedCount).toBe(2);
     expect(row.severity).toBe("critical");
     expect(row.metadata.pushedSeverity).toBe("critical");
+    // A queue decoder that drops direction would turn this uniform group into an unknown one.
+    expect(row.metadata.flaggedDirection).toBe("outbound");
     expect(pushRounds()).toBe(2);
   });
 

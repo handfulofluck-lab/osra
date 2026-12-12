@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { normalizeSocialDirection, recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
 import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -43,8 +43,7 @@ const ScanSchema = z.object({
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy: z.boolean().optional().default(false),
   /** #1708: classify the line even when its direction is unavailable or unrecognized. */
-  direction: z.unknown().transform((value) =>
-    value === "inbound" || value === "outbound" ? value : null),
+  direction: z.unknown().transform(normalizeSocialDirection),
 });
 
 /**
@@ -488,6 +487,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     childId,
     familyId: child.familyId,
     sourceEventId: event?.id,
+    flaggedDirection: direction,
     childName: child.displayName,
     deviceId,
     appName,

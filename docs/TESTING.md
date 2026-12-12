@@ -71,7 +71,10 @@ stored, and PostgreSQL rejects other values. In `test/social.test.ts` verify sin
 and batched agent scans and the authorized Social Events response. Only an explicit
 inbound or outbound value sets `flaggedDirection`. An older client, an unknown value
 or an older row still returns a flagged line with null direction. Each grouped
-event has its own direction. Run this migration in its own staging cut after
+event has its own direction. In `test/social-alert-window.test.ts`, the alert's
+metadata keeps the direction when all flagged lines agree and uses null when
+any line is unknown or the group is mixed, including deferred observations.
+Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
