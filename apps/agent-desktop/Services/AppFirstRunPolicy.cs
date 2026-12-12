@@ -121,7 +121,10 @@ public static class AppFirstRunPolicy
         if (alreadySeen) return FirstRunAction.Ignore;
 
         var self = (selfExecutable ?? string.Empty).Trim().ToLowerInvariant();
-        if (self.Length > 0 && (identity == "name:" + self || identity.EndsWith("\\" + self, StringComparison.Ordinal)))
+        // Case-insensitive on purpose: the caller may pass a raw MainModule path, and Windows does not
+        // promise the casing. The first version used Ordinal and my own row caught it.
+        if (self.Length > 0 && (identity.Equals("name:" + self, StringComparison.OrdinalIgnoreCase) ||
+                                identity.EndsWith("\\" + self, StringComparison.OrdinalIgnoreCase)))
         {
             return FirstRunAction.Ignore;
         }
