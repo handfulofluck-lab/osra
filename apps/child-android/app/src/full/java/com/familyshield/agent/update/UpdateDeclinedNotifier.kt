@@ -162,8 +162,11 @@ internal object UpdateBlockedNotifier {
     }
 
     /**
-     * Pure JVM-testable delivery engine (`osra-security#146`): verifies that [originEnrollmentKey]
-     * still matches the active enrollment before touching transport credentials or sending.
+     * Pure JVM-testable delivery engine (`osra-security#146` + `#1752` note c):
+     * verifies that [originEnrollmentKey] still matches the active enrollment and carries a valid
+     * paired `(childId, deviceId)` identity immediately before invoking transport. Even if an
+     * enrollment change occurs concurrently on the wire, the server independently authenticates the
+     * device bearer token on `/v1/alerts/internal` and rejects any cross-device mismatch (403).
      */
     internal suspend fun deliverForEnrollment(
         originEnrollmentKey: String,
@@ -179,17 +182,32 @@ internal object UpdateBlockedNotifier {
                 originEnrollmentKey = originEnrollmentKey,
                 currentEnrollmentKey = current?.enrollmentKey,
                 currentChildId = current?.childId,
+                currentDeviceId = current?.deviceId,
+                requireDeviceId = true,
             )
         ) {
             return BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT
         }
         val verified = requireNotNull(current)
         val childId = requireNotNull(verified.childId)
+        val deviceId = requireNotNull(verified.deviceId)
         val payload = FullUpdateResultPolicy.buildBlockedAlert(
             childId = childId,
-            deviceId = verified.deviceId,
+            deviceId = deviceId,
             targetVersion = targetVersion,
         )
+        // Re-confirm ownership immediately before invoking network transport (#1752 note c).
+        val preSend = readCurrentEnrollment()
+        if (!FullUpdateResultPolicy.shouldSendBlockedForEnrollment(
+                originEnrollmentKey = originEnrollmentKey,
+                currentEnrollmentKey = preSend?.enrollmentKey,
+                currentChildId = preSend?.childId,
+                currentDeviceId = preSend?.deviceId,
+                requireDeviceId = true,
+            ) || preSend?.childId != childId || preSend.deviceId != deviceId
+        ) {
+            return BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT
+        }
         return try {
             postAlert(payload)
             BlockedAlertSendOutcome.SENT
@@ -199,6 +217,8 @@ internal object UpdateBlockedNotifier {
                     originEnrollmentKey = originEnrollmentKey,
                     currentEnrollmentKey = afterFailure.enrollmentKey,
                     currentChildId = afterFailure.childId,
+                    currentDeviceId = afterFailure.deviceId,
+                    requireDeviceId = true,
                 )
             ) {
                 BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT
@@ -254,19 +274,25 @@ class UpdateBlockedAlertWorker(
         val targetVersion = inputData.getLong(KEY_TARGET_VERSION, 0L)
         val originEnrollmentKey = inputData.getString(KEY_ENROLLMENT_KEY)?.trim().orEmpty()
         if (targetVersion <= 0L || originEnrollmentKey.isEmpty()) return Result.success()
-        return when (UpdateBlockedNotifier.postForEnrollment(applicationContext, originEnrollmentKey, targetVersion)) {
-            BlockedAlertSendOutcome.SENT,
-            BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT,
-            -> Result.success()
-            BlockedAlertSendOutcome.RETRY_TRANSIENT ->
-                if (runAttemptCount >= MAX_ATTEMPTS) Result.success() else Result.retry()
+        val outcome = UpdateBlockedNotifier.postForEnrollment(applicationContext, originEnrollmentKey, targetVersion)
+        return if (FullUpdateResultPolicy.shouldRetryBlockedAttempt(
+                retryTransient = outcome == BlockedAlertSendOutcome.RETRY_TRANSIENT,
+                runAttemptCount = runAttemptCount,
+            )
+        ) {
+            Result.retry()
+        } else {
+            // #1752 (note b): after MAX_BLOCKED_RETRY_ATTEMPTS (8) transient failures, the local
+            // (enrollment, build) claim intentionally remains set; the server's 24 h overdue job
+            // shares `fullUpdateAttentionDedupeKey` as the single-page backstop.
+            Result.success()
         }
     }
 
     companion object {
         private const val KEY_TARGET_VERSION = "target_version"
         private const val KEY_ENROLLMENT_KEY = "enrollment_key"
-        private const val MAX_ATTEMPTS = 8
+        private const val MAX_ATTEMPTS = FullUpdateResultPolicy.MAX_BLOCKED_RETRY_ATTEMPTS
 
         fun enqueue(context: Context, originEnrollmentKey: String, targetVersion: Long) {
             if (targetVersion <= 0L || originEnrollmentKey.isBlank()) return

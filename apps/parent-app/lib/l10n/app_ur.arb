@@ -1631,5 +1631,7 @@
   "stWeekend": "ویک اینڈ",
   "stWhereTimeWent": "آج کا وقت کہاں گزرا",
   "alertTitleBatteryExemptionLost": "بیٹری کی ترتیب پر توجہ درکار ہے",
-  "alertBodyBatteryExemptionLost": "یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔"
+  "alertBodyBatteryExemptionLost": "یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔",
+  "childLocationAtPlace": "{place} پر",
+  "childLocationNearPlace": "{place} کے قریب"
 }

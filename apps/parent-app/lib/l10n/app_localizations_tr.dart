@@ -331,6 +331,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noLocationYet => 'Henüz konum yok';
 
   @override
+  String childLocationAtPlace(String place) {
+    return '$place konumunda';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return '$place yakınında';
+  }
+
+  @override
   String get screenTime => 'Ekran Süresi';
 
   @override
