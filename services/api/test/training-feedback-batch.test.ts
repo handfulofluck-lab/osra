@@ -201,25 +201,19 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       displayName: "Karim",
       familyId: "fam-1",
     });
-    prismaMock.$queryRaw.mockResolvedValue([
-      {
-        id: "fb-1",
-        socialEventId: "event-1",
-        parentId: "parent-1",
-        verdict: "concerning",
-        parentName: "Karim",
-        firstVotedAt: new Date("2026-11-29T00:00:00Z"),
-        lastChangedAt: new Date("2026-11-29T00:00:00Z"),
-        changeCount: 0,
-      },
-    ]);
-    prismaMock.socialEventFeedback.findFirst.mockResolvedValue({
+    const feedbackRow = {
+      id: "fb-1",
+      socialEventId: "event-1",
+      parentId: "parent-1",
       verdict: "concerning",
-      parentName: "Karim",
+      parent: { displayName: "Karim" },
       firstVotedAt: new Date("2026-11-29T00:00:00Z"),
       lastChangedAt: new Date("2026-11-29T00:00:00Z"),
       changeCount: 0,
-    });
+    };
+    prismaMock.$queryRaw.mockResolvedValue([feedbackRow]);
+    prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(feedbackRow);
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(feedbackRow);
     prismaMock.parentConsentEvent.findMany.mockResolvedValue([
       { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
     ]);
@@ -292,7 +286,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       socialEventId: "event-1",
       parentId: "parent-1",
       verdict: "concerning",
-      parentName: "Karim",
+      parent: { displayName: "Karim" },
       firstVotedAt: new Date("2026-11-28T00:00:00Z"),
       lastChangedAt: new Date("2026-11-28T00:00:00Z"),
       changeCount: 0,
@@ -373,7 +367,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       socialEventId: "event-f4",
       parentId: "parent-1",
       verdict: "concerning",
-      parentName: "Karim",
+      parent: { displayName: "Karim" },
       firstVotedAt: new Date("2026-11-01T00:00:00Z"),
       lastChangedAt: new Date("2026-11-01T00:00:00Z"),
       changeCount: 0,
@@ -418,6 +412,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
 
     // Step 1: parent revises A -> B; ordinary vote commits (changeCount=1), first training sync fails.
     prismaMock.socialEventFeedback.findUnique.mockResolvedValueOnce(ordinaryBefore);
+    prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(ordinaryAfterRevision);
     prismaMock.$queryRaw.mockResolvedValueOnce([ordinaryAfterRevision]);
     prismaMock.trainingFeedbackSample.upsert.mockRejectedValueOnce(new Error("injected_first_sync_failure"));
 
