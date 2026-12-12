@@ -835,7 +835,13 @@ class SocialCaptureTest {
                 date,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+            return node(
+                null,
+                "com.whatsapp:id/conversation_row_text",
+                children = listOf(main),
+                boundsLeft = 0,
+                boundsRight = 1000,
+            )
         }
         val root = node(null, "com.whatsapp:id/root", children = listOf(
             node("Peer", "com.whatsapp:id/conversation_contact_name"),
@@ -874,8 +880,8 @@ class SocialCaptureTest {
             node("hello", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460), date,
         ))
         val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
-        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer), boundsLeft = 0, boundsRight = 1000)
+        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main), boundsLeft = 0, boundsRight = 1000)
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer))
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
             .thenReturn(listOf(header))
 
@@ -884,7 +890,9 @@ class SocialCaptureTest {
         val args = enqueueInvocations(queue).single().arguments
         assertEquals(false, args[6])
         assertEquals(1, lines.size)
-        assertEquals(Direction.INBOUND, lines.single().direction)
+        // osra-security#148: a single row with no status tick and no WhatsApp layout anchor stays UNKNOWN
+        // (never guesses LTR from OSRA's app locale) while still scanning and staging with verified chat key.
+        assertEquals(Direction.UNKNOWN, lines.single().direction)
         assertEquals(22, lines.single().scope.verifiedChatKey.length)
         assertTrue(!lines.single().scope.verifiedChatKey.contains("Saved Peer"))
     }
@@ -916,14 +924,14 @@ class SocialCaptureTest {
         val received = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
             node("received line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
             node("14:00", "com.whatsapp:id/date"),
-        ))
+        ), boundsLeft = 0, boundsRight = 1000)
         val sent = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
             node("sent line", "com.whatsapp:id/message_text", boundsLeft = 540, boundsRight = 960),
             node("14:00", "com.whatsapp:id/date"),
             node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
-        ))
-        val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent), boundsLeft = 0, boundsRight = 1000)
-        val root = node(null, "com.whatsapp:id/root", children = listOf(header, list), boundsLeft = 0, boundsRight = 1000)
+        ), boundsLeft = 0, boundsRight = 1000)
+        val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, list))
         Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
             .thenReturn(listOf(header))
 
@@ -1299,7 +1307,13 @@ class SocialCaptureTest {
                 status,
             ))
             val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+            return node(
+                null,
+                "com.whatsapp:id/conversation_row_text",
+                children = listOf(main),
+                boundsLeft = 0,
+                boundsRight = 1000,
+            )
         }
         return node(null, "com.whatsapp:id/root", children = listOf(
             header,
@@ -2123,5 +2137,41 @@ class SocialCaptureTest {
 
         assertEquals(listOf("first conversation", "flagged after same-label switch"), enqueueInvocations(queue).map { it.arguments[2] })
         assertEquals(0, Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") })
+    }
+
+    @Test
+    fun `whatsapp capture never reads OSRA app layoutDirection or falls back to whole root bounds (#1708)`() {
+        // Mutant (osra-security#148): consulting context.resources.configuration.layoutDirection or
+        // falling back to root.getBoundsInScreen fails this row.
+        val source = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        assertFalse("SocialCapture must not derive WhatsApp direction from OSRA's app layoutDirection", source.contains("layoutDirection"))
+        assertFalse("SocialCapture must not fall back to whole-root bounds for conversation geometry", source.contains("root.getBoundsInScreen"))
+
+        // End-to-end check: whole root has bounds (0..1000) while row and list expose none ->
+        // status-tick row stays OUTBOUND and geometry-only row stays UNKNOWN (still scanned).
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val unanchoredRow = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("unanchored line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
+            node("14:00", "com.whatsapp:id/date"),
+        ))
+        val tickRow = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("tick sent line", "com.whatsapp:id/message_text", boundsLeft = 540, boundsRight = 960),
+            node("14:01", "com.whatsapp:id/date"),
+            node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
+        ))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, unanchoredRow, tickRow), boundsLeft = 0, boundsRight = 1000)
+        Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name")).thenReturn(listOf(header))
+
+        fire(capture, "com.whatsapp", root)
+
+        val enqueued = enqueueInvocations(queue)
+        assertEquals(listOf("unanchored line", "tick sent line"), enqueued.map { it.arguments[2] })
+        assertEquals(listOf(Direction.UNKNOWN, Direction.OUTBOUND), enqueued.map { it.arguments[8] })
     }
 }

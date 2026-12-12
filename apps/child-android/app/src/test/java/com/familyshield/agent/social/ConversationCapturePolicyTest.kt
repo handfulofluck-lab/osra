@@ -312,24 +312,36 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
-    fun `missing status with clear LTR and RTL bubble bounds classifies OUTBOUND, INBOUND, and wide UNKNOWN (#1708)`() {
-        // Mutant: ignoring isRtl swaps INBOUND and OUTBOUND for Arabic/Urdu layouts; dropping asymmetry
-        // threshold mislabels full-width system/long bubbles.
-        val ltrNodes = listOf(header(), row()) +
+    fun `missing source layout keeps geometry-only bubbles UNKNOWN while status-tick rows stay OUTBOUND and anchor LTR or RTL (#1708)`() {
+        // Mutant 1 (osra-security#148): defaulting isRtl=null to LTR mislabels a single unanchored
+        // geometry bubble as INBOUND/OUTBOUND when WhatsApp's own layout direction is unknown.
+        val unanchoredNodes = listOf(header(), row()) +
+            measuredBubble("left aligned no anchor", "row-unanchored", outgoing = false, boundsLeft = 40, boundsRight = 460)
+        val parsedUnanchored = ConversationCapturePolicy.parse(unanchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.UNKNOWN), parsedUnanchored.directions)
+
+        // Status-tick bubble with NO bounds and NO layout direction STILL stays OUTBOUND.
+        val tickOnlyNodes = listOf(header(), row()) +
+            measuredBubble("sent with tick only", "row-tick", outgoing = true, boundsLeft = null, boundsRight = null)
+        assertEquals(listOf(Direction.OUTBOUND), ConversationCapturePolicy.parse(tickOnlyNodes)?.directions)
+
+        // Mutant 2: ignoring WhatsApp's own status-tick anchor fails to infer LTR (right-aligned tick)
+        // or RTL (left-aligned tick) for Arabic/English chats without consulting OSRA's app locale.
+        val ltrAnchoredNodes = listOf(header(), row()) +
             measuredBubble("ltr incoming", "row-ltr-in", outgoing = false, boundsLeft = 40, boundsRight = 460) +
             measuredBubble("ltr outgoing no tick", "row-ltr-out", outgoing = false, boundsLeft = 540, boundsRight = 960) +
+            measuredBubble("ltr outgoing anchor", "row-ltr-anchor", outgoing = true, boundsLeft = 540, boundsRight = 960) +
             measuredBubble("ltr full width ambiguous", "row-ltr-wide", outgoing = false, boundsLeft = 60, boundsRight = 940)
+        val parsedLtr = ConversationCapturePolicy.parse(ltrAnchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND, Direction.UNKNOWN), parsedLtr.directions)
 
-        val parsedLtr = ConversationCapturePolicy.parse(ltrNodes, containerLeft = 0, containerRight = 1000, isRtl = false)!!
-        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.UNKNOWN), parsedLtr.directions)
-
-        // In RTL (Arabic/Urdu): start is right (INBOUND), end is left (OUTBOUND).
-        val rtlNodes = listOf(header(), row()) +
+        // In Arabic/Urdu RTL WhatsApp: status-tick outgoing bubble sits on the LEFT, proving RTL from WhatsApp itself.
+        val rtlAnchoredNodes = listOf(header(), row()) +
             measuredBubble("rtl incoming", "row-rtl-in", outgoing = false, boundsLeft = 540, boundsRight = 960) +
-            measuredBubble("rtl outgoing no tick", "row-rtl-out", outgoing = false, boundsLeft = 40, boundsRight = 460)
-
-        val parsedRtl = ConversationCapturePolicy.parse(rtlNodes, containerLeft = 0, containerRight = 1000, isRtl = true)!!
-        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsedRtl.directions)
+            measuredBubble("rtl outgoing no tick", "row-rtl-out", outgoing = false, boundsLeft = 40, boundsRight = 460) +
+            measuredBubble("rtl outgoing anchor", "row-rtl-anchor", outgoing = true, boundsLeft = 40, boundsRight = 460)
+        val parsedRtl = ConversationCapturePolicy.parse(rtlAnchoredNodes, containerLeft = 0, containerRight = 1000, isRtl = null)!!
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND), parsedRtl.directions)
     }
 
     @Test

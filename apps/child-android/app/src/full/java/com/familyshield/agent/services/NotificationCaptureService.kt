@@ -270,22 +270,33 @@ class NotificationCaptureService : NotificationListenerService() {
                 isRemoved = removed,
                 postedAtMs = sbn.postTime,
                 userId = userOf(sbn.key),
-                selfDisplayName = selfDisplayNameOf(extras),
+                selfPersonId = selfPersonIdOf(extras),
+                messageSenderIds = entries.map { it.senderId },
+                messageExplicitSelf = entries.map { it.isExplicitSelf },
+                hasMessagingSelf = hasMessagingSelfOf(extras),
             )
         }
 
         @Suppress("DEPRECATION")
-        private fun selfDisplayNameOf(extras: Bundle?): String? {
+        private fun messagingSelfPersonOf(extras: Bundle?): android.app.Person? {
             if (extras == null) return null
-            val person = when {
+            return when {
                 android.os.Build.VERSION.SDK_INT >= 33 ->
                     extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
                 android.os.Build.VERSION.SDK_INT >= 28 ->
                     extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON) as? android.app.Person
                 else -> null
             }
-            return person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                ?: extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun selfPersonIdOf(extras: Bundle?): String? =
+            NotificationCapturePolicy.stablePersonId(messagingSelfPersonOf(extras))
+
+        @Suppress("DEPRECATION")
+        private fun hasMessagingSelfOf(extras: Bundle?): Boolean {
+            if (extras == null) return false
+            if (messagingSelfPersonOf(extras) != null) return true
+            return !extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME).isNullOrBlank()
         }
 
         /**

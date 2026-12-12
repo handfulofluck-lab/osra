@@ -1,7 +1,6 @@
 package com.familyshield.agent.social
 
 import android.graphics.Rect
-import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.AgentSettings
@@ -214,13 +213,6 @@ class SocialCapture @Inject constructor(
         var rereadHeader: String? = null
         try {
             collectVisibleText(root, StringBuilder(), texts, listEvidence)
-            if (listEvidence.containerLeft == null || listEvidence.containerRight == null) {
-                val rootRect = Rect()
-                if (runCatching { root.getBoundsInScreen(rootRect); rootRect.right > rootRect.left }.getOrDefault(false)) {
-                    listEvidence.containerLeft = rootRect.left
-                    listEvidence.containerRight = rootRect.right
-                }
-            }
             if (appKey == "whatsapp") {
                 val headers = runCatching {
                     root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
@@ -244,16 +236,13 @@ class SocialCapture @Inject constructor(
                 return
             }
             if (appKey == "whatsapp") {
-                val isRtl = runCatching {
-                    context.resources?.configuration?.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                }.getOrDefault(false)
                 val conversation = ConversationCapturePolicy.parse(
                     texts,
                     packageId = pkg,
                     listItemCount = listEvidence.itemCount,
                     containerLeft = listEvidence.containerLeft,
                     containerRight = listEvidence.containerRight,
-                    isRtl = isRtl,
+                    isRtl = null,
                 ) ?: return
                 val assessment = identity.assess(
                     packageId = pkg,
@@ -427,7 +416,16 @@ class SocialCapture @Inject constructor(
         out: MutableList<ConversationCapturePolicy.VisibleNode>,
         listEvidence: ListEvidence = ListEvidence(),
     ) {
-        collectVisibleText(node, budget, out, conversationRowKey = null, listItemIndex = null, listEvidence = listEvidence)
+        collectVisibleText(
+            node,
+            budget,
+            out,
+            conversationRowKey = null,
+            listItemIndex = null,
+            rowBoundsLeft = null,
+            rowBoundsRight = null,
+            listEvidence = listEvidence,
+        )
     }
 
     /**
@@ -446,6 +444,8 @@ class SocialCapture @Inject constructor(
         out: MutableList<ConversationCapturePolicy.VisibleNode>,
         conversationRowKey: String?,
         listItemIndex: Int?,
+        rowBoundsLeft: Int?,
+        rowBoundsRight: Int?,
         listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
@@ -462,10 +462,23 @@ class SocialCapture @Inject constructor(
             }
         }
         val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
-        val currentRowKey = if (ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())) {
+        val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+        val currentRowKey = if (isRow) {
             System.identityHashCode(node).toString()
         } else {
             conversationRowKey
+        }
+        var currentRowLeft = rowBoundsLeft
+        var currentRowRight = rowBoundsRight
+        if (isRow) {
+            val rowRect = Rect()
+            if (runCatching { node.getBoundsInScreen(rowRect); rowRect.right > rowRect.left }.getOrDefault(false)) {
+                currentRowLeft = rowRect.left
+                currentRowRight = rowRect.right
+            } else {
+                currentRowLeft = null
+                currentRowRight = null
+            }
         }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
@@ -484,13 +497,24 @@ class SocialCapture @Inject constructor(
                     listItemIndex = currentItemIndex,
                     boundsLeft = if (hasBounds) nodeRect.left else null,
                     boundsRight = if (hasBounds) nodeRect.right else null,
+                    rowBoundsLeft = currentRowLeft,
+                    rowBoundsRight = currentRowRight,
                 ),
             )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            collectVisibleText(child, budget, out, currentRowKey, currentItemIndex, listEvidence)
+            collectVisibleText(
+                child,
+                budget,
+                out,
+                currentRowKey,
+                currentItemIndex,
+                currentRowLeft,
+                currentRowRight,
+                listEvidence,
+            )
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) return
         }

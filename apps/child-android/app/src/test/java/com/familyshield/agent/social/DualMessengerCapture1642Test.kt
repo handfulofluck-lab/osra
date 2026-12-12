@@ -128,6 +128,8 @@ class DualMessengerCapture1642Test {
                 parentViewIdResourceName = "com.whatsapp:id/conversation_text_row",
                 conversationRowKey = "row-out",
                 windowId = 7,
+                boundsLeft = 540,
+                boundsRight = 960,
             ),
             ConversationCapturePolicy.VisibleNode(
                 text = "10:02",
