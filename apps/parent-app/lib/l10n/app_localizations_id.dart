@@ -5745,7 +5745,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get stRestOfTodayLabel =>
-      'Hapus batas waktu layar untuk sisa hari ini';
+      'Hapus batas durasi layar untuk sisa hari ini';
 
   @override
   String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
