@@ -264,8 +264,8 @@ describe("AWS End User Messaging SMS v2 sender (#1305 B3)", () => {
     expect(emails[0].to).toBe("tester-one@example.test");
     expect(emails[0].subject).toBe(STAGING_SMS_MIRROR_SUBJECT);
     expect(emails[0].text).toContain("Your OSRA code is 918273 <script>");
-    expect(emails[0].text).toContain("نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):");
-    expect(emails[0].html).toContain("نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):");
+    expect(emails[0].text).toContain("نسخة من رسالة تطبيق أسرة النصية (بيئة الاختبار فقط):");
+    expect(emails[0].html).toContain("نسخة من رسالة تطبيق أسرة النصية (بيئة الاختبار فقط):");
     expect(emails[0].html).toContain("&lt;script&gt;");
     expect(emails[0].html).toContain('dir="rtl"');
 

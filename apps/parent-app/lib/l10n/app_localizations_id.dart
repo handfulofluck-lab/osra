@@ -2140,6 +2140,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get mfaReauthFailed => 'Kata sandi atau kode tersebut tidak diterima.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Masukkan kata sandi akun Anda untuk membuat kode pemulihan baru.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Masukkan kata sandi Anda.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Kata sandi tersebut tidak diterima.';
+
+  @override
   String get mfaEnrollTitle => 'Atur verifikasi dua langkah';
 
   @override
@@ -5863,4 +5873,63 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ponsel ini tidak mengizinkan OSRA berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA dan atur baterai ke \"Tidak ada pembatasan\".';
+
+  @override
+  String get changePasswordMenu => 'Ubah kata sandi';
+
+  @override
+  String get cpIntro =>
+      'Mengubah kata sandi akan mengeluarkan Anda dari semua perangkat lain. Ponsel ini tetap masuk.';
+
+  @override
+  String get cpCurrent => 'Kata sandi saat ini';
+
+  @override
+  String get cpNew => 'Kata sandi baru';
+
+  @override
+  String get cpNewHint => 'Gunakan minimal 12 karakter.';
+
+  @override
+  String get cpConfirm => 'Ketik lagi kata sandi baru';
+
+  @override
+  String get cpCode => 'Kode autentikator atau kode pemulihan';
+
+  @override
+  String get cpCodeHint =>
+      'Verifikasi dua langkah aktif, jadi kode juga diperlukan.';
+
+  @override
+  String get cpBusy => 'Mengubah…';
+
+  @override
+  String get cpMismatch => 'Kedua kata sandi baru tidak sama.';
+
+  @override
+  String get cpWrongCurrent => 'Kata sandi Anda saat ini salah.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Masukkan kode terbaru dari aplikasi autentikator Anda, atau kode pemulihan yang belum dipakai.';
+
+  @override
+  String get cpSame =>
+      'Pilih kata sandi yang berbeda dari kata sandi saat ini.';
+
+  @override
+  String get cpRateLimited =>
+      'Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi.';
+
+  @override
+  String get cpFailed =>
+      'Kata sandi Anda tidak diubah. Periksa koneksi Anda dan coba lagi.';
+
+  @override
+  String get cpDone =>
+      'Kata sandi diubah. Perangkat Anda yang lain sudah dikeluarkan.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Kode masuk Anda dikirim ke nomor telepon Anda, dan tidak ada kode yang dikirim untuk perubahan kata sandi. Masukkan salah satu kode pemulihan Anda. Jika sudah habis, buka Verifikasi dua langkah dan buat kode pemulihan baru terlebih dahulu.';
 }

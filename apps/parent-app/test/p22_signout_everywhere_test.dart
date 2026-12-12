@@ -50,6 +50,10 @@ void main() {
       };
 
   Future<void> pump(WidgetTester tester, FakeApiClient api) async {
+    // #716 added a row to Settings; a tall surface keeps every row of the lazy list built.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
@@ -150,5 +154,38 @@ void main() {
     // Mutant: the pre-fix pushRemoved = true creates a row the parent never had; this fails.
     expect(api.calls('POST', '/v1/me/push-token'), isEmpty,
         reason: 'unregister() removed nothing, so there is nothing to put back');
+  });
+
+  // #716 (Antigravity's review note): a password change retires every push row with the old sessions. The
+  // device adopting the new session puts its own row back, or the parent silently stops getting alerts.
+  // Mutant: drop the register() call in adoptSession and the second POST is missing.
+  test('adopting the session a password change returns re-registers this device for alerts', () async {
+    final api = FakeApiClient(routes((_) => {'ok': true}));
+    final push = PushRegistration(
+        api: PushApi(api), source: const _GrantedPushSource('push-token-1'));
+    final auth = AuthNotifier(api, push: push);
+    addTearDown(auth.dispose);
+    await push.ensureRegistered();
+
+    await auth.adoptSession('jwt-2', 'refresh-2');
+    await pumpEventQueue();
+
+    expect(api.calls('POST', '/v1/me/push-token'), hasLength(2));
+    expect(await storage.read(key: 'jwt'), 'jwt-2');
+    expect(await storage.read(key: 'refresh'), 'refresh-2');
+  });
+
+  test('adopting a session registers nothing when this device never registered for alerts', () async {
+    final api = FakeApiClient(routes((_) => {'ok': true}));
+    final push = PushRegistration(
+        api: PushApi(api), source: const _GrantedPushSource('push-token-1'));
+    final auth = AuthNotifier(api, push: push);
+    addTearDown(auth.dispose);
+
+    await auth.adoptSession('jwt-2', 'refresh-2');
+    await pumpEventQueue();
+
+    expect(api.calls('POST', '/v1/me/push-token'), isEmpty,
+        reason: 'no earlier token: no prompt and no new row from a password change');
   });
 }

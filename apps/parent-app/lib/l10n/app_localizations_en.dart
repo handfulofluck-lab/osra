@@ -2123,6 +2123,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mfaReauthFailed => 'That password or code was not accepted.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Enter your account password to create new recovery codes.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Enter your password.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'That password was not accepted.';
+
+  @override
   String get mfaEnrollTitle => 'Set up two-step verification';
 
   @override
@@ -5815,4 +5825,62 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".';
+
+  @override
+  String get changePasswordMenu => 'Change password';
+
+  @override
+  String get cpIntro =>
+      'Changing your password signs you out on every other device. This phone stays signed in.';
+
+  @override
+  String get cpCurrent => 'Current password';
+
+  @override
+  String get cpNew => 'New password';
+
+  @override
+  String get cpNewHint => 'Use at least 12 characters.';
+
+  @override
+  String get cpConfirm => 'Type the new password again';
+
+  @override
+  String get cpCode => 'Authenticator code or recovery code';
+
+  @override
+  String get cpCodeHint =>
+      'Two-step verification is on, so a code is needed too.';
+
+  @override
+  String get cpBusy => 'Changing…';
+
+  @override
+  String get cpMismatch => 'The two new passwords don\'t match.';
+
+  @override
+  String get cpWrongCurrent => 'Your current password isn\'t right.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Enter a current code from your authenticator app, or an unused recovery code.';
+
+  @override
+  String get cpSame =>
+      'Choose a password that\'s different from your current one.';
+
+  @override
+  String get cpRateLimited =>
+      'Too many tries. Wait a few minutes, then try again.';
+
+  @override
+  String get cpFailed =>
+      'Your password wasn\'t changed. Check your connection and try again.';
+
+  @override
+  String get cpDone => 'Password changed. Your other devices are signed out.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.';
 }

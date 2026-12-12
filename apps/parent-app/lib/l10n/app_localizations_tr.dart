@@ -2136,6 +2136,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mfaReauthFailed => 'Bu şifre veya kod kabul edilmedi.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Yeni kurtarma kodları oluşturmak için hesap şifrenizi girin.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Şifrenizi girin.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Bu şifre kabul edilmedi.';
+
+  @override
   String get mfaEnrollTitle => 'İki adımlı doğrulamayı kurun';
 
   @override
@@ -5848,4 +5858,62 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Bu telefon OSRA\'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA\'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
+
+  @override
+  String get changePasswordMenu => 'Şifreyi değiştir';
+
+  @override
+  String get cpIntro =>
+      'Şifrenizi değiştirmek diğer tüm cihazlardaki oturumunuzu kapatır. Bu telefonda oturum açık kalır.';
+
+  @override
+  String get cpCurrent => 'Mevcut şifre';
+
+  @override
+  String get cpNew => 'Yeni şifre';
+
+  @override
+  String get cpNewHint => 'En az 12 karakter kullanın.';
+
+  @override
+  String get cpConfirm => 'Yeni şifreyi tekrar yazın';
+
+  @override
+  String get cpCode => 'Kimlik doğrulayıcı kodu veya kurtarma kodu';
+
+  @override
+  String get cpCodeHint =>
+      'İki adımlı doğrulama açık olduğu için bir kod da gerekiyor.';
+
+  @override
+  String get cpBusy => 'Değiştiriliyor…';
+
+  @override
+  String get cpMismatch => 'İki yeni şifre birbiriyle eşleşmiyor.';
+
+  @override
+  String get cpWrongCurrent => 'Mevcut şifreniz doğru değil.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Kimlik doğrulayıcı uygulamanızdaki güncel kodu veya kullanılmamış bir kurtarma kodunu girin.';
+
+  @override
+  String get cpSame => 'Mevcut şifrenizden farklı bir şifre seçin.';
+
+  @override
+  String get cpRateLimited =>
+      'Çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.';
+
+  @override
+  String get cpFailed =>
+      'Şifreniz değiştirilmedi. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get cpDone =>
+      'Şifre değiştirildi. Diğer cihazlarınızdaki oturumlar kapatıldı.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Giriş kodlarınız telefon numaranıza gönderiliyor ve şifre değişikliği için kod gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun.';
 }

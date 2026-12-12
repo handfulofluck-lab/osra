@@ -3552,6 +3552,24 @@ abstract class AppLocalizations {
   /// **'That password or code was not accepted.'**
   String get mfaReauthFailed;
 
+  /// Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your account password to create new recovery codes.'**
+  String get mfaReauthPasswordExplanation;
+
+  /// No description provided for @mfaReauthPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password.'**
+  String get mfaReauthPasswordRequired;
+
+  /// No description provided for @mfaReauthPasswordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That password was not accepted.'**
+  String get mfaReauthPasswordFailed;
+
   /// No description provided for @mfaEnrollTitle.
   ///
   /// In en, this message translates to:
@@ -9283,6 +9301,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
+
+  /// No description provided for @changePasswordMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get changePasswordMenu;
+
+  /// No description provided for @cpIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your password signs you out on every other device. This phone stays signed in.'**
+  String get cpIntro;
+
+  /// No description provided for @cpCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get cpCurrent;
+
+  /// No description provided for @cpNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get cpNew;
+
+  /// No description provided for @cpNewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least 12 characters.'**
+  String get cpNewHint;
+
+  /// No description provided for @cpConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the new password again'**
+  String get cpConfirm;
+
+  /// No description provided for @cpCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator code or recovery code'**
+  String get cpCode;
+
+  /// No description provided for @cpCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification is on, so a code is needed too.'**
+  String get cpCodeHint;
+
+  /// No description provided for @cpBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing…'**
+  String get cpBusy;
+
+  /// No description provided for @cpMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The two new passwords don\'t match.'**
+  String get cpMismatch;
+
+  /// No description provided for @cpWrongCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current password isn\'t right.'**
+  String get cpWrongCurrent;
+
+  /// No description provided for @cpCodeNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a current code from your authenticator app, or an unused recovery code.'**
+  String get cpCodeNeeded;
+
+  /// No description provided for @cpSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a password that\'s different from your current one.'**
+  String get cpSame;
+
+  /// No description provided for @cpRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a few minutes, then try again.'**
+  String get cpRateLimited;
+
+  /// No description provided for @cpFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password wasn\'t changed. Check your connection and try again.'**
+  String get cpFailed;
+
+  /// No description provided for @cpDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changed. Your other devices are signed out.'**
+  String get cpDone;
+
+  /// No description provided for @cpRecoveryCodeNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'**
+  String get cpRecoveryCodeNeeded;
 }
 
 class _AppLocalizationsDelegate
