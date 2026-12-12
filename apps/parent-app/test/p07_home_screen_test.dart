@@ -224,6 +224,36 @@ void main() {
   }
 
   group('G5 time-left formula & honest state words', () {
+    for (final offsetHours in [3, 8]) {
+      test('drops a stale usage total across family midnight at UTC+$offsetHours', () {
+        final midnight = DateTime.utc(2026, 12, 12)
+            .subtract(Duration(hours: offsetHours));
+        const rules = RuleSet(
+          screenTime: ScreenTimeRule(
+            dailyLimitMinutes: 60,
+            weekendLimitMinutes: 90,
+            schoolDays: [1, 2, 3, 4, 6],
+          ),
+        );
+        HomeTimeSummary summary(int minutes, String day, DateTime now) =>
+            computeHomeTimeSummary(
+              usedMinutes: minutes,
+              usageDay: day,
+              rules: rules,
+              now: now,
+              utcOffsetMinutes: offsetHours * 60,
+              primaryDeviceHistory: const [],
+            );
+
+        // Mutants: keep the stale 40 minutes at midnight, use UTC, or treat
+        // Saturday as a weekend even when this family lists it as a school day.
+        final justBefore = midnight.subtract(const Duration(minutes: 1));
+        expect(summary(40, '2026-12-11', justBefore).remainingMinutes, 50);
+        expect(summary(40, '2026-12-11', midnight).remainingMinutes, 60);
+        expect(summary(5, '2026-12-12', midnight).remainingMinutes, 55);
+      });
+    }
+
     /// Mutant: read `ruleSet.bonusMinutesToday` (which never resets on the server)
     /// and `effectiveLimitMinutes` jumps from 120 to 210 on a day with 0 acked grants.
     test('ignores stale ruleSet.bonusMinutesToday and counts only today acked bonus_time commands', () {

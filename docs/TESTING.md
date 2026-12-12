@@ -1532,6 +1532,16 @@ one cached package-info read across two iOS requests. The expected values use th
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
 
+## Family timezone hint on Parent (#1731)
+
+For the family timezone hint (#1731), run
+`flutter test test/auth_provider_test.dart test/p07_home_screen_test.dart` in
+`apps/parent-app`. Verify that a default family can sign in and use Parent while the hint
+is pending, a late response cannot restore a logged-out session, and an older API keeps
+the loaded session. On a leased synthetic device, verify the native hint from sign-in
+and cold start. Compare Child Home and Parent on the same family date. The optional
+`OsraScreenTime` Android debug line gives the child's used minutes, limit, and bonus.
+
 ## 5k. The iOS child agent on an iPhone (roadmap 5.5)
 
 First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the decision-2B ones (#543).
