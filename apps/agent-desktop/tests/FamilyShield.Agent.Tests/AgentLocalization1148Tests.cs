@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Windows.Forms;
 using System.Xml.Linq;
 using FamilyShield.Agent.Services;
 using Xunit;
@@ -138,6 +139,47 @@ public sealed class AgentLocalization1148Tests
         Assert.Equal(AgentStrings.SosFeedbackSent(regionalCulture), SosHotkey.FeedbackText(true, regionalCulture));
         Assert.Equal(AgentStrings.SosFeedbackFailed(regionalCulture), SosHotkey.FeedbackText(false, regionalCulture));
         Assert.Equal(AgentStrings.SosFeedbackSending(regionalCulture), SosHotkey.FeedbackText(null, regionalCulture));
+    }
+
+    // Mutant: replacing `c.TwoLetterISOLanguageName is "ar" or "ur"` with `"ar"` alone fails
+    // the ur / ur-PK IsRtl and ApplyFormDirection assertions immediately; adding back a blind
+    // `|| c.TextInfo.IsRightToLeft` fallback fails the unsupported-RTL-fallback (he-IL -> EN LTR) row.
+    [Fact]
+    public void IsRtlAndApplyFormDirectionProtectUrduAndKeepEnglishFallbackLtr()
+    {
+        var ur = new CultureInfo("ur");
+        var urPk = new CultureInfo("ur-PK");
+        var arEg = new CultureInfo("ar-EG");
+        var enUs = new CultureInfo("en-US");
+        var heIl = new CultureInfo("he-IL");
+
+        Assert.True(AgentStrings.IsRtl(ur));
+        Assert.True(AgentStrings.IsRtl(urPk));
+        Assert.True(AgentStrings.IsRtl(arEg));
+        Assert.False(AgentStrings.IsRtl(enUs));
+        Assert.False(AgentStrings.IsRtl(heIl));
+        Assert.Contains("lang=\"en\" dir=\"ltr\"", AgentStrings.BuildBlockPageHtml(heIl));
+
+        using (var urForm = new Form())
+        {
+            AgentStrings.ApplyFormDirection(urForm, urPk);
+            Assert.Equal(RightToLeft.Yes, urForm.RightToLeft);
+            Assert.True(urForm.RightToLeftLayout);
+        }
+
+        using (var arForm = new Form())
+        {
+            AgentStrings.ApplyFormDirection(arForm, arEg);
+            Assert.Equal(RightToLeft.Yes, arForm.RightToLeft);
+            Assert.True(arForm.RightToLeftLayout);
+        }
+
+        using (var enForm = new Form())
+        {
+            AgentStrings.ApplyFormDirection(enForm, enUs);
+            Assert.NotEqual(RightToLeft.Yes, enForm.RightToLeft);
+            Assert.False(enForm.RightToLeftLayout);
+        }
     }
 
     // Mutant: inline a hard-coded English user-visible UI string back into any of the 7 UI service files.

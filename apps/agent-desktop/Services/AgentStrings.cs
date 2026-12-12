@@ -21,10 +21,15 @@ internal static class AgentStrings
     internal static CultureInfo EffectiveCulture(CultureInfo? culture = null) =>
         culture ?? CultureInfo.CurrentUICulture;
 
+    /// <summary>
+    /// True iff the resolved UI catalog is one of our shipped RTL languages (<c>ar</c> or <c>ur</c>).
+    /// Unsupported RTL OS locales (e.g. <c>he-IL</c>, <c>fa-IR</c>) fall back to English copy and
+    /// therefore must stay LTR rather than mirroring English UI controls.
+    /// </summary>
     internal static bool IsRtl(CultureInfo? culture = null)
     {
         var c = EffectiveCulture(culture);
-        return c.TwoLetterISOLanguageName is "ar" or "ur" || c.TextInfo.IsRightToLeft;
+        return c.TwoLetterISOLanguageName is "ar" or "ur";
     }
 
     internal static string Get(string key, CultureInfo? culture = null)
