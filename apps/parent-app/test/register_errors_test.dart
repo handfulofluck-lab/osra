@@ -13,7 +13,7 @@ import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
-/// ADR-0043 D6, part B (counsel's 16 Nov scope): sign-up is its own page with one required consent box.
+/// ADR-0059 D6, part B (counsel's 16 Nov scope): sign-up is its own page with one required consent box.
 /// These rows keep the register-form behaviour that #161/#189 established — the rule is stated, a short
 /// password or missing name is caught before the request, a server rejection names its field — and add the
 /// consent contract: the sentence and links come from `GET /v1/consent-copy`, the box is required, and the

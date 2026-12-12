@@ -183,11 +183,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
-  String get mfaCodeLabel => 'رمز تطبيق المصادقة';
+  String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override
-  String get mfaCodeHelper =>
-      'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.';
+  String get mfaLoginStepBody =>
+      'التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'تحقّق';
+
+  @override
+  String get mfaLoginBack => 'استخدام حساب آخر';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.';
 
   @override
   String get signIn => 'تسجيل الدخول';
@@ -328,6 +338,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noLocationYet => 'لا يوجد موقع بعد';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'في $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'قرب $place';
+  }
+
+  @override
   String get screenTime => 'وقت الشاشة';
 
   @override
@@ -419,18 +439,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get consentMethodLabel => 'طريقة الموافقة';
 
   @override
-  String get consentMethodSmsPlus => 'رسالة نصية مع تأكيد';
-
-  @override
-  String get consentMethodKba => 'أسئلة معرفية';
-
-  @override
-  String get consentMethodFaceMatch => 'مطابقة الوجه';
-
-  @override
-  String get consentMethodCreditCard => 'بطاقة ائتمان';
-
-  @override
   String get jurisdictionLabel => 'أين تقيم عائلتك؟';
 
   @override
@@ -484,6 +492,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noDevicesRegistered => 'لا توجد أجهزة مسجّلة';
 
   @override
+  String get renameDevice => 'إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceTitle => 'إعادة تسمية الجهاز';
+
+  @override
+  String get deviceNameLabel => 'اسم الجهاز';
+
+  @override
+  String get deviceNameHint => 'مثلًا: هاتف المدرسة';
+
+  @override
+  String get deviceNameHelper => 'يظهر هذا الاسم لك وللوالد المشارك فقط.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'استخدام اسم الطراز ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'يلزم إدخال اسم للجهاز.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'يجب ألا يزيد الاسم على $max حرفًا.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'تمت إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceFailed =>
+      'تعذّرت إعادة تسمية الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String get removeDevice => 'إزالة الجهاز';
 
   @override
@@ -513,7 +556,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get deliveryStatus => 'حالة التسليم';
 
   @override
-  String get ring => 'رن';
+  String get ring => 'رنين';
 
   @override
   String get lock => 'قفل';
@@ -955,7 +998,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get commandUnlock => 'فتح القفل';
 
   @override
-  String get commandRing => 'رن';
+  String get commandRing => 'رنين';
 
   @override
   String get commandStopRing => 'إيقاف الرنين';
@@ -1291,6 +1334,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
+
+  @override
+  String get categoryLgbt => 'مجتمع الميم';
 
   @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
@@ -1923,6 +1969,20 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get flagVoteHelp =>
       'إجابتك تساعد تطبيق أسرة للأطفال على فحص الرسائل بدقة أكبر.';
+
+  @override
+  String get ownerPresenceBody =>
+      'افتح قفل الهاتف لحفظ التغييرات في إعدادات عائلتك.';
+
+  @override
+  String get ownerPresenceCancelled => 'لم يتغيّر شيء. أكّد هويتك للحفظ.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'فعّل قفل الشاشة أولًا';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'لحماية إعدادات عائلتك، لا يحفظ تطبيق أسرة أي تغيير إلا بعد فتح قفل هذا الهاتف. أضف رمز PIN أو نقشًا أو بصمة إصبع أو فتح القفل بالوجه من الإعدادات، ثم عُد إلى هنا.';
 
   @override
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
@@ -2721,8 +2781,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice =>
-      'أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';
@@ -3343,6 +3402,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppBlocked => 'تم حظر تطبيق';
 
   @override
+  String get alertTitleTimeRequest => 'طلب وقت إضافي';
+
+  @override
   String get alertTitleGeofence => 'تنبيه دخول أو مغادرة مكان';
 
   @override
@@ -3382,6 +3444,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+
+  @override
+  String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
 
   @override
   String get alertTitleUnknownContact => 'تواصل من جهة غير معروفة';
@@ -4027,6 +4092,41 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get appsNotYetOnIphone => 'غير متاح بعد على آيفون';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'تبقى تفاصيل التطبيقات على آيفون $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'لا تشارك Apple قائمة التطبيقات ولا دقائق الاستخدام مع التطبيقات الأخرى. ولكن يمكنك حظر التطبيقات وتحديد الحدود من آيفون $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'كيف يعمل ذلك';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'وقت الشاشة: يُعرض على آيفون $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'كيف يعمل التحكم بالتطبيقات على آيفون';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون $child وأضف التطبيقات التي تريد إدارتها إلى مجموعات.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'تظهر كل مجموعة تطبيقات هنا، لتتمكن من حظرها أو السماح بها في أي وقت.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'لمعرفة دقائق استخدام كل تطبيق، افتح «الإعدادات» ثم «مدة استخدام الجهاز» على آيفون $child.';
+  }
 
   @override
   String get appAboutThisApp => 'عن هذا التطبيق';
@@ -5281,6 +5381,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'مُرسَلة';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'مُرسَلة إلى $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'محادثة مع $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'المرسل غير مؤكَّد';
+
+  @override
   String get chatNameUncertainTitle => 'اسم المحادثة غير مؤكَّد';
 
   @override
@@ -5352,6 +5465,13 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyLocationRestored =>
       'أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.';
+
+  @override
+  String get alertTitleAccessibilityRestored => 'أُعيد تشغيل إمكانية الوصول';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'أُعيد تشغيل خدمة إمكانية الوصول على هذا الهاتف، وعادت الحماية.';
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
@@ -5576,4 +5696,525 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
+
+  @override
+  String get alertTitleAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
+
+  @override
+  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+
+  @override
+  String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';
+
+  @override
+  String get alertTitleAdminRemoved => 'تم إيقاف الحماية من إلغاء التثبيت';
+
+  @override
+  String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
+
+  @override
+  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+
+  @override
+  String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
+
+  @override
+  String get alertTitleFilterBypassed => 'تم تجاوز تصفية الويب';
+
+  @override
+  String get alertTitleOverlayRevoked => 'تم سحب إذن شاشة الحظر';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return 'أُعيد تشغيل $model.';
+  }
+
+  @override
+  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+
+  @override
+  String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'بلغ طفلك الحد المسموح لوقت الشاشة.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'تغيّر موقع طفلك بالقرب من مكان محفوظ.';
+
+  @override
+  String get alertBodySos =>
+      'أرسل طفلك تنبيه استغاثة. افتح تطبيق أسرة للاطمئنان عليه.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'تم رصد محتوى مقلق. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'تم رصد احتمال تنمّر إلكتروني. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'تم رصد احتمال خطر إيذاء النفس. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyGrooming =>
+      'تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyTamper =>
+      'تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.';
+
+  @override
+  String get alertBodyAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
+
+  @override
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'فُتح $app لأول مرة على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'فُتح تطبيق جديد لأول مرة على هاتف طفلك.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'تم تثبيت $app على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName => 'تم تثبيت تطبيق جديد على هاتف طفلك.';
+
+  @override
+  String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
+
+  @override
+  String get alertBodyRingGeneric => 'يوجد تحديث بخصوص رنين الهاتف.';
+
+  @override
+  String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'دخل طفلك $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'غادر طفلك $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'تم رصد تنبيه أمان في $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'إرسال رمز جديد خلال $seconds ث';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'لم يصلك الرمز؟ حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get whatsappLoginTitle => 'أدخِل الرمز من واتساب';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الهاتف المنتهي بـ $masked. ينتهي خلال 5 دقائق.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'رموز واتساب';
+
+  @override
+  String get whatsappSectionBody =>
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get whatsappStatusOn => 'رموز واتساب مفعّلة';
+
+  @override
+  String get whatsappStatusOff => 'رموز واتساب متوقفة';
+
+  @override
+  String get whatsappTurnOnButton => 'تفعيل رموز واتساب';
+
+  @override
+  String get whatsappTurnOffButton => 'إيقاف رموز واتساب';
+
+  @override
+  String get whatsappErrCountry =>
+      'رموز واتساب غير متاحة للأرقام في هذا البلد بعد.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'تعذّر إرسال رموز واتساب الآن. حاول مرة أخرى خلال دقائق.';
+
+  @override
+  String get whatsappErrDisabled => 'رموز واتساب متوقفة حاليًا.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+  }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'تحديث OSRA مطلوب على هاتف $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric => 'تحديث OSRA مطلوب على هاتف طفلك';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'تعذّر على الهاتف تحديث OSRA تلقائيًا. افتح OSRA على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.';
+
+  @override
+  String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'يحتاج تحديث إلى ضغطة واحدة على هاتف $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'على الهاتف: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'جاهز: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'يفحص Google Play Protect التحديث';
+
+  @override
+  String get playProtectStepInstallAnyway => 'اضغط «التثبيت على أي حال»';
+
+  @override
+  String get playProtectStepDone => 'يكتمل التحديث تلقائيًا';
+
+  @override
+  String get playProtectAnimScan => 'فحص Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'التثبيت على أي حال';
+
+  @override
+  String get playProtectAnimDone => 'تم التحديث';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'تم فصل هاتف $childName. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (النسخة الثانية)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'الروتين اليومي';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'اختر ما ينطبق على $child. يمكنك تغيير ذلك في أي وقت.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'وقت الشاشة اليومي';
+
+  @override
+  String get setupRoutineSkip => 'التخطي حاليًا';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'إعداد روتين $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.';
+
+  @override
+  String get setupRoutineCardAction => 'إعداد';
+
+  @override
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
+
+  @override
+  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
+  String get stAddTimeHeader => 'إضافة وقت · لليوم فقط';
+
+  @override
+  String get stEveryWeekHeader => 'كل أسبوع';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours و$minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'المتبقي اليوم: $left';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'تقليل حد $label';
+  }
+
+  @override
+  String get stLoadFailed => 'تعذّر تحميل وقت الشاشة.';
+
+  @override
+  String stMore(String label) {
+    return 'زيادة حد $label';
+  }
+
+  @override
+  String get stNeverCounted => 'تطبيقات لا يُحتسب وقتها';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'لا توجد تطبيقات مسموحة دائمًا بعد';
+
+  @override
+  String get stNoLimit => 'بلا حد';
+
+  @override
+  String get stNoLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get stNoUseYet => 'لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد';
+
+  @override
+  String stOverLimit(String over) {
+    return 'الزيادة على حد اليوم: $over';
+  }
+
+  @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stSameAsSchoolDays => 'مثل أيام الدراسة';
+
+  @override
+  String get stSaveFailed => 'تعذّر حفظ الحد.';
+
+  @override
+  String get stSaved => 'تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.';
+
+  @override
+  String get stSchoolDays => 'أيام الدراسة';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'المستخدم: $used · الحد: $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'المستخدم اليوم: $used';
+  }
+
+  @override
+  String get stView => 'عرض';
+
+  @override
+  String get stWeekend => 'عطلة نهاية الأسبوع';
+
+  @override
+  String get stWhereTimeWent => 'توزيع وقت اليوم';
+
+  @override
+  String get aboutDeviceMenu => 'حول هذا الجهاز';
+
+  @override
+  String get aboutDeviceRowApp => 'تطبيق OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'الإصدار';
+
+  @override
+  String get aboutDeviceRowEdition => 'النسخة';
+
+  @override
+  String get aboutDeviceEditionFull => 'الكاملة';
+
+  @override
+  String get aboutDeviceEditionStore => 'المتجر';
+
+  @override
+  String get aboutDeviceRowSystem => 'النظام';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'تاريخ تحديث التطبيق: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'لم يصل بعد. يظهر عند اتصال هذا الجهاز في المرة القادمة.';
+
+  @override
+  String get aboutDeviceAppKids => 'أسرة للأطفال';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'إعداد البطارية يحتاج إلى متابعة';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get changePasswordMenu => 'تغيير كلمة المرور';
+
+  @override
+  String get cpIntro =>
+      'يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. لن يُسجَّل خروجك من هذا الهاتف.';
+
+  @override
+  String get cpCurrent => 'كلمة المرور الحالية';
+
+  @override
+  String get cpNew => 'كلمة المرور الجديدة';
+
+  @override
+  String get cpNewHint => 'استخدم 12 حرفًا على الأقل.';
+
+  @override
+  String get cpConfirm => 'اكتب كلمة المرور الجديدة مرة أخرى';
+
+  @override
+  String get cpCode => 'رمز تطبيق المصادقة أو رمز الاسترداد';
+
+  @override
+  String get cpCodeHint => 'التحقق بخطوتين مفعّل، لذلك يلزم إدخال رمز أيضًا.';
+
+  @override
+  String get cpBusy => 'جارٍ التغيير…';
+
+  @override
+  String get cpMismatch => 'كلمتا المرور الجديدتان غير متطابقتين.';
+
+  @override
+  String get cpWrongCurrent => 'كلمة المرور الحالية غير صحيحة.';
+
+  @override
+  String get cpCodeNeeded =>
+      'أدخل رمزًا حاليًا من تطبيق المصادقة، أو رمز استرداد لم يُستخدم من قبل.';
+
+  @override
+  String get cpSame => 'اختر كلمة مرور مختلفة عن كلمة المرور الحالية.';
+
+  @override
+  String get cpRateLimited =>
+      'محاولات كثيرة جدًا. انتظر بضع دقائق ثم حاول مرة أخرى.';
+
+  @override
+  String get cpFailed =>
+      'لم تتغيّر كلمة المرور. تحقّق من اتصالك وحاول مرة أخرى.';
+
+  @override
+  String get cpDone =>
+      'تم تغيير كلمة المرور، وتم تسجيل الخروج من أجهزتك الأخرى.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'تُرسَل رموز تسجيل الدخول إلى رقم هاتفك، ولا يُرسَل أي رمز عند تغيير كلمة المرور. أدخل أحد رموز الاسترداد. إذا لم يبقَ لديك أي رمز، فافتح «التحقق بخطوتين» وأنشئ رموز استرداد جديدة أولًا.';
 }

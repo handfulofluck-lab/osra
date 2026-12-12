@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -57,6 +58,7 @@ import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.commands.CommandPollWorker
 import com.familyshield.agent.comms.CommsCapture
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
@@ -132,6 +134,7 @@ class PairingActivity : ComponentActivity() {
      */
     private var accessibilitySettingsOpened = false
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
         // which survives recreation through saved state.
         val name = PermissionGuideGate.grantAfterGuide(
@@ -149,6 +152,8 @@ class PairingActivity : ComponentActivity() {
      * behaviour.
      */
     private val deviceAdminLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         deviceAdmin.applyUninstallProtection()
         val elapsedMs = if (adminSheetLaunchedAtMs == 0L) {
             Long.MAX_VALUE
@@ -181,12 +186,16 @@ class PairingActivity : ComponentActivity() {
 
     /** Launches the admin sheet through one place, so every return can be timed (issue #188). */
     private fun launchAdminSheet() {
+        awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         adminSheetLaunchedAtMs = SystemClock.elapsedRealtime()
         deviceAdminLauncher.launch(deviceAdmin.requestAdminIntent())
     }
 
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         com.familyshield.agent.vpn.VpnState.endOwnConsent()
         if (result.resultCode == RESULT_OK) {
             com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
@@ -196,6 +205,8 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun launchVpnConsent(intent: Intent) {
+        awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         com.familyshield.agent.vpn.VpnState.beginOwnConsent()
         runCatching { vpnConsentLauncher.launch(intent) }
             .onFailure { com.familyshield.agent.vpn.VpnState.endOwnConsent() }
@@ -204,9 +215,23 @@ class PairingActivity : ComponentActivity() {
     /** ADR-0010: parent-PIN gate for Re-pair / Remove protection; RESULT_OK means the PIN was verified. */
     private var pendingGuardedAction: (() -> Unit)? = null
     private val guardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
         val action = pendingGuardedAction
         pendingGuardedAction = null
-        if (result.resultCode == RESULT_OK) action?.invoke()
+        if (result.resultCode == RESULT_OK) {
+            // osra-security#143: the PIN was verified just now, however long the prompt was open. That is the
+            // fresh authorization, so the window counts from here and the resume that follows keeps the screen
+            // this result opens.
+            ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
+            action?.invoke()
+        } else {
+            DeviceSetupHandoffGate.clear()
+            // #1705: a PIN prompt that was not passed closes parent settings, so the resume that follows
+            // cannot keep an unlocked screen on display.
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
+        }
     }
 
     // NOTE: READ_CALL_LOG/READ_SMS are dangerous permissions; the request is optional (the agent
@@ -218,6 +243,7 @@ class PairingActivity : ComponentActivity() {
     ) { onCommsPermissionsResult() }
 
     private fun launchCommsPermissions() {
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -229,6 +255,7 @@ class PairingActivity : ComponentActivity() {
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
@@ -237,6 +264,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -258,11 +286,13 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
     }
 
     private fun launchBackgroundLocationPermission() {
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -273,6 +303,7 @@ class PairingActivity : ComponentActivity() {
      * explicit confirm stay in this activity, so a scan can never post a pairing request by itself.
      */
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         val prefillServer = formServer?.text?.toString() ?: composeServer
         val prefillCode = formCode?.text?.toString() ?: composeCode
         val prefillName = formName?.text?.toString() ?: composeName
@@ -370,6 +401,7 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
@@ -380,9 +412,26 @@ class PairingActivity : ComponentActivity() {
         consumeOpenDeviceSetupIntent(intent)
         // NOTE: reading the token (not the cache) — a fresh process has empty caches.
         lifecycleScope.launch {
+            if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
+                activeGuidedStage = null
+                skippedPermissionSteps.clear()
+                showForm()
+                return@launch
+            }
             if (settings.isPaired()) {
                 SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
-                renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage))
+                val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
+                val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
+                    SetupResumePolicy.resolvePairedLaunchStage(
+                        pinConfigured = pinStore.isConfigured(),
+                        activeStage = restoredStage,
+                        openDeviceSetup = false,
+                        returningFromSetupPrompt = false,
+                    )
+                } else {
+                    restoredStage
+                }
+                renderStage(stage)
             } else {
                 SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
                 val hasTypedOrScanned = restoredScan != null ||
@@ -405,12 +454,43 @@ class PairingActivity : ComponentActivity() {
             lifecycleScope.launch {
                 if (settings.isPaired()) showStatus()
             }
+            return
+        }
+        if (isLauncherIntent(intent)) {
+            lifecycleScope.launch {
+                if (settings.isPaired()) {
+                    val stage = SetupResumePolicy.resolvePairedLaunchStage(
+                        pinConfigured = pinStore.isConfigured(),
+                        activeStage = activeGuidedStage,
+                        openDeviceSetup = false,
+                        returningFromSetupPrompt = false,
+                    )
+                    forceLegacyStatusView = false
+                    legacyStatusVisible = false
+                    awaitingExternalSetupReturn = false
+                    renderStage(stage)
+                }
+            }
         }
     }
 
+    private fun isLauncherIntent(incoming: Intent?): Boolean =
+        incoming?.action == Intent.ACTION_MAIN && incoming.hasCategory(Intent.CATEGORY_LAUNCHER)
+
     private fun consumeOpenDeviceSetupIntent(incoming: Intent?): Boolean {
         if (incoming?.getBooleanExtra(EXTRA_OPEN_DEVICE_SETUP, false) != true) return false
+        val token = incoming.getStringExtra(EXTRA_OPEN_DEVICE_SETUP_TOKEN)
         incoming.removeExtra(EXTRA_OPEN_DEVICE_SETUP)
+        incoming.removeExtra(EXTRA_OPEN_DEVICE_SETUP_TOKEN)
+        val authorized = DeviceSetupHandoffGate.consumeIfAuthorized(
+            token = token,
+            currentDeviceId = settings.deviceIdSync(),
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+        )
+        if (!authorized) {
+            forceLegacyStatusView = false
+            return false
+        }
         forceLegacyStatusView = true
         return true
     }
@@ -425,6 +505,23 @@ class PairingActivity : ComponentActivity() {
     private var guidedFirstRun = true
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
+    private var legacyStatusVisible = false
+    /**
+     * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
+     * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
+     */
+    private var awaitingExternalSetupReturn = false
+        set(value) {
+            field = value
+            if (value) {
+                ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
+                ownPromptResultPending = false
+            }
+        }
+    private var ownPromptOpenedAtElapsedMs = 0L
+
+    /** osra-security#143: a prompt launched for a result (PIN, VPN consent, admin sheet) that has not answered yet. */
+    private var ownPromptResultPending = false
     private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
 
     /**
@@ -491,6 +588,7 @@ class PairingActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        closeParentSettingsIfReturnIsStale()
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -506,9 +604,40 @@ class PairingActivity : ComponentActivity() {
         super.onPause()
     }
 
+    /**
+     * osra-security#143: parent settings stays open behind a prompt this screen opened (`onStop` does not close
+     * it), so the way back must be bounded on every path that can keep or redraw it, whatever order Android
+     * runs the callbacks in. This runs first in `onStart` (Back, Recents, a full-screen prompt finishing), first
+     * in `onResume` (a dialog-style prompt, which only pauses this screen) and first in every activity-result
+     * callback (a result is delivered before `onResume` and may redraw the status screen itself). A return later
+     * than [SetupResumePolicy.OWN_PROMPT_RETURN_WINDOW_MS] after the prompt was opened closes parent settings,
+     * so whatever follows draws Child Home and the PIN is asked again. A PIN verified by that same result still
+     * opens parent settings: the callback's action runs after this and the PIN is fresh.
+     */
+    private fun closeParentSettingsIfReturnIsStale() {
+        if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
+        if (SetupResumePolicy.ownPromptReturnIsFresh(ownPromptOpenedAtElapsedMs, SystemClock.elapsedRealtime())) return
+        DeviceSetupHandoffGate.clear()
+        forceLegacyStatusView = false
+        legacyStatusVisible = false
+    }
+
     override fun onStop() {
         accessibilityBindObserver.stop()
         runCatching { unregisterReceiver(unlinkedReceiver) }
+        if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
+                paired = settings.isPairedSync(),
+                pinConfigured = pinStore.isConfigured(),
+                activeStage = activeGuidedStage,
+                legacyStatusVisible = legacyStatusVisible,
+                awaitingExternalSetupReturn = awaitingExternalSetupReturn,
+            )
+        ) {
+            DeviceSetupHandoffGate.clear()
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
+            activeGuidedStage = GuidedStage.STATUS
+        }
         super.onStop()
     }
 
@@ -518,6 +647,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
         if (skippedPermissionSteps.isNotEmpty()) {
@@ -539,17 +669,44 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
+        // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
+        closeParentSettingsIfReturnIsStale()
+        // osra-security#143: a prompt launched for a result that resumes this screen without answering was not
+        // returned from; it does not count.
+        val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
+        awaitingExternalSetupReturn = false
+        ownPromptResultPending = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
         lifecycleScope.launch {
+            if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
+                activeGuidedStage = null
+                skippedPermissionSteps.clear()
+                showForm()
+                return@launch
+            }
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
-                if (stage == null || stage == GuidedStage.STATUS) {
-                    renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
-                } else {
-                    onPermissionOrActionReturned()
+                val resumeAction = SetupResumePolicy.pairedResumeAction(
+                    pinConfigured = pinStore.isConfigured(),
+                    activeStage = stage,
+                    parentSettingsVisible = legacyStatusVisible,
+                    returningFromOwnPrompt = returningFromExternalSetup,
+                )
+                when (resumeAction) {
+                    // #1705: the activity result ran first and opened parent settings (or a prompt was opened
+                    // from it). Refresh that screen; rendering the STATUS stage here would replace it with
+                    // Child Home, which is how a correct PIN used to land back on the child home.
+                    PairedResumeAction.KEEP_PARENT_SETTINGS -> {
+                        forceLegacyStatusView = true
+                        showStatus()
+                    }
+                    PairedResumeAction.RENDER_STAGE ->
+                        renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
+                    PairedResumeAction.CONTINUE_SETUP -> onPermissionOrActionReturned()
                 }
             } else if (statusScreenShown) {
                 // Issue #471 review: this is the return-from-background path. The receiver is
@@ -589,8 +746,27 @@ class PairingActivity : ComponentActivity() {
                 canComplete = OnboardingPolicy.canComplete(rows),
                 forceChecklist = forceChecklistView,
             )
-            renderStage(next)
+            // #1725: a prompt opened from parent settings (VPN consent, admin sheet, location) reports back
+            // here. The STATUS stage would draw Child Home over the settings the parent has already unlocked.
+            if (next == GuidedStage.STATUS && parentSettingsOnDisplay()) refreshStatusScreen() else renderStage(next)
         }
+    }
+
+    /** #1725: read at the moment of a redraw; `onStop` and a refused PIN have closed parent settings by then. */
+    private fun parentSettingsOnDisplay(): Boolean = SetupResumePolicy.statusRefreshKeepsParentSettings(
+        pinConfigured = pinStore.isConfigured(),
+        activeStage = activeGuidedStage,
+        parentSettingsVisible = legacyStatusVisible,
+    )
+
+    /**
+     * #1725: redraws the paired status screen without changing which one is on display. Parent settings stays
+     * parent settings; anything else gets what `showStatus()` always drew (Child Home). A redraw never opens
+     * parent settings, it only stops closing it.
+     */
+    private fun refreshStatusScreen() {
+        if (parentSettingsOnDisplay()) forceLegacyStatusView = true
+        showStatus()
     }
 
     private fun renderUnpairedStage(
@@ -645,8 +821,11 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun finishGuidedSetupAndShowStatus() {
+        SetupCompletionStore.markFinalPageFinished(this, settings.deviceIdSync())
         activeGuidedStage = GuidedStage.STATUS
         forceChecklistView = false
+        forceLegacyStatusView = false
+        legacyStatusVisible = false
         showStatus()
     }
 
@@ -679,6 +858,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         val brand = getString(R.string.brand_header)
@@ -744,6 +925,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         if (ChildUxFlags.c05FirstRunEnabled) {
@@ -1202,6 +1385,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun openDeviceAdminSettings() {
+        awaitingExternalSetupReturn = true
         // The direct action is not in the public SDK constant list (it is a Settings intent string);
         // fall back to Security, from which Device admin apps is one tap away.
         try {
@@ -1239,6 +1423,8 @@ class PairingActivity : ComponentActivity() {
     private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
         if (!pinStore.isConfigured()) { action(false); return }
         pendingGuardedAction = { action(true) }
+        awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
@@ -1247,9 +1433,11 @@ class PairingActivity : ComponentActivity() {
         if (!OnboardingPolicy.canComplete(rows)) { showChecklist(rows, firstRun = guidedFirstRun); return }
         if (settings.isPairedSync()) {
             SetupCompletionStore.markCompleted(this, settings.deviceIdSync())
+            SetupCompletionStore.markFinalPagePending(this, settings.deviceIdSync())
         }
         syncRecentsExclusion()
         statusScreenShown = false
+        legacyStatusVisible = false
         activeGuidedStage = GuidedStage.COMPLETE
         if (ChildUxFlags.c05FirstRunEnabled) {
             val cached = rules.cachedRules()
@@ -1498,7 +1686,10 @@ class PairingActivity : ComponentActivity() {
                 copy = copy,
                 onGrant = { requestGrant(g) },
                 onOpenAppInfo = if (restrictedGuide != null) {
-                    { runCatching { startActivity(grants.appInfoIntent()) } }
+                    {
+                        awaitingExternalSetupReturn = true
+                        runCatching { startActivity(grants.appInfoIntent()) }
+                    }
                 } else {
                     null
                 },
@@ -1567,7 +1758,9 @@ class PairingActivity : ComponentActivity() {
             if (packageManager.resolveActivity(guide, 0) != null) {
                 PermissionGuideGate.markShown(this, g.name, substep)
                 pendingGuideGrant = g
+                awaitingExternalSetupReturn = true
                 if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                awaitingExternalSetupReturn = false
                 pendingGuideGrant = null
             }
         }
@@ -1591,6 +1784,7 @@ class PairingActivity : ComponentActivity() {
                 else requestLocationPermission()
             }
             OnboardingPolicy.Grant.BATTERY -> {
+                awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
                 val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
@@ -1609,6 +1803,7 @@ class PairingActivity : ComponentActivity() {
                 if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
                     launchAccessibilitySettings(intent)
                 } else {
+                    awaitingExternalSetupReturn = true
                     runCatching { startActivity(intent) }
                 }
             }
@@ -1621,6 +1816,7 @@ class PairingActivity : ComponentActivity() {
      * to the general Accessibility list, logs failures, and shows guidance if both fail.
      */
     private fun launchAccessibilitySettings(intent: Intent) {
+        awaitingExternalSetupReturn = true
         val outcome = AccessibilitySettingsIntent.launchWithFallback(
             primary = intent,
             fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
@@ -1697,7 +1893,7 @@ class PairingActivity : ComponentActivity() {
                     text = getString(R.string.setup_web_filter_reconnect)
                     setOnClickListener {
                         com.familyshield.agent.vpn.FilterVpnService.start(this@PairingActivity)
-                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) showStatus() }
+                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
                     }
                 },
             )
@@ -1716,6 +1912,7 @@ class PairingActivity : ComponentActivity() {
         syncRecentsExclusion()
         val forceLegacy = forceLegacyStatusView
         forceLegacyStatusView = false
+        legacyStatusVisible = forceLegacy || !com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled
         lifecycleScope.launch {
             val childId = settings.childId() ?: "-"
             val deviceId = settings.deviceId() ?: "-"
@@ -1757,6 +1954,7 @@ class PairingActivity : ComponentActivity() {
             }
 
             if (!forceLegacy && com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled) {
+                legacyStatusVisible = false
                 val initialCopy = buildChildHomeCopy()
                 childHomeCopyState.value = initialCopy
                 startChildHomeRefresh()
@@ -1774,9 +1972,24 @@ class PairingActivity : ComponentActivity() {
                             }
                         },
                         onOpenDeviceSetup = {
-                            stopChildHomeRefresh()
-                            forceLegacyStatusView = true
-                            showStatus()
+                            // #1647 Item A: the setup/status screen is only reachable behind the parent PIN.
+                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                                stopChildHomeRefresh()
+                                forceLegacyStatusView = true
+                                showStatus()
+                            }
+                        },
+                        onFinishSetup = {
+                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                                stopChildHomeRefresh()
+                                guidedFirstRun = false
+                                val rows = currentOnboardingRows()
+                                if (OnboardingPolicy.canComplete(rows)) {
+                                    showComplete()
+                                } else {
+                                    showChecklist(rows, firstRun = false)
+                                }
+                            }
                         },
                         requestSendState = childHomeSendState.value,
                     )
@@ -1804,6 +2017,7 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             stopChildHomeRefresh()
+            legacyStatusVisible = true
 
             val tier = deviceAdmin.tier()
             replaceWith {
@@ -1908,15 +2122,48 @@ class PairingActivity : ComponentActivity() {
                 addWebFilterRow(this)
                 addView(
                     Button(this@PairingActivity).apply {
+                        val repairButton = this
                         text = getString(R.string.status_repair)
+                        isEnabled = !RepairHandoffCoordinator.isInProgress()
                         setOnClickListener {
+                            if (RepairHandoffCoordinator.isInProgress()) return@setOnClickListener
                             requirePin(TamperGuardActivity.REASON_REPAIR) {
-                                lifecycleScope.launch {
-                                    settings.clearPairing()
-                                    activeGuidedStage = null
-                                    skippedPermissionSteps.clear()
-                                    showForm()
-                                }
+                                // #1647 Part 2 + follow-up (osra-security#139 point 3): confirm plainly
+                                // that protection and remote control stop until reconnected, disable the
+                                // button during handoff, and run alert + clearPairing() in an
+                                // application-scoped single-flight coordinator so Activity destruction
+                                // cannot split the pair.
+                                android.app.AlertDialog.Builder(this@PairingActivity)
+                                    .setTitle(R.string.repair_confirm_title)
+                                    .setMessage(R.string.repair_confirm_body)
+                                    .setNegativeButton(R.string.repair_confirm_cancel, null)
+                                    .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
+                                        repairButton.isEnabled = false
+                                        val started = RepairHandoffCoordinator.startRepairHandoff(
+                                            context = applicationContext,
+                                            settings = settings,
+                                            onComplete = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        activeGuidedStage = null
+                                                        skippedPermissionSteps.clear()
+                                                        showForm()
+                                                    }
+                                                }
+                                            },
+                                            onFailure = {
+                                                runOnUiThread {
+                                                    if (!isFinishing && !isDestroyed) {
+                                                        repairButton.isEnabled = true
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        if (started == null && !RepairHandoffCoordinator.isInProgress()) {
+                                            repairButton.isEnabled = true
+                                        }
+                                    }
+                                    .show()
                             }
                         }
                     },
@@ -1931,6 +2178,7 @@ class PairingActivity : ComponentActivity() {
                                 deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
+                                    // Lead's ruling on #1724: after Remove protection the phone shows Child Home.
                                     showStatus()
                                 }
                             }
@@ -2066,6 +2314,7 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { locationPermissionLauncher.launch(perms) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -2109,7 +2358,7 @@ class PairingActivity : ComponentActivity() {
                 startLocationServiceIfPermitted()
                 lifecycleScope.launch {
                     kotlinx.coroutines.delay(500)
-                    showStatus()
+                    refreshStatusScreen()
                 }
             }
             LocationStatus.ACTIVE -> Unit
@@ -2239,6 +2488,10 @@ class PairingActivity : ComponentActivity() {
         if (childHomeSendState.value == com.familyshield.agent.ui.home.TimeRequestSendState.SENDING) return
         childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.SENDING
         val nowMs = System.currentTimeMillis()
+        val requestId = java.util.UUID.randomUUID().toString()
+        val seenBeforeSend = com.familyshield.agent.enforcement.RequestReplyPolicy.timeDecisionKeys(
+            rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+        )
         lifecycleScope.launch {
             val succeeded = com.familyshield.agent.ui.home.ChildHomePolicy.submitTimeRequest(
                 minutes = minutes,
@@ -2258,6 +2511,7 @@ class PairingActivity : ComponentActivity() {
                                         "requestType" to "time",
                                         "minutes" to allowed.toString(),
                                         "reason" to "daily_limit",
+                                        "requestId" to requestId,
                                     ),
                                 ),
                             )
@@ -2269,6 +2523,12 @@ class PairingActivity : ComponentActivity() {
                 },
                 persistPending = { pending ->
                     com.familyshield.agent.ui.home.ChildHomeStore.savePendingRequest(this@PairingActivity, pending)
+                    com.familyshield.agent.enforcement.TimeRequestNoticeStore.recordRequestSent(
+                        context = this@PairingActivity,
+                        requestId = requestId,
+                        sentAtMs = nowMs,
+                        seenDecisionKeys = seenBeforeSend,
+                    )
                 },
             )
             if (succeeded) {
@@ -2280,22 +2540,8 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
-    private fun formatChildHomeDuration(totalMinutes: Int): String {
-        val safe = totalMinutes.coerceAtLeast(0)
-        val hours = safe / 60
-        val mins = safe % 60
-        val hoursWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(hours)
-        val minsWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(mins)
-        return when {
-            hours > 0 && mins > 0 -> getString(
-                R.string.c01_hours_and_minutes,
-                resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern),
-                resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern),
-            )
-            hours > 0 -> resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)
-            else -> resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)
-        }
-    }
+    private fun formatChildHomeDuration(totalMinutes: Int): String =
+        com.familyshield.agent.enforcement.TimeRequestReplyNotice.formatDuration(this, totalMinutes)
 
     private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
         val now = java.time.ZonedDateTime.now()
@@ -2305,18 +2551,20 @@ class PairingActivity : ComponentActivity() {
         val storedDecisions = com.familyshield.agent.ui.home.ChildHomeStore.decisions(this)
         // G5 (#1191 B1): sum only today's accepted bonus_time grants; never read ruleSet.bonusMinutesToday.
         val bonusMinutes = com.familyshield.agent.ui.home.ChildHomePolicy.bonusMinutesForToday(storedDecisions, now)
-        val isArabic = resources.configuration.locales[0]?.language == "ar"
-
         val adultNames = ruleSet?.adultNames.orEmpty()
+        val joinTwo: (String, String) -> String = { a, b -> getString(R.string.adults_join_two, a, b) }
+        val joinThree: (String, String, String) -> String = { a, b, c -> getString(R.string.adults_join_three, a, b, c) }
         val adultsSpeaking = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
             names = adultNames,
             fallback = getString(R.string.c01_adults_fallback_speaking),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val adultsAddressing = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
             names = adultNames,
             fallback = getString(R.string.c01_adults_fallback_addressing),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
 
         val budget = com.familyshield.agent.ui.home.ChildHomePolicy.timeBudget(
@@ -2326,6 +2574,14 @@ class PairingActivity : ComponentActivity() {
             localBonusMinutes = bonusMinutes,
             totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
+        if (ruleSet != null && Log.isLoggable(SCREEN_TIME_LOG_TAG, Log.DEBUG)) {
+            val weekend = RuleEngine.isWeekend(ruleSet.screenTime, now.toLocalDateTime())
+            val dayType = if (weekend) "weekend" else "school"
+            Log.d(
+                SCREEN_TIME_LOG_TAG,
+                "limit=${budget.effectiveLimitMinutes ?: 0} used=${budget.usedMinutes} bonus=$bonusMinutes dayType=$dayType",
+            )
+        }
         val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)
         val nextRoutine = com.familyshield.agent.ui.home.ChildHomePolicy.nextRoutine(ruleSet, now)
         val bedtime = com.familyshield.agent.ui.home.ChildHomePolicy.bedtimeStart(ruleSet)
@@ -2436,6 +2692,10 @@ class PairingActivity : ComponentActivity() {
 
         val headerTitle = getString(R.string.c01_header_title)
         val avatarInitial = headerTitle.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+        val showFinishSetup = SetupResumePolicy.shouldShowFinishSetupRow(
+            finalPagePending = SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync()),
+            requiredGrantsComplete = OnboardingPolicy.canComplete(currentOnboardingRows()),
+        )
 
         return com.familyshield.agent.ui.home.ChildHomeCopy(
             avatarInitial = avatarInitial,
@@ -2487,6 +2747,8 @@ class PairingActivity : ComponentActivity() {
             openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
             parentSettingsTitle = getString(R.string.c01_parent_settings),
             parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
+            finishSetupTitle = if (showFinishSetup) getString(R.string.c01_finish_setup_title) else "",
+            finishSetupSubtitle = if (showFinishSetup) getString(R.string.c01_finish_setup_subtitle) else "",
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
@@ -2686,8 +2948,11 @@ class PairingActivity : ComponentActivity() {
     )
 
     companion object {
+        private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
+        /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */
+        const val EXTRA_OPEN_DEVICE_SETUP_TOKEN = "open_device_setup_token"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -2702,6 +2967,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"

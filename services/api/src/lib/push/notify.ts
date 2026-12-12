@@ -4,6 +4,7 @@ import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
 import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
+import { deviceDisplayName } from "../deviceDisplayName.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
 
 /**
@@ -720,6 +721,7 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
         status: true,
         childId: true,
         model: true,
+        displayName: true,
         child: { select: { familyId: true, displayName: true } },
       },
     });
@@ -772,7 +774,7 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
               childId: device.childId,
               familyId: device.child!.familyId,
               childName: device.child!.displayName ?? "your child",
-              model: device.model ?? "device",
+              model: deviceDisplayName(device, "device"),
               signal: "push_unregistered",
               discriminator: tokenFingerprint(device.pushToken!),
             },

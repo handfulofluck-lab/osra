@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
@@ -203,7 +204,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
           ExpansionTile(
             key: const ValueKey('setupMonitoringNotInstalledGroup'),
             title: Text(l10n.socialNotOnChildPhone(
-                context.localeName == 'ar'
+                isRtlLanguageCode(context.localeName)
                     ? '\u{2068}${child?.displayName ?? l10n.unknown}\u{2069}'
                     : child?.displayName ?? l10n.unknown,
                 absent.length)),
@@ -254,6 +255,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     }
   }
 
+  void _backToPair() {
+    ref.read(onboardingProvider.notifier).backToPairing();
+    GoRouter.maybeOf(context)?.go('/setup/pair');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -269,16 +275,16 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
     }
     final canContinue = !_saving && (inventory == null || inventory.hasValue);
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving) _backToPair();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.setupMonitoringAppBarTitle),
         leading: BackButton(
-          onPressed: _saving
-              ? null
-              : () {
-                  ref.read(onboardingProvider.notifier).backToPairing();
-                  GoRouter.maybeOf(context)?.go('/setup/pair');
-                },
+          onPressed: _saving ? null : _backToPair,
         ),
       ),
       body: ListView(
@@ -329,6 +335,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                 : Text(l10n.setupMonitoringContinue),
           ),
         ),
+      ),
       ),
     );
   }

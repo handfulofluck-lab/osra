@@ -2,10 +2,9 @@ package com.familyshield.agent.security
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -16,6 +15,7 @@ import com.familyshield.agent.network.dto.AlertDto
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.TimeUnit
 
 /**
  * Posts one `tamper` alert to the parent (ADR-0010 §4). Enqueued as expedited work by
@@ -38,12 +38,21 @@ import kotlinx.coroutines.sync.withLock
 class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        return try {
+            doWorkInternal()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
+        }
+    }
+
+    private suspend fun doWorkInternal(): Result {
         val type = inputData.getString(KEY_TYPE) ?: return Result.success()
         val detail = inputData.getString(KEY_DETAIL) ?: ""
         val app = inputData.getString(KEY_APP).orEmpty()
         val layout = inputData.getString(KEY_LAYOUT).orEmpty()
         val accessibilityState = inputData.getString(KEY_ACCESSIBILITY_STATE).orEmpty()
         val recoveryRoute = inputData.getString(KEY_RECOVERY_ROUTE).orEmpty()
+        val recheckBeforeSend = inputData.getBoolean(KEY_RECHECK_BEFORE_SEND, false)
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
         val childId = settings.childId() ?: return Result.success() // not paired: nobody to tell
@@ -64,6 +73,31 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         // completes once; only the deduplicated TYPE_SETUP_INCOMPLETE notice is allowed mid-setup.
         if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
             return Result.success()
+        }
+        if (type == TYPE_ACCESSIBILITY_OFF) {
+            val eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L)
+            if (AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
+                    recheckBeforeSend = recheckBeforeSend,
+                    runAttemptCount = runAttemptCount,
+                    eventAtMs = eventAtMs,
+                    reboundAtMs = TamperState.accessibilityReboundAtMs(applicationContext),
+                    isServiceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
+                    bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(applicationContext),
+                )
+            ) {
+                TamperState.clearPendingAccessibilityOffWorkNameIfMatches(
+                    applicationContext,
+                    uniqueWorkName(TYPE_ACCESSIBILITY_OFF, eventAtMs),
+                )
+                Log.i(TAG, "accessibility_off suppressed: service rebound within brief-unbind grace window (#1706)")
+                return Result.success()
+            }
+            // Past the grace window (or a real DISABLED switch-off): clear the pending-cancel slot so
+            // an offline retry can never be cancelled by a later rebind (Fable/Claude #1726 review).
+            TamperState.clearPendingAccessibilityOffWorkNameIfMatches(
+                applicationContext,
+                uniqueWorkName(TYPE_ACCESSIBILITY_OFF, eventAtMs),
+            )
         }
         val guardWindow = guardWindow()
         val dedupeKey = dedupeKeyFor(
@@ -125,17 +159,92 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
                 }
+                if (type == TYPE_ACCESSIBILITY_OFF) {
+                    val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+                    if (com.familyshield.agent.services.AccessibilityMonitorService.isRunning) {
+                        // Service already rebound while an offline or Doze-delayed off alert was pending:
+                        // emit the calm "back on" update + immediate telemetry right behind it.
+                        TamperState.consumeAccessibilityOffReportedAt(applicationContext)
+                        enqueue(applicationContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
+                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                            "telemetry_accessibility_restored",
+                            ExistingWorkPolicy.REPLACE,
+                            OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+                        )
+                    } else {
+                        TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs)
+                    }
+                }
             }
             if (type == TYPE_ADMIN_REMOVED) TamperState.setAdminDisabledPending(applicationContext, false)
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "tamper alert '$type' failed; retrying", e)
-            // osra-security#29 review (Claude): the unbind alert never gives up. The poll cannot take over — the
-            // state is written before the POST — so a capped retry would mean an offline phone tells nobody. The
-            // dedupe key makes a repeat safe.
-            if (shouldRetry(type, runAttemptCount)) Result.retry() else Result.failure()
+            // osra-security#29 & osra-security#149: tamper alerts must never be permanently dropped on
+            // offline or broken-TLS/captive-portal networks. After the initial fast linear TLS attempts,
+            // slow down to a 15-minute delayed re-enqueue cadence indefinitely instead of returning
+            // Result.failure().
+            val tlsError = isTlsException(e)
+            val networkError = !tlsError && e is java.io.IOException
+            val tlsSlowMode = inputData.getBoolean(KEY_TLS_SLOW_MODE, false)
+            when (
+                retryActionFor(
+                    type = type,
+                    runAttemptCount = runAttemptCount,
+                    networkError = networkError,
+                    tlsError = tlsError,
+                    tlsSlowMode = tlsSlowMode,
+                )
+            ) {
+                RetryAction.RETRY_LINEAR -> Result.retry()
+                RetryAction.SLOW_BACKOFF_REENQUEUE ->
+                    if (reenqueueWithSlowTlsBackoff(type)) Result.success() else Result.retry()
+                RetryAction.GIVE_UP -> Result.failure()
+            }
         }
     }
+
+    /**
+     * osra-security#149: re-enqueues the same tamper alert work with a calm 15-minute delay
+     * (`TLS_SLOW_RETRY_DELAY_SECONDS`, non-expedited) and `KEY_TLS_SLOW_MODE = true` so persistent
+     * TLS failures (captive portal, wrong system date, HTTPS proxy) conserve battery without ever
+     * dropping the alert. Uses `APPEND_OR_REPLACE` so the delayed successor runs right after this
+     * attempt returns `Result.success()`.
+     */
+    private fun reenqueueWithSlowTlsBackoff(type: String): Boolean = runCatching {
+        val eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L)
+        val windowStartMs = inputData.getLong(KEY_WINDOW_START_MS, 0L)
+        val app = inputData.getString(KEY_APP).orEmpty()
+        val data = workDataOf(
+            KEY_TYPE to type,
+            KEY_DETAIL to inputData.getString(KEY_DETAIL).orEmpty(),
+            KEY_EVENT_AT_MS to eventAtMs,
+            KEY_WINDOW_START_MS to windowStartMs,
+            KEY_ATTEMPT_COUNT to inputData.getInt(KEY_ATTEMPT_COUNT, 0),
+            KEY_SCREENS to inputData.getString(KEY_SCREENS).orEmpty(),
+            KEY_APP to app,
+            KEY_LAYOUT to inputData.getString(KEY_LAYOUT).orEmpty(),
+            KEY_ACCESSIBILITY_STATE to inputData.getString(KEY_ACCESSIBILITY_STATE).orEmpty(),
+            KEY_RECOVERY_ROUTE to inputData.getString(KEY_RECOVERY_ROUTE).orEmpty(),
+            // A slow retry is already past any brief-unbind grace window; never re-suppress.
+            KEY_RECHECK_BEFORE_SEND to false,
+            KEY_TLS_SLOW_MODE to true,
+        )
+        val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
+            .setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
+            .setInputData(data)
+            .build()
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+            uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request,
+        )
+        Log.i(TAG, "tamper alert '$type' slowed to ${TLS_SLOW_RETRY_DELAY_SECONDS / 60}m TLS retry cadence")
+        true
+    }.onFailure { err ->
+        Log.w(TAG, "failed to schedule slow TLS retry for '$type'; falling back to linear retry", err)
+    }.getOrDefault(false)
 
     /**
      * The remove-protection window computed by the guard. Work enqueued by a pre-#227 build (or a
@@ -167,6 +276,16 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         return now
     }
 
+    /** Retry decision for a failed [TamperAlertWorker] attempt (osra-security#149). */
+    internal enum class RetryAction {
+        /** Standard WorkManager linear 60 s backoff (`Result.retry()`). */
+        RETRY_LINEAR,
+        /** Slow 15-minute delayed re-enqueue cadence for persistent TLS errors — never drops the alert. */
+        SLOW_BACKOFF_REENQUEUE,
+        /** Stop retrying (non-network, non-TLS server/client error past [MAX_ATTEMPTS_PER_ALERT]). */
+        GIVE_UP,
+    }
+
     companion object {
         const val TYPE_ADMIN_REMOVED = "device_admin_removed"
         const val TYPE_GUARD_TRIGGERED = "protection_screen_opened"
@@ -180,6 +299,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         /** osra-security#29, second half: the accessibility service was unbound while paired. */
         const val TYPE_ACCESSIBILITY_OFF = "accessibility_off"
+        /** Issue #1706: accessibility service rebound after a reported off episode; clears parent status. */
+        const val TYPE_ACCESSIBILITY_RESTORED = "accessibility_restored"
         const val TYPE_BLOCK_BYPASS = "block_bypass"
         /** Issue #1174: paired phone has not finished required onboarding permissions yet. */
         const val TYPE_SETUP_INCOMPLETE = "setup_incomplete_permissions"
@@ -187,6 +308,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         const val TYPE_LOCATION_DISABLED = "location_disabled"
         /** Issue #1438: child turned system Location services back on after an off episode. */
         const val TYPE_LOCATION_RESTORED = "location_restored"
+        /**
+         * #1707: Android does not exempt OSRA from battery limits on a paired, set-up phone. Sent once per
+         * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
+         */
+        const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -197,11 +323,14 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val KEY_SCREENS = "screens"
         private const val KEY_ACCESSIBILITY_STATE = "accessibility_state"
         private const val KEY_RECOVERY_ROUTE = "recovery_route"
+        private const val KEY_RECHECK_BEFORE_SEND = "recheck_before_send"
         private const val TAG = "TamperAlertWorker"
 
         internal fun severityFor(type: String): String = when (type) {
             TYPE_SETUP_INCOMPLETE -> "warning"
-            TYPE_LOCATION_RESTORED -> "info"
+            // #1707: protection may stop, but nobody tampered: a warning, like unfinished setup.
+            TYPE_BATTERY_EXEMPTION_LOST -> "warning"
+            TYPE_LOCATION_RESTORED, TYPE_ACCESSIBILITY_RESTORED -> "info"
             else -> "critical"
         }
 
@@ -210,14 +339,17 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_GUARD_TRIGGERED to "Someone tried to remove protection",
             TYPE_VPN_REVOKED to "Content filter was disconnected",
             TYPE_ACCESSIBILITY_OFF to "Protection was disabled",
+            TYPE_ACCESSIBILITY_RESTORED to "Accessibility turned back on",
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
+            TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
+            TYPE_ACCESSIBILITY_RESTORED to "Accessibility is back on for this device. Protection has resumed.",
             TYPE_ADMIN_REMOVED to "OSRA's device-admin rights were turned off on this device. Uninstall is no longer blocked.",
             TYPE_GUARD_TRIGGERED to "A protection-removal screen was opened on this device and the PIN was asked for.",
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",
@@ -225,6 +357,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
+            TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
         )
 
         /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
@@ -264,6 +397,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_GUARD_TRIGGERED -> guardWindow?.let { TamperAlertDedupe.guardAggregateKey(deviceId, it.windowStartMs) }
             TYPE_BLOCK_BYPASS -> TamperAlertDedupe.blockBypassKey(deviceId, app, layout, eventAtMs)
             TYPE_ACCESSIBILITY_OFF -> TamperAlertDedupe.accessibilityOffKey(deviceId, eventAtMs)
+            TYPE_ACCESSIBILITY_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.accessibilityRestoredKey(deviceId, it) }
             // #792 B1, landed with the #813 fold as Claude and Antigravity asked: a lockout key carries the instant
             // and the count, so the next lockout is a new key and a retry of this one is not.
             TYPE_PIN_LOCKOUT -> TamperAlertDedupe.pinLockoutKey(deviceId, eventAtMs, attemptCount)
@@ -273,18 +407,93 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
             TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
             TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
+            // #1707: one row per episode; a retry of the same episode carries the same instant.
+            TYPE_BATTERY_EXEMPTION_LOST ->
+                eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
             else -> null
         }
 
         /**
-         * Whether failing attempt N is worth another try. The unbind alert never gives up: the poll reads the state
-         * this worker writes, so a capped retry would leave an offline phone telling nobody.
+         * #1658 Part B (Ahmed 7619096332): distinguishes TLS/SSL failures (`SSLException`, a subclass
+         * of `IOException`) from plain offline/connectivity `IOException` so a broken TLS path caps
+         * retries instead of spinning every 60 s forever.
          */
-        internal fun shouldRetry(type: String, runAttemptCount: Int): Boolean =
-            type == TYPE_ACCESSIBILITY_OFF || runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+        internal fun isTlsException(error: Throwable): Boolean {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 8) {
+                if (current is javax.net.ssl.SSLException) return true
+                current = current.cause
+                depth += 1
+            }
+            return false
+        }
+
+        /**
+         * Decides how failing attempt N should proceed:
+         *
+         * - Plain offline/network failures (`networkError = true`, `tlsError = false`) retry linearly
+         *   without cap so an offline phone delivers promptly when connectivity returns.
+         * - TLS/SSL failures (`tlsError = true`, Ahmed #1659 / osra-security#149) retry linearly for
+         *   the first [MAX_TLS_ATTEMPTS_PER_ALERT] attempts (10 linear 60 s steps: 1+2+...+9 = ~45 min),
+         *   then switch to [RetryAction.SLOW_BACKOFF_REENQUEUE] (15-minute delayed re-enqueue cadence)
+         *   indefinitely — conserving battery while NEVER dropping any tamper alert (including
+         *   accessibility-off/restored, VPN-revoked, block-bypass, PIN-lockout, and setup-incomplete).
+         * - Accessibility unbind and restored alerts (`TYPE_ACCESSIBILITY_OFF`,
+         *   `TYPE_ACCESSIBILITY_RESTORED`) never give up.
+         */
+        internal fun retryActionFor(
+            type: String,
+            runAttemptCount: Int,
+            networkError: Boolean = false,
+            tlsError: Boolean = false,
+            tlsSlowMode: Boolean = false,
+        ): RetryAction {
+            if (tlsError) {
+                return if (!tlsSlowMode && runAttemptCount < MAX_TLS_ATTEMPTS_PER_ALERT) {
+                    RetryAction.RETRY_LINEAR
+                } else {
+                    RetryAction.SLOW_BACKOFF_REENQUEUE
+                }
+            }
+            return if (
+                networkError ||
+                type == TYPE_ACCESSIBILITY_OFF ||
+                type == TYPE_ACCESSIBILITY_RESTORED ||
+                runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+            ) {
+                RetryAction.RETRY_LINEAR
+            } else {
+                RetryAction.GIVE_UP
+            }
+        }
+
+        /** True whenever attempt N keeps trying (either linearly or on the slowed 15-minute TLS cadence). */
+        internal fun shouldRetry(
+            type: String,
+            runAttemptCount: Int,
+            networkError: Boolean = false,
+            tlsError: Boolean = false,
+            tlsSlowMode: Boolean = false,
+        ): Boolean = retryActionFor(type, runAttemptCount, networkError, tlsError, tlsSlowMode) != RetryAction.GIVE_UP
+
+        /** #1658: linear retry step, so an offline phone tries again within minutes of reconnecting. */
+        internal const val RETRY_BACKOFF_SECONDS = 60L
 
         /** How many times an ordinary tamper alert retries before giving up. */
         internal const val MAX_ATTEMPTS_PER_ALERT = 5
+
+        /**
+         * #1658 Part B + osra-security#149: fast linear TLS attempts (10 linear 60 s steps:
+         * 1+2+...+9 = ~45 min total) before slowing down to [TLS_SLOW_RETRY_DELAY_SECONDS] (15 min)
+         * indefinitely instead of ever dropping the alert.
+         */
+        internal const val MAX_TLS_ATTEMPTS_PER_ALERT = 10
+
+        /** osra-security#149: slowed TLS retry cadence (15 minutes) after [MAX_TLS_ATTEMPTS_PER_ALERT]. */
+        internal const val TLS_SLOW_RETRY_DELAY_SECONDS = 15L * 60L
+
+        private const val KEY_TLS_SLOW_MODE = "tls_slow_mode"
 
         /**
          * Issue #227 D1 (Claude's review): one unique name per type meant a new window's enqueue
@@ -311,12 +520,15 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #792 B1: eventAtMs arrives as windowStartMs for this type; one work item per lockout.
             type == TYPE_PIN_LOCKOUT && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             // U1: one work item per unbind, so a second one cannot cancel the first one's retry.
-            type == TYPE_ACCESSIBILITY_OFF && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            (type == TYPE_ACCESSIBILITY_OFF || type == TYPE_ACCESSIBILITY_RESTORED) && windowStartMs > 0L ->
+                "tamper_alert_${type}_$windowStartMs"
             // #1305 Item 30: one work item per VPN revocation instant so a new disconnect cannot cancel an older retry.
             type == TYPE_VPN_REVOKED && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             // #1438: one work item per location off/on transition so a rapid toggle never cancels the off-alert retry.
             (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
+            // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
+            type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -330,9 +542,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (type == TYPE_BLOCK_BYPASS ||
                 type == TYPE_PIN_LOCKOUT ||
                 type == TYPE_ACCESSIBILITY_OFF ||
+                type == TYPE_ACCESSIBILITY_RESTORED ||
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
-                type == TYPE_LOCATION_RESTORED
+                type == TYPE_LOCATION_RESTORED ||
+                type == TYPE_BATTERY_EXEMPTION_LOST
             ) {
                 eventAtMs
             } else {
@@ -356,13 +570,16 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             layout: String = "",
             accessibilityState: String = "",
             recoveryRoute: String = "",
+            initialDelaySeconds: Long = 0L,
+            recheckBeforeSend: Boolean = false,
         ) {
-            val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
-                // Review of osra-security#29 (Claude): without this the worker keeps failing while the phone is
-                // offline, and with the capped exponential backoff the first successful attempt can land hours
-                // after reconnect. A constraint makes WorkManager wait for the network instead of burning retries.
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
+                // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
+                // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
+                // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
+                // first try after a reconnect within minutes, not the hours exponential backoff reaches
+                // (osra-security#29).
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setInputData(
                     workDataOf(
                         KEY_TYPE to type,
@@ -375,9 +592,15 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         KEY_LAYOUT to layout,
                         KEY_ACCESSIBILITY_STATE to accessibilityState,
                         KEY_RECOVERY_ROUTE to recoveryRoute,
+                        KEY_RECHECK_BEFORE_SEND to recheckBeforeSend,
                     ),
                 )
-                .build()
+            if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(initialDelaySeconds)) {
+                builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            } else {
+                builder.setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+            }
+            val request = builder.build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 // U1 (Antigravity) for the unbind and #792 B1 for the lockout: without this both types passed 0L and
                 // every event of the type collapsed onto one static work name, cancelling the previous one's retry.
@@ -580,6 +803,125 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         }
                     }
                 }.onFailure { Log.w(TAG, "direct location tamper alert '$type' failed; expedited worker will retry", it) }
+            }
+        }
+
+        /**
+         * #1658 Part B (item 3): direct-POST-first helper for the 5 tamper alert types that
+         * previously relied solely on WorkManager (`TYPE_VPN_REVOKED`, `TYPE_ACCESSIBILITY_OFF`,
+         * `TYPE_BLOCK_BYPASS`, `TYPE_PIN_LOCKOUT`, `TYPE_SETUP_INCOMPLETE`).
+         *
+         * Always enqueues the durable expedited [TamperAlertWorker] first for offline/retry safety,
+         * then launches a bounded (`4 s`) direct HTTP POST sharing [DISPATCH_MUTEX],
+         * [TamperAlertDispatcher], and the exact same `dedupeKey`/`postKey` and setup guards as
+         * [doWork]. If the direct POST lands first, the queued worker skips via `TamperState`.
+         */
+        fun enqueueAndPostImmediately(
+            context: Context,
+            type: String,
+            detail: String = "",
+            eventAtMs: Long = 0L,
+            attemptCount: Int = 0,
+            app: String = "",
+            layout: String = "",
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
+        ) {
+            val appContext = context.applicationContext
+            runCatching {
+                enqueue(
+                    context = appContext,
+                    type = type,
+                    detail = detail,
+                    eventAtMs = eventAtMs,
+                    attemptCount = attemptCount,
+                    app = app,
+                    layout = layout,
+                    accessibilityState = accessibilityState,
+                    recoveryRoute = recoveryRoute,
+                )
+            }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
+
+            directAlertScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
+                        val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+                        val settings = entry.agentSettings()
+                        val childId = settings.childId() ?: return@withTimeout
+                        val deviceId = settings.deviceId()
+                        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
+                        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
+                        val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(appContext, deviceId)
+                        if (type == TYPE_SETUP_INCOMPLETE &&
+                            com.familyshield.agent.setup.FirstRunOrderPolicy.shouldDropSetupIncompleteAtSendTime(
+                                setupCompletedOnce = setupCompleted,
+                                upgradeSeededWithMissingGrants = upgradeSeeded,
+                            )
+                        ) {
+                            return@withTimeout
+                        }
+                        if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
+                            return@withTimeout
+                        }
+                        val dedupeKey = dedupeKeyFor(
+                            type = type,
+                            deviceId = deviceId,
+                            guardWindow = null,
+                            app = app,
+                            layout = layout,
+                            eventAtMs = eventAtMs,
+                            adminRemovedAtMs = 0L,
+                            attemptCount = attemptCount,
+                        )
+                        val postKey = when {
+                            type == TYPE_SETUP_INCOMPLETE && dedupeKey != null ->
+                                "$dedupeKey:${app.ifBlank { detail }}"
+                            else -> dedupeKey
+                        }
+                        if (type == TYPE_ACCESSIBILITY_OFF) {
+                            runCatching {
+                                settings.recordAccessibilityEnabled(false)
+                                settings.recordTamperAlert(
+                                    com.familyshield.agent.receivers.AccessibilityOffPolicy.TYPE,
+                                    eventAtMs,
+                                )
+                            }
+                        }
+                        val dispatcher = TamperAlertDispatcher(
+                            wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
+                            recordPosted = { TamperState.markTamperAlertPosted(appContext, it) },
+                        )
+                        DISPATCH_MUTEX.withLock {
+                            val postedNow = dispatcher.dispatch(postKey) {
+                                entry.apiService().postInternalAlert(
+                                    AlertDto(
+                                        childId = childId,
+                                        deviceId = deviceId,
+                                        severity = severityFor(type),
+                                        category = "tamper",
+                                        title = TITLES[type] ?: "Protection was changed",
+                                        body = bodyFor(type, detail, null),
+                                        metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
+                                        dedupeKey = dedupeKey,
+                                        attemptCount = when (type) {
+                                            TYPE_PIN_LOCKOUT -> attemptCount.takeIf { it > 0 }
+                                            else -> null
+                                        },
+                                    ),
+                                )
+                            }
+                            if (postedNow) {
+                                if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
+                                    TamperState.setAccessibilityOffReportedAt(appContext, eventAtMs)
+                                }
+                                Log.i(
+                                    TAG,
+                                    "tamper alert '$type' sent directly (dedupeKey=${TamperAlertDedupe.maskDedupeKey(dedupeKey, deviceId)})",
+                                )
+                            }
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry", it) }
             }
         }
     }

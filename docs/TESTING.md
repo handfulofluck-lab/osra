@@ -29,6 +29,14 @@ clock direction, and 48 dp tap targets. For device evidence, send an Android dai
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
 
+For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
+`OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
+The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
+durable totals in Home, Screen time and Insights. It checks the default UTC family's automatic
+fill through login and through the authenticated, owner-only app-start setter, plus
+UTC history, custom school days and reset before the first upload of the new day.
+The companion client tests and device comparison are tracked in #1731.
+
 Run the iOS launch classifier fixtures with
 `bash apps/child-ios/scripts/test-classify-launch-failure.sh`. A failure log that contains
 both an explicit target-app crash and a simulator launch error or runner stall is ambiguous
@@ -64,6 +72,18 @@ shared/staging/production URL. Without the variable the file skips locally; with
 `OSRA_REQUIRE_DATABASE_TESTS=1`, a missing variable is deliberately an error so CI cannot skip it.
 Production application of 0043 belongs only in the approved post-snapshot apply window, documented in the
 PR; this local procedure performs no AWS operation.
+
+For flagged chat direction (#1708), the same PostgreSQL suite verifies migration
+`0066_social_event_direction`: older rows remain null, inbound and outbound can be
+stored, and PostgreSQL rejects other values. In `test/social.test.ts` verify single
+and batched agent scans and the authorized Social Events response. Only an explicit
+inbound or outbound value sets `flaggedDirection`. An older client, an unknown value
+or an older row still returns a flagged line with null direction. Each grouped
+event has its own direction. In `test/social-alert-window.test.ts`, the alert's
+metadata keeps the direction when all flagged lines agree and uses null when
+any line is unknown or the group is mixed, including deferred observations.
+Run this migration in its own staging cut after
+`0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
@@ -129,6 +149,11 @@ nonzero-offset host. The existing API route row in `services/api/test/geofence.t
 covers accepted UTC/Z history bounds. These are fictional transport fixtures, not evidence that a
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
+
+For the child card’s saved-place labels and pin action (#984), run
+`flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
+from `apps/parent-app`. The widget checks cover the exact reported pin, expiry of saved-place labels,
+permission refusal, the fallback address, and distinct saved and live map pins at large text sizes. Device map tiles and provider availability require a separate handset check.
 
 For composite numeric values in Arabic RTL, run `flutter test test/ltr_isolates_test.dart` from
 `apps/parent-app` (#751). It renders the real latest-location, location-history (with and without a
@@ -338,6 +363,16 @@ that pairs a device does all three steps as the parent it already logs in as: `c
 `qa-probe.mjs` and `e2e.mjs`, and `live-api.mjs approve` in the iOS live job, which runs alongside the
 simulator and allows only the simulator's own claim. A script that still expects `201` from the claim
 itself is out of date.
+
+**When the iOS live job fails on a slow runner (#1749).** `live-api.mjs setup` tries each seeding call
+once more on a 503 or no answer, never a third time. `live-api.mjs approve` watches for the claim as long
+as the pairing code lives (600 s), keeps watching through a 5xx, a 429 or a dropped connection, writes a
+line every 30 s, and names the number of polls and the last answer when it stops. The job prints
+`approve.log` however the test step ends, and on failure prints the API log through
+`apps/child-ios/scripts/show-live-api-logs.sh api`, which leaves out the claim polls answered 202 so the
+cause is not pushed out of view. Rows: `node --test apps/child-ios/scripts/live-api.test.mjs` and
+`bash apps/child-ios/scripts/test-show-live-api-logs.sh` (both run in the workflow-lint job). No product
+limit is changed for the test.
 
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
@@ -876,8 +911,9 @@ swift test list
 swift test
 ```
 
-The discovery step requires 360 macOS tests and names one case each from pairing, HMAC signing, rule
-interpretation and both localisation string suites. Five iOS-only authorization tests remain behind
+The discovery step requires 449 macOS tests and checks named cases for pairing, HMAC signing,
+rule interpretation, localisation and other shared behavior. It requires all three school-week
+limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
 and client tests still run. Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
 turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
@@ -1526,6 +1562,16 @@ one cached package-info read across two iOS requests. The expected values use th
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
 
+## Family timezone hint on Parent (#1731)
+
+For the family timezone hint (#1731), run
+`flutter test test/auth_provider_test.dart test/p07_home_screen_test.dart` in
+`apps/parent-app`. Verify that a default family can sign in and use Parent while the hint
+is pending, a late response cannot restore a logged-out session, and an older API keeps
+the loaded session. On a leased synthetic device, verify the native hint from sign-in
+and cold start. Compare Child Home and Parent on the same family date. The optional
+`OsraScreenTime` Android debug line gives the child's used minutes, limit, and bonus.
+
 ## 5k. The iOS child agent on an iPhone (roadmap 5.5)
 
 First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the decision-2B ones (#543).
@@ -1548,7 +1594,10 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    parent side. An older bundle-id rule still hides its app. **Re-pair** also asks for the PIN.
 
 7. **Daily limits and bonus minutes.** Run the [signed iPhone checks](../apps/child-ios/QA-IOS.md#daily-screen-time-and-bonus-minutes-1179)
-   when daily thresholds, bonus delivery or the Screen Time monitor change.
+   when daily thresholds, bonus delivery or the Screen Time monitor change. In the child's `DailyScreenTime` log
+   the row needs two lines in this order: `daily_limit_threshold snapshot_written` (the writer saved the spent
+   limit), then `daily_limit_shield exhausted` (the block screen read it). `snapshot_written` without the second
+   line, the second line first, or `daily_limit_threshold state_unavailable` fails the row (#1607, #1720).
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
@@ -1837,6 +1886,7 @@ rows skipped. That run is **not** staging evidence; it only shows the harness me
 4. For an approved inference window set `allow_read = true` and arm the staging analyzer. Inspect the plan for the task-role read on exactly the pinned objects and the regional S3 inputs on the analyzer. Verify all pinned checkpoints load in the serving process and run the positive and harmless synthetic controls.
    The task preloads only pinned tags and allows five minutes for startup health checks. Verify space for the image, both archives and their extracted contents against the 20 GiB default ephemeral storage. Record peak usage before adding another checkpoint. Confirm the collector accepts the actual serving region before sending either control.
 5. Disarm and confirm the task loses the object reads and archive inputs. Keep the storage configuration in place to retain the two objects between approved windows.
+6. When a serving slot serves a checkpoint stored under another name, set `staging_qa_model_archives.s3_keys` for that slot. Since 9 Dec 2026 that is `{ v11b = "own-model/r14b.tar.gz" }`: the v11b slot serves r14b for en/id/tr/ur. The task-role read and `OSRA_OWN_MODEL_<SLOT>_S3_KEY` both follow the override, and the slot's default key is dropped from the read policy. Pin the slot's archive and weights digests to the r14b archive as usual. Without the override, a plan reverts the live engine to `own-model/v11b.tar.gz`.
 
 ## Bedrock staging test with operator-chosen wording (#962)
 
@@ -1874,6 +1924,25 @@ The [staging acceptance procedure](QA/staging-model-smoke.md) describes the priv
 ## Staging own-model region verification (#962)
 
 For an approved Stockholm CPU-only window, verify the scored receipt identifies Stockholm for both the concerning and harmless controls. Check the matching parent alert metadata for the same region and confirm the harmless control produces no alert. A Stockholm response must be rejected in Bedrock and combined-provider modes.
+
+For #1654, run `pytest -q tests/test_staging_qa.py -k uncalibrated_without_outage` in `services/ai-engine`
+and `pnpm --filter @familyshield/api exec vitest run test/stagingProviderOutcomes.test.ts test/staging-ai-social-route.test.ts`
+from the repository root. Emoji, digits and Cyrillic without a calibrated route produce an
+`uncertain` receipt without a checkpoint score. The API records `fallback: false` and still runs
+local rules. A malformed receipt or a failed provider continues to count as unavailable.
+
+### Daily extra time on Windows and in Insights (#1700)
+
+Run the Windows agent unit suite with `dotnet test tests/FamilyShield.Agent.Tests` from
+`apps/agent-desktop`. Check that a full-day grant lifts only today's daily cap, bedtime still
+locks the workstation, and a replay after reopening the local store produces one grant and one
+retryable receipt.
+
+Run `pnpm --filter @familyshield/api exec vitest run test/insights-daily-extra-time-db.test.ts`
+on the dedicated loopback `OSRA_TEST_DATABASE_URL`. Its synthetic Dubai family crosses midnight
+while the UTC date is unchanged. The regression checks that Insights counts only this day's
+acknowledged grants from the primary device. It also checks that a Windows bonus-only poll
+replays the grant while leaving other delivered commands alone.
 
 ## 6. Traps that have cost real time here
 

@@ -1,6 +1,10 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../app_messenger.dart';
+import '../core/owner_presence.dart';
+import '../l10n/app_copy.dart';
 import 'client_identity.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
@@ -76,6 +80,10 @@ class ApiClient {
   static const Duration receiveTimeout = Duration(seconds: 20);
   static const Duration sendTimeout = Duration(seconds: 15);
 
+  /// #742: the owner-presence gate for the irreversible actions (see [OwnerPresencePolicy]).
+  /// Null in tests and in any caller that has not opted in; the provider always passes one.
+  final OwnerPresenceGate? ownerPresence;
+
   final _dio = createParentDio(_base)
     ..options.connectTimeout = connectTimeout
     ..options.receiveTimeout = receiveTimeout
@@ -107,9 +115,53 @@ class ApiClient {
     }
   }
 
-  ApiClient() {
+  ApiClient({this.ownerPresence}) {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        // #1691: tell the server the language the app is showing, so a message it sends the parent
+        // (the WhatsApp sign-in code) is in that language. Absent before the first frame; the server
+        // then uses the language recorded at sign-up, or its fallback.
+        final language = AppCopy.current?.localeName;
+        if (language != null && language.isNotEmpty) {
+          opts.headers['Accept-Language'] = language.replaceAll('_', '-');
+        }
+        final gate = ownerPresence;
+        if (gate != null && OwnerPresencePolicy.requiresPresence(opts.method, opts.path)) {
+          // #742, no-text-in-code (Karim's rule): the prompt reason comes from the catalogue. If the
+          // catalogue is not available there is no sentence to show, so the request is refused rather
+          // than prompted in English — the gate fails closed and no user-facing string lives in code.
+          final reason = AppCopy.current?.ownerPresenceBody;
+          try {
+            if (reason == null || reason.isEmpty) {
+              throw const OwnerPresenceRequired(OwnerPresence.unavailable);
+            }
+            await guardRiskyAction(
+              method: opts.method,
+              path: opts.path,
+              askOwner: gate.authorise,
+              reason: reason,
+            );
+          } on OwnerPresenceRequired catch (e) {
+            // Speak once, with the short line that matches the answer; never with an identifier
+            // (Ahmed, #742 condition 5). Then reject before any byte is written: a refused or
+            // impossible prompt must never fall through to "allow".
+            final copy = AppCopy.current;
+            final message = e.result == OwnerPresence.unavailable
+                ? copy?.ownerPresenceNoLockTitle
+                : copy?.ownerPresenceCancelled;
+            if (message != null && message.isNotEmpty) {
+              appMessengerKey.currentState?.showSnackBar(
+                SnackBar(content: Text(message)),
+              );
+            }
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+              error: e,
+            ));
+            return;
+          }
+        }
         // A purpose-scoped token (the 15-minute `mfa_recovery` credential) is
         // passed per request and must win over the stored session: it is not a
         // session, and it must never be written to the 'jwt' key.

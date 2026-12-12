@@ -75,6 +75,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
   alertBodyProtectionRemovedForUninstall: [],
+  alertBodyUnpairedByParentPin: ["childName"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
   alertBodyRingPinStopped: ["ringId"],
@@ -99,6 +100,16 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
+  // #1066 B+E: the server chooses between the named and the NoName line, so `app` is required only on the
+  // named pair and the NoName pair carries none. `{child}` is deliberately absent: it is the parent app's
+  // family data, not something the child's phone knows.
+  alertBodyAppFirstUsed: ["app"],
+  alertBodyAppFirstUsedNoName: [],
+  alertBodyAppInstalled: ["app"],
+  alertBodyInstallNoName: [],
+  alertBodyUpdateDeclined: ["childName"],
+  alertBodyUpdateOverdue: ["childName"],
+  alertBodyUpdateBlocked: ["childName"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -158,7 +169,11 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   const meta = alert.metadata;
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
   const record = meta as Record<string, unknown>;
-  return record.type === "app_uninstalled" || record.accessibilityState === "enabled_but_not_bound";
+  return (
+    record.type === "app_uninstalled" ||
+    record.type === "unpaired_by_parent_pin" ||
+    record.accessibilityState === "enabled_but_not_bound"
+  );
 }
 
 function withoutReservedAlertBodyFields(
@@ -430,4 +445,45 @@ export function ringAlertFields(category: string, metadata: Record<string, unkno
   }
   if (state === "timed_out" && metadata?.afterRestart === true) params.afterRestart = true;
   return { bodyKey, params };
+}
+
+/**
+ * #1066 B+E: the app label the Parent may show, or `""` when there is none worth showing.
+ *
+ * The Bureau's rule (`#1066`, 10 Dec) is that `{app}` is the app's **label** and the NoName sentence is used
+ * when it is missing, *"never the package id"*. Neon's verification (`adcfca98`) found the reason this needs a
+ * server-side guard as well as an agent one: `PackageManager.getApplicationLabel` returns the package id for an
+ * APK with no `android:label`, and older agents fall back to it on any lookup error. So an `appName` equal to
+ * the package id is treated as absent here, once, for every producer and every agent version.
+ */
+export function appLabelFromMetadata(metadata: Record<string, unknown> | undefined): string {
+  const raw = metadata?.appName;
+  const label = typeof raw === "string" ? raw.trim() : "";
+  const packageId = typeof metadata?.packageId === "string" ? metadata.packageId.trim() : "";
+  if (label === "" || label.toLowerCase() === packageId.toLowerCase()) return "";
+  return label;
+}
+
+/**
+ * The localized body the server owns for the two app alerts (#1066 parts A/B/E).
+ *
+ * The keys cannot come from the phone: `raiseAlert` strips a caller-supplied `bodyKey`/`bodyParams` on purpose
+ * (Fable's n9), so an agent that set them would have them removed and the row would render the agent's English.
+ * The server knows the label and the package id, which is exactly what the choice between the named and the
+ * NoName sentence needs — so it makes it here, and the Parent only renders what it was given.
+ */
+export function appAlertBodyFields(
+  category: string,
+  metadata: Record<string, unknown> | undefined,
+): { bodyKey?: AlertBodyKey; params?: AlertBodyParams } {
+  if (category !== "app_first_used" && category !== "install_request") return {};
+  const app = appLabelFromMetadata(metadata);
+  if (category === "app_first_used") {
+    return app === ""
+      ? { bodyKey: "alertBodyAppFirstUsedNoName", params: {} }
+      : { bodyKey: "alertBodyAppFirstUsed", params: { app } };
+  }
+  return app === ""
+    ? { bodyKey: "alertBodyInstallNoName", params: {} }
+    : { bodyKey: "alertBodyAppInstalled", params: { app } };
 }

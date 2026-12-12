@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
 
@@ -81,6 +82,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   Object? _decisionError;
   Object? _pollError;
 
+  /// #1288: the server answered 404/410 for this code, so it is dead whatever the local clock says.
+  bool _codeDead = false;
+
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
   Duration get _remaining {
@@ -91,7 +95,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   }
 
   bool get _expired =>
-      _code != null && _expiresAt != null && _remaining == Duration.zero;
+      _code != null &&
+      (_codeDead || (_expiresAt != null && _remaining == Duration.zero));
 
   @override
   void initState() {
@@ -130,6 +135,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _deciding = false;
       _decisionError = null;
       _pollError = null;
+      _codeDead = false;
     });
     try {
       final res = await ref.read(apiClientProvider).raw.post(
@@ -259,6 +265,21 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         return;
       }
       _latestAppliedClaimReadSeq = readSeq;
+      // #1288: a 404/410 for this code means the code itself is gone (expired or used up), not that the
+      // parent is offline. Show the "Code expired / New code" state and stop polling; an error card with a
+      // Retry that cannot run would only mislead.
+      final statusCode = e is DioException ? e.response?.statusCode : null;
+      if (statusCode == 404 || statusCode == 410) {
+        _claimTimer?.cancel();
+        _clearActiveSession(code);
+        setState(() {
+          _codeDead = true;
+          _pollError = null;
+        });
+        return;
+      }
+      // An answer that raced the local expiry is not worth a card either: `_readClaim` cannot run again.
+      if (_expired) return;
       setState(() => _pollError = e);
     }
   }
@@ -670,7 +691,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                       ),
                     ),
                   )
-                else if (_pollError != null)
+                else if (_pollError != null && !_expired)
+                  // #1288: never under an expired code, where Retry cannot run and New code is the way out.
                   // B5 + #1190 Retry fix: polling error takes priority over `approved` spinner
                   // so a status-poll failure after approval surfaces Retry instead of hanging.
                   Card(
@@ -688,7 +710,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                           const SizedBox(width: AppSpace.sm),
                           Expanded(
                             child: Text(
-                              friendlyErrorText(l10n, _pollError!, () => l10n.errorNoConnection),
+                              // #1288: only a real transport failure says "check your connection"
+                              // (friendlyErrorText maps those itself); any other failure stays neutral.
+                              friendlyErrorText(l10n, _pollError!, () => l10n.errorSomethingWentWrong),
                               style: textTheme.bodySmall?.copyWith(color: tokens.danger),
                             ),
                           ),
@@ -766,6 +790,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
               ],
               const SizedBox(height: AppSpace.lg),
+              PlayProtectUpdateCard.pairing(childName: childName),
+              const SizedBox(height: AppSpace.md),
               OutlinedButton.icon(
                 key: const ValueKey('p05SendInstallLinkButton'),
                 onPressed: _sendInstallLink,

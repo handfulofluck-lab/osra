@@ -154,10 +154,11 @@ class NotificationCaptureService : NotificationListenerService() {
                 appPackage = sbn.packageName.orEmpty(),
                 sourceIdentity = "notification:${capture.key}",
                 verifiedChatKey = null,
-                direction = Direction.UNKNOWN,
+                direction = capture.direction,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
                 redactedText = TextRedaction.redact(capture.text),
                 consentPaused = consentState.isPaused(),
+                userId = capture.userId,
             )
             queue.enqueue(
                 app = capture.appKey,
@@ -167,6 +168,8 @@ class NotificationCaptureService : NotificationListenerService() {
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
                 contactUncertain = true,
+                userId = capture.userId,
+                direction = capture.direction,
             )
         }
     }
@@ -266,7 +269,34 @@ class NotificationCaptureService : NotificationListenerService() {
                 conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
                 isRemoved = removed,
                 postedAtMs = sbn.postTime,
+                userId = userOf(sbn.key),
+                selfPersonId = selfPersonIdOf(extras),
+                messageSenderIds = entries.map { it.senderId },
+                messageExplicitSelf = entries.map { it.isExplicitSelf },
+                hasMessagingSelf = hasMessagingSelfOf(extras),
             )
+        }
+
+        @Suppress("DEPRECATION")
+        private fun messagingSelfPersonOf(extras: Bundle?): android.app.Person? {
+            if (extras == null) return null
+            return when {
+                android.os.Build.VERSION.SDK_INT >= 33 ->
+                    extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
+                android.os.Build.VERSION.SDK_INT >= 28 ->
+                    extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON) as? android.app.Person
+                else -> null
+            }
+        }
+
+        private fun selfPersonIdOf(extras: Bundle?): String? =
+            NotificationCapturePolicy.stablePersonId(messagingSelfPersonOf(extras))
+
+        @Suppress("DEPRECATION")
+        private fun hasMessagingSelfOf(extras: Bundle?): Boolean {
+            if (extras == null) return false
+            if (messagingSelfPersonOf(extras) != null) return true
+            return !extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME).isNullOrBlank()
         }
 
         /**

@@ -114,6 +114,129 @@ describe("alerts routes", () => {
     await app.close();
   });
 
+  it("#1066 B: accepts the additive app_first_used category and still rejects an unknown one", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-first-use", ...data }));
+
+    const payload = {
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "info",
+      category: "app_first_used",
+      title: "New app used for the first time",
+      body: "Maps was opened for the first time on this device",
+      metadata: { packageId: "com.example.maps", appName: "Maps" },
+    };
+    const raw = JSON.stringify(payload);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(SECRET, raw, { caller: "ai-engine" }),
+      },
+      payload: raw,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.alert.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ category: "app_first_used" }) }),
+    );
+
+    // Control: the internal schema is still an enum, so a typo cannot create a category no screen renders.
+    const typo = JSON.stringify({ ...payload, category: "app_first_used_" });
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(SECRET, typo, { caller: "ai-engine" }),
+      },
+      payload: typo,
+    });
+    expect(rejected.statusCode).toBe(400);
+    await app.close();
+  });
+
+  // #1066 E, Neon's adcfca98 finding 1: the phone cannot set bodyKey (raiseAlert strips a caller-supplied one),
+  // so without a server-owned key every locale rendered the agent's English. These rows pin the server's choice,
+  // including the Bureau's "never the package id" rule, which older agents and label-less APKs both break.
+  it("#1066 E: owns the app-alert body key, named or NoName, and never passes a package id as the app", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-app", ...data }));
+
+    const post = async (payload: Record<string, unknown>) => {
+      const raw = JSON.stringify(payload);
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/alerts/internal",
+        headers: { "content-type": "application/json", ...signV2(SECRET, raw, { caller: "ai-engine" }) },
+        payload: raw,
+      });
+      expect(res.statusCode).toBe(201);
+      const call = prismaMock.alert.create.mock.calls.at(-1)?.[0] as { data: { metadata: Record<string, unknown> } };
+      return call.data.metadata;
+    };
+
+    const base = {
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "info",
+      title: "New app",
+      body: "agent English",
+    };
+
+    const firstUse = await post({
+      ...base,
+      category: "app_first_used",
+      metadata: { packageId: "com.example.maps", appName: "Maps" },
+    });
+    expect(firstUse.bodyKey).toBe("alertBodyAppFirstUsed");
+    expect(firstUse.bodyParams).toEqual({ app: "Maps" });
+
+    const firstUseNoLabel = await post({
+      ...base,
+      category: "app_first_used",
+      metadata: { packageId: "com.example.maps", appName: "com.example.maps" },
+    });
+    expect(firstUseNoLabel.bodyKey).toBe("alertBodyAppFirstUsedNoName");
+    expect(firstUseNoLabel.bodyParams).toEqual({});
+
+    const firstUseEmpty = await post({
+      ...base,
+      category: "app_first_used",
+      metadata: { packageId: "com.example.maps" },
+    });
+    expect(firstUseEmpty.bodyKey).toBe("alertBodyAppFirstUsedNoName");
+
+    const installed = await post({
+      ...base,
+      category: "install_request",
+      metadata: { packageId: "com.example.maps", appName: "Maps" },
+    });
+    expect(installed.bodyKey).toBe("alertBodyAppInstalled");
+    expect(installed.bodyParams).toEqual({ app: "Maps" });
+
+    const installedNoLabel = await post({
+      ...base,
+      category: "install_request",
+      metadata: { packageId: "com.example.maps", appName: "com.example.maps" },
+    });
+    expect(installedNoLabel.bodyKey).toBe("alertBodyInstallNoName");
+    expect(installedNoLabel.bodyParams).toEqual({});
+
+    // Other categories receive the server-owned #1148 default; app metadata cannot replace it.
+    const grooming = await post({
+      ...base,
+      category: "grooming",
+      metadata: { packageId: "com.example.maps", appName: "Maps" },
+    });
+    expect(grooming.bodyKey).toBe("alertBodyGrooming");
+
+    await app.close();
+  });
+
   it("redacts a web_threat to a hostless count while the site-name flag is off (Fable blocker B)", async () => {
     delete process.env.SITE_NAMES_ENABLED;
     const app = await buildApp(alertsRoutes, "/v1/alerts");

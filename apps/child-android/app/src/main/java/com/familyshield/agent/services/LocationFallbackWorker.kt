@@ -2,10 +2,8 @@ package com.familyshield.agent.services
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -45,21 +43,25 @@ class LocationFallbackWorker(
     private enum class Outcome { UPLOADED, NOT_DUE, PAUSED, UNPAIRED, RETRY, GIVE_UP }
 
     override suspend fun doWork(): Result {
-        val outcome = runOnce()
-        return when (outcome) {
-            Outcome.UPLOADED, Outcome.NOT_DUE -> {
-                // Re-arm from the fix this run left behind: a wake that arrives a minute early skips the
-                // upload but must not push the next attempt a further four hours out (#1361).
-                rearm(cooldown = false)
-                Result.success()
+        return try {
+            val outcome = runOnce()
+            when (outcome) {
+                Outcome.UPLOADED, Outcome.NOT_DUE -> {
+                    // Re-arm from the fix this run left behind: a wake that arrives a minute early skips the
+                    // upload but must not push the next attempt a further four hours out (#1361).
+                    rearm(cooldown = false)
+                    Result.success()
+                }
+                Outcome.PAUSED, Outcome.UNPAIRED, Outcome.GIVE_UP -> {
+                    rearm(cooldown = true)
+                    if (outcome == Outcome.GIVE_UP) Log.w(TAG, "location fallback gave up; cooling down")
+                    Result.success()
+                }
+                // A retry keeps WorkManager's own backoff; the run that settles will re-arm.
+                Outcome.RETRY -> Result.retry()
             }
-            Outcome.PAUSED, Outcome.UNPAIRED, Outcome.GIVE_UP -> {
-                rearm(cooldown = true)
-                if (outcome == Outcome.GIVE_UP) Log.w(TAG, "location fallback gave up; cooling down")
-                Result.success()
-            }
-            // A retry keeps WorkManager's own backoff; the run that settles will re-arm.
-            Outcome.RETRY -> Result.retry()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
@@ -144,7 +146,7 @@ class LocationFallbackWorker(
             val delayMs = LocationCadencePolicy.rearmDelayMs(lastFix, System.currentTimeMillis(), cooldown)
             val request = OneTimeWorkRequestBuilder<LocationFallbackWorker>()
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // No network constraint (#1658): the run tries the upload and its own retry policy handles failure.
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
         }
