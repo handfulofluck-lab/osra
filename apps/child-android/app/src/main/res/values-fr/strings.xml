@@ -459,6 +459,8 @@
     <string name="c03_reply_granted_line">Votre parent vous a accordé plus de temps d’écran.</string>
     <string name="c03_reply_declined_title">Pas aujourd’hui</string>
     <string name="c03_reply_declined_line">Votre parent n’a pas ajouté de temps supplémentaire pour le moment.</string>
+    <string name="time_request_notice_approved">Ton parent a ajouté %1$s.</string>
+    <string name="time_request_notice_declined">Pas aujourd’hui. Aucun temps n’a été ajouté.</string>
     <string name="c03_sent_to_line">Envoyée à %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Aucune limite quotidienne de temps d’écran n’est active en ce moment.</string>
     <string name="c03_footer_honest">Vous verrez la réponse dans Demandes. Une demande à la fois.</string>
