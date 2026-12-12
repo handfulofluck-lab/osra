@@ -8114,6 +8114,24 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get socialContextDirectionOutbound;
 
+  /// No description provided for @socialAlertSentToContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {contact}'**
+  String socialAlertSentToContact(String contact);
+
+  /// No description provided for @socialAlertChatWithContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with {contact}'**
+  String socialAlertChatWithContact(String contact);
+
+  /// No description provided for @socialContextDirectionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender not confirmed'**
+  String get socialContextDirectionUnknown;
+
   /// No description provided for @chatNameUncertainTitle.
   ///
   /// In en, this message translates to:

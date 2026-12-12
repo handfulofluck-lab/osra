@@ -116,6 +116,72 @@ const _cyberbullying = CoachCard(
   ],
 );
 
+/// #1735 (Parent part of #1708): the flagged line was written by the child. Wording issued by the
+/// UI/UX and Arabic Bureaus on the issue.
+const _cyberbullyingOutbound = CoachCard(
+  title: 'If your child sent a hurtful message',
+  titleAr: 'إذا أرسل طفلك رسالة جارحة',
+  body:
+      'Start by asking, not accusing. A message can look worse out of context: it may be a joke '
+      'between friends, a reply to being hurt first, or real unkindness. Read the chat together and '
+      'let your child explain what happened before it. If the words were meant to hurt, say clearly '
+      'that this is not OK, help them see how it felt for the other person, and agree how to put it '
+      'right: an apology, deleting the message, or stepping back from the chat. Taking the phone '
+      'away as the first step teaches hiding, not kindness.',
+  bodyAr:
+      'ابدأ بالسؤال لا بالاتهام. قد تبدو الرسالة أسوأ خارج سياقها؛ فقد تكون مزاحًا بين أصدقاء، أو ردًّا '
+      'على إساءة سبقتها، أو قسوة حقيقية. اقرأ المحادثة مع طفلك ودعه يشرح ما حدث قبلها. فإذا كان القصد '
+      'هو الإيذاء، فقل له بوضوح إن هذا غير مقبول، وساعده على أن يدرك وقع كلماته على الطرف الآخر، '
+      'واتفقا على طريقة لإصلاح الأمر: اعتذار، أو حذف الرسالة، أو الابتعاد عن المحادثة لبعض الوقت. '
+      'أما سحب الهاتف كخطوة أولى فيعلّمه الإخفاء لا اللطف.',
+  tips: [
+    'Choose a calm, private moment; do not confront them in front of others.',
+    'Ask what happened before the message and listen to the whole story.',
+    'Name the behaviour, not the child: "that message was hurtful", not "you are a bully".',
+    'Help them put it right: apologise, delete it, or leave the group for a while.',
+    'If it keeps happening or classmates are involved, talk to the school.',
+  ],
+  tipsAr: [
+    'اختر وقتًا هادئًا وعلى انفراد، ولا تواجهه أمام الآخرين.',
+    'اسأله عمّا حدث قبل الرسالة واستمع إلى القصة كاملة.',
+    'انتقد التصرف لا الطفل: «تلك الرسالة جارحة»، لا «أنت متنمر».',
+    'ساعده على إصلاح الأمر: الاعتذار، أو حذف الرسالة، أو ترك المجموعة لبعض الوقت.',
+    'إذا تكرر الأمر أو كان الزملاء طرفًا فيه فتحدث مع المدرسة.',
+  ],
+);
+
+/// #1735: OSRA does not know who wrote the flagged line, so the card assumes neither side.
+const _cyberbullyingUnknown = CoachCard(
+  title: "A hurtful message in your child's chat",
+  titleAr: 'رسالة جارحة في محادثة طفلك',
+  body:
+      'OSRA could not confirm who wrote this message, so do not assume. Open the chat with your '
+      'child and ask what happened. If your child received it, listen first and remind them it is '
+      'not their fault; save screenshots, then block and report together. If your child wrote it, '
+      'ask what led to it, say clearly that hurtful words are not OK, and help them put it right. '
+      'Either way, stay calm: taking the phone away as the first step closes the conversation.',
+  bodyAr:
+      'لم يتمكن تطبيق أسرة من تأكيد كاتب هذه الرسالة، فلا تفترض شيئًا. افتح المحادثة مع طفلك واسأله '
+      'عمّا حدث. فإذا كان هو من تلقّاها، فاستمع أولًا وذكّره بأن ذلك ليس خطأه، واحفظ لقطات الشاشة ثم '
+      'احظرا المرسل وأبلغا عنه معًا. وإذا كان هو من كتبها، فاسأله عمّا دفعه إلى ذلك، وقل له بوضوح إن '
+      'الكلمات الجارحة غير مقبولة، وساعده على إصلاح الأمر. وفي الحالتين ابقَ هادئًا؛ فسحب الهاتف '
+      'كخطوة أولى يغلق باب الحوار.',
+  tips: [
+    'Look at the chat together before deciding anything.',
+    'Ask open questions: "What was going on here?"',
+    'If they received it: listen, save screenshots, then block and report.',
+    'If they sent it: name the behaviour, not the child, and help them put it right.',
+    'Involve the school when classmates are part of it.',
+  ],
+  tipsAr: [
+    'اطّلعا على المحادثة معًا قبل أن تقرر أي شيء.',
+    'اطرح أسئلة مفتوحة: «ما الذي كان يحدث هنا؟»',
+    'إذا كان قد تلقّاها: استمع، واحفظ لقطات الشاشة، ثم احظر المرسل وأبلغ عنه.',
+    'إذا كان قد أرسلها: انتقد التصرف لا الطفل، وساعده على إصلاح الأمر.',
+    'أشرك المدرسة عندما يكون الزملاء طرفًا في الأمر.',
+  ],
+);
+
 const _sexualContent = CoachCard(
   title: 'Talking about sexual content',
   titleAr: 'الحديث عن المحتوى الجنسي',
@@ -339,6 +405,8 @@ const List<CoachCard> allCoachCards = <CoachCard>[
   _selfHarm,
   _grooming,
   _cyberbullying,
+  _cyberbullyingOutbound,
+  _cyberbullyingUnknown,
   _sexualContent,
   _violence,
   _hateSpeech,
@@ -350,8 +418,20 @@ const List<CoachCard> allCoachCards = <CoachCard>[
 
 /// Returns the coaching card for [category]; `social_concern` alerts resolve
 /// through [concernTypes] first, and anything unknown gets the generic card.
+///
+/// #1735: on a chat alert (`social_concern`) the cyberbullying card follows who wrote the flagged
+/// line. [flaggedDirection] is `inbound` (the child received it: the existing card), `outbound`
+/// (the child wrote it) or anything else, including `null` (not known: the neutral card). Every
+/// other card is the same for all three, and an alert with no chat message (any other category)
+/// keeps the card it had: the neutral card speaks of "your child's chat", which would not be true.
 CoachCard coachCardFor(String category,
-    [List<String> concernTypes = const []]) {  final cat = category.trim().toLowerCase();
+    [List<String> concernTypes = const [], String? flaggedDirection]) {
+  final card = _baseCardFor(category, concernTypes);
+  return category.trim().toLowerCase() == 'social_concern' ? _forDirection(card, flaggedDirection) : card;
+}
+
+CoachCard _baseCardFor(String category, List<String> concernTypes) {
+  final cat = category.trim().toLowerCase();
   if (cat == 'social_concern') {
     for (final t in concernTypes) {
       final card = _concernCards[t.trim().toLowerCase()];
@@ -362,14 +442,23 @@ CoachCard coachCardFor(String category,
   return _categoryCards[cat] ?? _default;
 }
 
+CoachCard _forDirection(CoachCard card, String? flaggedDirection) {
+  if (!identical(card, _cyberbullying)) return card;
+  return switch (flaggedDirection) {
+    'inbound' => _cyberbullying,
+    'outbound' => _cyberbullyingOutbound,
+    _ => _cyberbullyingUnknown,
+  };
+}
+
 /// The card an **alert** shows, or `null` when the alert gets none (UI/UX Bureau, #1297): coaching
 /// belongs on a real concern, so only a category with a dedicated card has one. A blocked site or app,
 /// an app request, tamper, data cleared, ring and anything unknown show no card, and the generic
 /// "A calm first conversation" card never appears on an alert. `social_concern` still resolves
-/// through [concernTypes].
+/// through [concernTypes], and the cyberbullying card follows [flaggedDirection] (#1735).
 CoachCard? coachCardForAlert(String category,
-    [List<String> concernTypes = const []]) {
+    [List<String> concernTypes = const [], String? flaggedDirection]) {
   final cat = category.trim().toLowerCase();
   if (!_categoryCards.containsKey(cat)) return null;
-  return coachCardFor(cat, concernTypes);
+  return coachCardFor(cat, concernTypes, flaggedDirection);
 }
