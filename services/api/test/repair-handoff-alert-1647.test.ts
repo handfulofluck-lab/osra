@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { deviceRoutes } from "../src/routes/devices.js";
+import { deviceLifecycleLockKey, enqueueDeviceCommand } from "../src/lib/deviceCommands.js";
 import { retireSupersededDevices } from "../src/lib/deviceRetirement.js";
 import { protectionOffAt } from "../src/lib/deviceSetup.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
@@ -485,5 +486,133 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
     expect(pinRemovedRow.protectionRemovedReason).toBeNull();
 
     await app.close();
+  });
+
+  it("serializes enqueueDeviceCommand and retireSupersededDevices on the same per-device advisory lock and counts only actually-expired rows", async () => {
+    const lockKeysSeen: string[] = [];
+    prismaMock.$executeRaw.mockImplementation(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+      for (const v of values) {
+        if (typeof v === "string") lockKeysSeen.push(v);
+      }
+      return 0;
+    });
+    const now = new Date("2026-12-11T16:00:00.000Z");
+    prismaMock.deviceCommand.create.mockResolvedValue({
+      id: "cmd-enq-1",
+      deviceId: "dev-old-lock",
+      type: "lock",
+      payload: {},
+      status: "pending",
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 60_000),
+      attempts: 0,
+    });
+    await enqueueDeviceCommand("dev-old-lock", "lock", {});
+    expect(lockKeysSeen).toContain(deviceLifecycleLockKey("dev-old-lock"));
+
+    // Now simulate a concurrent ack settling `cmd-ring-1` between candidate read and updateMany:
+    // the replacement notice MUST report count=1 / ["lock"], NOT the earlier read of 2 rows.
+    lockKeysSeen.length = 0;
+    const oldPaired = new Date("2026-12-10T20:00:00.000Z");
+    const newPaired = new Date("2026-12-10T20:30:00.000Z");
+    const devices: Array<Record<string, unknown>> = [
+      {
+        id: "dev-old-lock",
+        childId: "child-1",
+        platform: "android",
+        model: "SM-F721B",
+        displayName: null,
+        pairedAt: oldPaired,
+        deviceFingerprint: FP_FLIP,
+        child: { familyId: "fam-1", displayName: "Zayd" },
+      },
+      {
+        id: "dev-new-lock",
+        childId: "child-1",
+        platform: "android",
+        model: "SM-F721B",
+        displayName: null,
+        pairedAt: newPaired,
+        deviceFingerprint: FP_FLIP,
+        child: { familyId: "fam-1", displayName: "Zayd" },
+      },
+    ];
+    const commands: Array<Record<string, unknown>> = [
+      { id: "cmd-lock-1", deviceId: "dev-old-lock", type: "lock", status: "pending", result: null },
+      { id: "cmd-ring-1", deviceId: "dev-old-lock", type: "ring", status: "delivered", result: null },
+    ];
+    const alerts: Array<Record<string, unknown>> = [];
+    let simulatedConcurrentAck = false;
+
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prismaMock));
+    prismaMock.device.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
+      devices.find((d) => d.id === where.id) ?? null,
+    );
+    prismaMock.device.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      devices.filter((d) => d.childId === where.childId && d.id !== (where.id as { not?: string })?.not && d.deviceFingerprint === where.deviceFingerprint),
+    );
+    prismaMock.locationPing.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.deviceCommand.findMany.mockImplementation(
+      async ({ where }: { where: { deviceId: string; id?: { in: string[] }; status?: string | { in: string[] } } }) =>
+        commands.filter((c) => {
+          if (c.deviceId !== where.deviceId) return false;
+          if (where.id?.in && !where.id.in.includes(String(c.id))) return false;
+          if (typeof where.status === "string" && c.status !== where.status) return false;
+          if (where.status && typeof where.status === "object" && where.status.in && !where.status.in.includes(String(c.status))) {
+            return false;
+          }
+          return true;
+        }),
+    );
+    prismaMock.deviceCommand.updateMany.mockImplementation(
+      async ({
+        where,
+        data,
+      }: {
+        where: { deviceId: string; id?: { in: string[] }; status?: { in: string[] } };
+        data: Record<string, unknown>;
+      }) => {
+        // Right before the targeted expire update, simulate a concurrent device ack settling `cmd-ring-1`.
+        if (!simulatedConcurrentAck && where.id?.in) {
+          simulatedConcurrentAck = true;
+          const ring = commands.find((c) => c.id === "cmd-ring-1");
+          if (ring) ring.status = "acked";
+        }
+        let count = 0;
+        for (const c of commands) {
+          if (c.deviceId !== where.deviceId) continue;
+          if (where.id?.in && !where.id.in.includes(String(c.id))) continue;
+          if (where.status?.in && !where.status.in.includes(String(c.status))) continue;
+          Object.assign(c, data);
+          count++;
+        }
+        return { count };
+      },
+    );
+    prismaMock.device.deleteMany.mockImplementation(async ({ where }: { where: { id: string } }) => {
+      const idx = devices.findIndex((d) => d.id === where.id);
+      if (idx === -1) return { count: 0 };
+      devices.splice(idx, 1);
+      return { count: 1 };
+    });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      const row = { id: `alert-${alerts.length + 1}`, createdAt: new Date(), lastActivityAt: new Date(), ...data };
+      alerts.push(row);
+      return row;
+    });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+
+    const retired = await retireSupersededDevices("dev-new-lock", newPaired);
+
+    expect(retired).toEqual(["dev-old-lock"]);
+    expect(lockKeysSeen).toContain(deviceLifecycleLockKey("dev-old-lock"));
+    expect(commands.find((c) => c.id === "cmd-lock-1")?.status).toBe("expired");
+    expect(commands.find((c) => c.id === "cmd-ring-1")?.status).toBe("acked");
+    expect(alerts).toHaveLength(1);
+    const meta = alerts[0]!.metadata as Record<string, unknown>;
+    expect(meta.notDeliveredCommandCount).toBe(1);
+    expect(meta.notDeliveredCommandTypes).toEqual(["lock"]);
+    expect(String(alerts[0]!.body)).toContain("1 pending command (lock) were not delivered before re-pair.");
   });
 });
