@@ -647,6 +647,10 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
 
+The API image check runs `node dist/scripts/run-training-batch.js --help` from
+`/app/services/api` with networking disabled. The command must print usage and
+exit successfully without creating a training batch.
+
 For #1418, `child-android-apks` contains only server-labelled debug APKs:
 `osra-child-<run>-play-debug-no-built-in-server.apk` and the corresponding Full filename. The parent debug
 artifact is `osra-parent-<run>-debug-no-built-in-server.apk`. Each job summary lists the artifact and its
