@@ -1613,5 +1613,7 @@
   "stUsedToday": "Bugün {used} kullanıldı",
   "stView": "Görüntüle",
   "stWeekend": "Hafta sonu",
-  "stWhereTimeWent": "Bugünkü kullanım dağılımı"
+  "stWhereTimeWent": "Bugünkü kullanım dağılımı",
+  "alertTitleBatteryExemptionLost": "Pil ayarı dikkat gerektiriyor",
+  "alertBodyBatteryExemptionLost": "Bu telefon OSRA'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın."
 }
