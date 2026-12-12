@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -428,12 +429,111 @@ class RepairHandoff1647Test {
     }
 
     @Test
-    fun `re-pair confirm strings exist in all 7 locales`() {
+    fun `state flow transitions through IN_PROGRESS to FAILED or COMPLETED and survives observer handoff across Activity recreation (#1754)`() = runBlocking {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val storage = SplitMemoryDiskStorage()
+        val activeIdentity = AtomicReference<String?>("device:dev-fold")
+        val alertStarted = CompletableDeferred<Unit>()
+        val releaseAlert = CompletableDeferred<Unit>()
+        val shouldFailClear = AtomicBoolean(true)
+
+        val engine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = storage,
+            currentPairingIdentity = { activeIdentity.get() },
+            sendUnpairedAlert = {
+                alertStarted.complete(Unit)
+                releaseAlert.await()
+            },
+            clearPairing = {
+                if (shouldFailClear.get()) throw IOException("simulated clear failure")
+                activeIdentity.set(null)
+            },
+        )
+
+        assertEquals(RepairHandoffState.IDLE, engine.state.value)
+
+        // Activity instance 1 starts Re-pair; state moves to IN_PROGRESS immediately.
+        val job1 = engine.startRepairHandoff()!!
+        withTimeout(5_000) { alertStarted.await() }
+        assertEquals(RepairHandoffState.IN_PROGRESS, engine.state.value)
+
+        // Simulate fold/rotation destroying Activity 1 before handoff finishes:
+        // Activity 2 attaches to engine.state while IN_PROGRESS, then receives FAILED.
+        val recreatedSeen = mutableListOf<RepairHandoffState>()
+        recreatedSeen.add(engine.state.value)
+        releaseAlert.complete(Unit)
+        job1.join()
+        val failedState = withTimeout(5_000) { engine.state.first { it == RepairHandoffState.FAILED } }
+        recreatedSeen.add(failedState)
+        assertEquals(listOf(RepairHandoffState.IN_PROGRESS, RepairHandoffState.FAILED), recreatedSeen)
+
+        // Starting a retry clears FAILED -> IN_PROGRESS immediately and reaches COMPLETED on success.
+        shouldFailClear.set(false)
+        val retryAlertStarted = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val retryEngine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = storage,
+            currentPairingIdentity = { activeIdentity.get() },
+            sendUnpairedAlert = {
+                retryAlertStarted.complete(Unit)
+                releaseRetry.await()
+            },
+            clearPairing = { activeIdentity.set(null) },
+            stateFlow = engine.stateFlowForTesting(),
+        )
+        assertEquals("FAILED persists before retry", RepairHandoffState.FAILED, retryEngine.state.value)
+        val job2 = retryEngine.startRepairHandoff()!!
+        withTimeout(5_000) { retryAlertStarted.await() }
+        assertEquals("retry must clear FAILED to IN_PROGRESS", RepairHandoffState.IN_PROGRESS, retryEngine.state.value)
+
+        // Simulate fold/rotation during retry; Activity 3 observes COMPLETED and acknowledges it once.
+        releaseRetry.complete(Unit)
+        job2.join()
+        assertEquals(RepairHandoffState.COMPLETED, retryEngine.state.value)
+        assertTrue("first acknowledgeCompleted consumes COMPLETED -> IDLE", retryEngine.acknowledgeCompleted())
+        assertEquals(RepairHandoffState.IDLE, retryEngine.state.value)
+        assertFalse("second acknowledgeCompleted is a no-op", retryEngine.acknowledgeCompleted())
+        appScope.cancel()
+    }
+
+    @Test
+    fun `PairingActivity observes RepairHandoffCoordinator state with accessible inline failure line and config-change persistence (#1754)`() {
+        val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        assertTrue(
+            "PairingActivity must observe RepairHandoffCoordinator.state",
+            activity.contains("RepairHandoffCoordinator.state.collect"),
+        )
+        assertTrue(
+            "PairingActivity must render inline repair_handoff_failed error line",
+            activity.contains("R.string.repair_handoff_failed"),
+        )
+        assertTrue(
+            "PairingActivity inline repair error must use error color token and polite live region",
+            activity.contains("repairError") &&
+                activity.contains("ACCESSIBILITY_LIVE_REGION_POLITE") &&
+                activity.contains("0xFFB00020.toInt()"),
+        )
+        assertTrue(
+            "PairingActivity must preserve parent settings across configuration changes only (never across backgrounding)",
+            activity.contains("if (isChangingConfigurations && legacyStatusVisible)") &&
+                activity.contains("KEY_LEGACY_STATUS_VISIBLE"),
+        )
+        assertTrue(
+            "PairingActivity must acknowledge COMPLETED through RepairHandoffCoordinator",
+            activity.contains("RepairHandoffCoordinator.acknowledgeCompleted()"),
+        )
+    }
+
+    @Test
+    fun `re-pair confirm and inline failure strings exist in all 7 locales with Bureau text (#1754)`() {
         val keys = listOf(
             "repair_confirm_title",
             "repair_confirm_body",
             "repair_confirm_proceed",
             "repair_confirm_cancel",
+            "repair_handoff_failed",
         )
         val dirs = listOf("values", "values-ar", "values-fr", "values-in", "values-ms", "values-tr", "values-ur")
         for (dir in dirs) {
@@ -442,6 +542,13 @@ class RepairHandoff1647Test {
                 assertTrue("$dir/strings.xml missing $key", xml.contains("name=\"$key\""))
             }
         }
+        assertTrue(readSource("src/main/res/values/strings.xml").contains(">Couldn\\'t finish re-pairing. Try again.<"))
+        assertTrue(readSource("src/main/res/values-ar/strings.xml").contains(">تعذّر إتمام إعادة الإقران. حاول مرة أخرى.<"))
+        assertTrue(readSource("src/main/res/values-fr/strings.xml").contains(">Impossible d’associer à nouveau cet appareil. Réessayez.<"))
+        assertTrue(readSource("src/main/res/values-in/strings.xml").contains(">Tidak dapat menyelesaikan pemasangan ulang. Coba lagi.<"))
+        assertTrue(readSource("src/main/res/values-ms/strings.xml").contains(">Tidak dapat menyelesaikan gandingan semula. Cuba lagi.<"))
+        assertTrue(readSource("src/main/res/values-tr/strings.xml").contains(">Yeniden eşleştirme tamamlanamadı. Tekrar dene.<"))
+        assertTrue(readSource("src/main/res/values-ur/strings.xml").contains(">دوبارہ جوڑنا مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔<"))
     }
 
     private fun readSource(path: String): String {
