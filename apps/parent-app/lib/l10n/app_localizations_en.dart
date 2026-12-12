@@ -2123,6 +2123,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mfaReauthFailed => 'That password or code was not accepted.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Enter your account password to create new recovery codes.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Enter your password.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'That password was not accepted.';
+
+  @override
   String get mfaEnrollTitle => 'Set up two-step verification';
 
   @override
@@ -5873,4 +5883,359 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cpRecoveryCodeNeeded =>
       'Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.';
+
+  @override
+  String get coachSectionHeading => 'How to talk about this';
+
+  @override
+  String get helpEmergencyUnknown => 'call your country\'s emergency number';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'call emergency services on $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'call the crisis line in your country';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'call the crisis line on $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'contact your country\'s child-protection service';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'call the child-protection line on $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'and choose option 4';
+
+  @override
+  String get helpHoursOpen24h => '(open 24 hours)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(open daily 08:00–20:00; in Ramadan noon to midnight)';
+
+  @override
+  String get helpHoursSaChildProtection => '(open daily 07:00–23:00)';
+
+  @override
+  String get helpHoursSaCrisis => '(open 08:00–20:00; Saturdays 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(open Saturday to Thursday 08:00–18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(open Sunday to Thursday 08:00–20:00, Friday and Saturday 09:00–17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(open Monday to Friday 10:00–16:00)';
+
+  @override
+  String get coachSelfHarmTitle => 'If your child may be hurting themselves';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Take every sign seriously — mentions of self-harm are rarely \"just for attention\". Stay calm, choose a quiet moment, and ask directly: \"Are you thinking about hurting yourself?\" Asking openly does not plant the idea; it shows your child they can talk to you. Believe them, take their feelings seriously, and involve a mental-health professional as soon as possible. In a crisis, $crisis. If there is immediate danger, $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 => 'Stay calm and pick a quiet, private moment.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Ask directly — open questions invite honesty.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Listen without judging or minimizing their feelings.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'If there is immediate danger, stay with them and $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Follow up with a counselor or doctor within days, not weeks.';
+
+  @override
+  String get coachGroomingTitle => 'When an adult may be grooming your child';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Online groomers build trust slowly: compliments, gifts, \"jokes\", then secrets and moving the chat to private channels. Your child is a victim, not at fault — never blame them for the contact. Keep the evidence: take screenshots and do not delete the conversation. Report and block the account; if there were threats or sexual requests, $childProtection or contact the police. If there is immediate danger, $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Reassure your child: \"You are not in trouble — I am glad you told me.\"';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Save screenshots; do not delete chats or block before preserving evidence.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Report the account to the platform and block it.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Watch for secrecy, gifts, and requests to move to private apps.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'If requests were sexual or threatening, $childProtection or contact the police. If there is immediate danger, $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle => 'If your child is being bullied online';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Listen first. Confiscating the phone as a first response punishes the child and closes the conversation — the bullying is not their fault. Let them tell the whole story, write down what happened with dates and screenshots, then block and report the bully together. If classmates are involved, contact the school; persistent threats should go to the platform and, if serious, to the police.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Listen without interrupting; thank them for telling you.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'Do not remove their device as the first step — it isolates them further.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Document everything: screenshots, dates, usernames.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Block and report the bully on the platform.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Involve the school when classmates are part of it.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'If your child sent a hurtful message';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Start by asking, not accusing. A message can look worse out of context: it may be a joke between friends, a reply to being hurt first, or real unkindness. Read the chat together and let your child explain what happened before it. If the words were meant to hurt, say clearly that this is not OK, help them see how it felt for the other person, and agree how to put it right: an apology, deleting the message, or stepping back from the chat. Taking the phone away as the first step teaches hiding, not kindness.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Choose a calm, private moment; do not confront them in front of others.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Ask what happened before the message and listen to the whole story.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Name the behaviour, not the child: \"that message was hurtful\", not \"you are a bully\".';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Help them put it right: apologise, delete it, or leave the group for a while.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'If it keeps happening or classmates are involved, talk to the school.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'A hurtful message in your child\'s chat';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA could not confirm who wrote this message, so do not assume. Open the chat with your child and ask what happened. If your child received it, listen first and remind them it is not their fault; save screenshots, then block and report together. If your child wrote it, ask what led to it, say clearly that hurtful words are not OK, and help them put it right. Either way, stay calm: taking the phone away as the first step closes the conversation.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Look at the chat together before deciding anything.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Ask open questions: \"What was going on here?\"';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'If they received it: listen, save screenshots, then block and report.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'If they sent it: name the behaviour, not the child, and help them put it right.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Involve the school when classmates are part of it.';
+
+  @override
+  String get coachSexualContentTitle => 'Talking about sexual content';
+
+  @override
+  String get coachSexualContentBody =>
+      'Answer with age-appropriate honesty — children who get answers at home ask the internet less. Frame the issue as safety, not shame: their body, their privacy, and never sharing images of themselves. If they received something unwanted, stay calm and focus on who sent it and blocking it, not on punishing them for seeing it.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Use correct, calm words — shame silences children.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Explain that private images are never to be sent or requested.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Agree on a no-questions-asked rule for reporting weird messages.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Check privacy settings and block unknown contacts together.';
+
+  @override
+  String get coachViolenceTitle =>
+      'If your child sees or shares violent content';
+
+  @override
+  String get coachViolenceBody =>
+      'Stay curious, not angry. Ask what they saw and how it made them feel; repeated or excited consumption of violent content is a signal worth understanding, not just blocking. Explain the difference between fiction and real harm, set clear expectations, and talk to the school if it involves classmates or fights.';
+
+  @override
+  String get coachViolenceTip1 => 'Ask what they saw before reacting.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Name the feelings — fear, excitement, curiosity.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Set clear rules about sharing violent material.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Loop in the school if other children are involved.';
+
+  @override
+  String get coachHateSpeechTitle => 'When your child encounters hate speech';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Treat slurs and hate memes as a teaching moment, whatever the target. Ask what they think the words mean and who they hurt, and explain your family\'s values in simple terms. Children often repeat what earns laughs online — praise them for questioning it, and re-check the communities they spend time in.';
+
+  @override
+  String get coachHateSpeechTip1 => 'Ask what the words mean to them first.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Explain impact: real people are hurt by \"jokes\".';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'State your family values plainly and consistently.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Review the groups and channels they follow.';
+
+  @override
+  String get coachSocialConcernTitle => 'A worrying message — how to respond';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Start from curiosity, not accusation. Pick a calm moment, mention what you noticed without quoting it word for word, and ask open questions: \"How do you know this person?\" Regular, short check-ins work better than one big confrontation.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Choose a calm moment, not the heat of the moment.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Describe what you noticed, not verdicts about their friends.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Ask open questions and let them finish.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Keep checking in regularly — small talks beat big talks.';
+
+  @override
+  String get coachScreenTimeTitle => 'Agreeing on screen-time limits together';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Frame limits as collaboration, not punishment: limits protect sleep, homework, and family time — they are not a verdict on the apps your child loves. Agree on the rules together, write them down, and model them yourself. When the limit is hit, offer choices (\"homework first, then games?\") instead of abrupt shutdowns, and use bonus minutes as encouragement, not currency.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Set limits with your child, not just for them.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Explain the why: sleep, school, mood, family time.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Warn before time is up — abrupt cuts breed conflict.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Model healthy habits with your own screen use.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Review the limits together every few weeks.';
+
+  @override
+  String get coachGamingChatTitle => 'Staying safe in gaming chats';
+
+  @override
+  String get coachGamingChatBody =>
+      'Gaming is social — teammates become \"friends\" fast, and not all of them are children. Talk about the same rules as everywhere online: no personal details, no moving to private chats with strangers, and suspicion of anyone offering gifts or cheats. Play together sometimes; being a fellow player keeps the conversation open.';
+
+  @override
+  String get coachGamingChatTip1 => 'Ask who they play with and how they met.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Agree: no real name, address, school, or photos in chats.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Treat gift-offers and cheat-links as red flags.';
+
+  @override
+  String get coachGamingChatTip4 => 'Join a game with them now and then.';
+
+  @override
+  String get coachDefaultTitle => 'A calm first conversation';
+
+  @override
+  String get coachDefaultBody =>
+      'Whatever the alert is about, the first conversation sets the tone. Stay calm, be honest that you are looking out for them, and ask open questions about how they feel and what happened. The goal is a child who tells you things — not a child who hides them better.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Take a breath before you start — calm is contagious.';
+
+  @override
+  String get coachDefaultTip2 => 'Say why you care, not just what the rule is.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Ask open questions: what happened, how do you feel.';
+
+  @override
+  String get coachDefaultTip4 => 'End with a plan you agree on together.';
 }

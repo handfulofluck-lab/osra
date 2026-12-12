@@ -2136,6 +2136,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mfaReauthFailed => 'Bu şifre veya kod kabul edilmedi.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Yeni kurtarma kodları oluşturmak için hesap şifrenizi girin.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Şifrenizi girin.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Bu şifre kabul edilmedi.';
+
+  @override
   String get mfaEnrollTitle => 'İki adımlı doğrulamayı kurun';
 
   @override
@@ -5906,4 +5916,369 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get cpRecoveryCodeNeeded =>
       'Giriş kodlarınız telefon numaranıza gönderiliyor ve şifre değişikliği için kod gönderilmiyor. Kurtarma kodlarınızdan birini girin. Hiç kalmadıysa önce İki adımlı doğrulama bölümünü açıp yeni kurtarma kodları oluşturun.';
+
+  @override
+  String get coachSectionHeading => 'Bunu çocuğunuzla nasıl konuşabilirsiniz';
+
+  @override
+  String get helpEmergencyUnknown => 'ülkenizdeki acil durum numarasını arayın';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'acil servisi arayın: $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'ülkenizdeki kriz destek hattını arayın';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'kriz destek hattını arayın: $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'ülkenizdeki çocuk koruma birimine başvurun';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'çocuk koruma hattını arayın: $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'ardından 4’ü seçin';
+
+  @override
+  String get helpHoursOpen24h => '(24 saat açık)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(her gün 08:00–20:00 açık; Ramazan’da 12:00–00:00)';
+
+  @override
+  String get helpHoursSaChildProtection => '(her gün 07:00–23:00 açık)';
+
+  @override
+  String get helpHoursSaCrisis =>
+      '(08:00–20:00 açık; Cumartesi günleri 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(Cumartesi–Perşembe 08:00–18:00 açık)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(Pazar–Perşembe 08:00–20:00, Cuma ve Cumartesi 09:00–17:00 açık)';
+
+  @override
+  String get helpHoursGbChildProtection => '(Pazartesi–Cuma 10:00–16:00 açık)';
+
+  @override
+  String get coachSelfHarmTitle => 'Çocuğunuz kendine zarar veriyor olabilirse';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Her işareti ciddiye alın — kendine zarar verme ifadeleri nadiren \"sadece dikkat çekmek\" içindir. Sakin kalın, sessiz bir an seçin ve doğrudan sorun: \"Kendine zarar vermeyi düşünüyor musun?\" Açıkça sormak bu fikri akla düşürmez; çocuğunuza sizinle konuşabileceğini gösterir. Ona inanın, duygularını ciddiye alın ve en kısa sürede bir ruh sağlığı uzmanından destek alın. Kriz anında $crisis. Acil bir tehlike varsa $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'Sakin kalın ve sessiz, baş başa bir an seçin.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Doğrudan sorun — açık sorular dürüstlüğü teşvik eder.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Yargılamadan veya duygularını küçümsemeden dinleyin.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'Acil bir tehlike varsa yanında kalın ve $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Haftalar değil, günler içinde bir psikolojik danışman veya doktorla görüşün.';
+
+  @override
+  String get coachGroomingTitle =>
+      'Bir yetişkin çocuğunuzu istismar etmeye çalışıyor olabilirse';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Çevrimiçi istismarcılar güveni yavaş yavaş kurar: iltifatlar, hediyeler, \"şakalar\", ardından sırlar ve sohbeti özel kanallara taşıma. Çocuğunuz suçlu değil, mağdurdur — bu iletişim için onu asla suçlamayın. Kanıtları saklayın: ekran görüntüsü alın ve sohbeti silmeyin. Hesabı şikâyet edip engelleyin; tehdit veya cinsel içerikli istekler varsa $childProtection veya polise başvurun. Acil bir tehlike varsa $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Çocuğunuzu rahatlatın: \"Başın belada değil — bana söylediğin için memnunum.\"';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Ekran görüntülerini saklayın; kanıtları korumadan sohbetleri silmeyin veya engellemeyin.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Hesabı platforma şikâyet edin ve engelleyin.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Gizlilik, hediyeler ve özel uygulamalara geçme isteklerine dikkat edin.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'İstekler cinsel içerikli veya tehditkârsa $childProtection veya polise başvurun. Acil bir tehlike varsa $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle =>
+      'Çocuğunuz çevrimiçi zorbalığa uğruyorsa';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Önce dinleyin. İlk tepki olarak telefonu elinden almak çocuğu cezalandırır ve iletişimi kapatır — zorbalık onun suçu değildir. Tüm hikâyeyi anlatmasına izin verin, olanları tarih ve ekran görüntüleriyle kaydedin, ardından zorbayı birlikte engelleyip şikâyet edin. Sınıf arkadaşları dâhilse okulla iletişime geçin; süregelen tehditler platforma, ciddiyse polise bildirilmelidir.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Sözünü kesmeden dinleyin; size anlattığı için teşekkür edin.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'İlk adım olarak cihazını almayın — bu onu daha da yalnızlaştırır.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Her şeyi belgeleyin: ekran görüntüleri, tarihler, kullanıcı adları.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Zorbayı platformda engelleyin ve şikâyet edin.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Sınıf arkadaşları dâhilse okulu sürece katın.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'Çocuğunuz kırıcı bir mesaj gönderdiyse';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Suçlayarak değil, sorarak başlayın. Bir mesaj bağlamından kopunca daha ağır görünebilir: arkadaşlar arasında bir şaka, önce incinmiş olmaya verilen bir tepki ya da gerçek bir kırıcılık olabilir. Sohbeti birlikte okuyun ve çocuğunuzun öncesinde ne olduğunu anlatmasına izin verin. Sözler gerçekten incitmek için yazıldıysa bunun kabul edilemez olduğunu açıkça söyleyin, karşı tarafın nasıl hissettiğini görmesine yardım edin ve nasıl telafi edeceğine birlikte karar verin: özür dilemek, mesajı silmek veya sohbetten biraz uzaklaşmak. İlk adım olarak telefonu almak nezaketi değil, gizlemeyi öğretir.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Sakin ve baş başa bir an seçin; başkalarının önünde yüzleştirmeyin.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Mesajdan önce ne olduğunu sorun ve tüm hikâyeyi dinleyin.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Çocuğu değil davranışı adlandırın: \"sen zorbasın\" değil, \"bu mesaj kırıcıydı\".';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Telafi etmesine yardım edin: özür dilemek, mesajı silmek veya gruptan bir süreliğine ayrılmak.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'Tekrarlanıyorsa veya sınıf arkadaşları dâhilse okulla görüşün.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'Çocuğunuzun sohbetinde kırıcı bir mesaj';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA bu mesajı kimin yazdığını doğrulayamadı, bu yüzden varsayımda bulunmayın. Sohbeti çocuğunuzla birlikte açıp ne olduğunu sorun. Mesajı çocuğunuz aldıysa önce dinleyin ve bunun kendi suçu olmadığını hatırlatın; ekran görüntülerini saklayın, ardından göndereni birlikte engelleyip şikâyet edin. Mesajı çocuğunuz yazdıysa buna neyin yol açtığını sorun, kırıcı sözlerin kabul edilemez olduğunu açıkça söyleyin ve telafi etmesine yardım edin. Her iki durumda da sakin kalın: ilk adım olarak telefonu almak iletişimi kapatır.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Bir karar vermeden önce sohbete birlikte bakın.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Açık sorular sorun: \"Burada neler oluyordu?\"';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'Mesajı aldıysa: dinleyin, ekran görüntülerini saklayın, ardından engelleyip şikâyet edin.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'Mesajı gönderdiyse: çocuğu değil davranışı adlandırın ve telafi etmesine yardım edin.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Sınıf arkadaşları dâhilse okulu sürece katın.';
+
+  @override
+  String get coachSexualContentTitle => 'Cinsel içerik hakkında konuşmak';
+
+  @override
+  String get coachSexualContentBody =>
+      'Yaşına uygun bir dürüstlükle yanıt verin — evde yanıt bulabilen çocuklar internete daha az sorar. Konuyu utanç değil güvenlik çerçevesinde ele alın: bedeni, mahremiyeti ve kendi fotoğraflarını asla paylaşmaması. İstenmeyen bir içerik aldıysa sakin kalın; gördüğü için onu cezalandırmaya değil, kimin gönderdiğine ve engellemeye odaklanın.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Doğru ve sakin sözcükler kullanın — utanç çocukları susturur.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Özel fotoğrafların asla gönderilmemesi ve istenmemesi gerektiğini anlatın.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Tuhaf mesajları yargılanmadan size gösterebilmesi için anlaşın.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Gizlilik ayarlarını birlikte kontrol edin ve tanımadığınız kişileri engelleyin.';
+
+  @override
+  String get coachViolenceTitle =>
+      'Çocuğunuz şiddet içeriği görür veya paylaşırsa';
+
+  @override
+  String get coachViolenceBody =>
+      'Öfkeli değil, meraklı olun. Ne gördüğünü ve nasıl hissettiğini sorun; şiddet içeriğini tekrar tekrar veya heyecanla izlemek yalnızca engellenmesi gereken değil, anlaşılması gereken bir işarettir. Kurgu ile gerçek zarar arasındaki farkı anlatın, net kurallar koyun ve sınıf arkadaşları ya da kavgalar söz konusuysa okulla görüşün.';
+
+  @override
+  String get coachViolenceTip1 => 'Tepki vermeden önce ne gördüğünü sorun.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Duyguları adlandırın — korku, heyecan, merak.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Şiddet içeren materyalleri paylaşma konusunda net kurallar koyun.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Başka çocuklar da dâhilse okulu bilgilendirin.';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'Çocuğunuz nefret söylemiyle karşılaştığında';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Hedefi kim olursa olsun hakaretleri ve nefret içerikli görselleri bir öğretme fırsatı olarak görün. Bu sözlerin ne anlama geldiğini ve kimi incittiğini sorun; ailenizin değerlerini yalın bir dille anlatın. Çocuklar çoğu zaman internette güldüren şeyleri tekrarlar — bunu sorguladığında onu övün ve vakit geçirdiği toplulukları yeniden gözden geçirin.';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'Önce bu sözlerin onlar için ne anlama geldiğini sorun.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Etkisini anlatın: \"şakalar\" gerçek insanları incitir.';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'Aile değerlerinizi açık ve tutarlı biçimde ifade edin.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Takip ettikleri grupları ve kanalları gözden geçirin.';
+
+  @override
+  String get coachSocialConcernTitle =>
+      'Endişe verici bir mesaj — nasıl yaklaşmalı';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Suçlamayla değil, merakla başlayın. Sakin bir an seçin, fark ettiğiniz şeyi kelimesi kelimesine okumadan dile getirin ve açık sorular sorun: \"Bu kişiyi nereden tanıyorsun?\" Düzenli ve kısa sohbetler tek bir büyük yüzleşmeden daha etkilidir.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Öfke anını değil, sakin bir zamanı seçin.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Arkadaşları hakkında hüküm vermek yerine ne fark ettiğinizi anlatın.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Açık sorular sorun ve sözünü bitirmesine izin verin.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Düzenli olarak hâlini hatırını sorun — küçük sohbetler büyük konuşmalardan daha etkilidir.';
+
+  @override
+  String get coachScreenTimeTitle =>
+      'Ekran süresi sınırlarında birlikte anlaşmak';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Sınırları ceza değil iş birliği olarak çerçeveleyin: sınırlar uykuyu, ödevleri ve aile zamanını korur — çocuğunuzun sevdiği uygulamalara verilmiş bir hüküm değildir. Kuralları birlikte belirleyin, yazıya dökün ve kendiniz de örnek olun. Süre dolduğunda ani kapatmalar yerine seçenek sunun (\"önce ödev, sonra oyun mu?\") ve ek dakikaları pazarlık aracı değil teşvik olarak kullanın.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Sınırları sadece çocuğunuz için değil, onunla birlikte koyun.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Nedenini anlatın: uyku, okul, ruh hâli, aile zamanı.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Süre bitmeden önce haber verin — ani kesintiler çatışma doğurur.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Kendi ekran kullanımınızla sağlıklı alışkanlıklara örnek olun.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Sınırları birkaç haftada bir birlikte gözden geçirin.';
+
+  @override
+  String get coachGamingChatTitle => 'Oyun sohbetlerinde güvende kalmak';
+
+  @override
+  String get coachGamingChatBody =>
+      'Oyunlar sosyaldir — takım arkadaşları hızla \"arkadaş\" olur ve hepsi çocuk değildir. İnternetin her yerindeki kuralları burada da konuşun: kişisel bilgi paylaşmamak, yabancılarla özel sohbetlere geçmemek ve hediye ya da hile teklif eden herkese şüpheyle yaklaşmak. Zaman zaman birlikte oynayın; oyun arkadaşı olmak iletişimi açık tutar.';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'Kiminle oynadıklarını ve nasıl tanıştıklarını sorun.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Anlaşın: sohbetlerde gerçek ad, adres, okul veya fotoğraf paylaşılmayacak.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Hediye tekliflerini ve hile bağlantılarını tehlike işareti olarak görün.';
+
+  @override
+  String get coachGamingChatTip4 => 'Ara sıra oyuna siz de katılın.';
+
+  @override
+  String get coachDefaultTitle => 'Sakin bir ilk konuşma';
+
+  @override
+  String get coachDefaultBody =>
+      'Uyarı neyle ilgili olursa olsun, ilk konuşma tonu belirler. Sakin kalın, onları koruduğunuzu açıkça söyleyin ve nasıl hissettikleri ile ne olduğu hakkında açık sorular sorun. Amaç size her şeyi anlatan bir çocuk yetiştirmek — gizlemekte ustalaşan bir çocuk değil.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Başlamadan önce derin bir nefes alın — sakinlik bulaşıcıdır.';
+
+  @override
+  String get coachDefaultTip2 =>
+      'Sadece kuralı değil, neden önemsediğinizi de söyleyin.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Açık sorular sorun: ne oldu, nasıl hissediyorsun.';
+
+  @override
+  String get coachDefaultTip4 =>
+      'Birlikte üzerinde anlaştığınız bir planla bitirin.';
 }
