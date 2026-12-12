@@ -1324,6 +1324,9 @@
   "socialContextAfterLabel": "Pesan berikutnya",
   "socialContextDirectionInbound": "Diterima",
   "socialContextDirectionOutbound": "Terkirim",
+  "socialAlertSentToContact": "Dikirim ke {contact}",
+  "socialAlertChatWithContact": "Chat dengan {contact}",
+  "socialContextDirectionUnknown": "Pengirim belum dipastikan",
   "chatNameUncertainTitle": "Nama obrolan belum pasti",
   "chatNameUncertainBody": "Kami tidak dapat memastikan dari obrolan mana pesan ini berasal. Jika pesan ini membuat Anda khawatir, bicaralah dengan anak Anda dan lihat ponselnya bersama.",
   "chatNameUncertainButton": "Mengerti",
@@ -1474,6 +1477,17 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "OSRA perlu diperbarui di ponsel {child}",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "OSRA perlu diperbarui di ponsel anak Anda",
+  "alertBodyUpdateBlocked": "Ponsel tidak dapat memperbarui OSRA sendiri. Buka OSRA di ponsel tersebut dan ketuk notifikasi pembaruan untuk memasangnya.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.",
   "playProtectUpdateWaitingTitle": "Pembaruan perlu satu ketukan di ponsel {childName}",

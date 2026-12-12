@@ -86,8 +86,9 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     static func dailyLimitResetsAt(now: Date = Date()) -> Date? {
         // The daily limit is iOS 17.4+ (`DailyScreenTimeMonitor`), so an older phone simply has no limit to name.
         guard #available(iOS 17.4, *) else { return nil }
-        let status = DailyScreenTimeMonitor.dailyLimitStatus(now: now)
-        return status.exhausted ? status.resetsAt : nil
+        // #1607: the monitor holds its writer lock while it publishes the shield, so this read must not queue
+        // behind it — it reads the atomically saved snapshot instead.
+        return DailyScreenTimeMonitor.dailyLimitResetsAt(now: now)
     }
 
     /// #511: the text comes from `ShieldText`, in the phone's language. Our own rules (bedtime, the routines)

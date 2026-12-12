@@ -73,6 +73,18 @@ shared/staging/production URL. Without the variable the file skips locally; with
 Production application of 0043 belongs only in the approved post-snapshot apply window, documented in the
 PR; this local procedure performs no AWS operation.
 
+For flagged chat direction (#1708), the same PostgreSQL suite verifies migration
+`0066_social_event_direction`: older rows remain null, inbound and outbound can be
+stored, and PostgreSQL rejects other values. In `test/social.test.ts` verify single
+and batched agent scans and the authorized Social Events response. Only an explicit
+inbound or outbound value sets `flaggedDirection`. An older client, an unknown value
+or an older row still returns a flagged line with null direction. Each grouped
+event has its own direction. In `test/social-alert-window.test.ts`, the alert's
+metadata keeps the direction when all flagged lines agree and uses null when
+any line is unknown or the group is mixed, including deferred observations.
+Run this migration in its own staging cut after
+`0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
@@ -331,6 +343,16 @@ that pairs a device does all three steps as the parent it already logs in as: `c
 `qa-probe.mjs` and `e2e.mjs`, and `live-api.mjs approve` in the iOS live job, which runs alongside the
 simulator and allows only the simulator's own claim. A script that still expects `201` from the claim
 itself is out of date.
+
+**When the iOS live job fails on a slow runner (#1749).** `live-api.mjs setup` tries each seeding call
+once more on a 503 or no answer, never a third time. `live-api.mjs approve` watches for the claim as long
+as the pairing code lives (600 s), keeps watching through a 5xx, a 429 or a dropped connection, writes a
+line every 30 s, and names the number of polls and the last answer when it stops. The job prints
+`approve.log` however the test step ends, and on failure prints the API log through
+`apps/child-ios/scripts/show-live-api-logs.sh api`, which leaves out the claim polls answered 202 so the
+cause is not pushed out of view. Rows: `node --test apps/child-ios/scripts/live-api.test.mjs` and
+`bash apps/child-ios/scripts/test-show-live-api-logs.sh` (both run in the workflow-lint job). No product
+limit is changed for the test.
 
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
@@ -869,7 +891,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 437 macOS tests and checks named cases for pairing, HMAC signing,
+The discovery step requires 446 macOS tests and checks named cases for pairing, HMAC signing,
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
@@ -1552,7 +1574,10 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    parent side. An older bundle-id rule still hides its app. **Re-pair** also asks for the PIN.
 
 7. **Daily limits and bonus minutes.** Run the [signed iPhone checks](../apps/child-ios/QA-IOS.md#daily-screen-time-and-bonus-minutes-1179)
-   when daily thresholds, bonus delivery or the Screen Time monitor change.
+   when daily thresholds, bonus delivery or the Screen Time monitor change. In the child's `DailyScreenTime` log
+   the row needs two lines in this order: `daily_limit_threshold snapshot_written` (the writer saved the spent
+   limit), then `daily_limit_shield exhausted` (the block screen read it). `snapshot_written` without the second
+   line, the second line first, or `daily_limit_threshold state_unavailable` fails the row (#1607, #1720).
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

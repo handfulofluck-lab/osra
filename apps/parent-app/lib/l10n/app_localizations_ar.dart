@@ -5371,6 +5371,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'مُرسَلة';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'مُرسَلة إلى $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'محادثة مع $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'المرسل غير مؤكَّد';
+
+  @override
   String get chatNameUncertainTitle => 'اسم المحادثة غير مؤكَّد';
 
   @override
@@ -5888,6 +5901,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'تحديث OSRA مطلوب على هاتف $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric => 'تحديث OSRA مطلوب على هاتف طفلك';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'تعذّر على الهاتف تحديث OSRA تلقائيًا. افتح OSRA على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.';
 
   @override
   String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';

@@ -5090,6 +5090,20 @@ class AppLocalizationsUr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'بھیجا گیا';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return '$contact کو بھیجا گیا';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return '$contact کے ساتھ چیٹ';
+  }
+
+  @override
+  String get socialContextDirectionUnknown =>
+      'بھیجنے والے کی تصدیق نہیں ہو سکی';
+
+  @override
   String get chatNameUncertainTitle => 'چیٹ کا نام یقینی نہیں';
 
   @override
@@ -5596,6 +5610,19 @@ class AppLocalizationsUr extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return '$childName کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return '$child کے فون پر OSRA کی اپ ڈیٹ درکار ہے';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'آپ کے بچے کے فون پر OSRA کی اپ ڈیٹ درکار ہے';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'فون OSRA کو خود اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA کھولیں اور انسٹال کرنے کے لیے اپ ڈیٹ کی اطلاع پر ٹیپ کریں۔';
 
   @override
   String get playProtectPairingCardTitle => 'اگر Google Play Protect پوچھے';

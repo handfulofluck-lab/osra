@@ -8114,6 +8114,24 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get socialContextDirectionOutbound;
 
+  /// No description provided for @socialAlertSentToContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {contact}'**
+  String socialAlertSentToContact(String contact);
+
+  /// No description provided for @socialAlertChatWithContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with {contact}'**
+  String socialAlertChatWithContact(String contact);
+
+  /// No description provided for @socialContextDirectionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender not confirmed'**
+  String get socialContextDirectionUnknown;
+
   /// No description provided for @chatNameUncertainTitle.
   ///
   /// In en, this message translates to:
@@ -8857,6 +8875,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{childName}\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.'**
   String alertBodyUpdateOverdue(String childName);
+
+  /// Immediate alert title when a phone blocks Child Full auto-update (#1704).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update needed on {child}\'s phone'**
+  String alertTitleUpdateBlocked(String child);
+
+  /// No description provided for @alertTitleUpdateBlockedGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update needed on your child\'s phone'**
+  String get alertTitleUpdateBlockedGeneric;
+
+  /// No description provided for @alertBodyUpdateBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.'**
+  String get alertBodyUpdateBlocked;
 
   /// No description provided for @playProtectPairingCardTitle.
   ///

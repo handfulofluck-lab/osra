@@ -5066,6 +5066,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Gönderilen';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Alıcı: $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return '$contact ile sohbet';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Gönderen doğrulanamadı';
+
+  @override
   String get chatNameUncertainTitle => 'Sohbet adı kesin değil';
 
   @override
@@ -5576,6 +5589,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String alertBodyUpdateOverdue(String childName) {
     return '$childName telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return '$child adlı çocuğun telefonunda OSRA güncellemesi gerekli';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'Çocuğunuzun telefonunda OSRA güncellemesi gerekli';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Telefon OSRA\'yı kendiliğinden güncelleyemedi. O telefonda OSRA\'yı açın ve yüklemek için güncelleme bildirimine dokunun.';
 
   @override
   String get playProtectPairingCardTitle => 'Google Play Protect sorarsa';

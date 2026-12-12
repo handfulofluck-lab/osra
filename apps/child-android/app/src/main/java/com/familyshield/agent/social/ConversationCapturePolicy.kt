@@ -17,6 +17,12 @@ internal object ConversationCapturePolicy {
         val windowId: Int? = null,
         /** #1476 (Kimi Code): adapter position of the list item this node sits in, when the list exposes it. */
         val listItemIndex: Int? = null,
+        /** #1708: optional horizontal screen bounds of this node (positive width only) for bubble side verification. */
+        val boundsLeft: Int? = null,
+        val boundsRight: Int? = null,
+        /** #1708 / osra-security#148: horizontal bounds of this bubble's enclosing `conversation_row_text` container. */
+        val rowBoundsLeft: Int? = null,
+        val rowBoundsRight: Int? = null,
     )
 
     data class Conversation(
@@ -30,6 +36,12 @@ internal object ConversationCapturePolicy {
          */
         val listItemCount: Int? = null,
         val itemIndexes: List<Int?> = emptyList(),
+        /**
+         * #1721: OS accessibility window ID of this conversation snapshot when exposed, so a
+         * headerless exiting/transition snapshot on the same window stays attached to its
+         * conversation instead of spawning a fresh anonymous "Unknown contact" bucket.
+         */
+        val windowId: Int? = null,
     ) {
         /** True only when the list exposes positions and the last message row is the list's last item. */
         val liveTailVisible: Boolean
@@ -53,6 +65,9 @@ internal object ConversationCapturePolicy {
         nodes: List<VisibleNode>,
         packageId: String = "com.whatsapp",
         listItemCount: Int? = null,
+        containerLeft: Int? = null,
+        containerRight: Int? = null,
+        isRtl: Boolean? = null,
     ): Conversation? {
         if (nodes.isEmpty()) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
@@ -65,12 +80,32 @@ internal object ConversationCapturePolicy {
             ScanQueuePolicy.textLines(node.text).map { text -> node to text }
         }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
+        val resolvedIsRtl = isRtl ?: inferWhatsAppRtlFromStatusAnchors(
+            messageNodes = messageRows.map { it.first },
+            nodes = nodes,
+            packageId = packageId,
+            containerLeft = containerLeft,
+            containerRight = containerRight,
+        )
+        val windowId = messageRows.mapNotNull { it.first.windowId }.distinct().singleOrNull()
+            ?: nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }?.windowId
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
-            directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            directions = messageRows.map { (node, _) ->
+                directionFor(
+                    rowKey = node.conversationRowKey,
+                    bubbleNode = node,
+                    nodes = nodes,
+                    packageId = packageId,
+                    containerLeft = node.rowBoundsLeft ?: containerLeft,
+                    containerRight = node.rowBoundsRight ?: containerRight,
+                    isRtl = resolvedIsRtl,
+                )
+            },
             listItemCount = listItemCount?.takeIf { it > 0 },
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
+            windowId = windowId,
         )
     }
 
@@ -84,7 +119,94 @@ internal object ConversationCapturePolicy {
     private fun isBubbleParent(parentId: String, packageId: String): Boolean =
         matches(parentId, "conversation_text_row", packageId) || matches(parentId, "conversation_row_text", packageId)
 
-    private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
+    /**
+     * #1708: positive-only direction classification for a recognised WhatsApp bubble row.
+     *
+     * - Returns `null` when the row lacks a verified `date` sibling (partial/unverified row).
+     * - Returns [Direction.OUTBOUND] when WhatsApp's `status` tick `ImageView` is present in the row.
+     * - **Never assumes [Direction.INBOUND] from the absence of `status`:** on MIUI and freshly sent
+     *   rows, `status` can be absent or unexposed on the child's own sent messages. Without `status`,
+     *   direction is verified ONLY when clear horizontal bubble alignment inside the conversation
+     *   container separates start-aligned (`INBOUND`) from end-aligned (`OUTBOUND`) bubbles (respecting
+     *   RTL layout direction); otherwise returns [Direction.UNKNOWN] so Parent never shows an inverted
+     *   "Received" label or victim coaching for the child's own message.
+     */
+    private enum class BubbleSide { LEFT, RIGHT, AMBIGUOUS }
+
+    private fun bubbleSide(
+        bubbleLeft: Int?,
+        bubbleRight: Int?,
+        containerLeft: Int?,
+        containerRight: Int?,
+    ): BubbleSide {
+        if (bubbleLeft == null || bubbleRight == null || containerLeft == null || containerRight == null) {
+            return BubbleSide.AMBIGUOUS
+        }
+        val containerWidth = containerRight - containerLeft
+        val bubbleWidth = bubbleRight - bubbleLeft
+        if (containerWidth <= 0 || bubbleWidth <= 0) return BubbleSide.AMBIGUOUS
+        if (bubbleLeft < containerLeft - containerWidth / 10 || bubbleRight > containerRight + containerWidth / 10) {
+            return BubbleSide.AMBIGUOUS
+        }
+        val leftMargin = (bubbleLeft - containerLeft).coerceAtLeast(0)
+        val rightMargin = (containerRight - bubbleRight).coerceAtLeast(0)
+        val maxAnchorMargin = (containerWidth * 20) / 100
+        val minAsymmetry = (containerWidth * 15) / 100
+        return when {
+            rightMargin <= maxAnchorMargin && (leftMargin - rightMargin) >= minAsymmetry -> BubbleSide.RIGHT
+            leftMargin <= maxAnchorMargin && (rightMargin - leftMargin) >= minAsymmetry -> BubbleSide.LEFT
+            else -> BubbleSide.AMBIGUOUS
+        }
+    }
+
+    /**
+     * #1708 / osra-security#148: infers WhatsApp's own layout direction (`false` = LTR, `true` = RTL)
+     * strictly from WhatsApp's own captured conversation tree (never from OSRA's app configuration).
+     * Any `status`-tick-verified outgoing bubble with unambiguous horizontal alignment inside its own
+     * conversation container anchors the outgoing edge (right = LTR, left = RTL). Returns `null` when
+     * no anchor is present or anchors disagree so geometry-only lines remain [Direction.UNKNOWN].
+     */
+    private fun inferWhatsAppRtlFromStatusAnchors(
+        messageNodes: List<VisibleNode>,
+        nodes: List<VisibleNode>,
+        packageId: String,
+        containerLeft: Int?,
+        containerRight: Int?,
+    ): Boolean? {
+        val inferred = messageNodes.mapNotNull { bubbleNode ->
+            val rowKey = bubbleNode.conversationRowKey ?: return@mapNotNull null
+            val row = nodes.filter { it.conversationRowKey == rowKey }
+            val hasDate = row.any { matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank() }
+            val hasStatus = row.any {
+                matches(it.viewIdResourceName, "status", packageId) &&
+                    (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
+            }
+            if (!hasDate || !hasStatus) return@mapNotNull null
+            when (
+                bubbleSide(
+                    bubbleLeft = bubbleNode.boundsLeft,
+                    bubbleRight = bubbleNode.boundsRight,
+                    containerLeft = bubbleNode.rowBoundsLeft ?: containerLeft,
+                    containerRight = bubbleNode.rowBoundsRight ?: containerRight,
+                )
+            ) {
+                BubbleSide.RIGHT -> false
+                BubbleSide.LEFT -> true
+                BubbleSide.AMBIGUOUS -> null
+            }
+        }.distinct()
+        return inferred.singleOrNull()
+    }
+
+    private fun directionFor(
+        rowKey: String?,
+        bubbleNode: VisibleNode,
+        nodes: List<VisibleNode>,
+        packageId: String,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean?,
+    ): Direction? {
         if (rowKey == null) return null
         val row = nodes.filter { it.conversationRowKey == rowKey }
         val hasDate = row.any {
@@ -92,16 +214,54 @@ internal object ConversationCapturePolicy {
         }
         if (!hasDate) return null
         val hasStatus = row.any {
-            matches(it.viewIdResourceName, "status", packageId) && it.className == "android.widget.ImageView"
+            matches(it.viewIdResourceName, "status", packageId) &&
+                (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
         }
-        return if (hasStatus) Direction.OUTBOUND else Direction.INBOUND
+        if (hasStatus) return Direction.OUTBOUND
+        return directionFromBounds(
+            bubbleLeft = bubbleNode.boundsLeft,
+            bubbleRight = bubbleNode.boundsRight,
+            containerLeft = containerLeft,
+            containerRight = containerRight,
+            isRtl = isRtl,
+        )
+    }
+
+    /**
+     * Verifies bubble alignment against the conversation container when BOTH bounds and WhatsApp's
+     * layout direction [isRtl] are positively established. Missing [isRtl] (`null`) or missing/wide
+     * bounds honestly return [Direction.UNKNOWN] rather than defaulting to LTR.
+     */
+    internal fun directionFromBounds(
+        bubbleLeft: Int?,
+        bubbleRight: Int?,
+        containerLeft: Int?,
+        containerRight: Int?,
+        isRtl: Boolean? = null,
+    ): Direction {
+        if (isRtl == null) return Direction.UNKNOWN
+        return when (bubbleSide(bubbleLeft, bubbleRight, containerLeft, containerRight)) {
+            BubbleSide.RIGHT -> if (isRtl) Direction.INBOUND else Direction.OUTBOUND
+            BubbleSide.LEFT -> if (isRtl) Direction.OUTBOUND else Direction.INBOUND
+            BubbleSide.AMBIGUOUS -> Direction.UNKNOWN
+        }
     }
 
     class SeenTracker(
         private val maxConversations: Int = 32,
         private val ttlMs: Long = 30 * 60 * 1000L,
+        private val headerLossBridgeMs: Long = HEADER_LOSS_BRIDGE_MS,
         private val clock: () -> Long = System::currentTimeMillis,
+        private val monotonicClock: () -> Long = ::defaultMonotonicMs,
     ) {
+        private data class ActiveWindowLink(
+            val namedKey: String,
+            /** Monotonic elapsed ms of the last snapshot that carried a named header (never refreshed by headerless redraws). */
+            val namedSeenAtMonoMs: Long,
+            /** Active-visit window generation when the named header was observed (invalidated on window state change). */
+            val windowGeneration: Long?,
+        )
+
         private data class Seen(
             val signatures: LinkedHashSet<String>,
             var nextOccurrenceId: Long,
@@ -116,6 +276,8 @@ internal object ConversationCapturePolicy {
         )
 
         private val seen = LinkedHashMap<String, Seen>()
+        /** #1721: maps `(packageId, appKey, userId, windowId)` to the active-visit named conversation link. */
+        private val activeNamedByWindow = HashMap<String, ActiveWindowLink>()
         val trackedConversations: Int get() = seen.size
 
         fun newCaptures(
@@ -123,9 +285,11 @@ internal object ConversationCapturePolicy {
             nodes: List<VisibleNode>,
             packageId: String = "com.whatsapp",
             userId: Int = 0,
+            windowGeneration: Long? = null,
+            allowWindowLink: Boolean = true,
         ): List<Capture> {
             val conversation = parse(nodes, packageId) ?: return emptyList()
-            return newCaptures(appKey, conversation, packageId, userId)
+            return newCaptures(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink)
         }
 
         fun newCaptures(
@@ -133,9 +297,48 @@ internal object ConversationCapturePolicy {
             conversation: Conversation,
             packageId: String = "com.whatsapp",
             userId: Int = 0,
+            windowGeneration: Long? = null,
+            allowWindowLink: Boolean = true,
         ): List<Capture> {
             prune()
-            val key = conversationKey(appKey, conversation.contact, packageId, userId)
+            val nowMonoMs = monotonicClock()
+            val trimmedContact = conversation.contact?.trim()?.takeIf { it.isNotEmpty() }
+            val winKey = conversation.windowId?.let { windowKey(packageId, appKey, userId, it) }
+            val key = if (trimmedContact != null) {
+                conversationKey(appKey, trimmedContact, packageId, userId).also { namedKey ->
+                    if (winKey != null) {
+                        if (allowWindowLink) {
+                            activeNamedByWindow[winKey] = ActiveWindowLink(
+                                namedKey = namedKey,
+                                namedSeenAtMonoMs = nowMonoMs,
+                                windowGeneration = windowGeneration,
+                            )
+                        } else {
+                            // A read straddling a visit change processes independently and must never
+                            // create or refresh a continuity link under the new generation.
+                            activeNamedByWindow.remove(winKey)
+                        }
+                    }
+                }
+            } else {
+                // #1721 narrow fix: a brief headerless snapshot of the SAME OS window during the SAME
+                // stable active visit (allowWindowLink, same windowGeneration, within monotonic
+                // headerLossBridgeMs of the last named header) continues that named conversation.
+                // Headerless snapshots never extend the bridge window.
+                val link = winKey?.let { activeNamedByWindow[it] }
+                val elapsedMs = if (link != null) nowMonoMs - link.namedSeenAtMonoMs else Long.MAX_VALUE
+                val withinBridge = allowWindowLink &&
+                    link != null &&
+                    link.namedKey in seen &&
+                    elapsedMs in 0..headerLossBridgeMs &&
+                    (windowGeneration == null || link.windowGeneration == null || link.windowGeneration == windowGeneration)
+                if (withinBridge) {
+                    link!!.namedKey
+                } else {
+                    if (winKey != null && link != null) activeNamedByWindow.remove(winKey)
+                    conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId)
+                }
+            }
             val previous = seen[key]
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
@@ -269,24 +472,63 @@ internal object ConversationCapturePolicy {
 
         fun forgetApp(appKey: String) {
             seen.keys.removeAll { key -> key.split('\u0000').getOrNull(1) == appKey }
+            pruneWindowLinks()
         }
 
         fun retainOnly(keepApp: (String) -> Boolean) {
             seen.keys.removeAll { key -> !keepApp(key.split('\u0000').getOrNull(1).orEmpty()) }
+            pruneWindowLinks()
         }
 
-        fun clear() = seen.clear()
+        fun invalidateWindowLinks(packageId: String, userId: Int = 0) {
+            val prefix = "$packageId\u0000"
+            val userMarker = "\u0000u$userId\u0000"
+            activeNamedByWindow.keys.removeAll { it.startsWith(prefix) && it.contains(userMarker) }
+        }
 
-        private fun conversationKey(appKey: String, contact: String?, packageId: String, userId: Int = 0): String =
-            if (userId == 0) {
-                "$packageId\u0000$appKey\u0000${occurrenceSignature(contact.orEmpty())}"
+        fun clear() {
+            seen.clear()
+            activeNamedByWindow.clear()
+        }
+
+        private fun windowKey(packageId: String, appKey: String, userId: Int, windowId: Int): String =
+            "$packageId\u0000$appKey\u0000u$userId\u0000$windowId"
+
+        private fun conversationKey(
+            appKey: String,
+            contact: String?,
+            packageId: String,
+            userId: Int = 0,
+            windowId: Int? = null,
+        ): String {
+            // Key distinct anonymous windows by their windowId so two separately identified
+            // headerless windows never collapse into one shared anonymous bucket.
+            val identityPart = if (!contact.isNullOrBlank()) {
+                occurrenceSignature(contact)
+            } else if (windowId != null) {
+                "anon\u0000win:$windowId"
             } else {
-                "$packageId\u0000$appKey\u0000u$userId\u0000${occurrenceSignature(contact.orEmpty())}"
+                occurrenceSignature("")
             }
+            return if (userId == 0) {
+                "$packageId\u0000$appKey\u0000$identityPart"
+            } else {
+                "$packageId\u0000$appKey\u0000u$userId\u0000$identityPart"
+            }
+        }
 
         private fun prune() {
-            val cutoff = clock() - ttlMs
+            val nowMs = clock()
+            val cutoff = nowMs - ttlMs
             seen.entries.removeAll { it.value.touchedAtMs < cutoff }
+            pruneWindowLinks(monotonicClock())
+        }
+
+        private fun pruneWindowLinks(nowMonoMs: Long = monotonicClock()) {
+            activeNamedByWindow.entries.removeAll { (_, link) ->
+                val elapsed = nowMonoMs - link.namedSeenAtMonoMs
+                link.namedKey !in seen || elapsed !in 0..headerLossBridgeMs
+            }
         }
 
         private fun remember(key: String, value: Seen) {
@@ -296,6 +538,16 @@ internal object ConversationCapturePolicy {
                 val oldest = seen.keys.firstOrNull() ?: return
                 seen.remove(oldest)
             }
+            pruneWindowLinks()
+        }
+
+        companion object {
+            /** Active-visit transition bridge window (5 s, monotonic elapsed time) from the last observed named header. */
+            const val HEADER_LOSS_BRIDGE_MS: Long = 5_000L
+
+            private fun defaultMonotonicMs(): Long =
+                runCatching { android.os.SystemClock.elapsedRealtime().takeIf { it > 0L } }.getOrNull()
+                    ?: (System.nanoTime() / 1_000_000L)
         }
     }
 
