@@ -83,7 +83,7 @@
          rule for sos_tile_label, whose Arabic is below; app_name's Arabic is its own PR). -->
     <string name="accessibility_service_label">أسرة للأطفال</string>
     <string name="accessibility_description">يراقب تطبيق أسرة للأطفال استخدام التطبيقات لتطبيق قواعد وقت الشاشة التي وضعها والدك أو والدتك.</string>
-    <string name="device_admin_label">الرقابة الأبوية من تطبيق أسرة</string>
+    <string name="device_admin_label">الرقابة الأبوية من تطبيق أسرة للأطفال</string>
     <string name="device_admin_description">يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.</string>
     <string name="wipe_detected_notice">مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.</string>
     <string name="pairing_secure_store_failed">تعذّر على تطبيق أسرة للأطفال حفظ الإقران بأمان على هذا الهاتف، لذلك لم يصبح محميًا بعد. أعد تشغيله ثم أقرنه مرة أخرى. إذا تكرّرت المشكلة، راسلنا على support@osratech.com.</string>
@@ -193,7 +193,7 @@
     <string name="c05_grant_accessibility_title">خدمة إمكانية الوصول</string>
     <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة حظر التطبيقات وتطبيق الحدود. لا يعمل تطبيق أسرة بدونها.</string>
     <string name="c05_grant_accessibility_button">السماح بخدمة إمكانية الوصول</string>
-    <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم OSRA، وفعّل الخدمة.</string>
+    <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم «أسرة للأطفال» (قد يظهر باسم «OSRA»)، وفعّل الخدمة.</string>
     <string name="c05_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
     <string name="c05_grant_usage_why">يحسب وقت الشاشة لكل تطبيق لتكون الحدود دقيقة.</string>
     <string name="c05_grant_usage_button">السماح بالوصول إلى بيانات الاستخدام</string>
@@ -307,9 +307,9 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من أسرة للأطفال تضيف قراءة الإشعارات.</string>
-    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
-    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
+    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات.</string>
+    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
+    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
@@ -396,9 +396,9 @@
     <string name="miui_popup_confirm_hint">لا يُبلغ هذا الهاتف عمّا إذا كان مسموحًا بالنوافذ المنبثقة في الخلفية وبالعرض على شاشة القفل. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» و«العرض على شاشة القفل»، ثم التأكيد أدناه.</string>
     <string name="miui_popup_confirm_button">تم تفعيل الإذنين</string>
     <!-- #1568: Xiaomi setup chips (Arabic Language Bureau 7451315703). › mirrors in RTL; ← not →; OSRA stays Latin. -->
-    <string name="oem_hint_xiaomi_battery">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › OSRA › تفعيل «التشغيل التلقائي»، و«توفير البطارية» ← «بدون قيود».</string>
-    <string name="oem_hint_xiaomi_overlay">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › OSRA › أذونات أخرى › «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» ← السماح، و«العرض على شاشة القفل» ← السماح.</string>
-    <string name="oem_hint_xiaomi_accessibility">شاومي: قد يوقف نظام MIUI الخدمة بعد إعادة التشغيل ما لم يكن «التشغيل التلقائي» مفعّلًا لتطبيق OSRA.</string>
+    <string name="oem_hint_xiaomi_battery">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › «OSRA» › تفعيل «التشغيل التلقائي»، و«توفير البطارية» ← «بدون قيود».</string>
+    <string name="oem_hint_xiaomi_overlay">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › «OSRA» › أذونات أخرى › «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» ← السماح، و«العرض على شاشة القفل» ← السماح.</string>
+    <string name="oem_hint_xiaomi_accessibility">شاومي: قد يوقف نظام MIUI الخدمة بعد إعادة التشغيل ما لم يكن «التشغيل التلقائي» مفعّلًا لتطبيق «OSRA».</string>
     <string name="miui_autostart_confirm_button">تم، كلاهما مفعّل</string>
     <string name="miui_autostart_confirm_hint">لا يمكن لهذا الهاتف التحقق من «بدون قيود» تلقائيًا. اضغط أدناه بعد تفعيل التشغيل التلقائي واختيار «بدون قيود».</string>
     <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (proposed Arabic pending Arabic Bureau review on #650). -->
@@ -412,7 +412,7 @@
     <!-- #1540: OEM two-part overlay step copy (proposed Arabic pending Arabic Bureau review on #650). -->
     <string name="overlay_part2_badge">الجزء 2 من 2</string>
     <string name="overlay_part2_title">النوافذ المنبثقة في الخلفية وشاشة القفل</string>
-    <string name="overlay_part2_why">تم تفعيل العرض فوق التطبيقات الأخرى. اسمح الآن بالنوافذ المنبثقة في الخلفية وبالعرض على شاشة القفل، لكي تظهر شاشات OSRA حتى عندما يكون الهاتف مقفلًا.</string>
+    <string name="overlay_part2_why">تم تفعيل العرض فوق التطبيقات الأخرى. اسمح الآن بالنوافذ المنبثقة في الخلفية وبالعرض على شاشة القفل، لكي تظهر شاشات تطبيق أسرة للأطفال حتى عندما يكون الهاتف مقفلًا.</string>
     <string name="overlay_part2_button">السماح بالنوافذ المنبثقة وشاشة القفل</string>
 
     <!-- C-02 Time's up / blocked (#1179; Arabic Bureau staged core copy 7191839045 + 7204732398). -->
@@ -592,7 +592,7 @@
 
     <!-- #1440: Call a parent when no parent has added a verified phone number yet (pending Arabic Bureau review). -->
     <string name="call_parent_no_number_title">لا يوجد رقم هاتف لأهلك بعد</string>
-    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق OSRA للوالدين لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
+    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق أسرة على هاتفهم لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
 
     <!-- #1148: Arabic Language Bureau 7191839045 rule (space before waw, none after; no commas). -->
     <string name="adults_join_two">%1$s و%2$s</string>

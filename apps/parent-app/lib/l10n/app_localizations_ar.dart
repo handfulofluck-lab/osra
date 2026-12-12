@@ -3945,7 +3945,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialAlertPreviewNoPermissionBody =>
-      'اطلب من مالك العائلة منحك صلاحية «التواصل» لعرض المعاينة المشفّرة. ما زالت تفاصيل التنبيه وإرشادات الحديث مع طفلك متاحة هنا.';
+      'اطلب من مدير العائلة منحك صلاحية «التواصل» لعرض المعاينة المشفّرة. ما زالت تفاصيل التنبيه وإرشادات الحديث مع طفلك متاحة هنا.';
 
   @override
   String get socialAlertPreviewExpiredTitle => 'لم تعد المعاينة متاحة';
@@ -5690,7 +5690,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get notifyLevelsNoAlertAccess =>
-      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
+      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمدير العائلة تغيير ذلك.';
 
   @override
   String get alertTitleAgentUpdated =>
@@ -6120,7 +6120,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutDeviceMenu => 'حول هذا الجهاز';
 
   @override
-  String get aboutDeviceRowApp => 'تطبيق OSRA';
+  String get aboutDeviceRowApp => 'تطبيق أسرة';
 
   @override
   String get aboutDeviceRowVersion => 'الإصدار';

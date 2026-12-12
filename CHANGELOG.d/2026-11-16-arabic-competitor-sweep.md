@@ -12,3 +12,8 @@
   rule from the Bureau's ruling of 12 Dec: Arabic sentences no longer carry Latin "OSRA"; the parent app or the
   product is «تطبيق أسرة», the app on the child's phone is «تطبيق أسرة للأطفال», and the Latin name stays only
   as the wordmark and where the person must find a Latin label («OSRA» in the authenticator app).
+- Bureau rulings of 12 Dec on #1758 and #1759: the About-device row label is «تطبيق أسرة»; the last two
+  «مالك العائلة» lines say «مدير العائلة» and a test keeps the old word out; on the child's Android phone the
+  running-text lines say «تطبيق أسرة للأطفال», the Xiaomi and Accessibility hints show the Latin label in
+  guillemets («OSRA») because that is what the person looks for in Settings, and the staging SMS copy line
+  says «تطبيق أسرة».

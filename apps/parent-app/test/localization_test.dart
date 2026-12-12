@@ -286,6 +286,23 @@ void main() {
     Set<String> messageKeys(Map<String, dynamic> arb) =>
         {for (final k in arb.keys) if (!k.startsWith('@')) k};
 
+    // Arabic Bureau ruling on #1758 (12 Dec): the role is «مدير العائلة» everywhere; «مالك العائلة» must not
+    // come back in any line, and Latin "OSRA" stays out of running Arabic text.
+    test('the Arabic catalogue never says «مالك العائلة» and keeps Latin OSRA to its two ruled places', () {
+      final ar = readArb('app_ar.arb');
+      final owner = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('مالك العائلة')) key,
+      ];
+      expect(owner, isEmpty, reason: 'use «مدير العائلة»');
+      final latin = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('OSRA')) key,
+      ];
+      expect(latin, unorderedEquals(['appName', 'mfaLoginStepBody']));
+      expect(ar['mfaLoginStepBody'], contains('«OSRA»'));
+    });
+
     test('every English message has a non-empty Arabic translation', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
