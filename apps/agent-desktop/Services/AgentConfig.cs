@@ -52,6 +52,42 @@ public sealed class AgentConfig
     public bool SetSystemProxy { get; set; } = true;
 
     /// <summary>
+    /// Creates an unpaired transport configuration for the service host before pairing completes.
+    /// Release (<paramref name="allowEnvironmentOverrides"/> = false) stays pinned to
+    /// <see cref="ProductionApiBase"/> with <see cref="SetSystemProxy"/> enabled.
+    /// Debug (<paramref name="allowEnvironmentOverrides"/> = true) honors <c>API_BASE</c> and
+    /// <c>FS_SET_SYSTEM_PROXY</c> from the environment so the first paired session uses the
+    /// configured test endpoint without a service restart (#1782).
+    /// </summary>
+    public static AgentConfig CreateUnpairedTransport(bool allowEnvironmentOverrides)
+    {
+        var config = new AgentConfig
+        {
+            AllowEnvironmentOverrides = allowEnvironmentOverrides,
+            ApiBase = ProductionApiBase,
+            SetSystemProxy = true,
+        };
+        if (allowEnvironmentOverrides)
+        {
+            ApplyEnvironmentTransportOverrides(config);
+        }
+        return config;
+    }
+
+    private static void ApplyEnvironmentTransportOverrides(AgentConfig config)
+    {
+        var apiBaseEnv = Environment.GetEnvironmentVariable("API_BASE");
+        config.ApiBase = string.IsNullOrWhiteSpace(apiBaseEnv) ? ProductionApiBase : apiBaseEnv;
+        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
+                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(setProxyEnv))
+        {
+            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
     /// proxy configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
@@ -83,7 +119,7 @@ public sealed class AgentConfig
         }
 
         var fileHadIdentity = !string.IsNullOrWhiteSpace(config.DeviceJwt);
-        config.ApiBase = Environment.GetEnvironmentVariable("API_BASE") ?? ProductionApiBase;
+        ApplyEnvironmentTransportOverrides(config);
         config.DeviceJwt = Environment.GetEnvironmentVariable("DEVICE_JWT") ?? config.DeviceJwt;
         config.DeviceId = Environment.GetEnvironmentVariable("DEVICE_ID") ?? config.DeviceId;
         config.ChildId = Environment.GetEnvironmentVariable("CHILD_ID") ?? config.ChildId;
@@ -107,14 +143,6 @@ public sealed class AgentConfig
                         $"OSRA: could not persist the parent PIN to {Path.Combine(exeDir, FileName)}: {ex.Message}");
                 }
             }
-        }
-
-        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
-                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
-        if (!string.IsNullOrWhiteSpace(setProxyEnv))
-        {
-            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
         }
 
         return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
