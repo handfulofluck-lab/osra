@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -104,16 +105,16 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
       await commit();
       return;
     }
-    final reason = await messenger
-        .showSnackBar(SnackBar(
-          key: ValueKey('alertAckUndoSnack-$alertId'),
-          content: Text(l10n.alertReviewed),
-          duration: kAckUndoWindow,
-          // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
-          persist: false,
-          action: SnackBarAction(label: l10n.undo, onPressed: () {}),
-        ))
-        .closed;
+    // #1714: one "Reviewed" snackbar at a time. Reviewing the next alert, or leaving this screen,
+    // closes this one as "not undone", so the review is saved and nothing replays on a later screen.
+    final reason = await showUndoSnackBar(
+      messenger,
+      key: ValueKey('alertAckUndoSnack-$alertId'),
+      message: l10n.alertReviewed,
+      undoLabel: l10n.undo,
+      duration: kAckUndoWindow,
+      onUndo: () {},
+    ).closed;
     if (reason == SnackBarClosedReason.action) {
       if (mounted) setState(() => _acknowledged = false);
       return;

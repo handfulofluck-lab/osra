@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ltr_isolate.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -111,17 +112,12 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       'no_mute' => l10n.socialMuteNone,
       _ => l10n.flagVoteThanks,
     };
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        persist: false,
-        content: Text(line),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () => unawaited(controller.undo()),
-        ),
-      ));
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      message: line,
+      undoLabel: l10n.undo,
+      onUndo: () => unawaited(controller.undo()),
+    );
   }
 
   void _clear() {
@@ -129,17 +125,12 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     _setEditing(false);
     unawaited(controller.withdraw());
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        persist: false,
-        content: Text(l10n.flagVoteCleared),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () => unawaited(controller.undo()),
-        ),
-      ));
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      message: l10n.flagVoteCleared,
+      undoLabel: l10n.undo,
+      onUndo: () => unawaited(controller.undo()),
+    );
   }
 
   @override
