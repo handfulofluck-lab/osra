@@ -5444,6 +5444,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.';
 
   @override
+  String get alertTitleAccessibilityRestored => 'أُعيد تشغيل إمكانية الوصول';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'أُعيد تشغيل خدمة إمكانية الوصول على هذا الهاتف، وعادت الحماية.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
   }
