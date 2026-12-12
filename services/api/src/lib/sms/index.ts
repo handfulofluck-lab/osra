@@ -129,13 +129,13 @@ function buildStagingMirrorEmail(body: string): { subject: string; text: string;
     "",
     body,
     "",
-    "نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):",
+    "نسخة من رسالة تطبيق أسرة النصية (بيئة الاختبار فقط):",
     body,
   ].join("\n");
   const html = [
     "<p>OSRA staging copy of your SMS message:</p>",
     `<p><strong>${safeHtmlBody}</strong></p>`,
-    '<p dir="rtl" lang="ar">نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):</p>',
+    '<p dir="rtl" lang="ar">نسخة من رسالة تطبيق أسرة النصية (بيئة الاختبار فقط):</p>',
     `<p dir="rtl" lang="ar"><strong>${safeHtmlBody}</strong></p>`,
   ].join("");
   return { subject: STAGING_SMS_MIRROR_SUBJECT, text, html };
