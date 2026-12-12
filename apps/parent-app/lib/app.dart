@@ -340,17 +340,13 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
   // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
   // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
-  // behaviour lives here. On Android resume (#1801), revive the realtime channel only when its reconnect loop
-  // exhausted all 10 retries during sleep so a healthy socket is not torn down on ordinary resumes.
+  // behaviour lives here.
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
-      if (!ref.read(authProvider).isAuthenticated) return;
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
+      if (defaultTargetPlatform == TargetPlatform.iOS &&
+          ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
-        ref.read(wsRetryCountProvider.notifier).state = 0;
-        ref.invalidate(wsProvider);
-      } else if (ref.read(wsRetryCountProvider) >= 10) {
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);
       }

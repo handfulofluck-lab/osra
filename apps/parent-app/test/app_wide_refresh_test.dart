@@ -270,38 +270,6 @@ void main() {
       expect(wsRuns, 1, reason: 'mutant: dropping the platform guard reopens Android\'s channel on every resume');
       await tearDownContainer(tester, container, subs);
     }, variant: TargetPlatformVariant({TargetPlatform.android}));
-
-    // #1801: after overnight Android sleep, wsProvider exhausts its 10 reconnect retries
-    // (`wsRetryCountProvider == 10`) and stays permanently dark unless resume resets it.
-    // Mutant: gating wsProvider recovery strictly to iOS leaves wsRuns == 1 and retries == 10.
-    testWidgets(
-      'an Android resume reopens the realtime channel when reconnect retries were exhausted (#1801)',
-      (tester) async {
-        final container = catchUpContainer(signedIn: true);
-        final subs = [
-          container.listen(wsProvider, (_, __) {}),
-          container.listen(locationProvider('child-1'), (_, __) {}),
-        ];
-        container.read(wsRetryCountProvider.notifier).state = 10;
-        await tester.pump();
-
-        await resume(tester, container);
-
-        expect(locationRuns, 1, reason: 'Android resume still leaves locations untouched');
-        expect(
-          wsRuns,
-          2,
-          reason: 'mutant: Android resume must revive a channel whose reconnect loop gave up overnight',
-        );
-        expect(
-          container.read(wsRetryCountProvider),
-          0,
-          reason: 'mutant: leaving retry count at 10 prevents future reconnects',
-        );
-        await tearDownContainer(tester, container, subs);
-      },
-      variant: TargetPlatformVariant({TargetPlatform.android}),
-    );
   });
 }
 
