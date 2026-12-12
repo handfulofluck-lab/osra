@@ -108,11 +108,11 @@ public sealed class SosHotkey : BackgroundService
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
 
-    internal static string FeedbackText(bool? accepted) => accepted switch
+    internal static string FeedbackText(bool? accepted, System.Globalization.CultureInfo? culture = null) => accepted switch
     {
-        true => "SOS sent to your parent",
-        false => "Couldn't send the SOS. Trying again.",
-        null => "Sending SOS to your parent…",
+        true => AgentStrings.SosFeedbackSent(culture),
+        false => AgentStrings.SosFeedbackFailed(culture),
+        null => AgentStrings.SosFeedbackSending(culture),
     };
 
     /// <summary>Message-only window + GetMessage loop on a dedicated STA thread.</summary>
@@ -280,7 +280,7 @@ public sealed class SosHotkey : BackgroundService
     {
         public SosToastForm(bool? accepted)
         {
-            Text = "OSRA SOS";
+            Text = AgentStrings.SosToastTitle();
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
@@ -290,6 +290,7 @@ public sealed class SosHotkey : BackgroundService
             Width = 380;
             Height = 150;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+            AgentStrings.ApplyFormDirection(this);
 
             var messageLabel = new Label
             {
@@ -299,7 +300,7 @@ public sealed class SosHotkey : BackgroundService
                 Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
                 Text = FeedbackText(accepted),
             };
-            var okButton = new Button { Text = "OK", Dock = DockStyle.Bottom, Height = 34 };
+            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
             okButton.Click += (_, __) => Close();
 
             Controls.Add(messageLabel);
