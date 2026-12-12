@@ -36,6 +36,7 @@ class SocialCapture @Inject constructor(
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val genericContinuity = GenericWindowContinuity()
     private val identity = ConversationIdentity()
     private val staged = StagedConversationCapture(
         eligible = {
@@ -68,12 +69,14 @@ class SocialCapture @Inject constructor(
             if (paused) synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
+                genericContinuity.clear()
                 staged.invalidateAll()
             }
         }
         rules.addRulesAppliedListener {
             synchronized(lock) {
                 conversationSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
+                genericContinuity.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
                 staged.retainOnly { scope ->
                     MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
                 }
@@ -84,6 +87,7 @@ class SocialCapture @Inject constructor(
             synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
+                genericContinuity.clear()
                 staged.onPairingChanged()
             }
         }
@@ -180,16 +184,21 @@ class SocialCapture @Inject constructor(
             return // ADR-0008 §3
         }
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
-        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
             synchronized(lock) {
                 identity.onWindowStateChanged(pkg, userId = profileUserId)
-                conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                if (appKey == "whatsapp") {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                } else {
+                    genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
             }
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
             cancelTrailing(trailingScopeKey(pkg, profileUserId))
             synchronized(lock) {
                 conversationSeen.forgetApp(appKey)
+                genericContinuity.forgetApp(appKey)
                 staged.invalidateAll()
             }
             return
@@ -197,11 +206,7 @@ class SocialCapture @Inject constructor(
         if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup, profileUserId = profileUserId)
         }
-        val generationBefore = if (appKey == "whatsapp") {
-            synchronized(lock) { identity.windowGeneration(pkg, userId = profileUserId) }
-        } else {
-            0L
-        }
+        val generationBefore = synchronized(lock) { identity.windowGeneration(pkg, userId = profileUserId) }
         // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
         // An absent/foreign root must not consume the next real row's debounce slot.
         val root = rootProvider()?.let { candidate ->
@@ -234,14 +239,16 @@ class SocialCapture @Inject constructor(
             // Read the final window generation inside the same capture lock that serializes
             // onWindowStateChanged + invalidateWindowLinks, so a visit change after traversal
             // cannot slip between the generation check and snapshot acceptance.
-            val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg, userId = profileUserId) else 0L
+            val generationAfter = identity.windowGeneration(pkg, userId = profileUserId)
             if (consent.isPaused()) {
                 conversationSeen.clear()
+                genericContinuity.clear()
                 staged.invalidateAll()
                 return
             }
             if (!rules.socialMonitoringEnabled(appKey)) {
                 conversationSeen.forgetApp(appKey)
+                genericContinuity.forgetApp(appKey)
                 staged.invalidateAll()
                 return
             }
@@ -315,9 +322,13 @@ class SocialCapture @Inject constructor(
             )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
+            val stableVisit = generationBefore == generationAfter
+            if (!stableVisit) {
+                genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
+            }
+            val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
             val ordinals = mutableMapOf<String, Int>()
-            for (message in messages) {
-                val redacted = TextRedaction.redact(message)
+            val candidates = messages.map { message ->
                 val signature = ConversationCapturePolicy.occurrenceSignature(message)
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
@@ -326,6 +337,20 @@ class SocialCapture @Inject constructor(
                 } else {
                     "$appKey:u$profileUserId:screen:$signature:$ordinal"
                 }
+                occurrenceId to message
+            }
+            val toEnqueue = genericContinuity.filterOccurrences(
+                appKey = appKey,
+                packageId = pkg,
+                userId = profileUserId,
+                windowId = windowId,
+                contact = contact,
+                occurrences = candidates,
+                windowGeneration = if (stableVisit) generationAfter else null,
+                allowWindowLink = stableVisit,
+            )
+            for ((occurrenceId, message) in toEnqueue) {
+                val redacted = TextRedaction.redact(message)
                 queue.enqueue(
                     appKey,
                     contact,
@@ -544,6 +569,7 @@ class SocialCapture @Inject constructor(
     fun onMonitoringPaused() = synchronized(lock) {
         cancelAllTrailing()
         conversationSeen.clear()
+        genericContinuity.clear()
         staged.invalidateAll()
     }
 
