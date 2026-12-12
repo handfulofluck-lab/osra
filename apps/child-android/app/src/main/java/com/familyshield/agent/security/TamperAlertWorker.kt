@@ -158,21 +158,17 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
-                }
-                if (type == TYPE_ACCESSIBILITY_OFF) {
-                    val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
-                    if (com.familyshield.agent.services.AccessibilityMonitorService.isRunning) {
-                        // Service already rebound while an offline or Doze-delayed off alert was pending:
-                        // emit the calm "back on" update + immediate telemetry right behind it.
-                        TamperState.consumeAccessibilityOffReportedAt(applicationContext)
-                        enqueue(applicationContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
-                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                            "telemetry_accessibility_restored",
-                            ExistingWorkPolicy.REPLACE,
-                            OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+                    if (type == TYPE_ACCESSIBILITY_OFF) {
+                        val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+                        // #1726 follow-up (Fable): lock around `isRunning` check + `setAccessibilityOffReportedAt`
+                        // so a rebind racing the post-send write can never strand the "back on" update.
+                        AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                            withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                            isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                            consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(applicationContext) },
+                            recordOffReported = { TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs) },
+                            emitRestored = { emitAccessibilityRestoredNow(applicationContext, offAtMs) },
                         )
-                    } else {
-                        TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs)
                     }
                 }
             }
@@ -304,6 +300,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         const val TYPE_BLOCK_BYPASS = "block_bypass"
         /** Issue #1174: paired phone has not finished required onboarding permissions yet. */
         const val TYPE_SETUP_INCOMPLETE = "setup_incomplete_permissions"
+        /** Issue #1236: MIUI silently aborted Lock/Block/Guard Activity starts; fallback cover raised. */
+        const val TYPE_MIUI_LAUNCH_BLOCKED = "miui_launch_blocked"
         /** Issue #1438: child turned system Location services off while protected. */
         const val TYPE_LOCATION_DISABLED = "location_disabled"
         /** Issue #1438: child turned system Location services back on after an off episode. */
@@ -343,6 +341,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
+            TYPE_MIUI_LAUNCH_BLOCKED to "MIUI blocked a protection screen",
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
@@ -355,6 +354,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",
             TYPE_BLOCK_BYPASS to "A blocked app stayed visible in picture-in-picture or split screen after the block screen was shown twice.",
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
+            TYPE_MIUI_LAUNCH_BLOCKED to "Xiaomi MIUI blocked OSRA from opening a protection screen. OSRA raised a fallback cover — check \"Display pop-up windows while running in the background\" in MIUI Other permissions.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
@@ -370,6 +370,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         ): Map<String, String> = when (type) {
             TYPE_BLOCK_BYPASS -> mapOf("type" to type, "app" to app, "layout" to layout)
             TYPE_SETUP_INCOMPLETE -> mapOf("type" to type, "missingGrants" to app)
+            TYPE_MIUI_LAUNCH_BLOCKED -> mapOf(
+                "type" to type,
+                "surface" to com.familyshield.agent.setup.MiuiBackstopSurface.fromWire(app).wire,
+            )
             TYPE_ACCESSIBILITY_OFF -> buildMap {
                 put("type", type)
                 if (accessibilityState.isNotBlank()) put("accessibilityState", accessibilityState)
@@ -405,6 +409,18 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // without eventAtMs (<= 0) stay null rather than colliding on 0.
             TYPE_VPN_REVOKED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.vpnRevokedKey(deviceId, it) }
             TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
+            TYPE_MIUI_LAUNCH_BLOCKED -> {
+                val instantMs = if (eventAtMs > 0L) eventAtMs else System.currentTimeMillis()
+                val dayUtc = java.time.Instant.ofEpochMilli(instantMs)
+                    .atOffset(java.time.ZoneOffset.UTC)
+                    .toLocalDate()
+                    .toString()
+                com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.dedupeKey(
+                    deviceId = deviceId,
+                    surface = com.familyshield.agent.setup.MiuiBackstopSurface.fromWire(app),
+                    dayUtc = dayUtc,
+                )
+            }
             TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
             TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
             // #1707: one row per episode; a retry of the same episode carries the same instant.
@@ -522,6 +538,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // U1: one work item per unbind, so a second one cannot cancel the first one's retry.
             (type == TYPE_ACCESSIBILITY_OFF || type == TYPE_ACCESSIBILITY_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
+            // Issue #1236: keep Lock, Block, and Guard backstop alerts on independent work chains.
+            type == TYPE_MIUI_LAUNCH_BLOCKED ->
+                "tamper_alert_${type}_${com.familyshield.agent.setup.MiuiBackstopSurface.fromWire(app).wire}"
             // #1305 Item 30: one work item per VPN revocation instant so a new disconnect cannot cancel an older retry.
             type == TYPE_VPN_REVOKED && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             // #1438: one work item per location off/on transition so a rapid toggle never cancels the off-alert retry.
@@ -912,7 +931,13 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             }
                             if (postedNow) {
                                 if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
-                                    TamperState.setAccessibilityOffReportedAt(appContext, eventAtMs)
+                                    AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                                        withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                                        isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                                        consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(appContext) },
+                                        recordOffReported = { TamperState.setAccessibilityOffReportedAt(appContext, eventAtMs) },
+                                        emitRestored = { emitAccessibilityRestoredNow(appContext, eventAtMs) },
+                                    )
                                 }
                                 Log.i(
                                     TAG,
@@ -923,6 +948,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     }
                 }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry", it) }
             }
+        }
+
+        /**
+         * #1706 / #1726 follow-up: enqueues the calm "back on" recovery alert and an immediate
+         * telemetry upload once an `accessibility_off` POST lands after the service already rebound.
+         */
+        internal fun emitAccessibilityRestoredNow(context: Context, offAtMs: Long) {
+            val appContext = context.applicationContext
+            enqueue(appContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
+            WorkManager.getInstance(appContext).enqueueUniqueWork(
+                "telemetry_accessibility_restored",
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+            )
         }
     }
 }
