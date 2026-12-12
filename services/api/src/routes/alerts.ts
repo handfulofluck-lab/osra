@@ -99,6 +99,17 @@ const InternalAlertSchema = z.object({
 
 type AuthedUser = { familyId: string };
 
+function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
+  switch (reason) {
+    case "notifications_blocked":
+      return "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.";
+    case "verification_refused":
+      return "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.";
+    default:
+      return "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.";
+  }
+}
+
 export async function alertsRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -522,11 +533,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       isUpdateDeclined && !isUpdateBlocked && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
         ? acceptedMetadata.reason
         : "aborted";
+    const updateBlockedReason = acceptedMetadata.reason === "notifications_blocked" ||
+      acceptedMetadata.reason === "verification_refused" ? acceptedMetadata.reason : "system_blocked";
     if (isUpdateBlocked) {
       acceptedMetadata = {
         type: "update_blocked",
         ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
-        reason: "system_blocked",
+        reason: updateBlockedReason,
       };
       if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
         effectiveDedupeKey = updateBlockedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
@@ -661,7 +674,7 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? "Blocked site opened"
             : effectiveTitle,
       body: isUpdateBlocked
-        ? "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it."
+        ? updateBlockedAlertBody(updateBlockedReason)
         : isUpdateDeclined
           ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
           : redactSite

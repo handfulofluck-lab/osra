@@ -140,7 +140,7 @@ internal object UpdateBlockedNotifier {
     private const val TAG = "UpdateBlockedNotifier"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun reportBlocked(context: Context, targetVersion: Long) {
+    fun reportBlocked(context: Context, targetVersion: Long, reason: String) {
         val appContext = context.applicationContext
         val entry = runCatching {
             EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
@@ -151,12 +151,12 @@ internal object UpdateBlockedNotifier {
         if (!state.claimBlockedAlert(originEnrollmentKey, effectiveVersion)) return
 
         scope.launch {
-            when (postForEnrollment(appContext, originEnrollmentKey, effectiveVersion)) {
+            when (postForEnrollment(appContext, originEnrollmentKey, effectiveVersion, reason)) {
                 BlockedAlertSendOutcome.SENT -> Unit
                 BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT ->
                     UpdateBlockedAlertWorker.cancel(appContext, originEnrollmentKey, effectiveVersion)
                 BlockedAlertSendOutcome.RETRY_TRANSIENT ->
-                    UpdateBlockedAlertWorker.enqueue(appContext, originEnrollmentKey, effectiveVersion)
+                    UpdateBlockedAlertWorker.enqueue(appContext, originEnrollmentKey, effectiveVersion, reason)
             }
         }
     }
@@ -173,6 +173,7 @@ internal object UpdateBlockedNotifier {
         targetVersion: Long,
         readCurrentEnrollment: suspend () -> BlockedAlertEnrollment?,
         postAlert: suspend (com.familyshield.agent.network.dto.AlertDto) -> Unit,
+        reason: String = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED,
     ): BlockedAlertSendOutcome {
         if (originEnrollmentKey.isBlank() || targetVersion <= 0L) {
             return BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT
@@ -195,6 +196,7 @@ internal object UpdateBlockedNotifier {
             childId = childId,
             deviceId = deviceId,
             targetVersion = targetVersion,
+            reason = reason,
         )
         // Re-confirm ownership immediately before invoking network transport (#1752 note c).
         val preSend = readCurrentEnrollment()
@@ -232,6 +234,7 @@ internal object UpdateBlockedNotifier {
         appContext: Context,
         originEnrollmentKey: String,
         targetVersion: Long,
+        reason: String = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED,
     ): BlockedAlertSendOutcome = runCatching {
         withTimeout(DIRECT_TIMEOUT_MS) {
             val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
@@ -247,6 +250,7 @@ internal object UpdateBlockedNotifier {
                     )
                 },
                 postAlert = { alert -> entry.apiService().postInternalAlert(alert) },
+                reason = reason,
             )
             when (outcome) {
                 BlockedAlertSendOutcome.SENT ->
@@ -274,7 +278,8 @@ class UpdateBlockedAlertWorker(
         val targetVersion = inputData.getLong(KEY_TARGET_VERSION, 0L)
         val originEnrollmentKey = inputData.getString(KEY_ENROLLMENT_KEY)?.trim().orEmpty()
         if (targetVersion <= 0L || originEnrollmentKey.isEmpty()) return Result.success()
-        val outcome = UpdateBlockedNotifier.postForEnrollment(applicationContext, originEnrollmentKey, targetVersion)
+        val reason = inputData.getString(KEY_REASON) ?: FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
+        val outcome = UpdateBlockedNotifier.postForEnrollment(applicationContext, originEnrollmentKey, targetVersion, reason)
         return if (FullUpdateResultPolicy.shouldRetryBlockedAttempt(
                 retryTransient = outcome == BlockedAlertSendOutcome.RETRY_TRANSIENT,
                 runAttemptCount = runAttemptCount,
@@ -293,14 +298,16 @@ class UpdateBlockedAlertWorker(
         private const val KEY_TARGET_VERSION = "target_version"
         private const val KEY_ENROLLMENT_KEY = "enrollment_key"
         private const val MAX_ATTEMPTS = FullUpdateResultPolicy.MAX_BLOCKED_RETRY_ATTEMPTS
+        private const val KEY_REASON = "blocked_reason"
 
-        fun enqueue(context: Context, originEnrollmentKey: String, targetVersion: Long) {
+        fun enqueue(context: Context, originEnrollmentKey: String, targetVersion: Long, reason: String) {
             if (targetVersion <= 0L || originEnrollmentKey.isBlank()) return
             val request = OneTimeWorkRequestBuilder<UpdateBlockedAlertWorker>()
                 .setInputData(
                     workDataOf(
                         KEY_TARGET_VERSION to targetVersion,
                         KEY_ENROLLMENT_KEY to originEnrollmentKey.trim(),
+                        KEY_REASON to reason,
                     ),
                 )
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30L, TimeUnit.SECONDS)

@@ -1,5 +1,6 @@
 package com.familyshield.agent.update
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,11 @@ class FullUpdateInstallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, 0L)
+        if (intent.action == ACTION_SYSTEM_CONFIRMATION) {
+            openSystemConfirmation(targetVersion)
+            finish()
+            return
+        }
 
         if (!packageManager.canRequestPackageInstalls()) {
             Log.i(TAG, "unknown-sources permission missing on manual update tap; opening Settings")
@@ -77,6 +84,19 @@ class FullUpdateInstallActivity : ComponentActivity() {
         }
     }
 
+    private fun openSystemConfirmation(targetVersion: Long) {
+        val sessionId = intent.getIntExtra(EXTRA_SESSION_ID, -1)
+        val state = FullUpdateState(this)
+        val session = packageManager.packageInstaller.getSessionInfo(sessionId)
+        val confirmation = IntentCompat.getParcelableExtra(intent, EXTRA_SYSTEM_CONFIRMATION, Intent::class.java)
+        if (targetVersion != state.pendingVersion() || sessionId < 0 ||
+            session?.appPackageName != packageName || confirmation == null
+        ) return
+        runCatching { startActivity(confirmation) }
+            .onSuccess { state.markConfirmationPrompted(sessionId, targetVersion) }
+            .onFailure { Log.w(TAG, "failed to open system installer confirmation", it) }
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -87,6 +107,28 @@ class FullUpdateInstallActivity : ComponentActivity() {
         internal const val FILE_PROVIDER_AUTHORITY_SUFFIX = ".full_update.fileprovider"
         internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         const val EXTRA_TARGET_VERSION = "com.osratech.child.full.EXTRA_RETAINED_TARGET_VERSION"
+        private const val ACTION_SYSTEM_CONFIRMATION = "com.osratech.child.full.SHOW_UPDATE_CONFIRMATION"
+        private const val EXTRA_SESSION_ID = "com.osratech.child.full.UPDATE_CONFIRMATION_SESSION_ID"
+        private const val EXTRA_SYSTEM_CONFIRMATION = "com.osratech.child.full.SYSTEM_UPDATE_CONFIRMATION"
+
+        private fun confirmationRoute(context: Context) = Intent(context, FullUpdateInstallActivity::class.java)
+            .setAction(ACTION_SYSTEM_CONFIRMATION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        fun rememberConfirmation(context: Context, targetVersion: Long, sessionId: Int, confirmation: Intent) {
+            if (sessionId < 0 || targetVersion <= 0) return
+            val route = confirmationRoute(context)
+                .putExtra(EXTRA_TARGET_VERSION, targetVersion)
+                .putExtra(EXTRA_SESSION_ID, sessionId)
+                .putExtra(EXTRA_SYSTEM_CONFIRMATION, confirmation)
+            PendingIntent.getActivity(context, sessionId, route, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        fun pendingConfirmation(context: Context, sessionId: Int): PendingIntent? {
+            if (sessionId < 0) return null
+            return PendingIntent.getActivity(context, sessionId, confirmationRoute(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+        }
 
         fun createIntent(context: Context, targetVersion: Long): Intent =
             Intent(context, FullUpdateInstallActivity::class.java)
