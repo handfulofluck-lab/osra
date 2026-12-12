@@ -149,7 +149,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         return BytesWritten(size, digest.digest().joinToString("") { "%02x".format(it) })
     }
 
-    class ResultReceiver : BroadcastReceiver() {
+    open class ResultReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != RESULT_ACTION) return
             val state = FullUpdateState(context)
@@ -168,7 +168,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     // #1646: always route through the short Play Protect walkthrough right before
                     // the system installer opens (every update that needs a tap, not only the first).
                     val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
-                    FullUpdateNotice.show(context, guide, R.string.full_update_install)
+                    showInstallConfirmation(context, guide)
                 }
                 FullUpdateResultPolicy.Outcome.INSTALLED -> {
                     val activeRetained = state.retainedUpdate()
@@ -216,6 +216,10 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 }
             }
             reporter?.let { reportCapabilitiesAsync(it) }
+        }
+
+        internal open fun showInstallConfirmation(context: Context, guide: Intent) {
+            FullUpdateNotice.show(context, guide, R.string.full_update_install)
         }
 
         private fun reportCapabilitiesAsync(reporter: UsageReporter) {

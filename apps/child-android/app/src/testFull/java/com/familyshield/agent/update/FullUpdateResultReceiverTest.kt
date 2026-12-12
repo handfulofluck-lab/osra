@@ -1,7 +1,5 @@
 package com.familyshield.agent.update
 
-import android.app.Notification
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,10 +23,7 @@ class FullUpdateResultReceiverTest {
     fun `confirmation notice does not wait for capability upload`() {
         val context = Mockito.mock(Context::class.java)
         val preferences = FakePreferences()
-        val notifications = Mockito.mock(NotificationManager::class.java)
         Mockito.`when`(context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)).thenReturn(preferences)
-        Mockito.`when`(context.getSystemService(NotificationManager::class.java)).thenReturn(notifications)
-        Mockito.`when`(context.getString(Mockito.anyInt())).thenReturn("synthetic")
         FullUpdateState(context).recordCheckResult("test", 1_000L, "downloaded")
         val intent = Mockito.mock(Intent::class.java)
         Mockito.`when`(intent.action).thenReturn("com.osratech.child.full.UPDATE_SESSION_RESULT")
@@ -40,6 +35,10 @@ class FullUpdateResultReceiverTest {
         val pending = Mockito.mock(BroadcastReceiver.PendingResult::class.java)
         val receiver = Mockito.spy(FullUpdater.ResultReceiver())
         Mockito.doReturn(pending).`when`(receiver).goAsync()
+        Mockito.doNothing().`when`(receiver).showInstallConfirmation(
+            Mockito.any(Context::class.java) ?: context,
+            Mockito.any(Intent::class.java) ?: confirmation,
+        )
         val settings = Mockito.mock(AgentSettings::class.java)
         val reporter = Mockito.mock(UsageReporter::class.java)
         val entry = Mockito.mock(WorkerEntryPoint::class.java)
@@ -70,9 +69,9 @@ class FullUpdateResultReceiverTest {
         try {
             future.get(2, TimeUnit.SECONDS)
             assertTrue(FullUpdateState(context).updateReport()?.lastResult == "prompted")
-            Mockito.verify(notifications).notify(
-                Mockito.eq(1425),
-                Mockito.nullable(Notification::class.java),
+            Mockito.verify(receiver).showInstallConfirmation(
+                Mockito.any(Context::class.java) ?: context,
+                Mockito.any(Intent::class.java) ?: confirmation,
             )
         } finally {
             response.complete(Unit)
