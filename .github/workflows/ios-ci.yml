@@ -176,6 +176,7 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testUnpairingDropsTheConfirmationAndTheRecordedCauses",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockKeepsOSRAAndPhoneOpenable",
+              "FamilyShieldAgentTests.DeviceCommandsTests/testCommandShieldOnlyLooksUpTokensForExplicitExemptions",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockAndAPauseInternetAckTheStoresOutcome",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockWithoutThePhoneExemptionAcksOkWithANote",
               "FamilyShieldAgentTests.ShieldTapPolicyTests/testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems",
@@ -205,11 +206,12 @@ jobs:
           # #1694 adds three school-week limit cases (434 -> 437); #1607 adds six daily-shield cases (437 -> 443)
           # and three threshold-marker cases (443 -> 446). #1744 adds one ring deadline case (446 -> 447). #1124 adds two ring-permission isolation cases (447 -> 449).
           # #857 adds one Arabic Screen Time footer case (449 -> 450). #1787 adds four shield-cause file-store cases (450 -> 454) and four tap-side cases (454 -> 458).
-          # #1320 adds six native shield action, localized-copy, and lock-precedence cases (458 -> 464).
+          # #1089 adds one command-shield exemption case (458 -> 459).
+          # #1320 adds six native shield action, localized-copy, and lock-precedence cases (459 -> 465).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 464:
-              print(f"macOS test count changed: expected 464, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 464:
+          if len(tests) != 465:
+              print(f"macOS test count changed: expected 465, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 465:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
