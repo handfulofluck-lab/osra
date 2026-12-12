@@ -5839,7 +5839,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cpCode => 'Authenticator code or recovery code';
 
   @override
-  String get cpCodeHint => 'Two-step sign-in is on, so a code is needed too.';
+  String get cpCodeHint =>
+      'Two-step verification is on, so a code is needed too.';
 
   @override
   String get cpBusy => 'Changing…';

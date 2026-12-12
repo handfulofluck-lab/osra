@@ -9329,7 +9329,7 @@ abstract class AppLocalizations {
   /// No description provided for @cpCodeHint.
   ///
   /// In en, this message translates to:
-  /// **'Two-step sign-in is on, so a code is needed too.'**
+  /// **'Two-step verification is on, so a code is needed too.'**
   String get cpCodeHint;
 
   /// No description provided for @cpBusy.

@@ -4008,7 +4008,7 @@
   "cpNewHint": "Use at least 12 characters.",
   "cpConfirm": "Type the new password again",
   "cpCode": "Authenticator code or recovery code",
-  "cpCodeHint": "Two-step sign-in is on, so a code is needed too.",
+  "cpCodeHint": "Two-step verification is on, so a code is needed too.",
   "cpBusy": "Changing…",
   "cpMismatch": "The two new passwords don't match.",
   "cpWrongCurrent": "Your current password isn't right.",
