@@ -11,7 +11,7 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
-import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
+import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -1338,6 +1338,9 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         message: l10n.alertReviewed,
         undoLabel: l10n.undo,
         duration: kAckUndoWindow,
+        // #1738: the acks wait for this to close, so it ends after the accessible window and when the app
+        // goes to the background. See [showUndoSnackBar].
+        accessibleWindow: kAckAccessibleUndoWindow,
         onUndo: () {},
       ).closed;
       if (reason == SnackBarClosedReason.action) {

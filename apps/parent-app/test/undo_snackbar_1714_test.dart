@@ -22,12 +22,19 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
   /// One app-wide messenger above every page, as in the real app, with the app's observer.
-  Widget app(Widget home) => MaterialApp(
-        navigatorObservers: [UndoSnackBarRouteObserver()],
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home,
-      );
+  /// [accessible] mirrors a phone running TalkBack/VoiceOver (`MediaQuery.accessibleNavigation`).
+  Widget app(Widget home, {bool accessible = false}) {
+    final material = MaterialApp(
+      navigatorObservers: [UndoSnackBarRouteObserver()],
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: home,
+    );
+    if (!accessible) return material;
+    // The flag reaches the app the way the platform delivers it: a MediaQuery above MaterialApp, so the
+    // app-wide ScaffoldMessenger below it can read it.
+    return MediaQuery(data: const MediaQueryData(accessibleNavigation: true), child: material);
+  }
 
   Widget nextPage() => Scaffold(
         appBar: AppBar(title: const Text('NEXT PAGE')),
@@ -37,7 +44,9 @@ void main() {
         ),
       );
 
-  Future<void> pumpHome(WidgetTester tester, {List<Widget> children = const []}) => tester.pumpWidget(app(
+  Future<void> pumpHome(WidgetTester tester,
+          {List<Widget> children = const [], bool accessible = false}) =>
+      tester.pumpWidget(app(
         Builder(
           builder: (context) => Scaffold(
             body: Column(children: [
@@ -57,6 +66,7 @@ void main() {
             ]),
           ),
         ),
+        accessible: accessible,
       ));
 
   ScaffoldMessengerState messengerOf(WidgetTester tester) =>
@@ -77,6 +87,51 @@ void main() {
     expect(find.text('Device renamed'), findsOneWidget);
     expect(find.text(en.undo), findsOneWidget);
 
+    await tester.pump(kUndoSnackBarDuration + const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('Device renamed'), findsNothing);
+    expect(reason, SnackBarClosedReason.timeout);
+  });
+
+  // #1733 (UI/UX Bureau): a parent on TalkBack or VoiceOver cannot reach "Undo" in four seconds, so in that
+  // mode the snackbar stays until they act or leave the page. Rows 1 and 2 above keep the four-second rule for
+  // everyone else; the guards below prove the switch is what changes it.
+  testWidgets('#1733 1: with a screen reader on, Undo does not time out after four seconds', (tester) async {
+    await pumpHome(tester, accessible: true);
+    var undone = false;
+    SnackBarClosedReason? reason;
+    show(tester, 'Reviewed', onUndo: () => undone = true).closed.then((r) => reason = r);
+    await tester.pumpAndSettle();
+    expect(find.text('Reviewed'), findsOneWidget);
+
+    await tester.pump(kUndoSnackBarDuration + const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Reviewed'), findsOneWidget, reason: 'a screen-reader user needs longer than four seconds');
+    expect(reason, isNull, reason: 'it must not have closed silently');
+
+    await tester.tap(find.text(en.undo));
+    await tester.pumpAndSettle();
+    expect(undone, isTrue);
+    expect(find.text('Reviewed'), findsNothing);
+  });
+
+  testWidgets('#1733 2: leaving the page still takes an accessible Undo snackbar with it', (tester) async {
+    await pumpHome(tester, accessible: true);
+    show(tester, 'Reviewed');
+    await tester.pumpAndSettle();
+    expect(find.text('Reviewed'), findsOneWidget);
+
+    await tester.tap(find.text('open page'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('#1733 3 guard: with a screen reader off the four-second window is unchanged', (tester) async {
+    await pumpHome(tester, accessible: false);
+    SnackBarClosedReason? reason;
+    show(tester, 'Device renamed').closed.then((r) => reason = r);
+    await tester.pumpAndSettle();
     await tester.pump(kUndoSnackBarDuration + const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(find.text('Device renamed'), findsNothing);
