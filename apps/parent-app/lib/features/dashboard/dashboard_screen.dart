@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/digits.dart';
+import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/field_question.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
@@ -23,6 +25,8 @@ import '../../widgets/error_retry_view.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/add_child_p04_screen.dart';
+import '../children/child_apps_list.dart' show formatAppLimit;
+import '../children/child_platform.dart';
 import '../children/consent_step.dart';
 import '../map/child_location_view.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
@@ -323,14 +327,34 @@ class ChildCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
-    final device = overview?.devicesFor(child.id).firstOrNull;
+    final devices = overview?.devicesFor(child.id) ?? const <Device>[];
+    final device = devices.firstOrNull;
+    final iphoneOnly = isIphoneOnlyChild(devices);
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
     // #406: a refused location read is not "no location yet" — the child card says so (Claude's ruling).
     final locationRefused = locationValue.hasError && ReadPermissionRequired.isRefusal(locationValue.error!);
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
-    final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
-    final progress = dailyLimit > 0 ? (child.screenTimeTodayMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
+    var dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
+    var usedMinutes = child.screenTimeTodayMinutes;
+    if (child.screenTimeUsageDay != null) {
+      final primary = selectPrimaryHomeDevice(devices);
+      final history = primary == null
+          ? const <DeviceCommand>[]
+          : ref.watch(deviceCommandHistoryProvider(primary.id)).valueOrNull ??
+              const <DeviceCommand>[];
+      final time = computeHomeTimeSummary(
+        usedMinutes: usedMinutes,
+        usageDay: child.screenTimeUsageDay,
+        rules: rules,
+        now: ref.watch(clockProvider)(),
+        utcOffsetMinutes: overview?.family.utcOffsetMinutes,
+        primaryDeviceHistory: history,
+      );
+      dailyLimit = time.effectiveLimitMinutes;
+      usedMinutes = time.usedMinutes;
+    }
+    final progress = dailyLimit > 0 ? (usedMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
     final live = ref.watch(liveActivityProvider)[child.id];
     final wellbeing = ref.watch(wellbeingProvider(child.id)).asData?.value;
 
@@ -419,61 +443,95 @@ class ChildCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Builder(
-                    builder: (context) {
-                      final style = Theme.of(context).textTheme.bodySmall;
-                      final valueText = dailyLimit > 0
-                          ? l10n.screenTimeValue(child.screenTimeTodayMinutes, dailyLimit)
-                          : l10n.minutesShort(child.screenTimeTodayMinutes);
-                      final screenWidth = MediaQuery.sizeOf(context).width;
-                      final isWide = screenWidth >= 600;
-                      // ListView horizontal padding (AppSpace.md * 2, plus AppSpace.md col gap on wide) + Card default margin (8) + Card padding (AppSpace.md * 2).
-                      final maxContentWidth = isWide
-                          ? (screenWidth - AppSpace.md * 3) / 2 - AppSpace.md * 2 - 8
-                          : screenWidth - AppSpace.md * 4 - 8;
-                      final scaler = MediaQuery.textScalerOf(context);
-                      final direction = Directionality.of(context);
-                      final labelPainter = TextPainter(
-                        text: TextSpan(text: l10n.screenTime, style: style),
-                        maxLines: 1,
-                        textDirection: direction,
-                        textScaler: scaler,
-                      )..layout();
-                      final labelWidth = labelPainter.width;
-                      labelPainter.dispose();
-                      final valuePainter = TextPainter(
-                        text: TextSpan(text: valueText, style: style),
-                        maxLines: 1,
-                        textDirection: direction,
-                        textScaler: scaler,
-                      )..layout();
-                      final valueWidth = valuePainter.width;
-                      valuePainter.dispose();
-                      if (labelWidth + AppSpace.sm + valueWidth <= maxContentWidth) {
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  if (iphoneOnly) ...[
+                    // #1046 (UI/UX Bureau 7120870405): Apple keeps per-app minutes on the child's
+                    // iPhone. Replace the "0 / 120 min" bar with the plain iPhone line while keeping
+                    // the daily limit visible.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_iphone,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.xs),
+                        Expanded(
+                          child: Text(
+                            l10n.screenTimeShownOnIphone(firstStrongIsolate(child.displayName)),
+                            key: ValueKey('iphoneScreenTime-${child.id}'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (dailyLimit > 0) ...[
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        l10n.appStateLimit(formatAppLimit(l10n, dailyLimit)),
+                        key: ValueKey('iphoneDailyLimit-${child.id}'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ] else ...[
+                    Builder(
+                      builder: (context) {
+                        final style = Theme.of(context).textTheme.bodySmall;
+                        final valueText = dailyLimit > 0
+                            ? l10n.screenTimeValue(usedMinutes, dailyLimit)
+                            : l10n.minutesShort(usedMinutes);
+                        final screenWidth = MediaQuery.sizeOf(context).width;
+                        final isWide = screenWidth >= 600;
+                        // ListView horizontal padding (AppSpace.md * 2, plus AppSpace.md col gap on wide) + Card default margin (8) + Card padding (AppSpace.md * 2).
+                        final maxContentWidth = isWide
+                            ? (screenWidth - AppSpace.md * 3) / 2 - AppSpace.md * 2 - 8
+                            : screenWidth - AppSpace.md * 4 - 8;
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final direction = Directionality.of(context);
+                        final labelPainter = TextPainter(
+                          text: TextSpan(text: l10n.screenTime, style: style),
+                          maxLines: 1,
+                          textDirection: direction,
+                          textScaler: scaler,
+                        )..layout();
+                        final labelWidth = labelPainter.width;
+                        labelPainter.dispose();
+                        final valuePainter = TextPainter(
+                          text: TextSpan(text: valueText, style: style),
+                          maxLines: 1,
+                          textDirection: direction,
+                          textScaler: scaler,
+                        )..layout();
+                        final valueWidth = valuePainter.width;
+                        valuePainter.dispose();
+                        if (labelWidth + AppSpace.sm + valueWidth <= maxContentWidth) {
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(l10n.screenTime, style: style),
+                              const SizedBox(width: AppSpace.sm),
+                              Flexible(child: Text(valueText, style: style, textAlign: TextAlign.end)),
+                            ],
+                          );
+                        }
+                        // NOTE: stack end-aligned when tight so neither label nor value truncates with ellipsis at high scale.
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(l10n.screenTime, style: style),
-                            const SizedBox(width: AppSpace.sm),
-                            Flexible(child: Text(valueText, style: style, textAlign: TextAlign.end)),
+                            const SizedBox(height: AppSpace.xs),
+                            Text(valueText, style: style, textAlign: TextAlign.end),
                           ],
                         );
-                      }
-                      // NOTE: stack end-aligned when tight so neither label nor value truncates with ellipsis at high scale.
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(l10n.screenTime, style: style),
-                          const SizedBox(height: AppSpace.xs),
-                          Text(valueText, style: style, textAlign: TextAlign.end),
-                        ],
-                      );
-                    },
-                  ),
-                  if (dailyLimit > 0) ...[
-                    const SizedBox(height: AppSpace.xs),
-                    LinearProgressIndicator(value: progress),
+                      },
+                    ),
+                    if (dailyLimit > 0) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      LinearProgressIndicator(value: progress),
+                    ],
                   ],
                   if (wellbeing != null) ...[
                     const SizedBox(height: AppSpace.sm),
@@ -660,8 +718,8 @@ void openAddChildFlow(BuildContext context, WidgetRef ref) {
   showDialog(context: context, builder: (_) => const AddChildDialog());
 }
 
-/// Two-step add-child dialog: parental consent first (method + jurisdiction
-/// matching the family region), then the child's details.
+/// Two-step add-child dialog: parental consent first (the parent's declaration tick-box, #1291, and the
+/// jurisdiction matching the family region), then the child's details.
 /// Issue #437 review: the one consent refusal a *creation* dialog can act on. The child does not exist
 /// yet, so "open Parental consent on the child's page" would point at a page that is not there — the
 /// fix is the dialog's own region dropdown, and the sentence names the region the server expected.
@@ -680,7 +738,7 @@ class AddChildDialog extends ConsumerStatefulWidget {
 class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   final _name = TextEditingController();
   final _birthYear = TextEditingController();
-  String _method = kConsentMethods.first;
+  bool _affirmed = false;
   late String _jurisdiction;
   bool _consentDone = false;
   bool _busy = false;
@@ -712,7 +770,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
         'birthYear': int.tryParse(normalizeDigits(_birthYear.text.trim())) ?? DateTime.now().year,
-        'consent': {'method': _method, 'jurisdiction': _jurisdiction},
+        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
@@ -739,12 +797,13 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
             if (!_consentDone) ...[
-              // The notice and the method picker are shared with the consent
-              // screen's "give consent again" action (#437 part B), so the
-              // wording cannot drift between the two places a parent consents.
-              ConsentStep(
-                method: _method,
-                onMethodChanged: (m) => setState(() => _method = m),
+              // The notice and the declaration tick-box are shared with the consent screen's "give
+              // consent again" action (#437 part B, #1291), so the wording cannot drift between the
+              // places a parent consents.
+              GuardianDeclaration(
+                affirmed: _affirmed,
+                onChanged: (v) => setState(() => _affirmed = v),
+                notice: l10n.consentNotice,
               ),
               const SizedBox(height: AppSpace.md),
               FieldQuestion(
@@ -802,11 +861,15 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
-          onPressed: _busy ? null : (_consentDone ? _createChild : _recordConsent),
-          child: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+        // #1291: Continue stays off until the declaration is ticked; a screen reader is told why.
+        Semantics(
+          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          child: FilledButton(
+            onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+          ),
         ),
       ],
     );

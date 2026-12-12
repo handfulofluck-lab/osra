@@ -77,6 +77,10 @@ data class PendingScanEntity(
     val createdAt: Long,
     val attempts: Int = 0,
     val contactUncertain: Boolean = false,
+    /** #1642: true when captured from a Dual Messenger / Dual Apps clone profile (userId > 0). */
+    val secondCopy: Boolean = false,
+    /** #1708: "inbound" | "outbound" when verified, or null when direction could not be confirmed. */
+    val direction: String? = null,
 )
 
 /**

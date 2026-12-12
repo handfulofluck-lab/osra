@@ -21,6 +21,11 @@ int _int(dynamic v, [int fallback = 0]) {
 
 bool _bool(dynamic v, [bool fallback = false]) => v is bool ? v : fallback;
 String? _strOrNull(dynamic v) => v == null ? null : _str(v);
+
+String? _blankToNull(String? v) {
+  final t = v?.trim();
+  return (t == null || t.isEmpty) ? null : t;
+}
 double? _doubleOrNull(dynamic v) {
   if (v is num) return v.isFinite ? v.toDouble() : null;
   if (v is String) {
@@ -150,6 +155,7 @@ class Child {
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
+  final String? screenTimeUsageDay;
 
   /// Issue #475: the ruleset's version and the version the child's phones report they have applied.
   ///
@@ -167,6 +173,7 @@ class Child {
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
+    this.screenTimeUsageDay,
     this.rulesVersion,
     this.appliedRulesVersion,
   });
@@ -179,6 +186,7 @@ class Child {
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(json['screenTimeTodayMinutes']),
+        screenTimeUsageDay: _strOrNull(json['screenTimeUsageDay']),
         rulesVersion:
             json['rulesVersion'] is num ? _int(json['rulesVersion']) : null,
         appliedRulesVersion: json['appliedRulesVersion'] is num
@@ -207,6 +215,10 @@ class Device {
   final String childId;
   final String platform;
   final String model;
+
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware [model].
+  final String? displayName;
   final String osVersion;
   final String status;
   final int batteryPct;
@@ -233,11 +245,28 @@ class Device {
   /// Whether the server sent [setupCompletedAt], distinguishing an explicit null from a legacy response.
   final bool hasSetupCompletedAtField;
 
+  /// ADR-0060 (#1687): the OSRA app on this device, as its last authenticated request reported it
+  /// (`child-android`, `child-ios`, `agent-desktop`, `agent-macos`). Null until the device reports.
+  final String? clientApp;
+
+  /// The app's version name, for example `0.2.0`. Null until the device reports.
+  final String? clientVersion;
+
+  /// The app's build number, for example `1788`. Null until the device reports.
+  final int? clientBuild;
+
+  /// The app's edition as reported (`full` or `play` on Android).
+  final String? clientFlavour;
+
+  /// When the server last saw the reported app change (an update). Null on servers before #1683.
+  final DateTime? clientChangedAt;
+
   const Device({
     required this.id,
     required this.childId,
     required this.platform,
     required this.model,
+    this.displayName,
     required this.osVersion,
     required this.status,
     required this.batteryPct,
@@ -248,6 +277,11 @@ class Device {
     this.capabilityFlavour = '',
     this.setupCompletedAt,
     this.hasSetupCompletedAtField = false,
+    this.clientApp,
+    this.clientVersion,
+    this.clientBuild,
+    this.clientFlavour,
+    this.clientChangedAt,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -255,6 +289,10 @@ class Device {
         childId: _str(json['childId']),
         platform: _str(json['platform']),
         model: _str(json['model']),
+        displayName: () {
+          final raw = _strOrNull(json['displayName'])?.trim();
+          return (raw == null || raw.isEmpty) ? null : raw;
+        }(),
         osVersion: _str(json['osVersion']),
         status: _str(json['status'], 'offline'),
         batteryPct: _int(json['batteryPct']),
@@ -262,6 +300,13 @@ class Device {
         pushToken: _strOrNull(json['pushToken']),
         setupCompletedAt: DateTime.tryParse(_str(json['setupCompletedAt'])),
         hasSetupCompletedAtField: json.containsKey('setupCompletedAt'),
+        clientApp: _blankToNull(_strOrNull(json['clientApp'])),
+        clientVersion: _blankToNull(_strOrNull(json['clientVersion'])),
+        clientBuild: json['clientBuild'] is int && (json['clientBuild'] as int) > 0
+            ? json['clientBuild'] as int
+            : null,
+        clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
+        clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -306,6 +351,44 @@ class Device {
   /// "no report yet". A setup that failed to parse comes back the same way
   /// (`services/api/src/lib/capabilities.ts` `setupFor`), so this is the one test both cases share.
   bool get hasCapabilityReport => setup?.reportedAt != null;
+
+  /// #1574: whether a parent-chosen custom name distinct from [model] is currently set.
+  bool get hasCustomName {
+    final custom = displayName?.trim();
+    if (custom == null || custom.isEmpty) return false;
+    return custom != model.trim();
+  }
+
+  /// #1574: single source of truth for the parent-facing device label across every surface.
+  String get effectiveName {
+    final custom = displayName?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return model;
+  }
+
+  /// #1574: returns a copy with an updated [displayName] (pass null to reset to hardware [model]).
+  Device withDisplayName(String? nextDisplayName) => Device(
+        id: id,
+        childId: childId,
+        platform: platform,
+        model: model,
+        displayName: nextDisplayName,
+        osVersion: osVersion,
+        status: status,
+        batteryPct: batteryPct,
+        lastSeen: lastSeen,
+        pushToken: pushToken,
+        setup: setup,
+        capabilityGrants: capabilityGrants,
+        capabilityFlavour: capabilityFlavour,
+        setupCompletedAt: setupCompletedAt,
+        hasSetupCompletedAtField: hasSetupCompletedAtField,
+        clientApp: clientApp,
+        clientVersion: clientVersion,
+        clientBuild: clientBuild,
+        clientFlavour: clientFlavour,
+        clientChangedAt: clientChangedAt,
+      );
 }
 
 /// ADR-0034 decision 3 — the "Phone setup" answer for one device.
@@ -328,6 +411,7 @@ class DeviceSetup {
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
   final bool updateStale;
+  final PendingUpdate? pendingUpdate;
 
   const DeviceSetup({
     this.reportedAt,
@@ -338,12 +422,17 @@ class DeviceSetup {
     this.profiles,
     this.groups,
     this.updateStale = false,
+    this.pendingUpdate,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        pendingUpdate: json['pendingUpdate'] is Map
+            ? PendingUpdate.tryFromJson(
+                Map<String, dynamic>.from(json['pendingUpdate'] as Map))
+            : null,
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)
@@ -380,6 +469,34 @@ class DeviceSetup {
   /// `not_supported` (the server's word), so an absent key is "the phone did not say", and the screen says
   /// nothing rather than something false.
   String? feature(String key) => features[key];
+}
+
+/// #1646: current vs ready build codes for a waiting Child Full over-the-air update.
+class PendingUpdate {
+  final int currentBuild;
+  final int readyBuild;
+  final DateTime? detectedAt;
+
+  const PendingUpdate({
+    required this.currentBuild,
+    required this.readyBuild,
+    this.detectedAt,
+  });
+
+  static PendingUpdate? tryFromJson(Map<String, dynamic> json) {
+    final current = json['currentBuild'];
+    final ready = json['readyBuild'];
+    final currentInt = current is num ? current.toInt() : null;
+    final readyInt = ready is num ? ready.toInt() : null;
+    if (currentInt == null || readyInt == null || currentInt <= 0 || readyInt <= currentInt) {
+      return null;
+    }
+    return PendingUpdate(
+      currentBuild: currentInt,
+      readyBuild: readyInt,
+      detectedAt: DateTime.tryParse(_str(json['detectedAt'])),
+    );
+  }
 }
 
 /// osra-security#6 item 2 — how many other users or profiles the phone holds, and of what kinds.
@@ -555,6 +672,10 @@ const kRecommendedCategories = [
   'warez',
   'ai_chatbots',
 ];
+
+/// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
+/// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings
 /// (e.g. pornography, gambling) matching the server's category list.

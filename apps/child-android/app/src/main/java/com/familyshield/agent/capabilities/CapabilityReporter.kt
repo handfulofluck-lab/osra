@@ -85,6 +85,8 @@ class CapabilityReporter @Inject constructor(
             profiles = profiles.read(),
             installUpdates = updater?.installPermission,
             updateStale = updater?.stale == true,
+            pendingUpdateBuild = updater?.pendingVersionCode,
+            pendingUpdateDetectedAtMs = updater?.pendingDetectedAtMs,
             // #1079: the honest state of the filter, from the same facts the sinkhole builds its table from.
             // Before this, the key kept its default and a phone with no pack reported `web_filter: ready`.
             webFilter = DnsFilterPolicy.enforcement(

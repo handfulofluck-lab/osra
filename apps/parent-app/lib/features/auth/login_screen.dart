@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +26,9 @@ import '../settings/phone_verify_screen.dart' show kCodeFieldErrors, phoneEnding
 /// [onboarding] is the first-run wizard's account step: it adds a back route
 /// to Welcome and names the causes a non-engineer can fix (wrong password,
 /// unreachable server) instead of showing the API's raw code.
+/// #1259: exactly six Western digits, after `normalizeDigits`.
+final RegExp _sixDigits = RegExp(r'^[0-9]{6}$');
+
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.onboarding = false, this.debug, this.builtIn});
 
@@ -48,6 +52,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _password = TextEditingController();
   final _code = TextEditingController();
   final _smsCode = TextEditingController();
+  final _codeFocus = FocusNode();
+
+  /// #1259: the server asked for the authenticator code, so the form is swapped for the code step.
+  /// The email and password stay in their controllers (memory only) and are resent with the code.
+  bool _mfaStep = false;
+
+  /// #1259: the last code sent was not accepted; shown as the code field's own error.
+  bool _mfaCodeWrong = false;
   bool _obscured = true;
   bool _serverTouched = false;
   String? _serverError;
@@ -65,6 +77,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _password.dispose();
     _code.dispose();
     _smsCode.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -82,11 +95,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// What the parent reads for [AuthState.error]: localized sentences on both
   /// the onboarding wizard and plain sign-in, never raw server codes or exceptions.
-  String? _authErrorText(AppLocalizations l10n, String? raw) {
+  String? _authErrorText(AppLocalizations l10n, String? raw, {String channel = 'whatsapp'}) {
     if (raw == null) return null;
     if (raw.startsWith(kValidationFailedPrefix)) return authFieldError(l10n, raw);
-    // #1305 item 13: SMS sign-in failures carry the API code; each maps to one plain sentence.
-    if (raw.startsWith('sms:')) return phoneMfaErrorText(l10n, raw.substring(4), atLogin: true);
+    // #1305 item 13 / #1645: phone-code sign-in failures carry the API code; each maps to one plain sentence.
+    if (raw.startsWith('sms:')) {
+      return phoneMfaErrorText(l10n, raw.substring(4), atLogin: true, channel: channel);
+    }
     if (raw == 'email_taken') return l10n.registerEmailTaken;
     return onboardingAuthError(l10n, raw);
   }
@@ -152,7 +167,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!_serverTouched && _server.text != serverUrl) {
       _server.text = serverUrl;
     }
-    final errorText = _authErrorText(l10n, auth.error);
+    final errorText = _authErrorText(l10n, auth.error, channel: auth.smsChallenge?.channel ?? 'sms');
     final builtIn = widget.builtIn ?? kDefaultServerUrl;
     final locked = isServerLocked(builtIn);
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);
@@ -172,7 +187,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           : null,
       body: auth.smsChallenge != null
           ? _smsStep(context, auth.smsChallenge!, errorText, auth.loading)
-          : Center(
+          : _mfaStep
+              ? _mfaCodeStep(context, errorText, auth.loading)
+              : Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpace.xl),
           child: ConstrainedBox(
@@ -282,18 +299,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpace.md),
-                TextField(
-                  controller: _code,
-                  keyboardType: TextInputType.number,
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  decoration: InputDecoration(
-                    labelText: l10n.mfaCodeLabel,
-                    helperText: l10n.mfaCodeHelper,
-                    helperMaxLines: 2,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                  ),
-                ),
+                // #1259: no authenticator field here. The code is asked for on its own step, and only when
+                // the server answers `mfa_required`.
                 if (errorText != null) ...[
                   const SizedBox(height: AppSpace.md),
                   Semantics(
@@ -341,7 +348,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ? null
                       : () async {
                           if (await _saveServer() == null) return;
-                          await _submit(() => ref.read(authProvider.notifier).login(_email.text.trim(), _password.text, normalizeDigits(_code.text)));
+                          await _submit(() => ref.read(authProvider.notifier).login(_email.text.trim(), _password.text));
+                          if (!mounted) return;
+                          // #1259: the password was right and two-step verification is on.
+                          if (ref.read(authProvider).error == kAuthMfaRequired) {
+                            ref.read(authProvider.notifier).clearError();
+                            _code.clear();
+                            setState(() {
+                              _mfaStep = true;
+                              _mfaCodeWrong = false;
+                            });
+                          }
                         },
                   icon: auth.loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.login),
                   label: Text(l10n.signIn),
@@ -391,6 +408,130 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  /// #1259 (UI/UX Bureau): the authenticator-code step. It replaces the form on the same route when the
+  /// server answers the password with `mfa_required`; the email and password are resent with the code.
+  Future<void> _verifyMfaCode() async {
+    final code = normalizeDigits(_code.text.trim());
+    // Codex (#1670 claim 4): six digits, not six characters. The field filters what is typed or pasted,
+    // and this guard holds whatever reaches the controller.
+    if (!_sixDigits.hasMatch(code) || ref.read(authProvider).loading) return;
+    await _submit(() => ref.read(authProvider.notifier).login(_email.text.trim(), _password.text, code));
+    if (!mounted) return;
+    final error = ref.read(authProvider).error;
+    // The server answers a wrong or expired code with `mfa_required` again (or `invalid_code`).
+    if (error == kAuthMfaRequired || error == 'Invalid authentication code') {
+      ref.read(authProvider.notifier).clearError();
+      _code.clear();
+      setState(() => _mfaCodeWrong = true);
+      _codeFocus.requestFocus();
+    }
+  }
+
+  /// "Use a different account": the code and the in-memory password go, the email stays.
+  void _leaveMfaStep() {
+    _code.clear();
+    _password.clear();
+    ref.read(authProvider.notifier).clearError();
+    setState(() {
+      _mfaStep = false;
+      _mfaCodeWrong = false;
+    });
+  }
+
+  Widget _mfaCodeStep(BuildContext context, String? errorText, bool loading) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpace.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            key: const ValueKey('mfaLoginStep'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.verified_user_outlined, size: 56),
+              const SizedBox(height: AppSpace.md),
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.mfaLoginStepTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                l10n.mfaLoginStepBody,
+                key: const ValueKey('mfaLoginBody'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpace.lg),
+              TextField(
+                key: const ValueKey('mfaLoginCode'),
+                controller: _code,
+                focusNode: _codeFocus,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                // A numeric keyboard does not restrict paste; Western, Arabic-Indic and Persian digits pass.
+                inputFormatters: [FilteringTextInputFormatter.allow(anyDigitPattern)],
+                autofillHints: const [AutofillHints.oneTimeCode],
+                maxLength: 6,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: l10n.mfaCodeFieldLabel,
+                  counterText: '',
+                  errorText: _mfaCodeWrong ? l10n.mfaLoginCodeWrong : null,
+                  // UI/UX Bureau (#1670): at 320 px and 200% text the line must wrap, never end in "…".
+                  errorMaxLines: 5,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
+                onChanged: (value) {
+                  if (_mfaCodeWrong) setState(() => _mfaCodeWrong = false);
+                  // The sixth digit submits; the button below does the same.
+                  if (_sixDigits.hasMatch(normalizeDigits(value.trim()))) _verifyMfaCode();
+                },
+                onSubmitted: loading ? null : (_) => _verifyMfaCode(),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(errorText,
+                      key: const ValueKey('loginError'),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger)),
+                ),
+              ],
+              const SizedBox(height: AppSpace.md),
+              FilledButton.icon(
+                key: const ValueKey('mfaLoginVerify'),
+                onPressed: loading ? null : _verifyMfaCode,
+                icon: loading
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.login),
+                label: Text(l10n.mfaLoginVerify),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              TextButton(
+                key: const ValueKey('lostAuthenticator'),
+                onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const MfaRecoveryScreen(),
+                )),
+                child: Text(l10n.mfaRecoveryLink, textAlign: TextAlign.center),
+              ),
+              TextButton(
+                key: const ValueKey('mfaLoginBack'),
+                onPressed: loading ? null : _leaveMfaStep,
+                child: Text(l10n.mfaLoginBack, textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// #1305 item 13 / ADR-0052: the texted-code step of an SMS sign-in. The password was right; the server
   /// sent a 6-digit code to the verified phone and answered with its masked ending.
   Widget _smsStep(BuildContext context, PhoneChallenge challenge, String? errorText, bool loading) {
@@ -401,6 +542,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final onField = raw != null && raw.startsWith('sms:') && kCodeFieldErrors.contains(raw.substring(4));
     Future<void> verify() => _submit(
         () => ref.read(authProvider.notifier).verifySmsLogin(normalizeDigits(_smsCode.text.trim())));
+    final isWhatsApp = challenge.isWhatsApp;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpace.xl),
@@ -410,15 +552,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             key: const ValueKey('smsLoginStep'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.sms_outlined, size: 56),
+              Icon(isWhatsApp ? Icons.chat_outlined : Icons.sms_outlined, size: 56),
               const SizedBox(height: AppSpace.md),
               Semantics(
                 header: true,
-                child: Text(l10n.smsLoginTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                child: Text(
+                  isWhatsApp ? l10n.whatsappLoginTitle : l10n.smsLoginTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: AppSpace.sm),
               Text(
-                l10n.smsLoginBody(phoneEnding(challenge.maskedPhone)),
+                isWhatsApp
+                    ? l10n.whatsappLoginBody(phoneEnding(challenge.maskedPhone))
+                    : l10n.smsLoginBody(phoneEnding(challenge.maskedPhone)),
                 key: const ValueKey('smsLoginBody'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,

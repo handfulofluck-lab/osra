@@ -4,6 +4,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
@@ -133,6 +134,13 @@ class PhoneSetupSection extends StatelessWidget {
           ],
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
+          if (setup.pendingUpdate case final pending?) ...[
+            const SizedBox(height: AppSpace.sm),
+            PlayProtectUpdateCard.updateWaiting(
+              childName: childName,
+              pendingUpdate: pending,
+            ),
+          ],
           if (const {'windows', 'macos'}
                   .contains(device.platform.toLowerCase()) &&
               setup.features['child_account_admin'] == 'degraded')

@@ -167,17 +167,34 @@ public sealed class ScreenTimePinGateTests : IDisposable
         var monDayObs = new Observed();
         Enforcer("4821", monDayObs).Evaluate(mondayDay);
         Assert.Equal("4821", Assert.Single(monDayObs.ShownPins));
+    }
 
-        SyncRules(
-            dailyLimitMinutes: 60,
-            weekendLimitMinutes: 1440,
-            bonusMinutesToday: 1440,
-            bedtimeStart: "21:00",
-            bedtimeEnd: "07:00");
-        var monBonusObs = new Observed();
-        Enforcer("4821", monBonusObs).Evaluate(mondayDay);
-        Assert.Empty(monBonusObs.ShownPins);
-        Assert.True(monBonusObs.Hidden >= 1);
+    // Mutants: reading the server total bypasses the first cap. Reading all local
+    // grants bypasses it too. Moving the daily bypass above bedtime skips the lock.
+    [Fact]
+    public void RestOfTodayUsesOnlyThatDaysLocalGrantAndPreservesBedtime()
+    {
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+        SyncRules(dailyLimitMinutes: 60, bonusMinutesToday: 1440,
+            bedtimeStart: "21:00", bedtimeEnd: "07:00");
+        _store.AddAppMinutes("chrome", 90);
+        _store.AddBonusMinutes(1440, yesterday);
+        var ordinary = new Observed();
+        Enforcer("4821", ordinary).Evaluate(today.AddHours(12));
+        Assert.Single(ordinary.ShownPins);
+
+        _store.AddBonusMinutes(1440, today);
+        var extended = new Observed();
+        Enforcer("4821", extended).Evaluate(today.AddHours(12));
+        Assert.Empty(extended.ShownPins);
+        Assert.True(extended.Hidden >= 1);
+        var bedtime = new Observed();
+        Enforcer("4821", bedtime).Evaluate(today.AddHours(22));
+        Assert.Single(bedtime.ShownPins);
+        Assert.Equal(1, bedtime.WorkstationLocks);
+
+        Assert.Equal(0, _store.BonusMinutesOn(today.AddDays(1)));
     }
 
     public void Dispose()

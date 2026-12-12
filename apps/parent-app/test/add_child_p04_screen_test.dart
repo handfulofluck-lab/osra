@@ -1,6 +1,6 @@
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
-import 'package:familyshield_parent/features/children/consent_step.dart';
+import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -142,6 +142,59 @@ void main() {
   });
 
   testWidgets(
+      '#1713: Add child, then Continue on the routine step, lands on pairing for the new child',
+      (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-new': (_) => ruleSetPayload('child-new'),
+      'PATCH /v1/rules/child-new': (_) => {'ok': true},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime(2026, 11, 27)),
+      ],
+      child: localizedTestApp(Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AddChildP04Screen(
+                jurisdiction: 'EU',
+                pairing: (_) => const Scaffold(body: Center(child: Text('PAIRING child-new'))),
+              ),
+            )),
+            child: const Text('DASHBOARD'),
+          ),
+        ),
+      )),
+    ));
+    await tester.tap(find.text('DASHBOARD'));
+    await tester.pumpAndSettle();
+    await fillValid(tester);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await submit(tester);
+
+    // The routine step comes first, and pairing is not shown yet.
+    expect(find.byType(SetupRoutineScreen), findsOneWidget);
+    expect(find.text('PAIRING child-new'), findsNothing);
+
+    final next = find.byKey(const ValueKey('setupRoutineContinue'));
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('PAIRING child-new'), findsOneWidget);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(find.byType(AddChildP04Screen), findsNothing);
+
+    // Back from pairing is the dashboard: neither the form nor the step comes back.
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('DASHBOARD'), findsOneWidget);
+  });
+
+  testWidgets(
       'privacy opens a sheet without consent, navigation, or losing the form',
       (tester) async {
     final api = FakeApiClient(standardRoutes());
@@ -217,7 +270,7 @@ void main() {
     expect(find.byType(AddChildP04Form), findsOneWidget);
     // F2 (#1305) mutant: put the shared method picker back on this screen and this row fails — the
     // add-child attestation is the guardian checkbox, not a choice of verification method.
-    expect(find.byType(ConsentStep), findsNothing,
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing,
         reason: 'the add-child screen must not offer the verification-method picker');
     expect(find.byKey(const ValueKey('p04ChildAge')), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingBirthYear')), findsNothing);

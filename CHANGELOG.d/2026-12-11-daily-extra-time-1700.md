@@ -1,0 +1,1 @@
+- **Windows Kids and parent Insights — extra time expires with the day (#1700).** Windows applies grants recorded for that day and continues to enforce bedtime. Insights counts acknowledged grants from the child's primary device for the family's current day. The database regression passed locally. Windows runner and device verification are pending.

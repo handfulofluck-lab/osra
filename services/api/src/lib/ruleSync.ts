@@ -119,18 +119,21 @@ export function agentBedtime<T extends Record<string, unknown>>(ruleSet: T): T {
 }
 
 /**
- * #1172: what an agent receives for School hours the parent switched off: no school days. Every agent build
- * already reads an empty day list as "no school window" (Android `RuleEngine` tests the day first; iOS and
- * Windows do not schedule School hours at all), so an older build that has never heard of
- * `schoolHoursEnabled` stops blocking too. The agents' daily limits do not read the school days (they split
- * on Saturday/Sunday), so nothing else changes on the child's device. The parent keeps the stored days, which
- * the limits editor reads.
+ * #1172 / #1202: what an agent receives for School hours the parent switched off: no school-window days
+ * (`schoolHours.days = []`), so every older and newer agent build disables the school-hours block window,
+ * while preserving the family's configured weekday set on `screenTime.schoolDays` so #1202 weekend-day
+ * limits (e.g. Fri/Sat for a Sun–Thu family) still match the parent editor when School hours are off.
  */
 export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T): T {
   const st = ruleSet.screenTime as Record<string, unknown> | undefined;
   if (!st || st.schoolHoursEnabled !== false) return ruleSet;
   const school = (st.schoolHours as Record<string, unknown> | undefined) ?? {};
-  return { ...ruleSet, screenTime: { ...st, schoolHours: { ...school, days: [] } } };
+  const schoolDays = Array.isArray(st.schoolDays)
+    ? st.schoolDays
+    : Array.isArray(school.days)
+      ? school.days
+      : [];
+  return { ...ruleSet, screenTime: { ...st, schoolDays, schoolHours: { ...school, days: [] } } };
 }
 
 /**

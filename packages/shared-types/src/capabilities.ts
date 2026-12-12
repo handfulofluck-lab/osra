@@ -161,6 +161,18 @@ export interface DeviceCapabilitiesV1 {
   source?: "tray";
   /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
   updateStatus?: "update_stale";
+  /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
+  pendingUpdate?: PendingUpdateReport;
+}
+
+/** #1646: current vs ready build codes for a waiting Child Full over-the-air update. */
+export interface PendingUpdateReport {
+  /** Installed build number (`versionCode`). */
+  currentBuild: number;
+  /** Verified ready build number (`versionCode`). */
+  readyBuild: number;
+  /** ISO-8601 instant when this pending update was first observed, when known. */
+  detectedAt?: string;
 }
 
 /** The largest serialized report the server accepts (A2). */
@@ -185,4 +197,5 @@ export interface DeviceSetup {
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  pendingUpdate?: PendingUpdateReport;
 }

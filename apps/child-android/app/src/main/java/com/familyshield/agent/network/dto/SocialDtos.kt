@@ -23,6 +23,10 @@ data class SocialScanDto(
     val source: String = "screen",
     /** Uncertain identity still scans and may join only its own source-scoped context, never a verified chat. */
     val contactUncertain: Boolean = false,
+    /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps); omitted for user 0. */
+    val secondCopy: Boolean? = null,
+    /** #1708: "inbound" | "outbound" when direction is verified, or null when not confirmed. */
+    val direction: String? = null,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */

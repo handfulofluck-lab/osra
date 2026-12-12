@@ -1,5 +1,6 @@
 package com.familyshield.agent.social
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.AgentSettings
@@ -93,12 +94,14 @@ class SocialCapture @Inject constructor(
     }
 
     /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
+    @JvmOverloads
     fun onAccessibilityEvent(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo? = { event.source },
         nowMs: Long = System.currentTimeMillis(),
         foregroundPackage: String? = null,
-    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage)
+        profileUserId: Int = 0,
+    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage, profileUserId = profileUserId)
 
     private fun nonWhatsAppRootProvider(
         event: AccessibilityEvent,
@@ -124,6 +127,7 @@ class SocialCapture @Inject constructor(
         nowMs: Long,
         scheduleTrailing: Boolean,
         foregroundPackage: String?,
+        profileUserId: Int = 0,
     ) {
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg)
@@ -147,11 +151,18 @@ class SocialCapture @Inject constructor(
                 scheduleTrailing,
                 eventWindowCleanup = cleanup,
                 eventPackage = event.packageName?.toString(),
+                profileUserId = profileUserId,
             )
         } finally {
             if (!keepWindowOpen) cleanup()
         }
     }
+
+    private fun debounceScopeKey(appKey: String, profileUserId: Int): String =
+        if (profileUserId == 0) SocialHeuristics.debounceKey(appKey) else "${SocialHeuristics.debounceKey(appKey)}:u$profileUserId"
+
+    private fun trailingScopeKey(pkg: String, profileUserId: Int): String =
+        if (profileUserId == 0) pkg else "$pkg:u$profileUserId"
 
     private fun capture(
         pkg: String,
@@ -162,6 +173,7 @@ class SocialCapture @Inject constructor(
         eventWindowCleanup: () -> Unit = {},
         bypassDebounce: Boolean = false,
         eventPackage: String? = null,
+        profileUserId: Int = 0,
     ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
@@ -169,10 +181,13 @@ class SocialCapture @Inject constructor(
         }
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
         if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
-            identity.onWindowStateChanged(pkg)
+            synchronized(lock) {
+                identity.onWindowStateChanged(pkg, userId = profileUserId)
+                conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+            }
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
-            cancelTrailing(pkg)
+            cancelTrailing(trailingScopeKey(pkg, profileUserId))
             synchronized(lock) {
                 conversationSeen.forgetApp(appKey)
                 staged.invalidateAll()
@@ -180,20 +195,25 @@ class SocialCapture @Inject constructor(
             return
         }
         if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup)
+            scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup, profileUserId = profileUserId)
         }
-        val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
+        val generationBefore = if (appKey == "whatsapp") {
+            synchronized(lock) { identity.windowGeneration(pkg, userId = profileUserId) }
+        } else {
+            0L
+        }
         // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
         // An absent/foreign root must not consume the next real row's debounce slot.
         val root = rootProvider()?.let { candidate ->
             if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
         } ?: return
+        val dKey = debounceScopeKey(appKey, profileUserId)
         synchronized(lock) {
-            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) {
+            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[dKey], nowMs)) {
                 root.recycle()
                 return
             }
-            lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
+            lastCaptureAt[dKey] = nowMs
         }
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
         val listEvidence = ListEvidence()
@@ -210,8 +230,11 @@ class SocialCapture @Inject constructor(
         } finally {
             root.recycle()
         }
-        val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         synchronized(lock) {
+            // Read the final window generation inside the same capture lock that serializes
+            // onWindowStateChanged + invalidateWindowLinks, so a visit change after traversal
+            // cannot slip between the generation check and snapshot acceptance.
+            val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg, userId = profileUserId) else 0L
             if (consent.isPaused()) {
                 conversationSeen.clear()
                 staged.invalidateAll()
@@ -227,6 +250,9 @@ class SocialCapture @Inject constructor(
                     texts,
                     packageId = pkg,
                     listItemCount = listEvidence.itemCount,
+                    containerLeft = listEvidence.containerLeft,
+                    containerRight = listEvidence.containerRight,
+                    isRtl = null,
                 ) ?: return
                 val assessment = identity.assess(
                     packageId = pkg,
@@ -236,9 +262,21 @@ class SocialCapture @Inject constructor(
                     windowGenerationAfter = generationAfter,
                     rereadHeader = rereadHeader,
                     pairingGeneration = settings.pairingGenerationSync(),
+                    userId = profileUserId,
                 )
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
-                val captures = conversationSeen.newCaptures(appKey, conversation, packageId = pkg).map {
+                val stableVisit = generationBefore == generationAfter
+                if (!stableVisit) {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
+                val captures = conversationSeen.newCaptures(
+                    appKey,
+                    conversation,
+                    packageId = pkg,
+                    userId = profileUserId,
+                    windowGeneration = if (stableVisit) generationAfter else null,
+                    allowWindowLink = stableVisit,
+                ).map {
                     it.copy(
                         verifiedChatKey = assessment.verifiedChatKey,
                         contactUncertain = assessment.contactUncertain,
@@ -253,6 +291,7 @@ class SocialCapture @Inject constructor(
                             direction = capture.direction,
                             occurrenceId = capture.occurrenceId,
                             redactedText = redacted,
+                            profileUserId = profileUserId,
                         )
                     }
                     // Display-label-only screen captures still queue below but never join context.
@@ -262,6 +301,8 @@ class SocialCapture @Inject constructor(
                         redacted,
                         occurrenceId = capture.occurrenceId,
                         contactUncertain = capture.contactUncertain,
+                        userId = profileUserId,
+                        direction = capture.direction,
                     )
                 }
                 return
@@ -280,13 +321,19 @@ class SocialCapture @Inject constructor(
                 val signature = ConversationCapturePolicy.occurrenceSignature(message)
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
-                val occurrenceId = "$appKey:screen:$signature:$ordinal"
+                val occurrenceId = if (profileUserId == 0) {
+                    "$appKey:screen:$signature:$ordinal"
+                } else {
+                    "$appKey:u$profileUserId:screen:$signature:$ordinal"
+                }
                 queue.enqueue(
                     appKey,
                     contact,
                     redacted,
                     occurrenceId = occurrenceId,
                     contactUncertain = true,
+                    userId = profileUserId,
+                    direction = Direction.UNKNOWN,
                 )
             }
         }
@@ -297,34 +344,37 @@ class SocialCapture @Inject constructor(
         rootProvider: () -> AccessibilityNodeInfo?,
         nowMs: Long,
         eventWindowCleanup: () -> Unit,
+        profileUserId: Int = 0,
     ) {
+        val key = trailingScopeKey(pkg, profileUserId)
+        val dKey = debounceScopeKey(MonitoredApps.appKeyFor(pkg).orEmpty(), profileUserId)
         synchronized(lock) {
-            lastWhatsAppEventAt[pkg] = nowMs
-            firstPendingEventAt.putIfAbsent(pkg, nowMs)
-            pendingRootProviders.put(pkg, rootProvider to eventWindowCleanup)?.second?.invoke()
-            if (trailingJobs[pkg]?.isActive == true) return
-            trailingJobs[pkg] = trailingScope.launch {
+            lastWhatsAppEventAt[key] = nowMs
+            firstPendingEventAt.putIfAbsent(key, nowMs)
+            pendingRootProviders.put(key, rootProvider to eventWindowCleanup)?.second?.invoke()
+            if (trailingJobs[key]?.isActive == true) return
+            trailingJobs[key] = trailingScope.launch {
                 while (true) {
                     val waitMs = synchronized(lock) {
                         val now = System.currentTimeMillis()
-                        val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
-                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
-                        val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
+                        val lastEventAt = lastWhatsAppEventAt[key] ?: now
+                        val firstAt = firstPendingEventAt[key] ?: lastEventAt
+                        val lastReadAt = lastCaptureAt[dKey] ?: 0L
                         trailingReadAtMs(lastEventAt, firstAt, lastReadAt) - now
                     }
                     if (waitMs > 0) delay(waitMs)
                     val pending = synchronized(lock) {
                         val now = System.currentTimeMillis()
-                        val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
-                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
-                        val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
+                        val lastEventAt = lastWhatsAppEventAt[key] ?: now
+                        val firstAt = firstPendingEventAt[key] ?: lastEventAt
+                        val lastReadAt = lastCaptureAt[dKey] ?: 0L
                         if (now < trailingReadAtMs(lastEventAt, firstAt, lastReadAt)) {
                             null
                         } else {
-                            pendingRootProviders.remove(pkg)?.also {
-                                trailingJobs.remove(pkg)
-                                lastWhatsAppEventAt.remove(pkg)
-                                firstPendingEventAt.remove(pkg)
+                            pendingRootProviders.remove(key)?.also {
+                                trailingJobs.remove(key)
+                                lastWhatsAppEventAt.remove(key)
+                                firstPendingEventAt.remove(key)
                             }
                         }
                     }
@@ -339,6 +389,7 @@ class SocialCapture @Inject constructor(
                                 System.currentTimeMillis(),
                                 scheduleTrailing = false,
                                 bypassDebounce = true,
+                                profileUserId = profileUserId,
                             )
                         } finally {
                             pending.second()
@@ -372,7 +423,8 @@ class SocialCapture @Inject constructor(
 
     internal fun cancelDisabledTrailing() {
         synchronized(lock) {
-            trailingJobs.keys.filter { pkg ->
+            trailingJobs.keys.filter { key ->
+                val pkg = key.substringBefore(":u")
                 MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
             }.forEach(::cancelTrailing)
         }
@@ -385,14 +437,27 @@ class SocialCapture @Inject constructor(
         out: MutableList<ConversationCapturePolicy.VisibleNode>,
         listEvidence: ListEvidence = ListEvidence(),
     ) {
-        collectVisibleText(node, budget, out, conversationRowKey = null, listItemIndex = null, listEvidence = listEvidence)
+        collectVisibleText(
+            node,
+            budget,
+            out,
+            conversationRowKey = null,
+            listItemIndex = null,
+            rowBoundsLeft = null,
+            rowBoundsRight = null,
+            listEvidence = listEvidence,
+        )
     }
 
     /**
      * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
      * scrollable collection on screen is the conversation list; null when none is exposed.
      */
-    internal class ListEvidence(var itemCount: Int? = null)
+    internal class ListEvidence(
+        var itemCount: Int? = null,
+        var containerLeft: Int? = null,
+        var containerRight: Int? = null,
+    )
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
@@ -400,20 +465,46 @@ class SocialCapture @Inject constructor(
         out: MutableList<ConversationCapturePolicy.VisibleNode>,
         conversationRowKey: String?,
         listItemIndex: Int?,
+        rowBoundsLeft: Int?,
+        rowBoundsRight: Int?,
         listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
-        node.collectionInfo?.rowCount?.takeIf { it > 0 && node.isScrollable }?.let { rows ->
-            if (rows > (listEvidence.itemCount ?: 0)) listEvidence.itemCount = rows
+        if (node.isScrollable) {
+            val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
+            val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
+            if (grows) listEvidence.itemCount = rows
+            if (grows || listEvidence.containerLeft == null) {
+                val listRect = Rect()
+                if (runCatching { node.getBoundsInScreen(listRect); listRect.right > listRect.left }.getOrDefault(false)) {
+                    listEvidence.containerLeft = listRect.left
+                    listEvidence.containerRight = listRect.right
+                }
+            }
         }
         val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
-        val currentRowKey = if (ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())) {
+        val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+        val currentRowKey = if (isRow) {
             System.identityHashCode(node).toString()
         } else {
             conversationRowKey
         }
+        var currentRowLeft = rowBoundsLeft
+        var currentRowRight = rowBoundsRight
+        if (isRow) {
+            val rowRect = Rect()
+            if (runCatching { node.getBoundsInScreen(rowRect); rowRect.right > rowRect.left }.getOrDefault(false)) {
+                currentRowLeft = rowRect.left
+                currentRowRight = rowRect.right
+            } else {
+                currentRowLeft = null
+                currentRowRight = null
+            }
+        }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
+            val nodeRect = Rect()
+            val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
             out.add(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
@@ -425,13 +516,26 @@ class SocialCapture @Inject constructor(
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
                     listItemIndex = currentItemIndex,
+                    boundsLeft = if (hasBounds) nodeRect.left else null,
+                    boundsRight = if (hasBounds) nodeRect.right else null,
+                    rowBoundsLeft = currentRowLeft,
+                    rowBoundsRight = currentRowRight,
                 ),
             )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            collectVisibleText(child, budget, out, currentRowKey, currentItemIndex, listEvidence)
+            collectVisibleText(
+                child,
+                budget,
+                out,
+                currentRowKey,
+                currentItemIndex,
+                currentRowLeft,
+                currentRowRight,
+                listEvidence,
+            )
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) return
         }
