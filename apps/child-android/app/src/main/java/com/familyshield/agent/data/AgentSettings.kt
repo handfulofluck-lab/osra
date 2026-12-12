@@ -398,6 +398,31 @@ class AgentSettings @Inject constructor(
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
+        // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
+        // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
+        // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.
+        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
+        TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
+        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
+        // next blocked app reports their count — across enrolments, possibly across families.
+        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
+        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
+        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
+        // for an hour on the first typo afterwards.
+        pinAttempts.clear()
+        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+        com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
+        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         secure.putString(SECURE_DEVICE_TOKEN, null)
         secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
@@ -426,23 +451,6 @@ class AgentSettings @Inject constructor(
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
-        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
-        TamperState.clearGuardAttemptWindow(context)
-        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
-        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
-        TamperState.clearProtectionRemovedForRepair(context)
-        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
-// S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
-        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
-        // next blocked app reports their count — across enrolments, possibly across families.
-        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
-        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
-        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
-        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
-        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
-        // for an hour on the first typo afterwards.
-        pinAttempts.clear()
         baseUrlCache = null
         tokenCache = null
         deviceIdCache = null
@@ -452,11 +460,6 @@ class AgentSettings @Inject constructor(
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
         tokenUnreadableAttemptMs = Long.MIN_VALUE
-        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
-        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
-        com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
-        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
-        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         pairingGeneration.advance()
     }
 

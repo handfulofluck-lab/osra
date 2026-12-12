@@ -158,12 +158,13 @@ class RepairHandoffEngine(
         return try {
             val pendingIdentity = runCatching { storage.readPendingIdentity() }.getOrNull() ?: return false
             val activeIdentity = currentPairingIdentity()?.trim().orEmpty()
-            if (activeIdentity.isEmpty() || activeIdentity != pendingIdentity) {
-                // Original pairing is already gone or replaced by a newer pairing:
-                // never wipe the replacement pairing; clean up the stale marker instead.
+            if (activeIdentity.isNotEmpty() && activeIdentity != pendingIdentity) {
+                // Confirmed replacement pairing: never wipe the new pairing; clean up the stale marker instead.
                 runCatching { storage.clearPending() }
                 return false
             }
+            // Active identity either matches the pending enrolment OR is absent (interrupted mid-cleanup
+            // after pairing identifiers were removed): resume idempotent clearPairing() to finish cleanup.
             clearPairing()
             runCatching { storage.clearPending() }.getOrDefault(false)
         } catch (t: Throwable) {

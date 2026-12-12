@@ -302,6 +302,57 @@ class RepairHandoff1647Test {
     }
 
     @Test
+    fun `resumes remaining enrolment cleanup when interrupted after pairing identity was cleared`() = runBlocking {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val storage = SplitMemoryDiskStorage()
+        val activeIdentity = AtomicReference<String?>("device:dev-interrupted")
+        val interruptAfterIdentityClear = AtomicBoolean(true)
+        val trailingCleanupCompleted = AtomicBoolean(false)
+        val clearInvocations = AtomicInteger(0)
+        val completed = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+
+        val engine = RepairHandoffEngine(
+            appScope = appScope,
+            storage = storage,
+            currentPairingIdentity = { activeIdentity.get() },
+            sendUnpairedAlert = { },
+            clearPairing = {
+                clearInvocations.incrementAndGet()
+                // Phase 1: pairing identifiers removed from persistence.
+                activeIdentity.set(null)
+                if (interruptAfterIdentityClear.getAndSet(false)) {
+                    throw IOException("interrupted before trailing enrolment cleanup")
+                }
+                // Phase 2: remaining enrolment cleanup completes.
+                trailingCleanupCompleted.set(true)
+            },
+        )
+
+        engine.startRepairHandoff(
+            onFailure = { failed.incrementAndGet() },
+            onComplete = { completed.incrementAndGet() },
+        )!!.join()
+
+        assertEquals(1, clearInvocations.get())
+        assertNull("phase 1 cleared active identity before interruption", activeIdentity.get())
+        assertFalse("phase 2 trailing cleanup has not finished yet", trailingCleanupCompleted.get())
+        assertEquals("completion must be suppressed when interrupted mid-cleanup", 0, completed.get())
+        assertEquals("onFailure must run on interruption", 1, failed.get())
+        assertEquals("durable marker must remain persisted for interrupted cleanup", "device:dev-interrupted", storage.diskState())
+
+        // On next launch/resume, activeIdentity is now null (absent), NOT a replacement pairing:
+        // recovery must resume idempotent clearPairing() so phase 2 finishes and the marker clears.
+        storage.simulateProcessRestart()
+        assertTrue("recovery must finish trailing cleanup when active identity is absent", engine.recoverPendingIfNeeded())
+        assertEquals(2, clearInvocations.get())
+        assertTrue("phase 2 trailing cleanup must have completed on recovery", trailingCleanupCompleted.get())
+        assertNull("durable marker cleared only after interrupted cleanup completed", storage.diskState())
+        assertFalse("subsequent recovery call is a no-op", engine.recoverPendingIfNeeded())
+        appScope.cancel()
+    }
+
+    @Test
     fun `AtomicFileRepairHandoffStorage writes atomically, verifies delete, and leaves no marker on write failure`() {
         val dir = Files.createTempDirectory("osra-repair-handoff-test").toFile()
         try {
@@ -362,6 +413,18 @@ class RepairHandoff1647Test {
         val notifyIdx = coordinatorObject.indexOf("postUnpairedByParentPinBeforeClear(appContext)")
         val clearIdx = coordinatorObject.indexOf("settings.clearPairing()")
         assertTrue("coordinator must pass alert before clearPairing to engine", notifyIdx in 0 until clearIdx)
+
+        val settingsSource = readSource("src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        val clearPairingBody = settingsSource
+            .substringAfter("suspend fun clearPairing()")
+            .substringBefore("fun baseUrlSync()")
+        val tamperClearIdx = clearPairingBody.indexOf("TamperState.clearProtectionRemovedForRepair(context)")
+        val revivalCancelIdx = clearPairingBody.indexOf("ServiceRevivalScheduler.cancelAll(context)")
+        val storeEditIdx = clearPairingBody.indexOf("store.edit {")
+        assertTrue(
+            "AgentSettings.clearPairing must run idempotent enrolment cleanup before durable store.edit removes pairing ids",
+            tamperClearIdx in 0 until storeEditIdx && revivalCancelIdx in 0 until storeEditIdx,
+        )
     }
 
     @Test
