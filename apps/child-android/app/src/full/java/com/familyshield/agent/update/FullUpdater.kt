@@ -312,12 +312,34 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             return deleted
         }
 
+        /**
+         * #1755: prunes orphaned `tmp-<version>-<nanos>.apk` leftovers left behind by a mid-copy
+         * process kill once they are older than [RetainedUpdatePolicy.ORPHANED_TMP_MAX_AGE_MS],
+         * sparing recent in-flight copies and all immutable retained archives.
+         */
+        internal fun pruneOrphanedTempFiles(
+            dir: File,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Int {
+            val files = dir.listFiles() ?: return 0
+            var deleted = 0
+            for (file in files) {
+                if (!file.isFile) continue
+                if (RetainedUpdatePolicy.shouldPruneOrphanedTempFile(file.name, file.lastModified(), nowMs)) {
+                    if (file.delete()) deleted += 1
+                }
+            }
+            return deleted
+        }
+
         internal fun cleanupRetainedUpToVersion(context: Context, upToVersion: Long) {
             val state = FullUpdateState(context)
             state.clearRetainedUpdateIfAtOrBelow(upToVersion)
             val remainingActive = state.retainedUpdate()
+            val dir = retainedDir(context)
             runCatching {
-                pruneRetainedArchivesUpTo(retainedDir(context), upToVersion, remainingActive)
+                pruneRetainedArchivesUpTo(dir, upToVersion, remainingActive)
+                pruneOrphanedTempFiles(dir)
             }
         }
 
