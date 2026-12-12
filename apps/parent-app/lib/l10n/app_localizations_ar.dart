@@ -5371,6 +5371,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'مُرسَلة';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'مُرسَلة إلى $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'محادثة مع $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'المرسل غير مؤكَّد';
+
+  @override
   String get chatNameUncertainTitle => 'اسم المحادثة غير مؤكَّد';
 
   @override

@@ -2304,7 +2304,7 @@
       }
     }
   },
-  "socialAlertFromContactOnly": "Avec {contact}",
+  "socialAlertFromContactOnly": "De {contact}",
   "@socialAlertFromContactOnly": {
     "placeholders": {
       "contact": {
@@ -3205,6 +3205,9 @@
   "socialContextAfterLabel": "Messages ultérieurs",
   "socialContextDirectionInbound": "Reçu",
   "socialContextDirectionOutbound": "Envoyé",
+  "socialAlertSentToContact": "Envoyé à {contact}",
+  "socialAlertChatWithContact": "Avec {contact}",
+  "socialContextDirectionUnknown": "Expéditeur non confirmé",
   "chatNameUncertainTitle": "Nom de la conversation incertain",
   "chatNameUncertainBody": "Nous n’avons pas pu déterminer avec certitude de quelle conversation provient ce message. Si le message vous inquiète, parlez-en avec votre enfant et regardez son téléphone ensemble.",
   "chatNameUncertainButton": "Compris",

@@ -5073,6 +5073,19 @@ class AppLocalizationsMs extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Dihantar';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Dihantar kepada $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Sembang dengan $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Penghantar belum dipastikan';
+
+  @override
   String get chatNameUncertainTitle => 'Nama sembang tidak pasti';
 
   @override
