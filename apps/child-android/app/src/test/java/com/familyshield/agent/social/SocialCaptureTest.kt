@@ -2165,5 +2165,23 @@ class SocialCaptureTest {
             listOf("old message", "straddle line", "straddle line"),
             enqueueInvocations(queue).map { it.arguments[2] },
         )
+        // Straddling capture must also keep contactUncertain=true.
+        assertEquals(true, enqueueInvocations(queue)[1].arguments[6])
+    }
+
+    @Test
+    fun `generationAfter and onWindowStateChanged are serialized inside the capture lock (#1721)`() {
+        // Mutant: reading generationAfter before `synchronized(lock)` or calling onWindowStateChanged
+        // outside `synchronized(lock)` opens a race between trailing reads and accessibility events.
+        val source = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        val stateChangedIdx = source.indexOf("eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED")
+        val stateChangedSync = source.indexOf("synchronized(lock)", stateChangedIdx)
+        val onWinChangedIdx = source.indexOf("identity.onWindowStateChanged(", stateChangedIdx)
+        assertTrue("onWindowStateChanged must run inside synchronized(lock)", stateChangedSync in (stateChangedIdx + 1) until onWinChangedIdx)
+
+        val finallyIdx = source.indexOf("root.recycle()", onWinChangedIdx)
+        val acceptSync = source.indexOf("synchronized(lock)", finallyIdx)
+        val genAfterIdx = source.indexOf("val generationAfter =", finallyIdx)
+        assertTrue("generationAfter must be read inside the acceptance synchronized(lock)", acceptSync in (finallyIdx + 1) until genAfterIdx)
     }
 }
