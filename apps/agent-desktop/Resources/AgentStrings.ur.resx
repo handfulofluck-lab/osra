@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>OSRA</value>
+  </data>
+  <data name="PairingTitle" xml:space="preserve">
+    <value>OSRA — اس ڈیوائس کو جوڑیں</value>
+  </data>
+  <data name="PairingCodeLabel" xml:space="preserve">
+    <value>جوڑنے کا کوڈ:</value>
+  </data>
+  <data name="PairingPinLabel" xml:space="preserve">
+    <value>والدین کا PIN:</value>
+  </data>
+  <data name="PairingPinRepeatLabel" xml:space="preserve">
+    <value>PIN دوبارہ درج کریں:</value>
+  </data>
+  <data name="PairingButtonPair" xml:space="preserve">
+    <value>جوڑیں</value>
+  </data>
+  <data name="PairingButtonCancel" xml:space="preserve">
+    <value>منسوخ کریں</value>
+  </data>
+  <data name="PairingErrorCodeEmpty" xml:space="preserve">
+    <value>6 ہندسوں کا جوڑنے والا کوڈ درج کریں۔</value>
+  </data>
+  <data name="PairingErrorPinInvalid" xml:space="preserve">
+    <value>{0}–{1} ہندسوں کا والدین کا PIN منتخب کریں (0000 کی اجازت نہیں)۔</value>
+  </data>
+  <data name="PairingErrorPinMismatch" xml:space="preserve">
+    <value>دونوں PIN اندراجات مماثل نہیں ہیں۔</value>
+  </data>
+  <data name="PairingStatusPairing" xml:space="preserve">
+    <value>جوڑا جا رہا ہے…</value>
+  </data>
+  <data name="PairingStatusWaiting" xml:space="preserve">
+    <value>آپ کے والدین کے فون پر اجازت دیں پر ٹیپ کرنے کا انتظار ہے…</value>
+  </data>
+  <data name="PairingErrorRejected" xml:space="preserve">
+    <value>جوڑنا مسترد کر دیا گیا — کوڈ چیک کریں۔</value>
+  </data>
+  <data name="PairingErrorFailed" xml:space="preserve">
+    <value>جوڑنا ناکام رہا: {0}</value>
+  </data>
+  <data name="PairingRefusedCodeInUse" xml:space="preserve">
+    <value>یہ کوڈ پہلے ہی کسی اور ڈیوائس پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔</value>
+  </data>
+  <data name="PairingRefusedConsentRequired" xml:space="preserve">
+    <value>اس PC کو جوڑنے سے پہلے آپ کے والدین کو OSRA ایپ میں رضامندی دینی ہوگی۔</value>
+  </data>
+  <data name="PairingRefusedDeclined" xml:space="preserve">
+    <value>آپ کے والدین نے اس PC کو مسترد کر دیا ہے۔ اگر یہ غلطی سے ہوا ہے تو ان سے نیا کوڈ مانگیں۔</value>
+  </data>
+  <data name="PairingRefusedExpired" xml:space="preserve">
+    <value>آپ کے والدین کے اس PC کو اجازت دینے سے پہلے کوڈ کی میعاد ختم ہو گئی۔ ان سے نیا کوڈ مانگیں۔</value>
+  </data>
+  <data name="OverlayUnlockButton" xml:space="preserve">
+    <value>ان لاک کریں</value>
+  </data>
+  <data name="OverlayLockedTitle" xml:space="preserve">
+    <value>OSRA — لاک ہے</value>
+  </data>
+  <data name="OverlayLockedMessage" xml:space="preserve">
+    <value>یہ PC والدین نے لاک کر دیا ہے۔ ان لاک کرنے کے لیے والدین سے PIN درج کرنے کو کہیں۔</value>
+  </data>
+  <data name="OverlayPausedTitle" xml:space="preserve">
+    <value>OSRA — موقوف ہے</value>
+  </data>
+  <data name="OverlayPausedMessage" xml:space="preserve">
+    <value>یہ PC والدین نے موقوف کر دیا ہے۔ اسے دوبارہ شروع کرنے یا PIN درج کرنے کے لیے والدین سے کہیں۔</value>
+  </data>
+  <data name="OverlayWindDownMessage" xml:space="preserve">
+    <value>آرام کا وقت: اسکرین لاک کر دی گئی ہے۔</value>
+  </data>
+  <data name="OverlayBedtimeMessage" xml:space="preserve">
+    <value>سونے کا وقت فعال ہے۔ ان لاک کرنے کے لیے والدین سے PIN درج کرنے کو کہیں۔</value>
+  </data>
+  <data name="OverlayScreenTimeMessage" xml:space="preserve">
+    <value>اسکرین ٹائم کی حد مکمل ہو گئی ہے۔ والدین سے PIN درج کرنے کو کہیں۔</value>
+  </data>
+  <data name="SosToastTitle" xml:space="preserve">
+    <value>OSRA SOS</value>
+  </data>
+  <data name="SosToastOk" xml:space="preserve">
+    <value>ٹھیک ہے</value>
+  </data>
+  <data name="SosFeedbackSent" xml:space="preserve">
+    <value>آپ کے والدین کو SOS بھیج دیا گیا</value>
+  </data>
+  <data name="SosFeedbackFailed" xml:space="preserve">
+    <value>SOS نہیں بھیجا جا سکا۔ دوبارہ کوشش کی جا رہی ہے۔</value>
+  </data>
+  <data name="SosFeedbackSending" xml:space="preserve">
+    <value>آپ کے والدین کو SOS بھیجا جا رہا ہے…</value>
+  </data>
+  <data name="WebFilterBlockedHeading" xml:space="preserve">
+    <value>OSRA کی طرف سے بلاک کیا گیا</value>
+  </data>
+</root>

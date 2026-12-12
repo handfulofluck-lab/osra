@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>OSRA</value>
+  </data>
+  <data name="PairingTitle" xml:space="preserve">
+    <value>OSRA — إقران هذا الجهاز</value>
+  </data>
+  <data name="PairingCodeLabel" xml:space="preserve">
+    <value>رمز الإقران:</value>
+  </data>
+  <data name="PairingPinLabel" xml:space="preserve">
+    <value>رمز PIN للوالد:</value>
+  </data>
+  <data name="PairingPinRepeatLabel" xml:space="preserve">
+    <value>أعد إدخال رمز PIN:</value>
+  </data>
+  <data name="PairingButtonPair" xml:space="preserve">
+    <value>إقران</value>
+  </data>
+  <data name="PairingButtonCancel" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="PairingErrorCodeEmpty" xml:space="preserve">
+    <value>أدخل رمز الإقران المكوّن من 6 أرقام.</value>
+  </data>
+  <data name="PairingErrorPinInvalid" xml:space="preserve">
+    <value>اختر رمز PIN للوالد من {0}–{1} أرقام (الرمز 0000 غير مسموح).</value>
+  </data>
+  <data name="PairingErrorPinMismatch" xml:space="preserve">
+    <value>رمزا PIN غير متطابقين.</value>
+  </data>
+  <data name="PairingStatusPairing" xml:space="preserve">
+    <value>جارٍ الإقران…</value>
+  </data>
+  <data name="PairingStatusWaiting" xml:space="preserve">
+    <value>بانتظار موافقة والدك بالضغط على «سماح» على هاتفه…</value>
+  </data>
+  <data name="PairingErrorRejected" xml:space="preserve">
+    <value>رُفض الإقران — تحقّق من الرمز.</value>
+  </data>
+  <data name="PairingErrorFailed" xml:space="preserve">
+    <value>فشل الإقران: {0}</value>
+  </data>
+  <data name="PairingRefusedCodeInUse" xml:space="preserve">
+    <value>هذا الرمز مستخدم بالفعل على جهاز آخر. اطلب من والدك رمزًا جديدًا.</value>
+  </data>
+  <data name="PairingRefusedConsentRequired" xml:space="preserve">
+    <value>يحتاج والدك إلى تقديم الموافقة في تطبيق أسرة قبل إقران هذا الكمبيوتر.</value>
+  </data>
+  <data name="PairingRefusedDeclined" xml:space="preserve">
+    <value>رفض والدك إقران هذا الكمبيوتر. إن كان ذلك بالخطأ، فاطلب منه رمزًا جديدًا.</value>
+  </data>
+  <data name="PairingRefusedExpired" xml:space="preserve">
+    <value>انتهت صلاحية الرمز قبل أن يسمح والدك بهذا الكمبيوتر. اطلب منه رمزًا جديدًا.</value>
+  </data>
+  <data name="OverlayUnlockButton" xml:space="preserve">
+    <value>فتح القفل</value>
+  </data>
+  <data name="OverlayLockedTitle" xml:space="preserve">
+    <value>OSRA — مقفل</value>
+  </data>
+  <data name="OverlayLockedMessage" xml:space="preserve">
+    <value>أقفل أحد الوالدين هذا الكمبيوتر. اطلب من أحد الوالدين إدخال رمز PIN.</value>
+  </data>
+  <data name="OverlayPausedTitle" xml:space="preserve">
+    <value>OSRA — موقوف مؤقتًا</value>
+  </data>
+  <data name="OverlayPausedMessage" xml:space="preserve">
+    <value>أوقف أحد الوالدين هذا الكمبيوتر مؤقتًا. اطلب من أحد الوالدين استئنافه أو إدخال رمز PIN.</value>
+  </data>
+  <data name="OverlayWindDownMessage" xml:space="preserve">
+    <value>وقت التهدئة: تم قفل الشاشة.</value>
+  </data>
+  <data name="OverlayBedtimeMessage" xml:space="preserve">
+    <value>وقت النوم مفعّل. اطلب من أحد الوالدين إدخال رمز PIN لفتح القفل.</value>
+  </data>
+  <data name="OverlayScreenTimeMessage" xml:space="preserve">
+    <value>انتهى حد وقت الشاشة. اطلب من أحد الوالدين إدخال رمز PIN.</value>
+  </data>
+  <data name="SosToastTitle" xml:space="preserve">
+    <value>OSRA SOS</value>
+  </data>
+  <data name="SosToastOk" xml:space="preserve">
+    <value>حسنًا</value>
+  </data>
+  <data name="SosFeedbackSent" xml:space="preserve">
+    <value>تم إرسال نداء الاستغاثة إلى والدك</value>
+  </data>
+  <data name="SosFeedbackFailed" xml:space="preserve">
+    <value>تعذّر إرسال نداء الاستغاثة. جارٍ إعادة المحاولة.</value>
+  </data>
+  <data name="SosFeedbackSending" xml:space="preserve">
+    <value>جارٍ إرسال نداء الاستغاثة إلى والدك…</value>
+  </data>
+  <data name="WebFilterBlockedHeading" xml:space="preserve">
+    <value>محجوب بواسطة OSRA</value>
+  </data>
+</root>

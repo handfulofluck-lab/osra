@@ -87,8 +87,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             _log.LogInformation("Bedtime window active ({Start}-{End}); locking workstation and asserting PIN overlay",
                 rules.BedtimeStart, rules.BedtimeEnd);
             LockWorkstationAction();
-            ShowOverlay(pin, "OSRA",
-                "Bedtime active. Ask a parent to enter the PIN to unlock.");
+            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
             return;
         }
 
@@ -103,8 +102,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         if (used >= limit)
         {
             _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);
-            ShowOverlay(pin, "OSRA",
-                "Screen time limit reached. Ask a parent to enter the PIN.");
+            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
         }
         else
         {
