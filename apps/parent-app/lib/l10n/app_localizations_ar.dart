@@ -3392,6 +3392,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppBlocked => 'تم حظر تطبيق';
 
   @override
+  String get alertTitleTimeRequest => 'طلب وقت إضافي';
+
+  @override
   String get alertTitleGeofence => 'تنبيه دخول أو مغادرة مكان';
 
   @override
@@ -5966,6 +5969,116 @@ class AppLocalizationsAr extends AppLocalizations {
   String get consentDeclaredByParent => 'إقرار وليّ الأمر';
 
   @override
+  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
+  String get stAddTimeHeader => 'إضافة وقت · لليوم فقط';
+
+  @override
+  String get stEveryWeekHeader => 'كل أسبوع';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours و$minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'المتبقي اليوم: $left';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'تقليل حد $label';
+  }
+
+  @override
+  String get stLoadFailed => 'تعذّر تحميل وقت الشاشة.';
+
+  @override
+  String stMore(String label) {
+    return 'زيادة حد $label';
+  }
+
+  @override
+  String get stNeverCounted => 'تطبيقات لا يُحتسب وقتها';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'لا توجد تطبيقات مسموحة دائمًا بعد';
+
+  @override
+  String get stNoLimit => 'بلا حد';
+
+  @override
+  String get stNoLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get stNoUseYet => 'لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد';
+
+  @override
+  String stOverLimit(String over) {
+    return 'الزيادة على حد اليوم: $over';
+  }
+
+  @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stSameAsSchoolDays => 'مثل أيام الدراسة';
+
+  @override
+  String get stSaveFailed => 'تعذّر حفظ الحد.';
+
+  @override
+  String get stSaved => 'تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.';
+
+  @override
+  String get stSchoolDays => 'أيام الدراسة';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'المستخدم: $used · الحد: $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'المستخدم اليوم: $used';
+  }
+
+  @override
+  String get stView => 'عرض';
+
+  @override
+  String get stWeekend => 'عطلة نهاية الأسبوع';
+
+  @override
+  String get stWhereTimeWent => 'توزيع وقت اليوم';
+
+  @override
   String get aboutDeviceMenu => 'حول هذا الجهاز';
 
   @override
@@ -5997,4 +6110,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'أسرة للأطفال';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'إعداد البطارية يحتاج إلى متابعة';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
 }
