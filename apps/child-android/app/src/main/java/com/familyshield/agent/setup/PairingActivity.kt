@@ -227,10 +227,12 @@ class PairingActivity : ComponentActivity() {
             action?.invoke()
         } else {
             DeviceSetupHandoffGate.clear()
+            ParentSettingsConfigChangeCarry.clear()
             // #1705: a PIN prompt that was not passed closes parent settings, so the resume that follows
             // cannot keep an unlocked screen on display.
             forceLegacyStatusView = false
             legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
         }
     }
 
@@ -409,9 +411,19 @@ class PairingActivity : ComponentActivity() {
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
         onBackPressedDispatcher.addCallback(this, guidedBackCallback)
-        consumeOpenDeviceSetupIntent(intent)
-        if (savedInstanceState?.getBoolean(KEY_LEGACY_STATUS_VISIBLE, false) == true) {
+        val openedDeviceSetup = consumeOpenDeviceSetupIntent(intent)
+        val restoredParentSettings = if (savedInstanceState == null) {
+            ParentSettingsConfigChangeCarry.clear()
+            false
+        } else {
+            savedInstanceState.getBoolean(KEY_LEGACY_STATUS_VISIBLE, false) &&
+                ParentSettingsConfigChangeCarry.consume(settings.deviceIdSync())
+        }
+        val parentSettingsAuthorizedOnCreate = openedDeviceSetup || restoredParentSettings
+        if (parentSettingsAuthorizedOnCreate) {
             forceLegacyStatusView = true
+            legacyStatusVisible = true
+            restoredParentSettingsFromConfigChange = true
         }
         // #1754: Observe process-scoped Re-pair handoff state so fold/rotation during handoff still
         // updates the recreated Activity on completion or failure without capturing stale Activity lambdas.
@@ -441,7 +453,18 @@ class PairingActivity : ComponentActivity() {
                 } else {
                     restoredStage
                 }
-                renderStage(stage)
+                if (SetupResumePolicy.shouldKeepParentSettingsOnCreate(
+                        pinConfigured = pinStore.isConfigured(),
+                        stage = stage,
+                        parentSettingsAuthorized = forceLegacyStatusView ||
+                            (parentSettingsAuthorizedOnCreate && legacyStatusVisible),
+                    )
+                ) {
+                    forceLegacyStatusView = true
+                    showStatus()
+                } else {
+                    renderStage(stage)
+                }
             } else {
                 SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
                 val hasTypedOrScanned = restoredScan != null ||
@@ -475,8 +498,10 @@ class PairingActivity : ComponentActivity() {
                         openDeviceSetup = false,
                         returningFromSetupPrompt = false,
                     )
+                    ParentSettingsConfigChangeCarry.clear()
                     forceLegacyStatusView = false
                     legacyStatusVisible = false
+                    restoredParentSettingsFromConfigChange = false
                     awaitingExternalSetupReturn = false
                     renderStage(stage)
                 }
@@ -516,6 +541,7 @@ class PairingActivity : ComponentActivity() {
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
+    private var restoredParentSettingsFromConfigChange = false
     private var repairButtonView: Button? = null
     private var repairErrorView: TextView? = null
     /**
@@ -630,8 +656,10 @@ class PairingActivity : ComponentActivity() {
         if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
         if (SetupResumePolicy.ownPromptReturnIsFresh(ownPromptOpenedAtElapsedMs, SystemClock.elapsedRealtime())) return
         DeviceSetupHandoffGate.clear()
+        ParentSettingsConfigChangeCarry.clear()
         forceLegacyStatusView = false
         legacyStatusVisible = false
+        restoredParentSettingsFromConfigChange = false
     }
 
     override fun onStop() {
@@ -650,8 +678,10 @@ class PairingActivity : ComponentActivity() {
             )
         ) {
             DeviceSetupHandoffGate.clear()
+            ParentSettingsConfigChangeCarry.clear()
             forceLegacyStatusView = false
             legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
             activeGuidedStage = GuidedStage.STATUS
         }
         super.onStop()
@@ -666,6 +696,7 @@ class PairingActivity : ComponentActivity() {
         // #1754: Preserve parent settings only across in-process configuration changes (fold/rotation),
         // never across backgrounding or process death (osra-security#143).
         if (isChangingConfigurations && legacyStatusVisible) {
+            ParentSettingsConfigChangeCarry.arm(settings.deviceIdSync())
             outState.putBoolean(KEY_LEGACY_STATUS_VISIBLE, true)
         }
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
@@ -698,6 +729,8 @@ class PairingActivity : ComponentActivity() {
         val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
         awaitingExternalSetupReturn = false
         ownPromptResultPending = false
+        val restoredFromConfigChange = restoredParentSettingsFromConfigChange
+        restoredParentSettingsFromConfigChange = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
@@ -716,6 +749,7 @@ class PairingActivity : ComponentActivity() {
                     activeStage = stage,
                     parentSettingsVisible = legacyStatusVisible,
                     returningFromOwnPrompt = returningFromExternalSetup,
+                    restoredFromConfigChange = restoredFromConfigChange,
                 )
                 when (resumeAction) {
                     // #1705: the activity result ran first and opened parent settings (or a prompt was opened
@@ -847,6 +881,7 @@ class PairingActivity : ComponentActivity() {
         forceChecklistView = false
         forceLegacyStatusView = false
         legacyStatusVisible = false
+        restoredParentSettingsFromConfigChange = false
         showStatus()
     }
 

@@ -498,6 +498,332 @@ class RepairHandoff1647Test {
         appScope.cancel()
     }
 
+    private enum class RenderedPairedScreen { CHILD_HOME, PARENT_SETTINGS, PAIRING_FORM }
+
+    /**
+     * #1754 screen-level lifecycle model mirroring [PairingActivity]'s paired-status fields,
+     * `onSaveInstanceState` / `onStop` / `onCreate` / `onResume` / `showStatus` / `finishGuidedSetupAndShowStatus`
+     * order, Child Home flag (`c01ChildHomeEnabled = true`), and live [RepairHandoffEngine.state] observer.
+     *
+     * Supports injecting the pre-fix `2589b616` defects (`onCreateUsesFinishGuidedSetup`,
+     * `onResumeIgnoresConfigChangeRestore`) as executable controls so tests prove both the bug and the fix.
+     */
+    private class PairingStatusScreenModel(
+        private val deviceId: String = "dev-fold",
+        private val pinConfigured: Boolean = true,
+        private val childHomeEnabled: Boolean = true,
+        private val onCreateUsesFinishGuidedSetup: Boolean = false,
+        private val onResumeIgnoresConfigChangeRestore: Boolean = false,
+    ) {
+        var activeGuidedStage: GuidedStage? = GuidedStage.STATUS
+        var forceLegacyStatusView: Boolean = false
+        var legacyStatusVisible: Boolean = false
+        var restoredParentSettingsFromConfigChange: Boolean = false
+        var renderedScreen: RenderedPairedScreen = RenderedPairedScreen.CHILD_HOME
+        var repairButtonPresent: Boolean = false
+        var repairButtonEnabled: Boolean = false
+        var repairErrorPresent: Boolean = false
+        var repairErrorVisible: Boolean = false
+        var repairErrorText: String = ""
+        private var pendingCreateDraw: (() -> Unit)? = null
+        private var pendingResumeDraw: (() -> Unit)? = null
+
+        fun openParentSettingsAfterPin(currentState: RepairHandoffState) {
+            forceLegacyStatusView = true
+            showStatus(currentState)
+        }
+
+        fun showStatus(currentState: RepairHandoffState) {
+            activeGuidedStage = GuidedStage.STATUS
+            val forceLegacy = forceLegacyStatusView
+            forceLegacyStatusView = false
+            legacyStatusVisible = forceLegacy || !childHomeEnabled
+            if (!forceLegacy && childHomeEnabled) {
+                legacyStatusVisible = false
+                renderedScreen = RenderedPairedScreen.CHILD_HOME
+                repairButtonPresent = false
+                repairErrorPresent = false
+                repairButtonEnabled = false
+                repairErrorVisible = false
+                repairErrorText = ""
+                return
+            }
+            legacyStatusVisible = true
+            renderedScreen = RenderedPairedScreen.PARENT_SETTINGS
+            repairButtonPresent = true
+            repairErrorPresent = true
+            applyRepairState(currentState)
+        }
+
+        fun finishGuidedSetupAndShowStatus(currentState: RepairHandoffState) {
+            activeGuidedStage = GuidedStage.STATUS
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
+            showStatus(currentState)
+        }
+
+        fun applyRepairState(state: RepairHandoffState, acknowledgeCompleted: () -> Boolean = { false }) {
+            when (state) {
+                RepairHandoffState.IDLE -> {
+                    if (repairButtonPresent) repairButtonEnabled = true
+                    if (repairErrorPresent) {
+                        repairErrorText = ""
+                        repairErrorVisible = false
+                    }
+                }
+                RepairHandoffState.IN_PROGRESS -> {
+                    if (repairButtonPresent) repairButtonEnabled = false
+                    if (repairErrorPresent) {
+                        repairErrorText = ""
+                        repairErrorVisible = false
+                    }
+                }
+                RepairHandoffState.FAILED -> {
+                    if (repairButtonPresent) repairButtonEnabled = true
+                    if (repairErrorPresent) {
+                        repairErrorText = "repair_handoff_failed"
+                        repairErrorVisible = true
+                    }
+                }
+                RepairHandoffState.COMPLETED -> {
+                    if (acknowledgeCompleted()) {
+                        activeGuidedStage = null
+                        legacyStatusVisible = false
+                        renderedScreen = RenderedPairedScreen.PAIRING_FORM
+                        repairButtonPresent = false
+                        repairErrorPresent = false
+                        repairErrorVisible = false
+                        repairErrorText = ""
+                    }
+                }
+            }
+        }
+
+        fun saveInstanceState(isChangingConfigurations: Boolean): Map<String, Boolean> {
+            val out = mutableMapOf<String, Boolean>()
+            if (isChangingConfigurations && legacyStatusVisible) {
+                ParentSettingsConfigChangeCarry.arm(deviceId)
+                out["legacy_status_visible"] = true
+            }
+            return out
+        }
+
+        fun stop(isChangingConfigurations: Boolean, clearFailed: () -> Unit = {}) {
+            if (!isChangingConfigurations) {
+                clearFailed()
+                val reset = SetupResumePolicy.shouldResetToChildHomeOnBackground(
+                    paired = true,
+                    pinConfigured = pinConfigured,
+                    activeStage = activeGuidedStage,
+                    legacyStatusVisible = legacyStatusVisible,
+                    awaitingExternalSetupReturn = false,
+                )
+                if (reset) {
+                    DeviceSetupHandoffGate.clear()
+                    ParentSettingsConfigChangeCarry.clear()
+                    forceLegacyStatusView = false
+                    legacyStatusVisible = false
+                    restoredParentSettingsFromConfigChange = false
+                    activeGuidedStage = GuidedStage.STATUS
+                }
+            }
+        }
+
+        fun create(savedState: Map<String, Boolean>?, currentStateProvider: () -> RepairHandoffState) {
+            val restoredParentSettings = if (savedState == null) {
+                ParentSettingsConfigChangeCarry.clear()
+                false
+            } else {
+                savedState["legacy_status_visible"] == true &&
+                    ParentSettingsConfigChangeCarry.consume(deviceId)
+            }
+            if (restoredParentSettings) {
+                forceLegacyStatusView = true
+                legacyStatusVisible = true
+                restoredParentSettingsFromConfigChange = true
+            }
+            pendingCreateDraw = {
+                val stage = SetupResumePolicy.resolvePairedStage(pinConfigured, activeGuidedStage)
+                if (!onCreateUsesFinishGuidedSetup &&
+                    SetupResumePolicy.shouldKeepParentSettingsOnCreate(
+                        pinConfigured = pinConfigured,
+                        stage = stage,
+                        parentSettingsAuthorized = forceLegacyStatusView || (restoredParentSettings && legacyStatusVisible),
+                    )
+                ) {
+                    forceLegacyStatusView = true
+                    showStatus(currentStateProvider())
+                } else {
+                    finishGuidedSetupAndShowStatus(currentStateProvider())
+                }
+            }
+        }
+
+        fun resume(currentStateProvider: () -> RepairHandoffState) {
+            val restoredFromConfigChange = restoredParentSettingsFromConfigChange
+            restoredParentSettingsFromConfigChange = false
+            pendingResumeDraw = {
+                val action = SetupResumePolicy.pairedResumeAction(
+                    pinConfigured = pinConfigured,
+                    activeStage = activeGuidedStage,
+                    parentSettingsVisible = legacyStatusVisible,
+                    returningFromOwnPrompt = false,
+                    restoredFromConfigChange = if (onResumeIgnoresConfigChangeRestore) false else restoredFromConfigChange,
+                )
+                when (action) {
+                    PairedResumeAction.KEEP_PARENT_SETTINGS -> {
+                        forceLegacyStatusView = true
+                        showStatus(currentStateProvider())
+                    }
+                    PairedResumeAction.RENDER_STAGE -> finishGuidedSetupAndShowStatus(currentStateProvider())
+                    PairedResumeAction.CONTINUE_SETUP -> error("unexpected guided stage")
+                }
+            }
+        }
+
+        fun flushCreateThenResume() {
+            pendingCreateDraw?.invoke()
+            pendingCreateDraw = null
+            pendingResumeDraw?.invoke()
+            pendingResumeDraw = null
+        }
+
+        fun flushResumeThenCreate() {
+            pendingResumeDraw?.invoke()
+            pendingResumeDraw = null
+            pendingCreateDraw?.invoke()
+            pendingCreateDraw = null
+        }
+
+        fun launcherIntent(currentState: RepairHandoffState) {
+            ParentSettingsConfigChangeCarry.clear()
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
+            finishGuidedSetupAndShowStatus(currentState)
+        }
+    }
+
+    @Test
+    fun `authorized parent settings survives in-process config change with inline error visible and returns to Child Home on close (#1754)`() = runBlocking {
+        ParentSettingsConfigChangeCarry.clear()
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val storage = SplitMemoryDiskStorage()
+            val activeIdentity = AtomicReference<String?>("device:dev-fold")
+            val alertStarted = CompletableDeferred<Unit>()
+            val releaseAlert = CompletableDeferred<Unit>()
+            val engine = RepairHandoffEngine(
+                appScope = appScope,
+                storage = storage,
+                currentPairingIdentity = { activeIdentity.get() },
+                sendUnpairedAlert = {
+                    alertStarted.complete(Unit)
+                    releaseAlert.await()
+                },
+                clearPairing = { throw IOException("simulated clear failure") },
+            )
+
+            // 1. Both coroutine orderings (onCreate before onResume, and onResume before onCreate) keep
+            //    Parent Settings open across fold/rotation with Child Home enabled and show the inline error.
+            val job = engine.startRepairHandoff()!!
+            withTimeout(5_000) { alertStarted.await() }
+            assertEquals(RepairHandoffState.IN_PROGRESS, engine.state.value)
+
+            for (resumeFirst in listOf(false, true)) {
+                ParentSettingsConfigChangeCarry.clear()
+                val oldActivity = PairingStatusScreenModel(childHomeEnabled = true)
+                oldActivity.openParentSettingsAfterPin(engine.state.value)
+                assertEquals(RenderedPairedScreen.PARENT_SETTINGS, oldActivity.renderedScreen)
+                assertFalse("Re-pair button disabled while IN_PROGRESS", oldActivity.repairButtonEnabled)
+
+                val saved = oldActivity.saveInstanceState(isChangingConfigurations = true)
+                oldActivity.stop(isChangingConfigurations = true)
+
+                val recreated = PairingStatusScreenModel(childHomeEnabled = true)
+                recreated.create(saved) { engine.state.value }
+                recreated.resume { engine.state.value }
+                if (resumeFirst) recreated.flushResumeThenCreate() else recreated.flushCreateThenResume()
+
+                assertEquals("recreated screen must stay on Parent Settings (resumeFirst=$resumeFirst)", RenderedPairedScreen.PARENT_SETTINGS, recreated.renderedScreen)
+                assertTrue("recreated screen must host Re-pair button and error view", recreated.repairButtonPresent && recreated.repairErrorPresent)
+                assertFalse("Re-pair button stays disabled while still IN_PROGRESS", recreated.repairButtonEnabled)
+                assertFalse("inline error stays hidden while IN_PROGRESS", recreated.repairErrorVisible)
+            }
+
+            // 2. Handoff fails after recreation -> recreated Parent Settings renders the inline error and re-enables Re-pair.
+            ParentSettingsConfigChangeCarry.clear()
+            val beforeFail = PairingStatusScreenModel(childHomeEnabled = true)
+            beforeFail.openParentSettingsAfterPin(engine.state.value)
+            val savedBeforeFail = beforeFail.saveInstanceState(isChangingConfigurations = true)
+            beforeFail.stop(isChangingConfigurations = true)
+            val afterFail = PairingStatusScreenModel(childHomeEnabled = true)
+            afterFail.create(savedBeforeFail) { engine.state.value }
+            afterFail.resume { engine.state.value }
+            afterFail.flushCreateThenResume()
+
+            releaseAlert.complete(Unit)
+            job.join()
+            val failedState = withTimeout(5_000) { engine.state.first { it == RepairHandoffState.FAILED } }
+            afterFail.applyRepairState(failedState)
+            assertEquals(RenderedPairedScreen.PARENT_SETTINGS, afterFail.renderedScreen)
+            assertTrue("Re-pair button re-enables on FAILED", afterFail.repairButtonEnabled)
+            assertTrue("inline error must become visible on recreated Parent Settings", afterFail.repairErrorVisible)
+            assertEquals("repair_handoff_failed", afterFail.repairErrorText)
+
+            // 3. Normal close (leaving to Home / backgrounding) clears the error and returns to Child Home.
+            val bgSaved = afterFail.saveInstanceState(isChangingConfigurations = false)
+            assertTrue("background save must never persist legacy_status_visible", bgSaved.isEmpty())
+            afterFail.stop(isChangingConfigurations = false, clearFailed = { engine.clearFailed() })
+            assertEquals(RepairHandoffState.IDLE, engine.state.value)
+            afterFail.resume { engine.state.value }
+            afterFail.flushCreateThenResume()
+            assertEquals("returning after backgrounding must land on Child Home", RenderedPairedScreen.CHILD_HOME, afterFail.renderedScreen)
+            assertFalse(afterFail.repairErrorVisible)
+
+            // 4. Launcher tap from Parent Settings also returns cleanly to Child Home.
+            afterFail.openParentSettingsAfterPin(engine.state.value)
+            assertEquals(RenderedPairedScreen.PARENT_SETTINGS, afterFail.renderedScreen)
+            afterFail.launcherIntent(engine.state.value)
+            assertEquals(RenderedPairedScreen.CHILD_HOME, afterFail.renderedScreen)
+
+            // 5. Process death / forged savedInstanceState without in-process carry lands on Child Home (osra-security#143).
+            ParentSettingsConfigChangeCarry.clear()
+            val coldProcess = PairingStatusScreenModel(childHomeEnabled = true)
+            coldProcess.create(mapOf("legacy_status_visible" to true)) { engine.state.value }
+            coldProcess.resume { engine.state.value }
+            coldProcess.flushCreateThenResume()
+            assertEquals("cold process without in-process carry must land on Child Home", RenderedPairedScreen.CHILD_HOME, coldProcess.renderedScreen)
+
+            // 6. Controls: both pre-fix defects (2589b616) drop the recreated screen to Child Home with no error view.
+            ParentSettingsConfigChangeCarry.clear()
+            val oldCreateActivity = PairingStatusScreenModel(childHomeEnabled = true)
+            oldCreateActivity.openParentSettingsAfterPin(RepairHandoffState.FAILED)
+            val savedForOldCreate = oldCreateActivity.saveInstanceState(isChangingConfigurations = true)
+            val brokenCreate = PairingStatusScreenModel(childHomeEnabled = true, onCreateUsesFinishGuidedSetup = true)
+            brokenCreate.create(savedForOldCreate) { RepairHandoffState.FAILED }
+            brokenCreate.resume { RepairHandoffState.FAILED }
+            brokenCreate.flushCreateThenResume()
+            assertEquals("control: finishGuidedSetupAndShowStatus drops recreated screen to Child Home", RenderedPairedScreen.CHILD_HOME, brokenCreate.renderedScreen)
+            assertFalse(brokenCreate.repairErrorPresent)
+
+            ParentSettingsConfigChangeCarry.clear()
+            val oldResumeActivity = PairingStatusScreenModel(childHomeEnabled = true)
+            oldResumeActivity.openParentSettingsAfterPin(RepairHandoffState.FAILED)
+            val savedForOldResume = oldResumeActivity.saveInstanceState(isChangingConfigurations = true)
+            val brokenResume = PairingStatusScreenModel(childHomeEnabled = true, onResumeIgnoresConfigChangeRestore = true)
+            brokenResume.create(savedForOldResume) { RepairHandoffState.FAILED }
+            brokenResume.resume { RepairHandoffState.FAILED }
+            brokenResume.flushCreateThenResume()
+            assertEquals("control: onResume ignoring config-change restore drops screen to Child Home", RenderedPairedScreen.CHILD_HOME, brokenResume.renderedScreen)
+            assertFalse(brokenResume.repairErrorPresent)
+        } finally {
+            ParentSettingsConfigChangeCarry.clear()
+            appScope.cancel()
+        }
+    }
+
     @Test
     fun `PairingActivity observes RepairHandoffCoordinator state with accessible inline failure line and config-change persistence (#1754)`() {
         val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
@@ -518,7 +844,22 @@ class RepairHandoff1647Test {
         assertTrue(
             "PairingActivity must preserve parent settings across configuration changes only (never across backgrounding)",
             activity.contains("if (isChangingConfigurations && legacyStatusVisible)") &&
+                activity.contains("ParentSettingsConfigChangeCarry.arm(") &&
+                activity.contains("ParentSettingsConfigChangeCarry.consume(") &&
                 activity.contains("KEY_LEGACY_STATUS_VISIBLE"),
+        )
+        val onCreateBody = activity.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {", "")
+            .substringBefore("override fun onNewIntent(", "")
+        assertTrue(
+            "onCreate must check SetupResumePolicy.shouldKeepParentSettingsOnCreate and call showStatus() instead of finishGuidedSetupAndShowStatus()",
+            onCreateBody.contains("SetupResumePolicy.shouldKeepParentSettingsOnCreate(") &&
+                onCreateBody.contains("showStatus()"),
+        )
+        val onResumeBody = activity.substringAfter("override fun onResume() {", "")
+            .substringBefore("private fun onPermissionOrActionReturned(", "")
+        assertTrue(
+            "onResume must pass restoredFromConfigChange into SetupResumePolicy.pairedResumeAction",
+            onResumeBody.contains("restoredFromConfigChange = restoredFromConfigChange"),
         )
         assertTrue(
             "PairingActivity must acknowledge COMPLETED through RepairHandoffCoordinator",
