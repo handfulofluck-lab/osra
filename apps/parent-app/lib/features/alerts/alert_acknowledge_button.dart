@@ -114,7 +114,13 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
       undoLabel: l10n.undo,
       duration: kAckUndoWindow,
       onUndo: () {},
-    ).closed;
+    ).closed.timeout(
+      kAckUndoWindow,
+      // #1738: with `persist: true` the snackbar never closes by itself, so `.closed` never completed
+      // and the acknowledgement was never sent — worst for a screen-reader user, who heard "Reviewed"
+      // and had nothing sent even on leaving. The undo window is the promise; after it, the ack stands.
+      onTimeout: () => SnackBarClosedReason.timeout,
+    );
     if (reason == SnackBarClosedReason.action) {
       if (mounted) setState(() => _acknowledged = false);
       return;
