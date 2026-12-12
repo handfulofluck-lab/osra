@@ -12,7 +12,7 @@ public sealed class WebFilterProxy : BackgroundService
 {
     private const int Port = 8877;
     private const string RegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    private const string BlockPageHtml = "<html><body><h1>Blocked by OSRA</h1></body></html>";
+    private const string BlockPageContentType = "text/html; charset=utf-8";
 
     private readonly ILogger<WebFilterProxy> _log;
     private readonly LocalRuleStore _store;
@@ -158,9 +158,9 @@ public sealed class WebFilterProxy : BackgroundService
             {
                 _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
                 _store.LogUrl(host, url, null, true);
-                e.Ok(BlockPageHtml, new Dictionary<string, HttpHeader>
+                e.Ok(AgentStrings.BuildBlockPageHtml(), new Dictionary<string, HttpHeader>
                 {
-                    ["Content-Type"] = new HttpHeader("Content-Type", "text/html"),
+                    ["Content-Type"] = new HttpHeader("Content-Type", BlockPageContentType),
                 });
                 return;
             }
@@ -210,9 +210,9 @@ public sealed class WebFilterProxy : BackgroundService
                 _log.LogInformation("Blocked request to {Host}{Path}", host, request.RequestUri?.PathAndQuery);
                 RaiseBlockAlert(host, url, category);
                 // NOTE: spec asks for a 200 text/html response on the block page.
-                e.Ok(BlockPageHtml, new Dictionary<string, HttpHeader>
+                e.Ok(AgentStrings.BuildBlockPageHtml(), new Dictionary<string, HttpHeader>
                 {
-                    ["Content-Type"] = new HttpHeader("Content-Type", "text/html"),
+                    ["Content-Type"] = new HttpHeader("Content-Type", BlockPageContentType),
                 });
             }
         }

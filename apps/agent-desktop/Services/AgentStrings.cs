@@ -1,0 +1,100 @@
+using System.Globalization;
+using System.Net;
+using System.Resources;
+using System.Windows.Forms;
+
+namespace FamilyShield.Agent.Services;
+
+/// <summary>
+/// #1148: 7-language resource loader for the Windows desktop agent (<c>en</c>, <c>ar</c>,
+/// <c>tr</c>, <c>ur</c>, <c>id</c>, <c>ms</c>, <c>fr</c>). Numeric placeholders always format
+/// with <see cref="CultureInfo.InvariantCulture"/> so Western digits (R9) are preserved in every
+/// locale including Arabic and Urdu.
+/// </summary>
+internal static class AgentStrings
+{
+    internal static readonly string[] SupportedLanguages = ["en", "ar", "tr", "ur", "id", "ms", "fr"];
+
+    private static readonly ResourceManager Manager =
+        new("FamilyShield.Agent.Resources.AgentStrings", typeof(AgentStrings).Assembly);
+
+    internal static CultureInfo EffectiveCulture(CultureInfo? culture = null) =>
+        culture ?? CultureInfo.CurrentUICulture;
+
+    internal static bool IsRtl(CultureInfo? culture = null)
+    {
+        var c = EffectiveCulture(culture);
+        return c.TwoLetterISOLanguageName is "ar" or "ur" || c.TextInfo.IsRightToLeft;
+    }
+
+    internal static string Get(string key, CultureInfo? culture = null)
+    {
+        var value = Manager.GetString(key, EffectiveCulture(culture));
+        if (string.IsNullOrEmpty(value))
+            throw new InvalidOperationException($"Missing AgentStrings resource '{key}'.");
+        return value;
+    }
+
+    internal static string Format(string key, params object[] args) =>
+        Format(key, culture: null, args);
+
+    internal static string Format(string key, CultureInfo? culture, params object[] args) =>
+        string.Format(CultureInfo.InvariantCulture, Get(key, culture), args);
+
+    internal static void ApplyFormDirection(Form form, CultureInfo? culture = null)
+    {
+        if (!IsRtl(culture)) return;
+        form.RightToLeft = RightToLeft.Yes;
+        form.RightToLeftLayout = true;
+    }
+
+    internal static string BuildBlockPageHtml(CultureInfo? culture = null)
+    {
+        var c = EffectiveCulture(culture);
+        var lang = SupportedLanguages.Contains(c.TwoLetterISOLanguageName, StringComparer.OrdinalIgnoreCase)
+            ? c.TwoLetterISOLanguageName.ToLowerInvariant()
+            : "en";
+        var dir = IsRtl(c) ? "rtl" : "ltr";
+        var heading = WebUtility.HtmlEncode(Get("WebFilterBlockedHeading", c));
+        return $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{heading}</title></head><body><h1>{heading}</h1></body></html>";
+    }
+
+    // Strongly-named accessors for the 32 user-visible desktop UI strings.
+    internal static string AppName(CultureInfo? c = null) => Get("AppName", c);
+    internal static string PairingTitle(CultureInfo? c = null) => Get("PairingTitle", c);
+    internal static string PairingCodeLabel(CultureInfo? c = null) => Get("PairingCodeLabel", c);
+    internal static string PairingPinLabel(CultureInfo? c = null) => Get("PairingPinLabel", c);
+    internal static string PairingPinRepeatLabel(CultureInfo? c = null) => Get("PairingPinRepeatLabel", c);
+    internal static string PairingButtonPair(CultureInfo? c = null) => Get("PairingButtonPair", c);
+    internal static string PairingButtonCancel(CultureInfo? c = null) => Get("PairingButtonCancel", c);
+    internal static string PairingErrorCodeEmpty(CultureInfo? c = null) => Get("PairingErrorCodeEmpty", c);
+    internal static string PairingErrorPinInvalid(int minLength, int maxLength, CultureInfo? c = null) =>
+        Format("PairingErrorPinInvalid", c, minLength, maxLength);
+    internal static string PairingErrorPinMismatch(CultureInfo? c = null) => Get("PairingErrorPinMismatch", c);
+    internal static string PairingStatusPairing(CultureInfo? c = null) => Get("PairingStatusPairing", c);
+    internal static string PairingStatusWaiting(CultureInfo? c = null) => Get("PairingStatusWaiting", c);
+    internal static string PairingErrorRejected(CultureInfo? c = null) => Get("PairingErrorRejected", c);
+    internal static string PairingErrorFailed(string detail, CultureInfo? c = null)
+    {
+        var isolated = IsRtl(c) ? $"\u2068{detail}\u2069" : detail;
+        return Format("PairingErrorFailed", c, isolated);
+    }
+    internal static string PairingRefusedCodeInUse(CultureInfo? c = null) => Get("PairingRefusedCodeInUse", c);
+    internal static string PairingRefusedConsentRequired(CultureInfo? c = null) => Get("PairingRefusedConsentRequired", c);
+    internal static string PairingRefusedDeclined(CultureInfo? c = null) => Get("PairingRefusedDeclined", c);
+    internal static string PairingRefusedExpired(CultureInfo? c = null) => Get("PairingRefusedExpired", c);
+    internal static string OverlayUnlockButton(CultureInfo? c = null) => Get("OverlayUnlockButton", c);
+    internal static string OverlayLockedTitle(CultureInfo? c = null) => Get("OverlayLockedTitle", c);
+    internal static string OverlayLockedMessage(CultureInfo? c = null) => Get("OverlayLockedMessage", c);
+    internal static string OverlayPausedTitle(CultureInfo? c = null) => Get("OverlayPausedTitle", c);
+    internal static string OverlayPausedMessage(CultureInfo? c = null) => Get("OverlayPausedMessage", c);
+    internal static string OverlayWindDownMessage(CultureInfo? c = null) => Get("OverlayWindDownMessage", c);
+    internal static string OverlayBedtimeMessage(CultureInfo? c = null) => Get("OverlayBedtimeMessage", c);
+    internal static string OverlayScreenTimeMessage(CultureInfo? c = null) => Get("OverlayScreenTimeMessage", c);
+    internal static string SosToastTitle(CultureInfo? c = null) => Get("SosToastTitle", c);
+    internal static string SosToastOk(CultureInfo? c = null) => Get("SosToastOk", c);
+    internal static string SosFeedbackSent(CultureInfo? c = null) => Get("SosFeedbackSent", c);
+    internal static string SosFeedbackFailed(CultureInfo? c = null) => Get("SosFeedbackFailed", c);
+    internal static string SosFeedbackSending(CultureInfo? c = null) => Get("SosFeedbackSending", c);
+    internal static string WebFilterBlockedHeading(CultureInfo? c = null) => Get("WebFilterBlockedHeading", c);
+}

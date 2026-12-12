@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>OSRA</value>
+  </data>
+  <data name="PairingTitle" xml:space="preserve">
+    <value>OSRA — Pasangkan perangkat ini</value>
+  </data>
+  <data name="PairingCodeLabel" xml:space="preserve">
+    <value>Kode pemasangan:</value>
+  </data>
+  <data name="PairingPinLabel" xml:space="preserve">
+    <value>PIN orang tua:</value>
+  </data>
+  <data name="PairingPinRepeatLabel" xml:space="preserve">
+    <value>Ulangi PIN:</value>
+  </data>
+  <data name="PairingButtonPair" xml:space="preserve">
+    <value>Pasangkan</value>
+  </data>
+  <data name="PairingButtonCancel" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="PairingErrorCodeEmpty" xml:space="preserve">
+    <value>Masukkan kode pemasangan 6 digit.</value>
+  </data>
+  <data name="PairingErrorPinInvalid" xml:space="preserve">
+    <value>Pilih PIN orang tua {0}–{1} digit (0000 tidak diizinkan).</value>
+  </data>
+  <data name="PairingErrorPinMismatch" xml:space="preserve">
+    <value>Kedua entri PIN tidak cocok.</value>
+  </data>
+  <data name="PairingStatusPairing" xml:space="preserve">
+    <value>Memasangkan…</value>
+  </data>
+  <data name="PairingStatusWaiting" xml:space="preserve">
+    <value>Menunggu orang tua Anda mengetuk Izinkan di ponselnya…</value>
+  </data>
+  <data name="PairingErrorRejected" xml:space="preserve">
+    <value>Pemasangan ditolak — periksa kodenya.</value>
+  </data>
+  <data name="PairingErrorFailed" xml:space="preserve">
+    <value>Pemasangan gagal: {0}</value>
+  </data>
+  <data name="PairingRefusedCodeInUse" xml:space="preserve">
+    <value>Kode ini sudah digunakan oleh perangkat lain. Minta kode baru kepada orang tua Anda.</value>
+  </data>
+  <data name="PairingRefusedConsentRequired" xml:space="preserve">
+    <value>Orang tua Anda perlu memberikan persetujuan di aplikasi OSRA sebelum PC ini dapat dipasangkan.</value>
+  </data>
+  <data name="PairingRefusedDeclined" xml:space="preserve">
+    <value>Orang tua Anda menolak PC ini. Jika itu kesalahan, minta kode baru kepada mereka.</value>
+  </data>
+  <data name="PairingRefusedExpired" xml:space="preserve">
+    <value>Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.</value>
+  </data>
+  <data name="OverlayUnlockButton" xml:space="preserve">
+    <value>Buka kunci</value>
+  </data>
+  <data name="OverlayLockedTitle" xml:space="preserve">
+    <value>OSRA — Terkunci</value>
+  </data>
+  <data name="OverlayLockedMessage" xml:space="preserve">
+    <value>PC ini dikunci oleh orang tua. Minta orang tua memasukkan PIN.</value>
+  </data>
+  <data name="OverlayPausedTitle" xml:space="preserve">
+    <value>OSRA — Dijeda</value>
+  </data>
+  <data name="OverlayPausedMessage" xml:space="preserve">
+    <value>PC ini dijeda oleh orang tua. Minta orang tua melanjutkannya atau memasukkan PIN.</value>
+  </data>
+  <data name="OverlayWindDownMessage" xml:space="preserve">
+    <value>Waktu tenang: layar dikunci.</value>
+  </data>
+  <data name="OverlayBedtimeMessage" xml:space="preserve">
+    <value>Waktu tidur aktif. Minta orang tua memasukkan PIN untuk membuka kunci.</value>
+  </data>
+  <data name="OverlayScreenTimeMessage" xml:space="preserve">
+    <value>Batas durasi layar tercapai. Minta orang tua memasukkan PIN.</value>
+  </data>
+  <data name="SosToastTitle" xml:space="preserve">
+    <value>OSRA SOS</value>
+  </data>
+  <data name="SosToastOk" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="SosFeedbackSent" xml:space="preserve">
+    <value>SOS terkirim ke orang tua Anda</value>
+  </data>
+  <data name="SosFeedbackFailed" xml:space="preserve">
+    <value>Tidak dapat mengirim SOS. Mencoba lagi.</value>
+  </data>
+  <data name="SosFeedbackSending" xml:space="preserve">
+    <value>Mengirim SOS ke orang tua Anda…</value>
+  </data>
+  <data name="WebFilterBlockedHeading" xml:space="preserve">
+    <value>Diblokir oleh OSRA</value>
+  </data>
+</root>

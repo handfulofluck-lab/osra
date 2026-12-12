@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>OSRA</value>
+  </data>
+  <data name="PairingTitle" xml:space="preserve">
+    <value>OSRA — Jumeler cet appareil</value>
+  </data>
+  <data name="PairingCodeLabel" xml:space="preserve">
+    <value>Code de jumelage :</value>
+  </data>
+  <data name="PairingPinLabel" xml:space="preserve">
+    <value>Code PIN parent :</value>
+  </data>
+  <data name="PairingPinRepeatLabel" xml:space="preserve">
+    <value>Répéter le PIN :</value>
+  </data>
+  <data name="PairingButtonPair" xml:space="preserve">
+    <value>Jumeler</value>
+  </data>
+  <data name="PairingButtonCancel" xml:space="preserve">
+    <value>Annuler</value>
+  </data>
+  <data name="PairingErrorCodeEmpty" xml:space="preserve">
+    <value>Saisissez le code de jumelage à 6 chiffres.</value>
+  </data>
+  <data name="PairingErrorPinInvalid" xml:space="preserve">
+    <value>Choisissez un code PIN parent de {0}–{1} chiffres (0000 n’est pas autorisé).</value>
+  </data>
+  <data name="PairingErrorPinMismatch" xml:space="preserve">
+    <value>Les deux saisies du code PIN ne correspondent pas.</value>
+  </data>
+  <data name="PairingStatusPairing" xml:space="preserve">
+    <value>Jumelage en cours…</value>
+  </data>
+  <data name="PairingStatusWaiting" xml:space="preserve">
+    <value>En attente que votre parent touche Autoriser sur son téléphone…</value>
+  </data>
+  <data name="PairingErrorRejected" xml:space="preserve">
+    <value>Jumelage refusé — vérifiez le code.</value>
+  </data>
+  <data name="PairingErrorFailed" xml:space="preserve">
+    <value>Échec du jumelage : {0}</value>
+  </data>
+  <data name="PairingRefusedCodeInUse" xml:space="preserve">
+    <value>Ce code est déjà utilisé par un autre appareil. Demandez un nouveau code à votre parent.</value>
+  </data>
+  <data name="PairingRefusedConsentRequired" xml:space="preserve">
+    <value>Votre parent doit donner son consentement dans l’application OSRA avant que cet ordinateur puisse être jumelé.</value>
+  </data>
+  <data name="PairingRefusedDeclined" xml:space="preserve">
+    <value>Votre parent a refusé cet ordinateur. S’il s’agit d’une erreur, demandez-lui un nouveau code.</value>
+  </data>
+  <data name="PairingRefusedExpired" xml:space="preserve">
+    <value>Le code a expiré avant que votre parent n’autorise cet ordinateur. Demandez-lui un nouveau code.</value>
+  </data>
+  <data name="OverlayUnlockButton" xml:space="preserve">
+    <value>Déverrouiller</value>
+  </data>
+  <data name="OverlayLockedTitle" xml:space="preserve">
+    <value>OSRA — Verrouillé</value>
+  </data>
+  <data name="OverlayLockedMessage" xml:space="preserve">
+    <value>Cet ordinateur a été verrouillé par un parent. Demandez à un parent de saisir le code PIN.</value>
+  </data>
+  <data name="OverlayPausedTitle" xml:space="preserve">
+    <value>OSRA — En pause</value>
+  </data>
+  <data name="OverlayPausedMessage" xml:space="preserve">
+    <value>Cet ordinateur a été mis en pause par un parent. Demandez à un parent de le réactiver ou de saisir le code PIN.</value>
+  </data>
+  <data name="OverlayWindDownMessage" xml:space="preserve">
+    <value>Retour au calme : écran verrouillé.</value>
+  </data>
+  <data name="OverlayBedtimeMessage" xml:space="preserve">
+    <value>Heure du coucher active. Demandez à un parent de saisir le code PIN pour déverrouiller.</value>
+  </data>
+  <data name="OverlayScreenTimeMessage" xml:space="preserve">
+    <value>Limite de temps d’écran atteinte. Demandez à un parent de saisir le code PIN.</value>
+  </data>
+  <data name="SosToastTitle" xml:space="preserve">
+    <value>OSRA SOS</value>
+  </data>
+  <data name="SosToastOk" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="SosFeedbackSent" xml:space="preserve">
+    <value>SOS envoyé à votre parent</value>
+  </data>
+  <data name="SosFeedbackFailed" xml:space="preserve">
+    <value>Impossible d’envoyer le SOS. Nouvelle tentative.</value>
+  </data>
+  <data name="SosFeedbackSending" xml:space="preserve">
+    <value>Envoi du SOS à votre parent…</value>
+  </data>
+  <data name="WebFilterBlockedHeading" xml:space="preserve">
+    <value>Bloqué par OSRA</value>
+  </data>
+</root>
