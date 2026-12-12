@@ -418,6 +418,8 @@
     <string name="c03_reply_granted_line">Orang tuamu memberimu tambahan durasi layar.</string>
     <string name="c03_reply_declined_title">Belum hari ini</string>
     <string name="c03_reply_declined_line">Orang tuamu belum menambahkan waktu tambahan sekarang.</string>
+    <string name="time_request_notice_approved">Orang tuamu menambahkan %1$s.</string>
+    <string name="time_request_notice_declined">Tidak hari ini. Tidak ada waktu yang ditambahkan.</string>
     <string name="c03_sent_to_line">Terkirim ke %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tidak ada batas durasi layar harian yang aktif sekarang.</string>
     <string name="c03_footer_honest">Kamu akan melihat jawabannya di Permintaan. Satu permintaan dalam satu waktu.</string>
