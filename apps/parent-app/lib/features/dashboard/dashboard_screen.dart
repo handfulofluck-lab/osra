@@ -28,9 +28,9 @@ import '../children/add_child_p04_screen.dart';
 import '../children/child_apps_list.dart' show formatAppLimit;
 import '../children/child_platform.dart';
 import '../children/consent_step.dart';
-import '../map/child_location_view.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
 import 'home_p07_screen.dart';
+import 'child_location_row.dart';
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -334,6 +334,9 @@ class ChildCard extends ConsumerWidget {
     final location = locationValue.valueOrNull;
     // #406: a refused location read is not "no location yet" — the child card says so (Claude's ruling).
     final locationRefused = locationValue.hasError && ReadPermissionRequired.isRefusal(locationValue.error!);
+    final places = location != null && !locationRefused
+        ? ref.watch(geofencesProvider(child.id)).valueOrNull ?? const <Geofence>[]
+        : const <Geofence>[];
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
     var dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     var usedMinutes = child.screenTimeTodayMinutes;
@@ -415,27 +418,7 @@ class ChildCard extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.location_on_outlined, size: 14),
-                      const SizedBox(width: AppSpace.xs),
-                      Expanded(
-                        // #406: a refusal names the owner; "no location yet" would read as a normal state.
-                        // Karim 22 Nov: a place name and how fresh it is, never raw coordinates.
-                        child: locationRefused || location == null
-                            ? Text(
-                                locationRefused ? l10n.readPermissionRequired : l10n.noLocationYet,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              )
-                            : PlaceSummaryLine(
-                                ping: location,
-                                style: Theme.of(context).textTheme.bodySmall,
-                                onTap: () => context.push('/child/${child.id}?tab=location'),
-                              ),
-                      ),
-                    ],
-                  ),
+                  ChildLocationRow(child: child, fix: location, places: places, refused: locationRefused),
                 ],
               ),
               const SizedBox(height: AppSpace.md),

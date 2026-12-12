@@ -64,6 +64,21 @@ const RULES = [
   { re: /FamilyShield[\\/]/, what: "the old desktop data folder in a path (use OSRA)" },
   { re: /(?:%LOCALAPPDATA%|%APPDATA%|Application Support|Application\\ Support)[\\/]familyshield[\\/]/i, what: "the old desktop data folder in a data path (use OSRA)" },
   { re: /FamilyShield Test Root/i, what: 'the old Windows test-certificate subject (use "OSRA Test Root")' },
+  // #1621: display names, not identifiers. These are what a window title bar, a tray tooltip, an
+  // installer and the AI-engine docs page actually render, so they cannot ride on internal names.
+  {
+    re: /\b(?:Text|Title|ToolTipText|ToolTip|ApplicationName|ProductName)\s*=\s*"FamilyShield(?!\.)[^"]*"/,
+    what: "an old Windows display name (use OSRA)",
+  },
+  { re: /FastAPI\(\s*title\s*=\s*["']FamilyShield/i, what: "the old AI-engine app title (use OSRA AI Engine)" },
+  {
+    re: /<string>\s*FamilyShield(?!Agent)[^<]*<\/string>/,
+    what: "an old macOS display string (use OSRA)",
+  },
+  {
+    re: /<(?:Product|Package)\b[^>]*\bName\s*=\s*"FamilyShield/i,
+    what: "the old installer product name (use OSRA)",
+  },
 ];
 
 /** Every file the repo knows: tracked, plus untracked-but-not-ignored, de-duplicated and sorted. */
@@ -172,6 +187,17 @@ function runSelfTest() {
     ["a regex literal, not a path", "expect(registerBody.email).not.toMatch(/familyshield/i);", 0],
     ["a repository layout tree entry, not a data folder", "familyshield/", 0],
     ["a developer checkout path, not a data folder", "C:\\KARIM\\familyshield\\dist\\App.apk", 0],
+    // ── #1621: display names, which the four original rules did not cover ──
+    ["an old Windows window title", 'this.Text = "FamilyShield";', 1],
+    ["an old Windows tray tooltip", 'notifyIcon.Text = "FamilyShield Agent";', 1],
+    ["an old Windows product name", 'ProductName = "FamilyShield Agent";', 1],
+    ["an old AI-engine app title", 'app = FastAPI(title="FamilyShield AI Engine", version="0.1.0")', 1],
+    ["an old macOS display string", '<key>CFBundleDisplayName</key>\n<string>FamilyShield</string>', 1],
+    ["an old installer product name", '<Product Name="FamilyShield Agent" Id="*" />', 1],
+    ["the macOS agent binary name", '<string>FamilyShieldAgent</string>', 0],
+    ["an internal assembly identity, not a display name", 'ApplicationName = "FamilyShield.Agent";', 0],
+    ["the new AI-engine app title", 'app = FastAPI(title="OSRA AI Engine", version="0.1.0")', 0],
+    ["the new installer product name", '<Product Name="OSRA Agent" Id="*" />', 0],
   ];
   let bad = 0;
   cases.forEach(([name, body, want], i) => {

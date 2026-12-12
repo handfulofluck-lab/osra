@@ -22,35 +22,39 @@ class PendingPingWorker(
 
     /** Uploads all pending pings; retries on failure so nothing is dropped. */
     override suspend fun doWork(): Result {
-        val deps = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-        val dao = deps.database().pendingPingDao()
-        // NOTE: shares LocationService.FLUSH_MUTEX so a concurrent service flush cannot upload
-        // the same rows twice or clear rows this worker has not sent.
-        return LocationService.FLUSH_MUTEX.withLock {
-            if (deps.consentState().isPaused()) {
-                dao.clear() // ADR-0008 §3: withdrawal stops collection; buffered pings are discarded
-                return Result.success()
+        return try {
+            val deps = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            val dao = deps.database().pendingPingDao()
+            // NOTE: shares LocationService.FLUSH_MUTEX so a concurrent service flush cannot upload
+            // the same rows twice or clear rows this worker has not sent.
+            LocationService.FLUSH_MUTEX.withLock {
+                if (deps.consentState().isPaused()) {
+                    dao.clear() // ADR-0008 §3: withdrawal stops collection; buffered pings are discarded
+                    return Result.success()
+                }
+                val pending = dao.all()
+                if (pending.isEmpty()) return Result.success()
+                try {
+                    deps.apiService().postLocationPings(
+                        LocationPingBatchDto(
+                            pending.map {
+                                LocationPingDto(
+                                    lat = it.lat,
+                                    lng = it.lng,
+                                    accuracyM = it.accuracyM,
+                                    timestamp = Instant.ofEpochMilli(it.timestamp).toString(),
+                                )
+                            },
+                        ),
+                    )
+                    dao.clear()
+                    Result.success()
+                } catch (e: Exception) {
+                    if (runAttemptCount < 3) Result.retry() else Result.failure()
+                }
             }
-            val pending = dao.all()
-            if (pending.isEmpty()) return Result.success()
-            try {
-                deps.apiService().postLocationPings(
-                    LocationPingBatchDto(
-                        pending.map {
-                            LocationPingDto(
-                                lat = it.lat,
-                                lng = it.lng,
-                                accuracyM = it.accuracyM,
-                                timestamp = Instant.ofEpochMilli(it.timestamp).toString(),
-                            )
-                        },
-                    ),
-                )
-                dao.clear()
-                Result.success()
-            } catch (e: Exception) {
-                if (runAttemptCount < 3) Result.retry() else Result.failure()
-            }
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 

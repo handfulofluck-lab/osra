@@ -35,11 +35,11 @@ import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../family/family_screen.dart';
-import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
+import 'child_location_row.dart';
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -1829,6 +1829,10 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     final location = locationValue.valueOrNull;
     final locationRefused = locationValue.hasError &&
         ReadPermissionRequired.isRefusal(locationValue.error!);
+    final places = location != null && !locationRefused
+        ? ref.watch(geofencesProvider(child.id)).valueOrNull ??
+            const <Geofence>[]
+        : const <Geofence>[];
 
     final derivedLocked = lockableDevices.isNotEmpty &&
         lockableDevices.every((d) {
@@ -1925,31 +1929,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 ),
             ],
             const SizedBox(height: AppSpace.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.location_on_outlined,
-                  size: 16,
-                  color: tokens.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppSpace.xs),
-                Expanded(
-                  child: locationRefused || location == null
-                      ? Text(
-                          locationRefused
-                              ? l10n.readPermissionRequired
-                              : l10n.noLocationYet,
-                          style: text.bodySmall,
-                        )
-                      : PlaceSummaryLine(
-                          ping: location,
-                          style: text.bodySmall,
-                          onTap: () =>
-                              context.push('/child/${child.id}?tab=location'),
-                        ),
-                ),
-              ],
+            ChildLocationRow(
+              child: child,
+              fix: location,
+              places: places,
+              refused: locationRefused,
             ),
             const SizedBox(height: AppSpace.md),
             if (iosOnly && timeSummary.usedMinutes == 0)

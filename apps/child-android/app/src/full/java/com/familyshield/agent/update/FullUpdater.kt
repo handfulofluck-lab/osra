@@ -228,25 +228,34 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         }
 
         /**
-         * #1704 / osra-security#145: atomically publishes a verified APK to its immutable
+         * #1704 / osra-security#145 / #1752: atomically publishes a verified APK to its immutable
          * target-and-digest filename without ever overwriting an existing destination in place.
-         * If an existing file already matches exact size and SHA-256, reuses it untouched.
-         * If atomic rename fails (or a corrupt file already occupies the destination), cleans up
-         * the temporary file and fails closed (`false`) so any published archive stays intact.
+         * - If an existing file already matches exact size and SHA-256, reuses it untouched.
+         * - If a corrupt/mismatched file occupies the destination AND is unreferenced (not
+         *   [activeRetained]), unlinks that stale file before atomically renaming the freshly
+         *   verified temp file into place (#1752 note a).
+         * - If the destination IS [activeRetained] or atomic rename fails, cleans up the temp file
+         *   and fails closed (`false`) so any published archive stays intact.
          */
         internal fun publishVerifiedArchiveAtomically(
             dir: File,
             verifiedArchive: File,
             candidate: RetainedUpdateMetadata,
+            activeRetained: RetainedUpdateMetadata? = null,
             rename: (File, File) -> Boolean = { src, dst -> src.renameTo(dst) },
         ): Boolean {
             if (!RetainedUpdatePolicy.isWellFormed(candidate)) return false
             if (!dir.exists() && !dir.mkdirs()) return false
             val dest = File(dir, RetainedUpdatePolicy.archiveFileName(candidate.versionCode, candidate.sha256))
             if (dest.isFile) {
-                return dest.length() == candidate.size &&
+                val exactMatch = dest.length() == candidate.size &&
                     runCatching { sha256Hex(dest).equals(candidate.sha256, ignoreCase = true) }
                         .getOrDefault(false)
+                if (exactMatch) return true
+                if (!RetainedUpdatePolicy.canReplaceUnreferencedCorruptDestination(activeRetained, candidate)) {
+                    return false
+                }
+                if (!dest.delete()) return false
             }
             val tmp = File(dir, "tmp-${candidate.versionCode}-${System.nanoTime()}.apk")
             return try {
@@ -261,6 +270,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
 
         private fun retainVerifiedArchive(context: Context, verifiedArchive: File, manifest: FullUpdateManifest) {
             runCatching {
+                val state = FullUpdateState(context)
                 val candidate = RetainedUpdateMetadata(
                     versionCode = manifest.versionCode,
                     sha256 = manifest.sha256.lowercase(),
@@ -270,12 +280,13 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     dir = retainedDir(context),
                     verifiedArchive = verifiedArchive,
                     candidate = candidate,
+                    activeRetained = state.retainedUpdate(),
                 )
                 if (!published) {
                     Log.w(TAG, "atomic retain failed for build=${candidate.versionCode}; preserving previous retained archive")
                     return
                 }
-                FullUpdateState(context).saveRetainedUpdateIfNewer(candidate)
+                state.saveRetainedUpdateIfNewer(candidate)
             }.onFailure { err ->
                 Log.w(TAG, "failed to retain verified update APK for foreground fallback", err)
             }
