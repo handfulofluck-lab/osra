@@ -20,6 +20,18 @@ enum class GuidedStage {
     STATUS,
 }
 
+/** What a paired phone's `onResume` does; see [SetupResumePolicy.pairedResumeAction]. */
+enum class PairedResumeAction {
+    /** Parent settings is on screen behind a prompt this screen opened itself: keep it there. */
+    KEEP_PARENT_SETTINGS,
+
+    /** Render the resolved paired stage (Child Home once setup is finished). */
+    RENDER_STAGE,
+
+    /** A guided setup stage is active: re-read the grants and continue it. */
+    CONTINUE_SETUP,
+}
+
 /** Explicit Back navigation action for the active guided stage. */
 enum class BackAction {
     TO_PERMISSION_STEP,
@@ -72,6 +84,71 @@ object SetupResumePolicy {
         if (returningFromSetupPrompt && activeStage != null) return activeStage
         return GuidedStage.STATUS
     }
+
+    /**
+     * #1705: what `onResume` does on a paired phone.
+     *
+     * Android delivers an activity result *before* `onResume`. After a correct parent PIN the guarded action
+     * runs first (it opens parent settings), and `onResume` used to follow with "stage is STATUS, render it",
+     * which is Child Home, so the parent was dropped back out of settings they had just unlocked. The same
+     * resume also replaced parent settings with Child Home behind the Re-pair confirmation, whose PIN is
+     * asked from inside parent settings.
+     *
+     * Parent settings is kept only when all of these hold: a PIN exists, no guided stage is active, parent
+     * settings is the screen on display, and this resume is the return from a prompt this screen opened
+     * itself. A plain return from Home or another app is not such a return: `onStop` has already closed parent
+     * settings by then ([shouldResetToChildHomeOnBackground]), and a PIN prompt that was cancelled closes it
+     * too, so it never comes back without a PIN.
+     */
+    fun pairedResumeAction(
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        parentSettingsVisible: Boolean,
+        returningFromOwnPrompt: Boolean,
+    ): PairedResumeAction = when {
+        activeStage != null && activeStage != GuidedStage.STATUS -> PairedResumeAction.CONTINUE_SETUP
+        pinConfigured && parentSettingsVisible && returningFromOwnPrompt -> PairedResumeAction.KEEP_PARENT_SETTINGS
+        else -> PairedResumeAction.RENDER_STAGE
+    }
+
+    /**
+     * osra-security#143: how long after this screen opened a prompt of its own a return may still find parent
+     * settings open. The app's existing rule for how long an entered PIN stays good
+     * ([com.familyshield.agent.security.TamperScreenPolicy.GRACE_MS], 2 minutes), counted from the moment the
+     * prompt was opened.
+     */
+    const val OWN_PROMPT_RETURN_WINDOW_MS: Long = com.familyshield.agent.security.TamperScreenPolicy.GRACE_MS
+
+    /**
+     * osra-security#143: parent settings is kept open behind a prompt the screen opened itself, and nothing else
+     * ages that. For an OS page that returns no result (Accessibility settings), Android gives the app no way to
+     * tell Back from "Home, then OSRA from Recents an hour later", so time is the control: a return counts only
+     * within [OWN_PROMPT_RETURN_WINDOW_MS] of the prompt being opened. Both readings are on the monotonic clock
+     * (`SystemClock.elapsedRealtime()`), so changing the phone's time does not extend it; a missing or future
+     * stamp (a reboot resets that clock) is never fresh.
+     */
+    fun ownPromptReturnIsFresh(openedAtElapsedMs: Long, nowElapsedMs: Long): Boolean =
+        openedAtElapsedMs > 0L &&
+            nowElapsedMs >= openedAtElapsedMs &&
+            nowElapsedMs - openedAtElapsedMs <= OWN_PROMPT_RETURN_WINDOW_MS
+
+    /**
+     * #1725: whether a redraw of the paired status screen keeps parent settings on display.
+     *
+     * A prompt opened from parent settings (VPN consent for the web filter, the admin sheet, a location
+     * prompt) reports its result to the activity, and two rows redraw the screen a moment after their tap.
+     * Each used to draw the STATUS stage, which is Child Home, so the parent had to enter the PIN again.
+     *
+     * Parent settings is only ever on display after the PIN was passed, and `onStop` or a refused PIN closes
+     * it, so "it is on display now" is the whole condition: a redraw never opens it, it only stops closing it.
+     * An active guided stage is not a status redraw and is left to the setup flow.
+     */
+    fun statusRefreshKeepsParentSettings(
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        parentSettingsVisible: Boolean,
+    ): Boolean =
+        pinConfigured && parentSettingsVisible && (activeStage == null || activeStage == GuidedStage.STATUS)
 
     /**
      * #1647 Item A: when the user leaves OSRA to Home or another app (not opening an OS Settings/grant/PIN
