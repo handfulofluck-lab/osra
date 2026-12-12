@@ -229,11 +229,23 @@ export async function waitForClaimAndApprove({
   let last = "no poll yet";
   let lastProgress = started;
   const seconds = () => Math.round((now() - started) / 1000);
+  // One budget for the whole watch: every request and every pause below gets at most what is left of it,
+  // so nothing in here (the polls, the Allow, its second try, the look at the claim after it) can run past
+  // the deadline, and the give-up line with the last state is always reached.
+  const left = () => timeoutMs - (now() - started);
+  const gaveUp = () => new Error(`gave up: no claim was allowed within ${timeoutMs / 1000} s (${polls} polls, ${unusable} without a usable answer, last answer: ${last})`);
+  const request = async (method, path) => {
+    const budget = left();
+    if (budget <= 0) throw gaveUp();
+    return callApi(method, path, { token, timeoutMs: Math.min(requestMs, budget) });
+  };
+  const pause = async (ms) => {
+    const budget = left();
+    if (budget > 0) await sleep(Math.min(ms, budget));
+  };
   const claimPath = `/v1/devices/pair/${code}/claim`;
-  while (now() - started < timeoutMs) {
-    // No poll may run past the watch's own deadline: it gets what is left of it, at most one request's limit.
-    const left = timeoutMs - (now() - started);
-    const res = await callApi("GET", claimPath, { token, timeoutMs: Math.min(requestMs, left) });
+  while (left() > 0) {
+    const res = await request("GET", claimPath);
     polls += 1;
     if (res.status === 200) {
       last = `200, claim status ${JSON.stringify(res.data?.status ?? null)}`;
@@ -243,15 +255,17 @@ export async function waitForClaimAndApprove({
           throw new Error(`the pending claim is not the simulator's (after ${polls} polls, ${seconds()} s)`);
         }
         const path = `/v1/devices/pair/claims/${encodeURIComponent(res.data.claimId)}/approve`;
-        let allow = await callApi("POST", path, { token, timeoutMs: requestMs });
+        let allow = await request("POST", path);
+        last = `claim pending, the Allow answered ${describeAnswer(allow)}`;
         if (isTransient(allow.status)) {
           log(`live-api: approving the claim answered ${describeAnswer(allow)}; trying once more in ${pollMs / 1000} s`);
-          await sleep(pollMs);
-          allow = await callApi("POST", path, { token, timeoutMs: requestMs });
+          await pause(pollMs);
+          allow = await request("POST", path);
+          last = `claim pending, the second Allow answered ${describeAnswer(allow)}`;
           if (allow.status !== 200) {
             // The first Allow may have been carried out with its answer lost; the second then finds the
             // claim already decided (409). Only the same claim, still the simulator's, and allowed counts.
-            const check = await callApi("GET", claimPath, { token, timeoutMs: requestMs });
+            const check = await request("GET", claimPath);
             const same = check.status === 200 && check.data?.claimId === res.data.claimId
               && check.data.platform === "ios" && check.data.deviceName === "iOS live test";
             if (same && (check.data.status === "approved" || check.data.status === "paired")) {
@@ -279,11 +293,9 @@ export async function waitForClaimAndApprove({
       lastProgress = now();
       log(`live-api: still waiting for the iPhone's claim at ${seconds()} s: ${polls} polls, ${unusable} without a usable answer, last answer: ${last}`);
     }
-    // The pause between polls ends at the deadline too.
-    const rest = timeoutMs - (now() - started);
-    if (rest > 0) await sleep(Math.min(pollMs, rest));
+    await pause(pollMs);
   }
-  throw new Error(`gave up: no claim was allowed within ${timeoutMs / 1000} s (${polls} polls, ${unusable} without a usable answer, last answer: ${last})`);
+  throw gaveUp();
 }
 
 async function approve() {

@@ -13,6 +13,8 @@
  * - `call` without its request limit: the two "stalls" rows never finish (the runner's timeout fails them).
  * - a stalled body passed off as an empty one (no check after reading it): "a body that stalls" fails.
  * - a poll given the whole request limit instead of what is left of the watch: "no poll outlasts the watch" fails.
+ * - the Allow, its second try, the pause before it or the look after it given a full request limit instead of
+ *   what is left of the watch: "a claim first seen near the deadline" fails.
  * - no look at the claim after a second Allow fails: "a lost Allow answer" fails.
  * - that look accepting any claim, or any state: "a lost Allow answer" fails on its three refusal cases.
  */
@@ -290,4 +292,69 @@ test("approver: a lost Allow answer is confirmed on the same claim before it cou
   for (const after of notConfirmed) {
     await assert.rejects(run(lostAllowApi(after)), /approving the claim answered 409 \(after 1 polls/, JSON.stringify(after));
   }
+});
+
+test("approver: a claim first seen near the deadline cannot carry the watch past it", async () => {
+  // Every step gets one budget. The claim turns pending with 1 ms of a 100 ms watch left; each request then
+  // takes all the time it is allowed, as a stalled one does.
+  const scenario = async (allowAnswer) => {
+    const clock = fakeClock();
+    const started = clock.now();
+    const given = [];
+    let gets = 0;
+    const call = async (method, _path, { timeoutMs }) => {
+      const remaining = 100 - (clock.now() - started);
+      given.push({ method, timeoutMs, remaining });
+      if (method === "GET") {
+        gets += 1;
+        if (gets === 1) { await clock.sleep(99); return pending; }   // seen at 99 ms: 1 ms left
+        await clock.sleep(timeoutMs);
+        return pending;
+      }
+      await clock.sleep(timeoutMs);
+      return allowAnswer(timeoutMs);
+    };
+    let error = null;
+    let out = null;
+    try {
+      out = await waitForClaimAndApprove({ call, code: CODE, token: "t", ...clock, log: () => {}, timeoutMs: 100, pollMs: 10, requestMs: 50 });
+    } catch (err) { error = err; }
+    return { elapsed: clock.now() - started, given, error, out };
+  };
+
+  // The Allow stalls: the watch ends at 100 ms exactly, with no second Allow, no pause and no look after it.
+  const stalled = await scenario((ms) => ({ status: 0, data: null, error: `no answer within ${ms / 1000} s` }));
+  assert.equal(stalled.elapsed, 100, "not one millisecond past the deadline");
+  assert.match(stalled.error?.message ?? "", /^gave up: no claim was allowed within 0\.1 s \(1 polls, 0 without a usable answer, last answer: claim pending, the Allow answered no answer/);
+  assert.deepEqual(stalled.given.map((g) => g.method), ["GET", "POST"], "nothing is sent once the budget is spent");
+  assert.ok(stalled.given.every((g) => g.timeoutMs > 0 && g.timeoutMs <= g.remaining), JSON.stringify(stalled.given));
+  assert.equal(stalled.given[1].timeoutMs, 1, "the Allow got the 1 ms that was left, not a whole request limit");
+
+  // The Allow answers inside that last millisecond: it counts, and the watch still ends by the deadline.
+  const justInTime = await scenario(() => ({ status: 200, data: {} }));
+  assert.equal(justInTime.error, null);
+  assert.ok(justInTime.elapsed <= 100, `ended at ${justInTime.elapsed} ms`);
+  assert.equal(justInTime.given[1].timeoutMs, 1);
+});
+
+test("approver: the second Allow and the look after it share what is left of the watch", async () => {
+  const clock = fakeClock();
+  const started = clock.now();
+  const given = [];
+  let posts = 0;
+  // Pending at once; the first Allow takes 30 ms and gets no answer; the second takes all it is given.
+  const call = async (method, _path, { timeoutMs }) => {
+    given.push({ method, timeoutMs, remaining: 100 - (clock.now() - started) });
+    if (method === "GET") return pending;
+    posts += 1;
+    await clock.sleep(posts === 1 ? 30 : timeoutMs);
+    return { status: 503 };
+  };
+  await assert.rejects(
+    waitForClaimAndApprove({ call, code: CODE, token: "t", ...clock, log: () => {}, timeoutMs: 100, pollMs: 40, requestMs: 50 }),
+    /^Error: gave up: .*last answer: claim pending, the second Allow answered 503\)$/,
+  );
+  assert.equal(clock.now() - started, 100);
+  // GET, Allow (50 allowed, 30 used), pause 40 (to 70), second Allow gets the 30 left, and no look after it.
+  assert.deepEqual(given.map((g) => [g.method, g.timeoutMs]), [["GET", 50], ["POST", 50], ["POST", 30]]);
 });
