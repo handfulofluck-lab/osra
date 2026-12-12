@@ -1706,4 +1706,69 @@ void main() {
       }
     }
   });
+
+  group('#1577 Rest of today on the Home card', () {
+    /// Mutant: give the Semantics wrapper `excludeSemantics: true` without an action (Claude's
+    /// 04:23 review item 3) — the node then has a label and no tap, and this row fails.
+    testWidgets('shown on a limited day: it is pressable, holds, then grants 1440', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: const Duration(seconds: 5)));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final tile = find.byKey(const ValueKey('homeActionRestOfToday-child-1'));
+      await tester.scrollUntilVisible(tile, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      expect(tile, findsOneWidget);
+
+      // Item 3: a parent using a screen reader must be able to press what they hear.
+      final handle = tester.ensureSemantics();
+      expect(
+        tester.getSemantics(tile).getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+        reason: 'the wrapper carries a label; it must carry the action too',
+      );
+      handle.dispose();
+
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      await tester.tap(tile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      // The hold line names the action, not a duration.
+      expect(find.text(l10n.stRestOfTodayHold), findsOneWidget);
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), isEmpty);
+
+      await tester.pump(const Duration(seconds: 5));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final posts = api.calls('POST', '/v1/controls/children/child-1/bonus');
+      expect(posts, hasLength(1));
+      // The whole cap, not the minutes left on the clock: the endpoint increments a daily counter.
+      expect((posts.single.data as Map)['minutes'], 1440);
+      expect(find.text(l10n.homeBonusRestOfTodayGranted), findsOneWidget);
+    });
+
+    testWidgets('absent on a day that already has no limit', (tester) async {
+      final base = ruleSetPayload('child-1');
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'GET /v1/rules/child-1': (_) => {
+          ...base,
+          'screenTime': {
+            ...(base['screenTime'] as Map<String, dynamic>),
+            'dailyLimitMinutes': 1440,
+            'weekendLimitMinutes': 1440,
+          },
+        },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeActionRestOfToday-child-1')), findsNothing);
+    });
+  });
 }

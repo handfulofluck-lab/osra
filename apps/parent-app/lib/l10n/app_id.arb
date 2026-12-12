@@ -1558,7 +1558,7 @@
   "stOverLimit": "Melebihi batas hari ini sebesar {over}",
   "stRestOfTodayHint": "Waktu tidur dan aplikasi yang diblokir tetap berlaku.",
   "stRestOfTodayHold": "Menghapus batas untuk sisa hari ini",
-  "stRestOfTodayLabel": "Hapus batas waktu layar untuk sisa hari ini",
+  "stRestOfTodayLabel": "Hapus batas durasi layar untuk sisa hari ini",
   "stSameAsSchoolDays": "Sama dengan hari sekolah",
   "stSaveFailed": "Tidak dapat menyimpan batas.",
   "stSaved": "Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.",
