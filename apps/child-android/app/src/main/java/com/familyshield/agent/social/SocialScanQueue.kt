@@ -210,10 +210,21 @@ class SocialScanQueue @Inject constructor(
         occurrenceId: String? = null,
         contactUncertain: Boolean = false,
         userId: Int = 0,
+        direction: Direction? = null,
     ) {
         if (text.isBlank()) return
         scope.launch {
-            enqueueDurable(app, contact, text, nowMs, source, occurrenceId, contactUncertain, userId = userId)
+            enqueueDurable(
+                app,
+                contact,
+                text,
+                nowMs,
+                source,
+                occurrenceId,
+                contactUncertain,
+                userId = userId,
+                direction = direction,
+            )
         }
     }
 
@@ -233,6 +244,7 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
+        direction: Direction? = null,
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
@@ -249,6 +261,7 @@ class SocialScanQueue @Inject constructor(
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
+                direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
                 if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
@@ -323,6 +336,7 @@ class SocialScanQueue @Inject constructor(
                         source = row.source,
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
+                        direction = row.direction,
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
@@ -503,6 +517,13 @@ class SocialScanQueue @Inject constructor(
 
         /** Max in-memory occurrence mappings held between enqueue and batch flush. */
         private const val MAX_PENDING_OCCURRENCES: Int = 128
+
+        /** #1708: wire encoding for `POST /v1/social/scan` (`"inbound"` | `"outbound"` | `null` when unknown). */
+        fun directionToScanWire(direction: Direction?): String? = when (direction) {
+            Direction.INBOUND -> "inbound"
+            Direction.OUTBOUND -> "outbound"
+            Direction.UNKNOWN, null -> null
+        }
 
         /** Content hash used for dedupe (SHA-256, first 16 hex chars — collisions only drop a scan). */
         fun dedupeHash(app: String, contact: String?, text: String, userId: Int = 0): String {
