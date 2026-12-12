@@ -187,13 +187,19 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       api.parentRole = scenario.role;
       api.timezoneSource = scenario.source;
+      final requestStarted = Completer<void>();
+      api.timezoneRequestStarted = requestStarted;
 
       final auth = container.read(authProvider.notifier);
       await settle();
       await auth.login('demo@osratech.com', 'good-password');
-      await settle();
 
-      // The respective case fails if the role or configured-timezone guard is removed.
+      // The background fill crosses the platform channel before it reaches Dio.
+      // Removing either guard makes this signal arrive before the timeout.
+      await expectLater(
+        requestStarted.future.timeout(const Duration(milliseconds: 500)),
+        throwsA(isA<TimeoutException>()),
+      );
       expect(api.timezoneBody, isNull);
       final state = container.read(authProvider);
       expect(state.isAuthenticated, isTrue);
