@@ -10,11 +10,20 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.IntentCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.telemetry.UsageReporter
+import dagger.hilt.android.EntryPointAccessors
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 internal class FullUpdater(private val context: Context, private val policy: FullUpdatePolicy) {
     private val packages = context.packageManager
@@ -46,14 +55,14 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             // #1704: retain the already-verified APK in private app storage BEFORE committing the
             // PackageInstaller session, so a pre-prompt OEM block (MIUI PKMSImpl) can open the
             // phone's own installer on notification tap without downloading the APK again.
-            retainVerifiedArchive(context, archive, manifest)
+            if (!retainVerifiedArchive(context, archive, manifest)) throw UpdateStageIOException("storage")
             return writeSession(archive, manifest)
         } finally {
             archive.delete()
         }
     }
 
-    private fun writeSession(archive: File, manifest: FullUpdateManifest): UpdateRefusal? {
+    private fun writeSession(archive: File, manifest: FullUpdateManifest): UpdateRefusal? = try {
         val installer = packages.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)
@@ -87,7 +96,11 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         } finally {
             if (!committed) runCatching { installer.abandonSession(sessionId) }
         }
-        return null
+        null
+    } catch (error: UpdateTransportRefusal) {
+        throw error
+    } catch (_: IOException) {
+        throw UpdateStageIOException("install_session")
     }
 
     private fun trustsSigner(archive: PackageInfo): Boolean {
@@ -145,11 +158,13 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, state.pendingVersion())
             val confirmationShown = state.wasConfirmationPrompted(sessionId, targetVersion)
             val classification = FullUpdateResultPolicy.classify(status, confirmationShown = confirmationShown)
+            var reporter: UsageReporter? = null
             when (classification.outcome) {
                 FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {
                     val confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?: return
                     state.markConfirmationPrompted(sessionId, targetVersion)
+                    reporter = reportInstallOutcome(context, "prompted")
                     // #1646: always route through the short Play Protect walkthrough right before
                     // the system installer opens (every update that needs a tap, not only the first).
                     val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
@@ -167,6 +182,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 }
                 FullUpdateResultPolicy.Outcome.DECLINED -> {
                     state.clearConfirmationPrompted()
+                    reporter = reportInstallOutcome(context, "failed", "install_denied")
                     Log.w(TAG, "update_install_declined")
                     UpdateDeclinedNotifier.reportDeclined(
                         context = context,
@@ -176,6 +192,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 }
                 FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {
                     state.clearConfirmationPrompted()
+                    reporter = reportInstallOutcome(context, "failed", "install_session")
                     Log.w(TAG, "update_install_failed")
                     // #1704: MIUI/OEM blocked background installation before any prompt. Show a
                     // child install notification pointing at the retained verified APK (no
@@ -198,6 +215,18 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     )
                 }
             }
+            reporter?.let { reportCapabilitiesAsync(it) }
+        }
+
+        private fun reportCapabilitiesAsync(reporter: UsageReporter) {
+            val pending = goAsync()
+            uploadScope.launch {
+                try {
+                    reporter.reportCapabilitiesIfChanged()
+                } finally {
+                    pending.finish()
+                }
+            }
         }
     }
 
@@ -206,8 +235,22 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         private const val RESULT_ACTION = "com.osratech.child.full.UPDATE_SESSION_RESULT"
         private const val RETAINED_DIR_NAME = "pending-full-update"
         internal const val EXTRA_TARGET_VERSION = "com.osratech.child.full.EXTRA_TARGET_VERSION"
+        private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+        private fun reportInstallOutcome(context: Context, result: String, failureCode: String? = null): UsageReporter? {
+            val state = FullUpdateState(context)
+            val previous = state.updateReport()
+            val entry = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
+            val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
+                entry.agentSettings().usesStagingTestUpdateChannel()
+            val channel = previous?.channel ?: FullUpdateConfig.channelForBuild(useStagingTestChannel) ?: return null
+            val record = state.recordCheckResult(channel, System.currentTimeMillis(), result, failureCode)
+            if (record != UpdateRecordResult.WRITTEN) return null
+            val next = state.updateReport() ?: return null
+            return if (UpdateReportPolicy.shouldReportImmediately(previous, next)) entry.usageReporter() else null
+        }
 
         internal fun retainedDir(context: Context): File = File(context.filesDir, RETAINED_DIR_NAME)
 
@@ -268,7 +311,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             }
         }
 
-        private fun retainVerifiedArchive(context: Context, verifiedArchive: File, manifest: FullUpdateManifest) {
+        private fun retainVerifiedArchive(context: Context, verifiedArchive: File, manifest: FullUpdateManifest): Boolean =
             runCatching {
                 val state = FullUpdateState(context)
                 val candidate = RetainedUpdateMetadata(
@@ -284,13 +327,12 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 )
                 if (!published) {
                     Log.w(TAG, "atomic retain failed for build=${candidate.versionCode}; preserving previous retained archive")
-                    return
+                    return@runCatching false
                 }
                 state.saveRetainedUpdateIfNewer(candidate)
             }.onFailure { err ->
                 Log.w(TAG, "failed to retain verified update APK for foreground fallback", err)
-            }
-        }
+            }.getOrDefault(false)
 
         /**
          * Pure directory cleanup helper (JVM-testable): removes only archives at or below

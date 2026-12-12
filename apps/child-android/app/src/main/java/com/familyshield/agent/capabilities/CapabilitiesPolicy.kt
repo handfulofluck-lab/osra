@@ -78,6 +78,7 @@ object CapabilitiesPolicy {
         val pendingUpdateBuild: Long? = null,
         /** #1646: epoch ms when [pendingUpdateBuild] was first accepted on this device. */
         val pendingUpdateDetectedAtMs: Long? = null,
+        val update: com.familyshield.agent.update.UpdateProgressReport? = null,
         /**
          * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
          * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
@@ -121,6 +122,16 @@ object CapabilitiesPolicy {
                     pending["detectedAt"] = java.time.Instant.ofEpochMilli(ms).toString()
                 }
                 out["pendingUpdate"] = pending
+            }
+        }
+        facts.update?.let { update ->
+            if (facts.fullBuild) {
+                out["update"] = linkedMapOf(
+                    "channel" to update.channel,
+                    "lastCheckAt" to update.lastCheckAt,
+                    "lastResult" to update.lastResult,
+                    "failureCode" to update.failureCode,
+                )
             }
         }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
