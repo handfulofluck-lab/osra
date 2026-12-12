@@ -1202,6 +1202,7 @@
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
+  "grantMiuiPopup": "النوافذ المنبثقة في الخلفية",
   "grantFamilyControls": "مدة استخدام الجهاز (Family Controls)",
   "grantBackgroundRefresh": "تحديث التطبيقات في الخلفية",
   "appGroupsTitle": "مجموعات التطبيقات على آيفون الطفل",

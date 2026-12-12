@@ -3526,6 +3526,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get grantFullScreenIntent => 'Peringatan layar penuh';
 
   @override
+  String get grantMiuiPopup => 'Jendela pop-up di latar belakang';
+
+  @override
   String get grantFamilyControls => 'Durasi layar (Family Controls)';
 
   @override

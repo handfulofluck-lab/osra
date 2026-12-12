@@ -3562,6 +3562,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get grantFullScreenIntent => 'Alertes plein écran';
 
   @override
+  String get grantMiuiPopup => 'Fenêtres pop-up en arrière-plan';
+
+  @override
   String get grantFamilyControls => 'Temps d’écran (contrôle parental)';
 
   @override

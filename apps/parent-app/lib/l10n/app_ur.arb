@@ -947,6 +947,7 @@
   "phoneSetupUpdateStale": "یہ فون OSRA کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔",
   "grantNotificationListener": "اطلاعات تک رسائی",
   "grantFullScreenIntent": "فل اسکرین الرٹس",
+  "grantMiuiPopup": "پسِ منظر میں پاپ اپ ونڈوز",
   "grantFamilyControls": "اسکرین ٹائم (Family Controls)",
   "grantBackgroundRefresh": "بیک گراؤنڈ ایپ ریفریش",
   "appGroupsTitle": "اس iPhone پر ایپ گروپس",

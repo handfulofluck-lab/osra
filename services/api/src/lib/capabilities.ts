@@ -400,6 +400,9 @@ export function setupFor(
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
+  const confirmedUnverified = (Object.entries(grants) as Array<[keyof typeof grants, string]>)
+    .filter(([, state]) => state === "confirmed_unverified")
+    .map(([key]) => key as DeviceSetup["missing"][number]);
   const pendingUpdate = resolvePendingFullUpdate(parsed.data, env);
   return {
     reportedAt: new Date(at).toISOString(),
@@ -408,6 +411,7 @@ export function setupFor(
     missing: (Object.entries(grants) as Array<[keyof typeof grants, string]>)
       .filter(([, state]) => state === "missing")
       .map(([key]) => key as DeviceSetup["missing"][number]),
+    ...(confirmedUnverified.length > 0 ? { confirmedUnverified } : {}),
     profiles: profiles ?? null,
     groups: groups ?? null,
     ...(updateStatus === undefined ? {} : { updateStatus }),
