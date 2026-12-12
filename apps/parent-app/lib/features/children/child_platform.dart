@@ -22,3 +22,23 @@ bool hasAndroidDevice(Iterable<Device> devices) =>
 /// report `platform == 'ios'`.
 bool isIphoneOnlyChild(Iterable<Device> devices) =>
     devices.isNotEmpty && devices.every((d) => d.platform == 'ios');
+
+/// #1787: whether the parent can answer a daily-limit time request from [device] with extra minutes.
+///
+/// Android has always taken the grant. An iPhone takes it too (#1720: `DailyScreenTimeMonitor.grant` on the
+/// child), unless its own report says Screen Time is off (`unavailable`) or the server's table says the build
+/// cannot do it (`not_supported`): granted minutes could never reach a daily limit that is not running. A phone
+/// that has not reported yet is not refused here; the request itself came from that phone's daily-limit
+/// screen, and the server answers a grant it cannot deliver. Windows and Mac send no time requests, so they
+/// keep the plain "Unavailable" line.
+bool canGrantTimeOn(Device device) {
+  switch (device.platform) {
+    case 'android':
+      return true;
+    case 'ios':
+      final state = device.setup?.feature('screen_time');
+      return state != 'unavailable' && state != 'not_supported';
+    default:
+      return false;
+  }
+}
