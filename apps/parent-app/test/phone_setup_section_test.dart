@@ -249,7 +249,7 @@ void main() {
         .allMatches(block)
         .map((m) => m.group(1)!)
         .toList();
-    expect(shared.length, 14,
+    expect(shared.length, 15,
         reason:
             'the vocabulary grew or shrank; update the widget and this row together');
     expect(PhoneSetupSection.grantKeys, shared,
