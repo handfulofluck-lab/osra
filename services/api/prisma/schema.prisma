@@ -286,6 +286,7 @@ model ParentPushToken {
   /// ADR-0034 A3: the build a parent's own requests report. A parent's header must never land on the
   /// child's Device row, so it goes here, on the row that belongs to that parent's install.
   clientApp     String?
+  clientVersion String?
   clientBuild   Int?
   clientFlavour String?
   createdAt  DateTime @default(now())
@@ -420,6 +421,13 @@ model Device {
   clientVersion String?
   clientBuild   Int?
   clientFlavour String?
+  /// ADR-0060 (#1683): server time of the last change to the four client fields above, and the version and
+  /// build the device reported before it. Written in the same statement as the change; an unchanged poll
+  /// writes nothing. Null until the device first changes build after this column existed.
+  clientChangedAt       DateTime? @db.Timestamptz(3)
+  previousClientVersion String?
+  previousClientBuild   Int?
+  clientBuilds DeviceClientBuild[]
   child      Child          @relation(fields: [childId], references: [id])
   locations  LocationPing[]
   alerts     Alert[]
@@ -906,4 +914,24 @@ model ConsentRecord {
   parent            Parent   @relation(fields: [parentId], references: [id])
 
   @@index([childId, revokedAt])
+}
+
+/// ADR-0060 (#1683): one row per build a device has reported, written only when the build changes (in the same
+/// statement as the `Device.client*` update) and at pairing. `firstSeenAt` is SERVER time; nothing here comes
+/// from the device's clock. The newest 50 rows per device are kept. Ids and build facts only: no names.
+model DeviceClientBuild {
+  id          String   @id @default(uuid())
+  deviceId    String
+  app         String
+  version     String
+  build       Int
+  flavour     String
+  osVersion   String?
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Insertion order. Newest-first reads and the prune order by this, never by `firstSeenAt`: two changes in
+  /// the same millisecond share a timestamp, and a random `id` cannot break that tie in order (Codex 7648590920).
+  seq         BigInt   @default(autoincrement())
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, seq])
 }

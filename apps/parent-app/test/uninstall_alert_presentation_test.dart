@@ -39,7 +39,7 @@ void main() {
         acknowledged: false,
       );
 
-  test('EN & AR alert titles match Claude 7318672427 ruling byte for byte', () {
+  test('EN & AR alert titles match Claude 7318672427 ruling byte for byte (Arabic app name per ruling 7645038342)', () {
     final alert = makeAlert();
     final enTitle = en.alertTitleFor(
       alert.category,
@@ -56,7 +56,7 @@ void main() {
 
     expect(enTitle, 'OSRA was uninstalled');
     expect(enTitle, isNot(en.alertTitleTamper));
-    expect(arTitle, 'أُزيل تطبيق OSRA');
+    expect(arTitle, 'أُزيل تطبيق أسرة');
     expect(arTitle, isNot(ar.alertTitleTamper));
   });
 
@@ -69,7 +69,7 @@ void main() {
     expect(enBody, contains('Lina'));
     expect(enBody, contains('Redmi Note 13'));
 
-    expect(arBody, contains('أُزيل تطبيق OSRA من جهاز'));
+    expect(arBody, contains('أُزيل تطبيق أسرة من جهاز'));
     expect(arBody, isNot(contains('OSRA was uninstalled')));
     expect(arBody, contains('Lina'));
     expect(arBody, contains('Redmi Note 13'));
@@ -85,7 +85,7 @@ void main() {
     expect(enVisible.body, contains('Lina'));
     expect(enVisible.body, contains('Redmi Note 13'));
 
-    expect(arVisible.title, 'أُزيل تطبيق OSRA');
+    expect(arVisible.title, 'أُزيل تطبيق أسرة');
     expect(arVisible.body, isNot(ar.alertPushBodyGeneric));
     expect(arVisible.body, isNot(contains('OSRA was uninstalled')));
     expect(arVisible.body, contains('Redmi Note 13'));
@@ -112,8 +112,8 @@ void main() {
     const enTitle = 'OSRA protection turned off';
     const enBody = "The parent PIN was used to turn off OSRA's protection on your child's device, "
         "so the app can now be uninstalled. If you or another parent didn't do this, check the device.";
-    const arTitle = 'أُوقفت حماية OSRA';
-    const arBody = 'استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. '
+    const arTitle = 'أُوقفت حماية تطبيق أسرة';
+    const arBody = 'استُخدم رمز PIN للوالدين لإيقاف حماية تطبيق أسرة على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. '
         'إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 
     expect(formatGeneralAlertBody(alert, l10n: en, localeName: 'en'), enBody);
