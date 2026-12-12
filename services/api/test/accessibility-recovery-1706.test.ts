@@ -127,6 +127,8 @@ describe("#1706 accessibility_restored preserves unread off alerts, stamps resto
     expect(alert.metadata).toEqual(
       expect.objectContaining({
         type: "accessibility_restored",
+        bodyKey: "alertBodyAccessibilityRestored",
+        bodyParams: {},
       }),
     );
 

@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/coach/coach_card_section.dart';
+import 'package:familyshield_parent/features/coach/coach_content.dart';
+import 'package:familyshield_parent/features/coach/local_help_numbers.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/onboarding/welcome_p01_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
@@ -514,11 +517,8 @@ void main() {
           'العربية',
           '© OpenStreetMap contributors',
         };
-        // Generated localization files, native language autonym map, and Coach cards
-        // (tracked separately for 5-Bureau crisis/grooming review under #1148).
+        // Generated localization files and native language autonym map.
         final excludedFiles = <String>{
-          'lib/features/coach/coach_content.dart',
-          'lib/features/coach/coach_card_section.dart',
           'lib/providers/locale_provider.dart',
         };
 
@@ -700,6 +700,93 @@ void main() {
         if (code != 'en') {
           expect(subj, isNot('Data copy request'));
         }
+      }
+    });
+  });
+
+  group('#1148 Coach cards & local help numbers across all 7 locales (Part 2)', () {
+    // Mutant: dropping {emergency} from any locale's self-harm or grooming card,
+    // leaving a card unlocalized, or putting non-Western digits into hours fails here.
+    test('all 12 coach cards and #727 emergency safety invariant hold in all 7 locales', () async {
+      for (final code in expectedLocales) {
+        final l10n = await AppLocalizations.delegate.load(Locale(code));
+        expect(l10n.coachSectionHeading.trim(), isNotEmpty, reason: '$code coachSectionHeading');
+        for (final card in allCoachCards) {
+          final title = card.titleFor(l10n);
+          final body = card.bodyFor(l10n);
+          final tips = card.tipsFor(l10n);
+          expect(title.trim(), isNotEmpty, reason: '$code ${card.id} title');
+          expect(body.trim(), isNotEmpty, reason: '$code ${card.id} body');
+          expect(tips, isNotEmpty, reason: '$code ${card.id} tips');
+          if (code != 'en') {
+            expect(title, isNot(card.title), reason: '$code ${card.id} title fell back to EN');
+          }
+          for (final text in [title, body, ...tips]) {
+            expect(nonWesternDigits.hasMatch(text), isFalse, reason: 'R9 violation in $code ${card.id}: $text');
+            if (text.contains('{crisis}') || text.contains('{childProtection}')) {
+              expect(
+                text.contains('{emergency}'),
+                isTrue,
+                reason: '#727 invariant violated in $code ${card.id}: $text',
+              );
+            }
+          }
+        }
+      }
+    });
+
+    // Mutant: reversing Qatar's IVR step and opening-hours order, dropping LRI/PDI,
+    // or introducing non-Western digits in any locale's help-number clauses fails here.
+    test('LocalHelpNumbers clauses, Qatar step order, and opening hours work in all 7 locales', () async {
+      final qa = helpNumbersByCountry['QA']!;
+      final sa = helpNumbersByCountry['SA']!;
+      final bh = helpNumbersByCountry['BH']!;
+      for (final code in expectedLocales) {
+        final l10n = await AppLocalizations.delegate.load(Locale(code));
+        final qaCrisis = qa.crisisClauseFor(l10n);
+        expect(qaCrisis, contains('\u206616000\u2069'), reason: '$code QA isolated number');
+        final step = qa.stepFor(l10n)!;
+        final hours = qa.crisisHoursFor(l10n)!;
+        expect(qaCrisis.indexOf(step), lessThan(qaCrisis.indexOf(hours)),
+            reason: '$code QA step must precede hours bracket');
+        expect(nonWesternDigits.hasMatch(qaCrisis), isFalse, reason: 'R9 violation in $code QA');
+        expect(nonWesternDigits.hasMatch(sa.crisisClauseFor(l10n)), isFalse, reason: 'R9 violation in $code SA');
+        expect(bh.childProtectionClauseFor(l10n), contains(l10n.helpHoursOpen24h));
+
+        final unknown = LocalHelpNumbers.none.emergencyClauseFor(l10n);
+        expect(RegExp(r'\d').hasMatch(unknown), isFalse, reason: '$code unknown emergency has digits');
+        expect(unknown.contains('['), isFalse, reason: '$code unknown emergency has placeholder bracket');
+      }
+    });
+
+    // Mutant: reverting CoachCardSection to EN/AR-only breaks TR/UR/ID/MS/FR rendering
+    // or leaves hardcoded English headings in non-English locales.
+    testWidgets('CoachCardSection renders localized copy in all 7 locales at 320x568 with zero overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final card = coachCardFor('self_harm');
+      for (final code in expectedLocales) {
+        final l10n = await AppLocalizations.delegate.load(Locale(code));
+        await tester.pumpWidget(localizedTestApp(
+          Scaffold(
+            key: ValueKey('coach-$code'),
+            body: SingleChildScrollView(child: CoachCardSection(card: card)),
+          ),
+          locale: Locale(code),
+          textDirection: isRtlLanguageCode(code) ? TextDirection.rtl : TextDirection.ltr,
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.coachSectionHeading), findsOneWidget, reason: '$code heading');
+        expect(find.text(card.titleFor(l10n)), findsOneWidget, reason: '$code title');
+        await tester.tap(find.text(l10n.coachSectionHeading));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining(card.tipsFor(l10n).first), findsOneWidget, reason: '$code first tip');
+        expect(tester.takeException(), isNull, reason: 'Overflow/exception on CoachCardSection ($code)');
       }
     });
   });
