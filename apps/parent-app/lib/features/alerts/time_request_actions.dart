@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../children/child_platform.dart';
 import 'app_alert_presentation.dart';
 
 const timeRequestActionsEnabled = bool.fromEnvironment(
@@ -220,7 +221,8 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     final parent = family?.parent;
     final device =
         family?.devices.where((d) => d.id == alert.deviceId).firstOrNull;
-    if (device != null && device.platform != 'android') {
+    // #1787: an iPhone whose Screen Time is running takes the grant like Android does.
+    if (device != null && !canGrantTimeOn(device)) {
       return Text(l10n.phoneSetupStateUnavailable);
     }
     final canDecide = parent != null &&
