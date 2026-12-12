@@ -599,6 +599,8 @@ model SocialEvent {
   templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
+  /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
+  direction     String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])

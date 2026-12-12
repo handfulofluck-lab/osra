@@ -13,4 +13,6 @@
     <string name="full_update_guide_anim_done_title">Güncellendi</string>
     <string name="full_update_guide_continue">Yüklemeye devam et</string>
     <string name="full_update_guide_not_now">Şimdi değil</string>
+    <string name="full_update_blocked_title">OSRA\'nın güncellenmesi gerekiyor</string>
+    <string name="full_update_blocked_body">Yüklemek için dokun veya ebeveyninden yardım iste.</string>
 </resources>

@@ -43,6 +43,10 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 sha256 = downloaded.hash,
             )
             policy.verifyArchive(manifest, proof)?.let { return it }
+            // #1704: retain the already-verified APK in private app storage BEFORE committing the
+            // PackageInstaller session, so a pre-prompt OEM block (MIUI PKMSImpl) can open the
+            // phone's own installer on notification tap without downloading the APK again.
+            retainVerifiedArchive(context, archive, manifest)
             return writeSession(archive, manifest)
         } finally {
             archive.delete()
@@ -152,9 +156,14 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     FullUpdateNotice.show(context, guide, R.string.full_update_install)
                 }
                 FullUpdateResultPolicy.Outcome.INSTALLED -> {
-                    FullUpdateNotice.cancel(context)
+                    val activeRetained = state.retainedUpdate()
+                    val newerPending = activeRetained != null && activeRetained.versionCode > targetVersion
+                    if (!newerPending) {
+                        FullUpdateNotice.cancel(context)
+                    }
                     state.clearConfirmationPrompted()
                     state.clearPending(targetVersion)
+                    cleanupRetainedUpToVersion(context, targetVersion)
                 }
                 FullUpdateResultPolicy.Outcome.DECLINED -> {
                     state.clearConfirmationPrompted()
@@ -168,6 +177,25 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {
                     state.clearConfirmationPrompted()
                     Log.w(TAG, "update_install_failed")
+                    // #1704: MIUI/OEM blocked background installation before any prompt. Show a
+                    // child install notification pointing at the retained verified APK (no
+                    // re-download, never regressing behind a newer retained build) and alert the
+                    // parent at once (at most once per target build).
+                    val noticeTarget = RetainedUpdatePolicy.effectiveNoticeTargetVersion(
+                        callbackTargetVersion = targetVersion,
+                        currentRetained = state.retainedUpdate(),
+                    )
+                    val install = FullUpdateInstallActivity.createIntent(context, noticeTarget)
+                    FullUpdateNotice.show(
+                        context = context,
+                        action = install,
+                        text = R.string.full_update_blocked_body,
+                        titleRes = R.string.full_update_blocked_title,
+                    )
+                    UpdateBlockedNotifier.reportBlocked(
+                        context = context,
+                        targetVersion = targetVersion,
+                    )
                 }
             }
         }
@@ -176,8 +204,246 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
     companion object {
         private const val TAG = "FullUpdater"
         private const val RESULT_ACTION = "com.osratech.child.full.UPDATE_SESSION_RESULT"
+        private const val RETAINED_DIR_NAME = "pending-full-update"
         internal const val EXTRA_TARGET_VERSION = "com.osratech.child.full.EXTRA_TARGET_VERSION"
 
         private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+        internal fun retainedDir(context: Context): File = File(context.filesDir, RETAINED_DIR_NAME)
+
+        internal fun retainedApkFile(context: Context, metadata: RetainedUpdateMetadata): File =
+            File(retainedDir(context), RetainedUpdatePolicy.archiveFileName(metadata.versionCode, metadata.sha256))
+
+        private fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        /**
+         * #1704 / osra-security#145: atomically publishes a verified APK to its immutable
+         * target-and-digest filename without ever overwriting an existing destination in place.
+         * If an existing file already matches exact size and SHA-256, reuses it untouched.
+         * If atomic rename fails (or a corrupt file already occupies the destination), cleans up
+         * the temporary file and fails closed (`false`) so any published archive stays intact.
+         */
+        internal fun publishVerifiedArchiveAtomically(
+            dir: File,
+            verifiedArchive: File,
+            candidate: RetainedUpdateMetadata,
+            rename: (File, File) -> Boolean = { src, dst -> src.renameTo(dst) },
+        ): Boolean {
+            if (!RetainedUpdatePolicy.isWellFormed(candidate)) return false
+            if (!dir.exists() && !dir.mkdirs()) return false
+            val dest = File(dir, RetainedUpdatePolicy.archiveFileName(candidate.versionCode, candidate.sha256))
+            if (dest.isFile) {
+                return dest.length() == candidate.size &&
+                    runCatching { sha256Hex(dest).equals(candidate.sha256, ignoreCase = true) }
+                        .getOrDefault(false)
+            }
+            val tmp = File(dir, "tmp-${candidate.versionCode}-${System.nanoTime()}.apk")
+            return try {
+                verifiedArchive.inputStream().use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                rename(tmp, dest)
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
+        }
+
+        private fun retainVerifiedArchive(context: Context, verifiedArchive: File, manifest: FullUpdateManifest) {
+            runCatching {
+                val candidate = RetainedUpdateMetadata(
+                    versionCode = manifest.versionCode,
+                    sha256 = manifest.sha256.lowercase(),
+                    size = manifest.size,
+                )
+                val published = publishVerifiedArchiveAtomically(
+                    dir = retainedDir(context),
+                    verifiedArchive = verifiedArchive,
+                    candidate = candidate,
+                )
+                if (!published) {
+                    Log.w(TAG, "atomic retain failed for build=${candidate.versionCode}; preserving previous retained archive")
+                    return
+                }
+                FullUpdateState(context).saveRetainedUpdateIfNewer(candidate)
+            }.onFailure { err ->
+                Log.w(TAG, "failed to retain verified update APK for foreground fallback", err)
+            }
+        }
+
+        /**
+         * Pure directory cleanup helper (JVM-testable): removes only archives at or below
+         * [upToVersion] while preserving any newer immutable archive and [activeIdentity] when newer.
+         */
+        internal fun pruneRetainedArchivesUpTo(
+            dir: File,
+            upToVersion: Long,
+            activeIdentity: RetainedUpdateMetadata?,
+        ): Int {
+            val files = dir.listFiles() ?: return 0
+            var deleted = 0
+            for (file in files) {
+                if (!file.isFile) continue
+                if (RetainedUpdatePolicy.shouldDeleteArchiveOnCleanup(file.name, upToVersion, activeIdentity)) {
+                    if (file.delete()) deleted += 1
+                }
+            }
+            return deleted
+        }
+
+        internal fun cleanupRetainedUpToVersion(context: Context, upToVersion: Long) {
+            val state = FullUpdateState(context)
+            state.clearRetainedUpdateIfAtOrBelow(upToVersion)
+            val remainingActive = state.retainedUpdate()
+            runCatching {
+                pruneRetainedArchivesUpTo(retainedDir(context), upToVersion, remainingActive)
+            }
+        }
+
+        internal fun cleanupInstalledRetainedApk(context: Context, installedVersion: Long) {
+            val state = FullUpdateState(context)
+            val active = state.retainedUpdate()
+            if (RetainedUpdatePolicy.shouldDeleteRetained(active, installedVersion)) {
+                FullUpdateNotice.cancel(context)
+                state.clearPending(installedVersion)
+            }
+            cleanupRetainedUpToVersion(context, installedVersion)
+        }
+
+        /**
+         * #1704 / osra-security#145: resolves and re-verifies the immutable retained archive on
+         * notification tap. A stale notification tap never deletes a newer build's valid archive:
+         * it refreshes the notice to the newer build and verifies that immutable archive instead.
+         * Any verification failure deletes only that specific archive file and clears the metadata
+         * slot only if the slot still names that exact `(versionCode, sha256)`.
+         */
+        internal fun verifyRetainedApkForInstall(
+            context: Context,
+            expectedTargetVersion: Long,
+            installedVersion: Long = com.familyshield.agent.BuildConfig.VERSION_CODE.toLong(),
+        ): File? {
+            val state = FullUpdateState(context)
+            val resolution = RetainedUpdatePolicy.resolveForTap(
+                current = state.retainedUpdate(),
+                expectedTargetVersion = expectedTargetVersion,
+                installedVersion = installedVersion,
+            )
+            if (resolution.clearObsoleteSlot) {
+                cleanupRetainedUpToVersion(context, installedVersion)
+            }
+            val expected = resolution.archiveToVerify ?: return null
+            if (resolution.action == RetainedUpdatePolicy.TapAction.REFRESH_NOTICE_FOR_NEWER) {
+                val refreshed = FullUpdateInstallActivity.createIntent(context, expected.versionCode)
+                FullUpdateNotice.show(
+                    context = context,
+                    action = refreshed,
+                    text = R.string.full_update_blocked_body,
+                    titleRes = R.string.full_update_blocked_title,
+                )
+            }
+            val file = retainedApkFile(context, expected)
+            if (!RetainedUpdatePolicy.canInstallRetained(
+                    metadata = expected,
+                    installedVersion = installedVersion,
+                    expectedTargetVersion = expected.versionCode,
+                    fileExists = file.isFile,
+                    fileSize = if (file.isFile) file.length() else -1L,
+                )
+            ) {
+                runCatching { file.delete() }
+                state.clearRetainedUpdateIfMatches(expected)
+                return null
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            val okRead = runCatching {
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > expected.size) return@runCatching false
+                        digest.update(buffer, 0, read)
+                    }
+                    true
+                }
+            }.getOrDefault(false)
+            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!okRead || total != expected.size || !actualHash.equals(expected.sha256, ignoreCase = true)) {
+                runCatching { file.delete() }
+                state.clearRetainedUpdateIfMatches(expected)
+                return null
+            }
+            val packages = context.packageManager
+            val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            @Suppress("DEPRECATION")
+            val info = packages.getPackageArchiveInfo(file.path, signingFlags)
+            if (info == null || info.packageName != context.packageName) {
+                runCatching { file.delete() }
+                state.clearRetainedUpdateIfMatches(expected)
+                return null
+            }
+            @Suppress("DEPRECATION")
+            val archiveVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                info.versionCode.toLong()
+            }
+            if (archiveVersion != expected.versionCode || archiveVersion <= installedVersion) {
+                runCatching { file.delete() }
+                state.clearRetainedUpdateIfMatches(expected)
+                return null
+            }
+            if (!trustsSignerForPackage(context, packages, info)) {
+                runCatching { file.delete() }
+                state.clearRetainedUpdateIfMatches(expected)
+                return null
+            }
+            return file
+        }
+
+        private fun trustsSignerForPackage(
+            context: Context,
+            packages: PackageManager,
+            archive: PackageInfo,
+        ): Boolean {
+            if (archive.packageName != context.packageName) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val archived = archive.signingInfo?.apkContentsSigners.orEmpty()
+                @Suppress("DEPRECATION")
+                val installed = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo?.apkContentsSigners.orEmpty()
+                if (archived.isEmpty() || archived.size != installed.size) return false
+                return archived.all { signer ->
+                    packages.hasSigningCertificate(
+                        context.packageName,
+                        sha256(signer.toByteArray()),
+                        PackageManager.CERT_INPUT_SHA256,
+                    )
+                }
+            }
+            @Suppress("DEPRECATION")
+            val archived = archive.signatures.orEmpty().toSet()
+            @Suppress("DEPRECATION")
+            val installed = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                .signatures.orEmpty().toSet()
+            return archived.isNotEmpty() && archived == installed
+        }
     }
 }
