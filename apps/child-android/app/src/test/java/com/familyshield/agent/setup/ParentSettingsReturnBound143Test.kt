@@ -22,6 +22,8 @@ class ParentSettingsReturnBound143Test {
     private class PairedScreenModel(
         var screen: Screen = Screen.PARENT_SETTINGS,
         private val bounded: Boolean = true,
+        /** The first fix checked the age in `onStart` only (Codex's finding on osra-security#143). */
+        private val checkOnlyInStart: Boolean = false,
     ) {
         var nowMs = 10_000_000L
         private var awaitingOwnPrompt = false
@@ -52,15 +54,19 @@ class ParentSettingsReturnBound143Test {
             if (reset) screen = Screen.CHILD_HOME
         }
 
-        /** `onStart`: `closeParentSettingsIfReturnIsStale()`. */
-        fun start() {
+        /** `closeParentSettingsIfReturnIsStale()`. */
+        private fun closeIfStale() {
             if (!bounded) return
             if (!awaitingOwnPrompt || screen != Screen.PARENT_SETTINGS) return
             if (!SetupResumePolicy.ownPromptReturnIsFresh(openedAtMs, nowMs)) screen = Screen.CHILD_HOME
         }
 
+        /** `onStart`. A dialog-style prompt only pauses the screen, so this is not called on that way back. */
+        fun start() = closeIfStale()
+
         /** A result callback that redraws the status screen (#1725). */
         fun promptResult() {
+            if (!checkOnlyInStart) closeIfStale()
             resultPending = false
             val keeps = SetupResumePolicy.statusRefreshKeepsParentSettings(true, GuidedStage.STATUS, screen == Screen.PARENT_SETTINGS)
             screen = if (keeps) Screen.PARENT_SETTINGS else Screen.CHILD_HOME
@@ -68,11 +74,19 @@ class ParentSettingsReturnBound143Test {
 
         /** The PIN screen's result. */
         fun pinResult(verified: Boolean, action: () -> Unit) {
+            if (!checkOnlyInStart) closeIfStale()
             resultPending = false
-            if (verified) action() else screen = Screen.CHILD_HOME
+            if (verified) {
+                // A verified PIN is the fresh authorization: the window counts from it.
+                openedAtMs = nowMs
+                action()
+            } else {
+                screen = Screen.CHILD_HOME
+            }
         }
 
         fun resume() {
+            if (!checkOnlyInStart) closeIfStale()
             val returning = awaitingOwnPrompt && !(bounded && resultPending)
             awaitingOwnPrompt = false
             resultPending = false
@@ -155,6 +169,62 @@ class ParentSettingsReturnBound143Test {
         prompt.promptResult()
         prompt.resume()
         assertEquals("answered in 20 s: #1725 still holds", Screen.PARENT_SETTINGS, prompt.screen)
+    }
+
+    @Test
+    fun `a dialog-style prompt answered inside the window keeps parent settings with no fresh start`() {
+        // Pause, result, resume: `onStop` and `onStart` never run. The normal in-window return.
+        val withResult = PairedScreenModel()
+        withResult.openPromptForResult()
+        withResult.nowMs += 30_000L
+        withResult.promptResult()
+        withResult.resume()
+        assertEquals(Screen.PARENT_SETTINGS, withResult.screen)
+
+        val noResult = PairedScreenModel()
+        noResult.openOsPage()
+        noResult.nowMs += window
+        noResult.resume()
+        assertEquals(Screen.PARENT_SETTINGS, noResult.screen)
+    }
+
+    @Test
+    fun `an expired pause-to-resume return that never gets a fresh start closes parent settings`() {
+        // Result first, then resume: the result's redraw must not keep the screen.
+        val withResult = PairedScreenModel()
+        withResult.openPromptForResult()
+        withResult.nowMs += window + 1
+        withResult.promptResult()
+        assertEquals("the result handler checks the age itself", Screen.CHILD_HOME, withResult.screen)
+        withResult.resume()
+        assertEquals(Screen.CHILD_HOME, withResult.screen)
+
+        // No result at all: resume checks before it consumes the prompt state.
+        val noResult = PairedScreenModel()
+        noResult.openOsPage()
+        noResult.nowMs += window + 1
+        noResult.resume()
+        assertEquals(Screen.CHILD_HOME, noResult.screen)
+
+        // Control: with the check in onStart only (the first fix), both paths kept parent settings.
+        val firstFix = PairedScreenModel(checkOnlyInStart = true)
+        firstFix.openPromptForResult()
+        firstFix.nowMs += 60 * 60_000L
+        firstFix.promptResult()
+        firstFix.resume()
+        assertEquals(Screen.PARENT_SETTINGS, firstFix.screen)
+    }
+
+    @Test
+    fun `a PIN verified by a late dialog-path result still opens parent settings`() {
+        val phone = PairedScreenModel()
+        phone.openPromptForResult()
+        phone.nowMs += 5 * 60_000L
+        var opened = false
+        phone.pinResult(verified = true) { opened = true; phone.screen = Screen.PARENT_SETTINGS }
+        phone.resume()
+        assertTrue(opened)
+        assertEquals("the PIN was just verified", Screen.PARENT_SETTINGS, phone.screen)
     }
 
     @Test
@@ -255,9 +325,15 @@ class ParentSettingsReturnBound143Test {
         assertTrue(setter.trimStart().startsWith("set(value) {"))
         assertTrue(setter.contains("ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()"))
         assertEquals(
-            "the stamp is written in the setter and nowhere else",
-            1,
-            Regex("ownPromptOpenedAtElapsedMs = ").findAll(activity).count() - 1, // minus the declaration
+            "the stamp is written in the setter and when a PIN is verified, nowhere else",
+            2,
+            Regex("ownPromptOpenedAtElapsedMs = SystemClock\\.elapsedRealtime\\(\\)").findAll(activity).count(),
+        )
+        val pinOk = activity.substringAfter("private val guardLauncher = registerForActivityResult(", "")
+            .substringAfter("if (result.resultCode == RESULT_OK) {", "").substringBefore("} else {", "")
+        assertTrue(
+            "a verified PIN restarts the window before its action runs",
+            pinOk.indexOf("ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()") in 0 until pinOk.indexOf("action?.invoke()"),
         )
     }
 
@@ -273,10 +349,31 @@ class ParentSettingsReturnBound143Test {
         }
         for (launcher in listOf("guardLauncher", "vpnConsentLauncher", "deviceAdminLauncher")) {
             val body = activity.substringAfter("private val $launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->\n", "")
-            assertTrue(launcher, body.trimStart().startsWith("ownPromptResultPending = false"))
+            assertTrue(
+                launcher,
+                Regex("^\\s*closeParentSettingsIfReturnIsStale\\(\\)\\s*ownPromptResultPending = false").containsMatchIn(body),
+            )
         }
         val resume = activity.substringAfter("override fun onResume() {", "").substringBefore("lifecycleScope.launch", "")
         assertTrue(resume.contains("val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending"))
+    }
+
+    @Test
+    fun `the age is checked first in onResume and first in every activity-result callback`() {
+        val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        val resume = activity.substringAfter("override fun onResume() {", "").substringBefore("lifecycleScope.launch", "")
+        assertTrue(
+            "before the prompt state is consumed",
+            resume.indexOf("closeParentSettingsIfReturnIsStale()") in 0 until resume.indexOf("awaitingExternalSetupReturn = false"),
+        )
+        assertTrue(
+            resume.indexOf("closeParentSettingsIfReturnIsStale()") < resume.indexOf("val returningFromExternalSetup"),
+        )
+        // Every registered callback: the first statement of its body is the check.
+        val callbacks = Regex("registerForActivityResult\\((?:[^{]*?)\\)\\s*\\{(?:\\s*\\w+\\s*->)?\\s*(\\S[^\\n]*)", RegexOption.DOT_MATCHES_ALL)
+            .findAll(activity).map { it.groupValues[1].trim() }.toList()
+        assertEquals("guide, admin, VPN, PIN, comms, location, background location, QR scan", 8, callbacks.size)
+        assertTrue(callbacks.toString(), callbacks.all { it == "closeParentSettingsIfReturnIsStale()" })
     }
 
     private fun readSource(path: String): String {

@@ -132,6 +132,7 @@ class PairingActivity : ComponentActivity() {
      */
     private var accessibilitySettingsOpened = false
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
         // which survives recreation through saved state.
         val name = PermissionGuideGate.grantAfterGuide(
@@ -149,6 +150,7 @@ class PairingActivity : ComponentActivity() {
      * behaviour.
      */
     private val deviceAdminLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         ownPromptResultPending = false
         deviceAdmin.applyUninstallProtection()
         val elapsedMs = if (adminSheetLaunchedAtMs == 0L) {
@@ -190,6 +192,7 @@ class PairingActivity : ComponentActivity() {
 
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         ownPromptResultPending = false
         com.familyshield.agent.vpn.VpnState.endOwnConsent()
         if (result.resultCode == RESULT_OK) {
@@ -210,10 +213,15 @@ class PairingActivity : ComponentActivity() {
     /** ADR-0010: parent-PIN gate for Re-pair / Remove protection; RESULT_OK means the PIN was verified. */
     private var pendingGuardedAction: (() -> Unit)? = null
     private val guardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         ownPromptResultPending = false
         val action = pendingGuardedAction
         pendingGuardedAction = null
         if (result.resultCode == RESULT_OK) {
+            // osra-security#143: the PIN was verified just now, however long the prompt was open. That is the
+            // fresh authorization, so the window counts from here and the resume that follows keeps the screen
+            // this result opens.
+            ownPromptOpenedAtElapsedMs = SystemClock.elapsedRealtime()
             action?.invoke()
         } else {
             DeviceSetupHandoffGate.clear()
@@ -230,7 +238,10 @@ class PairingActivity : ComponentActivity() {
     // runs at once, so a grant takes effect without a reboot.
     private val commsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { onCommsPermissionsResult() }
+    ) {
+        closeParentSettingsIfReturnIsStale()
+        onCommsPermissionsResult()
+    }
 
     private fun launchCommsPermissions() {
         awaitingExternalSetupReturn = true
@@ -253,6 +264,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -274,6 +286,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
     }
@@ -290,6 +303,7 @@ class PairingActivity : ComponentActivity() {
      * explicit confirm stay in this activity, so a scan can never post a pairing request by itself.
      */
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        closeParentSettingsIfReturnIsStale()
         val prefillServer = formServer?.text?.toString() ?: composeServer
         val prefillCode = formCode?.text?.toString() ?: composeCode
         val prefillName = formName?.text?.toString() ?: composeName
@@ -586,10 +600,13 @@ class PairingActivity : ComponentActivity() {
 
     /**
      * osra-security#143: parent settings stays open behind a prompt this screen opened (`onStop` does not close
-     * it), so the way back must be bounded. `onStart` runs before any activity result and before `onResume`, on
-     * every way back to this screen (Back from the prompt, Recents, the prompt finishing). A return later than
-     * [SetupResumePolicy.OWN_PROMPT_RETURN_WINDOW_MS] after the prompt was opened closes parent settings first,
-     * so the resume and the result that follow draw Child Home and the PIN is asked again.
+     * it), so the way back must be bounded on every path that can keep or redraw it, whatever order Android
+     * runs the callbacks in. This runs first in `onStart` (Back, Recents, a full-screen prompt finishing), first
+     * in `onResume` (a dialog-style prompt, which only pauses this screen) and first in every activity-result
+     * callback (a result is delivered before `onResume` and may redraw the status screen itself). A return later
+     * than [SetupResumePolicy.OWN_PROMPT_RETURN_WINDOW_MS] after the prompt was opened closes parent settings,
+     * so whatever follows draws Child Home and the PIN is asked again. A PIN verified by that same result still
+     * opens parent settings: the callback's action runs after this and the PIN is fresh.
      */
     private fun closeParentSettingsIfReturnIsStale() {
         if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
@@ -646,6 +663,9 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
+        // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
+        closeParentSettingsIfReturnIsStale()
         // osra-security#143: a prompt launched for a result that resumes this screen without answering was not
         // returned from; it does not count.
         val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
