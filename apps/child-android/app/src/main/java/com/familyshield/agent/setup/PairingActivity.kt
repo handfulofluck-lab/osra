@@ -214,6 +214,10 @@ class PairingActivity : ComponentActivity() {
             action?.invoke()
         } else {
             DeviceSetupHandoffGate.clear()
+            // #1705: a PIN prompt that was not passed closes parent settings, so the resume that follows
+            // cannot keep an unlocked screen on display.
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
         }
     }
 
@@ -616,14 +620,24 @@ class PairingActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
-                if (legacyStatusVisible && returningFromExternalSetup) {
-                    forceLegacyStatusView = true
-                }
                 val stage = activeGuidedStage
-                if (stage == null || stage == GuidedStage.STATUS) {
-                    renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
-                } else {
-                    onPermissionOrActionReturned()
+                val resumeAction = SetupResumePolicy.pairedResumeAction(
+                    pinConfigured = pinStore.isConfigured(),
+                    activeStage = stage,
+                    parentSettingsVisible = legacyStatusVisible,
+                    returningFromOwnPrompt = returningFromExternalSetup,
+                )
+                when (resumeAction) {
+                    // #1705: the activity result ran first and opened parent settings (or a prompt was opened
+                    // from it). Refresh that screen; rendering the STATUS stage here would replace it with
+                    // Child Home, which is how a correct PIN used to land back on the child home.
+                    PairedResumeAction.KEEP_PARENT_SETTINGS -> {
+                        forceLegacyStatusView = true
+                        showStatus()
+                    }
+                    PairedResumeAction.RENDER_STAGE ->
+                        renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
+                    PairedResumeAction.CONTINUE_SETUP -> onPermissionOrActionReturned()
                 }
             } else if (statusScreenShown) {
                 // Issue #471 review: this is the return-from-background path. The receiver is
