@@ -280,6 +280,34 @@ class SocialScanQueueFlushTest {
         assertEquals("durable occurrence key prevents duplicate queued row after restart", 1, dao.rows().size)
     }
 
+    @Test
+    fun `chat occurrence stays deduped after a successful flush and queue restart`() = runBlocking {
+        // Mutant (#1800): bypassing insertOnce for chat sources re-admits an old visible line after update.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val now = System.currentTimeMillis()
+        val firstQueue = queue(dao, posts)
+        assertTrue(firstQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now, source = "screen", occurrenceId = "chat:one"))
+        firstQueue.flush()
+        assertEquals(0, dao.rows().size)
+        assertEquals(1, posts.size)
+
+        val restartedQueue = queue(dao, posts)
+        assertTrue(restartedQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now + 1_000L, source = "screen", occurrenceId = "chat:one"))
+        restartedQueue.flush()
+        assertEquals("durable occurrence marker prevents a duplicate after restart", 0, dao.rows().size)
+        assertEquals("no second alert-producing scan for the same chat occurrence", 1, posts.size)
+    }
+
+    @Test
+    fun `new chat occurrence with the same text is admitted after a restart`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 20_000L, source = "screen", occurrenceId = "chat:one")
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 21_000L, source = "screen", occurrenceId = "chat:two")
+        assertEquals("both distinct occurrences are admitted", 2, dao.rows().size)
+    }
+
     private fun queue(
         dao: PendingScanDao,
         posts: MutableList<SocialScanBatchDto>,
@@ -335,6 +363,21 @@ class SocialScanQueueFlushTest {
 
         override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long =
             if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+
+        override suspend fun insertOnce(
+            occurrenceId: String,
+            scan: PendingScanEntity,
+            committedAtMs: Long,
+        ): Long? {
+            val marker = com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity("scan", occurrenceId, committedAtMs)
+            if (insertOccurrenceMarker(marker) == -1L) return null
+            return try {
+                insert(scan)
+            } catch (error: Throwable) {
+                markers.remove(marker.stage to marker.occurrenceId)
+                throw error
+            }
+        }
 
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
 

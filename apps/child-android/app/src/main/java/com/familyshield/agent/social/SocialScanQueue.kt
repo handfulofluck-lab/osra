@@ -229,9 +229,9 @@ class SocialScanQueue @Inject constructor(
     }
 
     /**
-     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
-     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
-     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
+     * is durably inserted into Room or its occurrence was already admitted (including after a restart),
+     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
      * hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
@@ -264,7 +264,7 @@ class SocialScanQueue @Inject constructor(
                 direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
+                if (!occurrenceId.isNullOrBlank()) {
                     val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {

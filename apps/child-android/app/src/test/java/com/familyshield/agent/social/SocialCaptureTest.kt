@@ -1948,6 +1948,7 @@ class SocialCaptureTest {
     fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
         // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
         val rows = CopyOnWriteArrayList<PendingScanEntity>()
+        val occurrenceMarkers = mutableSetOf<Pair<String, String>>()
         val dao = object : PendingScanDao {
             private val nextId = java.util.concurrent.atomic.AtomicLong(1L)
             override suspend fun insert(scan: PendingScanEntity): Long {
@@ -1957,7 +1958,7 @@ class SocialCaptureTest {
             }
             override suspend fun insertOccurrenceMarker(
                 marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
-            ): Long = error("Unexpected SMS occurrence marker insert in Instagram/chat-only fixture")
+            ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
