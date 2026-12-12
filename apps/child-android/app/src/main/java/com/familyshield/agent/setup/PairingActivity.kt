@@ -238,10 +238,7 @@ class PairingActivity : ComponentActivity() {
     // runs at once, so a grant takes effect without a reboot.
     private val commsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
-        closeParentSettingsIfReturnIsStale()
-        onCommsPermissionsResult()
-    }
+    ) { onCommsPermissionsResult() }
 
     private fun launchCommsPermissions() {
         awaitingExternalSetupReturn = true
@@ -256,6 +253,7 @@ class PairingActivity : ComponentActivity() {
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        closeParentSettingsIfReturnIsStale()
         TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()

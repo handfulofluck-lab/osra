@@ -369,11 +369,15 @@ class ParentSettingsReturnBound143Test {
         assertTrue(
             resume.indexOf("closeParentSettingsIfReturnIsStale()") < resume.indexOf("val returningFromExternalSetup"),
         )
-        // Every registered callback: the first statement of its body is the check.
+        // Every registered callback: the first statement of its body is the check. The comms callback is a
+        // one-line call to its named handler (CommsGrantWiringTest binds to that shape), so the check is the
+        // handler's first statement.
         val callbacks = Regex("registerForActivityResult\\((?:[^{]*?)\\)\\s*\\{(?:\\s*\\w+\\s*->)?\\s*(\\S[^\\n]*)", RegexOption.DOT_MATCHES_ALL)
             .findAll(activity).map { it.groupValues[1].trim() }.toList()
         assertEquals("guide, admin, VPN, PIN, comms, location, background location, QR scan", 8, callbacks.size)
-        assertTrue(callbacks.toString(), callbacks.all { it == "closeParentSettingsIfReturnIsStale()" })
+        assertEquals(listOf("onCommsPermissionsResult() }"), callbacks.filter { it != "closeParentSettingsIfReturnIsStale()" })
+        val comms = activity.substringAfter("private fun onCommsPermissionsResult() {", "")
+        assertTrue(comms.trimStart().startsWith("closeParentSettingsIfReturnIsStale()"))
     }
 
     private fun readSource(path: String): String {
