@@ -5880,4 +5880,61 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'یہ فون OSRA کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔';
+
+  @override
+  String get changePasswordMenu => 'پاس ورڈ تبدیل کریں';
+
+  @override
+  String get cpIntro =>
+      'پاس ورڈ تبدیل کرنے سے آپ باقی تمام ڈیوائسز سے سائن آؤٹ ہو جائیں گے۔ یہ فون سائن ان رہے گا۔';
+
+  @override
+  String get cpCurrent => 'موجودہ پاس ورڈ';
+
+  @override
+  String get cpNew => 'نیا پاس ورڈ';
+
+  @override
+  String get cpNewHint => 'کم از کم 12 حروف استعمال کریں۔';
+
+  @override
+  String get cpConfirm => 'نیا پاس ورڈ دوبارہ لکھیں';
+
+  @override
+  String get cpCode => 'توثیق کار ایپ کا کوڈ یا ریکوری کوڈ';
+
+  @override
+  String get cpCodeHint => 'دو مرحلہ توثیق آن ہے، اس لیے ایک کوڈ بھی درکار ہے۔';
+
+  @override
+  String get cpBusy => 'تبدیل کیا جا رہا ہے…';
+
+  @override
+  String get cpMismatch => 'دونوں نئے پاس ورڈ ایک جیسے نہیں ہیں۔';
+
+  @override
+  String get cpWrongCurrent => 'آپ کا موجودہ پاس ورڈ درست نہیں ہے۔';
+
+  @override
+  String get cpCodeNeeded =>
+      'اپنی توثیق کار ایپ کا موجودہ کوڈ یا کوئی غیر استعمال شدہ ریکوری کوڈ درج کریں۔';
+
+  @override
+  String get cpSame => 'ایسا پاس ورڈ منتخب کریں جو موجودہ پاس ورڈ سے مختلف ہو۔';
+
+  @override
+  String get cpRateLimited =>
+      'بہت زیادہ کوششیں ہو گئیں۔ چند منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get cpFailed =>
+      'آپ کا پاس ورڈ تبدیل نہیں ہوا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get cpDone =>
+      'پاس ورڈ تبدیل ہو گیا۔ آپ کی دوسری ڈیوائسز سائن آؤٹ ہو گئی ہیں۔';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'آپ کے سائن ان کوڈ آپ کے فون نمبر پر بھیجے جاتے ہیں، اور پاس ورڈ کی تبدیلی کے لیے کوئی کوڈ نہیں بھیجا جاتا۔ اپنا کوئی ایک ریکوری کوڈ درج کریں۔ اگر کوئی باقی نہیں تو پہلے دو مرحلہ توثیق کھول کر نئے ریکوری کوڈز بنائیں۔';
 }

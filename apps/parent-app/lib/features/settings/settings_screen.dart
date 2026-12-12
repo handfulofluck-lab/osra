@@ -372,6 +372,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
               icon: Icons.key_outlined,
               onTap: () => context.push('/settings/mfa'),
             ),
+          // #716: a signed-in parent changes their own password.
+          row(
+            key: const ValueKey('settingsRow-changePassword'),
+            label: l10n.changePasswordMenu,
+            icon: Icons.password_outlined,
+            onTap: () => context.push('/settings/password'),
+          ),
         ]),
         group(l10n.settingsGroupAccount, [
           row(
