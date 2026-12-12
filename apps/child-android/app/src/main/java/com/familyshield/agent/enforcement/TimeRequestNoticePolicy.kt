@@ -58,6 +58,64 @@ object TimeRequestNoticePolicy {
     fun notificationIdFor(decisionKey: String): Int =
         NOTIFICATION_ID_BASE + ((decisionKey.hashCode() and 0x7fffffff) % NOTIFICATION_ID_SPAN)
 
+    /**
+     * Returns the projected server decision keys that genuinely match the pending child request.
+     * A live `bonus_time` grant without a matching server decision returns an empty set so a
+     * standalone "Add time" grant can never consume an open time request (#1710, Codex review).
+     */
+    fun matchingDecisionKeys(
+        decisions: List<RequestDecisionDto>,
+        activeRequestId: String?,
+        pendingSentAtMs: Long,
+        excludedDecisionKeys: Set<String> = emptySet(),
+    ): Set<String> {
+        val normalizedReqId = activeRequestId?.trim()?.takeIf { it.isNotEmpty() }
+        val matched = LinkedHashSet<String>()
+        for (entry in decisions) {
+            if (!entry.requestType.equals("time", ignoreCase = true)) continue
+            val isGrant = entry.decision.equals("grant", ignoreCase = true) && (entry.minutes ?: 0) > 0
+            val isDecline = entry.decision.equals("decline", ignoreCase = true)
+            if (!isGrant && !isDecline) continue
+            val resolvedMs = parseIsoMs(entry.resolvedAt) ?: continue
+            if (resolvedMs < pendingSentAtMs - RequestReplyPolicy.CLOCK_SKEW_MS) continue
+            val key = RequestReplyPolicy.decisionKey(entry)
+            if (key in excludedDecisionKeys) continue
+            val entryReqId = entry.requestId?.trim()?.takeIf { it.isNotEmpty() }
+            val matches = if (normalizedReqId != null) {
+                entryReqId == normalizedReqId
+            } else {
+                true
+            }
+            if (matches) matched.add(key)
+        }
+        return matched
+    }
+
+    /**
+     * Consumes a tracked request as handled in foreground ONLY when tied to at least one matching
+     * server-projected decision key. When [matchedDecisionKeys] has no valid key (e.g., a live
+     * `bonus_time` from standalone Add time or a bonus arriving before rules refresh), the tracked
+     * request is preserved unchanged so a later decline or post-exit refresh still surfaces once.
+     */
+    fun applyForegroundHandled(
+        trackedRequests: List<TrackedTimeRequest>,
+        announcedKeys: Set<String>,
+        requestId: String?,
+        matchedDecisionKeys: Collection<String>,
+    ): Pair<List<TrackedTimeRequest>, Set<String>> {
+        val validKeys = matchedDecisionKeys.map { it.trim() }.filter { it.isNotEmpty() }
+        if (validKeys.isEmpty()) {
+            return trackedRequests to announcedKeys
+        }
+        val normalizedId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+        val remaining = trackedRequests.filterNot { req ->
+            if (normalizedId != null) req.requestId == normalizedId else req.requestId == null
+        }
+        val updatedAnnounced = LinkedHashSet(announcedKeys)
+        updatedAnnounced.addAll(validKeys)
+        return remaining to trimAnnounced(updatedAnnounced)
+    }
+
     fun selectNewNotices(
         decisions: List<RequestDecisionDto>,
         trackedRequests: List<TrackedTimeRequest>,

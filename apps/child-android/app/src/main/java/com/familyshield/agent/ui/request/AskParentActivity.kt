@@ -19,6 +19,7 @@ import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.RequestDecisionNotifier
 import com.familyshield.agent.enforcement.RequestReplyPolicy
+import com.familyshield.agent.enforcement.TimeRequestNoticePolicy
 import com.familyshield.agent.enforcement.TimeRequestNoticeStore
 import com.familyshield.agent.enforcement.TimeRequestReply
 import com.familyshield.agent.enforcement.TimeRequestReplyKind
@@ -121,13 +122,15 @@ class AskParentActivity : ComponentActivity() {
         )
         if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
             val activeReqId = pendingRequestId()
-            val matchedKeys = decisions
-                .filter {
-                    it.requestType.equals("time", ignoreCase = true) &&
-                        (activeReqId == null || it.requestId?.trim() == activeReqId)
-                }
-                .map { RequestReplyPolicy.decisionKey(it) }
-            TimeRequestNoticeStore.markHandledInForeground(this, activeReqId, matchedKeys)
+            val matchedKeys = TimeRequestNoticePolicy.matchingDecisionKeys(
+                decisions = decisions,
+                activeRequestId = activeReqId,
+                pendingSentAtMs = effectiveSentAtMs,
+                excludedDecisionKeys = pendingSeenDecisionKeys(),
+            )
+            if (matchedKeys.isNotEmpty()) {
+                TimeRequestNoticeStore.markHandledInForeground(this, activeReqId, matchedKeys)
+            }
             clearPendingRequest(this)
             sendState = AskSendState.IDLE
             sendAttempt = null

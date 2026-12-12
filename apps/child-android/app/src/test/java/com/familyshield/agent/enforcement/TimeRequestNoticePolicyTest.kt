@@ -301,6 +301,157 @@ class TimeRequestNoticePolicyTest {
     }
 
     @Test
+    fun standaloneLiveBonusInForegroundDoesNotConsumeTrackedRequestBeforeLaterDecline() {
+        // Mutant (#1710, Codex review): removing the `validKeys.isEmpty()` guard in
+        // `applyForegroundHandled` removes req-A when a standalone "Add time" bonus fires with no
+        // matching projected decision, dropping the later decline notice (0 notices instead of 1).
+        val tracked0 = listOf(TrackedTimeRequest(requestId = "req-A", sentAtMs = baseMs))
+
+        // 1. Child stays on AskParentActivity; parent uses standalone Add time (live bonus, no decision).
+        val liveReply = RequestReplyPolicy.resolveTimeRequestReply(
+            isWaiting = true,
+            pendingSentAtMs = baseMs,
+            baselineBonusMinutes = 0,
+            currentBonusMinutes = 15,
+            decisions = emptyList(),
+            liveGrantedMinutes = 15,
+            activeRequestId = "req-A",
+        )
+        assertEquals(TimeRequestReplyKind.GRANTED, liveReply?.kind)
+
+        val matchedOnBonus = TimeRequestNoticePolicy.matchingDecisionKeys(
+            decisions = emptyList(),
+            activeRequestId = "req-A",
+            pendingSentAtMs = baseMs,
+        )
+        assertTrue(matchedOnBonus.isEmpty())
+
+        val (tracked1, announced1) = TimeRequestNoticePolicy.applyForegroundHandled(
+            trackedRequests = tracked0,
+            announcedKeys = emptySet(),
+            requestId = "req-A",
+            matchedDecisionKeys = matchedOnBonus,
+        )
+        assertEquals(1, tracked1.size)
+        assertEquals("req-A", tracked1.single().requestId)
+        assertTrue(announced1.isEmpty())
+
+        // 2. Child leaves AskParentActivity; parent subsequently declines req-A in Requests.
+        val decline = RequestDecisionDto(
+            requestType = "time",
+            requestId = "req-A",
+            decision = "decline",
+            resolvedAt = "2026-12-12T00:18:00Z",
+        )
+        val afterDecline = TimeRequestNoticePolicy.selectNewNotices(
+            decisions = listOf(decline),
+            trackedRequests = tracked1,
+            announcedKeys = announced1,
+            askParentInForeground = false,
+            nowMs = baseMs + 180_000L,
+        )
+        assertEquals(1, afterDecline.notices.size)
+        assertEquals(TimeRequestReplyKind.DECLINED, afterDecline.notices.single().kind)
+        assertEquals("req-A", afterDecline.notices.single().matchedRequestId)
+        assertTrue(afterDecline.remainingRequests.isEmpty())
+    }
+
+    @Test
+    fun genuineForegroundGrantBeforeRulesRefreshSurfacesOnceAfterLeavingScreen() {
+        // Mutant (#1710, Codex review): consuming req-A on a live bonus before `recentRequestDecisions`
+        // arrives drops the single notice if the child leaves AskParentActivity before the next refresh.
+        val tracked0 = listOf(TrackedTimeRequest(requestId = "req-grant-early", sentAtMs = baseMs))
+
+        // 1. Live bonus arrives while AskParentActivity is foreground, before rules refresh includes the decision.
+        val matchedOnBonus = TimeRequestNoticePolicy.matchingDecisionKeys(
+            decisions = emptyList(),
+            activeRequestId = "req-grant-early",
+            pendingSentAtMs = baseMs,
+        )
+        val (tracked1, announced1) = TimeRequestNoticePolicy.applyForegroundHandled(
+            trackedRequests = tracked0,
+            announcedKeys = emptySet(),
+            requestId = "req-grant-early",
+            matchedDecisionKeys = matchedOnBonus,
+        )
+        assertEquals(1, tracked1.size)
+
+        // 2. Child leaves AskParentActivity before the next rules refresh arrives carrying the matching grant.
+        val grant = RequestDecisionDto(
+            requestType = "time",
+            requestId = "req-grant-early",
+            decision = "grant",
+            minutes = 30,
+            resolvedAt = "2026-12-12T00:16:00Z",
+        )
+        val firstRefresh = TimeRequestNoticePolicy.selectNewNotices(
+            decisions = listOf(grant),
+            trackedRequests = tracked1,
+            announcedKeys = announced1,
+            askParentInForeground = false,
+            nowMs = baseMs + 60_000L,
+        )
+        assertEquals(1, firstRefresh.notices.size)
+        assertEquals(TimeRequestReplyKind.GRANTED, firstRefresh.notices.single().kind)
+        assertEquals(30, firstRefresh.notices.single().grantedMinutes)
+
+        // 3. Subsequent refresh is de-duplicated (at-most-once).
+        val secondRefresh = TimeRequestNoticePolicy.selectNewNotices(
+            decisions = listOf(grant),
+            trackedRequests = firstRefresh.remainingRequests,
+            announcedKeys = firstRefresh.announcedKeys,
+            askParentInForeground = false,
+            nowMs = baseMs + 120_000L,
+        )
+        assertTrue(secondRefresh.notices.isEmpty())
+    }
+
+    @Test
+    fun foregroundReplyTiedToProjectedDecisionSuppressesDuplicateAfterLeavingScreen() {
+        val tracked0 = listOf(TrackedTimeRequest(requestId = "req-fg-matched", sentAtMs = baseMs))
+        val grant = RequestDecisionDto(
+            requestType = "time",
+            requestId = "req-fg-matched",
+            decision = "grant",
+            minutes = 15,
+            resolvedAt = "2026-12-12T00:16:00Z",
+        )
+
+        val matched = TimeRequestNoticePolicy.matchingDecisionKeys(
+            decisions = listOf(grant),
+            activeRequestId = "req-fg-matched",
+            pendingSentAtMs = baseMs,
+        )
+        assertEquals(setOf(RequestReplyPolicy.decisionKey(grant)), matched)
+
+        val (tracked1, announced1) = TimeRequestNoticePolicy.applyForegroundHandled(
+            trackedRequests = tracked0,
+            announcedKeys = emptySet(),
+            requestId = "req-fg-matched",
+            matchedDecisionKeys = matched,
+        )
+        assertTrue(tracked1.isEmpty())
+        assertTrue(RequestReplyPolicy.decisionKey(grant) in announced1)
+
+        val afterLeaving = TimeRequestNoticePolicy.selectNewNotices(
+            decisions = listOf(grant),
+            trackedRequests = tracked1,
+            announcedKeys = announced1,
+            askParentInForeground = false,
+            nowMs = baseMs + 60_000L,
+        )
+        assertTrue(afterLeaving.notices.isEmpty())
+
+        // Verify AskParentActivity gates foreground consumption on `matchingDecisionKeys`.
+        val askPath = File("src/main/java/com/familyshield/agent/ui/request/AskParentActivity.kt")
+            .takeIf { it.isFile }
+            ?: File("app/src/main/java/com/familyshield/agent/ui/request/AskParentActivity.kt")
+        val askCode = askPath.readText(Charsets.UTF_8)
+        assertTrue(askCode.contains("TimeRequestNoticePolicy.matchingDecisionKeys("))
+        assertTrue(askCode.contains("if (matchedKeys.isNotEmpty())"))
+    }
+
+    @Test
     fun enforcementScreenTrackerReportsAskParentVisibilityByInstance() {
         val blockInst = Any()
         val askInst = Any()

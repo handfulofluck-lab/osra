@@ -62,32 +62,29 @@ object TimeRequestNoticeStore {
     }
 
     /**
-     * Marks a request (and any matching server decision keys) as already shown live in
+     * Marks a request (and its matching server decision keys) as already shown live in
      * [com.familyshield.agent.ui.request.AskParentActivity] so closing that screen before the
      * async rules refresh finishes cannot trigger a duplicate system notification.
+     *
+     * Strictly a no-op when [decisionKeys] is empty: a standalone live `bonus_time` grant with no
+     * matching projected decision never consumes the tracked request (#1710, Codex review).
      */
     fun markHandledInForeground(
         context: Context,
         requestId: String?,
         decisionKeys: Collection<String>,
     ) = synchronized(lock) {
-        val normalizedId = requestId?.trim()?.takeIf { it.isNotEmpty() }
-        val tracked = loadTrackedLocked(context).toMutableList()
-        if (normalizedId != null) {
-            tracked.removeAll { it.requestId == normalizedId }
-        } else {
-            tracked.removeAll { it.requestId == null }
+        val currentTracked = loadTrackedLocked(context)
+        val currentAnnounced = loadAnnouncedLocked(context)
+        val (remaining, updatedAnnounced) = TimeRequestNoticePolicy.applyForegroundHandled(
+            trackedRequests = currentTracked,
+            announcedKeys = currentAnnounced,
+            requestId = requestId,
+            matchedDecisionKeys = decisionKeys,
+        )
+        if (remaining !== currentTracked || updatedAnnounced !== currentAnnounced) {
+            saveStateLocked(context, remaining, updatedAnnounced)
         }
-        val announced = LinkedHashSet(loadAnnouncedLocked(context))
-        for (key in decisionKeys) {
-            if (key.isNotBlank()) announced.add(key)
-        }
-        val trimmed = if (announced.size > TimeRequestNoticePolicy.MAX_ANNOUNCED_KEYS) {
-            announced.toList().takeLast(TimeRequestNoticePolicy.MAX_ANNOUNCED_KEYS).toSet()
-        } else {
-            announced
-        }
-        saveStateLocked(context, tracked, trimmed)
     }
 
     /** Evaluates [decisions], persists the updated de-dup state first, then emits any new notices. */
