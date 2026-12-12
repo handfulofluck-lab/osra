@@ -88,7 +88,7 @@ import {
 import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
-import { digitsSchema } from "../lib/digits.js";
+import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 
 const RegisterSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -275,7 +275,10 @@ export async function authRoutes(app: FastifyInstance) {
   };
 
   /** Revoke every refresh token of a parent (password reset / MFA recover / MFA reset / logout-all / theft). */
-  const revokeAllRefreshTokens = async (parentId: string): Promise<void> => {
+  const revokeAllRefreshTokens = async (
+    parentId: string,
+    inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<number | null> => {
     let durableCommitted = false;
     let committedCutoff: number | null = null;
     try {
@@ -284,6 +287,7 @@ export async function authRoutes(app: FastifyInstance) {
       // Redis refresh keys, so a failed DB write rolls back without invalidating the caller's retry session.
       committedCutoff = await invalidateSessionsBefore(parentId, undefined, {
         retirePushTokens: true,
+        inTransaction,
         onDurableCommit: (ver) => {
           durableCommitted = true;
           committedCutoff = ver;
@@ -298,6 +302,24 @@ export async function authRoutes(app: FastifyInstance) {
       throw err;
     }
     await publishParentSessionRevoked(parentId);
+    return committedCutoff;
+  };
+
+  /**
+   * Mint a sign-in session only if the account's credentials did not change since [parent] was read
+   * (osra-security#151). A password change writes the new hash and bumps `Parent.sessionVersion` in one
+   * transaction, so the version is the fence: read the row (and check the password against it), mint, then
+   * re-read the version. Unchanged → the token carries a version no later than any change committed after
+   * this point, which that change then revokes. Changed → a change committed in between and the token could
+   * carry the new version, so nothing is issued (null) and the caller answers with its neutral refusal.
+   */
+  const mintFencedSession = async (
+    parent: { id: string; familyId: string; role?: string | null; sessionVersion?: number | null },
+  ): Promise<{ token: string; refreshToken: string } | null> => {
+    const { token, jti, sv } = await signParentToken(app, parent);
+    const now = await prisma.parent.findUnique({ where: { id: parent.id }, select: { sessionVersion: true } });
+    if (!now || (now.sessionVersion ?? 0) !== (parent.sessionVersion ?? 0)) return null;
+    return { token, refreshToken: await issueRefreshToken(parent.id, sv, jti) };
   };
 
   const acceptRegistration = (reply: FastifyReply) =>
@@ -551,8 +573,10 @@ export async function authRoutes(app: FastifyInstance) {
         req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
       );
     }
-    const { token, jti, sv } = await signParentToken(app, parent);
-    return { token, refreshToken: await issueRefreshToken(parent.id, sv, jti) };
+    // osra-security#151: the session is issued only against the row whose password was checked above.
+    const session = await mintFencedSession(parent);
+    if (!session) return reply.code(401).send({ error: "invalid_credentials" });
+    return session;
   });
 
   /**
@@ -1680,10 +1704,18 @@ export async function authRoutes(app: FastifyInstance) {
       req.log.error({ err }, "[security] password hashing failed after the reset token was consumed; restored for the retry");
       return reply.code(503).send({ error: "reset_unavailable" });
     }
+    // osra-security#151: the new hash, the mailbox proof and the sessions-version bump (which ends every
+    // session) commit in ONE transaction, the same fence as `/password`. A failure rolls all of it back and
+    // the restored link makes the retry work; there is no window with the new password and old sessions live.
+    let committed: number | null;
     try {
-      await prisma.$transaction(async (tx) => {
+      committed = await revokeAllRefreshTokens(payload.sub, async (tx) => {
         await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash } });
         await verifyEmailFromRecovery(payload.sub, tx);
+        await tx.phoneVerificationChallenge.updateMany({
+          where: { parentId: payload.sub, purpose: "login", usedAt: null, invalidatedAt: null },
+          data: { invalidatedAt: new Date() },
+        });
       });
     } catch (err) {
       // Review API-8 answered 404 for "parent deleted between issuance and confirmation", which is
@@ -1698,16 +1730,8 @@ export async function authRoutes(app: FastifyInstance) {
       req.log.error({ err }, "[security] password update failed after the reset token was consumed; restored for the retry");
       return reply.code(503).send({ error: "reset_unavailable" });
     }
-    // Handoff item 3: a password change revokes every existing session. This must not be reported as
-    // success when it throws (#162/#135: a revocation that did not happen is a 5xx), and the restored
-    // token is what makes the client's retry succeed.
-    try {
-      await revokeAllRefreshTokens(payload.sub);
-    } catch (err) {
-      await restoreResetToken(payload.sub, payload.jti, payload.exp, req);
-      req.log.error({ err }, "[security] session revocation failed after the reset token was consumed; restored for the retry");
-      return reply.code(503).send({ error: "reset_unavailable" });
-    }
+    // A missing row is a deleted account (`invalidateSessionsBefore` reads none); nothing was written.
+    if (committed === null) return reply.code(404).send({ error: "account_not_found" });
     return { ok: true };
   });
 
@@ -1811,9 +1835,8 @@ export async function authRoutes(app: FastifyInstance) {
    * `/logout-all` and `/reset/confirm`, which also bumps the sessions version and closes sockets), and the
    * caller gets a fresh token pair in the response so this device stays signed in. The parent is emailed.
    *
-   * Order follows `/mfa/recover`'s safe direction: the revocation runs before the password write, so a failure
-   * between them leaves every session dead and the old password working, never a new password with the old
-   * sessions still live.
+   * The new hash and the sessions-version bump commit in one transaction (osra-security#151), so there is no
+   * moment with a new password and the old sessions live, or an old-password sign-in carrying the new version.
    */
   app.post("/password", { preHandler: requireJwt, config: RL }, async (req, reply) => {
     const parsed = PasswordChangeSchema.safeParse(req.body);
@@ -1835,8 +1858,10 @@ export async function authRoutes(app: FastifyInstance) {
       // factor there, and the refusal says so: the app must not ask for an authenticator code that cannot exist.
       // The reason is given only after the current password matched, so it tells a stranger nothing.
       const refusal = parent.mfaSecret ? "mfa_required" : "mfa_recovery_code_required";
-      if (parent.mfaSecret && /^\d{6}$/.test(code)) {
-        if (!(await verifyTotpFresh(parent.id, parent.mfaSecret, code))) {
+      // Arabic-Indic and Persian digits (and spaces or direction marks) are read as the same code, as `/mfa/*` does.
+      const digits = normalizeDigits(code);
+      if (parent.mfaSecret && digits !== null && /^\d{6}$/.test(digits)) {
+        if (!(await verifyTotpFresh(parent.id, parent.mfaSecret, digits))) {
           return reply.code(401).send({ error: refusal });
         }
       } else {
@@ -1852,19 +1877,37 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const passwordHash = await argon2.hash(parsed.data.newPassword);
-    if (recoveryCodeId) {
-      // One-time use: of two concurrent requests with the same code, exactly one flips `usedAt`.
-      const claimed = await prisma.parentMfaRecoveryCode.updateMany({
-        where: { id: recoveryCodeId, usedAt: null },
-        data: { usedAt: new Date() },
+    // osra-security#151: the new hash, the recovery-code claim, the end of every open text-message sign-in
+    // and the sessions-version bump commit in ONE transaction. No sign-in can then check the old password
+    // against a row that already carries the new version (sign-ins also re-check the version they read,
+    // `mintFencedSession`), and a failure anywhere rolls all of it back: old password, old sessions, code unspent.
+    const codeSpent = new Error("recovery_code_spent");
+    let committed: number | null;
+    try {
+      committed = await revokeAllRefreshTokens(parent.id, async (tx) => {
+        if (recoveryCodeId) {
+          // One-time use: of two concurrent requests with the same code, exactly one flips `usedAt`.
+          const claimed = await tx.parentMfaRecoveryCode.updateMany({
+            where: { id: recoveryCodeId, usedAt: null },
+            data: { usedAt: new Date() },
+          });
+          if (claimed.count !== 1) throw codeSpent;
+        }
+        await tx.parent.update({ where: { id: parent.id }, data: { passwordHash } });
+        await tx.phoneVerificationChallenge.updateMany({
+          where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
+          data: { invalidatedAt: new Date() },
+        });
       });
-      if (claimed.count !== 1) {
+    } catch (err) {
+      if (err === codeSpent) {
         return reply.code(401).send({ error: parent.mfaSecret ? "mfa_required" : "mfa_recovery_code_required" });
       }
+      throw err;
     }
-    await revokeAllRefreshTokens(parent.id);
-    await prisma.parent.update({ where: { id: parent.id }, data: { passwordHash } });
-    const { token, jti, sv } = await signParentToken(app, parent);
+    if (committed === null) throw new Error("password change committed no sessions version");
+    // The caller's replacement session carries exactly the version this change committed.
+    const { token, jti, sv } = await signParentToken(app, parent, { sv: committed });
     const refreshToken = await issueRefreshToken(parent.id, sv, jti);
     // The change has happened; a mail provider outage must not turn it into an error the app retries.
     try {
@@ -2379,6 +2422,15 @@ export async function authRoutes(app: FastifyInstance) {
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
 
+    // osra-security#151: the account as it stood BEFORE the challenge is spent. A password change invalidates
+    // open login challenges in the same transaction as its version bump, so a change that commits before the
+    // spend makes the spend fail, and one that commits after it is caught by the version fence at the mint.
+    const pending = await prisma.phoneVerificationChallenge.findUnique({
+      where: { id: parsed.data.challengeId },
+      select: { parentId: true },
+    });
+    const snapshot = pending ? await prisma.parent.findUnique({ where: { id: pending.parentId } }) : null;
+
     const verification = await verifyAndSpendPhoneChallenge({
       challengeId: parsed.data.challengeId,
       allowedPurposes: ["login"],
@@ -2390,6 +2442,9 @@ export async function authRoutes(app: FastifyInstance) {
 
     const parent = await prisma.parent.findUnique({ where: { id: verification.challenge.parentId } });
     if (!parent || !parent.mfaEnabled || !parent.mfaSmsEnabled) {
+      return reply.code(401).send({ error: "invalid_or_expired_challenge" });
+    }
+    if (!snapshot || snapshot.id !== parent.id || (snapshot.sessionVersion ?? 0) !== (parent.sessionVersion ?? 0)) {
       return reply.code(401).send({ error: "invalid_or_expired_challenge" });
     }
     // No downgrade: if TOTP was enrolled while this SMS login challenge was open, refuse SMS login.
@@ -2422,7 +2477,8 @@ export async function authRoutes(app: FastifyInstance) {
       );
     }
 
-    const { token, jti, sv } = await signParentToken(app, parent);
-    return { token, refreshToken: await issueRefreshToken(parent.id, sv, jti) };
+    const session = await mintFencedSession(snapshot);
+    if (!session) return reply.code(401).send({ error: "invalid_or_expired_challenge" });
+    return session;
   });
 }

@@ -5973,5 +5973,5 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cpRecoveryCodeNeeded =>
-      'Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.';
+      'Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun code n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.';
 }

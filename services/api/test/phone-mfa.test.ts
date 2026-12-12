@@ -638,6 +638,32 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error).toBe("invalid_or_expired_challenge");
 
+    // osra-security#151: a credential change that commits after this sign-in read the account (and after the
+    // code is spent, so the change's own challenge invalidation is too late) must leave it with no session.
+    // Mutant: drop the snapshot/version comparison in sms-verify AND mint from the post-spend row instead of the
+    // snapshot (each guard alone catches it), and this answers 200 with a fresh session.
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login"); // a second text right away; the cooldown is not under test
+    const loginStep2 = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(loginStep2.json().error).toBe("mfa_sms_required");
+    const secondCode = extractSixDigitCode(sms.sent.at(-1)!.body);
+    let reads = 0;
+    prismaMock.parent.findUnique.mockImplementation(async () => {
+      const copy = { ...parentRow };
+      if (++reads === 1) parentRow.sessionVersion += 1; // the change commits right after the snapshot read
+      return copy;
+    });
+    const raced = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login/sms-verify",
+      payload: { challengeId: loginStep2.json().challengeId, code: secondCode },
+    });
+    expect(raced.statusCode).toBe(401);
+    expect(raced.json()).toEqual({ error: "invalid_or_expired_challenge" });
+
     await app.close();
   });
 

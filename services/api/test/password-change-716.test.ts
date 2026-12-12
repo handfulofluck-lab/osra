@@ -40,7 +40,7 @@ class CaptureSender implements EmailSender {
 
 interface ParentRow {
   id: string; familyId: string; email: string; passwordHash: string; displayName: string; role: string;
-  mfaEnabled: boolean; mfaSecret: string | null;
+  mfaEnabled: boolean; mfaSecret: string | null; sessionVersion: number; emailVerifiedAt: Date | null;
 }
 interface CodeRow { id: string; parentId: string; codeHash: string; createdAt: Date; usedAt: Date | null }
 
@@ -48,6 +48,9 @@ let parents: ParentRow[];
 let codeRows: CodeRow[];
 let store: Map<string, string>;
 let capture: CaptureSender;
+/** Every `Parent` write, with the transaction it ran in (null = outside any transaction). */
+let writes: { fields: string[]; tx: number | null }[];
+let currentTx: number | null;
 
 async function setup(opts: { mfa?: boolean; smsOnly?: boolean; noCodes?: boolean } = {}) {
   const app = await buildApp(authRoutes, "/v1/auth");
@@ -58,7 +61,17 @@ async function setup(opts: { mfa?: boolean; smsOnly?: boolean; noCodes?: boolean
     id: "parent-1", familyId: "fam-1", email: EMAIL, passwordHash: await argon2.hash(PASSWORD),
     displayName: "Change Parent", role: "owner",
     mfaEnabled: opts.mfa ?? false, mfaSecret: opts.mfa && !opts.smsOnly ? encryptSecret(SECRET) : null,
+    sessionVersion: 0, emailVerifiedAt: new Date(),
   }];
+  writes = [];
+  currentTx = null;
+  let txCount = 0;
+  prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+    if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+    const outer = currentTx;
+    currentTx = ++txCount;
+    try { return await (arg as (tx: unknown) => unknown)(prismaMock); } finally { currentTx = outer; }
+  });
   codeRows = opts.mfa && !opts.noCodes
     ? [{ id: "code-1", parentId: "parent-1", codeHash: hashRecoveryCode(normaliseRecoveryCode(RECOVERY)), createdAt: new Date(), usedAt: null }]
     : [];
@@ -69,7 +82,12 @@ async function setup(opts: { mfa?: boolean; smsOnly?: boolean; noCodes?: boolean
   });
   prismaMock.parent.update.mockImplementation(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
     const p = parents.find((x) => x.id === where.id)!;
+    writes.push({ fields: Object.keys(data), tx: currentTx });
     for (const [k, v] of Object.entries(data)) {
+      if (k === "sessionVersion" && typeof v === "object" && v !== null && "increment" in v) {
+        p.sessionVersion += (v as { increment: number }).increment;
+        continue;
+      }
       // The revocation writes `sessionVersion: { increment: 1 }`; keep only plain fields on the row.
       if (v === null || typeof v !== "object" || v instanceof Date) (p as unknown as Record<string, unknown>)[k] = v;
     }
@@ -203,6 +221,17 @@ describe("POST /v1/auth/password (#716)", () => {
     await app.close();
   });
 
+  // Mutant: test the raw input against /^\d{6}$/ (no normalisation) and this code falls to the recovery-code
+  // branch and is refused.
+  it("with MFA on, accepts an authenticator code typed in Arabic-Indic digits", async () => {
+    const app = await setup({ mfa: true });
+    const arabic = [...totpAtCounter(SECRET, counter())].map((d) => String.fromCharCode(0x660 + Number(d))).join("");
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: arabic });
+    expect(res.statusCode).toBe(200);
+    expect(await argon2.verify(parents[0].passwordHash, NEW_PASSWORD)).toBe(true);
+    await app.close();
+  });
+
   it("with MFA on, accepts an unused recovery code once and spends it", async () => {
     const app = await setup({ mfa: true });
     const first = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: RECOVERY.toLowerCase() });
@@ -266,6 +295,102 @@ describe("POST /v1/auth/password (#716)", () => {
     const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
     expect(res.statusCode).toBe(200);
     expect(await argon2.verify(parents[0].passwordHash, NEW_PASSWORD)).toBe(true);
+    await app.close();
+  });
+});
+
+/**
+ * osra-security#151 (the session fence point from private review): a credential change and the sessions-version
+ * bump must be one fact, and a sign-in may only issue a session against the account state it actually checked.
+ */
+describe("password change and sign-in share one session fence", () => {
+  beforeEach(() => resetPrismaMock());
+  afterEach(() => setEmailSender(null));
+
+  const login = (app: Awaited<ReturnType<typeof setup>>, password: string) =>
+    app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: EMAIL, password } });
+
+  // Mutant: write the hash outside `revokeAllRefreshTokens(..., inTransaction)` (the old two-step order) and the
+  // hash write lands in no transaction, or in a different one from the bump.
+  it("the new hash and the sessions-version bump commit in the same transaction", async () => {
+    const app = await setup();
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(res.statusCode).toBe(200);
+    const hashWrite = writes.find((w) => w.fields.includes("passwordHash"));
+    const bump = writes.find((w) => w.fields.includes("sessionVersion"));
+    expect(hashWrite?.tx).not.toBeNull();
+    expect(hashWrite?.tx).toBe(bump?.tx);
+    expect(parents[0].sessionVersion).toBe(1);
+    await app.close();
+  });
+
+  // Mutant: change `if (claimed.count !== 1) throw codeSpent` to a plain return, or move the claim out of the
+  // transaction: a spent code then leaves the password changed or the version bumped.
+  it("a recovery code spent in a race rolls the whole change back: old password, version unchanged", async () => {
+    const app = await setup({ mfa: true });
+    // Another request claims the same code between this request's lookup and its claim.
+    prismaMock.parentMfaRecoveryCode.updateMany.mockResolvedValueOnce({ count: 0 });
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: RECOVERY });
+    expect(res.statusCode).toBe(401);
+    expect(await argon2.verify(parents[0].passwordHash, PASSWORD)).toBe(true);
+    // The mock has no rollback, so the order is the proof: the throw comes before the hash write and the bump.
+    expect(writes.filter((w) => w.fields.includes("passwordHash") || w.fields.includes("sessionVersion"))).toEqual([]);
+    await app.close();
+  });
+
+  it("the change also ends every open text-message sign-in", async () => {
+    const app = await setup();
+    await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(prismaMock.phoneVerificationChallenge.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", purpose: "login", usedAt: null, invalidatedAt: null },
+      data: { invalidatedAt: expect.any(Date) },
+    });
+    await app.close();
+  });
+
+  it("control: a sign-in with no change in between gets a session", async () => {
+    const app = await setup();
+    const res = await login(app, PASSWORD);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().token).toEqual(expect.any(String));
+    await app.close();
+  });
+
+  // Mutant: mint with `signParentToken` + `issueRefreshToken` directly (no re-read of the version) and this
+  // answers 200 with a token stamped with the version the change just committed, which nothing revokes.
+  it("a sign-in that checked the old password just before a change commits gets no session", async () => {
+    const app = await setup();
+    const oldSnapshot = { ...parents[0] };
+    let raced = false;
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) => {
+      if (where.email) {
+        // The sign-in has read (and will check against) the old row; the change commits right after.
+        if (!raced) {
+          raced = true;
+          parents[0].passwordHash = await argon2.hash(NEW_PASSWORD);
+          parents[0].sessionVersion += 1;
+          store.set(svKey, String(parents[0].sessionVersion));
+        }
+        return { ...oldSnapshot };
+      }
+      const p = parents.find((x) => x.id === where.id);
+      return p ? { ...p } : null;
+    });
+    const res = await login(app, PASSWORD);
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: "invalid_credentials" });
+    expect(res.body).not.toContain("refreshToken");
+    await app.close();
+  });
+
+  it("the caller's replacement session carries the version the change committed and stays valid", async () => {
+    const app = await setup();
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(res.statusCode).toBe(200);
+    const claims = app.jwt.decode<{ sv: number }>(res.json().token)!;
+    expect(claims.sv).toBe(parents[0].sessionVersion);
+    const me = await app.inject({ method: "POST", url: "/v1/auth/logout-all", headers: { authorization: `Bearer ${res.json().token}` } });
+    expect(me.statusCode).toBe(200);
     await app.close();
   });
 });
