@@ -260,6 +260,26 @@ class MultiLocaleStringsTest {
         val pairing = codeOnly(locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText())
         assertFalse("PairingActivity must use ParentPin.validationReason + R.string.pin_error_*", pairing.contains("ParentPin.validationError("))
         assertFalse("PairingActivity must use OnboardingPolicy.oemHintRes + getString", pairing.contains("OnboardingPolicy.oemHint("))
+        assertTrue(
+            "PairingActivity must format ParentPin.MIN_LENGTH with OnboardingPolicy.formatWesternInt (R9)",
+            pairing.contains("OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH)"),
+        )
+        assertTrue(
+            "PairingActivity must format ParentPin.MAX_LENGTH with OnboardingPolicy.formatWesternInt (R9)",
+            pairing.contains("OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH)"),
+        )
+
+        // Arabic Bureau R9 check (#1767): pin_error_too_short / pin_error_too_long use %1$s and
+        // format with Western digits even under Locale("ar", "EG").
+        val nonWestern = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
+        val arEg = java.util.Locale("ar", "EG")
+        val arRes = parseRes("src/main/res/values-ar/strings.xml")
+        val shortMsg = String.format(arEg, arRes.strings.getValue("pin_error_too_short"), OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH))
+        val longMsg = String.format(arEg, arRes.strings.getValue("pin_error_too_long"), OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH))
+        assertTrue("ar_EG pin_error_too_short must contain Western '4': $shortMsg", shortMsg.contains("4"))
+        assertTrue("ar_EG pin_error_too_long must contain Western '8': $longMsg", longMsg.contains("8"))
+        assertFalse("ar_EG pin_error_too_short must not emit Arabic-Indic digits: $shortMsg", nonWestern.containsMatchIn(shortMsg))
+        assertFalse("ar_EG pin_error_too_long must not emit Arabic-Indic digits: $longMsg", nonWestern.containsMatchIn(longMsg))
 
         val adminMgr = codeOnly(locate("src/main/java/com/familyshield/agent/security/DeviceAdminManager.kt").readText())
         assertTrue("DeviceAdminManager must load EXTRA_ADD_EXPLANATION from resources", adminMgr.contains("R.string.device_admin_add_explanation"))

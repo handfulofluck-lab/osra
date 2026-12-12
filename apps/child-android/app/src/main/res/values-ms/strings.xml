@@ -491,15 +491,15 @@
     <string name="battery_drop_notice_body">Telefon anda berhenti membenarkan OSRA berjalan di latar belakang. Ketik untuk menetapkan bateri kepada \"Tiada sekatan\" semula.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
-    <string name="pin_error_too_short">PIN mestilah sekurang-kurangnya %1$d digit.</string>
-    <string name="pin_error_too_long">PIN mestilah tidak melebihi %1$d digit.</string>
-    <string name="pin_error_digits_only">PIN hanya boleh mengandungi digit sahaja.</string>
+    <string name="pin_error_too_short">PIN mestilah sekurang-kurangnya %1$s digit.</string>
+    <string name="pin_error_too_long">PIN mestilah paling banyak %1$s digit.</string>
+    <string name="pin_error_digits_only">PIN hanya boleh mengandungi digit.</string>
     <string name="pin_error_same_digit">Pilih PIN yang tidak semuanya digit yang sama.</string>
     <string name="pin_error_weak">Pilih PIN yang sukar diteka.</string>
-    <string name="oem_hint_samsung_battery">Samsung: Tetapan › Bateri › Had penggunaan latar belakang › Aplikasi tidak pernah tidur → tambah OSRA; dan matikan \"Tidurkan aplikasi yang tidak digunakan\".</string>
-    <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Aplikasi dipasang › OSRA › Hidup. Jika ia dimatikan sendiri, tambah OSRA ke Aplikasi tidak pernah tidur.</string>
-    <string name="oem_hint_huawei_battery">Huawei: Tetapan › Bateri › Pelancaran aplikasi › OSRA → Urus secara manual, hidupkan ketiga-tiganya.</string>
-    <string name="oem_hint_coloros_battery">ColorOS: Tetapan › Bateri › Tetapan lanjut › OSRA → Benarkan aktiviti latar belakang; hidupkan Pelancaran automatik.</string>
-    <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang aplikasi ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Tetapan › Bateri › Had penggunaan latar belakang → tambah \"OSRA\" ke senarai apl yang tidak pernah ditidurkan, dan matikan \"Tidurkan apl yang tidak diguna\".</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Apl dipasang › \"OSRA\" → Hidup. Jika dimatikan sendiri, tambah \"OSRA\" ke senarai apl yang tidak pernah ditidurkan (Tetapan › Bateri › Had penggunaan latar belakang).</string>
+    <string name="oem_hint_huawei_battery">Huawei: buka tetapan pelancaran apl dalam bateri bagi \"OSRA\", matikan pengurusan automatik, dan benarkan pelancaran automatik, pelancaran sekunder serta berjalan di latar belakang.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: buka tetapan bateri dan apl bagi \"OSRA\", kemudian benarkan aktiviti latar belakang dan pelancaran automatik.</string>
+    <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang apl ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
     <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
 </resources>

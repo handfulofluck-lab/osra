@@ -77,7 +77,7 @@ export function passwordResetEmail(to: string, link: string, locale: Locale = "b
     },
     locale,
   );
-  return { to, subject: "Reset your OSRA password · إعادة تعيين كلمة المرور", html, text };
+  return { to, subject: "Reset your OSRA password · إعادة تعيين كلمة مرور حسابك في تطبيق أسرة", html, text };
 }
 
 export function emailVerificationEmail(to: string, opts: { link: string }, locale: Locale = "both"): EmailMessage {
@@ -129,6 +129,36 @@ export function existingOwnerNoticeEmail(to: string, locale: Locale = "both"): E
 }
 
 /**
+ * #716: the account password was changed from a signed-in session. Like the recovery notice it carries no
+ * link: it tells the parent what happened and, if it was not them, to use "Forgot password" on the sign-in
+ * screen, which works from the mailbox alone.
+ */
+export function passwordChangedEmail(to: string, locale: Locale = "both"): EmailMessage {
+  const { html, text } = shell(
+    {
+      en: {
+        title: "Your OSRA password was changed",
+        body: [
+          "The password for this account was just changed in the OSRA app. Every other device has been signed out.",
+          "If that was you, there is nothing else to do.",
+          "If it was not you, open OSRA, tap \"Forgot password\" on the sign-in screen to choose a new one, and check who has access to your email.",
+        ],
+      },
+      ar: {
+        title: "تم تغيير كلمة مرور حسابك في تطبيق أسرة",
+        body: [
+          "تم تغيير كلمة مرور هذا الحساب للتو من داخل تطبيق أسرة، وسُجّل الخروج من كل الأجهزة الأخرى.",
+          "إذا كنت أنت من فعل ذلك، فلا حاجة لأي إجراء آخر.",
+          "إذا لم تكن أنت، فافتح تطبيق أسرة واضغط «هل نسيت كلمة المرور؟» في شاشة تسجيل الدخول لاختيار كلمة مرور جديدة، وتحقّق ممن يمكنه الوصول إلى بريدك الإلكتروني.",
+        ],
+      },
+    },
+    locale,
+  );
+  return { to, subject: "Your OSRA password was changed · تم تغيير كلمة المرور", html, text };
+}
+
+/**
  * ADR-0023: a recovery code was used. It states what happened and what the parent must do, and it
  * carries **no link**: the support path (Option B) is not decided, so inviting a click would promise
  * a channel that does not exist. It never carries the code itself either.
@@ -148,14 +178,14 @@ export function mfaRecoveredEmail(to: string, locale: Locale = "both"): EmailMes
         title: "تم استخدام رمز استرداد لحسابك في تطبيق أسرة",
         body: [
           "استُخدم أحد رموز الاسترداد الخاصة بحسابك لإيقاف التحقق بخطوتين. أُزيل تطبيق المصادقة من الحساب، ولم تعد رموز الاسترداد صالحة، وسُجّل الخروج من كل الأجهزة.",
-          "إذا كنت أنت من فعل ذلك، فسجّل الدخول بكلمة المرور وأعد إعداد تطبيق مصادقة جديد، وستحصل على مجموعة جديدة من رموز الاسترداد.",
+          "إذا كنت أنت من فعل ذلك، فسجّل الدخول بكلمة المرور وأعِدّ تطبيق مصادقة جديدًا، وستحصل على مجموعة جديدة من رموز الاسترداد.",
           "إذا لم تكن أنت، فغيّر كلمة المرور فورًا، فمن فعل ذلك يعرف كلمة مرورك أيضًا.",
         ],
       },
     },
     locale,
   );
-  return { to, subject: "MFA recovery used on your OSRA account · تم استخدام رمز استرداد", html, text };
+  return { to, subject: "MFA recovery used on your OSRA account · تم استخدام رمز استرداد لحسابك في تطبيق أسرة", html, text };
 }
 
 function optionalName(value: string | null): string | null {
@@ -247,7 +277,7 @@ function countEn(value: number, singular: string, plural = `${singular}s`): stri
 
 function screenAr(value: number): string {
   switch (new Intl.PluralRules("ar").select(value)) {
-    case "zero": return "لا شيء";
+    case "zero": return "لا يوجد";
     case "one": return "دقيقة واحدة";
     case "two": return "دقيقتان";
     case "few": return `${value} دقائق`;

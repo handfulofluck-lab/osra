@@ -540,15 +540,15 @@
     <string name="battery_drop_notice_body">Telefonunuz OSRA\'nın arka planda çalışmasına izin vermeyi durdurdu. Pili tekrar \"Kısıtlama yok\" olarak ayarlamak için dokunun.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
-    <string name="pin_error_too_short">PIN en az %1$d rakam olmalıdır.</string>
-    <string name="pin_error_too_long">PIN en fazla %1$d rakam olmalıdır.</string>
+    <string name="pin_error_too_short">PIN en az %1$s rakamdan oluşmalıdır.</string>
+    <string name="pin_error_too_long">PIN en fazla %1$s rakamdan oluşmalıdır.</string>
     <string name="pin_error_digits_only">PIN yalnızca rakamlardan oluşmalıdır.</string>
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
-    <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları › Hiçbir zaman uyku moduna alınmayan uygulamalar → OSRA’yı ekleyin; \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
-    <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › OSRA › Açık. Kendiliğinden kapanırsa OSRA’yı Hiçbir zaman uyku moduna alınmayan uygulamalara ekleyin.</string>
-    <string name="oem_hint_huawei_battery">Huawei: Ayarlar › Pil › Uygulama başlatma › OSRA → Manuel olarak yönet, üç seçeneği de açın.</string>
-    <string name="oem_hint_coloros_battery">ColorOS: Ayarlar › Pil › Diğer ayarlar › OSRA → Arka plan etkinliğine izin ver; Otomatik başlatmayı açın.</string>
-    <string name="device_admin_add_explanation">OSRA, bu uygulamanın kaldırılmasını önlemek ve ebeveyniniz istediğinde cihazı kilitlemek için cihaz yöneticisi iznine ihtiyaç duyar.</string>
-    <string name="device_admin_disable_warning">OSRA cihaz yöneticisini kaldırmak bu cihazdaki ebeveyn denetimi korumalarını kapatır. Ebeveyninize bildirim gönderilir.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA\" → Açık. Kendiliğinden kapanırsa \"OSRA\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
+    <string name="oem_hint_huawei_battery">Huawei: \"OSRA\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: \"OSRA\" için pil ve uygulama ayarlarını açın; arka plan etkinliğine ve otomatik başlatmaya izin verin.</string>
+    <string name="device_admin_add_explanation">OSRA, bu uygulamanın kaldırılmasını önlemek ve ebeveynin istediğinde cihazı kilitlemek için cihaz yöneticisi iznine ihtiyaç duyar.</string>
+    <string name="device_admin_disable_warning">OSRA cihaz yöneticisini kaldırmak bu cihazdaki ebeveyn denetimi korumasını kapatır. Ebeveynine bildirim gönderilir.</string>
 </resources>

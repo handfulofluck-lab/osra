@@ -199,7 +199,7 @@ void main() {
     );
     expect(find.text('إعداد الهاتف'), findsOneWidget);
     expect(find.text('شاشة القفل · جاهز'), findsOneWidget);
-    expect(find.text('• خدمة إمكانية الوصول'), findsOneWidget);
+    expect(find.text('• خدمة إمكانية الوصول (تسهيل الاستخدام)'), findsOneWidget);
   });
 
   testWidgets('Arabic setup counts use the right plural forms', (tester) async {

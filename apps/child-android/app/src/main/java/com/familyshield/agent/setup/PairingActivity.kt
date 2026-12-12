@@ -1308,8 +1308,14 @@ class PairingActivity : ComponentActivity() {
                     setOnClickListener {
                         val p = Digits.normalize(pin.text.toString())
                         val reason = when (ParentPin.validationReason(p)) {
-                            ParentPin.ValidationReason.TOO_SHORT -> getString(R.string.pin_error_too_short, ParentPin.MIN_LENGTH)
-                            ParentPin.ValidationReason.TOO_LONG -> getString(R.string.pin_error_too_long, ParentPin.MAX_LENGTH)
+                            ParentPin.ValidationReason.TOO_SHORT -> getString(
+                                R.string.pin_error_too_short,
+                                OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH),
+                            )
+                            ParentPin.ValidationReason.TOO_LONG -> getString(
+                                R.string.pin_error_too_long,
+                                OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH),
+                            )
                             ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
                             ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
                             ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)

@@ -586,15 +586,15 @@
     <string name="battery_drop_notice_body">Your phone stopped letting OSRA run in the background. Tap to set battery to \"No restrictions\" again.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
-    <string name="pin_error_too_short">PIN must be at least %1$d digits.</string>
-    <string name="pin_error_too_long">PIN must be at most %1$d digits.</string>
+    <string name="pin_error_too_short">PIN must be at least %1$s digits.</string>
+    <string name="pin_error_too_long">PIN must be at most %1$s digits.</string>
     <string name="pin_error_digits_only">PIN must be digits only.</string>
     <string name="pin_error_same_digit">Choose a PIN that is not all the same digit.</string>
     <string name="pin_error_weak">Choose a less predictable PIN.</string>
-    <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits › Never sleeping apps → add OSRA; and turn off \"Put unused apps to sleep\".</string>
-    <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › OSRA › On. If it switches itself off, add OSRA to Never sleeping apps.</string>
-    <string name="oem_hint_huawei_battery">Huawei: Settings › Battery › App launch › OSRA → Manage manually, all three on.</string>
-    <string name="oem_hint_coloros_battery">ColorOS: Settings › Battery › More settings › OSRA → Allow background activity; Auto-launch on.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits → add \"OSRA\" to the list of apps that are never put to sleep, and turn off \"Put unused apps to sleep\".</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA\" → On. If it switches itself off, add \"OSRA\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
+    <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: open battery and app settings for \"OSRA\" and allow background activity and auto-launch.</string>
     <string name="device_admin_add_explanation">OSRA needs device-admin rights to stop this app being uninstalled and to lock the device when your parent asks.</string>
     <string name="device_admin_disable_warning">Removing OSRA admin turns off the parental-control protections on this device. Your parent will be notified.</string>
 </resources>
