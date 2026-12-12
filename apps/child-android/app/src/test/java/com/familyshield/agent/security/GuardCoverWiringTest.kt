@@ -50,7 +50,7 @@ class GuardCoverWiringTest {
         assertTrue("application windows", cover.contains("AccessibilityWindowInfo.TYPE_APPLICATION"))
         assertTrue("each window's own root", cover.contains("window.root"))
         assertFalse("not only the active window: in split screen the other half has focus", cover.contains("rootInActiveWindow"))
-        assertTrue("classified with the shared policy", cover.contains("TamperScreenPolicy.classify("))
+        assertTrue("classified with the shared policy", cover.contains("TamperScreenPolicy.classifyWithReason("))
         assertTrue("with each window's bounds", cover.contains("window.getBoundsInScreen(r)"))
     }
 
