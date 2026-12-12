@@ -39,6 +39,10 @@ import org.junit.Test
  *   `blocked alert worker retries up to 8 transient attempts then stops cleanly` fails.
  * - M9 (#1752 note c): Drop `requireDeviceId` or pre-send ownership re-check in `deliverForEnrollment` ->
  *   `deliverForEnrollment rejects blank deviceId and mid-flight enrollment flip before calling transport` fails.
+ * - M10 (#1755): Skip age floor or `tmp-*` pattern check in `shouldPruneOrphanedTempFile` ->
+ *   `pruneOrphanedTempFiles deletes stale tmp leftovers while sparing recent in-flight copies and active archives` fails.
+ * - M11 (#1755 / Fable #1753 note): Skip corrupt-dest unlink or leave `tmp-*` behind when atomic rename fails ->
+ *   `unreferenced corrupt destination followed by failed atomic rename deletes corrupt file and leaves no half-written file` fails.
  */
 class FullUpdateBlockedRecovery1704Test {
 
@@ -446,6 +450,63 @@ class FullUpdateBlockedRecovery1704Test {
         assertEquals(BlockedAlertSendOutcome.DISCARDED_STALE_ENROLLMENT, flippedMidFlight)
         assertEquals("mid-flight enrollment flip must abort before invoking transport", 0, posted.size)
         assertEquals(2, reads)
+    }
+
+    @Test
+    fun `pruneOrphanedTempFiles deletes stale tmp leftovers while sparing recent in-flight copies and active archives`() {
+        val dir = Files.createTempDirectory("osra-tmp-prune-1755").toFile()
+        try {
+            val nowMs = 1_765_000_000_000L
+            val staleTmp = File(dir, "tmp-1790-123456789.apk").apply {
+                writeText("half-written-before-crash")
+                setLastModified(nowMs - RetainedUpdatePolicy.ORPHANED_TMP_MAX_AGE_MS - 1_000L)
+            }
+            val recentTmp = File(dir, "tmp-1790-987654321.apk").apply {
+                writeText("in-flight-copy")
+                setLastModified(nowMs - 30_000L)
+            }
+            val activeArchive = File(dir, RetainedUpdatePolicy.archiveFileName(1790L, hashB)).apply {
+                writeText("verified-archive")
+                setLastModified(nowMs - RetainedUpdatePolicy.ORPHANED_TMP_MAX_AGE_MS * 10L)
+            }
+
+            val deleted = FullUpdater.pruneOrphanedTempFiles(dir, nowMs = nowMs)
+            assertEquals(1, deleted)
+            assertFalse("stale tmp leftover must be pruned", staleTmp.exists())
+            assertTrue("recent in-flight tmp must be spared", recentTmp.isFile)
+            assertTrue("immutable retained archive must never be pruned as tmp", activeArchive.isFile)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `unreferenced corrupt destination followed by failed atomic rename deletes corrupt file and leaves no half-written file`() {
+        val dir = Files.createTempDirectory("osra-corrupt-rename-fail-1755").toFile()
+        val srcDir = Files.createTempDirectory("osra-corrupt-rename-src-1755").toFile()
+        try {
+            val payload = "verified-apk-bytes-1791".toByteArray()
+            val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+            val src = File(srcDir, "downloaded.apk").apply { writeBytes(payload) }
+            val candidate = RetainedUpdateMetadata(versionCode = 1791L, sha256 = sha, size = payload.size.toLong())
+            val dest = File(dir, RetainedUpdatePolicy.archiveFileName(1791L, sha)).apply {
+                writeText("corrupt-unreferenced-leftover")
+            }
+
+            val published = FullUpdater.publishVerifiedArchiveAtomically(
+                dir = dir,
+                verifiedArchive = src,
+                candidate = candidate,
+                activeRetained = null,
+                rename = { _, _ -> false },
+            )
+            assertFalse("failed atomic rename after unlinking corrupt dest must return false", published)
+            assertFalse("corrupt dest must be gone with no half-written replacement", dest.exists())
+            assertTrue("temp file must be deleted in finally", dir.listFiles().orEmpty().none { it.name.startsWith("tmp-") })
+        } finally {
+            dir.deleteRecursively()
+            srcDir.deleteRecursively()
+        }
     }
 
     private fun sourceFile(relative: String): String {
