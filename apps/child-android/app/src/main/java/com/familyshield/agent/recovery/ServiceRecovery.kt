@@ -130,6 +130,7 @@ object ServiceRecovery {
         }
         val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
         if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return
+        val delaySeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
         com.familyshield.agent.security.TamperAlertWorker.enqueue(
             context = context,
             type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
@@ -137,7 +138,18 @@ object ServiceRecovery {
             eventAtMs = eventAtMs,
             accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
             recoveryRoute = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
+            initialDelaySeconds = delaySeconds,
+            recheckBeforeSend = true,
         )
+        if (delaySeconds > 0L) {
+            com.familyshield.agent.security.TamperState.setPendingAccessibilityOffWorkName(
+                context,
+                com.familyshield.agent.security.TamperAlertWorker.uniqueWorkName(
+                    com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                    eventAtMs,
+                ),
+            )
+        }
     }
 
     /** "Allow all the time": below Android 10 the fine grant is the whole of it (same rule as the reporter). */
