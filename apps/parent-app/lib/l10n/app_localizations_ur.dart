@@ -5090,6 +5090,20 @@ class AppLocalizationsUr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'بھیجا گیا';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return '$contact کو بھیجا گیا';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return '$contact کے ساتھ چیٹ';
+  }
+
+  @override
+  String get socialContextDirectionUnknown =>
+      'بھیجنے والے کی تصدیق نہیں ہو سکی';
+
+  @override
   String get chatNameUncertainTitle => 'چیٹ کا نام یقینی نہیں';
 
   @override

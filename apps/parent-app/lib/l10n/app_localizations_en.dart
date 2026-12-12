@@ -5041,6 +5041,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Sent';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Sent to $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Chat with $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Sender not confirmed';
+
+  @override
   String get chatNameUncertainTitle => 'Chat name not certain';
 
   @override

@@ -11,6 +11,7 @@ import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
@@ -716,7 +717,6 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
             ? l10n.socialAlertLatestAt(latestClock)
@@ -741,8 +741,17 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
+    // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
+    final flaggedEvent = concernId == null
+        ? null
+        : eventsAsync.valueOrNull
+            ?.where((event) => event.id == concernId)
+            .firstOrNull;
+    final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard = coachCardForAlert(alert.category, concernTypes);
+    final coachCard =
+        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),

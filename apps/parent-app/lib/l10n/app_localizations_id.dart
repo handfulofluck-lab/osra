@@ -5077,6 +5077,19 @@ class AppLocalizationsId extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Terkirim';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Dikirim ke $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Chat dengan $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Pengirim belum dipastikan';
+
+  @override
   String get chatNameUncertainTitle => 'Nama obrolan belum pasti';
 
   @override

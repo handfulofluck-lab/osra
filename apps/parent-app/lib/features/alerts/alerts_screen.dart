@@ -32,6 +32,7 @@ import 'sos_alert_actions.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapIsAvailable;
 import '../../push/sos_fix_text.dart';
+import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
@@ -370,7 +371,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     // Feature #16: conversation-coach card for AI/social alert categories.
     // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
     // site or app, requests, tamper and anything unknown get none.
-    final coachCard = coachCardForAlert(alert.category, _concernTypesOf(alert));
+    final coachCard = coachCardForAlert(
+        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
     showDialog(
       context: context,
       builder: (dialogContext) {
