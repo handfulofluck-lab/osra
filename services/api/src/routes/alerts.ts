@@ -310,8 +310,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
       // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
       // still get the current row back.
-      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
-      shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
+      if (isSocial) {
+        // Record the review against the count at the same database transition without replacing metadata.
+        const count = await prisma.$executeRaw`
+          UPDATE "Alert"
+          SET "acknowledged" = TRUE,
+              "metadata" = CASE WHEN jsonb_typeof("metadata") = 'object'
+                THEN jsonb_set("metadata", '{reviewedFlaggedCount}', to_jsonb("attemptCount"), true)
+                ELSE "metadata" END
+          WHERE "id" = ${id} AND "acknowledged" = FALSE
+        `;
+        shouldBroadcastAck = count > 0;
+      } else {
+        const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+        shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      }
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
