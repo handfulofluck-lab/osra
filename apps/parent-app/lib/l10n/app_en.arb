@@ -121,12 +121,20 @@
   "childLocationAtPlace": "At {place}",
   "@childLocationAtPlace": {
     "description": "Child dashboard: the latest location fix is inside a parent-named saved place.",
-    "placeholders": {"place": {"type": "String"}}
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
   },
   "childLocationNearPlace": "Near {place}",
   "@childLocationNearPlace": {
     "description": "Child dashboard: the latest location fix is close to a parent-named saved place.",
-    "placeholders": {"place": {"type": "String"}}
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
   },
   "screenTime": "Screen time",
   "screenTimeValue": "{minutes} / {limit, plural, =0{— min} other{{limit} min}}",
@@ -3691,16 +3699,24 @@
   "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
   "@alertBodyAppFirstUsed": {
     "placeholders": {
-      "app": { "type": "String" },
-      "child": { "type": "String" }
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
     }
   },
   "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
   "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
   "@alertBodyAppInstalled": {
     "placeholders": {
-      "app": { "type": "String" },
-      "child": { "type": "String" }
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
     }
   },
   "alertBodyInstallNoName": "A new app was installed on your child's phone.",
@@ -4000,5 +4016,156 @@
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
-  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\"."
+  "alertBodyBatteryExemptionLost": "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".",
+  "coachSectionHeading": "How to talk about this",
+  "helpEmergencyUnknown": "call your country's emergency number",
+  "helpEmergencyWithNumber": "call emergency services on {dial}",
+  "@helpEmergencyWithNumber": {
+    "placeholders": {
+      "dial": {
+        "type": "String"
+      }
+    }
+  },
+  "helpCrisisUnknown": "call the crisis line in your country",
+  "helpCrisisWithNumber": "call the crisis line on {dial}",
+  "@helpCrisisWithNumber": {
+    "placeholders": {
+      "dial": {
+        "type": "String"
+      }
+    }
+  },
+  "helpChildProtectionUnknown": "contact your country's child-protection service",
+  "helpChildProtectionWithNumber": "call the child-protection line on {dial}",
+  "@helpChildProtectionWithNumber": {
+    "placeholders": {
+      "dial": {
+        "type": "String"
+      }
+    }
+  },
+  "helpStepQaCrisis": "and choose option 4",
+  "helpHoursOpen24h": "(open 24 hours)",
+  "helpHoursAeCrisis": "(open daily 08:00–20:00; in Ramadan noon to midnight)",
+  "helpHoursSaChildProtection": "(open daily 07:00–23:00)",
+  "helpHoursSaCrisis": "(open 08:00–20:00; Saturdays 13:00–20:00)",
+  "helpHoursQaCrisis": "(open Saturday to Thursday 08:00–18:00)",
+  "helpHoursJoChildProtection": "(open Sunday to Thursday 08:00–20:00, Friday and Saturday 09:00–17:00)",
+  "helpHoursGbChildProtection": "(open Monday to Friday 10:00–16:00)",
+  "coachSelfHarmTitle": "If your child may be hurting themselves",
+  "coachSelfHarmBody": "Take every sign seriously — mentions of self-harm are rarely \"just for attention\". Stay calm, choose a quiet moment, and ask directly: \"Are you thinking about hurting yourself?\" Asking openly does not plant the idea; it shows your child they can talk to you. Believe them, take their feelings seriously, and involve a mental-health professional as soon as possible. In a crisis, {crisis}. If there is immediate danger, {emergency}.",
+  "@coachSelfHarmBody": {
+    "placeholders": {
+      "crisis": {
+        "type": "String"
+      },
+      "emergency": {
+        "type": "String"
+      }
+    }
+  },
+  "coachSelfHarmTip1": "Stay calm and pick a quiet, private moment.",
+  "coachSelfHarmTip2": "Ask directly — open questions invite honesty.",
+  "coachSelfHarmTip3": "Listen without judging or minimizing their feelings.",
+  "coachSelfHarmTip4": "If there is immediate danger, stay with them and {emergency}.",
+  "@coachSelfHarmTip4": {
+    "placeholders": {
+      "emergency": {
+        "type": "String"
+      }
+    }
+  },
+  "coachSelfHarmTip5": "Follow up with a counselor or doctor within days, not weeks.",
+  "coachGroomingTitle": "When an adult may be grooming your child",
+  "coachGroomingBody": "Online groomers build trust slowly: compliments, gifts, \"jokes\", then secrets and moving the chat to private channels. Your child is a victim, not at fault — never blame them for the contact. Keep the evidence: take screenshots and do not delete the conversation. Report and block the account; if there were threats or sexual requests, {childProtection} or contact the police. If there is immediate danger, {emergency}.",
+  "@coachGroomingBody": {
+    "placeholders": {
+      "childProtection": {
+        "type": "String"
+      },
+      "emergency": {
+        "type": "String"
+      }
+    }
+  },
+  "coachGroomingTip1": "Reassure your child: \"You are not in trouble — I am glad you told me.\"",
+  "coachGroomingTip2": "Save screenshots; do not delete chats or block before preserving evidence.",
+  "coachGroomingTip3": "Report the account to the platform and block it.",
+  "coachGroomingTip4": "Watch for secrecy, gifts, and requests to move to private apps.",
+  "coachGroomingTip5": "If requests were sexual or threatening, {childProtection} or contact the police. If there is immediate danger, {emergency}.",
+  "@coachGroomingTip5": {
+    "placeholders": {
+      "childProtection": {
+        "type": "String"
+      },
+      "emergency": {
+        "type": "String"
+      }
+    }
+  },
+  "coachCyberbullyingTitle": "If your child is being bullied online",
+  "coachCyberbullyingBody": "Listen first. Confiscating the phone as a first response punishes the child and closes the conversation — the bullying is not their fault. Let them tell the whole story, write down what happened with dates and screenshots, then block and report the bully together. If classmates are involved, contact the school; persistent threats should go to the platform and, if serious, to the police.",
+  "coachCyberbullyingTip1": "Listen without interrupting; thank them for telling you.",
+  "coachCyberbullyingTip2": "Do not remove their device as the first step — it isolates them further.",
+  "coachCyberbullyingTip3": "Document everything: screenshots, dates, usernames.",
+  "coachCyberbullyingTip4": "Block and report the bully on the platform.",
+  "coachCyberbullyingTip5": "Involve the school when classmates are part of it.",
+  "coachCyberbullyingOutboundTitle": "If your child sent a hurtful message",
+  "coachCyberbullyingOutboundBody": "Start by asking, not accusing. A message can look worse out of context: it may be a joke between friends, a reply to being hurt first, or real unkindness. Read the chat together and let your child explain what happened before it. If the words were meant to hurt, say clearly that this is not OK, help them see how it felt for the other person, and agree how to put it right: an apology, deleting the message, or stepping back from the chat. Taking the phone away as the first step teaches hiding, not kindness.",
+  "coachCyberbullyingOutboundTip1": "Choose a calm, private moment; do not confront them in front of others.",
+  "coachCyberbullyingOutboundTip2": "Ask what happened before the message and listen to the whole story.",
+  "coachCyberbullyingOutboundTip3": "Name the behaviour, not the child: \"that message was hurtful\", not \"you are a bully\".",
+  "coachCyberbullyingOutboundTip4": "Help them put it right: apologise, delete it, or leave the group for a while.",
+  "coachCyberbullyingOutboundTip5": "If it keeps happening or classmates are involved, talk to the school.",
+  "coachCyberbullyingUnknownTitle": "A hurtful message in your child's chat",
+  "coachCyberbullyingUnknownBody": "OSRA could not confirm who wrote this message, so do not assume. Open the chat with your child and ask what happened. If your child received it, listen first and remind them it is not their fault; save screenshots, then block and report together. If your child wrote it, ask what led to it, say clearly that hurtful words are not OK, and help them put it right. Either way, stay calm: taking the phone away as the first step closes the conversation.",
+  "coachCyberbullyingUnknownTip1": "Look at the chat together before deciding anything.",
+  "coachCyberbullyingUnknownTip2": "Ask open questions: \"What was going on here?\"",
+  "coachCyberbullyingUnknownTip3": "If they received it: listen, save screenshots, then block and report.",
+  "coachCyberbullyingUnknownTip4": "If they sent it: name the behaviour, not the child, and help them put it right.",
+  "coachCyberbullyingUnknownTip5": "Involve the school when classmates are part of it.",
+  "coachSexualContentTitle": "Talking about sexual content",
+  "coachSexualContentBody": "Answer with age-appropriate honesty — children who get answers at home ask the internet less. Frame the issue as safety, not shame: their body, their privacy, and never sharing images of themselves. If they received something unwanted, stay calm and focus on who sent it and blocking it, not on punishing them for seeing it.",
+  "coachSexualContentTip1": "Use correct, calm words — shame silences children.",
+  "coachSexualContentTip2": "Explain that private images are never to be sent or requested.",
+  "coachSexualContentTip3": "Agree on a no-questions-asked rule for reporting weird messages.",
+  "coachSexualContentTip4": "Check privacy settings and block unknown contacts together.",
+  "coachViolenceTitle": "If your child sees or shares violent content",
+  "coachViolenceBody": "Stay curious, not angry. Ask what they saw and how it made them feel; repeated or excited consumption of violent content is a signal worth understanding, not just blocking. Explain the difference between fiction and real harm, set clear expectations, and talk to the school if it involves classmates or fights.",
+  "coachViolenceTip1": "Ask what they saw before reacting.",
+  "coachViolenceTip2": "Name the feelings — fear, excitement, curiosity.",
+  "coachViolenceTip3": "Set clear rules about sharing violent material.",
+  "coachViolenceTip4": "Loop in the school if other children are involved.",
+  "coachHateSpeechTitle": "When your child encounters hate speech",
+  "coachHateSpeechBody": "Treat slurs and hate memes as a teaching moment, whatever the target. Ask what they think the words mean and who they hurt, and explain your family's values in simple terms. Children often repeat what earns laughs online — praise them for questioning it, and re-check the communities they spend time in.",
+  "coachHateSpeechTip1": "Ask what the words mean to them first.",
+  "coachHateSpeechTip2": "Explain impact: real people are hurt by \"jokes\".",
+  "coachHateSpeechTip3": "State your family values plainly and consistently.",
+  "coachHateSpeechTip4": "Review the groups and channels they follow.",
+  "coachSocialConcernTitle": "A worrying message — how to respond",
+  "coachSocialConcernBody": "Start from curiosity, not accusation. Pick a calm moment, mention what you noticed without quoting it word for word, and ask open questions: \"How do you know this person?\" Regular, short check-ins work better than one big confrontation.",
+  "coachSocialConcernTip1": "Choose a calm moment, not the heat of the moment.",
+  "coachSocialConcernTip2": "Describe what you noticed, not verdicts about their friends.",
+  "coachSocialConcernTip3": "Ask open questions and let them finish.",
+  "coachSocialConcernTip4": "Keep checking in regularly — small talks beat big talks.",
+  "coachScreenTimeTitle": "Agreeing on screen-time limits together",
+  "coachScreenTimeBody": "Frame limits as collaboration, not punishment: limits protect sleep, homework, and family time — they are not a verdict on the apps your child loves. Agree on the rules together, write them down, and model them yourself. When the limit is hit, offer choices (\"homework first, then games?\") instead of abrupt shutdowns, and use bonus minutes as encouragement, not currency.",
+  "coachScreenTimeTip1": "Set limits with your child, not just for them.",
+  "coachScreenTimeTip2": "Explain the why: sleep, school, mood, family time.",
+  "coachScreenTimeTip3": "Warn before time is up — abrupt cuts breed conflict.",
+  "coachScreenTimeTip4": "Model healthy habits with your own screen use.",
+  "coachScreenTimeTip5": "Review the limits together every few weeks.",
+  "coachGamingChatTitle": "Staying safe in gaming chats",
+  "coachGamingChatBody": "Gaming is social — teammates become \"friends\" fast, and not all of them are children. Talk about the same rules as everywhere online: no personal details, no moving to private chats with strangers, and suspicion of anyone offering gifts or cheats. Play together sometimes; being a fellow player keeps the conversation open.",
+  "coachGamingChatTip1": "Ask who they play with and how they met.",
+  "coachGamingChatTip2": "Agree: no real name, address, school, or photos in chats.",
+  "coachGamingChatTip3": "Treat gift-offers and cheat-links as red flags.",
+  "coachGamingChatTip4": "Join a game with them now and then.",
+  "coachDefaultTitle": "A calm first conversation",
+  "coachDefaultBody": "Whatever the alert is about, the first conversation sets the tone. Stay calm, be honest that you are looking out for them, and ask open questions about how they feel and what happened. The goal is a child who tells you things — not a child who hides them better.",
+  "coachDefaultTip1": "Take a breath before you start — calm is contagious.",
+  "coachDefaultTip2": "Say why you care, not just what the rule is.",
+  "coachDefaultTip3": "Ask open questions: what happened, how do you feel.",
+  "coachDefaultTip4": "End with a plan you agree on together."
 }

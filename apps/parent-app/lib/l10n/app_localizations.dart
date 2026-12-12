@@ -9283,6 +9283,564 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
+
+  /// No description provided for @coachSectionHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'How to talk about this'**
+  String get coachSectionHeading;
+
+  /// No description provided for @helpEmergencyUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'call your country\'s emergency number'**
+  String get helpEmergencyUnknown;
+
+  /// No description provided for @helpEmergencyWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call emergency services on {dial}'**
+  String helpEmergencyWithNumber(String dial);
+
+  /// No description provided for @helpCrisisUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'call the crisis line in your country'**
+  String get helpCrisisUnknown;
+
+  /// No description provided for @helpCrisisWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call the crisis line on {dial}'**
+  String helpCrisisWithNumber(String dial);
+
+  /// No description provided for @helpChildProtectionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'contact your country\'s child-protection service'**
+  String get helpChildProtectionUnknown;
+
+  /// No description provided for @helpChildProtectionWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call the child-protection line on {dial}'**
+  String helpChildProtectionWithNumber(String dial);
+
+  /// No description provided for @helpStepQaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'and choose option 4'**
+  String get helpStepQaCrisis;
+
+  /// No description provided for @helpHoursOpen24h.
+  ///
+  /// In en, this message translates to:
+  /// **'(open 24 hours)'**
+  String get helpHoursOpen24h;
+
+  /// No description provided for @helpHoursAeCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open daily 08:00–20:00; in Ramadan noon to midnight)'**
+  String get helpHoursAeCrisis;
+
+  /// No description provided for @helpHoursSaChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open daily 07:00–23:00)'**
+  String get helpHoursSaChildProtection;
+
+  /// No description provided for @helpHoursSaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open 08:00–20:00; Saturdays 13:00–20:00)'**
+  String get helpHoursSaCrisis;
+
+  /// No description provided for @helpHoursQaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Saturday to Thursday 08:00–18:00)'**
+  String get helpHoursQaCrisis;
+
+  /// No description provided for @helpHoursJoChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Sunday to Thursday 08:00–20:00, Friday and Saturday 09:00–17:00)'**
+  String get helpHoursJoChildProtection;
+
+  /// No description provided for @helpHoursGbChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Monday to Friday 10:00–16:00)'**
+  String get helpHoursGbChildProtection;
+
+  /// No description provided for @coachSelfHarmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child may be hurting themselves'**
+  String get coachSelfHarmTitle;
+
+  /// No description provided for @coachSelfHarmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Take every sign seriously — mentions of self-harm are rarely \"just for attention\". Stay calm, choose a quiet moment, and ask directly: \"Are you thinking about hurting yourself?\" Asking openly does not plant the idea; it shows your child they can talk to you. Believe them, take their feelings seriously, and involve a mental-health professional as soon as possible. In a crisis, {crisis}. If there is immediate danger, {emergency}.'**
+  String coachSelfHarmBody(String crisis, String emergency);
+
+  /// No description provided for @coachSelfHarmTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay calm and pick a quiet, private moment.'**
+  String get coachSelfHarmTip1;
+
+  /// No description provided for @coachSelfHarmTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask directly — open questions invite honesty.'**
+  String get coachSelfHarmTip2;
+
+  /// No description provided for @coachSelfHarmTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without judging or minimizing their feelings.'**
+  String get coachSelfHarmTip3;
+
+  /// No description provided for @coachSelfHarmTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'If there is immediate danger, stay with them and {emergency}.'**
+  String coachSelfHarmTip4(String emergency);
+
+  /// No description provided for @coachSelfHarmTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow up with a counselor or doctor within days, not weeks.'**
+  String get coachSelfHarmTip5;
+
+  /// No description provided for @coachGroomingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When an adult may be grooming your child'**
+  String get coachGroomingTitle;
+
+  /// No description provided for @coachGroomingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Online groomers build trust slowly: compliments, gifts, \"jokes\", then secrets and moving the chat to private channels. Your child is a victim, not at fault — never blame them for the contact. Keep the evidence: take screenshots and do not delete the conversation. Report and block the account; if there were threats or sexual requests, {childProtection} or contact the police. If there is immediate danger, {emergency}.'**
+  String coachGroomingBody(String childProtection, String emergency);
+
+  /// No description provided for @coachGroomingTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Reassure your child: \"You are not in trouble — I am glad you told me.\"'**
+  String get coachGroomingTip1;
+
+  /// No description provided for @coachGroomingTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Save screenshots; do not delete chats or block before preserving evidence.'**
+  String get coachGroomingTip2;
+
+  /// No description provided for @coachGroomingTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Report the account to the platform and block it.'**
+  String get coachGroomingTip3;
+
+  /// No description provided for @coachGroomingTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch for secrecy, gifts, and requests to move to private apps.'**
+  String get coachGroomingTip4;
+
+  /// No description provided for @coachGroomingTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'If requests were sexual or threatening, {childProtection} or contact the police. If there is immediate danger, {emergency}.'**
+  String coachGroomingTip5(String childProtection, String emergency);
+
+  /// No description provided for @coachCyberbullyingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child is being bullied online'**
+  String get coachCyberbullyingTitle;
+
+  /// No description provided for @coachCyberbullyingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen first. Confiscating the phone as a first response punishes the child and closes the conversation — the bullying is not their fault. Let them tell the whole story, write down what happened with dates and screenshots, then block and report the bully together. If classmates are involved, contact the school; persistent threats should go to the platform and, if serious, to the police.'**
+  String get coachCyberbullyingBody;
+
+  /// No description provided for @coachCyberbullyingTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without interrupting; thank them for telling you.'**
+  String get coachCyberbullyingTip1;
+
+  /// No description provided for @coachCyberbullyingTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not remove their device as the first step — it isolates them further.'**
+  String get coachCyberbullyingTip2;
+
+  /// No description provided for @coachCyberbullyingTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Document everything: screenshots, dates, usernames.'**
+  String get coachCyberbullyingTip3;
+
+  /// No description provided for @coachCyberbullyingTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Block and report the bully on the platform.'**
+  String get coachCyberbullyingTip4;
+
+  /// No description provided for @coachCyberbullyingTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Involve the school when classmates are part of it.'**
+  String get coachCyberbullyingTip5;
+
+  /// No description provided for @coachCyberbullyingOutboundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child sent a hurtful message'**
+  String get coachCyberbullyingOutboundTitle;
+
+  /// No description provided for @coachCyberbullyingOutboundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start by asking, not accusing. A message can look worse out of context: it may be a joke between friends, a reply to being hurt first, or real unkindness. Read the chat together and let your child explain what happened before it. If the words were meant to hurt, say clearly that this is not OK, help them see how it felt for the other person, and agree how to put it right: an apology, deleting the message, or stepping back from the chat. Taking the phone away as the first step teaches hiding, not kindness.'**
+  String get coachCyberbullyingOutboundBody;
+
+  /// No description provided for @coachCyberbullyingOutboundTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a calm, private moment; do not confront them in front of others.'**
+  String get coachCyberbullyingOutboundTip1;
+
+  /// No description provided for @coachCyberbullyingOutboundTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what happened before the message and listen to the whole story.'**
+  String get coachCyberbullyingOutboundTip2;
+
+  /// No description provided for @coachCyberbullyingOutboundTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Name the behaviour, not the child: \"that message was hurtful\", not \"you are a bully\".'**
+  String get coachCyberbullyingOutboundTip3;
+
+  /// No description provided for @coachCyberbullyingOutboundTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Help them put it right: apologise, delete it, or leave the group for a while.'**
+  String get coachCyberbullyingOutboundTip4;
+
+  /// No description provided for @coachCyberbullyingOutboundTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'If it keeps happening or classmates are involved, talk to the school.'**
+  String get coachCyberbullyingOutboundTip5;
+
+  /// No description provided for @coachCyberbullyingUnknownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A hurtful message in your child\'s chat'**
+  String get coachCyberbullyingUnknownTitle;
+
+  /// No description provided for @coachCyberbullyingUnknownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA could not confirm who wrote this message, so do not assume. Open the chat with your child and ask what happened. If your child received it, listen first and remind them it is not their fault; save screenshots, then block and report together. If your child wrote it, ask what led to it, say clearly that hurtful words are not OK, and help them put it right. Either way, stay calm: taking the phone away as the first step closes the conversation.'**
+  String get coachCyberbullyingUnknownBody;
+
+  /// No description provided for @coachCyberbullyingUnknownTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Look at the chat together before deciding anything.'**
+  String get coachCyberbullyingUnknownTip1;
+
+  /// No description provided for @coachCyberbullyingUnknownTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions: \"What was going on here?\"'**
+  String get coachCyberbullyingUnknownTip2;
+
+  /// No description provided for @coachCyberbullyingUnknownTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'If they received it: listen, save screenshots, then block and report.'**
+  String get coachCyberbullyingUnknownTip3;
+
+  /// No description provided for @coachCyberbullyingUnknownTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'If they sent it: name the behaviour, not the child, and help them put it right.'**
+  String get coachCyberbullyingUnknownTip4;
+
+  /// No description provided for @coachCyberbullyingUnknownTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Involve the school when classmates are part of it.'**
+  String get coachCyberbullyingUnknownTip5;
+
+  /// No description provided for @coachSexualContentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Talking about sexual content'**
+  String get coachSexualContentTitle;
+
+  /// No description provided for @coachSexualContentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer with age-appropriate honesty — children who get answers at home ask the internet less. Frame the issue as safety, not shame: their body, their privacy, and never sharing images of themselves. If they received something unwanted, stay calm and focus on who sent it and blocking it, not on punishing them for seeing it.'**
+  String get coachSexualContentBody;
+
+  /// No description provided for @coachSexualContentTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Use correct, calm words — shame silences children.'**
+  String get coachSexualContentTip1;
+
+  /// No description provided for @coachSexualContentTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain that private images are never to be sent or requested.'**
+  String get coachSexualContentTip2;
+
+  /// No description provided for @coachSexualContentTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree on a no-questions-asked rule for reporting weird messages.'**
+  String get coachSexualContentTip3;
+
+  /// No description provided for @coachSexualContentTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Check privacy settings and block unknown contacts together.'**
+  String get coachSexualContentTip4;
+
+  /// No description provided for @coachViolenceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child sees or shares violent content'**
+  String get coachViolenceTitle;
+
+  /// No description provided for @coachViolenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay curious, not angry. Ask what they saw and how it made them feel; repeated or excited consumption of violent content is a signal worth understanding, not just blocking. Explain the difference between fiction and real harm, set clear expectations, and talk to the school if it involves classmates or fights.'**
+  String get coachViolenceBody;
+
+  /// No description provided for @coachViolenceTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what they saw before reacting.'**
+  String get coachViolenceTip1;
+
+  /// No description provided for @coachViolenceTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Name the feelings — fear, excitement, curiosity.'**
+  String get coachViolenceTip2;
+
+  /// No description provided for @coachViolenceTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Set clear rules about sharing violent material.'**
+  String get coachViolenceTip3;
+
+  /// No description provided for @coachViolenceTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop in the school if other children are involved.'**
+  String get coachViolenceTip4;
+
+  /// No description provided for @coachHateSpeechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When your child encounters hate speech'**
+  String get coachHateSpeechTitle;
+
+  /// No description provided for @coachHateSpeechBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat slurs and hate memes as a teaching moment, whatever the target. Ask what they think the words mean and who they hurt, and explain your family\'s values in simple terms. Children often repeat what earns laughs online — praise them for questioning it, and re-check the communities they spend time in.'**
+  String get coachHateSpeechBody;
+
+  /// No description provided for @coachHateSpeechTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what the words mean to them first.'**
+  String get coachHateSpeechTip1;
+
+  /// No description provided for @coachHateSpeechTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain impact: real people are hurt by \"jokes\".'**
+  String get coachHateSpeechTip2;
+
+  /// No description provided for @coachHateSpeechTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'State your family values plainly and consistently.'**
+  String get coachHateSpeechTip3;
+
+  /// No description provided for @coachHateSpeechTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the groups and channels they follow.'**
+  String get coachHateSpeechTip4;
+
+  /// No description provided for @coachSocialConcernTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A worrying message — how to respond'**
+  String get coachSocialConcernTitle;
+
+  /// No description provided for @coachSocialConcernBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from curiosity, not accusation. Pick a calm moment, mention what you noticed without quoting it word for word, and ask open questions: \"How do you know this person?\" Regular, short check-ins work better than one big confrontation.'**
+  String get coachSocialConcernBody;
+
+  /// No description provided for @coachSocialConcernTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a calm moment, not the heat of the moment.'**
+  String get coachSocialConcernTip1;
+
+  /// No description provided for @coachSocialConcernTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what you noticed, not verdicts about their friends.'**
+  String get coachSocialConcernTip2;
+
+  /// No description provided for @coachSocialConcernTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions and let them finish.'**
+  String get coachSocialConcernTip3;
+
+  /// No description provided for @coachSocialConcernTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep checking in regularly — small talks beat big talks.'**
+  String get coachSocialConcernTip4;
+
+  /// No description provided for @coachScreenTimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agreeing on screen-time limits together'**
+  String get coachScreenTimeTitle;
+
+  /// No description provided for @coachScreenTimeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame limits as collaboration, not punishment: limits protect sleep, homework, and family time — they are not a verdict on the apps your child loves. Agree on the rules together, write them down, and model them yourself. When the limit is hit, offer choices (\"homework first, then games?\") instead of abrupt shutdowns, and use bonus minutes as encouragement, not currency.'**
+  String get coachScreenTimeBody;
+
+  /// No description provided for @coachScreenTimeTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Set limits with your child, not just for them.'**
+  String get coachScreenTimeTip1;
+
+  /// No description provided for @coachScreenTimeTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain the why: sleep, school, mood, family time.'**
+  String get coachScreenTimeTip2;
+
+  /// No description provided for @coachScreenTimeTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Warn before time is up — abrupt cuts breed conflict.'**
+  String get coachScreenTimeTip3;
+
+  /// No description provided for @coachScreenTimeTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Model healthy habits with your own screen use.'**
+  String get coachScreenTimeTip4;
+
+  /// No description provided for @coachScreenTimeTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the limits together every few weeks.'**
+  String get coachScreenTimeTip5;
+
+  /// No description provided for @coachGamingChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Staying safe in gaming chats'**
+  String get coachGamingChatTitle;
+
+  /// No description provided for @coachGamingChatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Gaming is social — teammates become \"friends\" fast, and not all of them are children. Talk about the same rules as everywhere online: no personal details, no moving to private chats with strangers, and suspicion of anyone offering gifts or cheats. Play together sometimes; being a fellow player keeps the conversation open.'**
+  String get coachGamingChatBody;
+
+  /// No description provided for @coachGamingChatTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask who they play with and how they met.'**
+  String get coachGamingChatTip1;
+
+  /// No description provided for @coachGamingChatTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree: no real name, address, school, or photos in chats.'**
+  String get coachGamingChatTip2;
+
+  /// No description provided for @coachGamingChatTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat gift-offers and cheat-links as red flags.'**
+  String get coachGamingChatTip3;
+
+  /// No description provided for @coachGamingChatTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Join a game with them now and then.'**
+  String get coachGamingChatTip4;
+
+  /// No description provided for @coachDefaultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A calm first conversation'**
+  String get coachDefaultTitle;
+
+  /// No description provided for @coachDefaultBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Whatever the alert is about, the first conversation sets the tone. Stay calm, be honest that you are looking out for them, and ask open questions about how they feel and what happened. The goal is a child who tells you things — not a child who hides them better.'**
+  String get coachDefaultBody;
+
+  /// No description provided for @coachDefaultTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a breath before you start — calm is contagious.'**
+  String get coachDefaultTip1;
+
+  /// No description provided for @coachDefaultTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why you care, not just what the rule is.'**
+  String get coachDefaultTip2;
+
+  /// No description provided for @coachDefaultTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions: what happened, how do you feel.'**
+  String get coachDefaultTip3;
+
+  /// No description provided for @coachDefaultTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'End with a plan you agree on together.'**
+  String get coachDefaultTip4;
 }
 
 class _AppLocalizationsDelegate

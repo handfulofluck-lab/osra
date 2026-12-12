@@ -5863,4 +5863,370 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ponsel ini tidak mengizinkan OSRA berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA dan atur baterai ke \"Tidak ada pembatasan\".';
+
+  @override
+  String get coachSectionHeading => 'Cara membicarakan hal ini';
+
+  @override
+  String get helpEmergencyUnknown => 'hubungi nomor darurat di negara Anda';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'hubungi layanan darurat di $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown =>
+      'hubungi layanan bantuan krisis di negara Anda';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'hubungi layanan bantuan krisis di $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'hubungi layanan perlindungan anak di negara Anda';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'hubungi saluran perlindungan anak di $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'lalu pilih opsi 4';
+
+  @override
+  String get helpHoursOpen24h => '(buka 24 jam)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(buka setiap hari 08:00–20:00; saat Ramadan 12:00–24:00)';
+
+  @override
+  String get helpHoursSaChildProtection => '(buka setiap hari 07:00–23:00)';
+
+  @override
+  String get helpHoursSaCrisis => '(buka 08:00–20:00; Sabtu 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(buka Sabtu sampai Kamis 08:00–18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(buka Minggu sampai Kamis 08:00–20:00, Jumat dan Sabtu 09:00–17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(buka Senin sampai Jumat 10:00–16:00)';
+
+  @override
+  String get coachSelfHarmTitle =>
+      'Jika anak Anda mungkin menyakiti diri sendiri';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Tanggapi setiap tanda dengan serius — ucapan tentang menyakiti diri sendiri jarang sekali \"sekadar mencari perhatian\". Tetap tenang, pilih momen yang tenang, dan tanyakan langsung: \"Apakah kamu terpikir untuk menyakiti diri sendiri?\" Bertanya secara terbuka tidak menanamkan ide itu; justru menunjukkan bahwa anak Anda bisa berbicara dengan Anda. Percayai mereka, hargai perasaannya, dan libatkan tenaga profesional kesehatan mental sesegera mungkin. Dalam situasi krisis, $crisis. Jika ada bahaya langsung, $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'Tetap tenang dan pilih waktu yang sunyi dan pribadi.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Tanyakan langsung — pertanyaan terbuka mendorong kejujuran.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Dengarkan tanpa menghakimi atau meremehkan perasaannya.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'Jika ada bahaya langsung, tetap bersama anak Anda dan $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Tindak lanjuti dengan konselor atau dokter dalam hitungan hari, bukan minggu.';
+
+  @override
+  String get coachGroomingTitle =>
+      'Saat orang dewasa mungkin mencoba memanipulasi anak Anda';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Pelaku grooming online membangun kepercayaan secara perlahan: pujian, hadiah, \"candaan\", lalu rahasia dan memindahkan obrolan ke saluran pribadi. Anak Anda adalah korban, bukan pihak yang bersalah — jangan pernah menyalahkannya atas kontak tersebut. Simpan bukti: ambil tangkapan layar dan jangan hapus percakapan. Laporkan dan blokir akun itu; jika ada ancaman atau permintaan bersifat seksual, $childProtection atau hubungi polisi. Jika ada bahaya langsung, $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Tenangkan anak Anda: \"Kamu tidak salah — Ibu/Ayah senang kamu menceritakannya.\"';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Simpan tangkapan layar; jangan hapus obrolan atau memblokir sebelum bukti tersimpan.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Laporkan akun tersebut ke platform lalu blokir.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Waspadai sikap rahasia, hadiah, dan ajakan pindah ke aplikasi pribadi.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'Jika ada permintaan bersifat seksual atau ancaman, $childProtection atau hubungi polisi. Jika ada bahaya langsung, $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle =>
+      'Jika anak Anda mengalami perundungan online';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Dengarkan terlebih dahulu. Menyita ponsel sebagai langkah pertama justru menghukum anak dan menutup komunikasi — perundungan bukan salah mereka. Biarkan anak menceritakan semuanya, catat kejadian beserta tanggal dan tangkapan layar, lalu blokir dan laporkan pelakunya bersama-sama. Jika melibatkan teman sekolah, hubungi pihak sekolah; ancaman yang berulang perlu dilaporkan ke platform dan, jika serius, ke polisi.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Dengarkan tanpa memotong; ucapkan terima kasih karena sudah bercerita.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'Jangan mengambil perangkatnya sebagai langkah pertama — itu membuatnya makin terisolasi.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Dokumentasikan semuanya: tangkapan layar, tanggal, nama pengguna.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Blokir dan laporkan pelaku di platform tersebut.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Libatkan sekolah jika teman sekelas ikut terlibat.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'Jika anak Anda mengirim pesan yang menyakitkan';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Mulailah dengan bertanya, bukan menuduh. Sebuah pesan bisa tampak lebih buruk di luar konteks: mungkin itu candaan antar teman, balasan karena lebih dulu disakiti, atau memang kata-kata yang tidak baik. Baca obrolan bersama dan biarkan anak menjelaskan apa yang terjadi sebelumnya. Jika kata-kata itu memang dimaksudkan untuk menyakiti, sampaikan dengan jelas bahwa hal itu tidak dapat diterima, bantu anak memahami perasaan orang lain, dan sepakati cara memperbaikinya: meminta maaf, menghapus pesan, atau rehat sejenak dari obrolan. Menyita ponsel sebagai langkah pertama justru mengajarkan menyembunyikan, bukan kebaikan.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Pilih momen yang tenang dan pribadi; jangan menegurnya di depan orang lain.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Tanyakan apa yang terjadi sebelum pesan itu dan dengarkan seluruh ceritanya.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Sebut perilakunya, bukan melabeli anak: \"pesan itu menyakitkan\", bukan \"kamu perundung\".';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Bantu anak memperbaikinya: meminta maaf, menghapus pesan, atau keluar sementara dari grup.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'Jika terus berulang atau melibatkan teman sekelas, bicaralah dengan pihak sekolah.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'Pesan menyakitkan di obrolan anak Anda';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA tidak dapat memastikan siapa yang menulis pesan ini, jadi jangan berasumsi. Buka obrolan bersama anak Anda dan tanyakan apa yang terjadi. Jika anak Anda yang menerimanya, dengarkan dahulu dan ingatkan bahwa itu bukan salahnya; simpan tangkapan layar, lalu blokir dan laporkan bersama. Jika anak Anda yang menulisnya, tanyakan apa yang memicunya, sampaikan dengan jelas bahwa kata-kata yang menyakitkan tidak dapat diterima, dan bantu ia memperbaikinya. Apa pun kondisinya, tetap tenang: menyita ponsel sebagai langkah pertama menutup komunikasi.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Lihat obrolan bersama-sama sebelum memutuskan apa pun.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Ajukan pertanyaan terbuka: \"Apa yang sebenarnya terjadi di sini?\"';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'Jika ia menerimanya: dengarkan, simpan tangkapan layar, lalu blokir dan laporkan.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'Jika ia mengirimnya: sebut perilakunya, bukan melabeli anak, dan bantu ia memperbaikinya.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Libatkan sekolah jika teman sekelas ikut terlibat.';
+
+  @override
+  String get coachSexualContentTitle => 'Membicarakan konten seksual';
+
+  @override
+  String get coachSexualContentBody =>
+      'Jawab dengan jujur sesuai usia — anak yang mendapat jawaban di rumah lebih jarang bertanya ke internet. Bingkai topik ini sebagai keselamatan, bukan rasa malu: tubuh mereka, privasi mereka, dan tidak pernah membagikan foto diri. Jika anak menerima sesuatu yang tidak diinginkan, tetap tenang dan fokus pada siapa pengirimnya serta cara memblokirnya, bukan menghukum anak karena melihatnya.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Gunakan kata-kata yang tepat dan tenang — rasa malu membuat anak bungkam.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Jelaskan bahwa foto pribadi tidak boleh pernah dikirim atau diminta.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Sepakati aturan tanpa marah saat anak melaporkan pesan yang aneh.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Periksa pengaturan privasi dan blokir kontak tidak dikenal bersama-sama.';
+
+  @override
+  String get coachViolenceTitle =>
+      'Jika anak Anda melihat atau membagikan konten kekerasan';
+
+  @override
+  String get coachViolenceBody =>
+      'Tetap ingin tahu, bukan marah. Tanyakan apa yang dilihat dan bagaimana perasaannya; menonton konten kekerasan secara berulang atau antusias adalah sinyal yang perlu dipahami, bukan sekadar diblokir. Jelaskan perbedaan antara fiksi dan bahaya nyata, tetapkan aturan yang jelas, dan hubungi sekolah jika melibatkan teman atau perkelahian.';
+
+  @override
+  String get coachViolenceTip1 => 'Tanyakan apa yang dilihat sebelum bereaksi.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Sebutkan perasaannya — takut, tegang, penasaran.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Tetapkan aturan yang jelas tentang membagikan materi kekerasan.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Libatkan sekolah jika anak lain ikut terlibat.';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'Saat anak Anda menjumpai ujaran kebencian';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Jadikan umpatan dan meme kebencian sebagai momen belajar, siapa pun sasarannya. Tanyakan apa arti kata-kata itu menurut mereka dan siapa yang tersakiti, lalu jelaskan nilai keluarga Anda secara sederhana. Anak sering mengulang hal yang memicu tawa online — puji mereka saat berani mempertanyakannya, dan tinjau kembali komunitas yang mereka ikuti.';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'Tanyakan dahulu apa arti kata-kata itu menurut mereka.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Jelaskan dampaknya: orang sungguhan bisa terluka oleh \"candaan\".';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'Sampaikan nilai keluarga Anda secara lugas dan konsisten.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Tinjau grup dan saluran yang mereka ikuti.';
+
+  @override
+  String get coachSocialConcernTitle =>
+      'Pesan yang mengkhawatirkan — cara menyikapinya';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Mulailah dengan rasa ingin tahu, bukan tuduhan. Pilih momen yang tenang, sampaikan apa yang Anda perhatikan tanpa mengutipnya kata demi kata, lalu ajukan pertanyaan terbuka: \"Dari mana kamu kenal orang ini?\" Obrolan singkat yang rutin jauh lebih efektif daripada satu konfrontasi besar.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Pilih saat yang tenang, bukan saat emosi memuncak.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Ceritakan apa yang Anda perhatikan, bukan menghakimi teman-temannya.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Ajukan pertanyaan terbuka dan biarkan anak menyelesaikan ceritanya.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Tetap berkomunikasi secara rutin — obrolan kecil lebih ampuh daripada ceramah panjang.';
+
+  @override
+  String get coachScreenTimeTitle => 'Menyepakati batas waktu layar bersama';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Bingkai batas waktu sebagai kerja sama, bukan hukuman: batas ini melindungi tidur, pekerjaan rumah, dan waktu bersama keluarga — bukan penilaian buruk terhadap aplikasi kesukaan anak. Sepakati aturannya bersama, catat, dan beri contoh sendiri. Saat batas tercapai, tawarkan pilihan (\"PR dulu, baru main game?\") alih-alih mematikan mendadak, dan gunakan menit tambahan sebagai dorongan, bukan alat tawar-menawar.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Tetapkan batas bersama anak Anda, bukan sekadar untuk mereka.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Jelaskan alasannya: tidur, sekolah, suasana hati, waktu keluarga.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Beri peringatan sebelum waktu habis — pemutusan mendadak memicu konflik.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Berikan contoh kebiasaan sehat melalui penggunaan layar Anda sendiri.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Tinjau kembali batas waktu bersama setiap beberapa minggu.';
+
+  @override
+  String get coachGamingChatTitle => 'Tetap aman di obrolan game';
+
+  @override
+  String get coachGamingChatBody =>
+      'Bermain game itu bersifat sosial — rekan satu tim cepat menjadi \"teman\", dan tidak semuanya anak-anak. Bicarakan aturan yang sama seperti di internet pada umumnya: tidak membagikan data pribadi, tidak pindah ke obrolan pribadi bersama orang asing, dan waspada terhadap siapa pun yang menawarkan hadiah atau cheat. Sesekali bermainlah bersama; menjadi rekan bermain menjaga komunikasi tetap terbuka.';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'Tanyakan dengan siapa mereka bermain dan bagaimana mereka berkenalan.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Sepakati: tidak ada nama asli, alamat, sekolah, atau foto di obrolan.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Anggap tawaran hadiah dan tautan cheat sebagai tanda bahaya.';
+
+  @override
+  String get coachGamingChatTip4 => 'Ikut bermain bersama mereka sesekali.';
+
+  @override
+  String get coachDefaultTitle => 'Percakapan pertama yang tenang';
+
+  @override
+  String get coachDefaultBody =>
+      'Apa pun isi peringatannya, percakapan pertama menentukan suasananya. Tetap tenang, jujur bahwa Anda sedang menjaga mereka, dan ajukan pertanyaan terbuka tentang perasaan mereka serta apa yang terjadi. Tujuannya adalah anak yang mau bercerita kepada Anda — bukan anak yang makin pandai menyembunyikan sesuatu.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Tarik napas sebelum memulai — ketenangan itu menular.';
+
+  @override
+  String get coachDefaultTip2 =>
+      'Sampaikan alasan Anda peduli, bukan hanya aturannya.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Ajukan pertanyaan terbuka: apa yang terjadi, bagaimana perasaanmu.';
+
+  @override
+  String get coachDefaultTip4 =>
+      'Akhiri dengan rencana yang kalian sepakati bersama.';
 }

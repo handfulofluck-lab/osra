@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/app_localizations.dart';
+
 /// Issue #723: the numbers a coaching card tells a parent to call.
 ///
 /// A card never prints a placeholder. Three fields may each be absent, and a
@@ -28,6 +30,45 @@ const String PDI = '\u2069';
 const String open24hEn = '(open 24 hours)';
 const String open24hAr = '(يعمل على مدار الساعة)';
 
+final AppLocalizations _enHelpL10n = lookupAppLocalizations(const Locale('en'));
+final AppLocalizations _arHelpL10n = lookupAppLocalizations(const Locale('ar'));
+
+/// Localized IVR step keys (#1148: rendered in all 7 parent locales via ARB).
+enum HelpStepKey {
+  qaCrisis,
+}
+
+/// Localized opening-hours bracket keys (#1148: rendered in all 7 parent locales via ARB).
+enum HelpHoursKey {
+  open24h,
+  aeCrisis,
+  saChildProtection,
+  saCrisis,
+  qaCrisis,
+  joChildProtection,
+  gbChildProtection,
+}
+
+String? _resolveStepKey(HelpStepKey? key, AppLocalizations l10n) {
+  return switch (key) {
+    null => null,
+    HelpStepKey.qaCrisis => l10n.helpStepQaCrisis,
+  };
+}
+
+String? _resolveHoursKey(HelpHoursKey? key, AppLocalizations l10n) {
+  return switch (key) {
+    null => null,
+    HelpHoursKey.open24h => l10n.helpHoursOpen24h,
+    HelpHoursKey.aeCrisis => l10n.helpHoursAeCrisis,
+    HelpHoursKey.saChildProtection => l10n.helpHoursSaChildProtection,
+    HelpHoursKey.saCrisis => l10n.helpHoursSaCrisis,
+    HelpHoursKey.qaCrisis => l10n.helpHoursQaCrisis,
+    HelpHoursKey.joChildProtection => l10n.helpHoursJoChildProtection,
+    HelpHoursKey.gbChildProtection => l10n.helpHoursGbChildProtection,
+  };
+}
+
 class LocalHelpNumbers {
   /// The number to call for immediate danger, e.g. `999`.
   final String? emergency;
@@ -38,11 +79,55 @@ class LocalHelpNumbers {
   /// The crisis or suicide-prevention line, which differs by country.
   final String? crisis;
 
+  /// ARB-backed step and opening-hours keys used by shipped country rows (#1148).
+  final HelpStepKey? stepKey;
+  final HelpHoursKey? emergencyHoursKey;
+  final HelpHoursKey? childProtectionHoursKey;
+  final HelpHoursKey? crisisHoursKey;
+
+  /// Optional explicit EN/AR overrides (used by unit-test fixtures that construct
+  /// synthetic rows directly).
+  final String? _stepEn;
+  final String? _stepAr;
+  final String? _emergencyHoursEn;
+  final String? _emergencyHoursAr;
+  final String? _childProtectionHoursEn;
+  final String? _childProtectionHoursAr;
+  final String? _crisisHoursEn;
+  final String? _crisisHoursAr;
+
+  const LocalHelpNumbers({
+    this.emergency,
+    this.childProtection,
+    this.crisis,
+    this.stepKey,
+    this.emergencyHoursKey,
+    this.childProtectionHoursKey,
+    this.crisisHoursKey,
+    String? stepEn,
+    String? stepAr,
+    String? emergencyHoursEn,
+    String? emergencyHoursAr,
+    String? childProtectionHoursEn,
+    String? childProtectionHoursAr,
+    String? crisisHoursEn,
+    String? crisisHoursAr,
+  })  : _stepEn = stepEn,
+        _stepAr = stepAr,
+        _emergencyHoursEn = emergencyHoursEn,
+        _emergencyHoursAr = emergencyHoursAr,
+        _childProtectionHoursEn = childProtectionHoursEn,
+        _childProtectionHoursAr = childProtectionHoursAr,
+        _crisisHoursEn = crisisHoursEn,
+        _crisisHoursAr = crisisHoursAr;
+
+  static const LocalHelpNumbers none = LocalHelpNumbers();
+
   /// How to reach the line before dialling the whole number: Qatar's `16000 (then option 4)` needs
   /// "and choose option 4" **before** the hours, so it is a step and not part of the number (#727 UI/UX).
   /// It belongs to the crisis line; no row carries a step on its child-protection line.
-  final String? stepEn;
-  final String? stepAr;
+  String? get stepEn => _stepEn ?? _resolveStepKey(stepKey, _enHelpL10n);
+  String? get stepAr => _stepAr ?? _resolveStepKey(stepKey, _arHelpL10n);
 
   /// The opening hours, as the whole bracket including its parentheses, **per line**, in each
   /// language. The card never works out whether a line is open (#727 UI/UX): a wrong "closed" stops a
@@ -50,35 +135,50 @@ class LocalHelpNumbers {
   /// reads the hours and decides; what makes that safe is that the emergency number is always on the
   /// same card.
   ///
-  /// They are per line and not per row because a country's child-protection line and its crisis line
-  /// close at different times — Saudi Arabia's child line runs 07:00–23:00 and its crisis line
-  /// 08:00–20:00, plus Saturdays (#727 Arabic Bureau) — and a bracket printed after the wrong line is
-  /// exactly the 2 a.m. call this change exists to prevent.
-  ///
   /// `null` means the source does not state hours for that line, and then **no bracket is shown at
-  /// all**. A line open around the clock carries [open24hEn] / [open24hAr] in the table.
-  final String? emergencyHoursEn;
-  final String? emergencyHoursAr;
-  final String? childProtectionHoursEn;
-  final String? childProtectionHoursAr;
-  final String? crisisHoursEn;
-  final String? crisisHoursAr;
+  /// all**. A line open around the clock carries [HelpHoursKey.open24h] in the table.
+  String? get emergencyHoursEn =>
+      _emergencyHoursEn ?? _resolveHoursKey(emergencyHoursKey, _enHelpL10n);
+  String? get emergencyHoursAr =>
+      _emergencyHoursAr ?? _resolveHoursKey(emergencyHoursKey, _arHelpL10n);
+  String? get childProtectionHoursEn =>
+      _childProtectionHoursEn ??
+      _resolveHoursKey(childProtectionHoursKey, _enHelpL10n);
+  String? get childProtectionHoursAr =>
+      _childProtectionHoursAr ??
+      _resolveHoursKey(childProtectionHoursKey, _arHelpL10n);
+  String? get crisisHoursEn =>
+      _crisisHoursEn ?? _resolveHoursKey(crisisHoursKey, _enHelpL10n);
+  String? get crisisHoursAr =>
+      _crisisHoursAr ?? _resolveHoursKey(crisisHoursKey, _arHelpL10n);
 
-  const LocalHelpNumbers({
-    this.emergency,
-    this.childProtection,
-    this.crisis,
-    this.stepEn,
-    this.stepAr,
-    this.emergencyHoursEn,
-    this.emergencyHoursAr,
-    this.childProtectionHoursEn,
-    this.childProtectionHoursAr,
-    this.crisisHoursEn,
-    this.crisisHoursAr,
-  });
+  String? stepFor(AppLocalizations l10n) {
+    if (stepKey != null) return _resolveStepKey(stepKey, l10n);
+    return l10n.localeName.startsWith('ar') ? _stepAr : _stepEn;
+  }
 
-  static const LocalHelpNumbers none = LocalHelpNumbers();
+  String? emergencyHoursFor(AppLocalizations l10n) {
+    if (emergencyHoursKey != null) {
+      return _resolveHoursKey(emergencyHoursKey, l10n);
+    }
+    return l10n.localeName.startsWith('ar')
+        ? _emergencyHoursAr
+        : _emergencyHoursEn;
+  }
+
+  String? childProtectionHoursFor(AppLocalizations l10n) {
+    if (childProtectionHoursKey != null) {
+      return _resolveHoursKey(childProtectionHoursKey, l10n);
+    }
+    return l10n.localeName.startsWith('ar')
+        ? _childProtectionHoursAr
+        : _childProtectionHoursEn;
+  }
+
+  String? crisisHoursFor(AppLocalizations l10n) {
+    if (crisisHoursKey != null) return _resolveHoursKey(crisisHoursKey, l10n);
+    return l10n.localeName.startsWith('ar') ? _crisisHoursAr : _crisisHoursEn;
+  }
 
   bool get isEmpty =>
       emergency == null && childProtection == null && crisis == null;
@@ -103,45 +203,45 @@ class LocalHelpNumbers {
   /// The order is the UI/UX Bureau's: the step explains how to reach the line, so it cannot come after
   /// the hours, and both stay in the same sentence so the hours cannot drift away from the number.
   String _dial(String number, {String? step, String? hours}) {
-    // The step and the bracket arrive already written in the language being rendered, so there is no
-    // per-language branch here on purpose: the wording is the Bureaus', the order is this method's.
     final buffer = StringBuffer(isolatedNumber(number));
     if (step != null) buffer.write(' $step');
     if (hours != null) buffer.write(' $hours');
     return buffer.toString();
   }
 
+  /// Localized emergency clause for any of the 7 shipped parent languages (#1148).
+  String emergencyClauseFor(AppLocalizations l10n) => emergency == null
+      ? l10n.helpEmergencyUnknown
+      : l10n.helpEmergencyWithNumber(
+          _dial(emergency!, hours: emergencyHoursFor(l10n)),
+        );
+
+  /// Localized crisis-line clause for any of the 7 shipped parent languages (#1148).
+  String crisisClauseFor(AppLocalizations l10n) => crisis == null
+      ? l10n.helpCrisisUnknown
+      : l10n.helpCrisisWithNumber(
+          _dial(crisis!, step: stepFor(l10n), hours: crisisHoursFor(l10n)),
+        );
+
+  /// Localized child-protection clause for any of the 7 shipped parent languages (#1148).
+  String childProtectionClauseFor(AppLocalizations l10n) =>
+      childProtection == null
+          ? l10n.helpChildProtectionUnknown
+          : l10n.helpChildProtectionWithNumber(
+              _dial(childProtection!, hours: childProtectionHoursFor(l10n)),
+            );
+
   /// "call emergency services on 999", or "call your country's emergency number" when nothing is known.
-  String emergencyClause({required bool arabic}) => emergency == null
-      ? (arabic
-          ? 'اتصل برقم الطوارئ في بلدك'
-          : "call your country's emergency number")
-      : (arabic
-          ? 'اتصل بالطوارئ على الرقم ${_dial(emergency!, hours: emergencyHoursAr)}'
-          : 'call emergency services on ${_dial(emergency!, hours: emergencyHoursEn)}');
+  String emergencyClause({required bool arabic}) =>
+      emergencyClauseFor(arabic ? _arHelpL10n : _enHelpL10n);
 
   /// "call the crisis line on 80046342", or "call the crisis line in your country".
-  String crisisClause({required bool arabic}) => crisis == null
-      ? (arabic
-          ? 'اتصل بخط الدعم النفسي في بلدك'
-          : 'call the crisis line in your country')
-      : (arabic
-          ? 'اتصل بخط الدعم النفسي على الرقم '
-              '${_dial(crisis!, step: stepAr, hours: crisisHoursAr)}'
-          : 'call the crisis line on '
-              '${_dial(crisis!, step: stepEn, hours: crisisHoursEn)}');
+  String crisisClause({required bool arabic}) =>
+      crisisClauseFor(arabic ? _arHelpL10n : _enHelpL10n);
 
   /// "call the child-protection line on 116111", or "contact your country's child-protection service".
   String childProtectionClause({required bool arabic}) =>
-      childProtection == null
-          ? (arabic
-              ? 'أبلغ جهة حماية الطفل في بلدك'
-              : "contact your country's child-protection service")
-          : (arabic
-              ? 'اتصل بخط حماية الطفل على الرقم '
-                  '${_dial(childProtection!, hours: childProtectionHoursAr)}'
-              : 'call the child-protection line on '
-                  '${_dial(childProtection!, hours: childProtectionHoursEn)}');
+      childProtectionClauseFor(arabic ? _arHelpL10n : _enHelpL10n);
 
   @override
   bool operator ==(Object other) =>
@@ -149,28 +249,36 @@ class LocalHelpNumbers {
       other.emergency == emergency &&
       other.childProtection == childProtection &&
       other.crisis == crisis &&
-      other.stepEn == stepEn &&
-      other.stepAr == stepAr &&
-      other.emergencyHoursEn == emergencyHoursEn &&
-      other.emergencyHoursAr == emergencyHoursAr &&
-      other.childProtectionHoursEn == childProtectionHoursEn &&
-      other.childProtectionHoursAr == childProtectionHoursAr &&
-      other.crisisHoursEn == crisisHoursEn &&
-      other.crisisHoursAr == crisisHoursAr;
+      other.stepKey == stepKey &&
+      other.emergencyHoursKey == emergencyHoursKey &&
+      other.childProtectionHoursKey == childProtectionHoursKey &&
+      other.crisisHoursKey == crisisHoursKey &&
+      other._stepEn == _stepEn &&
+      other._stepAr == _stepAr &&
+      other._emergencyHoursEn == _emergencyHoursEn &&
+      other._emergencyHoursAr == _emergencyHoursAr &&
+      other._childProtectionHoursEn == _childProtectionHoursEn &&
+      other._childProtectionHoursAr == _childProtectionHoursAr &&
+      other._crisisHoursEn == _crisisHoursEn &&
+      other._crisisHoursAr == _crisisHoursAr;
 
   @override
   int get hashCode => Object.hash(
         emergency,
         childProtection,
         crisis,
-        stepEn,
-        stepAr,
-        emergencyHoursEn,
-        emergencyHoursAr,
-        childProtectionHoursEn,
-        childProtectionHoursAr,
-        crisisHoursEn,
-        crisisHoursAr,
+        stepKey,
+        emergencyHoursKey,
+        childProtectionHoursKey,
+        crisisHoursKey,
+        _stepEn,
+        _stepAr,
+        _emergencyHoursEn,
+        _emergencyHoursAr,
+        _childProtectionHoursEn,
+        _childProtectionHoursAr,
+        _crisisHoursEn,
+        _crisisHoursAr,
       );
 
   @override
@@ -196,9 +304,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
     emergency: '999',
     childProtection: '116111',
     crisis: '800 4673',
-    crisisHoursEn: '(open daily 08:00–20:00; in Ramadan noon to midnight)',
-    crisisHoursAr:
-        '(يعمل يوميًا من 08:00 إلى 20:00، وفي رمضان من 12:00 إلى منتصف الليل)',
+    crisisHoursKey: HelpHoursKey.aeCrisis,
   ),
 
   // Saudi Arabia.
@@ -213,10 +319,8 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
     emergency: '999',
     childProtection: '116111',
     crisis: '920033360',
-    childProtectionHoursEn: '(open daily 07:00–23:00)',
-    childProtectionHoursAr: '(يعمل يوميًا من 07:00 إلى 23:00)',
-    crisisHoursEn: '(open 08:00–20:00; Saturdays 13:00–20:00)',
-    crisisHoursAr: '(يعمل من 08:00 إلى 20:00، ويوم السبت من 13:00 إلى 20:00)',
+    childProtectionHoursKey: HelpHoursKey.saChildProtection,
+    crisisHoursKey: HelpHoursKey.saCrisis,
   ),
 
   // Qatar.
@@ -228,10 +332,8 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
     emergency: '999',
     childProtection: '919',
     crisis: '16000',
-    stepEn: 'and choose option 4',
-    stepAr: 'ثم اختر الرقم 4',
-    crisisHoursEn: '(open Saturday to Thursday 08:00–18:00)',
-    crisisHoursAr: '(يعمل من السبت إلى الخميس من 08:00 إلى 18:00)',
+    stepKey: HelpStepKey.qaCrisis,
+    crisisHoursKey: HelpHoursKey.qaCrisis,
   ),
 
   // Kuwait.
@@ -247,8 +349,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
   'BH': LocalHelpNumbers(
     emergency: '999',
     childProtection: '998',
-    childProtectionHoursEn: open24hEn,
-    childProtectionHoursAr: open24hAr,
+    childProtectionHoursKey: HelpHoursKey.open24h,
   ),
 
   // Oman.
@@ -257,8 +358,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
   'OM': LocalHelpNumbers(
     emergency: '9999',
     childProtection: '1100',
-    childProtectionHoursEn: open24hEn,
-    childProtectionHoursAr: open24hAr,
+    childProtectionHoursKey: HelpHoursKey.open24h,
   ),
 
   // Jordan.
@@ -268,10 +368,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
   'JO': LocalHelpNumbers(
     emergency: '911',
     childProtection: '110',
-    childProtectionHoursEn:
-        '(open Sunday to Thursday 08:00–20:00, Friday and Saturday 09:00–17:00)',
-    childProtectionHoursAr:
-        '(يعمل من الأحد إلى الخميس من 08:00 إلى 20:00، ويومي الجمعة والسبت من 09:00 إلى 17:00)',
+    childProtectionHoursKey: HelpHoursKey.joChildProtection,
   ),
 
   // Egypt.
@@ -281,8 +378,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
   'EG': LocalHelpNumbers(
     emergency: '122',
     childProtection: '16000',
-    childProtectionHoursEn: open24hEn,
-    childProtectionHoursAr: open24hAr,
+    childProtectionHoursKey: HelpHoursKey.open24h,
   ),
 
   // Turkey.
@@ -292,8 +388,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
   'TR': LocalHelpNumbers(
     emergency: '112',
     childProtection: '183',
-    childProtectionHoursEn: open24hEn,
-    childProtectionHoursAr: open24hAr,
+    childProtectionHoursKey: HelpHoursKey.open24h,
   ),
 
   // United States.
@@ -304,10 +399,8 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
     emergency: '911',
     childProtection: '1-800-422-4453',
     crisis: '988',
-    childProtectionHoursEn: open24hEn,
-    childProtectionHoursAr: open24hAr,
-    crisisHoursEn: open24hEn,
-    crisisHoursAr: open24hAr,
+    childProtectionHoursKey: HelpHoursKey.open24h,
+    crisisHoursKey: HelpHoursKey.open24h,
   ),
 
   // United Kingdom.
@@ -321,8 +414,7 @@ const Map<String, LocalHelpNumbers> helpNumbersByCountry =
     emergency: '999',
     childProtection: '0808 800 5000',
     crisis: '116 123',
-    childProtectionHoursEn: '(open Monday to Friday 10:00–16:00)',
-    childProtectionHoursAr: '(يعمل من الاثنين إلى الجمعة من 10:00 إلى 16:00)',
+    childProtectionHoursKey: HelpHoursKey.gbChildProtection,
   ),
 };
 
@@ -357,14 +449,18 @@ LocalHelpNumbers resolveHelpNumbers({
     emergency: emergency,
     childProtection: base.childProtection,
     crisis: base.crisis,
-    stepEn: base.stepEn,
-    stepAr: base.stepAr,
-    emergencyHoursEn: base.emergencyHoursEn,
-    emergencyHoursAr: base.emergencyHoursAr,
-    childProtectionHoursEn: base.childProtectionHoursEn,
-    childProtectionHoursAr: base.childProtectionHoursAr,
-    crisisHoursEn: base.crisisHoursEn,
-    crisisHoursAr: base.crisisHoursAr,
+    stepKey: base.stepKey,
+    emergencyHoursKey: base.emergencyHoursKey,
+    childProtectionHoursKey: base.childProtectionHoursKey,
+    crisisHoursKey: base.crisisHoursKey,
+    stepEn: base._stepEn,
+    stepAr: base._stepAr,
+    emergencyHoursEn: base._emergencyHoursEn,
+    emergencyHoursAr: base._emergencyHoursAr,
+    childProtectionHoursEn: base._childProtectionHoursEn,
+    childProtectionHoursAr: base._childProtectionHoursAr,
+    crisisHoursEn: base._crisisHoursEn,
+    crisisHoursAr: base._crisisHoursAr,
   );
 }
 
@@ -375,12 +471,19 @@ String? deviceCountryCode() {
   return code == null || code.isEmpty ? null : code.toUpperCase();
 }
 
-/// Substitutes the three tokens a coaching card may carry. A card that carries
-/// no token is returned unchanged.
+/// Substitutes the three tokens a coaching card may carry in [l10n]'s language.
+/// A card that carries no token is returned unchanged.
+String fillHelpNumbersFor(
+  String text,
+  LocalHelpNumbers numbers,
+  AppLocalizations l10n,
+) =>
+    text
+        .replaceAll('{emergency}', numbers.emergencyClauseFor(l10n))
+        .replaceAll('{crisis}', numbers.crisisClauseFor(l10n))
+        .replaceAll('{childProtection}', numbers.childProtectionClauseFor(l10n));
+
+/// Substitutes the three tokens a coaching card may carry in English or Arabic.
 String fillHelpNumbers(String text, LocalHelpNumbers numbers,
         {required bool arabic}) =>
-    text
-        .replaceAll('{emergency}', numbers.emergencyClause(arabic: arabic))
-        .replaceAll('{crisis}', numbers.crisisClause(arabic: arabic))
-        .replaceAll(
-            '{childProtection}', numbers.childProtectionClause(arabic: arabic));
+    fillHelpNumbersFor(text, numbers, arabic ? _arHelpL10n : _enHelpL10n);
