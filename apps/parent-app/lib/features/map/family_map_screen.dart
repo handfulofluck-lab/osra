@@ -365,20 +365,27 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     final focus = widget.focus;
     if (focus == null || _fallbackLaunched) return;
     _fallbackLaunched = true;
-    final uri = platformMapPinUri(
-      platform,
-      lat: focus.position.latitude,
-      lng: focus.position.longitude,
-      label: context.l10n.mapPreview,
-    );
-    unawaited(_tryLaunchExternalMap(uri));
+    unawaited(_openExternalOrFallback(platform, focus.position));
   }
 
-  Future<void> _tryLaunchExternalMap(Uri uri) async {
+  Future<void> _openExternalOrFallback(
+    TargetPlatform platform,
+    LatLng target,
+  ) async {
+    final uri = platformMapPinUri(
+      platform,
+      lat: target.latitude,
+      lng: target.longitude,
+      label: context.l10n.mapPreview,
+    );
+    var opened = false;
     try {
-      await ref.read(externalMapLauncherProvider)(uri);
+      opened = await ref.read(externalMapLauncherProvider)(uri);
     } catch (_) {
-      // OpenStreetMap stays rendered in-app if no native map handler is installed.
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ref.read(mapLoadFailedProvider.notifier).state = true;
     }
   }
 
@@ -490,6 +497,7 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       _loadWatchdog = null;
     }
 
+    final externalTarget = focus?.position ?? firstPing;
     return Stack(
       children: [
         if (useGoogle)
@@ -512,6 +520,27 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       children: widget.overview.children,
                       initialCenter: latLng,
                     ),
+          ),
+        // #1812 (Codex review 7660706040): on Android, GoogleMap's `onMapReady` (`onMapCreated`) can fire
+        // even when tiles never render (e.g. unauthorized/SHA-1-mismatched key). Keep an explicit >= 48 dp
+        // "Open in Maps" action reachable while GoogleMap is mounted so the parent is never stranded on a
+        // blank canvas; if no external map handler exists, tapping it switches the in-app map to OpenStreetMap.
+        if (useGoogle && externalTarget != null)
+          Positioned.directional(
+            textDirection: Directionality.of(context),
+            start: AppSpace.md,
+            bottom: AppSpace.xl,
+            child: SafeArea(
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('family-map-open-external'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(context.l10n.alertOpenInMaps),
+                onPressed: () => _openExternalOrFallback(platform, externalTarget),
+              ),
+            ),
           ),
         if (!useGoogle)
           fm.FlutterMap(

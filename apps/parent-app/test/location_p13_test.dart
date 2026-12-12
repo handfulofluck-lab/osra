@@ -13,6 +13,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'fake_api_client.dart';
 
+class _FakeP13GoogleMapController extends Fake implements GoogleMapController {}
+
 /// #1179 P-13 Location tests (G18, G6, A2, A7, A8 + Kimi-Mac B1–B4).
 ///
 /// Mutant checks:
@@ -374,6 +376,62 @@ void main() {
     expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsOneWidget);
     expect(find.byKey(const ValueKey('osmPin-child-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('osmPin-child-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  /// #1812 (Codex review 7660706040): even after P-13 GoogleMap fires `onMapCreated` (`onMapReady`)
+  /// while tiles stay blank, `p13-map-open-external` remains reachable (>= 48 dp) and opens `geo:` or OSM.
+  /// Mutant: remove `p13-map-open-external` from `_AllChildrenP13MapState` -> finder returns 0 widgets.
+  testWidgets('#1812: P-13 Location keeps Open in Maps reachable after onMapCreated when tiles stay blank', (tester) async {
+    final launched = <Uri>[];
+    var launcherResult = true;
+    final api = buildApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(seconds: 2)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return launcherResult;
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final mapWidget = tester.widget<GoogleMap>(find.byKey(const ValueKey('p13AllChildrenMap')));
+    mapWidget.onMapCreated?.call(_FakeP13GoogleMapController());
+    await tester.pump(const Duration(seconds: 3));
+
+    final action = find.byKey(const ValueKey('p13-map-open-external'));
+    expect(action, findsOneWidget);
+    expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+
+    await tester.tap(action);
+    await tester.pump();
+    expect(launched, hasLength(1));
+    expect(launched.single.scheme, 'geo');
+
+    launcherResult = false;
+    await tester.tap(action);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
+    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

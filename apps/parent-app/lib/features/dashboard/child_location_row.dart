@@ -188,28 +188,42 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
       ],
     );
 
-    final showOnMapAffordance = Row(
-      key: ValueKey('child-location-show-on-map-${widget.child.id}'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            l10n.alertShowOnMap,
-            style: theme.textTheme.labelMedium?.copyWith(
+    Widget buildShowOnMapAffordance({required bool allowFlexText}) => Row(
+          key: ValueKey('child-location-show-on-map-${widget.child.id}'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (allowFlexText)
+              Flexible(
+                child: Text(
+                  l10n.alertShowOnMap,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            else
+              Text(
+                l10n.alertShowOnMap,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            const SizedBox(width: AppSpace.xxs),
+            Icon(
+              Icons.open_in_new,
+              size: 18,
               color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
             ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: AppSpace.xxs),
-        Icon(
-          Icons.open_in_new,
-          size: 18,
-          color: theme.colorScheme.primary,
-        ),
-      ],
-    );
+          ],
+        );
+
+    final stackAffordance = MediaQuery.sizeOf(context).width < 420 ||
+        MediaQuery.textScalerOf(context).scale(14) > 20;
 
     return Semantics(
       button: true,
@@ -224,12 +238,8 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stackAffordance = constraints.maxWidth < 340 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 20;
-                if (stackAffordance) {
-                  return Row(
+            child: stackAffordance
+                ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
@@ -248,29 +258,26 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
                           children: [
                             placeAndFreshness,
                             const SizedBox(height: AppSpace.xxs),
-                            showOnMapAffordance,
+                            buildShowOnMapAffordance(allowFlexText: true),
                           ],
                         ),
                       ),
                     ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpace.xs),
-                    Expanded(child: placeAndFreshness),
-                    const SizedBox(width: AppSpace.sm),
-                    showOnMapAffordance,
-                  ],
-                );
-              },
-            ),
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(child: placeAndFreshness),
+                      const SizedBox(width: AppSpace.sm),
+                      buildShowOnMapAffordance(allowFlexText: false),
+                    ],
+                  ),
           ),
         ),
       ),

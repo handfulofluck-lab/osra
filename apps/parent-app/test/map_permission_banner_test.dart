@@ -15,6 +15,8 @@ import 'package:familyshield_parent/providers/family_provider.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
+class _FakeGoogleMapController extends Fake implements GoogleMapController {}
+
 /// #406, Claude's ruling: a refused location or geofence read names the owner instead of looking like
 /// "no location yet". The helper has its own rows; these check the dashboard and the map actually render it.
 
@@ -165,6 +167,74 @@ void main() {
       expect(launched, hasLength(1));
       expect(launched.single.scheme, 'geo');
       expect(launched.single.queryParameters['q'], contains('25.1121357,55.1921357'));
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  /// #1812 (Codex review 7660706040): controller creation (`onMapCreated` / `onMapReady`) can fire on
+  /// Android even when tiles stay blank (e.g. bad SHA-1 key). Keep an explicit >= 48 dp "Open in Maps"
+  /// action reachable in that state; if no external map handler exists, tapping switches to OpenStreetMap.
+  /// Mutant: remove `family-map-open-external` from `_MapBodyState` -> finder returns 0 widgets and fails.
+  testWidgets("#1812: after GoogleMap controller creation with blank tiles, Open in Maps stays reachable and opens geo: or OSM", (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final launched = <Uri>[];
+    var launcherResult = true;
+    try {
+      const focus = MapFocus(
+        position: LatLng(25.1121357, 55.1921357),
+        label: 'Alex',
+        accuracyM: 12,
+        isAlert: false,
+        childId: 'child-1',
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+          p13LocationEnabledProvider.overrideWithValue(false),
+          locationProvider('child-1').overrideWith((_) async => null),
+          geofencesProvider('child-1').overrideWith((_) async => const []),
+          locationProvider('child-2').overrideWith((_) async => null),
+          geofencesProvider('child-2').overrideWith((_) async => const []),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(milliseconds: 50)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return launcherResult;
+          }),
+        ],
+        child: localizedTestApp(const FamilyMapScreen(focus: focus)),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // Simulate Android `onMapReady` delivering a controller even though tiles never render.
+      final googleMap = tester.widget<GoogleMap>(find.byType(GoogleMap));
+      googleMap.onMapCreated?.call(_FakeGoogleMapController());
+      await tester.pump(const Duration(milliseconds: 80));
+
+      // Watchdog was cancelled, GoogleMap is still mounted, and Open in Maps remains >= 48 dp & reachable.
+      expect(find.byType(GoogleMap), findsOneWidget);
+      final action = find.byKey(const ValueKey('family-map-open-external'));
+      expect(action, findsOneWidget);
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(action);
+      await tester.pump();
+      expect(launched, hasLength(1));
+      expect(launched.single.scheme, 'geo');
+      expect(launched.single.queryParameters['q'], contains('25.1121357,55.1921357'));
+
+      // If no external map app handles `geo:`, tapping falls back in-app to OpenStreetMap.
+      launcherResult = false;
+      await tester.tap(action);
+      await tester.pump();
+      expect(find.byType(GoogleMap), findsNothing);
+      expect(find.byType(fm.FlutterMap), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

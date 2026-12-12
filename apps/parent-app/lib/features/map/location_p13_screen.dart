@@ -21,10 +21,12 @@ import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
 import 'family_map_screen.dart'
     show
+        externalMapLauncherProvider,
         fitCameraToChildren,
         googleMapLoadTimeoutProvider,
         mapAvailableProvider,
         mapLoadFailedProvider,
+        platformMapPinUri,
         showGeofenceCreateDialog;
 
 /// Feature switch for UX Final Decisions P-13 Location (#1179).
@@ -667,11 +669,30 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
     ));
   }
 
+  Future<void> _openExternalOrFallback(TargetPlatform platform, LocationPing ping) async {
+    final uri = platformMapPinUri(
+      platform,
+      lat: ping.lat,
+      lng: ping.lng,
+      label: context.l10n.mapPreview,
+    );
+    var opened = false;
+    try {
+      opened = await ref.read(externalMapLauncherProvider)(uri);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ref.read(mapLoadFailedProvider.notifier).state = true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final first = widget.pins.first;
     final tokens = context.tokens;
-    final useGoogle = ref.watch(mapAvailableProvider)(Theme.of(context).platform);
+    final platform = Theme.of(context).platform;
+    final useGoogle = ref.watch(mapAvailableProvider)(platform);
     if (!useGoogle) {
       _loadWatchdog?.cancel();
       _loadWatchdog = null;
@@ -778,23 +799,43 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
         ),
     };
     _armLoadWatchdog();
-    return GoogleMap(
-      key: const ValueKey('p13AllChildrenMap'),
-      initialCameraPosition: CameraPosition(
-        target: LatLng(first.ping.lat, first.ping.lng),
-        zoom: 13,
-      ),
-      markers: markers,
-      circles: circles,
-      onMapCreated: (c) {
-        _googleMapReady = true;
-        _loadWatchdog?.cancel();
-        _loadWatchdog = null;
-        _controller = c;
-        _maybeFit();
-      },
-      myLocationButtonEnabled: false,
-      zoomControlsEnabled: false,
+    return Stack(
+      children: [
+        GoogleMap(
+          key: const ValueKey('p13AllChildrenMap'),
+          initialCameraPosition: CameraPosition(
+            target: LatLng(first.ping.lat, first.ping.lng),
+            zoom: 13,
+          ),
+          markers: markers,
+          circles: circles,
+          onMapCreated: (c) {
+            _googleMapReady = true;
+            _loadWatchdog?.cancel();
+            _loadWatchdog = null;
+            _controller = c;
+            _maybeFit();
+          },
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+        ),
+        // #1812 (Codex review 7660706040): keep an explicit >= 48 dp "Open in Maps" action
+        // reachable even after `onMapCreated` (`onMapReady`) fires with blank tiles.
+        Positioned.directional(
+          textDirection: Directionality.of(context),
+          start: AppSpace.sm,
+          bottom: AppSpace.sm,
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('p13-map-open-external'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+            ),
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: Text(context.l10n.alertOpenInMaps),
+            onPressed: () => _openExternalOrFallback(platform, first.ping),
+          ),
+        ),
+      ],
     );
   }
 }
