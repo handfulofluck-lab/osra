@@ -162,6 +162,50 @@ export interface DeviceCapabilitiesV1 {
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
   pendingUpdate?: PendingUpdateReport;
+  /** ADR-0060 (#1683): the Full self-updater's last check. Full Android only. */
+  update?: SelfUpdateReport;
+}
+
+/** ADR-0057 channel names as the phone used them: `production`, or staging's `stable` / `test`. */
+export const UPDATE_CHANNELS = ["production", "stable", "test"] as const;
+export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
+
+/**
+ * ADR-0060 (#1683): the outcome of the Full updater's last check, one meaning each (agreed with K31-Mac on #1683):
+ * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
+ * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
+ * new build), `failed` (with a `failureCode`).
+ */
+export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed"] as const;
+export type UpdateResult = (typeof UPDATE_RESULTS)[number];
+
+/** `UpdateRefusal` names lower-cased, plus the download/install failures. Anything else is sent and stored as `other`. */
+export const UPDATE_FAILURE_CODES = [
+  "bad_signature",
+  "bad_manifest",
+  "stale_manifest",
+  "wrong_package",
+  "wrong_signer",
+  "version_mismatch",
+  "bad_url",
+  "bad_hash",
+  "unsupported_sdk",
+  "network",
+  "download",
+  "storage",
+  "install_session",
+  "install_denied",
+  "other",
+] as const;
+export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
+
+export interface SelfUpdateReport {
+  channel: UpdateChannel;
+  /** ISO-8601; a value more than 10 minutes ahead of the server is stored as the server's time. */
+  lastCheckAt: string;
+  lastResult: UpdateResult;
+  /** Present only when `lastResult` is `failed`. */
+  failureCode?: UpdateFailureCode | null;
 }
 
 /** #1646: current vs ready build codes for a waiting Child Full over-the-air update. */
