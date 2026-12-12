@@ -201,7 +201,8 @@ void main() {
       // the first time its Arabic has been rendered at all.
       await pumpArabic(tester, const FamilyScreen(), arabicApi());
       expect(find.text('أفراد العائلة'), findsOneWidget);
-      expect(find.text('الدعوات المعلّقة'), findsOneWidget);
+      // Longer role and permission labels (Bureau sweep, 16 Nov) push this heading below the 320x568 fold.
+      expect(find.text('الدعوات المعلّقة', skipOffstage: false), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -284,6 +285,23 @@ void main() {
 
     Set<String> messageKeys(Map<String, dynamic> arb) =>
         {for (final k in arb.keys) if (!k.startsWith('@')) k};
+
+    // Arabic Bureau ruling on #1758 (12 Dec): the role is «مدير العائلة» everywhere; «مالك العائلة» must not
+    // come back in any line, and Latin "OSRA" stays out of running Arabic text.
+    test('the Arabic catalogue never says «مالك العائلة» and keeps Latin OSRA to its two ruled places', () {
+      final ar = readArb('app_ar.arb');
+      final owner = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('مالك العائلة')) key,
+      ];
+      expect(owner, isEmpty, reason: 'use «مدير العائلة»');
+      final latin = [
+        for (final key in messageKeys(ar))
+          if ((ar[key] as String).contains('OSRA')) key,
+      ];
+      expect(latin, unorderedEquals(['appName', 'mfaLoginStepBody']));
+      expect(ar['mfaLoginStepBody'], contains('«OSRA»'));
+    });
 
     test('every English message has a non-empty Arabic translation', () {
       final en = readArb('app_en.arb');
@@ -542,7 +560,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('تفضيلات الملخّص'), findsOneWidget);
-      expect(find.text('ملخّص بريدي يومي'), findsOneWidget);
+      expect(find.text('ملخّص يومي بالبريد الإلكتروني'), findsOneWidget);
       expect(find.text('الإشعارات الفورية'), findsOneWidget);
       // The buttons sit below the fold at 320x568 and a ListView builds lazily, so they are reached by
       // scrolling -- an assertion that fails without it is testing the viewport, not the copy.
@@ -614,7 +632,13 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      // The Bureau's longer switch titles (#857) push the row further down at 320x568, so scroll to it
+      // instead of dragging a fixed distance; the ListView builds lazily.
+      await tester.scrollUntilVisible(
+        find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
@@ -656,7 +680,7 @@ void main() {
     test('commandRefusedWebFilterStart', () {
       expect(
         ar.commandRefusedWebFilterStart,
-        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.',
+        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.',
       );
     });
 
@@ -923,7 +947,7 @@ void main() {
     test('search risk tags are localized, with the raw key only as a fallback', () async {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
-      expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد');
+      expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد المخدّرة');
       expect(ar.searchRiskCategory('self_harm'), 'إيذاء النفس');
       expect(ar.searchRiskCategory('grooming_risk'), 'استدراج');
       expect(ar.searchRiskCategory('late_night'), 'في وقت متأخر ليلًا');

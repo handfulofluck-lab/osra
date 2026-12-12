@@ -111,6 +111,21 @@ test proves missing rows never become "A parent" or "the your". Plant the raw ro
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
 
+For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
+test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
+test/blocked-attempt-grouping-1222.test.ts test/device-setup-one-notice-1208.test.ts
+test/device-repair-and-status.test.ts test/device-setup-transitions.test.ts`. The rows prove that explicit
+valid keys win, unkeyed categories receive a Parent-owned default, English compatibility bodies survive,
+malformed explicit keys still cost only the key, and device replacement/setup notices retain their required
+params on both insert and in-place update. The blocked-attempt row plants a client search key on an app-blocked
+alert: creation and the next grouped update must both restore the server key. The AST row plants `title` or
+`body` on any `PushMessage`: it must fail even when the value is `alert.title` rather than a string literal.
+The push rows distinguish the quiet informational agent-update notice from setup completion and
+warning/critical tamper. These tests do not prove translated rendering: run the Parent seven-catalog parity,
+iOS `PUSH_ALERT_TITLE`/`PUSH_ALERT_BODY` resource and localized alert-detail suites from the Parent integration
+before treating the end-to-end localization row as complete. No real push, mail, handset or production data is
+used.
+
 For bedtime/school-hours overlap validation (#642), run `pnpm --filter @familyshield/api test --
 test/rules-overlap.test.ts test/rules.test.ts`. The five focused fixtures plus the existing rules suite
 prove that 21:00–06:30 does not meet 08:00–15:00 on weekdays; 09:00–10:00 against weekend school hours is
@@ -896,7 +911,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 449 macOS tests and checks named cases for pairing, HMAC signing,
+The discovery step requires 450 macOS tests and checks named cases for pairing, HMAC signing,
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
@@ -2236,3 +2251,27 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+## Which build is a device on (ADR-0060, #1683)
+
+The server keeps each device's current build, the previous one, when it changed, and the last 50 builds
+(`DeviceClientBuild`). Nobody asks it over HTTP: the ops tool runs as a **one-off ECS task from the API image with
+the API's own task role**, so who may run it is AWS IAM (Claude and Codex only, the team's AWS rule).
+
+1. Run task: the environment's API task definition, the API service's subnets and security group, container
+   command override `["node","dist/ops/client-versions-cli.js","--device","<deviceId>"]` (or `--child <id>`,
+   `--family <id>`, `--census`).
+2. Read the one JSON line in the task's log stream (`api/api/<taskId>`): `client_version_lookup` lists per device
+   `app, version, build, flavour, osVersion, lastSeen, changedAt, previousVersion, previousBuild`, the Full
+   updater's last check (`update`) and the last 10 history rows; `client_version_census` gives counts per
+   app/edition/version/build split by last seen (24 h, 1-7 d, 7-30 d, older), plus pending and never-reported.
+3. Read `lastSeen` beside the build: an offline device shows its last known build, not a current one.
+
+Output is ids, build facts and counts only (no names, emails, labels, hardware model, location or content), read
+in a READ ONLY transaction. Each API environment also logs one `client_version_census` line a day (hourly tick,
+one Redis claim per UTC day), so Logs Insights can chart builds over time:
+`fields @timestamp, devices.total, devices.neverReported | filter msg = "client_version_census"`.
+A build change logs `client_build_changed` (info) with `deviceId, app, flavour, fromBuild, toBuild`.
+
+Tests: `services/api/test/device-build-history-1683-db.test.ts` (real Postgres, needs `OSRA_TEST_DATABASE_URL`),
+`device-build-1683.test.ts`, `client-versions-ops-1683.test.ts`.

@@ -322,7 +322,7 @@ void main() {
       expect(find.text('حول هذا الجهاز'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('aboutDeviceMenuItem-dev-1')));
       await tester.pumpAndSettle();
-      expect(find.text('تطبيق OSRA'), findsOneWidget);
+      expect(find.text('تطبيق أسرة'), findsOneWidget);
       expect(find.text('الإصدار'), findsOneWidget);
       expect(find.text('النسخة'), findsOneWidget);
       expect(find.text('الكاملة'), findsOneWidget);

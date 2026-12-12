@@ -13,6 +13,9 @@ import {
   APP_GROUPS_MAX_BYTES,
   PROFILE_KINDS,
   PROFILES_MAX_OTHERS,
+  UPDATE_CHANNELS,
+  UPDATE_FAILURE_CODES,
+  UPDATE_RESULTS,
   type CapabilityApp,
   type DeviceSetup,
   type FeatureKey,
@@ -112,6 +115,36 @@ export const PendingUpdateSchema = z
     }
   });
 
+/** ADR-0060: how far ahead of the server a reported `lastCheckAt` may be before the server's clock replaces it. */
+export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
+
+/**
+ * ADR-0060 (#1683): the Full updater's last check, one terminal tuple. An unknown `failureCode` is stored as
+ * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
+ * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
+ * 10 minutes ahead is replaced by the server's time.
+ */
+export const SelfUpdateSchema = z
+  .object({
+    channel: z.enum(UPDATE_CHANNELS),
+    lastCheckAt: z
+      .string()
+      .datetime({ offset: true })
+      .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
+    lastResult: z.enum(UPDATE_RESULTS),
+    failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const hasCode = value.failureCode !== undefined && value.failureCode !== null;
+    if (value.lastResult === "failed" && !hasCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "a failed check names its failureCode" });
+    }
+    if (value.lastResult !== "failed" && hasCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "failureCode is only for a failed check" });
+    }
+  });
+
 /** A2: enum keys, enum values, nothing else, and a cap on the serialized object. */
 export const CapabilitiesSchema = z
   .object({
@@ -131,6 +164,8 @@ export const CapabilitiesSchema = z
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
+    // ADR-0060: Full Android only, like `pendingUpdate`.
+    update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
@@ -148,6 +183,7 @@ export const CapabilitiesSchema = z
       if (
         value.updateStatus !== undefined ||
         value.pendingUpdate !== undefined ||
+        value.update !== undefined ||
         value.grants.install_updates !== undefined
       ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });

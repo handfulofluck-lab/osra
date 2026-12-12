@@ -419,11 +419,14 @@ describe("notification policy", () => {
     err.mockRestore();
   });
 
-  it("applies the severity floor, always pushes SOS and tamper, and never pushes info restarts (#889)", async () => {
+  it("applies the severity floor, suppresses the agent-update wake, and keeps safety/setup tamper visible (#889, #1010)", async () => {
     expect(shouldPush({ severity: "info", category: "geofence" }, "warning")).toBe(false);
     expect(shouldPush({ severity: "warning", category: "ai_concern" }, "warning")).toBe(true);
     expect(shouldPush({ severity: "info", category: "sos" }, "critical")).toBe(true);
-    expect(shouldPush({ severity: "info", category: "tamper" }, "critical")).toBe(true);
+    expect(shouldPush({ severity: "info", category: "tamper", metadata: { type: "replaced" } }, "critical")).toBe(false);
+    expect(shouldPush({ severity: "info", category: "tamper", metadata: { type: "setup_complete" } }, "critical")).toBe(true);
+    expect(shouldPush({ severity: "warning", category: "tamper" }, "critical")).toBe(true);
+    expect(shouldPush({ severity: "critical", category: "tamper" }, "critical")).toBe(true);
     // UI/UX Bureau ruling (#889): `info` device_restarted alerts stay in-app only; `warning` restarts push.
     expect(shouldPush({ severity: "info", category: "device_restarted" }, "info")).toBe(false);
     expect(shouldPush({ severity: "warning", category: "device_restarted" }, "info")).toBe(true);

@@ -1,12 +1,155 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { EmailMessage } from "./index.js";
 
 /**
- * Email templates. Bilingual (English + Arabic) by default: the product's first market is
- * Arabic-speaking families and the parent app has no locale preference yet, so every message
- * carries both. When a parent locale exists, pass it and the other language is dropped.
+ * Localized email templates (#1148).
+ *
+ * All user-visible prose lives in `services/api/data/email-l10n/<lang>.json` for the seven Beta A
+ * languages (`en`, `ar`, `tr`, `ur`, `id`, `ms`, `fr`). Callers that do not yet have a stored
+ * parent locale default to `"both"`, which renders the bilingual English + Arabic message so
+ * existing callers and security invariants remain backwards-compatible.
  */
 
-export type Locale = "en" | "ar" | "both";
+export const SUPPORTED_EMAIL_LOCALES = ["en", "ar", "tr", "ur", "id", "ms", "fr"] as const;
+export type EmailLanguage = (typeof SUPPORTED_EMAIL_LOCALES)[number];
+export type Locale = EmailLanguage | "both";
+
+const SUPPORTED_SET = new Set<string>(SUPPORTED_EMAIL_LOCALES);
+
+export function isRtlEmailLanguage(lang: EmailLanguage): boolean {
+  return lang === "ar" || lang === "ur";
+}
+
+export function normalizeEmailLocale(locale?: string | null): Locale {
+  if (!locale) return "both";
+  const cleaned = locale.trim().toLowerCase();
+  if (cleaned === "both") return "both";
+  const base = cleaned.split(/[-_]/)[0] ?? "";
+  return SUPPORTED_SET.has(base) ? (base as EmailLanguage) : "both";
+}
+
+interface EmailCatalog {
+  brandFooter: string;
+  passwordResetSubject: string;
+  passwordResetTitle: string;
+  passwordResetBody1: string;
+  passwordResetBody2: string;
+  passwordResetCta: string;
+  emailVerificationSubject: string;
+  emailVerificationTitle: string;
+  emailVerificationBody1: string;
+  emailVerificationBody2: string;
+  emailVerificationCta: string;
+  existingOwnerNoticeSubject: string;
+  existingOwnerNoticeTitle: string;
+  existingOwnerNoticeBody1: string;
+  existingOwnerNoticeBody2: string;
+  passwordChangedSubject: string;
+  passwordChangedTitle: string;
+  passwordChangedBody1: string;
+  passwordChangedBody2: string;
+  passwordChangedBody3: string;
+  mfaRecoveredSubject: string;
+  mfaRecoveredTitle: string;
+  mfaRecoveredBody1: string;
+  mfaRecoveredBody2: string;
+  mfaRecoveredBody3: string;
+  inviteSubjectNamed: string;
+  inviteSubjectGeneric: string;
+  inviteTitleInviterAndFamily: string;
+  inviteTitleInviterOnly: string;
+  inviteTitleFamilyOnly: string;
+  inviteTitleGeneric: string;
+  inviteRoleCoParent: string;
+  inviteRoleGuardian: string;
+  inviteRoleGeneric: string;
+  inviteExpires: string;
+  inviteCta: string;
+  digestSubject: string;
+  digestSubjectPrefix: string;
+  digestTitle: string;
+  digestPeriodToday: string;
+  digestPeriodDaysOne: string;
+  digestPeriodDaysTwo: string;
+  digestPeriodDaysFew: string;
+  digestPeriodDaysMany: string;
+  digestPeriodDaysOther: string;
+  digestEmpty: string;
+  digestCta: string;
+  digestNone: string;
+  digestListSeparator: string;
+  digestMinutesZero: string;
+  digestMinutesOne: string;
+  digestMinutesTwo: string;
+  digestMinutesFew: string;
+  digestMinutesMany: string;
+  digestMinutesOther: string;
+  digestAppMinutesZero: string;
+  digestAppMinutesOne: string;
+  digestAppMinutesTwo: string;
+  digestAppMinutesFew: string;
+  digestAppMinutesMany: string;
+  digestAppMinutesOther: string;
+  digestAppEntry: string;
+  digestSiteOne: string;
+  digestSiteOther: string;
+  digestConcernOne: string;
+  digestConcernOther: string;
+  digestCallOne: string;
+  digestCallOther: string;
+  digestSmsOne: string;
+  digestSmsOther: string;
+  digestChildLine: string;
+  digestConfirmSubject: string;
+  digestConfirmTitle: string;
+  digestConfirmBody1: string;
+  digestConfirmBody2: string;
+  digestConfirmCta: string;
+  accountDeletionSubject: string;
+  accountDeletionTitle: string;
+  accountDeletionBody1: string;
+  accountDeletionBody2: string;
+  accountDeletionCta: string;
+  sosSubjectNamed: string;
+  sosSubjectGeneric: string;
+  sosTitleNamed: string;
+  sosTitleGeneric: string;
+  sosZoneSuffix: string;
+  sosBodyPressedNamed: string;
+  sosBodyPressedGeneric: string;
+  sosMapLinkLabel: string;
+  sosBodyAction: string;
+  sosCta: string;
+  phoneChangedSubject: string;
+  phoneChangedTitle: string;
+  phoneChangedBody1: string;
+  phoneChangedBody2: string;
+  childDeletedFallbackChild: string;
+  childDeletedFallbackActor: string;
+  childDeletedSubject: string;
+  childDeletedTitle: string;
+  childDeletedBody: string;
+}
+
+function loadCatalog(lang: EmailLanguage): EmailCatalog {
+  const path = fileURLToPath(new URL(`../../../data/email-l10n/${lang}.json`, import.meta.url));
+  return JSON.parse(readFileSync(path, "utf8")) as EmailCatalog;
+}
+
+const CATALOGS: Record<EmailLanguage, EmailCatalog> = {
+  en: loadCatalog("en"),
+  ar: loadCatalog("ar"),
+  tr: loadCatalog("tr"),
+  ur: loadCatalog("ur"),
+  id: loadCatalog("id"),
+  ms: loadCatalog("ms"),
+  fr: loadCatalog("fr"),
+};
+
+function catalogFor(lang: EmailLanguage): EmailCatalog {
+  return CATALOGS[lang];
+}
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -44,7 +187,50 @@ function textName(value: string): string {
   return `\u2068${clip(value)}\u2069`;
 }
 
-function shell(parts: { en: EmailSection; ar: EmailSection }, locale: Locale) {
+function isolatedNamePart(value: string): { text: string; html: string } {
+  return { text: textName(value), html: htmlName(value) };
+}
+
+function ltrIsolatedPart(value: string): { text: string; html: string } {
+  return { text: `\u2066${value}\u2069`, html: `<bdi>${esc(value)}</bdi>` };
+}
+
+function interpolateText(template: string, vars: Record<string, string>): string {
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, key: string) =>
+    Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match,
+  );
+}
+
+function interpolatePart(template: string, vars: Record<string, TextPart>): { text: string; html: string } {
+  const chunks = template.split(/(\{[a-zA-Z0-9_]+\})/g);
+  let text = "";
+  let html = "";
+  for (const chunk of chunks) {
+    const token = /^\{([a-zA-Z0-9_]+)\}$/.exec(chunk);
+    if (token && Object.prototype.hasOwnProperty.call(vars, token[1])) {
+      const value = vars[token[1]];
+      text += textPart(value);
+      html += htmlPart(value);
+    } else {
+      text += chunk;
+      html += esc(chunk);
+    }
+  }
+  return { text, html };
+}
+
+function resolveLanguages(locale: Locale): EmailLanguage[] {
+  return locale === "both" ? ["en", "ar"] : [locale];
+}
+
+function combineSubjects(locale: Locale, forLang: (lang: EmailLanguage) => string): string {
+  if (locale === "both") {
+    return `${forLang("en")} · ${forLang("ar")}`;
+  }
+  return forLang(locale);
+}
+
+function shell(buildSection: (lang: EmailLanguage) => EmailSection, locale: Locale) {
   const block = (dir: "ltr" | "rtl", t: EmailSection) => `
     <div dir="${dir}" style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2430">
       <h2 style="margin:0 0 12px;font-size:20px">${htmlPart(t.title)}</h2>
@@ -53,79 +239,88 @@ function shell(parts: { en: EmailSection; ar: EmailSection }, locale: Locale) {
     </div>`;
   const text = (t: EmailSection) =>
     [textPart(t.title), "", ...t.body.map(textPart), ...(t.cta ? ["", `${t.cta.label}: ${t.cta.href}`] : [])].join("\n");
-  const en = locale !== "ar";
-  const ar = locale !== "en";
+
+  const langs = resolveLanguages(locale);
+  const rendered = langs.map((lang) => ({
+    dir: isRtlEmailLanguage(lang) ? ("rtl" as const) : ("ltr" as const),
+    section: buildSection(lang),
+  }));
+  const footer = locale === "both" ? CATALOGS.ar.brandFooter : CATALOGS[locale].brandFooter;
   return {
-    html: `<!doctype html><html><body style="margin:0;background:#f6f7fb;padding:16px 0">${en ? block("ltr", parts.en) : ""}${en && ar ? '<hr style="border:0;border-top:1px solid #e3e6ef;max-width:560px">' : ""}${ar ? block("rtl", parts.ar) : ""}<p style="text-align:center;font-size:11px;color:#99a">OSRA · أسرة</p></body></html>`,
-    text: [en ? text(parts.en) : "", en && ar ? "\n----\n" : "", ar ? text(parts.ar) : ""].join(""),
+    html: `<!doctype html><html><body style="margin:0;background:#f6f7fb;padding:16px 0">${rendered.map((r) => block(r.dir, r.section)).join('<hr style="border:0;border-top:1px solid #e3e6ef;max-width:560px">')}<p style="text-align:center;font-size:11px;color:#99a">${esc(footer)}</p></body></html>`,
+    text: rendered.map((r) => text(r.section)).join("\n----\n"),
   };
 }
 
 export function passwordResetEmail(to: string, link: string, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Reset your OSRA password",
-        body: ["We received a request to reset the password for this account. The link below works for 15 minutes.", "If you did not ask for this, you can ignore this email; your password will not change."],
-        cta: { label: "Choose a new password", href: link },
-      },
-      ar: {
-        title: "إعادة تعيين كلمة مرور حسابك في تطبيق أسرة",
-        body: ["وصلنا طلب لإعادة تعيين كلمة المرور لهذا الحساب. الرابط أدناه صالح لمدة 15 دقيقة.", "إذا لم تطلب ذلك، فتجاهل هذه الرسالة، ولن تتغيّر كلمة المرور."],
-        cta: { label: "اختيار كلمة مرور جديدة", href: link },
-      },
-    },
-    locale,
-  );
-  return { to, subject: "Reset your OSRA password · إعادة تعيين كلمة المرور", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.passwordResetTitle,
+      body: [c.passwordResetBody1, c.passwordResetBody2],
+      cta: { label: c.passwordResetCta, href: link },
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).passwordResetSubject),
+    html,
+    text,
+  };
 }
 
 export function emailVerificationEmail(to: string, opts: { link: string }, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Verify your OSRA email",
-        body: [
-          "Welcome to OSRA. Confirm this email address to secure your new account.",
-          "The link works once and expires in 24 hours. If you did not create this account, you can ignore this email.",
-        ],
-        cta: { label: "Verify my email", href: opts.link },
-      },
-      ar: {
-        title: "تأكيد عنوان بريدك الإلكتروني في تطبيق أسرة",
-        body: [
-          "مرحبًا بك في تطبيق أسرة. أكّد عنوان بريدك الإلكتروني لتأمين حسابك الجديد.",
-          "الرابط صالح لمرة واحدة وتنتهي صلاحيته خلال 24 ساعة. إذا لم تنشئ هذا الحساب، فيمكنك تجاهل هذه الرسالة.",
-        ],
-        cta: { label: "تأكيد بريدي الإلكتروني", href: opts.link },
-      },
-    },
-    locale,
-  );
-  return { to, subject: "Verify your OSRA email · تأكيد بريدك الإلكتروني في تطبيق أسرة", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.emailVerificationTitle,
+      body: [c.emailVerificationBody1, c.emailVerificationBody2],
+      cta: { label: c.emailVerificationCta, href: opts.link },
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).emailVerificationSubject),
+    html,
+    text,
+  };
 }
 
 export function existingOwnerNoticeEmail(to: string, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Someone tried to register your email on OSRA",
-        body: [
-          "This address already has an OSRA account. Someone tried to register with it again, but no new account was created and your existing account was not changed.",
-          "If this was you, sign in to your existing account. If it was not you, no action is needed.",
-        ],
-      },
-      ar: {
-        title: "محاولة تسجيل حساب جديد ببريدك الإلكتروني في تطبيق أسرة",
-        body: [
-          "يرتبط هذا العنوان بحساب موجود بالفعل في تطبيق أسرة. حاول شخص ما التسجيل به مجددًا، لكن لم يُنشأ أي حساب جديد ولم يتغيّر حسابك الحالي.",
-          "إذا كنت أنت من حاول ذلك، فسجّل الدخول إلى حسابك الحالي. وإذا لم تكن أنت، فلا تحتاج إلى اتخاذ أي إجراء.",
-        ],
-      },
-    },
-    locale,
-  );
-  return { to, subject: "OSRA registration attempt · محاولة تسجيل في تطبيق أسرة", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.existingOwnerNoticeTitle,
+      body: [c.existingOwnerNoticeBody1, c.existingOwnerNoticeBody2],
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).existingOwnerNoticeSubject),
+    html,
+    text,
+  };
+}
+
+/**
+ * #716: the account password was changed from a signed-in session. Like the recovery notice it carries no
+ * link: it tells the parent what happened and, if it was not them, to use "Forgot password" on the sign-in
+ * screen, which works from the mailbox alone.
+ */
+export function passwordChangedEmail(to: string, locale: Locale = "both"): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.passwordChangedTitle,
+      body: [c.passwordChangedBody1, c.passwordChangedBody2, c.passwordChangedBody3],
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).passwordChangedSubject),
+    html,
+    text,
+  };
 }
 
 /**
@@ -134,28 +329,19 @@ export function existingOwnerNoticeEmail(to: string, locale: Locale = "both"): E
  * a channel that does not exist. It never carries the code itself either.
  */
 export function mfaRecoveredEmail(to: string, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "A recovery code was used on your OSRA account",
-        body: [
-          "Someone used one of your MFA recovery codes to reset the second factor. Your authenticator has been removed, your recovery codes are no longer valid, and every session has been signed out.",
-          "If that was you, sign in with your password and set up a new authenticator; you will receive a fresh set of recovery codes.",
-          "If it was not you, change your password immediately. Whoever did this also had your password.",
-        ],
-      },
-      ar: {
-        title: "تم استخدام رمز استرداد لحسابك في تطبيق أسرة",
-        body: [
-          "استُخدم أحد رموز الاسترداد الخاصة بحسابك لإيقاف التحقق بخطوتين. أُزيل تطبيق المصادقة من الحساب، ولم تعد رموز الاسترداد صالحة، وسُجّل الخروج من كل الأجهزة.",
-          "إذا كنت أنت من فعل ذلك، فسجّل الدخول بكلمة المرور وأعد إعداد تطبيق مصادقة جديد، وستحصل على مجموعة جديدة من رموز الاسترداد.",
-          "إذا لم تكن أنت، فغيّر كلمة المرور فورًا، فمن فعل ذلك يعرف كلمة مرورك أيضًا.",
-        ],
-      },
-    },
-    locale,
-  );
-  return { to, subject: "MFA recovery used on your OSRA account · تم استخدام رمز استرداد", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.mfaRecoveredTitle,
+      body: [c.mfaRecoveredBody1, c.mfaRecoveredBody2, c.mfaRecoveredBody3],
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).mfaRecoveredSubject),
+    html,
+    text,
+  };
 }
 
 function optionalName(value: string | null): string | null {
@@ -163,67 +349,59 @@ function optionalName(value: string | null): string | null {
   return trimmed ? clip(trimmed) : null;
 }
 
-export function inviteEmail(to: string, opts: { inviterName: string | null; familyName: string | null; role: string; link: string }, locale: Locale = "both"): EmailMessage {
+export function inviteEmail(
+  to: string,
+  opts: { inviterName: string | null; familyName: string | null; role: string; link: string },
+  locale: Locale = "both",
+): EmailMessage {
   const inviterName = optionalName(opts.inviterName);
   const familyName = optionalName(opts.familyName);
-  const titleEn: TextPart = inviterName
-    ? familyName
-      ? {
-          text: `${textName(inviterName)} invited you to the ${textName(familyName)} family on OSRA`,
-          html: `${htmlName(inviterName)} invited you to the ${htmlName(familyName)} family on OSRA`,
-        }
-      : {
-          text: `${textName(inviterName)} invited you to a family on OSRA`,
-          html: `${htmlName(inviterName)} invited you to a family on OSRA`,
-        }
-    : familyName
-      ? {
-          text: `You have been invited to the ${textName(familyName)} family on OSRA`,
-          html: `You have been invited to the ${htmlName(familyName)} family on OSRA`,
-        }
-      : "You have been invited to a family on OSRA";
-  const titleAr: TextPart = inviterName
-    ? familyName
-      ? {
-          text: `دعوة من ${textName(inviterName)} للانضمام إلى عائلة ${textName(familyName)} في تطبيق أسرة`,
-          html: `دعوة من ${htmlName(inviterName)} للانضمام إلى عائلة ${htmlName(familyName)} في تطبيق أسرة`,
-        }
-      : {
-          text: `دعوة من ${textName(inviterName)} للانضمام إلى عائلة في تطبيق أسرة`,
-          html: `دعوة من ${htmlName(inviterName)} للانضمام إلى عائلة في تطبيق أسرة`,
-        }
-    : familyName
-      ? {
-          text: `دعوة للانضمام إلى عائلة ${textName(familyName)} في تطبيق أسرة`,
-          html: `دعوة للانضمام إلى عائلة ${htmlName(familyName)} في تطبيق أسرة`,
-        }
-      : "دعوة للانضمام إلى عائلة في تطبيق أسرة";
-  const roleEn = opts.role === "co-parent" || opts.role === "guardian"
-    ? `You have been invited as a ${opts.role}. Accept to see the family's children, alerts and controls from your own account.`
-    : "You have been invited to join the family. Accept to see the family's children, alerts and controls from your own account.";
-  const roleAr = opts.role === "co-parent"
-    ? "تمت دعوتك بصفة والد مشارك. اقبل الدعوة لمتابعة الأطفال والتنبيهات وأدوات التحكم من حسابك."
-    : opts.role === "guardian"
-      ? "تمت دعوتك بصفة وليّ أمر. اقبل الدعوة لمتابعة الأطفال والتنبيهات وأدوات التحكم من حسابك."
-      : "تمت دعوتك للانضمام إلى العائلة. اقبل الدعوة لمتابعة الأطفال والتنبيهات وأدوات التحكم من حسابك.";
-  const { html, text } = shell(
-    {
-      en: {
-        title: titleEn,
-        body: [roleEn, "The invitation expires in 7 days."],
-        cta: { label: "Accept invitation", href: opts.link },
-      },
-      ar: {
-        title: titleAr,
-        body: [roleAr, "تنتهي صلاحية الدعوة خلال 7 أيام."],
-        cta: { label: "قبول الدعوة", href: opts.link },
-      },
-    },
-    locale,
-  );
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    let title: TextPart;
+    if (inviterName && familyName) {
+      title = interpolatePart(c.inviteTitleInviterAndFamily, {
+        inviterName: isolatedNamePart(inviterName),
+        familyName: isolatedNamePart(familyName),
+      });
+    } else if (inviterName) {
+      title = interpolatePart(c.inviteTitleInviterOnly, {
+        inviterName: isolatedNamePart(inviterName),
+      });
+    } else if (familyName) {
+      title = interpolatePart(c.inviteTitleFamilyOnly, {
+        familyName: isolatedNamePart(familyName),
+      });
+    } else {
+      title = c.inviteTitleGeneric;
+    }
+
+    const roleLine =
+      opts.role === "co-parent"
+        ? c.inviteRoleCoParent
+        : opts.role === "guardian"
+          ? c.inviteRoleGuardian
+          : c.inviteRoleGeneric;
+
+    return {
+      title,
+      body: [roleLine, c.inviteExpires],
+      cta: { label: c.inviteCta, href: opts.link },
+    };
+  }, locale);
+
+  const subject =
+    locale === "both"
+      ? familyName
+        ? `${interpolateText(CATALOGS.en.inviteSubjectNamed, { familyName: textName(familyName) })} · ${CATALOGS.ar.inviteSubjectGeneric}`
+        : `${CATALOGS.en.inviteSubjectGeneric} · ${CATALOGS.ar.inviteSubjectGeneric}`
+      : familyName
+        ? interpolateText(catalogFor(locale).inviteSubjectNamed, { familyName: textName(familyName) })
+        : catalogFor(locale).inviteSubjectGeneric;
+
   return {
     to,
-    subject: familyName ? `Invitation to ${textName(familyName)} on OSRA · دعوة إلى عائلة في تطبيق أسرة` : "Invitation to a family on OSRA · دعوة إلى عائلة في تطبيق أسرة",
+    subject,
     html,
     text,
     idempotencyKey: `invite:${opts.link}`,
@@ -241,64 +419,125 @@ export interface DigestChild {
   sms: number;
 }
 
-function countEn(value: number, singular: string, plural = `${singular}s`): string {
-  return `${value} ${new Intl.PluralRules("en").select(value) === "one" ? singular : plural}`;
-}
-
-function screenAr(value: number): string {
-  switch (new Intl.PluralRules("ar").select(value)) {
-    case "zero": return "لا شيء";
-    case "one": return "دقيقة واحدة";
-    case "two": return "دقيقتان";
-    case "few": return `${value} دقائق`;
-    default: return `${value} دقيقة`;
+function selectPlural(
+  lang: EmailLanguage,
+  value: number,
+  forms: { zero?: string; one: string; two?: string; few?: string; many?: string; other: string },
+): string {
+  if (value === 0 && forms.zero !== undefined) return forms.zero;
+  const category = new Intl.PluralRules(lang).select(value);
+  switch (category) {
+    case "zero":
+      return forms.zero ?? forms.other;
+    case "one":
+      return forms.one;
+    case "two":
+      return forms.two ?? forms.other;
+    case "few":
+      return forms.few ?? forms.other;
+    case "many":
+      return forms.many ?? forms.other;
+    default:
+      return forms.other;
   }
 }
 
-/** An app in the list was used, so zero rounded minutes is "less than a minute", never "nothing". Whole words, no unit letter (R3). */
-function appMinutesAr(value: number): string {
-  return value === 0 ? "أقل من دقيقة" : screenAr(value);
+function formatDigestPeriod(lang: EmailLanguage, days: number): string {
+  const c = catalogFor(lang);
+  if (days === 1) return c.digestPeriodToday;
+  const template = selectPlural(lang, days, {
+    one: c.digestPeriodDaysOne,
+    two: c.digestPeriodDaysTwo,
+    few: c.digestPeriodDaysFew,
+    many: c.digestPeriodDaysMany,
+    other: c.digestPeriodDaysOther,
+  });
+  return interpolateText(template, { days: String(days) });
 }
 
-function periodAr(days: number, familyName: string): TextPart {
-  const category = new Intl.PluralRules("ar").select(days);
-  const suffix = days === 1 ? "اليوم"
-    : days === 2 ? "آخر يومين"
-      : category === "few" ? `آخر ${days} أيام`
-        : category === "many" ? `آخر ${days} يومًا`
-          : `آخر ${days} يوم`;
-  return {
-    text: `ملخّص عائلة ${textName(familyName)} من تطبيق أسرة: ${suffix}`,
-    html: `ملخّص عائلة ${htmlName(familyName)} من تطبيق أسرة: ${suffix}`,
-  };
+function formatDigestMinutes(lang: EmailLanguage, minutes: number, isApp: boolean): string {
+  const c = catalogFor(lang);
+  const template = isApp
+    ? selectPlural(lang, minutes, {
+        zero: c.digestAppMinutesZero,
+        one: c.digestAppMinutesOne,
+        two: c.digestAppMinutesTwo,
+        few: c.digestAppMinutesFew,
+        many: c.digestAppMinutesMany,
+        other: c.digestAppMinutesOther,
+      })
+    : selectPlural(lang, minutes, {
+        zero: c.digestMinutesZero,
+        one: c.digestMinutesOne,
+        two: c.digestMinutesTwo,
+        few: c.digestMinutesFew,
+        many: c.digestMinutesMany,
+        other: c.digestMinutesOther,
+      });
+  return interpolateText(template, { count: String(minutes) });
 }
 
-export function digestEmail(to: string | string[], opts: { familyName: string; days: number; children: DigestChild[]; link: string }, locale: Locale = "both"): EmailMessage {
+function formatDigestCount(lang: EmailLanguage, value: number, one: string, other: string): string {
+  const template = new Intl.PluralRules(lang).select(value) === "one" ? one : other;
+  return interpolateText(template, { count: String(value) });
+}
+
+export function digestEmail(
+  to: string | string[],
+  opts: { familyName: string; days: number; children: DigestChild[]; link: string },
+  locale: Locale = "both",
+): EmailMessage {
   const familyName = clip(opts.familyName);
-  const periodEn = opts.days === 1 ? "today" : `the last ${countEn(opts.days, "day")}`;
-  const lineEn = (c: DigestChild) =>
-    `${clip(c.displayName)}: ${countEn(c.totalAppMinutes, "min", "min")} on screen; top apps ${c.topApps.map((a) => `${a.name} ${a.minutes}m`).join(", ") || "none"}; ${countEn(c.urlVisits, "site")} visited, ${c.topBlockedDomains.length} blocked; ${countEn(c.socialConcerns, "social concern")}; ${countEn(c.calls, "call")}, ${countEn(c.sms, "SMS", "SMS")}.`;
-  const lineAr = (c: DigestChild): TextPart => {
-    const apps = c.topApps.map((app) => ({
-      text: `${textName(app.name)} ${appMinutesAr(app.minutes)}`,
-      html: `${htmlName(app.name)} ${appMinutesAr(app.minutes)}`,
-    }));
-    const appsText = apps.length
-      ? { text: apps.map((app) => app.text).join("، "), html: apps.map((app) => app.html).join("، ") }
-      : { text: "لا يوجد", html: "لا يوجد" };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const rtl = isRtlEmailLanguage(lang);
+    const namePart = (raw: string): TextPart => (rtl ? isolatedNamePart(raw) : clip(raw));
+    const period = formatDigestPeriod(lang, opts.days);
+    const title = interpolatePart(c.digestTitle, {
+      familyName: namePart(familyName),
+      period,
+    });
+
+    const body: TextPart[] = opts.children.length
+      ? opts.children.map((child) => {
+          const appParts = child.topApps.map((app) =>
+            interpolatePart(c.digestAppEntry, {
+              app: namePart(app.name),
+              minutes: formatDigestMinutes(lang, app.minutes, true),
+            }),
+          );
+          const appsValue: TextPart = appParts.length
+            ? {
+                text: appParts.map((p) => p.text).join(c.digestListSeparator),
+                html: appParts.map((p) => p.html).join(esc(c.digestListSeparator)),
+              }
+            : c.digestNone;
+          return interpolatePart(c.digestChildLine, {
+            child: namePart(child.displayName),
+            screen: formatDigestMinutes(lang, child.totalAppMinutes, false),
+            apps: appsValue,
+            sites: formatDigestCount(lang, child.urlVisits, c.digestSiteOne, c.digestSiteOther),
+            blocked: String(child.topBlockedDomains.length),
+            concerns: formatDigestCount(lang, child.socialConcerns, c.digestConcernOne, c.digestConcernOther),
+            calls: formatDigestCount(lang, child.calls, c.digestCallOne, c.digestCallOther),
+            sms: formatDigestCount(lang, child.sms, c.digestSmsOne, c.digestSmsOther),
+          });
+        })
+      : [c.digestEmpty];
+
     return {
-      text: `${textName(c.displayName)} — وقت الشاشة: ${screenAr(c.totalAppMinutes)}؛ أكثر التطبيقات استخدامًا: ${appsText.text}؛ المواقع التي فُتحت: ${c.urlVisits}؛ المواقع المحجوبة: ${c.topBlockedDomains.length}؛ تنبيهات وسائل التواصل الاجتماعي: ${c.socialConcerns}؛ المكالمات: ${c.calls}؛ الرسائل النصية: ${c.sms}.`,
-      html: `${htmlName(c.displayName)} — وقت الشاشة: ${screenAr(c.totalAppMinutes)}؛ أكثر التطبيقات استخدامًا: ${appsText.html}؛ المواقع التي فُتحت: ${c.urlVisits}؛ المواقع المحجوبة: ${c.topBlockedDomains.length}؛ تنبيهات وسائل التواصل الاجتماعي: ${c.socialConcerns}؛ المكالمات: ${c.calls}؛ الرسائل النصية: ${c.sms}.`,
+      title,
+      body,
+      cta: { label: c.digestCta, href: opts.link },
     };
-  };
-  const { html, text } = shell(
-    {
-      en: { title: `OSRA digest for ${familyName} — ${periodEn}`, body: opts.children.length ? opts.children.map(lineEn) : ["No activity was recorded."], cta: { label: "Open the dashboard", href: opts.link } },
-      ar: { title: periodAr(opts.days, familyName), body: opts.children.length ? opts.children.map(lineAr) : ["لم يُسجَّل أي نشاط."], cta: { label: "فتح لوحة التحكم", href: opts.link } },
-    },
-    locale,
-  );
-  return { to, subject: `OSRA digest · ملخّص تطبيق أسرة — ${textName(familyName)}`, html, text };
+  }, locale);
+
+  const subject =
+    locale === "both"
+      ? `${CATALOGS.en.digestSubjectPrefix} · ${CATALOGS.ar.digestSubjectPrefix} — ${textName(familyName)}`
+      : interpolateText(catalogFor(locale).digestSubject, { familyName: textName(familyName) });
+
+  return { to, subject, html, text };
 }
 
 /**
@@ -310,28 +549,20 @@ export function digestEmail(to: string | string[], opts: { familyName: string; d
  * not be usable to put a chosen string in a stranger's inbox (review of #354, item 2).
  */
 export function digestConfirmEmail(to: string, opts: { link: string }, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Confirm an OSRA family digest",
-        body: [
-          "A parent added this address to the family's OSRA digest. Nothing is sent here until you confirm, and you can ignore this message if you do not want it.",
-          "The link works once and expires in 24 hours.",
-        ],
-        cta: { label: "Confirm this address", href: opts.link },
-      },
-      ar: {
-        title: "تأكيد استلام ملخّص عائلة من تطبيق أسرة",
-        body: [
-          "أضاف أحد الوالدين هذا العنوان إلى قائمة مستلمي ملخّص العائلة في تطبيق أسرة. لن يُرسَل إليه شيء حتى تؤكّد ذلك، ويمكنك تجاهل هذه الرسالة إن لم ترغب في استلام الملخّص.",
-          "الرابط صالح لمرة واحدة وتنتهي صلاحيته خلال 24 ساعة.",
-        ],
-        cta: { label: "تأكيد هذا العنوان", href: opts.link },
-      },
-    },
-    locale,
-  );
-  return { to, subject: `Confirm your OSRA digest · تأكيد استلام ملخّص من تطبيق أسرة`, html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.digestConfirmTitle,
+      body: [c.digestConfirmBody1, c.digestConfirmBody2],
+      cta: { label: c.digestConfirmCta, href: opts.link },
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).digestConfirmSubject),
+    html,
+    text,
+  };
 }
 
 /**
@@ -343,28 +574,20 @@ export function digestConfirmEmail(to: string, opts: { link: string }, locale: L
  * can reach, so the message must not be a way to put a chosen string in an account holder's inbox.
  */
 export function accountDeletionEmail(to: string, opts: { link: string }, locale: Locale = "both"): EmailMessage {
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Delete your OSRA account",
-        body: [
-          "Someone asked to delete the OSRA account that uses this address. If it was you, open the link and enter your password to confirm. Nothing is deleted until you do.",
-          "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email: your account stays as it is.",
-        ],
-        cta: { label: "Delete my account", href: opts.link },
-      },
-      ar: {
-        title: "حذف حسابك في تطبيق أسرة",
-        body: [
-          "وصلنا طلب لحذف الحساب الذي يستخدم هذا العنوان في تطبيق أسرة. إن كنت أنت من طلب ذلك، فافتح الرابط وأدخل كلمة المرور للتأكيد. لن يُحذف شيء قبل ذلك.",
-          "الرابط صالح لمرة واحدة وتنتهي صلاحيته خلال 30 دقيقة. إن لم تطلب ذلك، فتجاهل هذه الرسالة، وسيبقى حسابك كما هو.",
-        ],
-        cta: { label: "حذف حسابي", href: opts.link },
-      },
-    },
-    locale,
-  );
-  return { to, subject: "Delete your OSRA account · حذف حسابك في تطبيق أسرة", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.accountDeletionTitle,
+      body: [c.accountDeletionBody1, c.accountDeletionBody2],
+      cta: { label: c.accountDeletionCta, href: opts.link },
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).accountDeletionSubject),
+    html,
+    text,
+  };
 }
 
 function resolveValidTimeZone(tz: string | null | undefined): string {
@@ -378,8 +601,33 @@ function resolveValidTimeZone(tz: string | null | undefined): string {
   }
 }
 
+function formatSosTimestamp(lang: EmailLanguage, triggeredAt: Date, timeZone: string): string {
+  if (lang === "en") {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone,
+    }).format(triggeredAt);
+  }
+  if (lang === "ar") {
+    return new Intl.DateTimeFormat("ar-u-nu-latn", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(triggeredAt);
+  }
+  return new Intl.DateTimeFormat(`${lang}-u-nu-latn`, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(triggeredAt);
+}
+
 /**
- * #1305 Item 10: urgent bilingual SOS email sent to eligible family parents.
+ * #1305 Item 10: urgent SOS email sent to eligible family parents.
  * Callers must pass `location: null` for any guardian who does not hold `location` permission
  * (ADR-0014 amendment, decision 3) and whenever the SOS carried no valid fix.
  */
@@ -395,102 +643,56 @@ export function sosAlertEmail(
   locale: Locale = "both",
 ): EmailMessage {
   const name = optionalName(opts.childName);
-  const titleEn: TextPart = name
-    ? {
-        text: `SOS alert from ${textName(name)}`,
-        html: `SOS alert from ${htmlName(name)}`,
-      }
-    : "SOS alert from your child";
-  const titleAr: TextPart = name
-    ? {
-        text: `نداء استغاثة من ${textName(name)}`,
-        html: `نداء استغاثة من ${htmlName(name)}`,
-      }
-    : "نداء استغاثة من طفلك";
-
   const timeZone = resolveValidTimeZone(opts.timeZone);
   const showZone = timeZone !== "UTC";
   const parsedAt = new Date(opts.triggeredAtIso);
   const triggeredAt = Number.isNaN(parsedAt.getTime()) ? new Date() : parsedAt;
-  const whenEn = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone,
-  }).format(triggeredAt);
-  const zoneEn = showZone ? ` (${timeZone})` : "";
-  const whenAr = new Intl.DateTimeFormat("ar-u-nu-latn", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(triggeredAt);
-  const zoneAr = showZone ? ` بتوقيت ${timeZone}` : "";
 
   const coords = opts.location ? `${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}` : null;
   const mapUrl = opts.location
     ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
     : null;
 
-  const enBody: TextPart[] = [
-    name
-      ? {
-          text: `${textName(name)} pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
-          html: `${htmlName(name)} pressed the SOS button on OSRA at ${esc(whenEn + zoneEn)}.`,
-        }
-      : `Your child pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
-    ...(mapUrl && coords
-      ? [
-          {
-            text: `View location on map: ${mapUrl} (${coords})`,
-            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">View location on map</a> (${esc(coords)})`,
-          },
-        ]
-      : []),
-    "Open OSRA immediately to view the alert and dismiss it once you have checked in.",
-  ];
-  const arBody: TextPart[] = [
-    name
-      ? {
-          text: `ضغط ${textName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
-          html: `ضغط ${htmlName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${esc(whenAr + zoneAr)}.`,
-        }
-      : `ضغط طفلك على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
-    ...(mapUrl && coords
-      ? [
-          {
-            text: `عرض الموقع على الخريطة: ${mapUrl} (\u2066${coords}\u2069)`,
-            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">عرض الموقع على الخريطة</a> (<bdi>${esc(coords)}</bdi>)`,
-          },
-        ]
-      : []),
-    "افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.",
-  ];
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const rtl = isRtlEmailLanguage(lang);
+    const title: TextPart = name
+      ? interpolatePart(c.sosTitleNamed, { childName: isolatedNamePart(name) })
+      : c.sosTitleGeneric;
+    const formattedWhen = formatSosTimestamp(lang, triggeredAt, timeZone);
+    const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
+    const when = `${formattedWhen}${zoneSuffix}`;
 
-  const { html, text } = shell(
-    {
-      en: {
-        title: titleEn,
-        body: enBody,
-        cta: { label: "Open OSRA now", href: opts.link },
-      },
-      ar: {
-        title: titleAr,
-        body: arBody,
-        cta: { label: "افتح تطبيق أسرة الآن", href: opts.link },
-      },
-    },
-    locale,
-  );
-  return {
-    to,
-    subject: name
-      ? `OSRA SOS: ${textName(name)} needs help · نداء استغاثة من ${textName(name)}`
-      : "OSRA SOS: your child needs help · نداء استغاثة من طفلك",
-    html,
-    text,
-  };
+    const pressedLine: TextPart = name
+      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
+      : interpolateText(c.sosBodyPressedGeneric, { when });
+
+    const body: TextPart[] = [
+      pressedLine,
+      ...(mapUrl && coords
+        ? [
+            {
+              text: `${c.sosMapLinkLabel}: ${mapUrl} (${rtl ? `\u2066${coords}\u2069` : coords})`,
+              html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">${esc(c.sosMapLinkLabel)}</a> (${rtl ? `<bdi>${esc(coords)}</bdi>` : esc(coords)})`,
+            },
+          ]
+        : []),
+      c.sosBodyAction,
+    ];
+
+    return {
+      title,
+      body,
+      cta: { label: c.sosCta, href: opts.link },
+    };
+  }, locale);
+
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    return name ? interpolateText(c.sosSubjectNamed, { childName: textName(name) }) : c.sosSubjectGeneric;
+  });
+
+  return { to, subject, html, text };
 }
 
 /**
@@ -504,26 +706,20 @@ export function phoneChangedEmail(
   locale: Locale = "both",
 ): EmailMessage {
   const masked = opts.maskedNewPhone;
-  const { html, text } = shell(
-    {
-      en: {
-        title: "Your OSRA phone number was changed",
-        body: [
-          `The verified phone number on your OSRA account was updated to a number ending in ${masked}, and your other sessions were signed out.`,
-          "If this was you, no action is needed. If you did not make this change, reset your password immediately.",
-        ],
-      },
-      ar: {
-        title: "تم تغيير رقم هاتفك في تطبيق أسرة",
-        body: [
-          `تم تحديث رقم الهاتف الموثّق في حسابك في تطبيق أسرة إلى رقم ينتهي بـ \u2066${masked}\u2069، وسُجّل الخروج من جلساتك الأخرى.`,
-          "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
-        ],
-      },
-    },
-    locale,
-  );
-  return { to, subject: "Your OSRA phone number was changed · تم تغيير رقم هاتفك في تطبيق أسرة", html, text };
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const maskedPart: TextPart = isRtlEmailLanguage(lang) ? ltrIsolatedPart(masked) : masked;
+    return {
+      title: c.phoneChangedTitle,
+      body: [interpolatePart(c.phoneChangedBody1, { maskedPhone: maskedPart }), c.phoneChangedBody2],
+    };
+  }, locale);
+  return {
+    to,
+    subject: combineSubjects(locale, (lang) => catalogFor(lang).phoneChangedSubject),
+    html,
+    text,
+  };
 }
 
 /**
@@ -536,39 +732,27 @@ export function childDeletedEmail(
   opts: { childName: string; actorName: string },
   locale: Locale = "both",
 ): EmailMessage {
-  const child = clip(opts.childName.trim() || "Your child");
-  const who = clip(opts.actorName.trim() || "The family owner");
-  const { html, text } = shell(
-    {
-      en: {
-        title: {
-          text: `${textName(child)} was removed`,
-          html: `${htmlName(child)} was removed`,
-        },
-        body: [
-          {
-            text: `${textName(who)} removed ${textName(child)} from your family on OSRA. ${textName(child)}'s data was deleted and their phones are no longer protected. If this was a mistake, ${textName(who)} can add ${textName(child)} again and pair their phones.`,
-            html: `${htmlName(who)} removed ${htmlName(child)} from your family on OSRA. ${htmlName(child)}'s data was deleted and their phones are no longer protected. If this was a mistake, ${htmlName(who)} can add ${htmlName(child)} again and pair their phones.`,
-          },
-        ],
-      },
-      ar: {
-        title: {
-          text: `تمت إزالة ${textName(child)}`,
-          html: `تمت إزالة ${htmlName(child)}`,
-        },
-        body: [
-          {
-            text: `تمت إزالة ${textName(child)} من عائلتك في خدمة أسرة بطلب من ${textName(who)}. حُذفت بيانات ${textName(child)}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان ${textName(who)} إضافة ${textName(child)} من جديد وإقران الهواتف.`,
-            html: `تمت إزالة ${htmlName(child)} من عائلتك في خدمة أسرة بطلب من ${htmlName(who)}. حُذفت بيانات ${htmlName(child)}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان ${htmlName(who)} إضافة ${htmlName(child)} من جديد وإقران الهواتف.`,
-          },
-        ],
-      },
-    },
-    locale,
-  );
-  const subjectEn = `${child} was removed from your OSRA family`;
-  const subjectAr = `تمت إزالة ${child} من عائلتك في خدمة أسرة`;
-  const subject = locale === "en" ? subjectEn : locale === "ar" ? subjectAr : `${subjectEn} · ${subjectAr}`;
+  const trimmedChild = optionalName(opts.childName);
+  const trimmedActor = optionalName(opts.actorName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = trimmedChild ?? c.childDeletedFallbackChild;
+    const who = trimmedActor ?? c.childDeletedFallbackActor;
+    return {
+      title: interpolatePart(c.childDeletedTitle, { child: isolatedNamePart(child) }),
+      body: [
+        interpolatePart(c.childDeletedBody, {
+          child: isolatedNamePart(child),
+          who: isolatedNamePart(who),
+        }),
+      ],
+    };
+  }, locale);
+
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    const child = trimmedChild ?? c.childDeletedFallbackChild;
+    return interpolateText(c.childDeletedSubject, { child });
+  });
   return { to, subject, html, text };
 }

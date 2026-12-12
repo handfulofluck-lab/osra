@@ -158,21 +158,17 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
-                }
-                if (type == TYPE_ACCESSIBILITY_OFF) {
-                    val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
-                    if (com.familyshield.agent.services.AccessibilityMonitorService.isRunning) {
-                        // Service already rebound while an offline or Doze-delayed off alert was pending:
-                        // emit the calm "back on" update + immediate telemetry right behind it.
-                        TamperState.consumeAccessibilityOffReportedAt(applicationContext)
-                        enqueue(applicationContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
-                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                            "telemetry_accessibility_restored",
-                            ExistingWorkPolicy.REPLACE,
-                            OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+                    if (type == TYPE_ACCESSIBILITY_OFF) {
+                        val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+                        // #1726 follow-up (Fable): lock around `isRunning` check + `setAccessibilityOffReportedAt`
+                        // so a rebind racing the post-send write can never strand the "back on" update.
+                        AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                            withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                            isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                            consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(applicationContext) },
+                            recordOffReported = { TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs) },
+                            emitRestored = { emitAccessibilityRestoredNow(applicationContext, offAtMs) },
                         )
-                    } else {
-                        TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs)
                     }
                 }
             }
@@ -935,7 +931,13 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             }
                             if (postedNow) {
                                 if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
-                                    TamperState.setAccessibilityOffReportedAt(appContext, eventAtMs)
+                                    AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                                        withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                                        isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                                        consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(appContext) },
+                                        recordOffReported = { TamperState.setAccessibilityOffReportedAt(appContext, eventAtMs) },
+                                        emitRestored = { emitAccessibilityRestoredNow(appContext, eventAtMs) },
+                                    )
                                 }
                                 Log.i(
                                     TAG,
@@ -946,6 +948,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     }
                 }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry", it) }
             }
+        }
+
+        /**
+         * #1706 / #1726 follow-up: enqueues the calm "back on" recovery alert and an immediate
+         * telemetry upload once an `accessibility_off` POST lands after the service already rebound.
+         */
+        internal fun emitAccessibilityRestoredNow(context: Context, offAtMs: Long) {
+            val appContext = context.applicationContext
+            enqueue(appContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
+            WorkManager.getInstance(appContext).enqueueUniqueWork(
+                "telemetry_accessibility_restored",
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+            )
         }
     }
 }
