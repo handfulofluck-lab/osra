@@ -20,6 +20,18 @@ enum class GuidedStage {
     STATUS,
 }
 
+/** What a paired phone's `onResume` does; see [SetupResumePolicy.pairedResumeAction]. */
+enum class PairedResumeAction {
+    /** Parent settings is on screen behind a prompt this screen opened itself: keep it there. */
+    KEEP_PARENT_SETTINGS,
+
+    /** Render the resolved paired stage (Child Home once setup is finished). */
+    RENDER_STAGE,
+
+    /** A guided setup stage is active: re-read the grants and continue it. */
+    CONTINUE_SETUP,
+}
+
 /** Explicit Back navigation action for the active guided stage. */
 enum class BackAction {
     TO_PERMISSION_STEP,
@@ -71,6 +83,32 @@ object SetupResumePolicy {
         if (openDeviceSetup) return GuidedStage.STATUS
         if (returningFromSetupPrompt && activeStage != null) return activeStage
         return GuidedStage.STATUS
+    }
+
+    /**
+     * #1705: what `onResume` does on a paired phone.
+     *
+     * Android delivers an activity result *before* `onResume`. After a correct parent PIN the guarded action
+     * runs first (it opens parent settings), and `onResume` used to follow with "stage is STATUS, render it",
+     * which is Child Home, so the parent was dropped back out of settings they had just unlocked. The same
+     * resume also replaced parent settings with Child Home behind the Re-pair confirmation, whose PIN is
+     * asked from inside parent settings.
+     *
+     * Parent settings is kept only when all of these hold: a PIN exists, no guided stage is active, parent
+     * settings is the screen on display, and this resume is the return from a prompt this screen opened
+     * itself. A plain return from Home or another app is not such a return: `onStop` has already closed parent
+     * settings by then ([shouldResetToChildHomeOnBackground]), and a PIN prompt that was cancelled closes it
+     * too, so it never comes back without a PIN.
+     */
+    fun pairedResumeAction(
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        parentSettingsVisible: Boolean,
+        returningFromOwnPrompt: Boolean,
+    ): PairedResumeAction = when {
+        activeStage != null && activeStage != GuidedStage.STATUS -> PairedResumeAction.CONTINUE_SETUP
+        pinConfigured && parentSettingsVisible && returningFromOwnPrompt -> PairedResumeAction.KEEP_PARENT_SETTINGS
+        else -> PairedResumeAction.RENDER_STAGE
     }
 
     /**
