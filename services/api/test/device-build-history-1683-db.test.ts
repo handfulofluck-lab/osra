@@ -207,6 +207,31 @@ describeDatabase("ADR-0060: device build history on real Postgres", () => {
     expect([device.previousClientBuild, device.clientBuild]).toEqual([2058, 2059]);
   }, 60_000);
 
+  // Codex 7648590920: equal timestamps must not lose insertion order. Every older row here shares one
+  // `firstSeenAt`, so only an insertion-order key can tell them apart. Mutant: prune (or read) by
+  // `firstSeenAt DESC, id DESC` and the random ids decide which tied rows survive, so the kept set and the
+  // read order stop being the newest ones.
+  it("ties on firstSeenAt keep insertion order in the prune and in the ops read", async () => {
+    const { HISTORY_KEEP } = await import("../src/lib/deviceBuildHistory.js");
+    const { lookupDevices } = await import("../src/ops/clientVersions.js");
+    await db.deviceClientBuild.deleteMany({ where: { deviceId: "dev-new" } });
+    const tied = new Date("2026-12-12T08:00:00.000Z");
+    for (let build = 3000; build < 3060; build++) {
+      await db.deviceClientBuild.create({
+        data: { deviceId: "dev-new", app: "child-android", version: "0.4.0", build, flavour: "full", firstSeenAt: tied },
+      });
+    }
+    await ping({ ...deviceAuth("dev-new"), "x-osra-client": "child-android/0.4.0+3060 (full)" });
+    const kept = (await db.deviceClientBuild.findMany({ where: { deviceId: "dev-new" }, select: { build: true } }))
+      .map((r) => r.build).sort((a, b) => a - b);
+    const expected = Array.from({ length: HISTORY_KEEP }, (_, i) => 3061 - HISTORY_KEEP + i);
+    expect(kept).toEqual(expected);
+    const [view] = await lookupDevices(db, { deviceId: "dev-new" });
+    const shown = view!.history.map((h) => h.build);
+    expect(shown).toEqual(expected.slice().reverse().slice(0, shown.length));
+    expect(shown.length).toBeGreaterThan(2);
+  }, 60_000);
+
   // ADR-0060 claims 4 and 5 for the ops tool. Mutants: select `model`/`displayName` in DEVICE_FIELDS, or join the
   // child's name → the "no names" row fails; drop pending rows from the census → the total row fails; remove
   // `SET TRANSACTION READ ONLY` → the read-only row fails.

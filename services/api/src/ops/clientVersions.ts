@@ -88,7 +88,7 @@ export async function lookupDevices(db: Db, target: LookupTarget): Promise<Devic
     for (const d of devices) {
       const history = await tx.deviceClientBuild.findMany({
         where: { deviceId: d.id },
-        orderBy: [{ firstSeenAt: "desc" }, { id: "desc" }],
+        orderBy: { seq: "desc" }, // insertion order; timestamps can tie (Codex 7648590920)
         take: HISTORY_ROWS_SHOWN,
         select: { app: true, version: true, build: true, flavour: true, osVersion: true, firstSeenAt: true },
       });

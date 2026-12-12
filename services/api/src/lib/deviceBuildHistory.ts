@@ -29,7 +29,8 @@ export interface RawQueryClient {
  *      `clientChangedAt` to the server's clock;
  *   2. inserts one `DeviceClientBuild` row with the device's current `osVersion`;
  *   3. deletes all but the newest `HISTORY_KEEP - 1` older rows of that device (the snapshot the `DELETE`
- *      sees does not contain the row step 2 adds, so `HISTORY_KEEP` remain).
+ *      sees does not contain the row step 2 adds, so `HISTORY_KEEP` remain). "Newest" is insertion order
+ *      (`seq`), never `firstSeenAt`: two changes in one millisecond share a timestamp.
  *
  * The comparison is `IS DISTINCT FROM`, which is null-safe: a device reporting for the first time (all four
  * columns null) is a change (#528 review advisory 1).
@@ -72,7 +73,7 @@ export async function recordDeviceBuild(
         AND h."id" NOT IN (
           SELECT k."id" FROM "DeviceClientBuild" k
           WHERE k."deviceId" = upd."id"
-          ORDER BY k."firstSeenAt" DESC, k."id" DESC
+          ORDER BY k."seq" DESC
           LIMIT ${HISTORY_KEEP - 1}
         )
       RETURNING h."id"

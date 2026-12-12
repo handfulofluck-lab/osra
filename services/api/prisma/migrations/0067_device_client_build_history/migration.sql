@@ -16,11 +16,13 @@ CREATE TABLE "DeviceClientBuild" (
     "flavour" TEXT NOT NULL,
     "osVersion" TEXT,
     "firstSeenAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Insertion order: reads and the prune order by this, because two changes can share a millisecond.
+    "seq" BIGSERIAL NOT NULL,
     CONSTRAINT "DeviceClientBuild_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "DeviceClientBuild_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "Device"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
-CREATE INDEX "DeviceClientBuild_deviceId_firstSeenAt_idx" ON "DeviceClientBuild"("deviceId", "firstSeenAt");
+CREATE INDEX "DeviceClientBuild_deviceId_seq_idx" ON "DeviceClientBuild"("deviceId", "seq");
 
 -- Devices that already reported a build get it as their first history row, so nobody reads "no history"
 -- for a phone whose build the server already knows. firstSeenAt is the migration time: the true first

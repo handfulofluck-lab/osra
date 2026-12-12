@@ -925,7 +925,10 @@ model DeviceClientBuild {
   flavour     String
   osVersion   String?
   firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Insertion order. Newest-first reads and the prune order by this, never by `firstSeenAt`: two changes in
+  /// the same millisecond share a timestamp, and a random `id` cannot break that tie in order (Codex 7648590920).
+  seq         BigInt   @default(autoincrement())
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
-  @@index([deviceId, firstSeenAt])
+  @@index([deviceId, seq])
 }
