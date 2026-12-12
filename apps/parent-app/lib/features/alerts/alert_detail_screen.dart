@@ -320,6 +320,10 @@ String formatGeneralAlertBody(
       if (overdueChild.isNotEmpty) {
         return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
       }
+    case 'alertBodyUpdateBlocked':
+    case null when alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked':
+      return l10n.alertBodyUpdateBlocked;
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -1138,6 +1142,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 alert.title,
                 isEnglish: isEnglish,
                 tamperType: alert.metadata['type']?.toString(),
+                childName: child?.displayName ??
+                    (alert.metadata['bodyParams'] as Map?)?['childName']
+                        ?.toString(),
               );
     final sevDot = tokens.severityDot(alert.severity);
     final contextParts = isChildDeleted
