@@ -39,6 +39,11 @@ class FullUpdateResultReceiverTest {
         Mockito.`when`(entry.usageReporter()).thenReturn(reporter)
         val receiver = Mockito.spy(FullUpdater.ResultReceiver(entry))
         Mockito.doReturn(pending).`when`(receiver).goAsync()
+        Mockito.doReturn(confirmation).`when`(receiver).createInstallConfirmationIntent(
+            Mockito.any(Context::class.java) ?: context,
+            Mockito.any(Intent::class.java) ?: confirmation,
+            Mockito.eq(3L),
+        )
         Mockito.doNothing().`when`(receiver).showInstallConfirmation(
             Mockito.any(Context::class.java) ?: context,
             Mockito.any(Intent::class.java) ?: confirmation,

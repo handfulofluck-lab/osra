@@ -167,7 +167,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     reporter = reportInstallOutcome(context, "prompted")
                     // #1646: always route through the short Play Protect walkthrough right before
                     // the system installer opens (every update that needs a tap, not only the first).
-                    val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
+                    val guide = createInstallConfirmationIntent(context, confirmation, targetVersion)
                     showInstallConfirmation(context, guide)
                 }
                 FullUpdateResultPolicy.Outcome.INSTALLED -> {
@@ -230,6 +230,12 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             val next = state.updateReport() ?: return null
             return if (UpdateReportPolicy.shouldReportImmediately(previous, next)) entry.usageReporter() else null
         }
+
+        internal open fun createInstallConfirmationIntent(
+            context: Context,
+            confirmation: Intent,
+            targetVersion: Long,
+        ): Intent = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
 
         internal open fun showInstallConfirmation(context: Context, guide: Intent) {
             FullUpdateNotice.show(context, guide, R.string.full_update_install)
