@@ -7,6 +7,7 @@ using Xunit;
 
 namespace FamilyShield.Agent.Tests;
 
+[Collection("Environment variables")]
 public sealed class RuntimeCoordinatorTests
 {
     [Fact]
@@ -80,6 +81,139 @@ public sealed class RuntimeCoordinatorTests
         }
         finally
         {
+            store.Dispose();
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    [Fact]
+    public async Task DebugUnpairedCompositionHonorsApiBaseAndProxyOverrideWithoutRestart()
+    {
+        var savedApiBase = Environment.GetEnvironmentVariable("API_BASE");
+        var savedSetProxy = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY");
+        var dir = Path.Combine(Path.GetTempPath(), "osra-runtime-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(dir, "agent.db"), Path.Combine(dir, "status.json"));
+        try
+        {
+            Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
+            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            ServiceHostComposition.ConfigureServices(services, null);
+            services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
+            services.AddSingleton(store);
+            using var provider = services.BuildServiceProvider();
+
+            var transport = provider.GetRequiredService<AgentConfig>();
+            var host = new FakeHost();
+            var stored = new AgentConfig
+            {
+                ApiBase = "https://untrusted.invalid",
+                DeviceJwt = "identity-jwt",
+                DeviceId = "device-1",
+                ChildId = "child-1",
+                HmacSecret = "identity-hmac",
+                ParentPin = "4821",
+                SetSystemProxy = true,
+            };
+            var coordinator = new RuntimeCoordinator(
+                transport,
+                store,
+                new FakeSink(),
+                new DesktopCapabilitiesStore(),
+                () => stored,
+                config => { host.Config = config; return host; });
+
+            await coordinator.StartPairedRuntime(1, CancellationToken.None);
+
+            Assert.True(coordinator.RuntimeStarted);
+            Assert.Equal("identity-jwt", host.Config!.DeviceJwt);
+            Assert.Null(host.Config.ParentPin);
+#if DEBUG
+            Assert.True(transport.AllowEnvironmentOverrides);
+            Assert.Equal("https://api.staging.osratech.com", host.Config.ApiBase);
+            Assert.False(host.Config.SetSystemProxy);
+#else
+            Assert.False(transport.AllowEnvironmentOverrides);
+            Assert.Equal(AgentConfig.ProductionApiBase, host.Config.ApiBase);
+            Assert.True(host.Config.SetSystemProxy);
+#endif
+            coordinator.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_BASE", savedApiBase);
+            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", savedSetProxy);
+            store.Dispose();
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "https://api.staging.osratech.com", false)]
+    [InlineData(false, AgentConfig.ProductionApiBase, true)]
+    public async Task UnpairedTransportModeControlsApiBaseAndProxyOverrideOnFirstPairing(
+        bool allowEnvironmentOverrides,
+        string expectedApiBase,
+        bool expectedSetSystemProxy)
+    {
+        var savedApiBase = Environment.GetEnvironmentVariable("API_BASE");
+        var savedSetProxy = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY");
+        var dir = Path.Combine(Path.GetTempPath(), "osra-runtime-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(dir, "agent.db"), Path.Combine(dir, "status.json"));
+        try
+        {
+            Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
+            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            ServiceHostComposition.ConfigureServices(services, null, allowEnvironmentOverrides: allowEnvironmentOverrides);
+            services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
+            services.AddSingleton(store);
+            using var provider = services.BuildServiceProvider();
+
+            var transport = provider.GetRequiredService<AgentConfig>();
+            var host = new FakeHost();
+            var stored = new AgentConfig
+            {
+                ApiBase = "https://untrusted.invalid",
+                DeviceJwt = "identity-jwt",
+                DeviceId = "device-1",
+                ChildId = "child-1",
+                HmacSecret = "identity-hmac",
+                ParentPin = "4821",
+                SetSystemProxy = !expectedSetSystemProxy,
+            };
+            var coordinator = new RuntimeCoordinator(
+                transport,
+                store,
+                new FakeSink(),
+                new DesktopCapabilitiesStore(),
+                () => stored,
+                config => { host.Config = config; return host; });
+
+            await coordinator.StartPairedRuntime(1, CancellationToken.None);
+
+            Assert.True(coordinator.RuntimeStarted);
+            Assert.Equal(allowEnvironmentOverrides, transport.AllowEnvironmentOverrides);
+            Assert.Equal(expectedApiBase, transport.ApiBase);
+            Assert.Equal(expectedSetSystemProxy, transport.SetSystemProxy);
+            Assert.Equal(expectedApiBase, host.Config!.ApiBase);
+            Assert.Equal(expectedSetSystemProxy, host.Config.SetSystemProxy);
+            Assert.Equal("identity-jwt", host.Config.DeviceJwt);
+            Assert.Null(host.Config.ParentPin);
+            coordinator.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_BASE", savedApiBase);
+            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", savedSetProxy);
             store.Dispose();
             try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
         }

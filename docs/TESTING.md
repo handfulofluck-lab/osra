@@ -1599,6 +1599,15 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    limit), then `daily_limit_shield exhausted` (the block screen read it). `snapshot_written` without the second
    line, the second line first, or `daily_limit_threshold state_unavailable` fails the row (#1607, #1720).
 
+8. **Lock, Pause and Pause internet (#1089).** Use a signed build on the leased synthetic iPhone with Screen Time
+   approved. For each command, record the apply acknowledgment, check that Calculator is shielded, and open
+   OSRA Kids from its Home Screen icon. Repeat the Kids launch after force-quitting it. For Pause internet, also
+   check a neutral site in Safari. Verify Phone and emergency-dialer reachability without placing a call. Send the
+   matching release command, verify its acknowledgment, and open Calculator before handing back the phone.
+   Record the device OS and build, whether the failsafe registered, and whether the Screen Time rules that were
+   already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
+   exemption for Kids on the handset.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
