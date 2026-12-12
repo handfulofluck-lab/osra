@@ -28,7 +28,8 @@ import org.junit.Test
  *
  * Mutants:
  * - Revert any of the 8 tamper call sites back to `TamperAlertWorker.enqueue(` -> direct-send wiring row fails.
- * - Remove `if (tlsError)` from `TamperAlertWorker.shouldRetry` -> TLS retry cap row fails.
+ * - Return `GIVE_UP` (`Result.failure()`) on TLS past `MAX_TLS_ATTEMPTS_PER_ALERT` instead of
+ *   `SLOW_BACKOFF_REENQUEUE` -> TLS slow-backoff row fails for all 5 types + accessibility-off/restored.
  * - Remove `STALL_THRESHOLD_MS` or `RECOVERY_COOLDOWN_MS` check in `WorkerStallWatchdogPolicy` -> watchdog policy rows fail.
  * - Drop allowlist filtering in `formatStallLogLine` -> privacy-safe log row fails.
  * - Drop `PendingPingWorker.schedule(context)` from `WorkScheduler.scheduleAll` or `WorkConstraintMigration.runOnceIfNeeded`
@@ -42,48 +43,110 @@ class WorkerStallPartB1658Test {
     }
 
     @Test
-    fun `TLS exceptions are distinguished from plain offline network IOExceptions and capped`() {
+    fun `TLS exceptions slow to 15-minute re-enqueue past cap and never drop any tamper alert`() {
         assertTrue(TamperAlertWorker.isTlsException(SSLHandshakeException("cert mismatch")))
         assertTrue(TamperAlertWorker.isTlsException(SSLException("tls alert")))
         assertTrue(TamperAlertWorker.isTlsException(IOException("wrapped", SSLHandshakeException("bad chain"))))
         assertFalse(TamperAlertWorker.isTlsException(UnknownHostException("offline")))
         assertFalse(TamperAlertWorker.isTlsException(SocketTimeoutException("timeout")))
+        assertEquals(15L * 60L, TamperAlertWorker.TLS_SLOW_RETRY_DELAY_SECONDS)
 
-        // Offline network error still retries forever (Part A invariant).
-        assertTrue(
-            TamperAlertWorker.shouldRetry(
+        // Offline network error still retries linearly forever (Part A invariant).
+        assertEquals(
+            TamperAlertWorker.RetryAction.RETRY_LINEAR,
+            TamperAlertWorker.retryActionFor(
                 TamperAlertWorker.TYPE_ADMIN_REMOVED,
                 runAttemptCount = 50,
                 networkError = true,
                 tlsError = false,
             ),
         )
-        // TLS error stops at MAX_TLS_ATTEMPTS_PER_ALERT (Ahmed #1659 note 7619096332).
-        assertTrue(
-            TamperAlertWorker.shouldRetry(
-                TamperAlertWorker.TYPE_ADMIN_REMOVED,
-                runAttemptCount = TamperAlertWorker.MAX_TLS_ATTEMPTS_PER_ALERT - 1,
+
+        // All 5 direct-send tamper types + accessibility_restored + admin_removed + guard_triggered:
+        // TLS errors use linear retry below the cap, then slow to 15-minute re-enqueue — NEVER GIVE_UP.
+        val allTypes = listOf(
+            TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+            TamperAlertWorker.TYPE_ACCESSIBILITY_RESTORED,
+            TamperAlertWorker.TYPE_VPN_REVOKED,
+            TamperAlertWorker.TYPE_BLOCK_BYPASS,
+            TamperAlertWorker.TYPE_PIN_LOCKOUT,
+            TamperAlertWorker.TYPE_SETUP_INCOMPLETE,
+            TamperAlertWorker.TYPE_ADMIN_REMOVED,
+            TamperAlertWorker.TYPE_GUARD_TRIGGERED,
+        )
+        for (type in allTypes) {
+            assertEquals(
+                "$type below TLS cap uses linear retry",
+                TamperAlertWorker.RetryAction.RETRY_LINEAR,
+                TamperAlertWorker.retryActionFor(
+                    type = type,
+                    runAttemptCount = TamperAlertWorker.MAX_TLS_ATTEMPTS_PER_ALERT - 1,
+                    networkError = false,
+                    tlsError = true,
+                    tlsSlowMode = false,
+                ),
+            )
+            assertEquals(
+                "$type at TLS cap slows to 15-min re-enqueue instead of dropping",
+                TamperAlertWorker.RetryAction.SLOW_BACKOFF_REENQUEUE,
+                TamperAlertWorker.retryActionFor(
+                    type = type,
+                    runAttemptCount = TamperAlertWorker.MAX_TLS_ATTEMPTS_PER_ALERT,
+                    networkError = false,
+                    tlsError = true,
+                    tlsSlowMode = false,
+                ),
+            )
+            assertEquals(
+                "$type already in TLS slow mode stays on 15-min re-enqueue at attempt 0",
+                TamperAlertWorker.RetryAction.SLOW_BACKOFF_REENQUEUE,
+                TamperAlertWorker.retryActionFor(
+                    type = type,
+                    runAttemptCount = 0,
+                    networkError = false,
+                    tlsError = true,
+                    tlsSlowMode = true,
+                ),
+            )
+            assertTrue(
+                "$type past TLS cap must keep retrying (never Result.failure)",
+                TamperAlertWorker.shouldRetry(
+                    type = type,
+                    runAttemptCount = 50,
+                    networkError = false,
+                    tlsError = true,
+                    tlsSlowMode = true,
+                ),
+            )
+        }
+
+        // Ordinary non-network, non-TLS errors still cap at MAX_ATTEMPTS_PER_ALERT while accessibility never gives up.
+        assertEquals(
+            TamperAlertWorker.RetryAction.GIVE_UP,
+            TamperAlertWorker.retryActionFor(
+                TamperAlertWorker.TYPE_VPN_REVOKED,
+                runAttemptCount = TamperAlertWorker.MAX_ATTEMPTS_PER_ALERT,
                 networkError = false,
-                tlsError = true,
+                tlsError = false,
             ),
         )
-        assertFalse(
-            TamperAlertWorker.shouldRetry(
-                TamperAlertWorker.TYPE_ADMIN_REMOVED,
-                runAttemptCount = TamperAlertWorker.MAX_TLS_ATTEMPTS_PER_ALERT,
-                networkError = false,
-                tlsError = true,
-            ),
-        )
-        assertFalse(
-            "broken TLS caps accessibility_off too so battery cannot drain forever",
-            TamperAlertWorker.shouldRetry(
+        assertEquals(
+            TamperAlertWorker.RetryAction.RETRY_LINEAR,
+            TamperAlertWorker.retryActionFor(
                 TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                runAttemptCount = TamperAlertWorker.MAX_TLS_ATTEMPTS_PER_ALERT,
+                runAttemptCount = TamperAlertWorker.MAX_ATTEMPTS_PER_ALERT,
                 networkError = false,
-                tlsError = true,
+                tlsError = false,
             ),
         )
+
+        // Verify production worker catch block wires SLOW_BACKOFF_REENQUEUE to 15-min delayed re-enqueue.
+        val workerSrc = readSource("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
+        assertTrue(workerSrc.contains("RetryAction.SLOW_BACKOFF_REENQUEUE ->"))
+        assertTrue(workerSrc.contains("reenqueueWithSlowTlsBackoff(type)"))
+        assertTrue(workerSrc.contains("setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)"))
+        assertTrue(workerSrc.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
+        assertTrue(workerSrc.contains("KEY_TLS_SLOW_MODE to true"))
     }
 
     @Test
