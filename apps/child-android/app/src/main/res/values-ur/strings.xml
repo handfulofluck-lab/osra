@@ -501,6 +501,8 @@
     <string name="c03_reply_granted_line">آپ کے والدین نے آپ کو مزید اسکرین ٹائم دے دیا ہے۔</string>
     <string name="c03_reply_declined_title">آج نہیں</string>
     <string name="c03_reply_declined_line">آپ کے والدین نے ابھی اضافی وقت شامل نہیں کیا۔</string>
+    <string name="time_request_notice_approved">آپ کے والدین نے %1$s کا اضافہ کیا۔</string>
+    <string name="time_request_notice_declined">آج نہیں۔ وقت شامل نہیں کیا گیا۔</string>
     <string name="c03_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
     <string name="c03_no_daily_limit">ابھی اسکرین ٹائم کی کوئی روزانہ حد فعال نہیں ہے۔</string>
     <string name="c03_footer_honest">آپ کو جواب \"درخواستیں\" میں نظر آئے گا۔ ایک وقت میں ایک درخواست۔</string>
