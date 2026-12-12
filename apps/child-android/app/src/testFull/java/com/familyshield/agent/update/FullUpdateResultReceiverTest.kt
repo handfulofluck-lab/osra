@@ -8,7 +8,6 @@ import androidx.core.content.IntentCompat
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.telemetry.UsageReporter
-import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -33,17 +32,17 @@ class FullUpdateResultReceiverTest {
         Mockito.`when`(intent.getLongExtra(FullUpdater.EXTRA_TARGET_VERSION, 0L)).thenReturn(3L)
         val confirmation = Mockito.mock(Intent::class.java)
         val pending = Mockito.mock(BroadcastReceiver.PendingResult::class.java)
-        val receiver = Mockito.spy(FullUpdater.ResultReceiver())
-        Mockito.doReturn(pending).`when`(receiver).goAsync()
-        Mockito.doNothing().`when`(receiver).showInstallConfirmation(
-            Mockito.any(Context::class.java) ?: context,
-            Mockito.any(Intent::class.java) ?: confirmation,
-        )
         val settings = Mockito.mock(AgentSettings::class.java)
         val reporter = Mockito.mock(UsageReporter::class.java)
         val entry = Mockito.mock(WorkerEntryPoint::class.java)
         Mockito.`when`(entry.agentSettings()).thenReturn(settings)
         Mockito.`when`(entry.usageReporter()).thenReturn(reporter)
+        val receiver = Mockito.spy(FullUpdater.ResultReceiver(entry))
+        Mockito.doReturn(pending).`when`(receiver).goAsync()
+        Mockito.doNothing().`when`(receiver).showInstallConfirmation(
+            Mockito.any(Context::class.java) ?: context,
+            Mockito.any(Intent::class.java) ?: confirmation,
+        )
         val response = CompletableDeferred<Unit>()
         runBlocking {
             Mockito.doAnswer {
@@ -55,20 +54,10 @@ class FullUpdateResultReceiverTest {
 
         val future = executor.submit {
             Mockito.mockStatic(IntentCompat::class.java).use { intentCompat ->
-                Mockito.mockStatic(EntryPointAccessors::class.java).use { entryPoints ->
-                    intentCompat.`when`<Intent> {
-                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                    }.thenReturn(confirmation)
-                    entryPoints.`when`<WorkerEntryPoint> {
-                        EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
-                    }.thenReturn(entry)
-                    try {
-                        receiver.onReceive(context, intent)
-                    } catch (error: Throwable) {
-                        error.printStackTrace()
-                        throw error
-                    }
-                }
+                intentCompat.`when`<Intent> {
+                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                }.thenReturn(confirmation)
+                receiver.onReceive(context, intent)
             }
         }
         try {

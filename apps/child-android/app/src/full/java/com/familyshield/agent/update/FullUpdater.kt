@@ -149,7 +149,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         return BytesWritten(size, digest.digest().joinToString("") { "%02x".format(it) })
     }
 
-    open class ResultReceiver : BroadcastReceiver() {
+    open class ResultReceiver(private val workerEntryPoint: WorkerEntryPoint? = null) : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != RESULT_ACTION) return
             val state = FullUpdateState(context)
@@ -218,6 +218,19 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             reporter?.let { reportCapabilitiesAsync(it) }
         }
 
+        private fun reportInstallOutcome(context: Context, result: String, failureCode: String? = null): UsageReporter? {
+            val state = FullUpdateState(context)
+            val previous = state.updateReport()
+            val entry = workerEntryPoint ?: EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
+            val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
+                entry.agentSettings().usesStagingTestUpdateChannel()
+            val channel = previous?.channel ?: FullUpdateConfig.channelForBuild(useStagingTestChannel) ?: return null
+            val record = state.recordCheckResult(channel, System.currentTimeMillis(), result, failureCode)
+            if (record != UpdateRecordResult.WRITTEN) return null
+            val next = state.updateReport() ?: return null
+            return if (UpdateReportPolicy.shouldReportImmediately(previous, next)) entry.usageReporter() else null
+        }
+
         internal open fun showInstallConfirmation(context: Context, guide: Intent) {
             FullUpdateNotice.show(context, guide, R.string.full_update_install)
         }
@@ -242,19 +255,6 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
         private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
-
-        private fun reportInstallOutcome(context: Context, result: String, failureCode: String? = null): UsageReporter? {
-            val state = FullUpdateState(context)
-            val previous = state.updateReport()
-            val entry = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
-            val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
-                entry.agentSettings().usesStagingTestUpdateChannel()
-            val channel = previous?.channel ?: FullUpdateConfig.channelForBuild(useStagingTestChannel) ?: return null
-            val record = state.recordCheckResult(channel, System.currentTimeMillis(), result, failureCode)
-            if (record != UpdateRecordResult.WRITTEN) return null
-            val next = state.updateReport() ?: return null
-            return if (UpdateReportPolicy.shouldReportImmediately(previous, next)) entry.usageReporter() else null
-        }
 
         internal fun retainedDir(context: Context): File = File(context.filesDir, RETAINED_DIR_NAME)
 
