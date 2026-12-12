@@ -330,30 +330,22 @@ class SearchCapture internal constructor(
         nowMs: Long,
     ): Boolean {
         val hasHostOnly = bars.any { bar -> SearchQueryPolicy.searchEngineHost(bar.text) != null }
-        val hasOmnibox = bars.any { bar -> SearchQueryPolicy.isOmniboxTermsCandidate(bar.text, bar.hint) }
+        val hasOmnibox = bars.any { bar ->
+            SearchQueryPolicy.isOmniboxTermsBarId(bar.viewId) &&
+                SearchQueryPolicy.isOmniboxTermsCandidate(bar.text, bar.hint)
+        }
         val shape = when {
             hasHostOnly -> SearchCaptureDiagPolicy.ElidedShape.HOST_ONLY
             hasOmnibox -> SearchCaptureDiagPolicy.ElidedShape.OMNIBOX
             else -> SearchCaptureDiagPolicy.ElidedShape.NONE
         }
         if (shape == SearchCaptureDiagPolicy.ElidedShape.NONE) {
-            val decision = skipLogThrottle.evaluate("$pkg:elided_probe:none", nowMs)
-            if (decision.emit) {
-                Log.i(TAG, SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles = 0, fields = 0))
-            }
+            logElidedProbe(pkg, shape, titles = 0, fields = 0, nowMs = nowMs)
             return false
         }
 
         val signals = collectBrowserPageSignals(pkg, root)
-        Log.i(
-            TAG,
-            SearchCaptureDiagPolicy.formatElidedProbe(
-                pkg = pkg,
-                shape = shape,
-                titles = signals.pageTitles.size,
-                fields = signals.inPageFields.size,
-            ),
-        )
+        logElidedProbe(pkg, shape, titles = signals.pageTitles.size, fields = signals.inPageFields.size, nowMs = nowMs)
         if (signals.pageTitles.isEmpty() && signals.inPageFields.isEmpty()) return false
 
         for (bar in bars) {
@@ -541,6 +533,20 @@ class SearchCapture internal constructor(
                 }
             }
             Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, RETRY_DELAYS_MS.size))
+        }
+    }
+
+    private fun logElidedProbe(
+        pkg: String,
+        shape: SearchCaptureDiagPolicy.ElidedShape,
+        titles: Int,
+        fields: Int,
+        nowMs: Long,
+    ) {
+        val key = "$pkg:elided_probe:${shape.wire}:$titles:$fields"
+        val decision = skipLogThrottle.evaluate(key, nowMs)
+        if (decision.emit) {
+            Log.i(TAG, SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles, fields))
         }
     }
 

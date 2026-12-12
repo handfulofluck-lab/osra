@@ -496,12 +496,140 @@ class ChromeSearchElision1819Test {
             )
             capture.onAccessibilityEvent(browserEvent(), { nonMatchingRoot }, nowMs = 24_000L, foregroundPackage = "com.android.chrome")
 
+            // 5. Negative (Codex review): engine-branded title that does NOT corroborate this query +
+            //    matching generic editable field (NO search-box role) -> REJECTED.
+            val engineTitleGenericFieldRoot = browserRoot(
+                urlBarText = "draft note",
+                urlBarHint = "Search Google or type URL",
+                webViewContentDesc = "older query - Google Search",
+                inPageSearchBoxText = "draft note",
+                inPageSearchBoxViewId = null,
+                inPageSearchBoxHint = "Write a comment",
+                inPageSearchBoxContentDesc = null,
+                inPageSearchBoxRoleDesc = null,
+            )
+            capture.onAccessibilityEvent(browserEvent(), { engineTitleGenericFieldRoot }, nowMs = 24_800L, foregroundPackage = "com.android.chrome")
+
             assertTrue("expected both valid title-free search-box queries to post", latch.await(2, TimeUnit.SECONDS))
             assertEquals(2, posted.size)
             assertEquals("google", posted[0].engine)
             assertEquals("vape shops near me", posted[0].query)
             assertEquals("web", posted[1].engine)
             assertEquals("solar panel kit", posted[1].query)
+
+            // 6. Positive (Codex review): engine-branded title supplies the engine when a REAL search-box field matches.
+            assertEquals(
+                SearchQueryPolicy.BrowserSearch("bing", "climate data"),
+                SearchQueryPolicy.omniboxTermsBrowserSearch(
+                    packageId = "com.android.chrome",
+                    viewId = "com.android.chrome:id/url_bar",
+                    addressBarText = "climate data",
+                    addressBarHint = "Search or type web address",
+                    signals = SearchQueryPolicy.BrowserPageSignals(
+                        pageTitles = listOf("Bing Results - Bing"),
+                        inPageFields = listOf(SearchQueryPolicy.InPageField("climate data", hasSearchBoxRole = true)),
+                    ),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `security R3 - rejects substring engine spoofs, Google Travel, and title-showing Firefox url_bar_title in shape 2`() {
+        // Mutant (Ahmed R3 #1): substring checks (`"bing" in suffix`, `"brave" in suffix`, `"yahoo" in suffix`) let
+        // arbitrary websites forge parent search alerts via titles like "X - Rock Climbing Club", "X - Braveheart", "X - Yahoo Finance".
+        for (spoofTitle in listOf(
+            "vape - Rock Climbing Club",
+            "vape - Braveheart",
+            "vape - Yahoo Finance",
+            "vape - Google Travel",
+            "vape - Bing Maps",
+            "vape - Yandex Music",
+            "vape - DuckDuckGo Privacy",
+        )) {
+            assertNull(
+                "spoofed brand suffix must never match omnibox terms: $spoofTitle",
+                SearchQueryPolicy.omniboxTermsBrowserSearch(
+                    packageId = "com.android.chrome",
+                    viewId = "com.android.chrome:id/url_bar",
+                    addressBarText = "vape",
+                    addressBarHint = null,
+                    signals = SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf(spoofTitle)),
+                ),
+            )
+        }
+        // Ahmed R3 #4: Google Travel on host-only google.com + matching search field is rejected.
+        assertNull(
+            SearchQueryPolicy.hostOnlyBrowserSearch(
+                packageId = "com.android.chrome",
+                viewId = "com.android.chrome:id/url_bar",
+                addressBarText = "google.com",
+                signals = SearchQueryPolicy.BrowserPageSignals(
+                    pageTitles = listOf("paris hotels - Google Travel"),
+                    inPageFields = listOf(SearchQueryPolicy.InPageField("paris hotels", hasSearchBoxRole = true)),
+                ),
+            ),
+        )
+
+        // Mutant (Ahmed R3 #2): allowing Firefox `url_bar_title` into Shape 2 lets any website match its own `<title>`
+        // against an in-page `<input aria-label="Search">` and fabricate a parent alert with engine=web.
+        assertFalse(SearchQueryPolicy.isOmniboxTermsBarId("org.mozilla.firefox:id/url_bar_title"))
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted)
+            val spoofedFirefoxRoot = browserRoot(
+                pkg = "org.mozilla.firefox",
+                urlBarId = "org.mozilla.firefox:id/url_bar_title",
+                urlBarText = "spoofed webpage text",
+                inPageSearchBoxText = "spoofed webpage text",
+                inPageSearchBoxHint = null,
+                inPageSearchBoxContentDesc = "Search",
+            )
+            capture.onAccessibilityEvent(
+                browserEvent("org.mozilla.firefox"),
+                { spoofedFirefoxRoot },
+                nowMs = 28_000L,
+                foregroundPackage = "org.mozilla.firefox",
+            )
+            assertEquals("title-showing Firefox url_bar_title must never trigger Shape 2", 0, posted.size)
+        }
+        // Full URL on Firefox url_bar_title remains supported (requires listed search-engine host + ?q=).
+        assertEquals(
+            SearchQueryPolicy.BrowserSearch("google", "vape"),
+            SearchQueryPolicy.browserSearch("org.mozilla.firefox", "org.mozilla.firefox:id/url_bar_title", "google.com/search?q=vape"),
+        )
+    }
+
+    @Test
+    fun `elided_probe diagnostic is throttled per shape and counts across 750ms reads`() {
+        // Mutant (Claude pairing / Ahmed #3): log elided_probe unconditionally -> 80 lines/min while resting on a results page.
+        val logged = mutableListOf<String>()
+        Mockito.mockStatic(Log::class.java).use { mockedLog ->
+            mockedLog.`when`<Int> { Log.i(Mockito.anyString(), Mockito.anyString()) }.thenAnswer { inv ->
+                logged.add(inv.getArgument(1))
+                0
+            }
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted)
+            val root = browserRoot(urlBarText = "google.com", titleBarText = "Google")
+            capture.onAccessibilityEvent(browserEvent(), { root }, nowMs = 80_000L, foregroundPackage = "com.android.chrome")
+            capture.onAccessibilityEvent(browserEvent(), { root }, nowMs = 81_000L, foregroundPackage = "com.android.chrome")
+            capture.onAccessibilityEvent(browserEvent(), { root }, nowMs = 82_000L, foregroundPackage = "com.android.chrome")
+
+            val probes = logged.filter { it.startsWith("search_stage=elided_probe ") }
+            assertEquals("repeated identical host_only elided_probe inside 60s must log once", 1, probes.size)
+            assertEquals("search_stage=elided_probe pkg=com.android.chrome titles=1 fields=0 shape=host_only", probes.single())
+
+            // Changing counts (e.g. WebView field appears) logs immediately under its own key.
+            val rootWithField = browserRoot(
+                urlBarText = "google.com",
+                titleBarText = "Google",
+                inPageSearchBoxText = "draft",
+            )
+            capture.onAccessibilityEvent(browserEvent(), { rootWithField }, nowMs = 83_000L, foregroundPackage = "com.android.chrome")
+            val updatedProbes = logged.filter { it.startsWith("search_stage=elided_probe ") }
+            assertEquals(2, updatedProbes.size)
+            assertEquals("search_stage=elided_probe pkg=com.android.chrome titles=1 fields=1 shape=host_only", updatedProbes[1])
         }
     }
 

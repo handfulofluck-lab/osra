@@ -291,7 +291,47 @@ object SearchQueryPolicy {
         "photos", "play", "account", "accounts", "scholar", "mail", "gmail", "calendar",
         "meet", "classroom", "finance", "flights", "shopping", "books", "earth", "keep",
         "privacy", "terms", "support", "help", "store", "cloud", "workspace",
+        "travel", "hotels", "patents", "trends", "arts", "culture", "alerts", "groups",
+        "tasks", "contacts", "voice", "chat", "fi", "home", "tv", "podcasts", "gemini",
+        "bard", "notebooklm", "analytics", "ads", "adsense", "developer", "developers",
+        "fonts", "colab", "kaggle",
     )
+
+    private val bingNonSearchProductWords = setOf(
+        "maps", "news", "travel", "shop", "shopping", "images", "videos", "translator",
+        "translate", "weather", "finance", "sports", "rewards", "wallpaper", "chat", "copilot",
+    )
+
+    private val yandexNonSearchProductWords = setOf(
+        "maps", "mail", "music", "taxi", "go", "market", "disk", "drive", "translate",
+        "weather", "news", "video", "games", "карта", "карты", "почта", "музыка",
+        "маркет", "диск", "переводчик", "погода",
+    )
+
+    private val ddgNonSearchProductWords = setOf("blog", "help", "privacy", "about", "careers", "news")
+    private val ecosiaNonSearchProductWords = setOf("blog", "about", "privacy", "help", "news", "financial", "tree", "trees", "plant", "plants")
+    private val startpageNonSearchProductWords = setOf("blog", "about", "privacy", "support", "help")
+
+    private val explicitSearchTokens = setOf(
+        "search", "results", "بحث", "نتائج", "recherche", "penelusuran", "carian", "ara", "تلاش", "suche", "buscar", "cerca", "pesquisa", "поиск", "検索", "搜索", "搜尋", "검색",
+    )
+
+    /**
+     * #1819 (Ahmed R3 review): address-bar ids that can display the webpage's own `<title>` rather
+     * than browser-controlled omnibox terms. Excluded from Shape 2 omnibox-terms capture so a
+     * webpage cannot spoof a search by matching its `<title>` against an in-page input.
+     */
+    private val titleShowingBarIds = setOf(
+        "org.mozilla.firefox:id/url_bar_title",
+    )
+
+    private val wordSplitRegex = Regex("[^\\p{L}\\p{N}]+")
+
+    fun isOmniboxTermsBarId(viewId: String?): Boolean {
+        if (viewId == null || viewId in titleShowingBarIds) return false
+        val localId = viewId.substringAfter(":id/", viewId).lowercase()
+        return !localId.endsWith("_title") && localId != "title"
+    }
 
     private val internalUrlPrefixes = listOf(
         "about:", "chrome:", "edge:", "brave:", "opera:", "vivaldi:", "javascript:", "data:", "content:", "view-source:",
@@ -465,22 +505,36 @@ object SearchQueryPolicy {
     private fun inferWebEngineFromBrandSuffix(suffixRaw: String): String? {
         val suffix = suffixRaw.trim().lowercase()
         if (suffix.isEmpty()) return null
-        if ("google" in suffix) {
-            val tokens = suffix.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-            if (tokens.any { it in googleNonSearchProductWords }) return null
-            // Require another word alongside "google" (e.g. "Google Search", "بحث Google", "Google Suche"),
-            // so bare "Google" alone is never ambiguous with non-search pages unless corroborated with a host.
-            return if (suffix != "google") "google" else null
-        }
+        matchResultsSuffixEngine(suffix, expectedEngine = null)?.let { return it }
+        val tokens = suffix.split(wordSplitRegex).filter { it.isNotEmpty() }.toSet()
+        if (tokens.isEmpty()) return null
         return when {
-            "bing" in suffix -> "bing"
-            "duckduckgo" in suffix -> "duckduckgo"
-            "yahoo" in suffix -> "yahoo"
-            "yandex" in suffix || "яндекс" in suffix -> "yandex"
-            "brave" in suffix -> "brave"
-            "ecosia" in suffix -> "ecosia"
-            "startpage" in suffix -> "startpage"
-            "baidu" in suffix || "百度" in suffix -> "baidu"
+            "google" in tokens -> {
+                if (tokens.any { it in googleNonSearchProductWords }) null
+                else if (tokens.size > 1) "google" else null
+            }
+            "bing" in tokens -> {
+                if (tokens.any { it in bingNonSearchProductWords }) null else "bing"
+            }
+            "duckduckgo" in tokens -> {
+                if (tokens.any { it in ddgNonSearchProductWords }) null else "duckduckgo"
+            }
+            "yahoo" in tokens -> {
+                if (tokens.any { it in explicitSearchTokens }) "yahoo" else null
+            }
+            "yandex" in tokens || "яндекс" in tokens -> {
+                if (tokens.any { it in yandexNonSearchProductWords }) null else "yandex"
+            }
+            "brave" in tokens -> {
+                if (tokens.any { it in explicitSearchTokens }) "brave" else null
+            }
+            "ecosia" in tokens -> {
+                if (tokens.any { it in ecosiaNonSearchProductWords }) null else "ecosia"
+            }
+            "startpage" in tokens -> {
+                if (tokens.any { it in startpageNonSearchProductWords }) null else "startpage"
+            }
+            "百度搜索" in suffix || ("baidu" in tokens && tokens.any { it in explicitSearchTokens }) -> "baidu"
             else -> null
         }
     }
@@ -578,16 +632,17 @@ object SearchQueryPolicy {
     private fun inferEngineFromOmniboxHint(hint: String?): String? {
         val clean = hint?.trim()?.lowercase().orEmpty()
         if (clean.isEmpty()) return null
+        val tokens = clean.split(wordSplitRegex).filter { it.isNotEmpty() }.toSet()
         return when {
-            "google" in clean -> "google"
-            "bing" in clean -> "bing"
-            "duckduckgo" in clean -> "duckduckgo"
-            "yahoo" in clean -> "yahoo"
-            "yandex" in clean || "яндекс" in clean -> "yandex"
-            "brave" in clean -> "brave"
-            "ecosia" in clean -> "ecosia"
-            "startpage" in clean -> "startpage"
-            "baidu" in clean || "百度" in clean -> "baidu"
+            "google" in tokens -> "google"
+            "bing" in tokens -> "bing"
+            "duckduckgo" in tokens -> "duckduckgo"
+            "yahoo" in tokens -> "yahoo"
+            "yandex" in tokens || "яндекс" in tokens -> "yandex"
+            "brave" in tokens -> "brave"
+            "ecosia" in tokens -> "ecosia"
+            "startpage" in tokens -> "startpage"
+            "baidu" in tokens || "百度" in clean -> "baidu"
             else -> null
         }
     }
@@ -651,6 +706,7 @@ object SearchQueryPolicy {
         allowLookalike: Boolean = false,
     ): BrowserSearch? {
         if (!isAcceptedAddressBar(packageId, viewId, allowLookalike)) return null
+        if (!isOmniboxTermsBarId(viewId)) return null
         if (searchResultsQuery(addressBarText) != null) return null
         if (!isOmniboxTermsCandidate(addressBarText, addressBarHint)) return null
         val query = validSearchQuery(addressBarText) ?: return null
@@ -671,18 +727,15 @@ object SearchQueryPolicy {
             }
         }
 
-        // Title-free / non-standard-title WebView fallback (Flip4 Chrome 158): require exact match with
-        // an unfocused in-page WebView field carrying an explicit search-box role when no title corroborated.
+        // Field fallback (Flip4 Chrome 158, Codex review): whenever no title corroborated this exact
+        // query, ALWAYS require an explicit search-box role on the matching in-page WebView field —
+        // never accept a generic editable field even if a title carries engine branding.
         for (field in signals.inPageFields) {
+            if (!field.hasSearchBoxRole) continue
             val fieldQuery = validSearchQuery(field.text) ?: continue
             if (!fieldQuery.equals(query, ignoreCase = true)) continue
-            if (titleEngine != null) {
-                return BrowserSearch(titleEngine, query)
-            }
-            if (field.hasSearchBoxRole) {
-                val engine = inferEngineFromOmniboxHint(addressBarHint) ?: "web"
-                return BrowserSearch(engine, query)
-            }
+            val engine = titleEngine ?: inferEngineFromOmniboxHint(addressBarHint) ?: "web"
+            return BrowserSearch(engine, query)
         }
         return null
     }
