@@ -127,6 +127,7 @@ class AskParentActivity : ComponentActivity() {
                 activeRequestId = activeReqId,
                 pendingSentAtMs = effectiveSentAtMs,
                 excludedDecisionKeys = pendingSeenDecisionKeys(),
+                shownKind = resolved.kind,
             )
             if (matchedKeys.isNotEmpty()) {
                 TimeRequestNoticeStore.markHandledInForeground(this, activeReqId, matchedKeys)

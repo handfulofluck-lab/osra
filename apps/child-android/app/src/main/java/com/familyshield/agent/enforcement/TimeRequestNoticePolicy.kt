@@ -59,23 +59,30 @@ object TimeRequestNoticePolicy {
         NOTIFICATION_ID_BASE + ((decisionKey.hashCode() and 0x7fffffff) % NOTIFICATION_ID_SPAN)
 
     /**
-     * Returns the projected server decision keys that genuinely match the pending child request.
-     * A live `bonus_time` grant without a matching server decision returns an empty set so a
-     * standalone "Add time" grant can never consume an open time request (#1710, Codex review).
+     * Returns the projected server decision keys that genuinely match the pending child request
+     * and the reply kind actually shown in foreground. A live `bonus_time` grant shown as
+     * [TimeRequestReplyKind.GRANTED] returns an empty set when only a `"decline"` decision exists,
+     * so a never-shown decline is never consumed and still surfaces as a notice (#1710, Codex review).
      */
     fun matchingDecisionKeys(
         decisions: List<RequestDecisionDto>,
         activeRequestId: String?,
         pendingSentAtMs: Long,
         excludedDecisionKeys: Set<String> = emptySet(),
+        shownKind: TimeRequestReplyKind? = null,
     ): Set<String> {
         val normalizedReqId = activeRequestId?.trim()?.takeIf { it.isNotEmpty() }
         val matched = LinkedHashSet<String>()
         for (entry in decisions) {
             if (!entry.requestType.equals("time", ignoreCase = true)) continue
-            val isGrant = entry.decision.equals("grant", ignoreCase = true) && (entry.minutes ?: 0) > 0
-            val isDecline = entry.decision.equals("decline", ignoreCase = true)
-            if (!isGrant && !isDecline) continue
+            val entryKind = when {
+                entry.decision.equals("grant", ignoreCase = true) && (entry.minutes ?: 0) > 0 ->
+                    TimeRequestReplyKind.GRANTED
+                entry.decision.equals("decline", ignoreCase = true) ->
+                    TimeRequestReplyKind.DECLINED
+                else -> continue
+            }
+            if (shownKind != null && entryKind != shownKind) continue
             val resolvedMs = parseIsoMs(entry.resolvedAt) ?: continue
             if (resolvedMs < pendingSentAtMs - RequestReplyPolicy.CLOCK_SKEW_MS) continue
             val key = RequestReplyPolicy.decisionKey(entry)

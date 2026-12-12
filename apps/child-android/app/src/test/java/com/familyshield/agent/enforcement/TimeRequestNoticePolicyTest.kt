@@ -448,7 +448,64 @@ class TimeRequestNoticePolicyTest {
             ?: File("app/src/main/java/com/familyshield/agent/ui/request/AskParentActivity.kt")
         val askCode = askPath.readText(Charsets.UTF_8)
         assertTrue(askCode.contains("TimeRequestNoticePolicy.matchingDecisionKeys("))
+        assertTrue(askCode.contains("shownKind = resolved.kind"))
         assertTrue(askCode.contains("if (matchedKeys.isNotEmpty())"))
+    }
+
+    @Test
+    fun liveBonusAndMatchingDeclineAtSameRecheckDoesNotConsumeDecline() {
+        // Mutant (#1710, Codex 7640260176 / Claude 7640278847): dropping `shownKind` filtering in
+        // `matchingDecisionKeys` consumes the matching decline key when `resolveTimeRequestReply`
+        // showed GRANTED from a standalone live bonus, leaving 0 notices after leaving the screen.
+        val tracked0 = listOf(TrackedTimeRequest(requestId = "req-combo", sentAtMs = baseMs))
+        val decline = RequestDecisionDto(
+            requestType = "time",
+            requestId = "req-combo",
+            decision = "decline",
+            resolvedAt = "2026-12-12T00:17:00Z",
+        )
+
+        // Same recheck observes BOTH a standalone live bonus (+15m) AND the projected decline for req-combo.
+        val resolved = RequestReplyPolicy.resolveTimeRequestReply(
+            isWaiting = true,
+            pendingSentAtMs = baseMs,
+            baselineBonusMinutes = 0,
+            currentBonusMinutes = 15,
+            decisions = listOf(decline),
+            liveGrantedMinutes = 15,
+            activeRequestId = "req-combo",
+        )
+        assertEquals(TimeRequestReplyKind.GRANTED, resolved?.kind)
+
+        // Foreground showed GRANTED, NOT DECLINED -> decline decision key must NOT be used up.
+        val matched = TimeRequestNoticePolicy.matchingDecisionKeys(
+            decisions = listOf(decline),
+            activeRequestId = "req-combo",
+            pendingSentAtMs = baseMs,
+            shownKind = resolved!!.kind,
+        )
+        assertTrue(matched.isEmpty())
+
+        val (tracked1, announced1) = TimeRequestNoticePolicy.applyForegroundHandled(
+            trackedRequests = tracked0,
+            announcedKeys = emptySet(),
+            requestId = "req-combo",
+            matchedDecisionKeys = matched,
+        )
+        assertEquals(1, tracked1.size)
+        assertTrue(announced1.isEmpty())
+
+        // After leaving AskParentActivity, the never-shown decline gets its own notice once.
+        val afterLeaving = TimeRequestNoticePolicy.selectNewNotices(
+            decisions = listOf(decline),
+            trackedRequests = tracked1,
+            announcedKeys = announced1,
+            askParentInForeground = false,
+            nowMs = baseMs + 120_000L,
+        )
+        assertEquals(1, afterLeaving.notices.size)
+        assertEquals(TimeRequestReplyKind.DECLINED, afterLeaving.notices.single().kind)
+        assertEquals("req-combo", afterLeaving.notices.single().matchedRequestId)
     }
 
     @Test
