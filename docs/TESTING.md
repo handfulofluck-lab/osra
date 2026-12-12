@@ -896,7 +896,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 446 macOS tests and checks named cases for pairing, HMAC signing,
+The discovery step requires 447 macOS tests and checks named cases for pairing, HMAC signing,
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location

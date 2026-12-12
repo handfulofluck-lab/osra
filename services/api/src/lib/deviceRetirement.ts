@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { storeAlertOnce, type AlertStore } from "./alerts.js";
+import { deviceLifecycleLockKey } from "./deviceCommands.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 
@@ -156,6 +157,12 @@ export async function retireSupersededDevices(
       };
 
       const txResult = await prisma.$transaction(async (tx) => {
+        // #1647 follow-up (osra-security#139 point 1): acquire the same per-device lifecycle lock
+        // held by `enqueueDeviceCommand` so no command can be enqueued on `old.id` mid-retirement.
+        if (typeof tx.$executeRaw === "function") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(old.id)}))`;
+        }
+
         // Re-verify inside the transaction that `current` itself has not been superseded by a newer
         // concurrent proof before migrating history onto it.
         const stillCurrent = await tx.device.findUnique({
@@ -170,29 +177,60 @@ export async function retireSupersededDevices(
           data: { deviceId: current.id },
         });
 
-        // #1647 Part 2 (Item D) + osra-security#114: record any un-acked commands from the retired
-        // enrollment as explicitly `expired` with `reason: "not_delivered"` so stale Lock/Ring commands
-        // never ambush a freshly paired phone AND never sit silently pending on a dead record.
-        const unackedRaw =
+        // #1647 Part 2 (Item D) + follow-up (osra-security#139 point 1): expire any un-acked
+        // commands on the retired row with `reason: "not_delivered"` and derive the parent-notice
+        // count/types strictly from the rows that actually transitioned to `expired` (never from
+        // an unchecked earlier read if a concurrent device ack settled one in between).
+        const candidatesRaw =
           typeof tx.deviceCommand.findMany === "function"
             ? await tx.deviceCommand.findMany({
                 where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
                 select: { id: true, type: true },
               })
             : [];
-        const unacked = Array.isArray(unackedRaw) ? unackedRaw : [];
-        const notDeliveredTypes = Array.from(new Set(unacked.map((c) => c.type).filter(Boolean)));
-        await tx.deviceCommand.updateMany({
+        const candidates = Array.isArray(candidatesRaw)
+          ? candidatesRaw.filter((c): c is { id: string; type: string } => typeof c?.id === "string" && c.id.length > 0)
+          : [];
+        const expiredResultPayload = {
+          reason: "not_delivered",
+          cause: "device_repaired",
+          supersededDeviceId: old.id,
+        };
+        let expiredRows: Array<{ id: string; type: string }> = [];
+        if (candidates.length > 0) {
+          const candidateIds = candidates.map((c) => c.id);
+          const expiredRes = await tx.deviceCommand.updateMany({
+            where: {
+              deviceId: old.id,
+              id: { in: candidateIds },
+              status: { in: ["pending", "delivered"] },
+            },
+            data: {
+              status: "expired",
+              result: expiredResultPayload,
+            },
+          });
+          const transitionedCount = typeof expiredRes?.count === "number" ? expiredRes.count : 0;
+          if (transitionedCount === candidates.length) {
+            expiredRows = candidates;
+          } else if (transitionedCount > 0) {
+            const confirmedRaw = await tx.deviceCommand.findMany({
+              where: { deviceId: old.id, id: { in: candidateIds }, status: "expired" },
+              select: { id: true, type: true },
+            });
+            expiredRows = Array.isArray(confirmedRaw) ? confirmedRaw : [];
+          }
+        }
+        const sweepRes = await tx.deviceCommand.updateMany({
           where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
           data: {
             status: "expired",
-            result: {
-              reason: "not_delivered",
-              cause: "device_repaired",
-              supersededDeviceId: old.id,
-            },
+            result: expiredResultPayload,
           },
         });
+        const sweepCount = typeof sweepRes?.count === "number" ? sweepRes.count : 0;
+        const notDeliveredCount = expiredRows.length + sweepCount;
+        const notDeliveredTypes = Array.from(new Set(expiredRows.map((c) => c.type).filter(Boolean)));
         await tx.deviceCommand.updateMany({
           where: { deviceId: old.id },
           data: { deviceId: current.id },
@@ -211,9 +249,10 @@ export async function retireSupersededDevices(
         if (familyId) {
           const replacedName = deviceDisplayName(old, "previous device");
           const newName = deviceDisplayName(current, "new device");
+          const typesNote = notDeliveredTypes.length > 0 ? ` (${notDeliveredTypes.join(", ")})` : "";
           const notDeliveredSuffix =
-            unacked.length > 0
-              ? ` ${unacked.length} pending command${unacked.length === 1 ? "" : "s"} (${notDeliveredTypes.join(", ")}) were not delivered before re-pair.`
+            notDeliveredCount > 0
+              ? ` ${notDeliveredCount} pending command${notDeliveredCount === 1 ? "" : "s"}${typesNote} were not delivered before re-pair.`
               : "";
           const stored = await storeAlertOnce(
             {
@@ -230,10 +269,10 @@ export async function retireSupersededDevices(
                 replacedModel: replacedName,
                 newDeviceId: current.id,
                 newModel: newName,
-                ...(unacked.length > 0
+                ...(notDeliveredCount > 0
                   ? {
-                      notDeliveredCommandCount: unacked.length,
-                      notDeliveredCommandTypes: notDeliveredTypes,
+                      notDeliveredCommandCount: notDeliveredCount,
+                      ...(notDeliveredTypes.length > 0 ? { notDeliveredCommandTypes: notDeliveredTypes } : {}),
                     }
                   : {}),
               },
