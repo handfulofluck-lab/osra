@@ -44,6 +44,12 @@ const serverAlertCategories = <String>[
 /// Human labels for values that cross the API boundary. Unknown values fall
 /// back to the raw API value rather than disappearing.
 extension AppLocalizationsLabels on AppLocalizations {
+  String blockedUpdateBody(Object? reason) => switch (reason) {
+        'notifications_blocked' => alertBodyUpdateNotificationsBlocked,
+        'verification_refused' => alertBodyUpdateVerificationRefused,
+        _ => alertBodyUpdateBlocked,
+      };
+
   String weekdayShort(int day) => switch (day) {
         1 => weekdayMon,
         2 => weekdayTue,

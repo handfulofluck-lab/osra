@@ -27,6 +27,13 @@ internal object FullUpdateResultPolicy {
         SYSTEM_FAILURE,
     }
 
+    const val REASON_VERIFICATION_REFUSED = "verification_refused"
+    const val REASON_NOTIFICATIONS_BLOCKED = "notifications_blocked"
+
+    // Only the explicit platform identifier is meaningful across OEMs. Never log raw status text.
+    fun verifierRefused(statusMessage: String?): Boolean =
+        statusMessage?.substringBefore(':')?.trim() == "INSTALL_FAILED_VERIFICATION_FAILURE"
+
     data class Classification(
         val outcome: Outcome,
         val reason: String? = null,
@@ -36,35 +43,44 @@ internal object FullUpdateResultPolicy {
      * Maps every [PackageInstaller] `EXTRA_STATUS` value to an [Outcome].
      *
      * User-caused refusals (`STATUS_FAILURE_ABORTED`, `STATUS_FAILURE_BLOCKED`) alert the parent
-     * at once **only** when [confirmationShown] is true — i.e. Android actually delivered
-     * `STATUS_PENDING_USER_ACTION` for this session so a confirmation screen reached the user.
+     * at once only when the app opened the system confirmation for this session. The pending-action
+     * callback alone does not mean a notice or confirmation was shown.
      * Pre-prompt OS/OEM refusals (e.g. MIUI `PKMSImpl: assertCallerAndPackage: Permission denied`
      * emitting `INSTALL_FAILED_ABORTED` before any prompt), generic `STATUS_FAILURE`, and
      * device/package errors (`CONFLICT`, `INCOMPATIBLE`, `INVALID`, `STORAGE`) classify as
      * [Outcome.SYSTEM_FAILURE] so the child is never falsely accused; the 24 h old-version
      * backstop covers those devices honestly.
      */
-    fun classify(status: Int, confirmationShown: Boolean = false): Classification = when (status) {
-        PackageInstaller.STATUS_PENDING_USER_ACTION -> Classification(Outcome.NEEDS_CONFIRMATION)
-        PackageInstaller.STATUS_SUCCESS -> Classification(Outcome.INSTALLED)
-        PackageInstaller.STATUS_FAILURE_ABORTED ->
-            if (confirmationShown) Classification(Outcome.DECLINED, REASON_ABORTED)
-            else Classification(Outcome.SYSTEM_FAILURE)
-        PackageInstaller.STATUS_FAILURE_BLOCKED ->
-            if (confirmationShown) Classification(Outcome.DECLINED, REASON_BLOCKED)
-            else Classification(Outcome.SYSTEM_FAILURE)
-        PackageInstaller.STATUS_FAILURE,
-        PackageInstaller.STATUS_FAILURE_CONFLICT,
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
-        PackageInstaller.STATUS_FAILURE_INVALID,
-        PackageInstaller.STATUS_FAILURE_STORAGE,
-        -> Classification(Outcome.SYSTEM_FAILURE)
-        else -> Classification(Outcome.SYSTEM_FAILURE)
+    fun classify(
+        status: Int,
+        confirmationShown: Boolean = false,
+        verificationRefused: Boolean = false,
+    ): Classification {
+        if (verificationRefused && status > PackageInstaller.STATUS_SUCCESS) {
+            return Classification(Outcome.SYSTEM_FAILURE, REASON_VERIFICATION_REFUSED)
+        }
+        return when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> Classification(Outcome.NEEDS_CONFIRMATION)
+            PackageInstaller.STATUS_SUCCESS -> Classification(Outcome.INSTALLED)
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (confirmationShown) Classification(Outcome.DECLINED, REASON_ABORTED)
+                else Classification(Outcome.SYSTEM_FAILURE)
+            PackageInstaller.STATUS_FAILURE_BLOCKED ->
+                if (confirmationShown) Classification(Outcome.DECLINED, REASON_BLOCKED)
+                else Classification(Outcome.SYSTEM_FAILURE)
+            PackageInstaller.STATUS_FAILURE,
+            PackageInstaller.STATUS_FAILURE_CONFLICT,
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+            PackageInstaller.STATUS_FAILURE_INVALID,
+            PackageInstaller.STATUS_FAILURE_STORAGE,
+            -> Classification(Outcome.SYSTEM_FAILURE)
+            else -> Classification(Outcome.SYSTEM_FAILURE)
+        }
     }
 
     /**
-     * Returns true only when `STATUS_PENDING_USER_ACTION` was recorded for this exact install
-     * session (and target build), so an earlier prompted session can never taint a subsequent
+     * Returns true only when opening confirmation was recorded for this exact install session
+     * and target build, so an earlier prompted session can never taint a subsequent
      * pre-prompt OEM refusal for the same build.
      */
     fun matchesPromptedSession(
@@ -191,17 +207,18 @@ internal object FullUpdateResultPolicy {
         childId: String,
         deviceId: String?,
         targetVersion: Long,
+        reason: String = REASON_SYSTEM_BLOCKED,
     ): AlertDto = AlertDto(
         childId = childId,
         deviceId = deviceId,
         severity = "warning",
         category = CATEGORY_UPDATE_DECLINED,
         title = "OSRA update needed on your child's phone",
-        body = "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+        body = "The phone could not update OSRA by itself. Open OSRA on that phone and follow the update instructions.",
         metadata = buildMap {
             put("type", TYPE_UPDATE_BLOCKED)
             if (targetVersion > 0L) put("targetBuild", targetVersion.toString())
-            put("reason", REASON_SYSTEM_BLOCKED)
+            put("reason", reason)
         },
         dedupeKey = blockedDedupeKey(deviceId, targetVersion),
     )

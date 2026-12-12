@@ -1496,7 +1496,9 @@
     }
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids perlu dikemas kini pada telefon anak anda",
-  "alertBodyUpdateBlocked": "Telefon tidak dapat mengemas kini OSRA Kids sendiri. Buka OSRA Kids pada telefon itu dan ketik pemberitahuan kemas kini untuk memasangnya.",
+  "alertBodyUpdateBlocked": "Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.",
+  "alertBodyUpdateNotificationsBlocked": "Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.",
+  "alertBodyUpdateVerificationRefused": "Android menyekat kemas kini OSRA Kids semasa pengesahan. Buka OSRA Kids pada telefon itu untuk menyemak kemas kini.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
   "playProtectUpdateWaitingTitle": "Kemas kini memerlukan satu ketikan pada telefon {childName}",

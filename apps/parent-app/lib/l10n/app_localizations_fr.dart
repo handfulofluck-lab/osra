@@ -5707,7 +5707,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyUpdateBlocked =>
-      'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et touchez la notification de mise à jour pour l’installer.';
+      'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.';
 
   @override
   String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';

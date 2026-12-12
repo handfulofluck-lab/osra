@@ -72,6 +72,7 @@ import com.familyshield.agent.telemetry.UsageReporter
 import com.familyshield.agent.vpn.FilterVpnService
 import com.familyshield.agent.vpn.SuggestiveSiteVisitReporter
 import com.familyshield.agent.vpn.VpnState
+import com.familyshield.agent.update.ChildUpdateSchedule
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -467,6 +468,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                     onUserPresentLockCheck()
                     evaluateLocationOffState(launchIfOff = true)
                     scheduleBedtimeBoundaryTick()
+                    ChildUpdateSchedule.resumePending(applicationContext)
                 }
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED,

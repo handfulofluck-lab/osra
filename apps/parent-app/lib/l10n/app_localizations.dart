@@ -8957,8 +8957,20 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyUpdateBlocked.
   ///
   /// In en, this message translates to:
-  /// **'The phone could not update OSRA Kids by itself. Open OSRA Kids on that phone and tap the update notice to install it.'**
+  /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
   String get alertBodyUpdateBlocked;
+
+  /// No description provided for @alertBodyUpdateNotificationsBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
+  String get alertBodyUpdateNotificationsBlocked;
+
+  /// No description provided for @alertBodyUpdateVerificationRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.'**
+  String get alertBodyUpdateVerificationRefused;
 
   /// No description provided for @playProtectPairingCardTitle.
   ///

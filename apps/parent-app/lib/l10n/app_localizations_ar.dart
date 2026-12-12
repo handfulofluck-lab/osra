@@ -5961,7 +5961,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyUpdateBlocked =>
-      'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.';
+      'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.';
 
   @override
   String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';

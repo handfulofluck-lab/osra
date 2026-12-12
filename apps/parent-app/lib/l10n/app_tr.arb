@@ -1545,7 +1545,9 @@
     }
   },
   "alertTitleUpdateBlockedGeneric": "Çocuğunuzun telefonunda OSRA Kids güncellemesi gerekli",
-  "alertBodyUpdateBlocked": "Telefon OSRA Kids'i kendiliğinden güncelleyemedi. O telefonda OSRA Kids'i açın ve yüklemek için güncelleme bildirimine dokunun.",
+  "alertBodyUpdateBlocked": "Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.",
+  "alertBodyUpdateNotificationsBlocked": "O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.",
+  "alertBodyUpdateVerificationRefused": "Android, doğrulama sırasında OSRA Kids güncellemesini engelledi. Güncellemeyi kontrol etmek için o telefonda OSRA Kids uygulamasını açın.",
   "playProtectPairingCardTitle": "Google Play Protect sorarsa",
   "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA Kids güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
   "playProtectUpdateWaitingTitle": "{childName} telefonunda güncelleme için bir dokunuş gerekiyor",
