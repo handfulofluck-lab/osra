@@ -160,6 +160,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            'accessibility_restored' => alertTitleAccessibilityRestored,
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'replaced' => alertTitleAgentUpdated,

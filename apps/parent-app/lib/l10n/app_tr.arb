@@ -1342,6 +1342,8 @@
   "alertBodyLocationDisabled": "Bu cihazda Konum Servisleri kapatıldı. Konum yeniden açılana kadar diğer uygulamalar engellenir.",
   "alertTitleLocationRestored": "Konum yeniden açıldı",
   "alertBodyLocationRestored": "Bu cihazda konum yeniden açıldı. Normal kullanım devam ediyor.",
+  "alertTitleAccessibilityRestored": "Erişilebilirlik yeniden açıldı",
+  "alertBodyAccessibilityRestored": "Bu cihazda erişilebilirlik yeniden açıldı. Koruma devam ediyor.",
   "commandRefusedLocationServicesDisabled": "{device} cihazında Konum kapalı olduğu için {command} çalıştırılamadı. Telefonun ayarlarından Konum'u açıp tekrar deneyin.",
   "homeAddPhoneTitle": "Telefon numaranızı ekleyin",
   "homeAddPhoneBody": "Çocuğunuz Ebeveyni ara seçeneğine dokunduğunda size ulaşabilmesi için doğrulanmış bir telefon numarası ekleyin.",

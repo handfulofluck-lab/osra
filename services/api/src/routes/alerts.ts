@@ -36,6 +36,7 @@ import {
 } from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -310,8 +311,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
       // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
       // still get the current row back.
-      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
-      shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
+      if (isSocial) {
+        // Record the review against the count at the same database transition without replacing metadata.
+        const count = await prisma.$executeRaw`
+          UPDATE "Alert"
+          SET "acknowledged" = TRUE,
+              "metadata" = CASE WHEN jsonb_typeof("metadata") = 'object'
+                THEN jsonb_set("metadata", '{reviewedFlaggedCount}', to_jsonb("attemptCount"), true)
+                ELSE "metadata" END
+          WHERE "id" = ${id} AND "acknowledged" = FALSE
+        `;
+        shouldBroadcastAck = count > 0;
+      } else {
+        const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+        shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      }
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
@@ -527,6 +542,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // #1706 (Claude ruling 7638064433): when accessibility comes back on after a reported off
+    // episode, stamp `restoredAt` on open accessibility_off / accessibility alerts WITHOUT setting
+    // `acknowledged: true` (the child phone never marks an alert reviewed), and store ONE calm
+    // `info` update (`alertTitleAccessibilityRestored` / `alertBodyAccessibilityRestored`, deduped
+    // per off/on pair, matching `location_restored`).
+    const isAccessibilityRestored =
+      category === "tamper" && acceptedMetadata.type === "accessibility_restored" && Boolean(effectiveDeviceId);
+    if (isAccessibilityRestored && effectiveDeviceId) {
+      await markOpenAccessibilityOffAlertsRestored({
+        deviceId: effectiveDeviceId,
+        familyId: child.familyId,
+        restoredAt: new Date(),
+        source: "accessibility_restored",
+      }).catch((err) => req.log.warn({ err, deviceId: effectiveDeviceId }, "accessibility restored metadata stamp failed"));
+    }
+
     // #1647 Part 2 (Item C): child phone clearing its pairing via the parent PIN posts
     // `unpaired_by_parent_pin` right before `clearPairing()`. Mark the enrollment offline/disconnected,
     // backfill `deviceFingerprint` if it was previously null (so the next re-pair from the same
@@ -567,6 +598,15 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveTitle = "Phone disconnected";
       effectiveBody = `${child.displayName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.`;
       effectiveSeverity = "critical";
+    }
+
+    if (isAccessibilityRestored) {
+      acceptedMetadata = {
+        type: "accessibility_restored",
+      };
+      effectiveTitle = "Accessibility turned back on";
+      effectiveBody = "Accessibility is back on for this device. Protection has resumed.";
+      effectiveSeverity = "info";
     }
 
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no

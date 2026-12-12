@@ -5193,6 +5193,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.';
 
   @override
+  String get alertTitleAccessibilityRestored => 'Accessibilité réactivée';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command n’a pas pu s’exécuter car la localisation est désactivée sur $device. Activez la localisation dans les paramètres du téléphone et réessayez.';
   }
