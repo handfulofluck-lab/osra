@@ -96,7 +96,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyLocationRestored: [],
   alertBodyDeviceReplaced: ["replacedModel", "newModel"],
   alertBodyVpnDetected: [],
-  alertBodyInstallRequest: [],
+  alertBodyAccessibilityRestored: [],
+  alertBodyBatteryExemptionLost: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
@@ -124,14 +125,17 @@ const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
   grooming: "alertBodyGrooming",
   tamper: "alertBodyTamper",
   vpn_detected: "alertBodyVpnDetected",
-  install_request: "alertBodyInstallRequest",
   unknown_contact: "alertBodyUnknownContact",
   ring: "alertBodyRingGeneric",
 };
 
 function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey; params: AlertBodyParams } {
+  const appDefaults = appAlertBodyFields(input.category, input.metadata);
+  if (appDefaults.bodyKey) return { bodyKey: appDefaults.bodyKey, params: appDefaults.params ?? {} };
   if (input.category === "tamper") {
     const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
+    if (type === "accessibility_restored") return { bodyKey: "alertBodyAccessibilityRestored", params: {} };
+    if (type === "battery_exemption_lost") return { bodyKey: "alertBodyBatteryExemptionLost", params: {} };
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
