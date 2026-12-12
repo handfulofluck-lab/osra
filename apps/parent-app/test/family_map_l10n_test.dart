@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' as fm;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -9,6 +13,7 @@ import 'package:familyshield_parent/features/children/command_messages.dart';
 import 'package:familyshield_parent/api/permission_errors.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -41,6 +46,58 @@ void main() {
     await tester.pumpAndSettle();
     return api;
   }
+
+  testWidgets('the focused iPhone fallback map keeps the named pin visible at 200%', (tester) async {
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pathProvider, (_) async => Directory.systemTemp.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    const ping = LocationPing(deviceId: 'dev-1', lat: 25.1121357, lng: 55.1921357, accuracyM: 14);
+    final latestPing = StateProvider<LocationPing>((_) => ping);
+    final api = FakeApiClient(standardRoutes());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        locationProvider('child-1').overrideWith((ref) => ref.watch(latestPing)),
+        geofencesProvider('child-1').overrideWith((_) => []),
+        geofencesProvider('child-2').overrideWith((_) => []),
+      ],
+      child: localizedTestApp(
+        FamilyMapScreen(focus: MapFocus.fromPing(ping, childId: 'child-1', label: 'Gate 3')),
+        locale: const Locale('ar'),
+        theme: ThemeData(platform: TargetPlatform.iOS),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final namedPin = find.byKey(const ValueKey('osmPin-child-1'));
+    expect(namedPin, findsOneWidget);
+    final glyph = find.descendant(of: namedPin, matching: find.byIcon(Icons.location_on));
+    // Top-aligning the marker contents moves the tip away from the reported fix.
+    final map = tester.getRect(find.byType(fm.FlutterMap));
+    final glyphBox = tester.getRect(glyph);
+    expect(glyphBox.center.dx, closeTo(map.center.dx, 1));
+    expect(glyphBox.bottom, closeTo(map.center.dy, 1));
+    // A fixed-height 72 dp marker overflows when the name and pin are stacked at 200%.
+    expect(tester.takeException(), isNull);
+    final layer = find.byType(fm.MarkerLayer);
+    List<fm.Marker> pins() => tester.widget<fm.MarkerLayer>(layer).markers;
+    // The current marker stands in for the focus only while both fixes match.
+    expect(pins(), hasLength(1));
+    final container = ProviderScope.containerOf(tester.element(layer), listen: false);
+    container.read(latestPing.notifier).state =
+        const LocationPing(deviceId: 'dev-1', lat: 25.114, lng: 55.193, accuracyM: 14);
+    await tester.pumpAndSettle();
+    expect(pins(), hasLength(2));
+    expect(pins().where((marker) => marker.point.latitude == ping.lat &&
+        marker.point.longitude == ping.lng), hasLength(1));
+  });
 
   testWidgets('the marker sheet reads in Arabic, its date included', (tester) async {
     final ping = LocationPing(deviceId: 'dev-1', lat: 25.3, lng: 51.5, timestamp: DateTime.utc(2026, 10, 27, 9, 30));
@@ -94,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requests.where((r) => r.method == 'POST').length, 1);
     expect(
-      find.text('«رن» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.'),
+      find.text('«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.'),
       findsOneWidget,
       reason: 'the refusal must be the mapped sentence, not the raw reason or a "queued" claim',
     );
@@ -109,7 +166,7 @@ void main() {
 
   test('commandRefusalText maps not_supported and hides unknown raw codes (R-ID-1)', () {
     expect(commandRefusalText(ar, 'ring', 'Pixel 7', 'not_supported'),
-        '«رن» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
+        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
     expect(commandRefusalText(ar, 'ring', 'Pixel 7', 'something_new'), isNot(contains('something_new')),
         reason: 'R-ID-1: raw internal reason codes must never reach the screen');
     expect(commandRefusalText(en, 'ring', 'Pixel 7', 'something_new'), en.commandFailed);
@@ -121,7 +178,7 @@ void main() {
   test('commandRefusalText explains a pause that never started', () {
     expect(
       commandRefusalText(ar, 'pause_internet', 'Pixel 7', 'web_filter_start_failed'),
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق OSRA هناك وحاول مجددًا.',
+      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.',
     );
     expect(
       commandRefusalText(en, 'pause_internet', 'Pixel 7', 'web_filter_start_failed'),
@@ -152,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('رنين الجهاز'));
     await tester.pumpAndSettle();
-    expect(find.text('لا تملك صلاحية إرسال «رن» إلى Pixel 7. يمكن لمالك العائلة منحك حق الوصول.'),
+    expect(find.text('لا تملك صلاحية إرسال «رنين» إلى Pixel 7. يمكن لمالك العائلة منحك حق الوصول.'),
         findsOneWidget);
     expect(find.textContaining('permission_required'), findsNothing,
         reason: 'a mapped cause is not shown as a code');
@@ -170,17 +227,17 @@ void main() {
     expect(
       commandErrorText(ar, 'ring', 'Pixel 7',
           http(403, {'error': 'permission_required', 'permission': 'devices'})),
-      'لا تملك صلاحية إرسال «رن» إلى Pixel 7. يمكن لمالك العائلة منحك حق الوصول.',
+      'لا تملك صلاحية إرسال «رنين» إلى Pixel 7. يمكن لمالك العائلة منحك حق الوصول.',
     );
     // @fastify/rate-limit's own body — keyed on the status, not on a string it never sends
     expect(
       commandErrorText(ar, 'ring', 'Pixel 7',
           http(429, {'statusCode': 429, 'error': 'Too Many Requests', 'message': 'Rate limit exceeded, retry in 1 minute'})),
-      'لم يُرسل «رن» إلى Pixel 7: طلبات كثيرة الآن. حاول مرة أخرى بعد دقيقة.',
+      'لم يُرسل «رنين» إلى Pixel 7: طلبات كثيرة الآن. حاول مرة أخرى بعد دقيقة.',
     );
     // a reason the agent would have used keeps the same sentence as a 200 refusal
     expect(commandErrorText(ar, 'ring', 'Pixel 7', 'not_supported'),
-        '«رن» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
+        '«رنين» غير متاح على Pixel 7: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.');
     // the two 428 shapes, keyed on the body's `error`; a bare 428 with no code stays verbatim
     expect(
       commandErrorText(ar, 'lock', 'Pixel 7',

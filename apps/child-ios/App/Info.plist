@@ -8,6 +8,11 @@
 	<array>
 		<string>en</string>
 		<string>ar</string>
+		<string>tr</string>
+		<string>ur</string>
+		<string>id</string>
+		<string>ms</string>
+		<string>fr</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>OSRA Kids</string>
@@ -25,6 +30,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OSRA shares this device's location with your parents, so they can see it on their map and get alerts for the places they set.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

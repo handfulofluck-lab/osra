@@ -130,6 +130,13 @@ open class TamperGuardActivity : ComponentActivity() {
                 // The only thing that resets the count.
                 attemptStore.clear()
                 TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
+                if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
+                    openManagementScreen(this)
+                }
+                // #1304 (Ahmed on #1305): a parent who unlocked a Settings screen is often looking for the way to
+                // remove OSRA. One line tells them where it is, instead of uninstalling inside the grace window.
+                SettingsGuardPostUnlockHint.messageRes(reason, intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false))
+                    ?.let { android.widget.Toast.makeText(applicationContext, it, android.widget.Toast.LENGTH_LONG).show() }
                 setResult(RESULT_OK)
                 finish()
             } else {
@@ -138,7 +145,7 @@ open class TamperGuardActivity : ComponentActivity() {
                     // One alert per lockout: the parent is told the gate is closed, not told again for each
                     // further attempt inside the same closed gate.
                     attemptStore.write(PinLockout.markedAlerted(failed))
-                    TamperAlertWorker.enqueue(
+                    TamperAlertWorker.enqueueAndPostImmediately(
                         this,
                         // #792 (Antigravity B1): the lockout has its own type. Sent as TYPE_GUARD_TRIGGERED it
                         // carried a window of 5+ and TamperAlertWorker.bodyFor replaced this sentence with the
@@ -190,6 +197,7 @@ open class TamperGuardActivity : ComponentActivity() {
                                 REASON_REPAIR -> R.string.pin_gate_reason_repair
                                 REASON_REMOVE -> R.string.pin_gate_reason_remove
                                 REASON_RING -> R.string.pin_gate_reason_ring
+                                REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
                                 else -> R.string.pin_gate_reason_settings
                             },
                         )
@@ -303,7 +311,17 @@ open class TamperGuardActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        com.familyshield.agent.setup.DeviceSetupHandoffGate.clear()
+        if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
+        if (guardGate && com.familyshield.agent.services.AccessibilityMonitorService.requestSettingsTaskTeardownOnDismiss()) {
+            // #1717: the accessibility service raised an opaque cover and will pop the stale
+            // protected Settings/MIUI page underneath with BACK before sending the phone Home,
+            // so opening another Settings page later cannot resurface it and over-count attempts.
+            finishAndRemoveTask()
+            finish()
+            return
+        }
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_HOME)
@@ -331,10 +349,70 @@ open class TamperGuardActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_REASON = "reason"
+        const val EXTRA_MANAGE_SPACE = "manage_space"
         const val REASON_SETTINGS = "settings"
+        const val REASON_PARENT_SETTINGS = "parent_settings"
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
+
+        internal fun openManagementScreen(context: android.content.Context) {
+            runCatching {
+                val deviceId = runCatching {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                    ).agentSettings().deviceIdSync()
+                }.getOrNull()
+                val token = com.familyshield.agent.setup.DeviceSetupHandoffGate.authorize(
+                    deviceId = deviceId,
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                )
+                context.startActivity(
+                    android.content.Intent(context, com.familyshield.agent.setup.PairingActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        .putExtra(com.familyshield.agent.setup.PairingActivity.EXTRA_OPEN_DEVICE_SETUP, true)
+                        .putExtra(com.familyshield.agent.setup.PairingActivity.EXTRA_OPEN_DEVICE_SETUP_TOKEN, token),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Pure policy for `<application android:manageSpaceActivity=".security.TamperGuardTaskActivity">`
+ * (osra-security#78, Ahmed review item 3).
+ *
+ * When Android / MIUI App Info routes "Clear data" / "Manage space" into OSRA:
+ * - An unauthenticated child on a paired, setup-completed device hits the Parent PIN gate first,
+ *   and only after entering a valid Parent PIN is routed to OSRA's management screen
+ *   (`PairingActivity` with `EXTRA_OPEN_DEVICE_SETUP`, exposing `Re-pair` and `Remove protection`).
+ * - A parent already inside the 2-minute PIN grace window (or on an unpaired / incomplete device)
+ *   opens that management screen immediately instead of hitting a dead-end `finish()`.
+ */
+object ManageSpaceGatePolicy {
+    enum class Action {
+        FINISH_UNLINKING,
+        OPEN_MANAGEMENT_DIRECTLY,
+        REQUIRE_PIN_THEN_OPEN_MANAGEMENT,
+    }
+
+    fun decide(
+        paired: Boolean,
+        unlinkPending: Boolean,
+        setupCompletedOnce: Boolean,
+        pinConfigured: Boolean,
+        consentPaused: Boolean,
+        nowMs: Long,
+        graceUntilMs: Long,
+        sanctionedUntilMs: Long,
+    ): Action {
+        if (unlinkPending) return Action.FINISH_UNLINKING
+        val inGraceOrSanctioned = nowMs < graceUntilMs || nowMs < sanctionedUntilMs
+        if (!paired || !setupCompletedOnce || !pinConfigured || consentPaused || inGraceOrSanctioned) {
+            return Action.OPEN_MANAGEMENT_DIRECTLY
+        }
+        return Action.REQUIRE_PIN_THEN_OPEN_MANAGEMENT
     }
 }
 
@@ -347,4 +425,77 @@ open class TamperGuardActivity : ComponentActivity() {
  */
 class TamperGuardTaskActivity : TamperGuardActivity() {
     override val guardGate: Boolean = true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null && !intent.hasExtra(EXTRA_REASON)) {
+            val action = runCatching {
+                val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                    applicationContext,
+                    com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                )
+                val settings = entry.agentSettings()
+                val nowMs = System.currentTimeMillis()
+                val decision = ManageSpaceGatePolicy.decide(
+                    paired = settings.isPairedSync(),
+                    unlinkPending = settings.unlinkPendingSync(),
+                    setupCompletedOnce = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(
+                        applicationContext,
+                        settings.deviceIdSync(),
+                    ),
+                    pinConfigured = entry.parentPinStore().isConfigured(),
+                    consentPaused = entry.consentState().isPaused(),
+                    nowMs = nowMs,
+                    graceUntilMs = TamperState.graceUntil(applicationContext),
+                    sanctionedUntilMs = TamperState.sanctionedRemovalUntil(applicationContext),
+                )
+                if (decision == ManageSpaceGatePolicy.Action.REQUIRE_PIN_THEN_OPEN_MANAGEMENT) {
+                    val attempt = GuardAttemptWindow.record(
+                        TamperState.guardAttemptWindow(applicationContext),
+                        nowMs,
+                        TamperScreen.APP_INFO.name.lowercase(),
+                    )
+                    TamperState.setGuardAttemptWindow(applicationContext, attempt.state)
+                    TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately(
+                        applicationContext,
+                        detail = "Screen: app_info manage_space",
+                        window = attempt.state,
+                    )
+                }
+                decision
+            }.getOrDefault(ManageSpaceGatePolicy.Action.REQUIRE_PIN_THEN_OPEN_MANAGEMENT)
+
+            when (action) {
+                ManageSpaceGatePolicy.Action.FINISH_UNLINKING -> {
+                    super.onCreate(savedInstanceState)
+                    finish()
+                    return
+                }
+                ManageSpaceGatePolicy.Action.OPEN_MANAGEMENT_DIRECTLY -> {
+                    openManagementScreen(this)
+                    super.onCreate(savedInstanceState)
+                    finish()
+                    return
+                }
+                ManageSpaceGatePolicy.Action.REQUIRE_PIN_THEN_OPEN_MANAGEMENT -> {
+                    intent.putExtra(EXTRA_REASON, REASON_REMOVE)
+                    intent.putExtra(EXTRA_MANAGE_SPACE, true)
+                }
+            }
+        }
+        super.onCreate(savedInstanceState)
+    }
+}
+
+/**
+ * #1304: which line, if any, follows a correct parent PIN. Only the Settings guard gets the "where to remove OSRA"
+ * hint: Re-pair, Remove and Ring are already the action the parent asked for, and the App-info route opens the
+ * management screen itself.
+ */
+object SettingsGuardPostUnlockHint {
+    fun messageRes(reason: String, manageSpace: Boolean): Int? =
+        if (reason == TamperGuardActivity.REASON_SETTINGS && !manageSpace) {
+            com.familyshield.agent.R.string.pin_gate_settings_unlocked_hint
+        } else {
+            null
+        }
 }

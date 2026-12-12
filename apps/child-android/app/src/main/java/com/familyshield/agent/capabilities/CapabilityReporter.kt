@@ -1,18 +1,22 @@
 package com.familyshield.agent.capabilities
 
 import android.Manifest
+import com.familyshield.agent.update.ChildUpdateSchedule
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.BuildConfig
+import com.familyshield.agent.data.BlocklistStore
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ClientHeader
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.ProfileReader
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.GrantChecks
 import com.familyshield.agent.setup.OnboardingPolicy
+import com.familyshield.agent.vpn.DnsFilterPolicy
 import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -42,6 +46,8 @@ import javax.inject.Singleton
 class CapabilityReporter @Inject constructor(
     @ApplicationContext private val context: Context,
     deviceAdmin: DeviceAdminManager,
+    private val blocklist: BlocklistStore,
+    private val rules: RuleRepository,
 ) {
 
     private val grants = GrantChecks(context, deviceAdmin)
@@ -49,7 +55,7 @@ class CapabilityReporter @Inject constructor(
 
     /** The report, or null when this build cannot name itself (see [CapabilitiesPolicy.report]). */
     fun report(): Map<String, Any?>? = CapabilitiesPolicy.report(
-        versionName = BuildConfig.VERSION_NAME,
+        versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
         versionCode = BuildConfig.VERSION_CODE,
         flavour = if (BuildConfig.CAPTURE_CALL_SMS) ClientHeader.FLAVOUR_FULL else ClientHeader.FLAVOUR_PLAY,
         facts = facts(),
@@ -58,8 +64,9 @@ class CapabilityReporter @Inject constructor(
     /** What the phone looks like right now, re-read on every call — a cached verdict would go stale. */
     fun facts(): CapabilitiesPolicy.CapabilityFacts {
         val full = BuildConfig.CAPTURE_CALL_SMS
+        val updater = ChildUpdateSchedule.reportState(context)
         return CapabilitiesPolicy.CapabilityFacts(
-            versionName = BuildConfig.VERSION_NAME,
+            versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
             versionCode = BuildConfig.VERSION_CODE,
             fullBuild = full,
             applicableGrants = CapabilitiesPolicy.GRANT_WIRE
@@ -76,6 +83,17 @@ class CapabilityReporter @Inject constructor(
             backgroundLocation = hasBackgroundLocation(),
             callSmsGranted = full && hasPermission(Manifest.permission.READ_CALL_LOG) && hasPermission(Manifest.permission.READ_SMS),
             profiles = profiles.read(),
+            installUpdates = updater?.installPermission,
+            updateStale = updater?.stale == true,
+            pendingUpdateBuild = updater?.pendingVersionCode,
+            pendingUpdateDetectedAtMs = updater?.pendingDetectedAtMs,
+            // #1079: the honest state of the filter, from the same facts the sinkhole builds its table from.
+            // Before this, the key kept its default and a phone with no pack reported `web_filter: ready`.
+            webFilter = DnsFilterPolicy.enforcement(
+                categoryDomains = blocklist.domains(),
+                packStored = blocklist.packStored(),
+                blockedCategories = rules.cachedRules()?.webFilter?.blockedCategories ?: emptyList(),
+            ),
         )
     }
 

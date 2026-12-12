@@ -5,14 +5,32 @@ import 'dart:math' as math;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
+
+import '../core/bounded_refetch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
+import 'alerts_bulk_provider.dart';
 import 'auth_provider.dart';
+import 'social_provider.dart';
 import 'world_class_provider.dart';
 
 import '../api/permission_errors.dart';
+
+/// #1574: optimistic device display-name overrides (`deviceId -> displayName`, null = hardware model)
+/// so renaming or undoing updates every surface at once while the refreshed family envelope loads.
+final deviceDisplayNameOverridesProvider =
+    StateProvider<Map<String, String?>>((ref) => const <String, String?>{});
+
+/// Applies any optimistic #1574 display-name override to [device].
+Device resolveDeviceDisplayName(
+  Device device,
+  Map<String, String?> overrides,
+) =>
+    overrides.containsKey(device.id)
+        ? device.withDisplayName(overrides[device.id])
+        : device;
 
 /// Full family overview for the dashboard; refresh via `ref.invalidate(familyProvider)`.
 final familyProvider = FutureProvider<FamilyOverview>((ref) async {
@@ -94,7 +112,20 @@ class AlertLookupResult {
 final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref, alertId) async {
   const pageLimit = 50;
   const maxPages = 20;
-  final firstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+
+  // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
+  // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
+  // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
+  // and paginate from that fresh page's total.
+  final api = ref.watch(apiClientProvider);
+  final freshRes = await api.raw.get(
+    '/v1/alerts',
+    queryParameters: {'page': 1, 'limit': pageLimit},
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
   if (firstHit != null) return AlertLookupResult.found(firstHit);
 
@@ -102,7 +133,6 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   final total = firstPage.total;
   if (seen == 0 || seen >= total) return const AlertLookupResult.notFound();
 
-  final api = ref.watch(apiClientProvider);
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
     final res = await api.raw.get(
@@ -374,7 +404,32 @@ int computeSocialNewSinceCount(Alert alert, AlertsSeenState seen) {
 }
 
 /// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936).
+///
+/// [clearedIds] are alerts this device has read or dismissed (epic #1305, work item 9); they come
+/// off the summary before the count, so the bell follows the parent's own marks as well as the
+/// server's. Passing nothing keeps the #936 behaviour byte for byte.
 int computeUnseenAlertCount(
+  UnacknowledgedAlertsSummary summary,
+  AlertsSeenState seen, {
+  Set<String> clearedIds = const {},
+}) {
+  if (clearedIds.isEmpty) return _unseenAlertCount(summary, seen);
+  final items = [
+    for (final alert in summary.items)
+      if (!clearedIds.contains(alert.id)) alert,
+  ];
+  final clearedOnPage = summary.items.length - items.length;
+  final total = summary.total - clearedOnPage;
+  return _unseenAlertCount(
+    UnacknowledgedAlertsSummary(
+      total: total < 0 ? 0 : total,
+      items: items,
+    ),
+    seen,
+  );
+}
+
+int _unseenAlertCount(
   UnacknowledgedAlertsSummary summary,
   AlertsSeenState seen,
 ) {
@@ -403,7 +458,17 @@ int computeUnseenAlertCount(
 final alertsBadgeCountProvider = Provider<AsyncValue<int>>((ref) {
   final summaryAsync = ref.watch(unacknowledgedAlertsProvider);
   final seen = ref.watch(alertsSeenProvider);
-  return summaryAsync.whenData((summary) => computeUnseenAlertCount(summary, seen));
+  final bulk = ref.watch(alertsBulkProvider);
+  return summaryAsync.whenData(
+    (summary) => computeUnseenAlertCount(
+      summary,
+      seen,
+      clearedIds: {
+        for (final alert in summary.items)
+          if (bulk.isCleared(alert)) alert.id,
+      },
+    ),
+  );
 });
 
 /// RuleSet for one child (`GET /v1/rules/:childId`).
@@ -461,7 +526,9 @@ final installedAppsByDeviceProvider =
     }
     groups.add(DeviceApps(
       deviceId: device.id,
-      label: device.model.trim().isEmpty ? device.platform : device.model.trim(),
+      label: device.effectiveName.trim().isEmpty
+          ? device.platform
+          : device.effectiveName.trim(),
       report: report,
     ));
   }
@@ -487,11 +554,12 @@ final locationProvider = FutureProvider.family<LocationPing?, String>((ref, chil
 });
 
 /// Recent durable commands for one device (`GET /v1/devices/:id/commands/history`,
-/// newest first). The parent-facing counterpart of the agent's drain endpoint:
-/// it never consumes anything, so polling it is safe.
+/// newest first, up to the server's 100-row `listDeviceCommands` cap). The
+/// parent-facing counterpart of the agent's drain endpoint: it never consumes
+/// anything, so polling it is safe.
 final deviceCommandHistoryProvider = FutureProvider.family<List<DeviceCommand>, String>((ref, deviceId) async {
   final api = ref.watch(apiClientProvider);
-  final res = await api.raw.get('/v1/devices/$deviceId/commands/history', queryParameters: {'limit': 20});
+  final res = await api.raw.get('/v1/devices/$deviceId/commands/history', queryParameters: {'limit': 100});
   final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
   final raw = data['items'];
   return [
@@ -560,6 +628,7 @@ abstract class RealtimeEffects {
   void invalidateAlerts();
   void invalidateUnacknowledgedCount();
   void invalidateFamily();
+  void invalidateSocialEvents(String childId);
   void invalidateLocation(String childId);
 
   /// Issue #253: an open consent screen watches `consentStatusProvider(childId)`, which nothing else
@@ -570,27 +639,48 @@ abstract class RealtimeEffects {
   /// the list it belongs to is stale — refreshing it here is what turns "pending" into "delivered" without
   /// adding a poll loop of its own.
   void invalidateCommandHistory();
+
+  /// #1532: refreshes cached rules for [childId] when `rules_applied` reports that the child's phone
+  /// picked up a rule change (including one made on another parent device).
+  void invalidateRules(String childId);
   void updateLiveActivity(LiveActivity activity);
 }
 
 /// [RealtimeEffects] that invalidates the affected providers and writes the
 /// `live_activity` overlay the dashboard reads.
 class RiverpodRealtimeEffects implements RealtimeEffects {
-  RiverpodRealtimeEffects(this._ref);
+  RiverpodRealtimeEffects(this._ref) {
+    _ref.onDispose(_countRefetch.cancel);
+  }
 
   final Ref _ref;
 
-  @override
-  void invalidateAlerts() => _ref.invalidate(alertsProvider);
+  /// #1056: an `alert` frame can be handled before its row is readable, so the unread count is read once
+  /// more shortly after. One extra read per event, not a poll, and cancelled with the ref.
+  late final BoundedRefetch _countRefetch = BoundedRefetch(run: _invalidateCount);
 
-  @override
-  void invalidateUnacknowledgedCount() {
+  void _invalidateCount() {
     _ref.invalidate(unacknowledgedAlertsProvider);
     _ref.invalidate(unacknowledgedCountProvider);
   }
 
   @override
+  void invalidateAlerts() {
+    _ref.invalidate(alertsProvider);
+    _ref.invalidate(alertByIdProvider);
+  }
+
+  @override
+  void invalidateUnacknowledgedCount() => _countRefetch.schedule();
+
+  @override
   void invalidateFamily() => _ref.invalidate(familyProvider);
+
+  @override
+  void invalidateSocialEvents(String childId) {
+    _ref.invalidate(socialEventsProvider(childId));
+    _ref.invalidate(socialConcernProvider);
+  }
 
   @override
   void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));
@@ -600,6 +690,9 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
 
   @override
   void invalidateCommandHistory() => _ref.invalidate(deviceCommandHistoryProvider);
+
+  @override
+  void invalidateRules(String childId) => _ref.invalidate(rulesProvider(childId));
 
   @override
   void updateLiveActivity(LiveActivity activity) =>
@@ -614,6 +707,20 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
 void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
   switch (msg['type']) {
     case 'alert':
+      effects.invalidateAlerts();
+      effects.invalidateUnacknowledgedCount();
+      effects.invalidateFamily();
+      final payload = msg['payload'];
+      if (payload case {
+        'childId': final String childId,
+        'category': 'social_concern' || 'gaming_chat',
+      } when childId.isNotEmpty) {
+        effects.invalidateSocialEvents(childId);
+      }
+    case 'alert_acknowledged':
+    case 'sos_dismissed':
+      // #1515 / #1292: when another parent acknowledges a safety or SOS alert,
+      // refresh alerts, Home unacknowledged count, and family state live.
       effects.invalidateAlerts();
       effects.invalidateUnacknowledgedCount();
       effects.invalidateFamily();
@@ -641,8 +748,17 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // #865: the family's lowest applied rules version reached what the server issued, so the
       // "hasn't picked this change up yet" line (which reads that number) is stale from here on.
       // #876: the same frame says the rules command that carried the change has landed, so the delivery
-      // list is stale too. Two indicators, one frame, no extra polling.
+      // list is stale too. #1532: also refresh that child's rulesProvider so mounted Apps/Rules views
+      // stay current across devices.
+      final payload = msg['payload'];
+      if (payload case {'childId': final String childId} when childId.isNotEmpty) {
+        effects.invalidateRules(childId);
+      }
       effects.invalidateFamily();
+      effects.invalidateCommandHistory();
+    case 'command_delivered':
+      // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
+      // summary and history off "Pending" immediately instead of waiting for the later ack.
       effects.invalidateCommandHistory();
     case 'command_acked':
       // #935: a child device acknowledged a command (lock, pause, resume, etc.), so the delivery
@@ -664,29 +780,16 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   String? token;
   try {
     token = await const FlutterSecureStorage().read(key: 'jwt');
   } catch (_) {
     token = null;
   }
-  if (token == null) return null;
-  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
-  String ticket;
-  try {
-    final res = await api.raw.post('/v1/ws-ticket');
-    ticket = (res.data as Map)['ticket'] as String;
-  } catch (_) {
-    return null; // no ticket -> stay dark; the next reconnect attempt fetches a fresh one
-  }
-  final base = Uri.parse(baseUrl);
-  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
-  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
-
+  if (token == null || disposed) return null;
   Timer? reconnectTimer;
-  var disposed = false;
-
   void scheduleReconnect() {
     if (disposed) return;
     reconnectTimer?.cancel();
@@ -700,11 +803,38 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }
 
   ref.onDispose(() {
-    disposed = true;
     reconnectTimer?.cancel();
+  });
+
+  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
+  String ticket;
+  try {
+    final res = await api.raw.post('/v1/ws-ticket');
+    ticket = (res.data as Map)['ticket'] as String;
+  } catch (_) {
+    // #1305 item 27: a transient ticket failure (e.g. mobile network switch) must schedule a
+    // reconnect rather than leaving wsProvider permanently null for the rest of the app session.
+    scheduleReconnect();
+    return null;
+  }
+  if (disposed) return null;
+  final base = Uri.parse(baseUrl);
+  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
+  final channel = WebSocketChannel.connect(uri);
+
+  ref.onDispose(() {
     channel.sink.close();
   });
+  unawaited(channel.ready.then((_) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
+  }).catchError((_) {}));
   channel.stream.listen((event) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);

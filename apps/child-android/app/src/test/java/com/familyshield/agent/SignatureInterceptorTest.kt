@@ -77,13 +77,13 @@ class SignatureInterceptorTest {
     }
 
     @Test
-    fun `intercept signs alerts internal, social scan, and content search routes with v2 headers`() {
+    fun `intercept signs alerts internal, social scan, social context, and content search routes with v2 headers`() {
         val bodyJson = "{\"items\":[]}"
         val interceptor = SignatureInterceptor { "device-secret-1" }.apply {
             clock = { 1800000000L }
             nonceProvider = { "nonce-0123456789abcdef" }
         }
-        for (path in listOf("v1/alerts/internal", "v1/social/scan", "v1/content/search-event", "v1/content/youtube-watch")) {
+        for (path in listOf("v1/alerts/internal", "v1/social/scan", "v1/social/context", "v1/content/search-event", "v1/content/youtube-watch")) {
             val captured = runIntercept(interceptor, "https://api.staging.osratech.com/$path", bodyJson)
             assertEquals("1800000000", captured.header(SignatureInterceptor.HEADER_TIMESTAMP))
             assertEquals("nonce-0123456789abcdef", captured.header(SignatureInterceptor.HEADER_NONCE))
@@ -106,13 +106,85 @@ class SignatureInterceptorTest {
         }
         assertFalse(SignatureInterceptor.shouldSign(listOf("v1", "devices", "dev-1", "telemetry")))
         assertNotNull(SignatureInterceptor.shouldSign(listOf("v1", "social", "scan")))
+        // #1479: the context upload goes through the same authenticateInternalRequest as /scan.
+        assertEquals(
+            SignatureInterceptor.SignedRouteCode.SOCIAL_CONTEXT,
+            SignatureInterceptor.classifySignedRoute(listOf("v1", "social", "context")),
+        )
     }
 
-    private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String): Request {
+    @Test
+    fun `only staging update routing adds a device-bound proof to the command GET`() {
+        // Mutants: sign the empty GET body or enable this signature for production.
+        val poll = "https://api.staging.osratech.com/v1/devices/dev-1/commands?ack=1"
+        val interceptor = SignatureInterceptor(signUpdateChannelPolls = true) { "local-test-secret" }.apply {
+            clock = { 1800000000L }
+            nonceProvider = { "nonce-0123456789abcdef" }
+        }
+        val captured = runIntercept(interceptor, poll, null)
+        val expected = SignatureInterceptor.hmacSha256Hex(
+            "local-test-secret",
+            SignatureInterceptor.signingBytes(
+                "1800000000", "nonce-0123456789abcdef", "commands-update-channel:dev-1".toByteArray(),
+            ),
+        )
+        assertEquals(expected, captured.header(SignatureInterceptor.HEADER))
+        assertNull(runIntercept(SignatureInterceptor { "local-test-secret" }, poll, null).header(SignatureInterceptor.HEADER))
+        assertNull(runIntercept(interceptor, poll.replace("commands", "rules"), null).header(SignatureInterceptor.HEADER))
+    }
+
+    @Test
+    fun `missing hmac secret notifies callback with fixed route code only and never leaks device identifiers`() {
+        // Mutant 1: swallow null secret silently without calling onMissingSecret -> cold-start unsigned 401s stay invisible.
+        // Mutant 2: pass raw URL segments into callback -> leaks deviceId on staging command polls (osra-security#128).
+        val synthDeviceId = "dev-synth-9999"
+        var nowSec = 1_800_000_000L
+        val missingRoutes = mutableListOf<String>()
+        val interceptor = SignatureInterceptor(
+            signUpdateChannelPolls = true,
+            onMissingSecret = { route -> missingRoutes.add(route.wire) },
+        ) { null }.apply {
+            clock = { nowSec }
+        }
+
+        val searchReq = runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        assertNull(searchReq.header(SignatureInterceptor.HEADER))
+        // Second call within 60 s on the same route must be rate-limited.
+        nowSec += 10L
+        runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        val pollReq = runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/$synthDeviceId/commands?ack=1", null)
+        assertNull(pollReq.header(SignatureInterceptor.HEADER))
+        assertEquals(listOf("content_search_event", "devices_commands_update_proof"), missingRoutes)
+        for (route in missingRoutes) {
+            assertFalse("missing-secret route leaked device id: $route", route.contains(synthDeviceId))
+        }
+        // After 60 s window elapses, callback fires again.
+        nowSec += SignatureInterceptor.MISSING_SECRET_LOG_INTERVAL_SECONDS
+        runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        assertEquals(listOf("content_search_event", "devices_commands_update_proof", "content_search_event"), missingRoutes)
+
+        // Unsigned telemetry route must not trigger onMissingSecret (keeps the exact 3 entries above).
+        runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/$synthDeviceId/telemetry", "{}")
+        assertEquals(
+            listOf("content_search_event", "devices_commands_update_proof", "content_search_event"),
+            missingRoutes,
+        )
+
+        // Signed route with a valid secret must not trigger onMissingSecret.
+        val presentMissing = mutableListOf<String>()
+        val signedInterceptor = SignatureInterceptor(
+            onMissingSecret = { route -> presentMissing.add(route.wire) },
+        ) { "device-secret-1" }
+        val signedReq = runIntercept(signedInterceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        assertNotNull(signedReq.header(SignatureInterceptor.HEADER))
+        assertEquals(emptyList<String>(), presentMissing)
+    }
+
+    private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String?): Request {
         var seen: Request? = null
         val req = Request.Builder()
             .url(url)
-            .post(json.toRequestBody("application/json".toMediaType()))
+            .apply { if (json != null) post(json.toRequestBody("application/json".toMediaType())) }
             .build()
         interceptor.intercept(object : Interceptor.Chain {
             override fun request(): Request = req

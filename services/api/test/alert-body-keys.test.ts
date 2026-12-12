@@ -46,7 +46,9 @@ describe("alert body keys (#711)", () => {
       };
       visit(source);
     }
-    expect(producers).toHaveLength(5);
+    // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
+    // asserted in search-alert-words-1517.test.ts.
+    expect(producers).toHaveLength(4);
     expect(missing).toEqual([]);
   });
 

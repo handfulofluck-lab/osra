@@ -130,7 +130,10 @@ void main() {
     await pumpArabic(
       tester,
       const CallsSmsSection(childId: 'child-1'),
-      overrides: [activityProvider('child-1').overrideWith((ref) => [event])],
+      overrides: [
+        activityProvider((childId: 'child-1', days: null))
+            .overrideWith((ref) => [event]),
+      ],
     );
 
     expect(find.text('\u2066+971 50 123 4567\u2069'), findsOneWidget);

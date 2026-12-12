@@ -1,0 +1,3 @@
+### Android child — open WhatsApp chats are read again on current WhatsApp builds
+- WhatsApp 2.26.47.82 no longer exposes the `conversation_text_row` bubble wrapper to accessibility services. The chat reader required it, so build 1517 on the Flip4 captured nothing, sent or received, while a WhatsApp chat was open.
+- The reader now also accepts a bubble whose accessibility parent is the list row `conversation_row_text`. WhatsApp and WhatsApp Business only; the other 12 monitored apps never used the wrapper. Measured on JVM tests built from the Flip4 tree shape; the handset retest is owed on the next combined build.

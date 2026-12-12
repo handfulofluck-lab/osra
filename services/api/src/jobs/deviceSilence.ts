@@ -1,6 +1,11 @@
+import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { raiseAlert } from "../lib/alerts.js";
+import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
+import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
+import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
+import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -161,7 +166,180 @@ export interface SilenceRun {
   alerted: string[];
 }
 
+export const UNINSTALL_PROBE_DEFAULT_MINUTES = 5;
+export const UNINSTALL_PROBE_MIN_MINUTES = 2;
+/**
+ * #1487 (Ahmed 3 Dec, "5 to 6 minutes is too slow"): a device that has just reported losing device admin
+ * is the one case where the uninstall alert matters most, and waiting the ordinary 5 minutes of quiet on
+ * a 5-minute tick is what produced the delay. Such a device is probed after this many minutes instead.
+ */
+export const UNINSTALL_PROBE_PRECURSOR_MINUTES = 1;
+/** How recent an admin-removal/precursor alert must be for the fast path above. */
+export const UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS = 30 * 60_000;
+/** Dedicated probe cadence: the generic silence check ticks every 5 minutes, which alone caps the alert. */
+const PROBE_TICK_MS = 60_000;
+const ADMIN_REMOVAL_LOOKBACK_MS = 24 * 60 * 60_000;
+const UNINSTALL_PRECURSOR_TYPES = new Set(["device_admin_removed", "protection_removed_for_uninstall"]);
+
+export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.DEVICE_UNINSTALL_PROBE_MINUTES;
+  const parsed = raw === undefined ? UNINSTALL_PROBE_DEFAULT_MINUTES : Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return UNINSTALL_PROBE_DEFAULT_MINUTES;
+  return Math.max(parsed, UNINSTALL_PROBE_MIN_MINUTES);
+}
+
+/** How far back a quiet device is still probed for an uninstall (the ladder's last step is 24 h). */
+export const UNINSTALL_PROBE_LOOKBACK_MS = 26 * 60 * 60_000;
+
+/** Minutes of quiet at which a device is probed again: first step is the configured probe minutes. */
+export const UNINSTALL_PROBE_LADDER_MINUTES = [10, 20, 40, 90, 180, 360, 720, 1440] as const;
+
+/**
+ * Index of the probe step a device quiet for [quietMs] has reached, or -1 before the first one. The
+ * first step is [firstMinutes] (5 by default); later steps come from [UNINSTALL_PROBE_LADDER_MINUTES].
+ */
+export function uninstallProbeStep(quietMs: number, firstMinutes: number): number {
+  const quietMinutes = quietMs / 60_000;
+  if (quietMinutes < firstMinutes) return -1;
+  let step = 0;
+  for (const m of UNINSTALL_PROBE_LADDER_MINUTES) {
+    if (m > firstMinutes && quietMinutes >= m) step += 1;
+  }
+  return step;
+}
+
+/**
+ * #1305 Item 23: proactively probe quiet devices with a silent wake (`{ w: "1" }`) after
+ * `UNINSTALL_PROBE_DEFAULT_MINUTES` (5 min), so an uninstalled child app surfaces FCM/APNs
+ * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess.
+ * A still-installed phone wakes quietly and refreshes `lastSeen` with no alert.
+ */
+export async function runDeviceUninstallProbe(
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  // A test may mock the push module without this export, and vitest's mock throws on the access
+  // rather than returning undefined; failing open keeps a probe tick from crashing the scheduler.
+  let providerCount = 0;
+  try {
+    providerCount = getPushProviders().size;
+  } catch {
+    return [];
+  }
+  if (providerCount === 0) return [];
+  const probeMinutes = uninstallProbeAfterMinutes(env);
+  // The candidate window starts at the FASTEST first step any device may take; the per-device window is
+  // applied below, so a device with no precursor still waits its full quiet period.
+  const probeCutoff = new Date(now.getTime() - Math.min(probeMinutes, UNINSTALL_PROBE_PRECURSOR_MINUTES) * 60_000);
+  const lookback = new Date(now.getTime() - UNINSTALL_PROBE_LOOKBACK_MS);
+  // Ahmed's 1499 fail 5: a device already marked offline (or quiet before the uninstall) was never probed
+  // again, and FCM can accept the first push after an uninstall before it reports UNREGISTERED. So every
+  // quiet device that still has a token is probed once per step of a widening ladder, online or offline.
+  const candidates = await prisma.device.findMany({
+    where: { status: { in: ["online", "offline"] }, pushToken: { not: null }, lastSeen: { lt: probeCutoff, gte: lookback } },
+    select: { id: true, lastSeen: true, pushToken: true },
+  });
+  const probed: string[] = [];
+  const wake = getDeviceWakeSender();
+  // #1487 (Codex review): one batched lookup for the whole tick, not a query per quiet device.
+  const tickCandidates = candidates.filter((d) => d.pushToken);
+  const fastPath = await precursorDeviceIds(tickCandidates.map((d) => d.id), now);
+  for (const d of tickCandidates) {
+    // A phone that just lost device admin is probed after one minute of quiet instead of five.
+    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : probeMinutes;
+    const step = uninstallProbeStep(now.getTime() - d.lastSeen.getTime(), firstMinutes);
+    if (step < 0) continue;
+    const claim = await getRedis()
+      .set(`jobs:uninstall-probe:${d.id}:${d.lastSeen.toISOString()}:${step}`, now.toISOString(), "EX", 2 * 24 * 3600, "NX")
+      .catch(() => null);
+    if (claim !== "OK") continue;
+    await wake(d.id, "uninstall-probe").catch(() => undefined);
+    probed.push(d.id);
+  }
+  return probed;
+}
+
+/**
+ * #1487: true when this device has itself reported a tamper precursor (admin removed / protection removed
+ * for uninstall) inside the fast-path lookback. Read-only and fail-open: a query error keeps the ordinary
+ * five-minute window rather than inventing a fast path.
+ */
+export function isUninstallPrecursor(metadata: unknown): boolean {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+  const type = (metadata as Record<string, unknown>).type;
+  return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+}
+
+/**
+ * Devices with a qualifying precursor inside the lookback, in ONE query.
+ *
+ * Codex's exact-head review (5 Dec): the first version read only the single newest tamper event, so a
+ * routine tamper event arriving after the admin removal hid the precursor and the device fell back to
+ * the five-minute window. This filters by type over a bounded window instead of trusting recency, and
+ * batches the lookup so the one-minute tick does not add a query per quiet device.
+ */
+export async function precursorDeviceIds(
+  deviceIds: readonly string[],
+  now: Date = new Date(),
+  client: PrismaClient = prisma,
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  if (deviceIds.length === 0) return found;
+  try {
+    const rows = await client.alert.findMany({
+      where: {
+        deviceId: { in: [...deviceIds] },
+        category: "tamper",
+        createdAt: { gte: new Date(now.getTime() - UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS) },
+      },
+      select: { deviceId: true, metadata: true },
+    });
+    for (const row of rows ?? []) {
+      // Alert.deviceId is nullable (family-level alerts); only a device-bound row can be a precursor.
+      if (row.deviceId && isUninstallPrecursor(row.metadata)) found.add(row.deviceId);
+    }
+  } catch {
+    // Fail open: no device takes the fast path when the lookup fails.
+    return new Set();
+  }
+  return found;
+}
+
+/** Single-device convenience over [precursorDeviceIds], used by the tests and by callers outside the tick. */
+export async function hasUninstallPrecursor(
+  deviceId: string,
+  now: Date = new Date(),
+  client: PrismaClient = prisma,
+): Promise<boolean> {
+  const ids = await precursorDeviceIds([deviceId], now, client);
+  return ids.has(deviceId);
+}
+
+async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boolean> {
+  if (typeof prisma.alert?.findFirst !== "function") return false;
+  const since = new Date(now.getTime() - ADMIN_REMOVAL_LOOKBACK_MS);
+  try {
+    const recent = await prisma.alert.findFirst({
+      where: { deviceId, category: "tamper", createdAt: { gte: since } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, metadata: true },
+    });
+    if (!recent || typeof recent.metadata !== "object" || recent.metadata === null || Array.isArray(recent.metadata)) {
+      return false;
+    }
+    const type = (recent.metadata as Record<string, unknown>).type;
+    return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+  } catch {
+    return false;
+  }
+}
+
 export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.ProcessEnv = process.env): Promise<SilenceRun> {
+  // #1305 Item 23: fast silent wake probe runs first when push providers are active, so an
+  // uninstalled app with a registered push token alerts explicitly within minutes.
+  await runDeviceUninstallProbe(now, env).catch((err) => {
+    console.error("[device-uninstall-probe] tick failed", err);
+  });
   const minutes = silentAfterMinutes(env);
   // The SQL cutoff uses the SHORTEST window in play; each device's own window is then tested below. Doing
   // it the other way round — one cutoff for everyone — would either miss every Android silence or let an
@@ -170,7 +348,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   const cutoff = new Date(now.getTime() - shortest * 60_000);
   const devices = await prisma.device.findMany({
     where: { status: "online", lastSeen: { lt: cutoff } },
-    select: { id: true, status: true, lastSeen: true, childId: true, model: true, platform: true, child: { select: { familyId: true, displayName: true } } },
+    select: { id: true, status: true, lastSeen: true, childId: true, model: true, displayName: true, platform: true, child: { select: { familyId: true, displayName: true } } },
   });
   const alerted: string[] = [];
   for (const d of devices) {
@@ -178,10 +356,53 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     if (!isSilent(d.status, d.lastSeen, now, windowMinutes)) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
+    const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;
     const claim = await getRedis()
-      .set(`jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`, now.toISOString(), "EX", 7 * 24 * 3600, "NX")
+      .set(claimKey, now.toISOString(), "EX", 7 * 24 * 3600, "NX")
       .catch(() => null);
     if (claim !== "OK") continue;
+    if (await hadRecentAdminRemoval(d.id, now)) {
+      // #1305 Item 23 (Codex 7318677781): keep the offline transition and critical alert insert in
+      // ONE atomic transaction, and release the Redis claim if the transaction fails so the next
+      // tick retries cleanly instead of consuming its only attempt.
+      let txResult: { marked: boolean; dispatch: null | (() => Promise<void>) };
+      try {
+        txResult = await prisma.$transaction(async (tx) => {
+          const marked = await tx.device.updateMany({
+            // A heartbeat can refresh lastSeen without changing the online status.
+            where: { id: d.id, status: "online", lastSeen: d.lastSeen },
+            data: { status: "offline" },
+          });
+          if (marked.count === 0) {
+            return { marked: false, dispatch: null as null | (() => Promise<void>) };
+          }
+          const stored = await storeAppUninstalledAlert(
+            {
+              deviceId: d.id,
+              childId: d.childId,
+              familyId: d.child.familyId,
+              childName: d.child.displayName,
+              model: deviceDisplayName(d, d.model),
+              signal: "admin_removed_then_silent",
+              discriminator: d.lastSeen.toISOString(),
+            },
+            tx,
+          );
+          return { marked: true, dispatch: stored.dispatch };
+        });
+      } catch (err) {
+        await getRedis().del(claimKey).catch(() => undefined);
+        console.error("[device-silent] admin-removed escalation failed; claim released for retry", err);
+        continue;
+      }
+      if (txResult.marked) {
+        if (txResult.dispatch) {
+          await txResult.dispatch().catch(() => undefined);
+        }
+        alerted.push(d.id);
+      }
+      continue;
+    }
     await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
     const elapsedMinutes = Math.round((now.getTime() - d.lastSeen.getTime()) / 60_000);
     await raiseAlert({
@@ -196,9 +417,9 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
       // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
       // number they will act on. The window goes in the metadata, where the test and the audit read it.
-      body: `${d.model} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
       bodyKey: "alertBodyDeviceSilent",
-      params: { model: d.model, minutes: elapsedMinutes },
+      params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
       metadata: {
         type: "device_silent",
         // The app and the reports can tell the two apart without a schema change (#705 review).
@@ -210,10 +431,16 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
     });
     alerted.push(d.id);
   }
+  // ADR-0047: the same exported runner serves in-process ticks and external cron. Setup evaluation is
+  // isolated so a setup-alert failure cannot suppress the established device-silence result.
+  await runDeviceSetupCheck(now).catch((err) => {
+    console.error("[device-setup] tick failed", err);
+  });
   return { checked: devices.length, alerted };
 }
 
 let timer: NodeJS.Timeout | null = null;
+let probeTimer: NodeJS.Timeout | null = null;
 
 export function startDeviceSilenceScheduler(env: NodeJS.ProcessEnv = process.env): void {
   const config = resolveSilenceConfig(env);
@@ -228,10 +455,30 @@ export function startDeviceSilenceScheduler(env: NodeJS.ProcessEnv = process.env
   const tick = () => runDeviceSilenceCheck(new Date(), env).catch((err) => console.error("[device-silent] tick failed", err));
   timer = setInterval(tick, TICK_MS);
   timer.unref();
-  console.log(`[device-silent] scheduler started (after=${config.minutes}m, tick=${TICK_MS / 60000}m)`);
+  // #1487: the uninstall probe gets its own one-minute tick. The generic silence check stays at five
+  // minutes — its 30-minute window is about not crying wolf — but a critical "protection is gone" alert
+  // must not be capped by that cadence. Claims inside the probe keep repeated ticks idempotent.
+  // A test may mock the push module without providers, and vitest's mock throws on a missing export
+  // rather than returning undefined, so this asks once inside a try.
+  let pushActive = false;
+  try {
+    pushActive = getPushProviders().size > 0;
+  } catch {
+    pushActive = false;
+  }
+  if (pushActive) {
+    probeTimer = setInterval(
+      () => runDeviceUninstallProbe(new Date(), env).catch((err) => console.error("[device-uninstall-probe] tick failed", err)),
+      PROBE_TICK_MS,
+    );
+    probeTimer.unref();
+  }
+  console.log(`[device-silent] scheduler started (after=${config.minutes}m, tick=${TICK_MS / 60000}m, probe=${PROBE_TICK_MS / 1000}s)`);
 }
 
 export function stopDeviceSilenceScheduler(): void {
   if (timer) clearInterval(timer);
   timer = null;
+  if (probeTimer) clearInterval(probeTimer);
+  probeTimer = null;
 }

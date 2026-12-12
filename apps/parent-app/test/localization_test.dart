@@ -180,7 +180,7 @@ void main() {
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
       expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -625,6 +625,92 @@ void main() {
     });
   });
 
+  group('Arabic wording approved in #604', () {
+    final ar = lookupAppLocalizations(const Locale('ar'));
+
+    test('appName stays OSRA', () {
+      expect(ar.appName, 'OSRA');
+    });
+
+    test('commandRefusedBackgroundLocation', () {
+      expect(
+        ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+      );
+    });
+
+    test('commandRefusedLocationPermission', () {
+      expect(
+        ar.commandRefusedLocationPermission('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
+      );
+    });
+
+    test('commandRefusedLockScreen', () {
+      expect(
+        ar.commandRefusedLockScreen,
+        'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.',
+      );
+    });
+
+    test('commandRefusedWebFilterStart', () {
+      expect(
+        ar.commandRefusedWebFilterStart,
+        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.',
+      );
+    });
+
+    test('commandRefusedWebFilter', () {
+      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.');
+    });
+
+    test('commandRefusedUnsupportedCommand', () {
+      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.');
+    });
+
+    test('scanQr', () {
+      expect(ar.scanQr, 'امسح رمز QR باستخدام تطبيق أسرة للأطفال على جهاز الطفل.');
+    });
+
+    test('pairClaimDataCleared', () {
+      expect(
+        ar.pairClaimDataCleared,
+        'مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك فقد حمايته. اسمح به فقط إذا كنت تتوقع ذلك.',
+      );
+    });
+
+    test('appearanceDesc', () {
+      expect(ar.appearanceDesc, 'يتبع هذا الجهاز إعدادات النظام. يُطبَّق الوضع الفاتح أو الداكن على تطبيق أسرة فقط.');
+    });
+
+    test('languageDesc', () {
+      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+    });
+
+    test('onboardingWelcomeTitle', () {
+      expect(ar.onboardingWelcomeTitle, 'مرحبًا بك في تطبيق أسرة');
+    });
+
+    test('onboardingPairIntro', () {
+      expect(ar.onboardingPairIntro('Alex'), 'افتح تطبيق أسرة للأطفال على هاتف Alex واختر الإقران برمز.');
+    });
+
+    test('alertCallBypassNote', () {
+      expect(
+        ar.alertCallBypassNote,
+        'تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.',
+      );
+    });
+
+    test('alertTitleDataCleared', () {
+      expect(ar.alertTitleDataCleared, 'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف');
+    });
+
+    test('phoneSetupOtherSpaceOther', () {
+      expect(ar.phoneSetupOtherSpaceOther, 'في هذا الهاتف مساحة أخرى، وقد لا يصل تطبيق أسرة للأطفال إلى التطبيقات داخلها.');
+    });
+  });
+
   /// Pure copy checks for the native-speaker review of the Arabic screen
   /// strings: the changed values, the plural period selectors, and the
   /// alert-title mapping that never falls back to the server's English.
@@ -721,12 +807,50 @@ void main() {
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'block_bypass'), 'An app got around the block');
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'agent_data_cleared'), "OSRA's data was cleared on a phone");
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleTamper);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleRemovalAttempt);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'some_future_type'), en.alertTitleTamper);
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true), en.alertTitleTamper);
       expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: 'block_bypass'), ar.alertTitleBlockBypass);
       expect(ar.alertTitleBlockBypass, isNot(en.alertTitleBlockBypass));
       // The type only refines a tamper alert; another category ignores it.
       expect(en.alertTitleFor('sos', 'x', isEnglish: true, tamperType: 'block_bypass'), en.alertTitleSos);
+    });
+
+    // Karim, 23 Nov (#1010): every tamper type an agent or the server sends has its own title in all 7 locales.
+    test('every tamper type the agents and the server send has its own title in EN and AR', () async {
+      final ar = await arabic();
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      const types = <String>[
+        'block_bypass',
+        'agent_data_cleared',
+        'app_uninstalled',
+        'protection_removed_for_uninstall',
+        'setup_complete',
+        'setup_incomplete',
+        'location_disabled',
+        'location_restored',
+        'accessibility_restored',
+        'battery_exemption_lost',
+        'replaced',
+        'device_silent',
+        'accessibility',
+        'accessibility_off',
+        'device_admin_removed',
+        'protection_screen_opened',
+        'parent_pin_locked',
+        'content_filter_disconnected',
+        'proxy_failed',
+        'private_dns_bypass',
+        'proxy_disabled',
+        'overlay_revoked',
+      ];
+      for (final t in types) {
+        expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
+        expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA was updated on a phone');
+      expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A phone stopped reporting');
     });
 
     /// The drift guard for the blocking finding: the fixture, the mapping and
@@ -745,7 +869,9 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(14));
+      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it; so does
+      // #1646's update_declined, which arrived on main while this branch was open.
+      expect(serverAlertCategories, hasLength(16));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -800,8 +926,28 @@ void main() {
       expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد');
       expect(ar.searchRiskCategory('self_harm'), 'إيذاء النفس');
       expect(ar.searchRiskCategory('grooming_risk'), 'استدراج');
+      expect(ar.searchRiskCategory('late_night'), 'في وقت متأخر ليلًا');
       expect(en.searchRiskCategory('substance_use'), 'Substance use');
-      expect(en.searchRiskCategory('late_night'), 'late_night');
+      expect(en.searchRiskCategory('late_night'), 'Late at night');
+      expect(en.searchRiskCategory('future_tag'), 'future_tag');
+      expect(ar.searchRiskCategory('future_tag'), 'future_tag');
+    });
+
+    test('#1637 gambling search risk tag is localized across all 7 OSRA locales', () async {
+      final expected = <String, String>{
+        'en': 'Gambling',
+        'ar': 'المقامرة',
+        'fr': 'Jeux d’argent',
+        'id': 'Perjudian',
+        'ms': 'Perjudian',
+        'tr': 'Kumar',
+        'ur': 'جوا',
+      };
+      for (final entry in expected.entries) {
+        final loc = await AppLocalizations.delegate.load(Locale(entry.key));
+        expect(loc.searchRiskCategory('gambling'), entry.value, reason: 'locale=${entry.key}');
+        expect(loc.searchRiskCategory(' GAMBLING '), entry.value, reason: 'trimmed locale=${entry.key}');
+      }
     });
   });
 

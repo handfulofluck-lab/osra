@@ -11,18 +11,100 @@ import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
-import '../map/family_map_screen.dart' show FamilyMapScreen, MapFocus, mapIsAvailable;
-import '../rules/rules_behind_banner.dart';
+import '../map/family_map_screen.dart'
+    show FamilyMapScreen, MapFocus, mapIsAvailable;
+import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
+import '../social/social_vote_controls.dart';
+import '../social/chat_identity_uncertainty.dart';
+import 'access_request_actions.dart';
+import 'alert_acknowledge_button.dart';
+import 'alert_detail_p15.dart';
+import 'app_alert_presentation.dart';
+import 'search_alert_words_section.dart';
+import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
+
+/// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
+/// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
+String? formatAppUninstalledBody(
+  Alert alert, {
+  required AppLocalizations l10n,
+}) {
+  if (alert.metadata['bodyKey'] != 'alertBodyAppUninstalled' &&
+      alert.metadata['type'] != 'app_uninstalled') {
+    return null;
+  }
+  final rawParams = alert.metadata['bodyParams'];
+  final params = rawParams is Map
+      ? Map<String, dynamic>.from(rawParams)
+      : <String, dynamic>{};
+  final childName = params['childName'] is String ? (params['childName'] as String).trim() : '';
+  final model = (params['model'] is String
+          ? (params['model'] as String).trim()
+          : alert.metadata['model']?.toString().trim()) ??
+      '';
+  if (childName.isEmpty || model.isEmpty) return null;
+  return l10n.alertBodyAppUninstalled(firstStrongIsolate(childName), isolateDeviceLabel(model));
+}
+
+/// Localized title for a `#1129` family-level `child_deleted` alert.
+String formatChildDeletedAlertTitle(
+  Alert alert,
+  AppLocalizations l10n, {
+  required bool isEnglish,
+}) {
+  final rawParams = alert.metadata['bodyParams'];
+  final child = rawParams is Map && rawParams['child'] is String
+      ? (rawParams['child'] as String).trim()
+      : '';
+  if (child.isNotEmpty) {
+    return l10n.alertTitleChildDeleted(firstStrongIsolate(child));
+  }
+  return isEnglish && alert.title.trim().isNotEmpty
+      ? alert.title
+      : l10n.alertCategoryChildDeleted;
+}
+
+/// The label an app alert carries, or `""` when there is none worth showing.
+///
+/// #1066 E (Neon, adcfca98 finding 2): `PackageManager.getApplicationLabel` returns the package id for an APK
+/// with no label, and older agents fell back to it on any error — so an `appName` equal to the package id is
+/// treated as absent here too. The Bureau's `{app}` is the label or the NoName sentence, never the id.
+String alertAppLabel(Alert alert) {
+  final raw = alert.metadata['appName'];
+  final label = raw is String ? raw.trim() : '';
+  if (label.isEmpty) return '';
+  final packageId = alert.metadata['packageId']?.toString().trim() ?? '';
+  return label.toLowerCase() == packageId.toLowerCase() ? '' : label;
+}
+
+/// `{app} was opened for the first time on {child}'s phone.`, or the Bureau's NoName line.
+///
+/// The named sentence needs both the app and the child: `{child}` is the parent app's family data, so a child
+/// it cannot name yet takes NoName rather than reading "on your child's phone" inside the named sentence.
+String appFirstUsedBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyAppFirstUsedNoName;
+  return l10n.alertBodyAppFirstUsed(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
+
+/// `{app} was installed on {child}'s phone.`, or the Bureau's NoName line — same fallbacks as first use.
+String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyInstallNoName;
+  return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
 
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
@@ -31,10 +113,24 @@ String formatGeneralAlertBody(
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+  String? childName,
 }) {
   final isEnglish = localeName.startsWith('en');
+  if (alert.category == 'ring') {
+    return alertBodyFor(alert, l10n);
+  }
   if (alert.category == 'sos') {
     return '';
+  }
+  if (alert.category == 'web_threat') {
+    final domain = alert.metadata['domain']?.toString().trim() ?? '';
+    final base = isEnglish && alert.body.trim().isNotEmpty
+        ? alert.body.trim()
+        : '';
+    final detail = domain.isNotEmpty
+        ? l10n.blockedSiteDomainLine(ltrIsolate(domain))
+        : l10n.blockedSiteNamesNotCollected;
+    return base.isEmpty ? detail : '$base\n$detail';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(
@@ -45,12 +141,249 @@ String formatGeneralAlertBody(
         ) ??
         (isEnglish ? alert.body : '');
   }
-  return alert.body;
+  final rawParams = alert.metadata['bodyParams'];
+  final params = rawParams is Map
+      ? Map<String, dynamic>.from(rawParams)
+      : <String, dynamic>{};
+  final bodyKey = alert.metadata['bodyKey'];
+  String stringParam(String name) {
+    final value = params[name];
+    return value is String ? value.trim() : '';
+  }
+
+  int? positiveIntParam(String name) {
+    final value = params[name];
+    if (value is num && value.isFinite && value > 0 && value == value.roundToDouble()) {
+      return value.toInt();
+    }
+    return null;
+  }
+
+  const parameterizedNonEnglishFailClosed = <String>{
+    'alertBodySetupCompleted',
+    'alertBodySetupIncomplete',
+    'alertBodyDataCleared',
+    'alertBodyAppUninstalled',
+    'alertBodyChildDeleted',
+    'alertBodyDeviceReplaced',
+    'alertBodyDeviceSilent',
+    'alertBodyGeofenceEnter',
+    'alertBodyGeofenceExit',
+    'alertBodySocialConcern',
+    'alertBodyDeviceRestarted',
+    'alertBodyUpdateDeclined',
+    'alertBodyUpdateOverdue',
+    'alertBodyUnpairedByParentPin',
+  };
+
+  String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
+      ? alert.body
+      : '';
+  switch (bodyKey) {
+    case 'alertBodySetupCompleted':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty)
+        return l10n.alertBodySetupCompleted(firstStrongIsolate(childName));
+    case 'alertBodySetupIncomplete':
+      final childName = stringParam('childName');
+      if (childName.isEmpty) break;
+      final isolatedName = firstStrongIsolate(childName);
+      final count = positiveIntParam('count');
+      if (count == null)
+        return l10n.alertBodySetupIncompleteGeneric(isolatedName);
+      final rawMissing = alert.metadata['missing'];
+      late final String steps;
+      if (rawMissing is List) {
+        if (rawMissing.isEmpty ||
+            rawMissing.any((grant) => grant is! String || grant.isEmpty)) {
+          return l10n.alertBodySetupIncompleteGeneric(isolatedName);
+        }
+        steps = rawMissing
+            .map((grant) => PhoneSetupSection.grantLabel(l10n, grant as String))
+            .join(l10n.listSeparator);
+      } else {
+        final rawSteps = params['steps'];
+        if (!isEnglish || rawSteps is! String || rawSteps.isEmpty) {
+          return l10n.alertBodySetupIncompleteGeneric(isolatedName);
+        }
+        steps = rawSteps;
+      }
+      return l10n.alertBodySetupIncomplete(isolatedName, count, ': $steps');
+    case 'alertBodyDataCleared':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
+    case 'alertBodyAppUninstalled':
+      final formatted = formatAppUninstalledBody(alert, l10n: l10n);
+      if (formatted != null) return formatted;
+    case 'alertBodyProtectionRemovedForUninstall':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall':
+      return l10n.alertBodyProtectionRemovedForUninstall;
+    case 'alertBodyUnpairedByParentPin':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
+      }
+    case 'alertBodyLocationDisabled':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_disabled':
+      return l10n.alertBodyLocationDisabled;
+    case 'alertBodyLocationRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_restored':
+      return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
+    // #1707: the child phone sends an English fallback sentence; the parent reads their own language.
+    case 'alertBodyBatteryExemptionLost':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_exemption_lost':
+      return l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyChildDeleted':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyChildDeleted(
+          firstStrongIsolate(who),
+          firstStrongIsolate(child),
+        );
+      }
+    case 'alertBodySearchFlagged':
+      final engine = stringParam('engine');
+      if (engine.isNotEmpty) {
+        return l10n.alertBodySearchFlagged(
+          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+        );
+      }
+    case 'alertBodyWebThreat':
+      return l10n.alertBodyWebThreat;
+    case 'alertBodyAppBlocked':
+      return l10n.alertBodyAppBlocked;
+    case 'alertBodyScreenTimeExceeded':
+      return l10n.alertBodyScreenTimeExceeded;
+    case 'alertBodyGeofenceGeneric':
+      return l10n.alertBodyGeofenceGeneric;
+    case 'alertBodySos':
+      return l10n.alertBodySos;
+    case 'alertBodyAiConcern':
+      return l10n.alertBodyAiConcern;
+    case 'alertBodyCyberbullying':
+      return l10n.alertBodyCyberbullying;
+    case 'alertBodySelfHarm':
+      return l10n.alertBodySelfHarm;
+    case 'alertBodyGrooming':
+      return l10n.alertBodyGrooming;
+    case 'alertBodyTamper':
+      return l10n.alertBodyTamper;
+    case 'alertBodyAgentUpdated':
+      return l10n.alertBodyAgentUpdated;
+    case 'alertBodyDeviceReplaced':
+      final newModel = stringParam('newModel');
+      final replacedModel = stringParam('replacedModel');
+      if (newModel.isNotEmpty && replacedModel.isNotEmpty) {
+        return l10n.alertBodyDeviceReplaced(
+          ltrIsolate(newModel),
+          ltrIsolate(replacedModel),
+        );
+      }
+    case 'alertBodyVpnDetected':
+      return l10n.alertBodyVpnDetected;
+    // #1066 B+E: both app alerts name the app and, when the family snapshot has the child, whose
+    // phone it was. The Bureau's NoName line is the fallback for a missing app label (its stated
+    // rule) and for a child the parent app cannot name yet, so a row is never blank in a non-English
+    // locale rather than leaking the agent's English sentence.
+    case 'alertBodyAppFirstUsed':
+      return appFirstUsedBody(l10n, stringParam('app'), childName);
+    case 'alertBodyAppFirstUsedNoName':
+      return l10n.alertBodyAppFirstUsedNoName;
+    case 'alertBodyAppInstalled':
+      return appInstalledBody(l10n, stringParam('app'), childName);
+    case 'alertBodyInstallNoName':
+      return l10n.alertBodyInstallNoName;
+    // #1066 E blocker (Neon, adcfca98 finding 1): the server now owns the key, but rows written before it
+    // did — and rows from an older API — carry no `bodyKey` at all. Those are localized from the category and
+    // the label the producer sent, so a stored first-use or install alert is never raw agent English.
+    case null when alert.category == 'app_first_used':
+      return appFirstUsedBody(l10n, alertAppLabel(alert), childName);
+    case null when alert.category == 'install_request':
+      return appInstalledBody(l10n, alertAppLabel(alert), childName);
+    // #1646 arrived on main while this branch was open. Its locals are named apart from this function's
+    // `childName` parameter on purpose: a shadowing local reads as the same thing and is not.
+    case 'alertBodyUpdateDeclined':
+      final declinedChild = stringParam('childName');
+      if (declinedChild.isNotEmpty) {
+        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(declinedChild));
+      }
+    case 'alertBodyUpdateOverdue':
+      final overdueChild = stringParam('childName');
+      if (overdueChild.isNotEmpty) {
+        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
+      }
+    case 'alertBodyUpdateBlocked':
+    case null when alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked':
+      return l10n.alertBodyUpdateBlocked;
+    case 'alertBodyUnknownContact':
+      return l10n.alertBodyUnknownContact;
+    case 'alertBodyRingGeneric':
+      return l10n.alertBodyRingGeneric;
+    case 'alertBodyGeneric':
+      return l10n.alertBodyGeneric;
+    case 'alertBodyDeviceSilent':
+      final model = stringParam('model');
+      final minutes = positiveIntParam('minutes');
+      if (model.isNotEmpty && minutes != null) {
+        return l10n.alertBodyDeviceSilent(ltrIsolate(model), minutes);
+      }
+    case 'alertBodyGeofenceEnter':
+      final label = stringParam('label');
+      if (label.isNotEmpty) {
+        return l10n.alertBodyGeofenceEnter(firstStrongIsolate(label));
+      }
+    case 'alertBodyGeofenceExit':
+      final label = stringParam('label');
+      if (label.isNotEmpty) {
+        return l10n.alertBodyGeofenceExit(firstStrongIsolate(label));
+      }
+    case 'alertBodySocialConcern':
+      final app = stringParam('app');
+      final secondCopy = params['secondCopy'] == true;
+      if (app.isNotEmpty) {
+        return l10n.alertBodySocialConcern(
+          firstStrongIsolate(socialAppLabel(app, l10n, secondCopy)),
+        );
+      }
+    case 'alertBodyYouTubeFlagged':
+      return l10n.alertBodyYouTubeFlagged;
+    case 'alertBodyDeviceRestarted':
+      final model = stringParam('model');
+      if (model.isNotEmpty) {
+        return l10n.alertBodyDeviceRestarted(ltrIsolate(model));
+      }
+  }
+  return fallback();
 }
 
 /// Whether [category] uses the dedicated #972 full-screen social alert detail route.
 bool isSocialAlertCategory(String category) =>
     category == 'social_concern' || category == 'gaming_chat';
+
+String? socialVoteEventId(Alert alert) {
+  const eligibleCategories = {
+    'social_concern',
+    'gaming_chat',
+    'ai_concern',
+    'cyberbullying',
+    'self_harm',
+    'grooming',
+  };
+  if (!eligibleCategories.contains(alert.category)) return null;
+  final eventId =
+      alert.metadata['latestSourceEventId']?.toString().trim() ?? '';
+  return eventId.isEmpty ? null : eventId;
+}
 
 /// Availability of the encrypted Social activity preview for a social alert.
 enum SocialPreviewAvailability {
@@ -100,8 +433,9 @@ String formatAlertLocalTime(
 /// "Open Social activity" CTA or an explicit unavailable-preview explanation.
 SocialPreviewAvailability resolveSocialPreviewAvailability(
   Alert alert,
-  AsyncValue<List<SocialConcernEvent>> eventsAsync,
-) {
+  AsyncValue<List<SocialConcernEvent>> eventsAsync, {
+  String? exactConcernId,
+}) {
   return eventsAsync.when(
     loading: () => SocialPreviewAvailability.available,
     error: (err, _) {
@@ -114,10 +448,18 @@ SocialPreviewAvailability resolveSocialPreviewAvailability(
       return SocialPreviewAvailability.transientError;
     },
     data: (events) {
+      if (exactConcernId != null) {
+        return events.any((event) =>
+                event.id == exactConcernId && event.preview.isNotEmpty)
+            ? SocialPreviewAvailability.available
+            : SocialPreviewAvailability.expired;
+      }
       if (events.isEmpty) return SocialPreviewAvailability.expired;
-      final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
+      final appKey =
+          alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
       if (appKey.isEmpty) return SocialPreviewAvailability.available;
-      final hasAppMatch = events.any((e) => e.app.trim().toLowerCase() == appKey);
+      final hasAppMatch =
+          events.any((e) => e.app.trim().toLowerCase() == appKey);
       return hasAppMatch
           ? SocialPreviewAvailability.available
           : SocialPreviewAvailability.expired;
@@ -143,9 +485,30 @@ class AlertDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final canPop = Navigator.of(context).canPop();
-    final alertAsync = initialAlert != null
-        ? AsyncValue<AlertLookupResult>.data(AlertLookupResult.found(initialAlert!))
-        : ref.watch(alertByIdProvider(alertId));
+    final remoteAlert = ref.watch(alertByIdProvider(alertId));
+    // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
+    // (a new revision) reaches the search-words section; the passed-in alert stays the
+    // loading/error/not-found fallback.
+    final alertAsync = initialAlert != null &&
+            initialAlert!.category != 'app_blocked' &&
+            !isFlaggedSearchAlert(initialAlert!)
+        ? AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(initialAlert!))
+        : remoteAlert.when(
+            data: (result) => AsyncValue<AlertLookupResult>.data(
+              initialAlert != null && result.status != AlertLookupStatus.found
+                  ? AlertLookupResult.found(initialAlert!)
+                  : result,
+            ),
+            loading: () => initialAlert == null
+                ? const AsyncValue<AlertLookupResult>.loading()
+                : AsyncValue<AlertLookupResult>.data(
+                    AlertLookupResult.found(initialAlert!)),
+            error: (error, stackTrace) => initialAlert == null
+                ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
+                : AsyncValue<AlertLookupResult>.data(
+                    AlertLookupResult.found(initialAlert!)),
+          );
 
     void openAllAlerts() {
       if (canPop) {
@@ -170,7 +533,8 @@ class AlertDetailScreen extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             ErrorRetryView(
-              message: friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
+              message:
+                  friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
                 ref.invalidate(alertsProvider(const AlertFilter()));
                 ref.invalidate(alertByIdProvider(alertId));
@@ -206,10 +570,18 @@ class AlertDetailScreen extends ConsumerWidget {
           }
           final alert = result.alert;
           if (alert == null) {
-            return _AlertUnavailableView(onOpenAllAlerts: () => context.go('/alerts'));
+            return _AlertUnavailableView(
+                onOpenAllAlerts: () => context.go('/alerts'));
           }
           if (!isSocialAlertCategory(alert.category)) {
             return _GeneralAlertDetailBody(
+              alert: alert,
+              showAllAlertsButton: !canPop,
+              nowProvider: nowProvider,
+            );
+          }
+          if (ref.watch(p15AlertDetailEnabledProvider)) {
+            return AlertDetailP15Body(
               alert: alert,
               showAllAlertsButton: !canPop,
               nowProvider: nowProvider,
@@ -253,13 +625,15 @@ class _AlertUnavailableView extends StatelessWidget {
                     Expanded(
                       child: Text(
                         l10n.socialAlertUnavailableTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Text(l10n.socialAlertUnavailableBody, style: theme.textTheme.bodyMedium),
+                Text(l10n.socialAlertUnavailableBody,
+                    style: theme.textTheme.bodyMedium),
                 const SizedBox(height: AppSpace.md),
                 FilledButton(
                   onPressed: onOpenAllAlerts,
@@ -286,10 +660,12 @@ class _SocialAlertDetailBody extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_SocialAlertDetailBody> createState() => _SocialAlertDetailBodyState();
+  ConsumerState<_SocialAlertDetailBody> createState() =>
+      _SocialAlertDetailBodyState();
 }
 
-class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> {
+class _SocialAlertDetailBodyState
+    extends ConsumerState<_SocialAlertDetailBody> {
   @override
   void initState() {
     super.initState();
@@ -303,7 +679,10 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
 
   List<String> _concernTypesOf(Alert a) {
     final raw = a.metadata['concernTypes'];
-    if (raw is List) return [for (final t in raw) '$t'.trim()].where((s) => s.isNotEmpty).toList();
+    if (raw is List)
+      return [for (final t in raw) '$t'.trim()]
+          .where((s) => s.isNotEmpty)
+          .toList();
     return const [];
   }
 
@@ -318,16 +697,24 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
     final isEnglish = context.localeName.startsWith('en');
 
     final overview = ref.watch(familyProvider).valueOrNull;
-    final child = overview?.children.where((c) => c.id == alert.childId).firstOrNull;
-    final device = alert.deviceId != null
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+    final child =
+        overview?.children.where((c) => c.id == alert.childId).firstOrNull;
+    final rawDevice = alert.deviceId != null
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
+    final device = rawDevice == null
+        ? null
+        : resolveDeviceDisplayName(rawDevice, renameOverrides);
 
     final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-    final appLabel = appKey.isEmpty ? null : socialAppLabel(appKey, l10n);
+    final isSecondCopy = alert.metadata['secondCopy'] == true;
+    final appLabel =
+        appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
-        ? l10n.socialAlertCountTitle(alert.socialMessageCount, ltrIsolate(appLabel))
+        ? l10n.socialAlertCountTitle(
+            alert.socialMessageCount, ltrIsolate(appLabel))
         : l10n.alertTitleFor(
             alert.category,
             alert.title,
@@ -337,35 +724,54 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : ltrIsolate(normalizeDigits(
+            DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
     final contactName = alert.socialContactName;
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final countContactLine = alert.hasSocialCountSummary
-        ? l10n.socialAlertFromContactOnly(contactDisplay)
-        : null;
-    final countLatestLine = alert.hasSocialCountSummary && latestClock.isNotEmpty
-        ? l10n.socialAlertLatestAt(latestClock)
-        : null;
+    final countLatestLine =
+        alert.hasSocialCountSummary && latestClock.isNotEmpty
+            ? l10n.socialAlertLatestAt(latestClock)
+            : null;
 
     final sevDot = tokens.severityDot(alert.severity);
     final sevText = tokens.severityText(alert.severity);
 
     final contextParts = <String>[
-      if (child != null && child.displayName.isNotEmpty) child.displayName,
-      if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
+      if (child != null && child.displayName.isNotEmpty)
+        firstStrongIsolate(child.displayName),
+      if (device != null && device.effectiveName.trim().isNotEmpty)
+        firstStrongIsolate(device.effectiveName.trim()),
     ];
 
-    final eventsAsync = ref.watch(socialEventsProvider(alert.childId));
-    final availability = resolveSocialPreviewAvailability(alert, eventsAsync);
-    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
+    // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
+    final concernId = alert.newestSocialEventId;
+    final eventsProvider = concernId == null
+        ? socialEventsProvider(alert.childId)
+        : socialConcernProvider((childId: alert.childId, eventId: concernId));
+    final eventsAsync = ref.watch(eventsProvider);
+    final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
+        exactConcernId: concernId);
+    final latestSourceEventId = socialVoteEventId(alert);
+    // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
+    // This screen loads one message. For an alert that groups several it cannot see whether they all
+    // agree, so it uses only what the alert itself carries.
+    final flaggedEvent = concernId == null || alert.socialSourceEventIds.length > 1
+        ? null
+        : eventsAsync.valueOrNull
+            ?.where((event) => event.id == concernId)
+            .firstOrNull;
+    final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard =
+        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        RulesBehindBanner(childId: alert.childId),
         // 1. Top context: title, affected app, concern, child/device, and local time.
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,7 +785,8 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -421,26 +828,35 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
           Text(
             contextParts.join(' · '),
             key: const ValueKey('alertDetailChildDevice'),
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        if (countContactLine != null) ...[
-          Text(
-            countContactLine,
-            key: const ValueKey('alertDetailCountSub'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
-          ),
-          if (countLatestLine != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              countLatestLine,
-              key: const ValueKey('alertDetailCountLatest'),
-              style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                senderLine,
+                key: const ValueKey('alertDetailCountSub'),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: tokens.onSurfaceVariant),
+              ),
             ),
+            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
           ],
-          const SizedBox(height: AppSpace.md),
+        ),
+        if (countLatestLine != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            countLatestLine,
+            key: const ValueKey('alertDetailCountLatest'),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: tokens.onSurfaceVariant),
+          ),
         ] else if (alert.createdAt != null) ...[
+          const SizedBox(height: AppSpace.xs),
           Text(
             formatAlertLocalTime(
               alert.createdAt!,
@@ -449,10 +865,11 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
               now: nowProvider?.call(),
             ),
             key: const ValueKey('alertDetailTime'),
-            style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: tokens.onSurfaceVariant),
           ),
-          const SizedBox(height: AppSpace.md),
         ],
+        const SizedBox(height: AppSpace.md),
         // 2. Short localized framing (never message content).
         if (appLabel != null) ...[
           Text(
@@ -463,27 +880,42 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
           const SizedBox(height: AppSpace.lg),
         ],
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
-        if (availability == SocialPreviewAvailability.available)
+        if (availability == SocialPreviewAvailability.available) ...[
+          if (concernId == null) ...[
+            const PreviewUnavailableCard(
+                availability: SocialPreviewAvailability.expired),
+            const SizedBox(height: AppSpace.sm),
+          ],
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
               key: const ValueKey('alertDetailOpenSocial'),
-              onPressed: () => context.push('/child/${alert.childId}/social'),
+              onPressed: () => context.push(Uri(
+                path: '/child/${alert.childId}/social',
+                queryParameters:
+                    concernId == null ? null : {'concernId': concernId},
+              ).toString()),
               icon: const Icon(Icons.lock_open_rounded, size: 18),
               label: Text(l10n.socialAlertOpenActivity),
             ),
-          )
-        else if (availability == SocialPreviewAvailability.transientError)
-          _PreviewRetryCard(
+          ),
+        ] else if (availability == SocialPreviewAvailability.transientError)
+          PreviewRetryCard(
             message: friendlyErrorText(
               l10n,
               eventsAsync.error ?? Exception('preview_unavailable'),
               () => l10n.alertsLoadFailed,
             ),
-            onRetry: () => ref.invalidate(socialEventsProvider(alert.childId)),
+            onRetry: () => ref.invalidate(eventsProvider),
           )
         else
-          _PreviewUnavailableCard(availability: availability),
+          PreviewUnavailableCard(availability: availability),
+        if (latestSourceEventId != null &&
+            availability != SocialPreviewAvailability.noPermission &&
+            availability != SocialPreviewAvailability.expired) ...[
+          const SizedBox(height: AppSpace.lg),
+          SocialVoteControls(eventId: latestSourceEventId),
+        ],
         const SizedBox(height: AppSpace.lg),
         const Divider(),
         // 4. Conversation guide.
@@ -505,9 +937,9 @@ class _SocialAlertDetailBodyState extends ConsumerState<_SocialAlertDetailBody> 
   }
 }
 
-class _PreviewUnavailableCard extends StatelessWidget {
+class PreviewUnavailableCard extends StatelessWidget {
   final SocialPreviewAvailability availability;
-  const _PreviewUnavailableCard({required this.availability});
+  const PreviewUnavailableCard({super.key, required this.availability});
 
   @override
   Widget build(BuildContext context) {
@@ -516,7 +948,8 @@ class _PreviewUnavailableCard extends StatelessWidget {
     final l10n = context.l10n;
     final noPerm = availability == SocialPreviewAvailability.noPermission;
     return Container(
-      key: ValueKey(noPerm ? 'alertDetailPreviewNoPerm' : 'alertDetailPreviewExpired'),
+      key: ValueKey(
+          noPerm ? 'alertDetailPreviewNoPerm' : 'alertDetailPreviewExpired'),
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
@@ -541,7 +974,8 @@ class _PreviewUnavailableCard extends StatelessWidget {
                   noPerm
                       ? l10n.socialAlertPreviewNoPermissionTitle
                       : l10n.socialAlertPreviewExpiredTitle,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -551,7 +985,8 @@ class _PreviewUnavailableCard extends StatelessWidget {
             noPerm
                 ? l10n.socialAlertPreviewNoPermissionBody
                 : l10n.socialAlertPreviewExpiredBody,
-            style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: tokens.onSurfaceVariant),
           ),
         ],
       ),
@@ -559,11 +994,12 @@ class _PreviewUnavailableCard extends StatelessWidget {
   }
 }
 
-class _PreviewRetryCard extends StatelessWidget {
+class PreviewRetryCard extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
 
-  const _PreviewRetryCard({
+  const PreviewRetryCard({
+    super.key,
     required this.message,
     required this.onRetry,
   });
@@ -588,12 +1024,14 @@ class _PreviewRetryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.cloud_off_outlined, size: 20, color: tokens.onSurfaceVariant),
+              Icon(Icons.cloud_off_outlined,
+                  size: 20, color: tokens.onSurfaceVariant),
               const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
                   message,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: tokens.onSurfaceVariant),
                 ),
               ),
             ],
@@ -607,6 +1045,52 @@ class _PreviewRetryCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class AppAlertLeading extends StatelessWidget {
+  final Alert alert;
+  final AppAlertIdentity identity;
+
+  const AppAlertLeading(
+      {super.key, required this.alert, required this.identity});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    if (alert.requestedScreenTimeMinutes != null) {
+      return Icon(Icons.more_time, size: 36, color: tokens.severityInfoText);
+    }
+    final request = isAccessRequestAlert(alert);
+    final statusColor =
+        request ? tokens.severityInfoText : tokens.onSurfaceVariant;
+    final packageId = appAlertPackageId(alert);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: request
+                ? tokens.severityInfoText.withValues(alpha: 0.12)
+                : tokens.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Icon(request ? Icons.pan_tool : Icons.block,
+              size: 21, color: statusColor),
+        ),
+        const SizedBox(width: AppSpace.xs),
+        AppIconBadge(
+          app: InstalledApp(
+            packageId: packageId,
+            label: identity.name,
+            iconUrl: identity.installed?.iconUrl,
+          ),
+          size: 36,
+        ),
+      ],
     );
   }
 }
@@ -633,42 +1117,112 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
     final isEnglish = context.localeName.startsWith('en');
 
     final overview = ref.watch(familyProvider).valueOrNull;
-    final child = overview?.children.where((c) => c.id == alert.childId).firstOrNull;
-    final device = alert.deviceId != null
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+    final child =
+        overview?.children.where((c) => c.id == alert.childId).firstOrNull;
+    final rawDevice = alert.deviceId != null
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
+    final device = rawDevice == null
+        ? null
+        : resolveDeviceDisplayName(rawDevice, renameOverrides);
+    final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
+    final isTimeRequest = alert.requestedScreenTimeMinutes != null;
+    final installed = isAppBlocked && !isTimeRequest
+        ? alertInstalledAppsReport(
+            ref.watch(installedAppsByDeviceProvider(alert.childId)).valueOrNull,
+            alert.deviceId,
+          )
+        : null;
+    final identity = resolveAppAlertIdentity(alert, installed,
+        fallbackName: l10n.unknownApp);
+    final childName = child?.displayName ?? l10n.childFallback;
 
-    final title = l10n.alertTitleFor(
-      alert.category,
-      alert.title,
-      isEnglish: isEnglish,
-      tamperType: alert.metadata['type']?.toString(),
-    );
+    final title = isAppBlocked
+        ? appAlertTitle(
+            alert: alert,
+            l10n: l10n,
+            childName: childName,
+            identity: identity,
+          )
+        : isChildDeleted
+            ? formatChildDeletedAlertTitle(alert, l10n, isEnglish: isEnglish)
+            : l10n.alertTitleFor(
+                alert.category,
+                alert.title,
+                isEnglish: isEnglish,
+                tamperType: alert.metadata['type']?.toString(),
+                childName: child?.displayName ??
+                    (alert.metadata['bodyParams'] as Map?)?['childName']
+                        ?.toString(),
+              );
     final sevDot = tokens.severityDot(alert.severity);
-    final contextParts = <String>[
-      if (child != null && child.displayName.isNotEmpty) child.displayName,
-      if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
-    ];
-    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, const []);
+    final contextParts = isChildDeleted
+        ? const <String>[]
+        : <String>[
+            if (child != null && child.displayName.isNotEmpty)
+              firstStrongIsolate(child.displayName),
+            if (device != null && device.effectiveName.trim().isNotEmpty)
+              firstStrongIsolate(device.effectiveName.trim()),
+          ];
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard = coachCardForAlert(alert.category);
+    final body = isAppBlocked
+        ? appAlertBody(
+            alert: alert,
+            l10n: l10n,
+            childName: childName,
+          )
+        : formatGeneralAlertBody(
+            alert,
+            l10n: l10n,
+            localeName: context.localeName,
+            now: nowProvider?.call(),
+            // #1066: the real name only — an unknown child must take the Bureau's NoName line
+            // rather than read "on Your child's phone" inside the named sentence.
+            childName: child?.displayName,
+          );
+    final voteEventId = socialVoteEventId(alert);
+    final voteEventsAsync = voteEventId == null
+        ? null
+        : ref.watch(socialEventsProvider(alert.childId));
+    final voteAvailability = voteEventsAsync == null
+        ? null
+        : resolveSocialPreviewAvailability(alert, voteEventsAsync);
 
     return ListView(
       key: const ValueKey('alertDetailGeneralScroll'),
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        RulesBehindBanner(childId: alert.childId),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Icon(Icons.notifications_active_outlined, color: sevDot, size: 24),
-            ),
+            if (isAppBlocked)
+              AppAlertLeading(alert: alert, identity: identity)
+            else if (isChildDeleted)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Icon(
+                  Icons.person_remove,
+                  key: const ValueKey('alertDetailChildDeletedIcon'),
+                  color: sevDot,
+                  size: 24,
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Icon(Icons.notifications_active_outlined,
+                    color: sevDot, size: 24),
+              ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -678,45 +1232,67 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           Text(
             contextParts.join(' · '),
             key: const ValueKey('alertDetailChildDevice'),
-            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: AppSpace.xs),
         ],
         if (alert.createdAt != null) ...[
           Text(
-            formatAlertLocalTime(
-              alert.createdAt!,
-              l10n: l10n,
-              localeName: context.localeName,
-              now: nowProvider?.call(),
-            ),
+            isTimeRequest
+                ? l10n.alertDetailSent(l10n.alertAtTime(
+                    formatTimeRequestTimestamp(
+                      context,
+                      alert.createdAt!,
+                      now: nowProvider?.call(),
+                      forceDate: alert.timeRequestExpired,
+                    ),
+                  ))
+                : formatAlertLocalTime(
+                    alert.createdAt!,
+                    l10n: l10n,
+                    localeName: context.localeName,
+                    now: nowProvider?.call(),
+                  ),
             key: const ValueKey('alertDetailTime'),
-            style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: tokens.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpace.md),
         ],
-        if (formatGeneralAlertBody(
-          alert,
-          l10n: l10n,
-          localeName: context.localeName,
-          now: nowProvider?.call(),
-        ).trim().isNotEmpty) ...[
+        if (body.trim().isNotEmpty) ...[
           Text(
-            formatGeneralAlertBody(
-              alert,
-              l10n: l10n,
-              localeName: context.localeName,
-              now: nowProvider?.call(),
-            ),
+            body,
             key: const ValueKey('alertDetailBody'),
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        if (isFlaggedSearchAlert(alert)) ...[
+          SearchAlertWordsSection(
+            alert: alert,
+            nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        if (isAccessRequestAlert(alert)) ...[
+          AccessRequestActions(
+            alert: alert,
+            identity: identity,
+            nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        if ((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+            isTimeRequest) ...[
+          TimeRequestActions(key: ValueKey(alert.id), alert: alert),
+          const SizedBox(height: AppSpace.lg),
+        ],
         if (alert.category == 'sos' && alert.location != null) ...[
           Builder(builder: (_) {
             final fix = alert.location!;
-            final text = SosFixText.of(alert, fix, nowProvider?.call() ?? DateTime.now());
+            final text = SosFixText.of(
+                alert, fix, nowProvider?.call() ?? DateTime.now());
             final accuracy = text.accuracyClause(l10n, fix);
             return Column(
               key: const ValueKey('alert-sos-location'),
@@ -730,7 +1306,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 if (accuracy != null)
                   Text(
                     accuracy,
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.hintColor),
                   ),
                 const SizedBox(height: AppSpace.md),
                 Wrap(
@@ -756,13 +1333,15 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                       final uri = Uri.parse(
                         'https://www.google.com/maps/search/?api=1&query=${fix.lat},${fix.lng}',
                       );
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      await launchUrl(uri,
+                          mode: LaunchMode.externalApplication);
                     },
                     onCopy: () async {
-                      await Clipboard.setData(ClipboardData(text: fix.copyText));
+                      await Clipboard.setData(
+                          ClipboardData(text: fix.copyText));
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(l10n.alertCoordinatesCopied)));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(l10n.alertCoordinatesCopied)));
                       }
                     },
                   ),
@@ -778,12 +1357,30 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           Text(
             l10n.alertCallBypassNote,
             key: const ValueKey('alert-call-bypass-note'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.error),
           ),
           const SizedBox(height: AppSpace.lg),
         ],
-        const Divider(),
-        if (coachCard != null) CoachCardSection(card: coachCard),
+        if (voteEventId != null &&
+            voteAvailability != SocialPreviewAvailability.noPermission &&
+            voteAvailability != SocialPreviewAvailability.expired) ...[
+          SocialVoteControls(eventId: voteEventId),
+          const SizedBox(height: AppSpace.lg),
+        ] else if (!isAccessRequestAlert(alert) &&
+            !((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+                isTimeRequest)) ...[
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+            alert: alert,
+            fullWidth: true,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        if (!isChildDeleted && coachCard != null) ...[
+          const Divider(),
+          CoachCardSection(card: coachCard),
+        ],
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
           SizedBox(

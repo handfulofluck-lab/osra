@@ -6,10 +6,11 @@ import XCTest
 @MainActor
 private func titleGlyphHeight(in image: UIImage, style: UIUserInterfaceStyle) throws -> Int {
     let source = try XCTUnwrap(image.cgImage)
-    let height = Int(100 * image.scale)
+    // Ignore the bottom action and keep the title in view across simulator sizes.
+    let height = source.height * 2 / 3
     let rowBytes = source.width * 4
     var bytes = [UInt8](repeating: 0, count: rowBytes * height)
-    let bounds = CGRect(x: 0, y: CGFloat(source.height) - 400 * image.scale,
+    let bounds = CGRect(x: 0, y: CGFloat(source.height - height),
                         width: CGFloat(source.width), height: CGFloat(height))
     CIContext().render(CIImage(cgImage: source), toBitmap: &bytes, rowBytes: rowBytes,
                        bounds: bounds, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
@@ -20,8 +21,9 @@ private func titleGlyphHeight(in image: UIImage, style: UIUserInterfaceStyle) th
         for column in 0..<source.width {
             let index = row * rowBytes + column * 4
             let red = bytes[index], green = bytes[index + 1], blue = bytes[index + 2]
-            if style == .dark ? red > 180 && green > 180 && blue > 180
-                              : red < 100 && green < 100 && blue < 100 {
+            // The high-contrast neutral title differs from the accent bell and secondary copy.
+            if style == .dark ? red > 225 && green > 225 && blue > 225
+                              : red < 30 && green < 30 && blue < 30 {
                 containsText = true
                 break
             }
@@ -61,6 +63,22 @@ private struct ScreenshotReporter: RingAlertReporting {
                 afterRestart: Bool) async -> RingReportOutcome { .delivered }
 }
 
+private struct SilentScreenshotAudio: RingAudioPlaying {
+    func start() async {}
+    func stop() async {}
+}
+
+private final class ScreenshotSecrets: SecretStore {
+    private var values: [String: String] = [:]
+
+    func read(_ account: String) -> String? { values[account] }
+    func write(_ value: String, for account: String) -> Bool {
+        values[account] = value
+        return true
+    }
+    func delete(_ account: String) { values[account] = nil }
+}
+
 @MainActor
 final class RingScreenshotsTests: XCTestCase {
     func testCaptureRingViewInBothLanguagesThemesAndTextSizes() async throws {
@@ -72,25 +90,19 @@ final class RingScreenshotsTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "RingScreenshotsTests"))
         let store = UserDefaultsRingStore(defaults: defaults)
         let history = UserDefaultsRingHistory(defaults: defaults)
-        let keychain = KeychainSecretStore()
-        AgentIdentityStore.secrets = keychain
-        let previousPin = keychain.read(ParentPinStore.account)
-        if previousPin == nil {
-            XCTAssertTrue(keychain.write("pbkdf2$1$AA==$AA==", for: ParentPinStore.account))
-        }
+        let previousSecrets = AgentIdentityStore.secrets
+        let secrets = ScreenshotSecrets()
+        AgentIdentityStore.secrets = secrets
         defer {
-            if let previousPin {
-                keychain.write(previousPin, for: ParentPinStore.account)
-            } else {
-                keychain.delete(ParentPinStore.account)
-            }
+            AgentIdentityStore.secrets = previousSecrets
             store.save(nil)
             defaults.removeObject(forKey: UserDefaultsRingHistory.key)
         }
+        XCTAssertTrue(secrets.write("pbkdf2$1$AA==$AA==", for: ParentPinStore.account))
         let id = UUID(uuidString: "6F1C2B8E-3D4A-4E5F-9A0B-1C2D3E4F5A6B")!
         let backend = ScreenshotRingBackend()
         let controller = RingController(backend: backend, store: store, history: history,
-                                       reporter: ScreenshotReporter())
+                                       reporter: ScreenshotReporter(), audioPlayer: SilentScreenshotAudio())
         _ = await controller.start(id)
         defer { Task { await controller.stopForUnpair() } }
 
@@ -133,6 +145,8 @@ final class RingScreenshotsTests: XCTestCase {
                 window.isHidden = true
             }
             XCTAssertEqual(titleHeights.count, 2)
+            XCTAssertGreaterThan(titleHeights[0], 0, "The standard title must render")
+            // Removing the Dynamic Type environment override leaves equal heights and must fail.
             XCTAssertGreaterThan(titleHeights[1], titleHeights[0], "The ring title must respond to Dynamic Type")
         }
     }

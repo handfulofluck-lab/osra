@@ -66,7 +66,7 @@ void main() {
         alreadyShown: const {},
       );
 
-      expect(plan.toShow.map((a) => a.id), ['a', 'b', 'c']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['a', 'b', 'c']);
       expect(plan.remember, ['a', 'b', 'c']);
     });
 
@@ -76,20 +76,20 @@ void main() {
         alreadyShown: const {},
       );
 
-      expect(plan.toShow.map((a) => a.id), ['new']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['new']);
     });
 
     test('never shows the same alert twice across wakes', () {
       final plan = planNotifications(alerts: [alert('a'), alert('b')], alreadyShown: const {'a'});
 
-      expect(plan.toShow.map((a) => a.id), ['b']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['b']);
       expect(plan.remember, ['b']);
     });
 
     test('drops a duplicate id inside one page', () {
       final plan = planNotifications(alerts: [alert('a'), alert('a')], alreadyShown: const {});
 
-      expect(plan.toShow.map((a) => a.id), ['a']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['a']);
     });
 
     test('keeps the newest when the backlog is larger than the cap', () {
@@ -101,7 +101,7 @@ void main() {
         max: 3,
       );
 
-      expect(plan.toShow.map((a) => a.id), ['a5', 'a6', 'a7']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['a5', 'a6', 'a7']);
       // …and every fresh id is remembered, not only the three shown, so the
       // dropped backlog cannot dribble back out on a later wake (#395 review).
       expect(plan.remember, ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']);
@@ -113,7 +113,7 @@ void main() {
         alreadyShown: const {},
       );
 
-      expect(plan.toShow.map((a) => a.id), ['no-date', 'dated']);
+      expect(plan.toShow.map((delivery) => delivery.alert.id), ['no-date', 'dated']);
     });
 
     test('is empty when there is nothing new, and remembers nothing', () {
@@ -315,12 +315,23 @@ void main() {
       expect(visible.body, isNot(contains('searched')));
     });
 
-    test('resolveAlertLanguage: stored wins, system follows the device, unknown becomes English', () {
+    test('resolveAlertLanguage: stored wins, system follows the device across all 7 locales, unknown becomes English', () {
       expect(resolveAlertLanguage('ar', const Locale('en')), 'ar');
       expect(resolveAlertLanguage('en', const Locale('ar')), 'en');
+      expect(resolveAlertLanguage('tr', const Locale('en')), 'tr');
+      expect(resolveAlertLanguage('ur', const Locale('en')), 'ur');
+      expect(resolveAlertLanguage('id', const Locale('en')), 'id');
+      expect(resolveAlertLanguage('ms', const Locale('en')), 'ms');
+      expect(resolveAlertLanguage('fr', const Locale('en')), 'fr');
       expect(resolveAlertLanguage('system', const Locale('ar')), 'ar');
+      expect(resolveAlertLanguage('system', const Locale('ur')), 'ur');
+      expect(resolveAlertLanguage('system', const Locale('fr')), 'fr');
       expect(resolveAlertLanguage(null, const Locale('ar')), 'ar');
-      expect(resolveAlertLanguage(null, const Locale('fr')), 'en');
+      expect(resolveAlertLanguage(null, const Locale('tr')), 'tr');
+      expect(resolveAlertLanguage(null, const Locale('id')), 'id');
+      expect(resolveAlertLanguage(null, const Locale('ms')), 'ms');
+      expect(resolveAlertLanguage(null, const Locale('fr')), 'fr');
+      expect(resolveAlertLanguage(null, const Locale('de')), 'en');
       expect(resolveAlertLanguage('klingon', const Locale('en')), 'en');
     });
   });

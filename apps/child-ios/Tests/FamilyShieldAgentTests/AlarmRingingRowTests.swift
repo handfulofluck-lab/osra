@@ -22,7 +22,7 @@ final class AlarmRingingRowTests: XCTestCase {
         let denied = try XCTUnwrap(AlarmRingingRow.of(.denied))
         XCTAssertEqual(denied.action, .openSettings,
                        "iOS never shows its prompt twice, so a refused phone must go to Settings instead")
-        XCTAssertEqual(denied.body, "Ringing is off on this iPhone.")
+        XCTAssertEqual(denied.body, "Ringing is off on this device.")
         XCTAssertEqual(denied.buttonTitle, "Turn on in Settings")
         XCTAssertNotEqual(denied.buttonTitle, ask.buttonTitle)
     }

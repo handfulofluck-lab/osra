@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { requireVerifiedEmail } from "../middleware/requireVerifiedEmail.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
@@ -210,7 +211,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
    * Owner-only (ADR-0014 roles, ADR-0041 D1: "who buys: the family owner"). A co-parent or guardian
    * gets 403 `owner_role_required` from `requireOwner` before any Play call is made.
    */
-  app.post("/google/verify", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
+  app.post("/google/verify", { preHandler: [requireParent, requireOwner, requireVerifiedEmail] }, async (req, reply) => {
     const log = loggerFor(opts, req);
     const parsed = VerifySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });

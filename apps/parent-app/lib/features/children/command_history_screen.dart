@@ -7,6 +7,7 @@ import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
+import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
 
 IconData commandStatusIcon(String status) => switch (status) {
@@ -65,28 +66,31 @@ class CommandHistoryScreen extends ConsumerWidget {
               ),
             );
           }
-          return RefreshIndicator(
-            // #876: this list had no manual refresh either; the Retry button only existed on the error state.
-            onRefresh: () async {
-              ref.invalidate(familyProvider);
-              for (final device in devices) {
-                ref.invalidate(deviceCommandHistoryProvider(device.id));
-              }
-            },
-            child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                l10n.deliveryExplanation,
-                style: Theme.of(context).textTheme.bodySmall,
+          return PendingCommandWatcher(
+            deviceIds: [for (final d in devices) d.id],
+            child: RefreshIndicator(
+              // #876: this list had no manual refresh either; the Retry button only existed on the error state.
+              onRefresh: () async {
+                ref.invalidate(familyProvider);
+                for (final device in devices) {
+                  ref.invalidate(deviceCommandHistoryProvider(device.id));
+                }
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    l10n.deliveryExplanation,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  for (final device in devices) ...[
+                    _DeviceCommandSection(device: device),
+                    const SizedBox(height: 12),
+                  ],
+                ],
               ),
-              const SizedBox(height: 12),
-              for (final device in devices) ...[
-                _DeviceCommandSection(device: device),
-                const SizedBox(height: 12),
-              ],
-            ],
             ),
           );
         },
@@ -122,7 +126,7 @@ class _DeviceCommandSection extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    device.model,
+                    device.effectiveName,
                     style: Theme.of(context).textTheme.titleMedium,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -164,7 +168,7 @@ class _DeviceCommandSection extends ConsumerWidget {
                   : Column(
                       children: [
                         for (final command in commands)
-                          _CommandTile(command: command, deviceModel: device.model),
+                          _CommandTile(command: command, deviceModel: device.effectiveName),
                       ],
                     ),
             ),

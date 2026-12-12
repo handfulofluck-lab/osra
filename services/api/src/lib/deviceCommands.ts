@@ -120,6 +120,90 @@ export interface EnqueueOptions {
   ttlSeconds?: number;
 }
 
+function revisionOf(payload: unknown): number | null {
+  const v = payload && typeof payload === "object" ? (payload as Record<string, unknown>).rulesVersion : undefined;
+  return typeof v === "number" && Number.isSafeInteger(v) ? v : null;
+}
+
+/** Advisory-lock key for coalesced enqueues of one (device, type). */
+export function coalesceLockKey(deviceId: string, type: string): string {
+  return `device-command:${deviceId}:${type}`;
+}
+
+/**
+ * #1647 follow-up (osra-security#139 point 1): per-device advisory lock shared by
+ * `enqueueDeviceCommand` and `retireSupersededDevices` so parent command creation and
+ * same-phone re-pair retirement serialize cleanly. Always acquired BEFORE `coalesceLockKey`
+ * to maintain a strict lock order.
+ */
+export function deviceLifecycleLockKey(deviceId: string): string {
+  return `device-lifecycle:${deviceId}`;
+}
+
+/**
+ * C-04 (#1179): a coalesced row stands for the LATEST change, so it carries the latest actor. If a second adult
+ * (or a routine, with no name) changes the rules before the phone drains, the pending row takes the newer payload;
+ * it is still pending, so nothing delivered is rewritten.
+ * Codex (#1237 [Sat] 1): saves can arrive out of order. Under the lock:
+ *  - a save whose committed revision is lower than the newest row of this type (pending, or already drained by the
+ *    phone) is the older edit and never adds or rewrites a row, so the phone's last word stays the newest adult;
+ *  - otherwise the pending row is replaced by a compare-and-set on (still pending, same revision as read);
+ *  - if the phone drained it in between, the newer change is queued as its own row.
+ */
+async function coalesceInLock(
+  tx: Prisma.TransactionClient,
+  deviceId: string,
+  type: string,
+  input: Record<string, unknown>,
+  opts: EnqueueOptions,
+): Promise<Row> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${coalesceLockKey(deviceId, type)}))`;
+  const now = new Date();
+  const ttl = opts.ttlSeconds ?? ttlFor(type);
+  const pending = await tx.deviceCommand.findFirst({
+    where: { deviceId, type, status: "pending", expiresAt: { gt: now } },
+    orderBy: { createdAt: "desc" },
+  });
+  const newest = await tx.deviceCommand.findFirst({
+    where: { deviceId, type, createdAt: { gt: new Date(now.getTime() - ttl * 1000) } },
+    orderBy: { createdAt: "desc" },
+  });
+  const known = [revisionOf(pending?.payload), revisionOf(newest?.payload)].filter((v): v is number => v !== null);
+  const greatest = known.length ? Math.max(...known) : null;
+  // Codex (#1237 round 3, ruleSync.ts:84): a change without a revision (a routine refresh) still stands for the
+  // newest committed rules, so it carries the greatest revision already queued. Otherwise it would erase the
+  // revision on the pending row and an older adult save could take the actor back.
+  const payload = revisionOf(input) === null && greatest !== null ? { ...input, rulesVersion: greatest } : input;
+  const nextRevision = revisionOf(payload);
+  if (nextRevision !== null && greatest !== null && nextRevision < greatest) return pending ?? (newest as Row);
+  if (pending) {
+    const prev = (pending.payload ?? {}) as Record<string, unknown>;
+    const prevRevision = revisionOf(prev);
+    if (prevRevision !== null && nextRevision !== null && nextRevision < prevRevision) return pending;
+    if (prev.byName === payload.byName && prevRevision === nextRevision) return pending;
+    const { count } = await tx.deviceCommand.updateMany({
+      where: {
+        id: pending.id,
+        status: "pending",
+        ...(prevRevision !== null ? { payload: { path: ["rulesVersion"], equals: prevRevision } } : {}),
+      },
+      data: { payload: payload as Prisma.InputJsonValue },
+    });
+    if (count > 0) return { ...pending, payload: payload as Prisma.JsonValue };
+    // The phone claimed the row between our read and this write: queue the newer change as its own row.
+  }
+  return tx.deviceCommand.create({
+    data: {
+      deviceId,
+      type,
+      payload: payload as Prisma.InputJsonValue,
+      requestedBy: opts.requestedBy ?? "system",
+      expiresAt: new Date(now.getTime() + ttl * 1000),
+    },
+  });
+}
+
 /** Persist a command for a device, then wake any connected agent over Redis pub/sub. */
 export async function enqueueDeviceCommand(
   deviceId: string,
@@ -128,31 +212,42 @@ export async function enqueueDeviceCommand(
   opts: EnqueueOptions = {},
 ): Promise<DeviceCommandMessage> {
   if (COALESCED_TYPES.has(type)) {
-    const existing = await prisma.deviceCommand.findFirst({
-      where: { deviceId, type, status: "pending", expiresAt: { gt: new Date() } },
+    // Codex (#1237 [Sat] 1, round 2): the decision and the write happen in one transaction that holds a
+    // per-(device, type) advisory lock, so two overlapping saves can no longer compare against the same
+    // earlier read. The phone's drain does not take the lock; the UPDATE's own guard (still pending, same
+    // revision) covers it. The wake runs after commit. Wake again even when no row is added: the pending row
+    // may come from a wake FCM delayed or dropped (Flip4, 29 Oct); duplicates are free (collapse key "wake").
+    const row = await prisma.$transaction((tx) => coalesceInLock(tx, deviceId, type, payload, opts), {
+      maxWait: 10_000,
+      timeout: 10_000,
     });
-    if (existing) {
-      // Wake again even though no row is added. The pending row may come from a wake that FCM delayed
-      // or dropped, or from a change made while push was off; returning silently would leave every
-      // later change waiting for the 15-minute poll (Flip4, 29 Oct). Duplicates are free: the wake
-      // carries collapse key "wake" and the agent drains the queue, not the message.
-      const message = toMessage(existing);
-      await wakeForDeviceCommand(message);
-      return message;
-    }
-  }
-  if (type === "stop_ring" || type === "consent_revoked") {
-    await expireOpenRingCommands(deviceId);
+    const message = toMessage(row);
+    await wakeForDeviceCommand(message);
+    return message;
   }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
-  const row = await prisma.deviceCommand.create({
-    data: {
-      deviceId,
-      type,
-      payload: payload as Prisma.InputJsonValue,
-      requestedBy: opts.requestedBy ?? "system",
-      expiresAt: new Date(Date.now() + ttl * 1000),
-    },
+  // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
+  // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
+  // a superseded row mid-retirement without being accounted for.
+  const row = await prisma.$transaction(async (tx) => {
+    if (typeof tx.$executeRaw === "function") {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    }
+    if (type === "stop_ring" || type === "consent_revoked") {
+      await tx.deviceCommand.updateMany({
+        where: { deviceId, type: "ring", status: { in: ["pending", "delivered"] } },
+        data: { status: "expired" },
+      });
+    }
+    return tx.deviceCommand.create({
+      data: {
+        deviceId,
+        type,
+        payload: payload as Prisma.InputJsonValue,
+        requestedBy: opts.requestedBy ?? "system",
+        expiresAt: new Date(Date.now() + ttl * 1000),
+      },
+    });
   });
   const message = toMessage(row);
   // Wake-up only: an agent that misses this still finds the row on its next drain.
@@ -234,7 +329,10 @@ export async function claimDeviceCommand(deviceId: string, commandId: string): P
  * Expired `pending` rows are marked `expired` on the way through so history tells the truth.
  * Single statements with RETURNING, so two concurrent drains never hand out the same row twice.
  */
-export async function claimPendingCommands(deviceId: string, opts: { ackCapable?: boolean } = {}): Promise<DeviceCommandMessage[]> {
+export async function claimPendingCommands(
+  deviceId: string,
+  opts: { ackCapable?: boolean; bonusAckCapable?: boolean } = {},
+): Promise<DeviceCommandMessage[]> {
   // Issue #53: never use the server's NOW() here. The first version compared a naive TIMESTAMP(3)
   // column to NOW() (timestamptz); on a non-UTC session (the testers' Asia/Dubai hosts) Postgres
   // read the naive UTC value as local wall-clock and every fresh command was already "expired",
@@ -245,13 +343,15 @@ export async function claimPendingCommands(deviceId: string, opts: { ackCapable?
     UPDATE "DeviceCommand" SET "status" = 'expired'
     WHERE "deviceId" = ${deviceId} AND "status" = 'pending' AND "expiresAt" <= ${now}`;
   const redeliverCutoff = new Date(now.getTime() - REDELIVER_AFTER_SECONDS * 1000);
-  const rows = opts.ackCapable
+  const rows = opts.ackCapable || opts.bonusAckCapable
     ? await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
         WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND (
           "status" = 'pending'
-          OR ("status" = 'delivered' AND "ackedAt" IS NULL AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
+          OR ((${opts.ackCapable === true} OR "type" = 'bonus_time')
+              AND "status" = 'delivered' AND "ackedAt" IS NULL
+              AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
         )
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`
     : await prisma.$queryRaw<Row[]>`
@@ -284,6 +384,12 @@ export async function ackDeviceCommand(
     // The agent's ack must be idempotent so the route does not return `no_delivered_command`.
     const existing = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
     if (existing && existing.deviceId === deviceId && existing.type === "ring" && existing.status === "acked") {
+      return existing;
+    }
+    // Windows saves the local grant and receipt atomically. If the HTTP response
+    // was lost after saving the receipt here, a repeat with the same outcome succeeds.
+    if (existing && existing.deviceId === deviceId && existing.type === "bonus_time" &&
+        existing.status === (outcome === "ok" ? "acked" : "failed")) {
       return existing;
     }
     return null;

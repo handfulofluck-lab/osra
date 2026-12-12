@@ -35,6 +35,7 @@ object CapabilitiesPolicy {
         "battery",
         "usb_debugging",
         "notification_listener",
+        "install_updates",
         // `full_screen_intent` is iOS/desktop vocabulary and Android has no row for it on this build.
     )
 
@@ -71,6 +72,19 @@ object CapabilitiesPolicy {
         val callSmsGranted: Boolean,
         /** osra-security#6 item 2, or null when the reader could not be asked. */
         val profiles: ProfilePolicy.Report?,
+        val installUpdates: Boolean? = null,
+        val updateStale: Boolean = false,
+        /** #1646: verified ready Full build code (`versionCode`) newer than [versionCode], if any. */
+        val pendingUpdateBuild: Long? = null,
+        /** #1646: epoch ms when [pendingUpdateBuild] was first accepted on this device. */
+        val pendingUpdateDetectedAtMs: Long? = null,
+        /**
+         * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
+         * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
+         * blocked while no list enforces it — on child 2 that silence is exactly what happened.
+         */
+        val webFilter: com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState =
+            com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
     )
 
     /**
@@ -96,6 +110,19 @@ object CapabilitiesPolicy {
         )
         out["grants"] = grants(facts)
         out["features"] = features(facts)
+        if (facts.fullBuild && facts.updateStale) out["updateStatus"] = "update_stale"
+        if (facts.fullBuild) {
+            val ready = facts.pendingUpdateBuild
+            if (ready != null && ready > versionCode.toLong()) {
+                val pending = LinkedHashMap<String, Any>()
+                pending["currentBuild"] = versionCode
+                pending["readyBuild"] = ready
+                facts.pendingUpdateDetectedAtMs?.takeIf { it > 0L }?.let { ms ->
+                    pending["detectedAt"] = java.time.Instant.ofEpochMilli(ms).toString()
+                }
+                out["pendingUpdate"] = pending
+            }
+        }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
     }
@@ -103,6 +130,7 @@ object CapabilitiesPolicy {
     /** One state per grant key, in the vocabulary's order. */
     fun grants(facts: CapabilityFacts): Map<String, String> = LinkedHashMap<String, String>().apply {
         for (key in GRANT_WIRE) {
+            if (key == "install_updates") continue
             put(
                 key,
                 when {
@@ -112,6 +140,9 @@ object CapabilitiesPolicy {
                 },
             )
         }
+        if (facts.fullBuild) facts.installUpdates?.let {
+            put("install_updates", if (it) GRANTED else MISSING)
+        }
     }
 
     /** One state per feature this build can do, in the vocabulary's order. */
@@ -120,7 +151,6 @@ object CapabilitiesPolicy {
         out["lock_screen"] = applied(
             EnforceabilityPolicy.lockOutcome(facts.canOverlay, facts.accessibilityRunning, facts.adminLocked),
         )
-        out["pause_screen"] = applied(EnforceabilityPolicy.pauseOutcome(facts.canOverlay, facts.accessibilityRunning))
         // Blocking a launch is the accessibility service's job and nothing else's.
         out["app_blocking"] = if (facts.accessibilityRunning) READY else UNAVAILABLE
         out["screen_time"] = if (GRANTED == grantedState(facts, "usage_access")) READY else UNAVAILABLE
@@ -129,8 +159,12 @@ object CapabilitiesPolicy {
         // Only the consent and a working tunnel are `ready`.
         out["web_filter"] = when {
             grantedState(facts, "web_filter") != GRANTED -> UNAVAILABLE
-            facts.webFilterSetUp && facts.tunnelRunning -> READY
-            else -> UNAVAILABLE
+            !facts.webFilterSetUp || !facts.tunnelRunning -> UNAVAILABLE
+            // #1079: the tunnel is up but the list that blocks the parent's categories is not on the device.
+            // Some of the filter still works — SafeSearch and the YouTube rewrite need no pack — so this is
+            // `degraded`, not `unavailable`, and the server never refuses a command on `degraded`.
+            facts.webFilter == com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.UNPROTECTED -> DEGRADED
+            else -> READY
         }
         // `pause_internet` is deliberately **weaker** than `web_filter`'s verdict on identical facts: the
         // dispatcher starts the tunnel and waits for it before deciding (`CommandDispatcher`), so a pause asked

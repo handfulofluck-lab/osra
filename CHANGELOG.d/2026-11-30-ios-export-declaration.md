@@ -1,0 +1,1 @@
+- Declare exempt encryption in the Parent and Child iOS app bundles for future TestFlight uploads (#1305).

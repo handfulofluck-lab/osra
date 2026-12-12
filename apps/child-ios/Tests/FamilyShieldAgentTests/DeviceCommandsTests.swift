@@ -40,11 +40,70 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertEqual(CommandAction.forType("rules_updated"), .syncRules)
         XCTAssertEqual(CommandAction.forType("consent_revoked"), .consentRevoked)
         XCTAssertEqual(CommandAction.forType("consent_granted"), .syncRules)
+        XCTAssertEqual(CommandAction.forType("bonus_time"), .bonusTime)
         XCTAssertEqual(CommandAction.forType("ring"), .ring)
         XCTAssertEqual(CommandAction.forType("stop_ring"), .stopRing)
-        for type in ["lock", "unlock", "pause_internet", "show_reset_code", "something_new"] {
+        // #1089: the device lock and the internet pause are Screen Time stores on iOS now.
+        XCTAssertEqual(CommandAction.forType("lock"), .shield(.lock))
+        XCTAssertEqual(CommandAction.forType("pause"), .shield(.lock), "pause shares the lock store")
+        XCTAssertEqual(CommandAction.forType("unlock"), .unshield(.lock))
+        XCTAssertEqual(CommandAction.forType("resume"), .unshield(.lock))
+        XCTAssertEqual(CommandAction.forType("pause_internet"), .shield(.internet))
+        XCTAssertEqual(CommandAction.forType("resume_internet"), .unshield(.internet))
+        for type in ["show_reset_code", "something_new"] {
             XCTAssertEqual(CommandAction.forType(type), .unsupported, type)
         }
+    }
+
+    // MARK: - Bonus command decoding
+
+    private func pollCommands(_ fixtures: [[String: Any]]) async throws -> [DeviceCommand] {
+        pair()
+        StubProtocol.response = (200, json(fixtures))
+        let identity = try XCTUnwrap(AgentIdentityStore.load())
+        return try await CommandClient(session: StubProtocol.session).poll(identity).commands
+    }
+
+    func testBonusCommandDecodesTheGrantFromTheServerTimestamp() async throws {
+        // A formatter without fractional seconds rejects the server's `toISOString()` timestamp.
+        let commands = try await pollCommands([
+            ["id": "bonus-1", "type": "bonus_time", "payload": ["minutes": 15], "ts": "2026-11-27T12:34:56.789Z"],
+            ["id": "bonus-2", "type": "bonus_time", "payload": ["minutes": 5], "ts": "2026-11-27T12:34:56Z"],
+        ])
+        XCTAssertEqual(commands.count, 2)
+        let grant = try XCTUnwrap(commands.first?.bonusGrant)
+        XCTAssertEqual(grant.id, "bonus-1")
+        XCTAssertEqual(grant.minutes, 15)
+        XCTAssertEqual(grant.issuedAt.timeIntervalSince1970, 1_795_782_896.789, accuracy: 0.0001)
+        XCTAssertEqual(commands.last?.bonusGrant?.issuedAt, Date(timeIntervalSince1970: 1_795_782_896))
+    }
+
+    func testMalformedBonusCommandsLeaveThePollUsable() async throws {
+        // Throwing for a bad payload would also lose the valid rules update. Skipping validation would accept a grant.
+        let timestamp = "2026-11-27T12:34:56.789Z"
+        let commands = try await pollCommands([
+            ["id": "zero", "type": "bonus_time", "payload": ["minutes": 0], "ts": timestamp],
+            ["id": "negative", "type": "bonus_time", "payload": ["minutes": -5], "ts": timestamp],
+            ["id": "fraction", "type": "bonus_time", "payload": ["minutes": 1.5], "ts": timestamp],
+            ["id": "string", "type": "bonus_time", "payload": ["minutes": "15"], "ts": timestamp],
+            ["id": "missing-payload", "type": "bonus_time", "ts": timestamp],
+            ["id": "invalid-date", "type": "bonus_time", "payload": ["minutes": 15], "ts": "yesterday"],
+            ["id": "missing-date", "type": "bonus_time", "payload": ["minutes": 15]],
+            ["id": "update", "type": "rules_updated"],
+        ])
+        XCTAssertEqual(commands.map(\.id), ["zero", "negative", "fraction", "string", "missing-payload",
+                                             "invalid-date", "missing-date", "update"])
+        XCTAssertTrue(commands.allSatisfy { $0.bonusGrant == nil })
+    }
+
+    func testOtherCommandsIgnoreBonusFields() async throws {
+        // Decoding every timestamped minutes payload as a grant would misread unrelated commands such as wind_down.
+        let commands = try await pollCommands([
+            ["id": "wind", "type": "wind_down", "payload": ["minutes": 15], "ts": "2026-11-27T12:34:56.789Z"],
+            ["id": "update", "type": "rules_updated", "payload": "ignored", "ts": 0],
+        ])
+        XCTAssertEqual(commands.map(\.type), ["wind_down", "rules_updated"])
+        XCTAssertTrue(commands.allSatisfy { $0.bonusGrant == nil })
     }
 
     // MARK: - One drain
@@ -54,7 +113,7 @@ final class DeviceCommandsTests: XCTestCase {
         StubProtocol.responder = { request in
             if request.url?.path.hasSuffix("/commands") == true {
                 return (200, self.json([["id": "c1", "type": "rules_updated"], ["id": "c2", "type": "rules_updated"],
-                                        ["id": "c3", "type": "lock"]]))
+                                        ["id": "c3", "type": "show_reset_code"]]))
             }
             return (200, self.json(["command": [:]]))
         }
@@ -65,7 +124,7 @@ final class DeviceCommandsTests: XCTestCase {
         }
         XCTAssertEqual(syncs, 1, "two rules_updated in one drain cost one fetch")
         XCTAssertEqual(result.handled, ["rules_updated", "rules_updated"])
-        XCTAssertEqual(result.refused, ["lock"])
+        XCTAssertEqual(result.refused, ["show_reset_code"])
 
         let poll = StubProtocol.requests.first?.request
         XCTAssertEqual(poll?.url?.path, "/v1/devices/dev-1/commands")
@@ -76,8 +135,94 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertEqual(acks.count, 3, "every command is acked")
         XCTAssertEqual(acks.map { $0["status"] as? String }, ["ok", "ok", "failed"])
         XCTAssertEqual((acks[2]["detail"] as? [String: String])?["reason"], "not_supported",
-                       "a parent sees why the iPhone did not lock, not a silent delivered")
+                       "the parent sees a reason when a command is unsupported")
         XCTAssertEqual(StubProtocol.requests[3].request.url?.path, "/v1/devices/dev-1/commands/c3/ack")
+    }
+
+    func testMalformedBonusIsRefusedWithoutSyncingRules() async {
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "bad", "type": "bonus_time", "payload": ["minutes": 0]]]))
+                : (200, self.json([:]))
+        }
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) {
+            XCTFail("Malformed grants must be refused before fetching rules")
+            return .failed("unexpected sync")
+        }
+        XCTAssertEqual(result.refused, ["bonus_time"])
+        XCTAssertEqual(ackBodies().first?["status"] as? String, "failed")
+        XCTAssertEqual((ackBodies().first?["detail"] as? [String: String])?["reason"], "invalid_payload")
+    }
+
+    #if os(iOS)
+    func testATransientRuleFetchLeavesTheBonusAvailableForRedelivery() async throws {
+        guard #available(iOS 17.4, *) else { throw XCTSkip("Cumulative Screen Time requires iOS 17.4") }
+        pair()
+        let now = ISO8601DateFormatter().string(from: Date())
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "grant", "type": "bonus_time", "ts": now, "payload": ["minutes": 15]]]))
+                : (200, self.json([:]))
+        }
+        let client = CommandClient(session: StubProtocol.session)
+        let deferred = await CommandDrainer.drainNow(client: client) { .failed("HTTP 500") }
+        XCTAssertTrue(ackBodies().isEmpty)
+        XCTAssertTrue(deferred.refused.isEmpty)
+        let redelivered = await CommandDrainer.drainNow(client: client) { .consentWithdrawn }
+        XCTAssertEqual(redelivered.refused, ["bonus_time"])
+        XCTAssertEqual(ackBodies().count, 1)
+        XCTAssertEqual((ackBodies().first?["detail"] as? [String: String])?["reason"], "consent_withdrawn")
+    }
+    #endif
+
+    // #1089 recovery: a Lock must never shield OSRA Kids itself. A force-quit stops background delivery, so
+    // the child has to be able to reopen OSRA to let the parent's Unlock through. Phone stays reachable too.
+    func testALockKeepsOSRAAndPhoneOpenable() {
+        let allowed = ShieldSet.alwaysAllowedBundleIdentifiers
+        XCTAssertTrue(allowed.contains("com.osratech.child"))
+        XCTAssertTrue(allowed.contains("com.apple.mobilephone"))
+        XCTAssertEqual(Set(allowed).count, allowed.count, "a bundle id appears once")
+    }
+
+    // #1089: a lock reaches a real Screen Time store, and a store that did not take the policy is acked
+    // failed with its reason — the parent sees why the phone did not lock.
+    func testALockAndAPauseInternetAckTheStoresOutcome() async {
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c1", "type": "lock"],
+                                   ["id": "c2", "type": "pause_internet"],
+                                   ["id": "c3", "type": "unlock"]]))
+                : (200, self.json([:]))
+        }
+        let shield = FakeShield(outcomes: [.applied, .failed("shield_not_applied"), .cleared])
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                                   shield: shield) { .notPaired }
+
+        XCTAssertEqual(result.handled, ["lock", "pause_internet", "unlock"])
+        XCTAssertEqual(shield.calls, ["shield lock", "shield internet", "unshield lock"])
+        let acks = ackBodies()
+        XCTAssertEqual(acks.map { $0["status"] as? String }, ["ok", "failed", "ok"])
+        XCTAssertEqual((acks[1]["detail"] as? [String: String])?["reason"], "shield_not_applied",
+                       "a store that did not take the shield is never a silent success")
+        XCTAssertNil(acks[0]["detail"], "a lock that took carries no failure detail")
+    }
+
+    func testALockWithoutThePhoneExemptionAcksOkWithANote() async {
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c1", "type": "lock"]])) : (200, self.json([:]))
+        }
+        let shield = FakeShield(outcomes: [.appliedWithNote("phone_exception_missing")])
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                          shield: shield) { .notPaired }
+
+        let ack = ackBodies().first
+        XCTAssertEqual(ack?["status"] as? String, "ok", "the lock took, so the parent sees it as locked")
+        XCTAssertEqual((ack?["detail"] as? [String: String])?["note"], "phone_exception_missing",
+                       "a missing Phone exemption is reported, never hidden behind a plain ok (#1275)")
     }
 
     func testAFailedSyncIsAckedFailed() async {
@@ -301,5 +446,23 @@ final class DeviceCommandsTests: XCTestCase {
 
     func testTheWakeDeadlineIsUnderIOSsThirtySeconds() {
         XCTAssertLessThan(CommandDrainer.wakeDeadlineSeconds, 30)
+    }
+}
+
+/// #1089: records the store calls the drain made and replays the outcomes the test asked for, in order.
+final class FakeShield: DeviceShielding, @unchecked Sendable {
+    private(set) var calls: [String] = []
+    private let outcomes: [ShieldOutcome]
+
+    init(outcomes: [ShieldOutcome]) { self.outcomes = outcomes }
+
+    func shield(_ set: ShieldSet) async -> ShieldOutcome {
+        calls.append("shield \(set == .lock ? "lock" : "internet")")
+        return outcomes.count >= calls.count ? outcomes[calls.count - 1] : .applied
+    }
+
+    func unshield(_ set: ShieldSet) async -> ShieldOutcome {
+        calls.append("unshield \(set == .lock ? "lock" : "internet")")
+        return outcomes.count >= calls.count ? outcomes[calls.count - 1] : .cleared
     }
 }

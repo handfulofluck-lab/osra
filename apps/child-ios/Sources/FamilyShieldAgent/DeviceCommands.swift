@@ -8,22 +8,48 @@ public struct DeviceCommand: Decodable, Equatable {
     public var id: String
     public var type: String
     public var payload: [String: String]?
+    /// The grant in a well-formed `bonus_time` command. A malformed grant leaves the command poll usable.
+    let bonusGrant: DailyScreenTimeGrant?
 
     public init(id: String, type: String, payload: [String: String]? = nil) {
         self.id = id
         self.type = type
         self.payload = payload
+        self.bonusGrant = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, type, payload }
+    private enum CodingKeys: String, CodingKey { case id, type, payload, ts }
+
+    private struct BonusPayload: Decodable {
+        let minutes: Int
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         type = try container.decode(String.self, forKey: .type)
-        guard container.contains(.payload) else { payload = nil; return }
-        // A malformed payload is not an absent ring target.
-        payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
+        if container.contains(.payload) {
+            // A malformed payload is not an absent ring target.
+            payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
+        } else {
+            payload = nil
+        }
+        guard type == "bonus_time",
+              let bonus = try? container.decode(BonusPayload.self, forKey: .payload), bonus.minutes > 0,
+              let timestamp = try? container.decode(String.self, forKey: .ts),
+              let issuedAt = Self.bonusIssuedAt(timestamp) else {
+            bonusGrant = nil
+            return
+        }
+        bonusGrant = DailyScreenTimeGrant(id: id, minutes: bonus.minutes, issuedAt: issuedAt)
+    }
+
+    private static func bonusIssuedAt(_ timestamp: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: timestamp) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: timestamp)
     }
 }
 
@@ -32,12 +58,17 @@ public struct DeviceCommand: Decodable, Equatable {
 public enum CommandAction: Equatable {
     /// Fetch the rules again; a withdrawn consent then answers 428 and clears everything.
     case syncRules
+    /// Extends the current local day's cumulative Screen Time limit.
+    case bonusTime
     /// Consent was revoked: stop an active ring locally and sync the now-empty rules.
     case consentRevoked
     /// A fresh point for the parent's map, uploaded before the ack (5.5 PR E).
     case locateNow
     case ring
     case stopRing
+    /// #1089: shield (or clear) a Screen Time store — a device lock, or the apps-and-websites pause.
+    case shield(ShieldSet)
+    case unshield(ShieldSet)
     /// Not something this agent can do; acked `failed` with the reason.
     case unsupported
 
@@ -45,9 +76,16 @@ public enum CommandAction: Equatable {
         switch type {
         case "rules_updated", "consent_granted": return .syncRules
         case "consent_revoked": return .consentRevoked
+        case "bonus_time": return .bonusTime
         case "locate_now": return .locateNow
         case "ring": return .ring
         case "stop_ring": return .stopRing
+        // #1089: `pause` is the device pause and shares the lock store, so one Unlock clears either. The
+        // internet pair has its own store; resuming the internet never lifts a lock.
+        case "lock", "pause": return .shield(.lock)
+        case "unlock", "resume": return .unshield(.lock)
+        case "pause_internet": return .shield(.internet)
+        case "resume_internet": return .unshield(.internet)
         default: return .unsupported
         }
     }
@@ -198,6 +236,7 @@ public enum CommandDrainer {
                                 tokenSession: URLSession = .shared,
                                 locator: LocateNowHandling = LiveLocateNow(),
                                 ring: RingCommandHandling = LiveRingCommands(),
+                                shield: DeviceShielding = LiveDeviceShield(),
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
@@ -259,6 +298,37 @@ public enum CommandDrainer {
                                       detail: ok ? [:] : ["reason": "rule_sync_failed"])
                 result.consentWithdrawn = true
                 result.handled.append(command.type)
+            case .bonusTime:
+                let outcome: DailyScreenTimeGrantOutcome
+                if let grant = command.bonusGrant {
+                    #if os(iOS)
+                    if #available(iOS 17.4, *) {
+                        if firstSync == nil { firstSync = await sync() }
+                        switch firstSync {
+                        case .synced(let rules): outcome = DailyScreenTimeMonitor.grant(grant, for: identity, rules: rules)
+                        case .consentWithdrawn: outcome = .refused("consent_withdrawn")
+                        case .notPaired: outcome = .refused("not_paired")
+                        case .failed, nil: outcome = .retry
+                        }
+                    } else {
+                        outcome = .refused("not_supported")
+                    }
+                    #else
+                    outcome = .refused("not_supported")
+                    #endif
+                } else {
+                    outcome = .refused("invalid_payload")
+                }
+                switch outcome {
+                case .refused(let reason):
+                    try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": reason])
+                    result.refused.append(command.type)
+                case .applied:
+                    try? await client.ack(identity, commandId: command.id, ok: true)
+                    result.handled.append(command.type)
+                case .retry:
+                    break // Transport or local registration failed. The server can redeliver the unacked grant.
+                }
             case .locateNow:
                 // Several in one drain share one fix and one upload.
                 if !located {
@@ -293,6 +363,16 @@ public enum CommandDrainer {
                     try? await client.ack(identity, commandId: command.id, ok: true)
                     result.handled.append(command.type)
                 }
+            case .shield(let set):
+                let outcome = await shield.shield(set)
+                try? await client.ack(identity, commandId: command.id,
+                                      ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                result.handled.append(command.type)
+            case .unshield(let set):
+                let outcome = await shield.unshield(set)
+                try? await client.ack(identity, commandId: command.id,
+                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                result.handled.append(command.type)
             case .unsupported:
                 try? await client.ack(identity, commandId: command.id, ok: false,
                                       detail: ["reason": "not_supported", "type": command.type])
@@ -300,6 +380,18 @@ public enum CommandDrainer {
             }
         }
         return result
+    }
+}
+
+extension CommandDrainer {
+    /// The ack's `detail` for a shield write: empty on a clean success, the store's own reason when it did not
+    /// take, and the note when it took without a best-effort exemption (Phone, #1275).
+    static func shieldDetail(_ outcome: ShieldOutcome) -> [String: String] {
+        switch outcome {
+        case .failed(let reason): return ["reason": reason]
+        case .appliedWithNote(let note): return ["note": note]
+        case .applied, .cleared: return [:]
+        }
     }
 }
 
