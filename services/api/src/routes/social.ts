@@ -42,6 +42,9 @@ const ScanSchema = z.object({
   contactUncertain: z.boolean().optional().default(false),
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy: z.boolean().optional().default(false),
+  /** #1708: classify the line even when its direction is unavailable or unrecognized. */
+  direction: z.unknown().transform((value) =>
+    value === "inbound" || value === "outbound" ? value : null),
 });
 
 /**
@@ -319,7 +322,7 @@ async function recordScanUsage(
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -435,6 +438,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     app: appName,
     contact,
     contactUncertain,
+    direction,
     severity: verdict.severity,
     previewCipher,
     // #1531: only a flagged event can be voted on, so only it needs the keyed template; an unflagged
@@ -910,6 +914,7 @@ export async function socialRoutes(app: FastifyInstance) {
         app: row.app,
         contact: row.contact,
         contactUncertain: row.contactUncertain ?? false,
+        flaggedDirection: row.direction ?? null,
         severity: row.severity,
         preview: decryptSnippet(row.previewCipher),
         ...(context.before.length > 0 ? { contextBefore: context.before } : {}),
