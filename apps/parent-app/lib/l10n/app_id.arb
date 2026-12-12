@@ -1342,6 +1342,8 @@
   "alertBodyLocationDisabled": "Layanan lokasi dinonaktifkan di perangkat ini. Aplikasi lain diblokir hingga lokasi diaktifkan kembali.",
   "alertTitleLocationRestored": "Lokasi diaktifkan kembali",
   "alertBodyLocationRestored": "Lokasi kembali aktif untuk perangkat ini. Penggunaan normal dilanjutkan.",
+  "alertTitleAccessibilityRestored": "Aksesibilitas diaktifkan kembali",
+  "alertBodyAccessibilityRestored": "Aksesibilitas kembali aktif untuk perangkat ini. Perlindungan dilanjutkan.",
   "commandRefusedLocationServicesDisabled": "{command} tidak dapat dijalankan karena Lokasi nonaktif di {device}. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.",
   "homeAddPhoneTitle": "Tambahkan nomor telepon Anda",
   "homeAddPhoneBody": "Tambahkan nomor telepon terverifikasi agar anak Anda dapat menghubungi Anda saat mengetuk Hubungi orang tua.",
