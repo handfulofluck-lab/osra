@@ -4015,7 +4015,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String socialAlertFromContactOnly(String contact) {
-    return 'Avec $contact';
+    return 'De $contact';
   }
 
   @override
@@ -5118,6 +5118,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get socialContextDirectionOutbound => 'Envoyé';
+
+  @override
+  String socialAlertSentToContact(String contact) {
+    return 'Envoyé à $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Avec $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Expéditeur non confirmé';
 
   @override
   String get chatNameUncertainTitle => 'Nom de la conversation incertain';

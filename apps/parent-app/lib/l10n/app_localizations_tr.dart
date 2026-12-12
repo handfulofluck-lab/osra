@@ -5066,6 +5066,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Gönderilen';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Alıcı: $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return '$contact ile sohbet';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Gönderen doğrulanamadı';
+
+  @override
   String get chatNameUncertainTitle => 'Sohbet adı kesin değil';
 
   @override
