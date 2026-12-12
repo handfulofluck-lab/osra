@@ -392,6 +392,27 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("persists the flagged line's direction on a single scan (#1708)", async () => {
+    // Mutant: omit direction from eventData or infer it from source.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    try {
+      vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { cyberbullying: 0.9 } }));
+      prismaMock.child.findUnique.mockResolvedValue(CHILD);
+      const response = await postScan(app, scanBody({
+        text: "A synthetic flagged line",
+        source: "screen",
+        direction: "outbound",
+      }));
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ flagged: true });
+      expect(prismaMock.socialEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ direction: "outbound" }),
+      }));
+    } finally {
+      await app.close();
+    }
+  });
+
   it("the day key is the family's zone, and a broken zone falls back to UTC (#897 review, u4/u9)", () => {
     // 21:30 UTC is 01:30 the next day in Dubai. A UTC key would file that scan under yesterday, and a
     // monthly figure would drift by a day per family without anyone seeing it. Tested on the pure function
@@ -739,6 +760,35 @@ describe("social routes", () => {
       });
       expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(2);
       await app.close();
+    });
+
+    it("keeps each flagged line's direction independently, including unknown (#1708)", async () => {
+      // Mutants: borrow direction across items, assume inbound, or reject missing/unknown metadata.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      try {
+        vi.stubGlobal("fetch", flaggedAi());
+        prismaMock.child.findUnique.mockResolvedValue(CHILD);
+        const res = await postScan(app, { items: [
+          scanBody({ contact: "fixture-in", direction: "inbound" }),
+          scanBody({ contact: "fixture-out", direction: "outbound" }),
+          scanBody({ contact: "fixture-legacy", source: "notification" }),
+          scanBody({ contact: "fixture-null", direction: null }),
+          scanBody({ contact: "fixture-other", direction: "unknown" }),
+        ] });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().results.map((item: { flagged?: boolean }) => item.flagged)).toEqual([true, true, true, true, true]);
+        const events = prismaMock.socialEvent.create.mock.calls.map(([call]) =>
+          (call as { data: { contact: string; direction: string | null } }).data);
+        expect(Object.fromEntries(events.map(({ contact, direction }) => [contact, direction]))).toEqual({
+          "fixture-in": "inbound",
+          "fixture-out": "outbound",
+          "fixture-legacy": null,
+          "fixture-null": null,
+          "fixture-other": null,
+        });
+      } finally {
+        await app.close();
+      }
     });
 
     it("takes exactly 6 items and refuses 7 as a whole", async () => {
@@ -1300,6 +1350,8 @@ describe("social routes", () => {
     expect(item.latestFeedback).toEqual({ verdict: "not_concerning", parentDisplayName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 });
     expect(item.ownFeedback).toEqual({ verdict: "concerning", parentDisplayName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 });
     expect(res.json().items[1].contactUncertain).toBe(false);
+    // An older event with no direction still returns its preview and an explicit null.
+    expect(res.json().items[1]).toMatchObject({ preview: "are you alone tonight?", flaggedDirection: null });
     expect(res.json().items[1].latestFeedback).toBeNull();
     expect(res.json().items[1].ownFeedback).toBeNull();
     await app.close();
@@ -1310,9 +1362,9 @@ describe("social routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     const previewCipher = JSON.stringify(encryptForFamily("A synthetic event preview", VAULT_KEY));
     const events = [
-      { id: "se-newer", childId: CHILD.id, createdAt: "2026-09-16T10:00:00Z" },
+      { id: "se-newer", childId: CHILD.id, direction: "inbound", createdAt: "2026-09-16T10:00:00Z" },
       { id: "se-other-child", childId: "child-2", createdAt: "2026-09-16T09:30:00Z" },
-      { id: "se-target", childId: CHILD.id, createdAt: "2026-09-16T09:00:00Z" },
+      { id: "se-target", childId: CHILD.id, direction: "outbound", createdAt: "2026-09-16T09:00:00Z" },
     ].map((event) => ({ ...event, app: "whatsapp", contact: "c-1", severity: "warning", previewCipher, concernTypes: [] }));
     prismaMock.socialEvent.findMany.mockImplementation(async ({ where, take }) => events
       .filter((event) => (where.childId === undefined || event.childId === where.childId)
@@ -1327,7 +1379,8 @@ describe("social routes", () => {
 
     const target = await get("se-target");
     expect(target.statusCode).toBe(200);
-    expect(target.json().items.map((event: { id: string }) => event.id)).toEqual(["se-target"]);
+    // Mutant: omit flaggedDirection or get it from a newer event in the same conversation.
+    expect(target.json().items).toMatchObject([{ id: "se-target", flaggedDirection: "outbound" }]);
     expect(prismaMock.socialEvent.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { childId: CHILD.id, id: "se-target" },
       take: 1,
