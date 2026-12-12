@@ -9,6 +9,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
@@ -1298,16 +1299,14 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     });
 
     if (messenger != null) {
-      final reason = await messenger
-          .showSnackBar(SnackBar(
-            key: const ValueKey('homeAckUndoSnack'),
-            content: Text(l10n.alertReviewed),
-            duration: kAckUndoWindow,
-            // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
-            persist: false,
-            action: SnackBarAction(label: l10n.undo, onPressed: () {}),
-          ))
-          .closed;
+      final reason = await showUndoSnackBar(
+        messenger,
+        key: const ValueKey('homeAckUndoSnack'),
+        message: l10n.alertReviewed,
+        undoLabel: l10n.undo,
+        duration: kAckUndoWindow,
+        onUndo: () {},
+      ).closed;
       if (reason == SnackBarClosedReason.action) {
         if (mounted) {
           setState(() {
@@ -1582,20 +1581,13 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       _bonusSentWaitingAck = false;
     });
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
-          content: Text(
-            l10n.homeSendingBonusSnack(formatHomeDuration(l10n, minutes, genitive: true)),
-          ),
-          action: SnackBarAction(
-            label: l10n.undo,
-            onPressed: _cancelPendingBonus,
-          ),
-        ),
-      );
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
+      message: l10n.homeSendingBonusSnack(formatHomeDuration(l10n, minutes, genitive: true)),
+      undoLabel: l10n.undo,
+      onUndo: _cancelPendingBonus,
+    );
 
     if (hold <= Duration.zero) {
       unawaited(_executeBonusGrant(minutes));
@@ -1667,17 +1659,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         final nextLabel = currentlyPaused
             ? l10n.homeResumeInternet
             : l10n.homePauseInternet;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('$nextLabel · ${l10n.homeSentToPhone}'),
-              action: SnackBarAction(
-                label: l10n.undo,
-                onPressed: () => unawaited(_toggleChildInternet(!currentlyPaused)),
-              ),
-            ),
-          );
+        showUndoSnackBar(
+          ScaffoldMessenger.of(context),
+          message: '$nextLabel · ${l10n.homeSentToPhone}',
+          undoLabel: l10n.undo,
+          onUndo: () => unawaited(_toggleChildInternet(!currentlyPaused)),
+        );
       }
     } on ControlsRefusal catch (r) {
       if (mounted) {
@@ -1722,18 +1709,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         final actionText = currentlyLocked
             ? l10n.homeUnlockAllDevices
             : l10n.homeLockAllDevices;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('$actionText · ${l10n.homeSentToPhone}'),
-              action: SnackBarAction(
-                label: l10n.undo,
-                onPressed: () =>
-                    unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
-              ),
-            ),
-          );
+        showUndoSnackBar(
+          ScaffoldMessenger.of(context),
+          message: '$actionText · ${l10n.homeSentToPhone}',
+          undoLabel: l10n.undo,
+          onUndo: () => unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
+        );
       }
     } catch (e) {
       if (mounted) {
