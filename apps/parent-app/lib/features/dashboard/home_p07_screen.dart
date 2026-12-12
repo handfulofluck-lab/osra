@@ -192,6 +192,24 @@ HomeTimeSummary computeHomeTimeSummary({
   );
 }
 
+/// #1577: the value "Rest of today" sends.
+///
+/// The bonus endpoint *increments* a counter that resets daily (`routes/controls.ts:90`), and the
+/// child treats base + bonus >= 1440 as no limit for that local day (`RuleEngine.kt:198-200`). So the
+/// whole cap is the honest value: minutes-until-midnight would often leave a child who has already
+/// used part of today still limited, while the card would already have said "No limit for the rest
+/// of today."
+const int kRestOfTodayMinutes = 1440;
+
+/// #1577: whether "Rest of today" is worth showing on the Home card.
+///
+/// Hidden once today already has no limit, because the grant would change nothing a parent can see.
+/// `computeHomeTimeSummary` already folds today's acked bonus into `effectiveLimitMinutes`, so this
+/// is the same comparison the time-left block above makes — kept pure so the boundary is unit-tested
+/// without pumping the screen.
+bool showRestOfTodayExtra(HomeTimeSummary summary) =>
+    summary.effectiveLimitMinutes < kNoLimitMinutes;
+
 bool _inClockWindow(int minutesOfDay, String start, String end) {
   int? parse(String v) {
     final parts = v.trim().split(':');
@@ -1587,7 +1605,10 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     }
   }
 
-  void _scheduleBonusGrant(int minutes) {
+  /// #1577: grants extra screen time today. [restOfToday] is the fifth extra, which sends the
+  /// maximum the endpoint accepts (1440) rather than a duration the parent picked, and therefore
+  /// words its hold and sent lines differently from the +15/+30/+1 h/+2 h buttons.
+  void _scheduleBonusGrant(int minutes, {bool restOfToday = false}) {
     if (_pendingBonusMinutes != null || _grantingBonus) return;
     final l10n = context.l10n;
     final hold = ref.read(p07BonusHoldDurationProvider);
@@ -1599,22 +1620,26 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     showUndoSnackBar(
       ScaffoldMessenger.of(context),
       duration: hold > Duration.zero ? hold : const Duration(seconds: 4),
-      message: l10n.homeSendingBonusSnack(formatHomeDuration(l10n, minutes, genitive: true)),
+      message: restOfToday
+          ? l10n.stRestOfTodayHold
+          : l10n.homeSendingBonusSnack(
+              formatHomeDuration(l10n, minutes, genitive: true),
+            ),
       undoLabel: l10n.undo,
       onUndo: _cancelPendingBonus,
     );
 
     if (hold <= Duration.zero) {
-      unawaited(_executeBonusGrant(minutes));
+      unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
     } else {
       _bonusHoldTimer = Timer(hold, () {
         if (!mounted || _pendingBonusMinutes != minutes) return;
-        unawaited(_executeBonusGrant(minutes));
+        unawaited(_executeBonusGrant(minutes, restOfToday: restOfToday));
       });
     }
   }
 
-  Future<void> _executeBonusGrant(int minutes) async {
+  Future<void> _executeBonusGrant(int minutes, {bool restOfToday = false}) async {
     final l10n = context.l10n;
     setState(() {
       _pendingBonusMinutes = null;
@@ -1635,7 +1660,13 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text(l10n.bonusGranted(minutes))),
+            SnackBar(
+              content: Text(
+                restOfToday
+                    ? l10n.homeBonusRestOfTodayGranted
+                    : l10n.bonusGranted(minutes),
+              ),
+            ),
           );
       }
     } on DioException catch (e) {
@@ -1989,6 +2020,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               onPlus30: () => _scheduleBonusGrant(30),
               onPlus60: () => _scheduleBonusGrant(60),
               onPlus120: () => _scheduleBonusGrant(120),
+              // #1577 / Claude 23:40: the endpoint increments a daily-reset bonus, so "rest of today"
+              // is the whole cap (1440) rather than the minutes left on the clock — the latter would
+              // often leave the child still limited, contradicting the line the parent is shown.
+              showRestOfToday: showRestOfTodayExtra(timeSummary),
+              onRestOfToday: () => _scheduleBonusGrant(
+                kRestOfTodayMinutes,
+                restOfToday: true,
+              ),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
               onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
@@ -2207,6 +2246,11 @@ class _ChildActionGroup extends StatelessWidget {
   final VoidCallback onPlus30;
   final VoidCallback onPlus60;
   final VoidCallback onPlus120;
+
+  /// #1577: the fifth extra, "Rest of today", is full width under the four duration buttons and is
+  /// hidden when today already has no limit — the grant would change nothing a parent can see.
+  final bool showRestOfToday;
+  final VoidCallback onRestOfToday;
   final VoidCallback onToggleInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onIosNotYetTap;
@@ -2226,6 +2270,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.onPlus30,
     required this.onPlus60,
     required this.onPlus120,
+    required this.showRestOfToday,
+    required this.onRestOfToday,
     required this.onToggleInternet,
     required this.onToggleLock,
     required this.onIosNotYetTap,
@@ -2418,6 +2464,32 @@ class _ChildActionGroup extends StatelessWidget {
               pairRow(extras.sublist(2, 4)),
             ] else
               pairRow(extras),
+            if (showRestOfToday) ...[
+              const SizedBox(height: AppSpace.xs),
+              // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
+              // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
+              // alone does not say what is removed or that bedtime still applies.
+              SizedBox(
+                width: double.infinity,
+                child: Semantics(
+                  button: true,
+                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
+                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
+                  // to hear the label but not press it. The action and the enabled state belong here.
+                  enabled: !bonusBusy,
+                  label: l10n.stRestOfTodayLabel,
+                  hint: l10n.stRestOfTodayHint,
+                  onTap: bonusBusy ? null : onRestOfToday,
+                  excludeSemantics: true,
+                  child: _extraButton(
+                    context,
+                    key: ValueKey('homeActionRestOfToday-$childId'),
+                    label: l10n.homeBonusRestOfToday,
+                    onPressed: bonusBusy ? null : onRestOfToday,
+                  ),
+                ),
+              ),
+            ],
             if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
             if (singleColumn)
               for (var i = 0; i < rest.length; i++) ...[
