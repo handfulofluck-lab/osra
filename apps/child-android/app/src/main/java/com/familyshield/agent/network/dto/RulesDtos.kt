@@ -36,7 +36,32 @@ data class RuleSetDto(
      * does not send the field, and the default is off on purpose.
      */
     val siteNames: Boolean = false,
+    /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
+    val adultNames: List<String> = emptyList(),
+    val parentCall: ParentCallDto = ParentCallDto(),
+    /** Feature #10 / #1295: server-stored bonus minutes granted today so C-02/C-03 stay synced across restarts. */
+    val bonusMinutesToday: Int = 0,
+    /** #1295: explicit recent parent replies (kept_blocked / grant / decline) for live C-02/C-03 updates. */
+    val recentRequestDecisions: List<RequestDecisionDto> = emptyList(),
     val updatedAt: String = "",
+)
+
+data class RequestDecisionDto(
+    val requestType: String = "",
+    val decision: String = "",
+    val packageId: String? = null,
+    val requestId: String? = null,
+    val minutes: Int? = null,
+    val resolvedAt: String = "",
+)
+
+data class ParentCallDto(
+    val contacts: List<ParentCallContactDto> = emptyList(),
+)
+
+data class ParentCallContactDto(
+    val displayName: String = "",
+    val phoneE164: String = "",
 )
 
 /** Screen-time limits; window strings are "HH:mm" local time and may wrap midnight. */
@@ -46,6 +71,13 @@ data class ScreenTimeRuleDto(
     val bedtimeStart: String = "21:00",
     val bedtimeEnd: String = "07:00",
     val schoolHours: SchoolHoursDto = SchoolHoursDto(),
+    /**
+     * #1202: family's configured school/weekday list (1=Mon..7=Sun) preserved by the API even when
+     * `schoolHoursEnabled` is false (which clears `schoolHours.days` to disable the blocking window).
+     * When empty (older server or school hours enabled), `RuleEngine.isWeekend` reads `schoolHours.days`
+     * and falls back to Saturday/Sunday when neither is populated.
+     */
+    val schoolDays: List<Int> = emptyList(),
 )
 
 /** School-hours window; [days] uses 1=Monday .. 7=Sunday. */

@@ -1,11 +1,13 @@
 package com.familyshield.agent.di
 
+import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.ClientHeader
 import com.familyshield.agent.network.ClientHeaderInterceptor
 import com.familyshield.agent.network.DeviceAuthInterceptor
+import com.familyshield.agent.network.DeviceHostInterceptor
 import com.familyshield.agent.network.DynamicBaseUrlInterceptor
 import com.familyshield.agent.network.SignatureInterceptor
 import com.squareup.moshi.Moshi
@@ -42,6 +44,14 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(settings: AgentSettings): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(DynamicBaseUrlInterceptor { settings.baseUrlSync() })
+        // #1398: routine check-ins go to the WAF-free device hostname the server advertises, with fallback.
+        // After the base-URL rewrite (it compares against the main host), before auth and signing (a retry
+        // on the main host is re-signed with a fresh nonce).
+        .addInterceptor(
+            DeviceHostInterceptor(
+                onRouteEvent = { event -> Log.i("DeviceHostInterceptor", event) },
+            ),
+        )
         .addInterceptor(DeviceAuthInterceptor { settings.deviceTokenSync() })
         // ADR-0034 decision 4: name the build on every request. The Play and Full artefacts report their
         // own flavour, so the server can tell which store build a phone is running.
@@ -54,7 +64,14 @@ object NetworkModule {
                 )
             },
         )
-        .addInterceptor(SignatureInterceptor { settings.hmacSecretSync() })
+        .addInterceptor(
+            SignatureInterceptor(
+                signUpdateChannelPolls = BuildConfig.STAGING_UPDATE_ROUTING,
+                onMissingSecret = { route ->
+                    Log.w("SignatureInterceptor", "missing_hmac_secret route=${route.wire}")
+                },
+            ) { settings.hmacSecretSync() },
+        )
         // osra-security#8 F4: request lines name the child and the device, so a release build logs nothing.
         .apply { if (BuildConfig.DEBUG) addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }) }
         .connectTimeout(30, TimeUnit.SECONDS)

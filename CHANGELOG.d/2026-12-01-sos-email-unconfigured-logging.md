@@ -1,0 +1,1 @@
+- Fixed SOS out-of-band email accounting and logging (`services/api/src/lib/sosDelivery.ts`, `services/api/src/lib/email/index.ts`) so `ConsoleEmailSender` marks `{ ok: true, delivered: false }` and `dispatchSosOutOfBandChannels` reports `emailUnconfigured` separately instead of logging `emailSent=1` when no email provider is configured (#1305 Item 15).

@@ -59,12 +59,15 @@ class CapabilitiesPolicyTest {
             facts(
                 applicable = setOf("accessibility", "usage_access"),
                 granted = setOf("accessibility"),
-            ),
+            ).copy(installUpdates = false),
         )
         assertEquals(CapabilitiesPolicy.GRANT_WIRE, report.keys.toList())
         assertEquals("granted", report["accessibility"])
         assertEquals("missing", report["usage_access"])
         assertEquals("not_applicable", report["overlay"])
+        assertEquals("missing", report["install_updates"])
+        assertNull(CapabilitiesPolicy.grants(facts())["install_updates"])
+        assertNull(CapabilitiesPolicy.grants(facts(fullBuild = false).copy(installUpdates = true))["install_updates"])
     }
 
     @Test
@@ -133,11 +136,10 @@ class CapabilitiesPolicyTest {
     }
 
     @Test
-    fun `pause and app blocking need the running service, and pausing the internet needs a running tunnel`() {
-        // Claude's #535 review (f7, f10): each feature defers to the policy the command itself uses, so the
-        // report cannot say ready for a command the phone would refuse.
-        assertEquals("unavailable", CapabilitiesPolicy.features(facts(overlay = true, accessibility = false))["pause_screen"])
-        assertEquals("ready", CapabilitiesPolicy.features(facts(overlay = false, accessibility = true))["pause_screen"])
+    fun `app blocking needs the running service, pause_screen is retired, and pausing the internet needs a running tunnel`() {
+        // Claude's #535 review (f7, f10) + #1454 item 5: pause_screen is retired; each remaining feature
+        // defers to the policy the command itself uses, so the report cannot say ready for a refused command.
+        assertTrue("pause_screen" !in CapabilitiesPolicy.features(facts(overlay = true, accessibility = true)))
         assertEquals("unavailable", CapabilitiesPolicy.features(facts(accessibility = false))["app_blocking"])
         assertEquals("ready", CapabilitiesPolicy.features(facts(accessibility = true))["app_blocking"])
         assertEquals("unavailable", CapabilitiesPolicy.features(facts(filterSetUp = false, tunnel = false))["pause_internet"])
@@ -224,5 +226,40 @@ class CapabilitiesPolicyTest {
         // A report whose client block fails the strict schema rejects the whole upload, so it is not sent.
         assertNull(CapabilitiesPolicy.report("0.2.0-rc1", 2, "full", facts()))
         assertNull(CapabilitiesPolicy.report(null, 2, "full", facts()))
+    }
+
+    @Test
+    fun `pendingUpdate travels only for Full builds when readyBuild exceeds installed version`() {
+        val detectedAtMs = 1_765_400_000_000L
+        val fullPending = CapabilitiesPolicy.report(
+            "0.2.0",
+            1688,
+            "full",
+            facts(fullBuild = true).copy(
+                pendingUpdateBuild = 1719L,
+                pendingUpdateDetectedAtMs = detectedAtMs,
+            ),
+        )!!
+        @Suppress("UNCHECKED_CAST")
+        val pending = fullPending["pendingUpdate"] as Map<String, Any?>
+        assertEquals(1688, pending["currentBuild"])
+        assertEquals(1719L, pending["readyBuild"])
+        assertEquals(java.time.Instant.ofEpochMilli(detectedAtMs).toString(), pending["detectedAt"])
+
+        val notNewer = CapabilitiesPolicy.report(
+            "0.2.0",
+            1719,
+            "full",
+            facts(fullBuild = true).copy(pendingUpdateBuild = 1719L),
+        )!!
+        assertTrue("equal version must not report pendingUpdate", "pendingUpdate" !in notNewer)
+
+        val playPending = CapabilitiesPolicy.report(
+            "0.2.0",
+            1688,
+            "play",
+            facts(fullBuild = false).copy(pendingUpdateBuild = 1719L),
+        )!!
+        assertTrue("Play build must never emit pendingUpdate", "pendingUpdate" !in playPending)
     }
 }

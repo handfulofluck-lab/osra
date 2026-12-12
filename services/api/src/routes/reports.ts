@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { computeWellbeingScore, currentIsoWeek, summarizeChildActivity } from "../lib/activitySummary.js";
-import { usageSeries, webHistory } from "../lib/usageModel.js";
+import { buildChildInsights } from "../lib/insightsV2.js";
+import { readFamilyUsageCalendar, usageSeries, webHistory } from "../lib/usageModel.js";
 import { siteNamesEnabled } from "../lib/siteNames.js";
 
 const ActivityReportQuerySchema = z.object({
@@ -75,13 +76,29 @@ export async function reportsRoutes(app: FastifyInstance) {
   });
 
   /**
+   * Insights v2 (#1305 item 14): per-category rollups, per-app usage, daily trend line,
+   * daily + per-app limit rings, and chronological timeline for a child.
+   */
+  app.get("/insights", { preHandler: [requireParent, requireFamily({ param: "childId", model: "child", source: "query" })] }, async (req, reply) => {
+    const parsed = SummaryQuerySchema.safeParse(req.query ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const perms = await guardianPermissions(req);
+    const includeSocial = perms === null || perms.includes("social");
+    return buildChildInsights(parsed.data.childId, parsed.data.days, {
+      siteNames: siteNamesEnabled(),
+      includeSocial,
+    });
+  });
+
+  /**
    * Phase 2c: per-day screen time from the durable rollup (`AppUsageDaily`), oldest first, with the
    * per-app split — the data behind the parent app's daily/weekly trend charts. Does not touch Redis.
    */
   app.get("/usage", { preHandler: [requireParent, requireFamily({ param: "childId", model: "child", source: "query" })] }, async (req, reply) => {
     const parsed = UsageQuerySchema.safeParse(req.query ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const days = await usageSeries(parsed.data.childId, parsed.data.days);
+    const calendar = await readFamilyUsageCalendar(parsed.data.childId);
+    const days = await usageSeries(parsed.data.childId, parsed.data.days, new Date(), calendar);
     return {
       childId: parsed.data.childId,
       days: parsed.data.days,

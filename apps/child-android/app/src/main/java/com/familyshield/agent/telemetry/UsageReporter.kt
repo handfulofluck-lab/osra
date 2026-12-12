@@ -21,6 +21,7 @@ import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.UsageEventEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
+import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.capabilities.CapabilityReporter
 import com.familyshield.agent.capabilities.CapabilityUploadPolicy
 import com.familyshield.agent.network.dto.AppUsageDto
@@ -72,10 +73,20 @@ class UsageReporter @Inject constructor(
         // can defer further). Every successful refresh — a `rules_updated` command, the worker, a consent
         // re-grant — now tells the server at once, one request per new version.
         rules.addRulesChangedListener { scope.launch { reportAppliedRulesIfChanged() } }
+        // #1554: the moment a free enforcement screen (block, lock, ...) resumes, end the open interval, so an
+        // accessibility event that raced ahead of onResume can't leave the bucket running behind the block screen.
+        EnforcementScreenTracker.setOnFreeScreenShown { ts -> recordOwnWindow(ts) }
     }
 
     /** Records one foreground transition at [ts] (epoch millis); safe to call on the main thread. */
     fun recordForeground(pkg: String, ts: Long) {
+        if (!ScreenOnUsagePolicy.shouldCountScreenTime(isScreenInteractive(), isKeyguardLocked())) {
+            // #1442 (Ahmed 7369995060, Claude 7370842824): screen-off or lock-screen events
+            // (e.g. `com.android.systemui` wakes) must close any open interval and never open a new one.
+            activeForegroundPkg = null
+            recordOwnWindow(ts)
+            return
+        }
         val prevPkg = lastPkg
         val prevTs = lastTs
         lastPkg = pkg
@@ -101,6 +112,78 @@ class UsageReporter @Inject constructor(
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
+            // #1066 B: after the accounting, so a slow alert POST cannot delay the upload that the
+            // parent's screen-time view depends on.
+            reportFirstUseIfNeeded(pkg)
+        }
+    }
+
+    /**
+     * #1066 B: the first foreground use of a package the agent has never seen raises one
+     * `app_first_used` alert, once per package for the life of the install.
+     *
+     * The decision is [AppFirstUsedPolicy]; this is the Android edge. The package joins the seen set
+     * only after the POST was accepted, so a failed alert is retried on the next foreground instead of
+     * being lost — the package-keyed dedupe key keeps a retried observation to one server-side row.
+     */
+    private suspend fun reportFirstUseIfNeeded(packageId: String) {
+        val action = AppFirstUsedPolicy.decide(
+            packageId = packageId,
+            selfPackage = context.packageName,
+            seeded = settings.firstUseSeeded(),
+            alreadySeen = packageId in settings.firstUseSeen(),
+            // #1066 (Fable QA 7626097326 / ADR-0021): the seed reads `getInstalledPackages(0)`, which returns
+            // launcher-visible apps, while the foreground stream also sees the permission dialog, the share
+            // sheet, the package installer and OEM overlays. Those have no launcher entry, so they are not an
+            // app the child opened — remember them silently instead of paging the parent with no name to show.
+            launchable = AppFirstUsedPolicy.isLaunchable(
+                runCatching { context.packageManager.getLaunchIntentForPackage(packageId) }.getOrNull(),
+            ),
+        )
+        if (action == AppFirstUsedPolicy.FirstUseAction.REMEMBER_SILENTLY) {
+            // Nothing to post and nothing can fail, so remembering here cannot lose an alert.
+            settings.addFirstUseSeen(packageId)
+            return
+        }
+        if (action != AppFirstUsedPolicy.FirstUseAction.ALERT) return
+        val childId = settings.childId() ?: return
+        // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing. PackageManager returns the
+        // package id for an APK with no `android:label`, and a lookup error used to fall back to it — which
+        // defeats the server's NoName sentence and puts a package id in front of the parent. The Bureau's
+        // rule is that `{app}` is the label, never the package id, so an unusable label is dropped here and
+        // the server sends the NoName line instead.
+        val appLabel = AppLabelPolicy.labelOrNull(
+            raw = runCatching {
+                val info = context.packageManager.getApplicationInfo(packageId, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrNull(),
+            packageId = packageId,
+        )
+        runCatching {
+            api.postInternalAlert(
+                AlertDto(
+                    childId = childId,
+                    deviceId = settings.deviceId(),
+                    severity = "info",
+                    category = "app_first_used",
+                    title = "New app used for the first time",
+                    body = if (appLabel != null) {
+                        "$appLabel was opened for the first time on this device"
+                    } else {
+                        "A new app was opened for the first time on this device"
+                    },
+                    metadata = buildMap {
+                        put("packageId", packageId)
+                        if (appLabel != null) put("appName", appLabel)
+                    },
+                    dedupeKey = AppFirstUsedPolicy.dedupeKey(packageId),
+                ),
+            )
+        }.onSuccess {
+            // Only on success: a failed POST must leave the package unseen so the next foreground retries.
+            settings.addFirstUseSeen(packageId)
+        }.onFailure {
+            Log.w(TAG, "first-use alert failed for $packageId")
         }
     }
 
@@ -168,10 +251,13 @@ class UsageReporter @Inject constructor(
 
         val window = computePerAppMinutes(events, windowEnd, ownPackage = context.packageName, carriedMs = settings.usageRemainderMs())
         val perApp = window.minutes.toMutableMap()
-        backfillFromUsageStats(perApp, window.eventPackages)
+        val backfillAddedMinutes = backfillFromUsageStats(perApp, window.eventPackages)
 
         val unlocks = unlockCounter.getAndSet(0)
-        val total = perApp.values.sum()
+        // #1442 (Codex #1467): totalMinutes sums raw screen-on duration across all countable packages
+        // before dividing by 60 s (plus any UsageStats backfill delta for non-event apps), keeping
+        // per-app display rounding separate so mixed sub-minute screen switches never round to zero.
+        val total = window.totalMinutes + backfillAddedMinutes
         // NOTE: anchor the cleanup to max(lastEvent, windowEnd) + 1 so concurrent inserts after windowEnd
         // survive, and re-insert a continuation anchor at newWatermark when a child app is still open on an
         // interactive screen (#830 row 5).
@@ -186,7 +272,13 @@ class UsageReporter @Inject constructor(
             api.postTelemetry(
                 deviceId,
                 TelemetryDto(
-                    appUsage = perApp.filterValues { it > 0 }.map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
+                    appUsage = perApp
+                        .filter { (pkg, mins) ->
+                            mins > 0 &&
+                                pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET &&
+                                pkg != TOTAL_USAGE_REMAINDER_KEY
+                        }
+                        .map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
                     totalMinutes = total,
                     unlockCount = unlocks,
                     batteryPct = currentBatteryPct(),
@@ -221,9 +313,9 @@ class UsageReporter @Inject constructor(
                 }
             }
             stateDao.set(AgentStateEntity(KEY_WATERMARK, newWatermark))
-            // Issue #276: the sub-minute remainder moves in the same success step as the watermark, so
-            // a failed POST recomputes the same window from the same carry — neither lost nor doubled.
-            settings.setUsageRemainderMs(window.remainderMs)
+            // Issue #276 / #1442: the sub-minute remainders (per-app + combined total) move in the same
+            // success step as the watermark, so a failed POST recomputes cleanly — neither lost nor doubled.
+            settings.setUsageRemainderMs(window.persistedRemainderMap())
         } catch (e: CancellationException) {
             unlockCounter.addAndGet(unlocks) // ...and the unlock counter is restored on failure
             throw e // NOTE: never swallow coroutine cancellation
@@ -247,7 +339,11 @@ class UsageReporter @Inject constructor(
         // posting the foreground app every 60 s, the server answered 428, and the stack was logged
         // once a minute. ADR-0008 decision 3 pauses collection, not just enforcement.
         if (consent.isPaused()) return
-        val event = liveActivityPayload(rules.minutesSnapshot(), if (screenOn) currentForeground() else null)
+        val event = liveActivityPayload(
+            rules.minutesSnapshot(),
+            if (screenOn) currentForeground() else null,
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
+        )
         val liveEvent = event.copy(payload = event.payload + ("live" to true))
         try {
             api.postActivityEvents(deviceId, ActivityEventBatchDto(listOf(liveEvent)))
@@ -269,7 +365,7 @@ class UsageReporter @Inject constructor(
      * video/reading sessions under [MAX_GAP_MS] without counting new unlocks, and flushes every 5 min while active.
      */
     fun recordActiveHeartbeat(ts: Long) {
-        if (consent.isPaused() || !isScreenInteractive()) return
+        if (consent.isPaused() || !isScreenInteractive() || isKeyguardLocked()) return
         val pkg = activeForegroundPkg?.takeIf { it.isNotEmpty() && it != context.packageName } ?: return
         rules.onForegroundEvent(pkg, ts)
         scope.launch {
@@ -279,6 +375,65 @@ class UsageReporter @Inject constructor(
             }
         }
     }
+
+    /**
+     * #1442: records unlocked screen-on time while the child is viewing OSRA Home (not an
+     * enforcement overlay). Credits [com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET]
+     * so the daily timer counts down live on OSRA Home and syncs with Parent `totalMinutes`
+     * without attributing time to any blocked app (#284) or polluting Parent per-app lists.
+     */
+    fun recordOwnHome(ts: Long) {
+        if (!ScreenOnUsagePolicy.shouldCountOwnWindow(
+                className = ScreenOnUsagePolicy.CHILD_HOME_CLASS,
+                paired = settings.isPairedSync(),
+                screenInteractive = isScreenInteractive(),
+                keyguardLocked = isKeyguardLocked(),
+            )
+        ) {
+            return
+        }
+        val bucket = com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+        activeForegroundPkg = bucket
+        if (consent.isPaused()) return
+        rules.onForegroundEvent(bucket, ts)
+        scope.launch {
+            db.usageEventDao().insert(UsageEventEntity(packageId = bucket, timestamp = ts))
+            if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
+                aggregateAndUpload()
+            }
+        }
+    }
+
+    /**
+     * #1442 (Ahmed's 1499 fail 4): one entry point for "an OSRA window is in front". On a paired, unlocked,
+     * interactive phone it credits the device-level screen-time bucket ([recordOwnHome]); otherwise it only
+     * ends the open interval ([recordOwnWindow]). Either way the app behind an overlay is not charged (#284).
+     * Repeats while the bucket is already open (System UI ticks over OSRA) are dropped for [OWN_SCREEN_REPEAT_MS]:
+     * the open interval keeps running, and the 4-minute heartbeat keeps it under the 5-minute gap cap.
+     */
+    fun recordOwnScreen(ts: Long) {
+        val count = ScreenOnUsagePolicy.shouldCountOwnScreen(
+            paired = settings.isPairedSync(),
+            screenInteractive = isScreenInteractive(),
+            keyguardLocked = isKeyguardLocked(),
+            freeScreenVisible = EnforcementScreenTracker.isFreeScreenVisible(),
+        )
+        if (count != lastOwnScreenCounted) {
+            lastOwnScreenCounted = count
+            Log.i(TAG, "screen-time: OSRA screen in front, counted=$count (#1442)")
+        }
+        if (!count) {
+            recordOwnWindow(ts)
+            return
+        }
+        val bucket = com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+        if (activeForegroundPkg == bucket && (ts - lastOwnScreenCreditMs) in 0L until OWN_SCREEN_REPEAT_MS) return
+        lastOwnScreenCreditMs = ts
+        recordOwnHome(ts)
+    }
+
+    @Volatile private var lastOwnScreenCounted: Boolean? = null
+    @Volatile private var lastOwnScreenCreditMs: Long = 0L
 
     /** Closes the active foreground interval at screen-off and flushes the completed session immediately (#830 row 5). */
     suspend fun onScreenOff(ts: Long) {
@@ -292,6 +447,10 @@ class UsageReporter @Inject constructor(
     private fun isScreenInteractive(): Boolean = runCatching {
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
     }.getOrDefault(true)
+
+    private fun isKeyguardLocked(): Boolean = runCatching {
+        (context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked ?: false
+    }.getOrDefault(false)
 
     /** Current battery percentage from the system BatteryManager, or null when unknown. */
     private fun currentBatteryPct(): Int? {
@@ -493,13 +652,14 @@ class UsageReporter @Inject constructor(
      * last snapshot, and every package's total is recorded so a later window without it adds only its
      * increase. A total below the snapshot means the day rolled over, and the whole total is new.
      */
-    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()) {
-        val (bucketBegin, totals) = usageStatsTotals() ?: return
+    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()): Int {
+        val (bucketBegin, totals) = usageStatsTotals() ?: return 0
         val (storedBucket, lastSeen) = settings.usageStatsSnapshot()
         val hasSnapshot = storedBucket != null
         // D3: a moved bucket key is not a rollover on its own — the counters decide, because a clock
         // change shifts the key and leaves the totals alone.
         val rollover = UsageStatsDelta.isRollover(storedBucket, bucketBegin, lastSeen, totals)
+        var addedMinutes = 0
         for ((pkg, total) in totals) {
             // R1 on #281: skip a package this window's events mentioned even when it produced no whole
             // minute. Its time is counted here — as a minute now or as a carry next window — and the
@@ -509,14 +669,22 @@ class UsageReporter @Inject constructor(
             // #284: our own package is skipped by name, not by that set. Android counts the block
             // screen as foreground time like any activity, and the parent's report is about the
             // child's apps — its total is still recorded below, so the running counter stays right.
-            if (pkg == context.packageName || pkg in eventPackages || perApp.containsKey(pkg)) continue
+            if (pkg == context.packageName ||
+                com.familyshield.agent.enforcement.EssentialPackages.isExcludedFromDailyBudget(pkg) ||
+                pkg in eventPackages ||
+                perApp.containsKey(pkg)
+            ) continue
             val delta = UsageStatsDelta.deltaForUpload(total, lastSeen[pkg], rollover, hasSnapshot)
-            if (delta > 0) perApp[pkg] = (perApp[pkg] ?: 0) + delta
+            if (delta > 0) {
+                perApp[pkg] = (perApp[pkg] ?: 0) + delta
+                addedMinutes += delta
+            }
         }
         // Recorded for every package, including those the events covered: a later window without one of
         // them must add only what Android saw after this upload. With no snapshot this is the baseline
         // and nothing was added, which is #229's rule for the first upload after a pairing.
         settings.setUsageStatsSnapshot(bucketBegin, totals)
+        return addedMinutes
     }
 
     companion object {
@@ -529,5 +697,8 @@ class UsageReporter @Inject constructor(
         private const val KEY_CONSENT_EPOCH = "telemetry_consent_epoch"
 
         private const val TAG = "UsageReporter"
+
+        /** #1442: a repeat own-screen credit inside this window only re-writes what is already open. */
+        internal const val OWN_SCREEN_REPEAT_MS: Long = 60_000L
     }
 }

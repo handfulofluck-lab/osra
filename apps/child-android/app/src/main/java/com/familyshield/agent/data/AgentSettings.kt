@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.familyshield.agent.receivers.AlertThrottlePolicy
 import com.familyshield.agent.receivers.InstallAlertPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.security.SecureStore.Companion.KEY_UPDATE_TEST_DEVICE
 import com.familyshield.agent.telemetry.AppliedRulesReportPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -31,7 +33,7 @@ class AgentSettings @Inject constructor(
     private val secure: com.familyshield.agent.security.SecureStore,
     /** osra-security#24: the wrong-PIN count, cleared with the pairing that owned it (#792, Antigravity B2). */
     private val pinAttempts: com.familyshield.agent.security.PinAttemptStore,
-) {
+) : com.familyshield.agent.data.InstallAlertState {
     private val store = context.familyShieldDataStore
 
     /**
@@ -44,31 +46,107 @@ class AgentSettings @Inject constructor(
         getString = { key -> secure.getString(key) },
     )
 
+    private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
+    @Volatile private var deviceIdLoaded: Boolean = false
+    @Volatile private var enrollmentKeyCache: String? = null
+    @Volatile private var enrollmentKeyLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
-    @Volatile private var hmacCache: String? = null
-    @Volatile private var hmacLoaded: Boolean = false
+    @Volatile private var tokenLoaded: Boolean = false
+    @Volatile private var tokenUnreadableAttemptMs: Long = Long.MIN_VALUE
+    // #1580: HMAC cache never permanently marks a null read as loaded.
+    private val hmacCache = ColdStartSecretCache(retryNullOnlyWhenUnreadable = false)
     @Volatile private var baseUrlCache: String? = null
     @Volatile private var baseUrlLoaded: Boolean = false
-    @Volatile private var tokenLoaded: Boolean = false
+
+    // Issue #1162: the first `device_revoked` answer, so a process death between the two answers does not
+    // restart the confirmation clock. Same cold-start pattern as the token cache above.
+    @Volatile private var firstRevokedCache: Long? = null
+    @Volatile private var firstRevokedLoaded: Boolean = false
+    @Volatile private var unlinkPendingCache: Boolean = false
+    @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
-    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also { deviceIdCache = it }
+    override suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
+        deviceIdCache = it
+        deviceIdLoaded = true
+    }
+
+    /** Synchronous snapshot of the enrolled device id (loaded once per process, matching [baseUrlSync]). */
+    fun deviceIdSync(): String? {
+        if (!deviceIdLoaded) {
+            synchronized(this) {
+                if (!deviceIdLoaded) {
+                    deviceIdCache = runBlocking { read(KEY_DEVICE_ID) }
+                    deviceIdLoaded = true
+                }
+            }
+        }
+        return deviceIdCache
+    }
+
+    fun usesStagingTestUpdateChannel(): Boolean =
+        deviceIdSync()?.let { it == secure.getString(KEY_UPDATE_TEST_DEVICE) } == true
+
+    /** Apply the completed authenticated command poll to the pairing that made the request. */
+    internal fun recordUpdateChannel(deviceId: String, useTest: Boolean): Boolean {
+        if (deviceIdSync() != deviceId) return false
+        val previous = secure.getString(KEY_UPDATE_TEST_DEVICE)
+        val selected = if (useTest) deviceId else null
+        if (previous == selected) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, selected)
+        return secure.getString(KEY_UPDATE_TEST_DEVICE) == selected
+    }
+
+    /**
+     * Durable per-enrolment key persisted in DataStore on every [savePairing] and removed on
+     * [clearPairing]. Survives process death so queued offline work can verify it still belongs to
+     * the same enrolment. Falls back to [deviceId] only for already-paired upgrades before their
+     * next [savePairing], and returns null when unpaired.
+     */
+    suspend fun enrollmentKey(): String? {
+        if (!isPaired()) return null
+        val key = read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() }
+            ?: deviceId()?.takeIf { it.isNotBlank() }
+        enrollmentKeyCache = key
+        enrollmentKeyLoaded = true
+        return key
+    }
+
+    /** Synchronous snapshot of [enrollmentKey] for broadcast receivers. */
+    fun enrollmentKeySync(): String? {
+        if (!isPairedSync()) return null
+        if (!enrollmentKeyLoaded) {
+            synchronized(this) {
+                if (!enrollmentKeyLoaded) {
+                    enrollmentKeyCache = runBlocking { read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() } }
+                        ?: deviceIdSync()?.takeIf { it.isNotBlank() }
+                    enrollmentKeyLoaded = true
+                }
+            }
+        }
+        return enrollmentKeyCache ?: deviceIdSync()?.takeIf { it.isNotBlank() }
+    }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
-    suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
+    override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
-        tokenCache = it
-        tokenLoaded = true
+        val clean = it?.takeIf { s -> s.isNotBlank() }
+        tokenCache = clean
+        tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+            value = clean,
+            retryNullOnlyWhenUnreadable = true,
+            isStoreUnreadable = secure.unreadable,
+        )
+        if (tokenLoaded) tokenUnreadableAttemptMs = Long.MIN_VALUE
     }
 
     /** Returns the HMAC secret for internal calls, or null when not provisioned (fail-closed). */
     suspend fun hmacSecret(): String? = readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET).also {
-        hmacCache = it
-        hmacLoaded = true
+        hmacCache.setKnown(it, authoritativeNull = false)
     }
 
     /**
@@ -80,6 +158,7 @@ class AgentSettings @Inject constructor(
      * and the plaintext copy is **kept** — deleting it would destroy the only credential the phone holds.
      */
     private suspend fun readSecret(plainKey: Preferences.Key<String>, secureKey: String): String? {
+        if (secure.unreadable) secure.reopenIfUnreadable()
         secure.getString(secureKey)?.let { return it }
         val legacy = read(plainKey) ?: return null
         val migrated = secureWriter.migrate(secureKey, legacy) ?: return null
@@ -127,11 +206,55 @@ class AgentSettings @Inject constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
+        unlinkPendingCache = pending
+        unlinkPendingLoaded = true
         store.edit { it[KEY_UNLINK_PENDING] = pending }
     }
 
     /** True when an unlink was started and not finished; see [setUnlinkPending]. */
-    suspend fun unlinkPending(): Boolean = store.data.first()[KEY_UNLINK_PENDING] ?: false
+    suspend fun unlinkPending(): Boolean = (store.data.first()[KEY_UNLINK_PENDING] ?: false).also {
+        unlinkPendingCache = it
+        unlinkPendingLoaded = true
+    }
+
+    /** Synchronous snapshot of durable unlink-pending state for service teardown and recovery gates. */
+    fun unlinkPendingSync(): Boolean {
+        if (!unlinkPendingLoaded) {
+            synchronized(this) {
+                if (!unlinkPendingLoaded) {
+                    unlinkPendingCache = runBlocking { store.data.first()[KEY_UNLINK_PENDING] ?: false }
+                    unlinkPendingLoaded = true
+                }
+            }
+        }
+        return unlinkPendingCache
+    }
+
+    /**
+     * Synchronous snapshot of the persisted first revocation answer, for [com.familyshield.agent.network
+     * .UnlinkPolicy] (#1162). Blocking read once per process, for the same reason [deviceTokenSync] does it:
+     * the provider is not a coroutine.
+     */
+    fun firstRevokedAtMsSync(): Long? {
+        if (!firstRevokedLoaded) {
+            synchronized(this) {
+                if (!firstRevokedLoaded) {
+                    firstRevokedCache = runBlocking { store.data.first()[KEY_FIRST_REVOKED_AT] }
+                    firstRevokedLoaded = true
+                }
+            }
+        }
+        return firstRevokedCache
+    }
+
+    /** Stores the first `device_revoked` answer, or clears it. Called from the policy's persist callback. */
+    suspend fun saveFirstRevokedAtMs(ms: Long?) {
+        firstRevokedCache = ms
+        firstRevokedLoaded = true
+        store.edit { prefs ->
+            if (ms == null) prefs.remove(KEY_FIRST_REVOKED_AT) else prefs[KEY_FIRST_REVOKED_AT] = ms
+        }
+    }
 
     /**
      * Issue #465: drop the cached rule set when this phone is no longer linked to a family. The last
@@ -165,17 +288,38 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistDomainsJson(): String? = read(KEY_BLOCKLIST_DOMAINS_JSON)
 
+    /** Flip4, 11 Dec: persisted `host/path` prefix -> blocked category map for the address-bar check. */
+    suspend fun saveBlocklistPathsJson(json: String) {
+        store.edit { it[KEY_BLOCKLIST_PATHS_JSON] = json }
+    }
+
+    suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
      * process (e.g. after reboot, before any suspend read) would send requests unsigned.
+     * // #1580: retries with cooldown when [secure.unreadable] is true so a transient cold-start
+     * Keystore hiccup never poisons the process cache.
      */
     fun deviceTokenSync(): String? {
         if (!tokenLoaded) {
             synchronized(this) {
                 if (!tokenLoaded) {
-                    tokenCache = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
-                    tokenLoaded = true
+                    val now = System.currentTimeMillis()
+                    if (ColdStartSecretCache.shouldSkipRetryInsideCooldown(tokenUnreadableAttemptMs, now)) {
+                        return tokenCache
+                    }
+                    val value = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
+                        ?.takeIf { it.isNotBlank() }
+                    val unreadableNow = secure.unreadable
+                    tokenCache = value
+                    tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+                        value = value,
+                        retryNullOnlyWhenUnreadable = true,
+                        isStoreUnreadable = unreadableNow,
+                    )
+                    tokenUnreadableAttemptMs = if (value == null && unreadableNow) now else Long.MIN_VALUE
                 }
             }
         }
@@ -187,18 +331,14 @@ class AgentSettings @Inject constructor(
      * // NOTE: blocking read once per process — same cold-start guard as [deviceTokenSync];
      * without it, a fresh process would send internal requests unsigned (secret null until
      * the first suspend read loads it), and the server rejects them with 401 (fail-closed).
+     * // #1580: never caches a null read as loaded so a transient cold-start failure self-heals on
+     * the next signed request.
      */
-    fun hmacSecretSync(): String? {
-        if (!hmacLoaded) {
-            synchronized(this) {
-                if (!hmacLoaded) {
-                    hmacCache = runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) }
-                    hmacLoaded = true
-                }
-            }
-        }
-        return hmacCache
-    }
+    fun hmacSecretSync(): String? = hmacCache.getOrLoad(
+        isStoreUnreadable = { secure.unreadable },
+        reopenIfUnreadable = { secure.reopenIfUnreadable() },
+        loader = { runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) } },
+    )
 
     /** Returns the paired server base URL, or null when not yet provisioned. */
     suspend fun baseUrl(): String? = read(KEY_BASE_URL).also {
@@ -220,30 +360,76 @@ class AgentSettings @Inject constructor(
     suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
+        // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
+        com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
+        val enrollmentKey = java.util.UUID.randomUUID().toString()
         store.edit {
             it[KEY_BASE_URL] = baseUrl
             it.remove(KEY_DEVICE_TOKEN)
             it[KEY_DEVICE_ID] = deviceId
+            it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
+            // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
+            // record with no list. Left behind, the old fingerprint made the phone skip the upload for up to 24 h,
+            // so the parent's Social section showed all 14 monitored apps as "not on the phone".
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
         baseUrlCache = baseUrl
         tokenCache = deviceJwt
         deviceIdCache = deviceId
+        deviceIdLoaded = true
+        enrollmentKeyCache = enrollmentKey
+        enrollmentKeyLoaded = true
         childIdCache = childId
-        if (hmacSecret != null) hmacCache = hmacSecret
+        if (hmacSecret != null) hmacCache.setKnown(hmacSecret, authoritativeNull = false)
         baseUrlLoaded = true
         tokenLoaded = true
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
+        pairingGeneration.advance()
         return true
     }
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
+        // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
+        // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
+        // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.
+        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
+        TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
+        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
+        // next blocked app reports their count — across enrolments, possibly across families.
+        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
+        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
+        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
+        // for an hour on the first typo afterwards.
+        pinAttempts.clear()
+        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+        com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
+        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         secure.putString(SECURE_DEVICE_TOKEN, null)
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
             it.remove(KEY_BASE_URL)
             it.remove(KEY_DEVICE_TOKEN)
             it.remove(KEY_DEVICE_ID)
+            it.remove(KEY_ENROLLMENT_KEY)
             it.remove(KEY_CHILD_ID)
             // Issue #221: a re-pair is a new device identity, so the next grant report is a first
             // report rather than a change the expedited upload should skip.
@@ -259,24 +445,22 @@ class AgentSettings @Inject constructor(
             // Issue #319: the enrolment is new, so the token has to be published to it again. The token
             // itself is kept — an FCM registration token belongs to the install, not to the pairing.
             it.remove(KEY_PUSH_TOKEN_UPLOADED)
+            // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
-        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
-        TamperState.clearGuardAttemptWindow(context)
-// S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
-        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
-        // next blocked app reports their count — across enrolments, possibly across families.
-        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
-        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
-        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
-        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
-        // for an hour on the first typo afterwards.
-        pinAttempts.clear()
         baseUrlCache = null
         tokenCache = null
         deviceIdCache = null
+        deviceIdLoaded = true
+        enrollmentKeyCache = null
+        enrollmentKeyLoaded = true
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
-        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
+        pairingGeneration.advance()
     }
 
     /**
@@ -296,12 +480,63 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the epoch-ms of the last install_request alert for [packageId], or null (Feature #8). */
-    suspend fun installAlertTimestamp(packageId: String): Long? =
+    override suspend fun installAlertTimestamp(packageId: String): Long? =
         read(stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId)))?.toLongOrNull()
 
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
-    suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
+    override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /**
+     * #1066 A: when the install change feed was last consumed, or null before the first scan. The null
+     * is what makes the first run a seed rather than a page-full of alerts for apps already installed.
+     */
+    override suspend fun installScanAtMs(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_AT))?.toLongOrNull()
+
+    /** #1066 A: the `PackageManager` change sequence consumed so far, or null before the first scan. */
+    override suspend fun installScanSequence(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
+
+    /**
+     * #1066 A / #1638: the boot the persisted sequence belongs to, or null when unknown. The platform
+     * counter resets on every boot, so the sequence is only meaningful next to this.
+     */
+    override suspend fun installScanBoot(): Int? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))?.toIntOrNull()
+
+    /**
+     * #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported
+     * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
+     * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
+     */
+    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+        store.edit { prefs ->
+            prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
+            if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+            if (bootCount != null) {
+                prefs[stringPreferencesKey(KEY_INSTALL_SCAN_BOOT)] = bootCount.toString()
+            } else {
+                prefs.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+            }
+        }
+    }
+
+    /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
+    suspend fun lastLocationFixMs(): Long? =
+        read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
+
+    /**
+     * #1361: the same value for a non-suspend scheduling call site (`WorkScheduler` runs from
+     * receivers). Follows the existing `consentPausedSync`/`consentPauseEpochSync` pattern.
+     */
+    fun lastLocationFixMsSync(): Long? =
+        runBlocking { read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)) }?.toLongOrNull()
+
+    /** #1357 (M6): records a successful location upload so the 4-hour fallback stays quiet. */
+    suspend fun recordLocationFix(nowMs: Long) {
+        store.edit { it[stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)] = nowMs.toString() }
     }
 
     /** Returns the epoch-ms of the last tamper/VPN alert of [type], or null (Features #19/#20). */
@@ -358,6 +593,12 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    fun pairingGenerationSync(): String? = pairingGeneration.current()
+
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }
+    }
 
     /**
      * Persists the pause flag with the withdrawal counter and the re-grant time (issue #257 review), so
@@ -450,6 +691,42 @@ class AgentSettings @Inject constructor(
     }
 
     /**
+     * #1066 B: the packages whose first foreground use has already been seen — either because they
+     * were installed at the pairing seed, or because their first-use alert was accepted.
+     *
+     * Same `\u0000`-separated representation as the future-SMS set: the list is bounded by the apps on
+     * one phone, it is written from one place, and a Room table for it would migrate a schema to
+     * carry a set of package ids that the inventory already knows about.
+     */
+    suspend fun firstUseSeen(): Set<String> =
+        read(KEY_FIRST_USE_SEEN)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+
+    /** Adds one package to the seen set. Called only after its alert was accepted. */
+    suspend fun addFirstUseSeen(packageId: String) {
+        if (packageId.isBlank()) return
+        val next = firstUseSeen() + packageId
+        store.edit { it[KEY_FIRST_USE_SEEN] = next.joinToString("\u0000") }
+    }
+
+    /**
+     * Whether the install inventory has been recorded as the first-use baseline. Until it is, nothing
+     * alerts: the apps already on the phone are not the child's use of a new app.
+     */
+    suspend fun firstUseSeeded(): Boolean = read(KEY_FIRST_USE_SEEDED) == "true"
+
+    /** Records the baseline in one write, so a crash cannot leave "seeded" without the packages. */
+    suspend fun seedFirstUseSeen(packages: Set<String>) {
+        store.edit {
+            it[KEY_FIRST_USE_SEEN] = packages.joinToString("\u0000")
+            it[KEY_FIRST_USE_SEEDED] = "true"
+        }
+    }
+
+    /**
      * Issue #225: the last observation of whether the OSRA accessibility service was effectively
      * enabled, or null when it has never been observed. The tamper alert is raised only on a
      * recorded true -> false edge, so a fresh install that has not granted accessibility yet stays
@@ -522,6 +799,85 @@ class AgentSettings @Inject constructor(
     /** Synchronous cold-start read of the consent-pause flag (once per process). */
     fun consentPausedSync(): Boolean = runBlocking { read(KEY_CONSENT_PAUSED) } == "1"
 
+    /**
+     * #1289: true when device admin was granted by the setup flow of *this* install and pairing has not
+     * completed yet. `WipeDetector` reads it so a first install at the pairing screen is not mistaken for a
+     * `pm clear`; the marker lives in app data, so a real wipe erases it and is still flagged. Suspends.
+     */
+    suspend fun setupAdminGranted(): Boolean = store.data.first()[KEY_SETUP_ADMIN_GRANTED] ?: false
+
+    /** Synchronous read for `PairingActivity`'s claim/notice paths, which are not suspend functions. */
+    fun setupAdminGrantedSync(): Boolean = runBlocking { setupAdminGranted() }
+
+    /** #1289: records that the setup flow's admin step completed on this install. */
+    suspend fun markSetupAdminGranted() {
+        store.edit { it[KEY_SETUP_ADMIN_GRANTED] = true }
+    }
+
+    /**
+     * #1289 (Hydrogen's #1473 review): the ActivityResult callback must have the marker committed before the very
+     * next read — `onPermissionOrActionReturned()` and the `onResume()` that follows it both reach
+     * `dataClearedDetected()` → [setupAdminGrantedSync]. A launched write lets those read `false` and show the
+     * false "data was cleared" banner this fix exists to remove. Same `runBlocking` idiom as [setupAdminGrantedSync].
+     */
+    fun markSetupAdminGrantedSync() {
+        runBlocking { markSetupAdminGranted() }
+    }
+
+    /**
+     * Issue #1636: whether Android has ever reported `true` for the battery exemption on this install.
+     *
+     * The only durable evidence that the exemption existed. On MIUI a parent-completed battery step is defined
+     * as `isIgnoringBatteryOptimizations == false`, so the current read alone cannot tell a family who never
+     * granted it from one whose grant PowerKeeper removed on the last update.
+     */
+    suspend fun batteryExemptObserved(): Boolean =
+        store.data.first()[KEY_BATTERY_EXEMPT_OBSERVED] ?: false
+
+    /** Records a positive Android observation; see [batteryExemptObserved]. */
+    suspend fun setBatteryExemptObserved() {
+        store.edit { it[KEY_BATTERY_EXEMPT_OBSERVED] = true }
+    }
+
+    /**
+     * Whether the loss of that observation has already been **logged** since it was last held.
+     *
+     * Named for what the diagnostic cut actually does — it logs, it does not notify. A future notice needs its own
+     * durable pending event keyed to the drop episode, not this flag (Codex, #1636, upgrade case).
+     */
+    suspend fun batteryDropLogged(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_LOGGED] ?: false
+
+    /** Marks the drop logged, so the second of the two events cannot log it again (Codex, #1636, case B). */
+    suspend fun setBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = true }
+    }
+
+    /** Clears the suppression once Android reports the exemption again, so a later drop is a new drop. */
+    suspend fun clearBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
+    }
+
+    /**
+     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     *
+     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
+     * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
+     */
+    suspend fun batteryDropNoticeShown(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
+
+    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
+    suspend fun setBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
+    suspend fun clearBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -529,6 +885,11 @@ class AgentSettings @Inject constructor(
         const val USAGE_UNIT_MS: String = "ms"
 
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
+        private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
+        private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
+        private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
+        private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
         private val KEY_HMAC_SECRET = stringPreferencesKey("hmac_secret")
@@ -537,8 +898,20 @@ class AgentSettings @Inject constructor(
         private val KEY_RULES_JSON = stringPreferencesKey("rules_json")
         private val KEY_APPLIED_RULES_VERSION = stringPreferencesKey("applied_rules_version")
         private val KEY_UNLINK_PENDING = booleanPreferencesKey("unlink_pending")
+
+        /** #1289: device admin was granted by this install's setup flow (erased by `pm clear`, like every key here). */
+        private val KEY_SETUP_ADMIN_GRANTED = booleanPreferencesKey("setup_admin_granted")
+
+        /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
+        private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
+        /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
+        private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
+        private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
+        private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
+        private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")
@@ -569,6 +942,8 @@ class AgentSettings @Inject constructor(
         private val KEY_INSTALLED_APPS_REPORTED_AT = stringPreferencesKey("installed_apps_reported_at")
         // Issue #264 (F1): future-dated texts already imported (`\u0000`-separated `date|id|digest`).
         private val KEY_FUTURE_SMS_SEEN = stringPreferencesKey("comms_sms_future_seen")
+        private val KEY_FIRST_USE_SEEN = stringPreferencesKey("app_first_use_seen") // #1066 B
+        private val KEY_FIRST_USE_SEEDED = stringPreferencesKey("app_first_use_seeded") // #1066 B
         // Issue #319: the FCM registration token this install received, and the one the server last took.
         private val KEY_PUSH_TOKEN = stringPreferencesKey("push_token")
         private val KEY_PUSH_TOKEN_UPLOADED = stringPreferencesKey("push_token_uploaded")

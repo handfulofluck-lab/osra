@@ -76,6 +76,16 @@ jobs:
         # them was a test. This runs the six fixtures; it needs no simulator and takes a second.
         run: bash apps/child-ios/scripts/test-classify-launch-failure.sh
 
+      - name: The iPhone real-API job's parent side retries and reports as its rows say (#1749)
+        # `live-api.mjs` seeds the job and allows the iPhone's pairing claim. Two failures in one night came from
+        # a slow runner and left no cause in the log. These rows drive its retry and its claim watch with a fake
+        # API and a fake clock: one retry and never a second, a 503 does not end the watch, nothing but the
+        # simulator's claim is allowed, and giving up names the polls and the last answer. The second line checks, on fixtures, that the log
+        # printer keeps the cause when five hundred claim polls follow it. No simulator needed.
+        run: |
+          node --test apps/child-ios/scripts/live-api.test.mjs
+          bash apps/child-ios/scripts/test-show-live-api-logs.sh
+
       - name: Each suite's path filter covers what the suite reads (2026-10-24)
         # The build-and-test workflows run only when their paths change, so a path list that misses an
         # input is a suite that silently stops running on the PRs that can break it. The self-test proves
@@ -350,3 +360,21 @@ jobs:
         run: |
           node scripts/check-production-taskdef.mjs --selftest
           node scripts/check-production-taskdef.mjs --source
+
+      - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
+        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
+
+      - name: The staging Parent APK proof is synthetic-only and never a public artifact
+        # The build helper also runs on the private channel with real configuration. CI proves the
+        # same command with synthetic inputs only; the checker rejects a new public APK artifact,
+        # missing Firebase/manifest assertions, and a missing lab-signer comparison on the real path.
+        run: |
+          node scripts/check-parent-staging-build.mjs --selftest
+          node scripts/check-parent-staging-build.mjs
+
+      - name: The staging Child Full APK proof is synthetic-only and Full signing requires Firebase
+        # Issue #1217 (sibling of #1216): ensures Full-signed releases fail closed without
+        # app/google-services.json and proves the Child Full staging build script with synthetic inputs only.
+        run: |
+          node scripts/check-child-staging-build.mjs --selftest
+          node scripts/check-child-staging-build.mjs

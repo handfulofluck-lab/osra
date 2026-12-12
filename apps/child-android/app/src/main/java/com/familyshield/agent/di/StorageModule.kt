@@ -39,7 +39,14 @@ object StorageModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FamilyShieldDatabase =
         Room.databaseBuilder(context, FamilyShieldDatabase::class.java, "familyshield.db")
-            .addMigrations(FamilyShieldDatabase.MIGRATION_2_3, FamilyShieldDatabase.MIGRATION_3_4)
+            .addMigrations(
+                FamilyShieldDatabase.MIGRATION_2_3,
+                FamilyShieldDatabase.MIGRATION_3_4,
+                FamilyShieldDatabase.MIGRATION_4_5,
+                FamilyShieldDatabase.MIGRATION_5_6,
+                FamilyShieldDatabase.MIGRATION_6_7,
+                FamilyShieldDatabase.MIGRATION_7_8,
+            )
             .fallbackToDestructiveMigration()
             .build()
 

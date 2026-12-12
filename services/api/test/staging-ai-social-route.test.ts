@@ -4,7 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { assertStagingAiScope } from "../src/lib/stagingQaModel.js";
-import { socialRoutes } from "../src/routes/social.js";
+import { AI_FALLBACK_LOG_MSG, socialRoutes } from "../src/routes/social.js";
 import { prismaMock, resetPrismaMock } from "./helpers.js";
 
 const reserve = vi.hoisted(() => vi.fn());
@@ -71,7 +71,8 @@ describe("staging own-model scoring for opted-in pairings", () => {
     const stream = new Writable({
       write(chunk, _encoding, next) { logs.push(String(chunk)); next(); },
     });
-    app = Fastify({ logger: { level: "warn", stream } });
+    // info, so the staging QA proof line (#1227 score receipt) is visible to the receipt controls below.
+    app = Fastify({ logger: { level: "info", stream } });
     await app.register(socialRoutes, { prefix: "/v1/social" });
     await app.ready();
   });
@@ -168,5 +169,80 @@ describe("staging own-model scoring for opted-in pairings", () => {
     expect(prismaMock.stagingScanOutcome.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ providers: { own: { status: "unavailable", reason: "unavailable" } } }),
     });
+  });
+
+  function allLogs(): Array<Record<string, unknown>> {
+    return logs.join("").split(String.fromCharCode(10)).map((line) => line.trim()).filter(Boolean)
+      .map((line) => JSON.parse(line));
+  }
+
+  it("logs one AI-fallback line, without text or ids, when the AI was expected but gave no verdict", async () => {
+    receiptRegion = "eu-central-1";
+    expect((await scan(pairs[0], safeFixture)).statusCode).toBe(200);
+    const lines = allLogs().filter(({ msg }) => msg === AI_FALLBACK_LOG_MSG);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ aiFallback: true, qa: true });
+    expect(JSON.stringify(lines[0])).not.toContain(safeFixture);
+    expect(JSON.stringify(lines[0])).not.toContain(pairs[0].childId);
+  });
+
+  it("logs no AI-fallback line when the AI scored", async () => {
+    expect((await scan(pairs[0], safeFixture)).statusCode).toBe(200);
+    expect(allLogs().filter(({ msg }) => msg === AI_FALLBACK_LOG_MSG)).toHaveLength(0);
+  });
+
+  function ownLogs(): Array<Record<string, unknown>> {
+    return logs.flatMap((line) => line.split(/\r?\n/)).filter(Boolean).map((line) => JSON.parse(line))
+      .filter((entry) => typeof entry.msg === "string" && entry.msg.startsWith("staging QA scan resolved"));
+  }
+
+  function respondWith(extra: { trace?: string; own: Record<string, unknown> }) {
+    analyze.mockImplementationOnce(async (_url: URL, options: RequestInit) => {
+      const request = JSON.parse(String(options.body));
+      return { ok: true, json: async () => ({
+        trace_id: extra.trace ?? request.trace_id, region: "eu-north-1", mode: "own", outcomes: { own: extra.own },
+      }) };
+    });
+  }
+
+  it("saves the uncertain receipt without marking an outage or disabling local rules", async () => {
+    // Mutant: returning a null verdict for uncertainty would emit a fallback alarm.
+    const own = { status: "uncertain", reason: "uncalibrated_language" };
+    respondWith({ own });
+    const quiet = await scan(pairs[0], "синтетика");
+    expect(quiet.json()).toMatchObject({ flagged: false, concernTypes: [] });
+    expect(prismaMock.stagingScanOutcome.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ providers: { own: { ...own, region: "eu-north-1" } } }),
+    });
+    expect(ownLogs()[0]).toMatchObject({ fallback: false, uncertain: true, modelFlagged: false, rulesFlagged: false });
+    expect(ownLogs()[0]).not.toHaveProperty("own");
+
+    respondWith({ own });
+    const flagged = await scan(pairs[0], ruleFixture);
+    expect(flagged.json()).toMatchObject({ flagged: true, concernTypes: ["cyberbullying"] });
+    expect(allLogs().filter(({ msg }) => msg === AI_FALLBACK_LOG_MSG)).toHaveLength(0);
+    expect(logs.join("")).not.toContain("синтетика");
+  });
+
+  it("#1227: a quiet scan logs the validated own score and language, never the text", async () => {
+    respondWith({ own: { status: "scored", model: "v9", flagged: false, severity: "info", flagged_categories: [],
+      categories: { ...scores, cyberbullying: 0.41234, violence: 0.2 }, language: "en" } });
+    expect((await scan()).statusCode).toBe(200);
+    const [entry] = ownLogs();
+    expect(entry?.own).toEqual({ modelVersion: "v9", lang: "en", topCategory: "cyberbullying", topScore: 0.4123 });
+    expect(logs.join("")).not.toContain(safeFixture);
+  });
+
+  it("#1227: a mismatched trace logs no own score beside its unavailable verdict", async () => {
+    respondWith({ trace: "someone-elses-trace", own: { status: "scored", model: "v9", flagged: false, severity: "info",
+      flagged_categories: [], categories: { ...scores, cyberbullying: 0.9 }, language: "en" } });
+    expect((await scan()).statusCode).toBe(200);
+    expect(prismaMock.stagingScanOutcome.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ providers: { own: { status: "unavailable", reason: "unavailable" } } }),
+    });
+    // Codex (#1227 point 2): the proof line must exist, so the omission check below cannot pass vacuously.
+    const proof = ownLogs();
+    expect(proof.length).toBeGreaterThan(0);
+    for (const entry of proof) expect(entry).not.toHaveProperty("own");
   });
 });

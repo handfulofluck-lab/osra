@@ -1,21 +1,29 @@
 package com.familyshield.agent.services
 
 import android.app.Notification
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
 import com.familyshield.agent.comms.CommsLogger
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.enforcement.CallAudioMode
+import com.familyshield.agent.enforcement.EssentialPackages
+import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.social.MonitoredApps
 import com.familyshield.agent.social.NotificationCapturePolicy
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.TestChatCaptureGate
+import com.familyshield.agent.social.TextRedaction
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import com.familyshield.agent.social.WhatsAppCallTracker
 import dagger.hilt.android.AndroidEntryPoint
@@ -66,16 +74,60 @@ class NotificationCaptureService : NotificationListenerService() {
     private val settleRunnable = Runnable { settle() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        trackPlatformCallWindow(sbn, removed = false)
         if (!consentState.isPaused()) trackWhatsAppCall(sbn, rankingMap, removed = false)
         capture(sbn, removed = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        // osra-security#43 (Ahmed B1): end the silent/DND incoming-call shade exemption as soon as the
+        // trusted call notification is removed (declined, missed, or cancelled), keeping 45 s only as an upper bound.
+        trackPlatformCallWindow(sbn, removed = true)
         // The scan policy drops removals (a swipe is not a message), but the call is made so the rule is
         // exercised on the real path instead of only in the unit suite. A call removal is the opposite: it
         // is where the duration comes from, so it goes to the tracker first.
         if (!consentState.isPaused()) trackWhatsAppCall(sbn, rankingMap, removed = true)
         capture(sbn, removed = true)
+    }
+
+    /**
+     * osra-security#43 / osra-security#49: content-free call-window tracking for [IncomingRingWindow]. Reads
+     * only package, key, category, and whether Decline / Hang-up extras are present — never title, text, or
+     * caller identity.
+     */
+    private fun trackPlatformCallWindow(sbn: StatusBarNotification, removed: Boolean) {
+        val pkg = sbn.packageName.orEmpty()
+        if (pkg.isEmpty() || pkg == packageName) return
+        val n = sbn.notification
+        val category = n?.category
+        val extras = if (removed) null else n?.extras
+        val hasDecline = extras?.containsKey(EXTRA_DECLINE) == true && extras.get(EXTRA_DECLINE) != null
+        val hasHangUp = extras?.containsKey(EXTRA_HANG_UP) == true && extras.get(EXTRA_HANG_UP) != null
+        val defaultDialer = if (removed) null else {
+            runCatching { getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
+        }
+        val mode = if (removed) CallAudioMode.NORMAL else {
+            when (runCatching { getSystemService(AudioManager::class.java)?.mode }.getOrNull() ?: AudioManager.MODE_NORMAL) {
+                AudioManager.MODE_NORMAL -> CallAudioMode.NORMAL
+                AudioManager.MODE_RINGTONE -> CallAudioMode.RINGTONE
+                AudioManager.MODE_IN_CALL -> CallAudioMode.IN_CALL
+                AudioManager.MODE_IN_COMMUNICATION -> CallAudioMode.IN_COMMUNICATION
+                else -> CallAudioMode.OTHER
+            }
+        }
+        // osra-security#50: measure arrival on the monotonic clock (`elapsedRealtime`), never `sbn.postTime` or wall clock.
+        trackCallWindowNotice(
+            ownPackage = packageName,
+            pkg = pkg,
+            key = sbn.key,
+            category = category,
+            hasDecline = hasDecline,
+            hasHangUp = hasHangUp,
+            removed = removed,
+            defaultDialer = defaultDialer,
+            mode = mode,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
     }
 
     override fun onDestroy() {
@@ -97,12 +149,27 @@ class NotificationCaptureService : NotificationListenerService() {
             TestChatCaptureGate.allows(this, appKey, contact)
         }
         captures.forEach { capture ->
+            queue.recordContextLine(
+                appKey = capture.appKey,
+                appPackage = sbn.packageName.orEmpty(),
+                sourceIdentity = "notification:${capture.key}",
+                verifiedChatKey = null,
+                direction = capture.direction,
+                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                redactedText = TextRedaction.redact(capture.text),
+                consentPaused = consentState.isPaused(),
+                userId = capture.userId,
+            )
             queue.enqueue(
                 app = capture.appKey,
                 contact = capture.contact,
                 text = capture.text,
                 nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                contactUncertain = true,
+                userId = capture.userId,
+                direction = capture.direction,
             )
         }
     }
@@ -141,13 +208,52 @@ class NotificationCaptureService : NotificationListenerService() {
 
     companion object {
         private const val WHATSAPP_KEY = "whatsapp"
+        private const val EXTRA_DECLINE = "android.declineIntent"
+        private const val EXTRA_HANG_UP = "android.hangUpIntent"
+
+        internal fun trackCallWindowNotice(
+            ownPackage: String,
+            pkg: String,
+            key: String?,
+            category: String?,
+            hasDecline: Boolean,
+            hasHangUp: Boolean,
+            removed: Boolean,
+            defaultDialer: String?,
+            mode: CallAudioMode,
+            nowMs: Long,
+        ) {
+            if (pkg.isEmpty() || pkg == ownPackage) return
+            val isCall = category == Notification.CATEGORY_CALL
+            if (removed) {
+                IncomingRingWindow.recordRemovedNotice(pkg = pkg, key = key, isCall = isCall, nowMs = nowMs)
+                return
+            }
+            val isMissedCall = category == Notification.CATEGORY_MISSED_CALL
+            if (!isCall && !isMissedCall) return
+            IncomingRingWindow.recordPostedNotice(
+                pkg = pkg,
+                key = key,
+                isCall = isCall,
+                isMissedCall = isMissedCall,
+                hasDecline = hasDecline,
+                hasHangUp = hasHangUp,
+                mode = mode,
+                nowMs = nowMs,
+                fromTrustedSource = IncomingRingWindow.fromTrustedSource(
+                    pkg = pkg,
+                    defaultDialer = defaultDialer,
+                    platformInCallUi = EssentialPackages.inCallUi,
+                ),
+            )
+        }
 
         /** The platform-to-policy mapping ADR-0016 calls the only unverified line; kept tiny on purpose. */
         fun snapshotOf(sbn: StatusBarNotification, removed: Boolean = false): NotificationCapturePolicy.Snapshot {
             val n: Notification? = sbn.notification
             val extras: Bundle? = n?.extras
             val isSummary = n != null && (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-            // Issue #1027: the burst decodes once, here, so the lines and their times cannot drift apart.
+            // Issue #1027: the burst decodes once, here, so the lines, times and senders cannot drift apart.
             val entries = NotificationCapturePolicy.entriesOf(extras?.get(Notification.EXTRA_MESSAGES))
             return NotificationCapturePolicy.Snapshot(
                 packageId = sbn.packageName.orEmpty(),
@@ -159,9 +265,38 @@ class NotificationCaptureService : NotificationListenerService() {
                 bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 messages = entries.map { it.text?.toString() },
                 messageTimesMs = entries.map { it.atMs },
+                messageSenders = entries.map { it.sender?.toString() },
+                conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
                 isRemoved = removed,
                 postedAtMs = sbn.postTime,
+                userId = userOf(sbn.key),
+                selfPersonId = selfPersonIdOf(extras),
+                messageSenderIds = entries.map { it.senderId },
+                messageExplicitSelf = entries.map { it.isExplicitSelf },
+                hasMessagingSelf = hasMessagingSelfOf(extras),
             )
+        }
+
+        @Suppress("DEPRECATION")
+        private fun messagingSelfPersonOf(extras: Bundle?): android.app.Person? {
+            if (extras == null) return null
+            return when {
+                android.os.Build.VERSION.SDK_INT >= 33 ->
+                    extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
+                android.os.Build.VERSION.SDK_INT >= 28 ->
+                    extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON) as? android.app.Person
+                else -> null
+            }
+        }
+
+        private fun selfPersonIdOf(extras: Bundle?): String? =
+            NotificationCapturePolicy.stablePersonId(messagingSelfPersonOf(extras))
+
+        @Suppress("DEPRECATION")
+        private fun hasMessagingSelfOf(extras: Bundle?): Boolean {
+            if (extras == null) return false
+            if (messagingSelfPersonOf(extras) != null) return true
+            return !extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME).isNullOrBlank()
         }
 
         /**

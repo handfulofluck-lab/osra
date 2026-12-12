@@ -11,6 +11,8 @@ public struct RuleSet: Decodable, Equatable {
         public var bedtimeStart: String
         public var bedtimeEnd: String
         public var schoolHours: SchoolHours
+        /// ISO 1=Mon..7=Sun. Sent separately when the school-hours blocking window is disabled.
+        public var schoolDays: [Int]?
     }
 
     public struct SchoolHours: Decodable, Equatable {
@@ -90,6 +92,10 @@ public enum Weekday {
     public static func swiftWeekday(ruleDay: Int) -> Int? {
         guard (1...7).contains(ruleDay) else { return nil }
         return ruleDay % 7 + 1
+    }
+
+    static func ruleDay(swiftWeekday: Int) -> Int {
+        (swiftWeekday + 5) % 7 + 1
     }
 }
 
@@ -221,6 +227,13 @@ public enum RuleStore {
 
     /// Removes every synced rule: on unpairing, and when the server answers 428 (consent withdrawn).
     public static func clear() {
+        #if os(iOS)
+        if #available(iOS 17.4, *) { DailyScreenTimeMonitor.clear() }
+        #endif
+        // #1279 case 4: a confirmation and a drawn shield belong to the pairing that made them. Unpairing (and a
+        // withdrawn consent) must not leave either behind for the next pairing to inherit.
+        DailyLimitRequestStore.clear()
+        ShieldCauseStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
@@ -249,12 +262,23 @@ public enum ShieldPolicy: Equatable {
     /// reachable under `.all(except:)` can only be confirmed on a signed device (5.1).
     public static let essentialApps = ["com.apple.mobilephone"]
 
+    /// The OSRA apps that no shield may cover: Kids, so a child who force-quit can still reopen it and let the
+    /// parent's Unlock through, and Parent, so a guardian holding the phone can act even while a limit or a
+    /// bedtime shield is on (osra#1627, osra-security#133). Built in, not left to a rule to remember.
+    public static let osraApps = ["com.osratech.child", "com.osratech.parent"]
+
+    /// The exemption list every `.all(except:)` shield writes: the parent's lists, the built-in apps, then any
+    /// store-specific extras. One function so a new store cannot forget the built-ins again.
+    public static func exemptions(alwaysAllowed: [String], allowed: [String], extra: [String] = []) -> [String] {
+        unique(alwaysAllowed + allowed + essentialApps + osraApps + extra)
+    }
+
     /// The decision for `activity` (`bedtime.<id>` or `routine.<index>`) starting on `weekday`
     /// (Foundation numbering, 1=Sun..7=Sat). An overnight routine is judged by the day it started on,
     /// which is the day `intervalDidStart` runs.
     public static func decide(activity: String, weekday: Int, alwaysAllowed: [String], allowed: [String],
                               routines: [RuleStore.RoutineSchedule]) -> ShieldPolicy {
-        let everywhere = alwaysAllowed + allowed + essentialApps
+        let everywhere = alwaysAllowed + allowed + essentialApps + osraApps
         if activity.hasPrefix("bedtime.") { return .allExcept(unique(everywhere)) }
         let parts = activity.split(separator: ".")
         guard parts.count == 2, parts[0] == "routine", let index = Int(parts[1]), routines.indices.contains(index)
@@ -262,7 +286,11 @@ public enum ShieldPolicy: Equatable {
         let routine = routines[index]
         guard routine.swiftWeekdays.contains(weekday) else { return .none }
         if !routine.allowedApps.isEmpty { return .allExcept(unique(everywhere + routine.allowedApps)) }
-        return routine.blockedApps.isEmpty ? .none : .only(routine.blockedApps)
+        // osra-security#133: a block list that names an OSRA app would shield the recovery path itself. The
+        // identifiers are filtered here, before the extension resolves them into tokens, so a rule that lists
+        // them cannot take the app the parent needs to reach.
+        let blocked = routine.blockedApps.filter { !osraApps.contains($0) }
+        return blocked.isEmpty ? .none : .only(blocked)
     }
 
     /// Whether every website is shielded too. "Everything except the allowed apps" has to include the web: the
@@ -322,9 +350,11 @@ public enum RuleSyncer {
     public typealias ReportApplied = (AgentIdentity, Int) async -> Int
 
     /// The real apply: Screen Time, where the frameworks exist; nil (nothing applied) elsewhere.
-    public static var defaultApply: Apply? {
+    public static var defaultApply: Apply? { defaultApply(forDeviceID: nil) }
+
+    private static func defaultApply(forDeviceID deviceID: String?) -> Apply? {
         #if os(iOS)
-        return { try ScreenTimeController().applyRules($0) }
+        return { try ScreenTimeController().applyRules($0, forDeviceID: deviceID) }
         #else
         return nil
         #endif
@@ -343,8 +373,9 @@ public enum RuleSyncer {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
         do {
             let rules = try await client.fetch(for: identity)
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             RuleStore.save(rules)
-            if let applying = apply ?? (enforce ? defaultApply : nil) {
+            if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
                     try applying(rules)
                     RuleStore.setAppliedRulesVersion(rules.effectiveRulesVersion)
@@ -355,12 +386,15 @@ public enum RuleSyncer {
             }
             return .synced(rules)
         } catch RuleSyncClient.SyncError.httpError(status: 428) {
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             RuleStore.clear()
+            DeviceRevocation.stopRing()
             #if os(iOS)
             if enforce { ScreenTimeController().clearRules() }
             #endif
             return .consentWithdrawn
         } catch RuleSyncClient.SyncError.deviceRevoked {
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             // #690: the parent removed this phone. Nothing stays paired or enforced; the app shows pairing.
             DeviceRevocation.unpair()
             return .notPaired

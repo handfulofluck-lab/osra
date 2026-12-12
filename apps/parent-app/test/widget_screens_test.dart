@@ -12,6 +12,7 @@ import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -96,8 +97,10 @@ void main() {
       expect(fieldByLabel('Server'), findsOneWidget);
       expect(fieldByLabel('Email'), findsOneWidget);
       expect(fieldByLabel('Password'), findsOneWidget);
-      expect(fieldByLabel('Authenticator code'), findsOneWidget);
-      expect(find.text('Only if two-step verification is on for your account.'), findsOneWidget);
+      // #1259: the authenticator code is asked for on its own second step, only when the account
+      // has two-step verification on. The first step never shows it.
+      expect(fieldByLabel('Authenticator code'), findsNothing);
+      expect(find.text('Only if two-step verification is on for your account.'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
@@ -246,6 +249,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Parental consent'), findsOneWidget);
 
+      // #1291: the parent ticks the declaration before Continue does anything.
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Child details'), findsOneWidget);
@@ -260,6 +266,7 @@ void main() {
       expect(posts.single.body['displayName'], 'New Kid');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
+      expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));
@@ -286,10 +293,9 @@ void main() {
       expect(find.text('Last seen: never'), findsNothing);
     });
 
-    /// Issue #601, the capability half: the API's stored report has to reach the screen. The fixture is
-    /// the `/v1/family/me` envelope — the read this page uses — carrying the `setup` projection exactly as
-    /// `services/api/src/routes/family.ts` now builds it.
-    testWidgets('a device with a stored report shows its features, not "has not reported"', (tester) async {
+    /// Issue #601, the capability half + M4 (#1305): the API's stored report reaches Settings > Permissions,
+    /// while Child Overview keeps the device card free of the inline permission list.
+    testWidgets('a device with a stored report shows its features in PermissionsScreen and omits them on Child Overview', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 3)).toIso8601String(),
@@ -301,18 +307,27 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
+      expect(find.text('Phone setup'), findsNothing);
 
-      expect(find.text('Phone setup'), findsOneWidget);
-      expect(find.text('Lock screen · Ready'), findsOneWidget);
-      expect(find.text('Web filter · Limited'), findsOneWidget);
-      expect(find.text('• Display over other apps'), findsOneWidget);
-      expect(find.text('This phone has not reported what it can do yet.'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Lock screen · Ready')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Web filter · Limited')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('• Display over other apps')), findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsNothing,
+      );
     });
 
     /// The other side of the same branch: a current server always sends the object and puts
     /// `reportedAt: null` inside it for a phone that never reported. Testing the object alone would show
     /// an empty "Phone setup" block to every parent of a phone that has not checked in yet.
-    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported"', (tester) async {
+    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported" in PermissionsScreen', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': null,
@@ -324,9 +339,17 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
-      expect(find.text('This phone has not reported what it can do yet.'), findsOneWidget);
-      expect(find.text('Phone setup'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsNothing);
     });
 
     testWidgets('a stale-but-awake device keeps the server word; 0% battery chip is hidden', (tester) async {
@@ -551,21 +574,6 @@ void main() {
       expect(find.text('Paused'), findsNothing);
     });
 
-    testWidgets('child detail Pause internet button POSTs the pause endpoint', (tester) async {
-      final api = pausedApi(startPaused: false);
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      await tester.ensureVisible(find.text('Pause internet'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pause internet'));
-      await flushFakeHttp(tester);
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
-      expect(find.text('Resume internet'), findsOneWidget);
-      // Run out the snackbar so no timer is left pending at test end.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-    });
   });
 
   group('Pairing screen', () {
@@ -670,16 +678,18 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
-      expect(find.text('Daily limit: 120 min'), findsOneWidget);
-      await tester.drag(find.byType(Slider).first, const Offset(200, 0));
+      expect(find.text('Daily limit: 2 hours'), findsOneWidget);
+      // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
+      // a small drag keeps this test about the label following the thumb.
+      await tester.drag(find.byType(Slider).first, const Offset(40, 0));
       await tester.pumpAndSettle();
 
-      expect(find.text('Daily limit: 120 min'), findsNothing);
+      expect(find.text('Daily limit: 2 hours'), findsNothing);
       final label = tester.widgetList<Text>(find.byWidgetPredicate(
         (w) => w is Text && (w.data ?? '').startsWith('Daily limit:'),
       ));
       expect(label, hasLength(1));
-      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ min$')));
+      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ (minutes?|hours?)( and \d+ minutes?)?$')));
     });
 
     testWidgets('SafeSearch switch toggles the web-filter model', (tester) async {
@@ -844,6 +854,30 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
+      // Flip4, 11 Dec: recommended protection never switches on an optional category.
+      await reveal(tester, categoryTile('lgbt'));
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+    });
+
+    // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
+    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the "stays unchecked" line above.
+    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+      final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
+      await pumpWebFilter(tester, api);
+
+      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
+      await reveal(tester, categoryTile('lgbt'));
+      expect(find.text('LGBT'), findsOneWidget);
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+
+      await tester.tap(categoryTile('lgbt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect((patches.single.body['webFilter'] as Map)['blockedCategories'], contains('lgbt'));
     });
   });
 

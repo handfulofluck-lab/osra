@@ -1,20 +1,29 @@
 package com.familyshield.agent.social
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Feature #2/#17 social capture: extension of the accessibility pipeline. When the foreground
  * package maps to a monitored app (whatsapp/instagram/tiktok/snapchat/twitter/discord/roblox/line)
  * and the rule set does not opt that app out (absent socialMonitoring key = enabled), the visible
  * node tree is walked (text + content-description, visible nodes only, capped at
- * [MAX_CAPTURE_CHARS] chars per event), a likely contact + message candidate are extracted,
- * the message is redacted (TextRedaction) and queued for server-side AI scanning
- * (SocialScanQueue). Debounced to one capture per package per 1500 ms.
+ * [MAX_CAPTURE_CHARS] chars per event). WhatsApp/WhatsApp Business queues every new visible
+ * conversation bubble through a bounded per-conversation tracker; other monitored apps keep the
+ * existing single-candidate heuristic. Text is redacted (TextRedaction) and queued for server-side
+ * AI scanning (SocialScanQueue). Debounced to one capture per package per 1500 ms.
  */
 @Singleton
 class SocialCapture @Inject constructor(
@@ -22,53 +31,564 @@ class SocialCapture @Inject constructor(
     private val queue: SocialScanQueue,
     private val consent: ConsentState,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val settings: AgentSettings,
 ) {
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
+    private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val genericContinuity = GenericWindowContinuity()
+    private val identity = ConversationIdentity()
+    private val staged = StagedConversationCapture(
+        eligible = {
+            StagedCaptureGate.buildEligible(
+                buildDebug = com.familyshield.agent.BuildConfig.DEBUG,
+                builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE,
+            ) && StagedCaptureGate.allows(
+                buildDebug = com.familyshield.agent.BuildConfig.DEBUG,
+                builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE,
+                activeBaseUrl = settings.baseUrlSync(),
+                paired = settings.isPairedSync(),
+                consentPaused = consent.isPaused(),
+            )
+        },
+        pairingGeneration = settings::pairingGenerationSync,
+        elapsedRealtime = {
+            runCatching { android.os.SystemClock.elapsedRealtime() }
+                .getOrElse { System.nanoTime() / 1_000_000L }
+        },
+    )
+    private val trailingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val trailingJobs = HashMap<String, Job>()
+    private val lastWhatsAppEventAt = HashMap<String, Long>()
+    private val firstPendingEventAt = HashMap<String, Long>()
+    private val pendingRootProviders = HashMap<String, Pair<() -> AccessibilityNodeInfo?, () -> Unit>>()
 
-    /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
-    fun onAccessibilityEvent(event: AccessibilityEvent, nowMs: Long = System.currentTimeMillis()) {
-        if (consent.isPaused()) return // ADR-0008 §3
-        val pkg = event.packageName?.toString() ?: return
-        val appKey = MonitoredApps.appKeyFor(pkg) ?: return
-        if (!rules.socialMonitoringEnabled(appKey)) return
-        synchronized(lock) {
-            if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) return
-            lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
-        }
-        val texts = ArrayList<String>()
-        val root = event.source
-        if (root != null) {
-            try {
-                collectVisibleText(root, StringBuilder(), texts)
-            } finally {
-                root.recycle()
+    init {
+        setStagedChatLineSink(queue.stagedContextSink)
+        consent.addListener { paused ->
+            if (paused) synchronized(lock) {
+                cancelAllTrailing()
+                conversationSeen.clear()
+                genericContinuity.clear()
+                staged.invalidateAll()
             }
         }
-        val (contact, message) = SocialHeuristics.extractContactAndMessage(texts)
-        val redacted = message?.let { TextRedaction.redact(it) } ?: return
-        if (!TestChatCaptureGate.allows(context, appKey, contact)) return
-        queue.enqueue(appKey, contact, redacted)
+        rules.addRulesAppliedListener {
+            synchronized(lock) {
+                conversationSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
+                genericContinuity.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
+                staged.retainOnly { scope ->
+                    MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
+                }
+                cancelDisabledTrailing()
+            }
+        }
+        settings.addPairingListener { _, _ ->
+            synchronized(lock) {
+                cancelAllTrailing()
+                conversationSeen.clear()
+                genericContinuity.clear()
+                staged.onPairingChanged()
+            }
+        }
+    }
+
+    internal fun setStagedChatLineSink(sink: StagedChatLineSink) {
+        staged.setSink(sink)
+    }
+
+    /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
+    @JvmOverloads
+    fun onAccessibilityEvent(
+        event: AccessibilityEvent,
+        rootProvider: () -> AccessibilityNodeInfo? = { event.source },
+        nowMs: Long = System.currentTimeMillis(),
+        foregroundPackage: String? = null,
+        profileUserId: Int = 0,
+    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage, profileUserId = profileUserId)
+
+    private fun nonWhatsAppRootProvider(
+        event: AccessibilityEvent,
+        pkg: String,
+        activeProvider: () -> AccessibilityNodeInfo?,
+    ): () -> AccessibilityNodeInfo? = {
+        val candidate = activeProvider()
+        if (candidate?.packageName?.toString() == pkg) {
+            candidate
+        } else {
+            candidate?.recycle()
+            if (event.packageName?.toString() == pkg) {
+                runCatching { event.source }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun capture(
+        event: AccessibilityEvent,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+        scheduleTrailing: Boolean,
+        foregroundPackage: String?,
+        profileUserId: Int = 0,
+    ) {
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val appKey = MonitoredApps.appKeyFor(pkg)
+        // osra-security#107: WhatsApp may fall back to the event window only when the active root is
+        // absent/foreign; non-WhatsApp apps may fall back to event.source only when the active root is
+        // absent/foreign AND event.packageName matches the resolved foreground package (never IME/SystemUI).
+        // Every app accepts only a supplied root matching the resolved foreground package.
+        val (provider, cleanup) = if (appKey == "whatsapp") {
+            AccessibilityRootHelper.rootProviderWithCleanup(event, pkg, rootProvider)
+        } else {
+            nonWhatsAppRootProvider(event, pkg, rootProvider) to ({})
+        }
+        val keepWindowOpen = scheduleTrailing && appKey == "whatsapp" &&
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        try {
+            capture(
+                pkg,
+                event.eventType,
+                provider,
+                nowMs,
+                scheduleTrailing,
+                eventWindowCleanup = cleanup,
+                eventPackage = event.packageName?.toString(),
+                profileUserId = profileUserId,
+            )
+        } finally {
+            if (!keepWindowOpen) cleanup()
+        }
+    }
+
+    private fun debounceScopeKey(appKey: String, profileUserId: Int): String =
+        if (profileUserId == 0) SocialHeuristics.debounceKey(appKey) else "${SocialHeuristics.debounceKey(appKey)}:u$profileUserId"
+
+    private fun trailingScopeKey(pkg: String, profileUserId: Int): String =
+        if (profileUserId == 0) pkg else "$pkg:u$profileUserId"
+
+    private fun capture(
+        pkg: String,
+        eventType: Int,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+        scheduleTrailing: Boolean,
+        eventWindowCleanup: () -> Unit = {},
+        bypassDebounce: Boolean = false,
+        eventPackage: String? = null,
+        profileUserId: Int = 0,
+    ) {
+        if (consent.isPaused()) {
+            onMonitoringPaused()
+            return // ADR-0008 §3
+        }
+        val appKey = MonitoredApps.appKeyFor(pkg) ?: return
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
+            synchronized(lock) {
+                identity.onWindowStateChanged(pkg, userId = profileUserId)
+                if (appKey == "whatsapp") {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                } else {
+                    genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
+            }
+        }
+        if (!rules.socialMonitoringEnabled(appKey)) {
+            cancelTrailing(trailingScopeKey(pkg, profileUserId))
+            synchronized(lock) {
+                conversationSeen.forgetApp(appKey)
+                genericContinuity.forgetApp(appKey)
+                staged.invalidateAll()
+            }
+            return
+        }
+        if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup, profileUserId = profileUserId)
+        }
+        val generationBefore = synchronized(lock) { identity.windowGeneration(pkg, userId = profileUserId) }
+        // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
+        // An absent/foreign root must not consume the next real row's debounce slot.
+        val root = rootProvider()?.let { candidate ->
+            if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
+        } ?: return
+        val dKey = debounceScopeKey(appKey, profileUserId)
+        synchronized(lock) {
+            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[dKey], nowMs)) {
+                root.recycle()
+                return
+            }
+            lastCaptureAt[dKey] = nowMs
+        }
+        val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
+        val listEvidence = ListEvidence()
+        var rereadHeader: String? = null
+        try {
+            collectVisibleText(root, StringBuilder(), texts, listEvidence)
+            if (appKey == "whatsapp") {
+                val headers = runCatching {
+                    root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
+                }.getOrDefault(emptyList())
+                rereadHeader = headers.singleOrNull()?.text?.toString()?.trim()
+                headers.forEach { it.recycle() }
+            }
+        } finally {
+            root.recycle()
+        }
+        synchronized(lock) {
+            // Read the final window generation inside the same capture lock that serializes
+            // onWindowStateChanged + invalidateWindowLinks, so a visit change after traversal
+            // cannot slip between the generation check and snapshot acceptance.
+            val generationAfter = identity.windowGeneration(pkg, userId = profileUserId)
+            if (consent.isPaused()) {
+                conversationSeen.clear()
+                genericContinuity.clear()
+                staged.invalidateAll()
+                return
+            }
+            if (!rules.socialMonitoringEnabled(appKey)) {
+                conversationSeen.forgetApp(appKey)
+                genericContinuity.forgetApp(appKey)
+                staged.invalidateAll()
+                return
+            }
+            if (appKey == "whatsapp") {
+                val conversation = ConversationCapturePolicy.parse(
+                    texts,
+                    packageId = pkg,
+                    listItemCount = listEvidence.itemCount,
+                    containerLeft = listEvidence.containerLeft,
+                    containerRight = listEvidence.containerRight,
+                    isRtl = null,
+                ) ?: return
+                val assessment = identity.assess(
+                    packageId = pkg,
+                    nodes = texts,
+                    directions = conversation.directions,
+                    windowGenerationBefore = generationBefore,
+                    windowGenerationAfter = generationAfter,
+                    rereadHeader = rereadHeader,
+                    pairingGeneration = settings.pairingGenerationSync(),
+                    userId = profileUserId,
+                )
+                if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
+                val stableVisit = generationBefore == generationAfter
+                if (!stableVisit) {
+                    conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
+                }
+                val captures = conversationSeen.newCaptures(
+                    appKey,
+                    conversation,
+                    packageId = pkg,
+                    userId = profileUserId,
+                    windowGeneration = if (stableVisit) generationAfter else null,
+                    allowWindowLink = stableVisit,
+                ).map {
+                    it.copy(
+                        verifiedChatKey = assessment.verifiedChatKey,
+                        contactUncertain = assessment.contactUncertain,
+                    )
+                }
+                for (capture in captures) {
+                    val redacted = TextRedaction.redact(capture.text)
+                    if (!capture.verifiedChatKey.isNullOrBlank() && capture.direction != null) {
+                        staged.onCapture(
+                            appPackage = pkg,
+                            verifiedChatKey = capture.verifiedChatKey,
+                            direction = capture.direction,
+                            occurrenceId = capture.occurrenceId,
+                            redactedText = redacted,
+                            profileUserId = profileUserId,
+                        )
+                    }
+                    // Display-label-only screen captures still queue below but never join context.
+                    queue.enqueue(
+                        appKey,
+                        capture.contact,
+                        redacted,
+                        occurrenceId = capture.occurrenceId,
+                        contactUncertain = capture.contactUncertain,
+                        userId = profileUserId,
+                        direction = capture.direction,
+                    )
+                }
+                return
+            }
+            // #958 / osra-security#116: preserve the bounded longest+newest + UI-noise + draft-exclusion
+            // admission boundary for non-WhatsApp apps (never expand to arbitrary feed/comment nodes).
+            val (contact, messages) = SocialHeuristics.extractCandidates(
+                texts.mapNotNull { it.text },
+                draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
+            )
+            if (messages.isEmpty()) return
+            if (!TestChatCaptureGate.allows(context, appKey, contact)) return
+            val stableVisit = generationBefore == generationAfter
+            if (!stableVisit) {
+                genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
+            }
+            val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
+            val ordinals = mutableMapOf<String, Int>()
+            val candidates = messages.map { message ->
+                val signature = ConversationCapturePolicy.occurrenceSignature(message)
+                val ordinal = ordinals[signature] ?: 0
+                ordinals[signature] = ordinal + 1
+                val occurrenceId = if (profileUserId == 0) {
+                    "$appKey:screen:$signature:$ordinal"
+                } else {
+                    "$appKey:u$profileUserId:screen:$signature:$ordinal"
+                }
+                occurrenceId to message
+            }
+            val toEnqueue = genericContinuity.filterOccurrences(
+                appKey = appKey,
+                packageId = pkg,
+                userId = profileUserId,
+                windowId = windowId,
+                contact = contact,
+                occurrences = candidates,
+                windowGeneration = if (stableVisit) generationAfter else null,
+                allowWindowLink = stableVisit,
+            )
+            for ((occurrenceId, message) in toEnqueue) {
+                val redacted = TextRedaction.redact(message)
+                queue.enqueue(
+                    appKey,
+                    contact,
+                    redacted,
+                    occurrenceId = occurrenceId,
+                    contactUncertain = true,
+                    userId = profileUserId,
+                    direction = Direction.UNKNOWN,
+                )
+            }
+        }
+    }
+
+    private fun scheduleTrailingCapture(
+        pkg: String,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+        eventWindowCleanup: () -> Unit,
+        profileUserId: Int = 0,
+    ) {
+        val key = trailingScopeKey(pkg, profileUserId)
+        val dKey = debounceScopeKey(MonitoredApps.appKeyFor(pkg).orEmpty(), profileUserId)
+        synchronized(lock) {
+            lastWhatsAppEventAt[key] = nowMs
+            firstPendingEventAt.putIfAbsent(key, nowMs)
+            pendingRootProviders.put(key, rootProvider to eventWindowCleanup)?.second?.invoke()
+            if (trailingJobs[key]?.isActive == true) return
+            trailingJobs[key] = trailingScope.launch {
+                while (true) {
+                    val waitMs = synchronized(lock) {
+                        val now = System.currentTimeMillis()
+                        val lastEventAt = lastWhatsAppEventAt[key] ?: now
+                        val firstAt = firstPendingEventAt[key] ?: lastEventAt
+                        val lastReadAt = lastCaptureAt[dKey] ?: 0L
+                        trailingReadAtMs(lastEventAt, firstAt, lastReadAt) - now
+                    }
+                    if (waitMs > 0) delay(waitMs)
+                    val pending = synchronized(lock) {
+                        val now = System.currentTimeMillis()
+                        val lastEventAt = lastWhatsAppEventAt[key] ?: now
+                        val firstAt = firstPendingEventAt[key] ?: lastEventAt
+                        val lastReadAt = lastCaptureAt[dKey] ?: 0L
+                        if (now < trailingReadAtMs(lastEventAt, firstAt, lastReadAt)) {
+                            null
+                        } else {
+                            pendingRootProviders.remove(key)?.also {
+                                trailingJobs.remove(key)
+                                lastWhatsAppEventAt.remove(key)
+                                firstPendingEventAt.remove(key)
+                            }
+                        }
+                    }
+                    if (pending != null) {
+                        try {
+                            // Kimi Code (#1464): at the hard deadline the trailing read may fall inside the debounce
+                            // window of a recent immediate read; it must still run, so it bypasses the debounce.
+                            capture(
+                                pkg,
+                                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                                pending.first,
+                                System.currentTimeMillis(),
+                                scheduleTrailing = false,
+                                bypassDebounce = true,
+                                profileUserId = profileUserId,
+                            )
+                        } finally {
+                            pending.second()
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelTrailing(pkg: String) {
+        synchronized(lock) {
+            trailingJobs.remove(pkg)?.cancel()
+            lastWhatsAppEventAt.remove(pkg)
+            firstPendingEventAt.remove(pkg)
+            pendingRootProviders.remove(pkg)?.second?.invoke()
+        }
+    }
+
+    private fun cancelAllTrailing() {
+        synchronized(lock) {
+            trailingJobs.values.forEach { it.cancel() }
+            trailingJobs.clear()
+            lastWhatsAppEventAt.clear()
+            firstPendingEventAt.clear()
+            pendingRootProviders.values.forEach { it.second() }
+            pendingRootProviders.clear()
+        }
+    }
+
+    internal fun cancelDisabledTrailing() {
+        synchronized(lock) {
+            trailingJobs.keys.filter { key ->
+                val pkg = key.substringBefore(":u")
+                MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
+            }.forEach(::cancelTrailing)
+        }
     }
 
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
-    private fun collectVisibleText(node: AccessibilityNodeInfo?, budget: StringBuilder, out: MutableList<String>) {
+    internal fun collectVisibleText(
+        node: AccessibilityNodeInfo?,
+        budget: StringBuilder,
+        out: MutableList<ConversationCapturePolicy.VisibleNode>,
+        listEvidence: ListEvidence = ListEvidence(),
+    ) {
+        collectVisibleText(
+            node,
+            budget,
+            out,
+            conversationRowKey = null,
+            listItemIndex = null,
+            rowBoundsLeft = null,
+            rowBoundsRight = null,
+            listEvidence = listEvidence,
+        )
+    }
+
+    /**
+     * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
+     * scrollable collection on screen is the conversation list; null when none is exposed.
+     */
+    internal class ListEvidence(
+        var itemCount: Int? = null,
+        var containerLeft: Int? = null,
+        var containerRight: Int? = null,
+    )
+
+    private fun collectVisibleText(
+        node: AccessibilityNodeInfo?,
+        budget: StringBuilder,
+        out: MutableList<ConversationCapturePolicy.VisibleNode>,
+        conversationRowKey: String?,
+        listItemIndex: Int?,
+        rowBoundsLeft: Int?,
+        rowBoundsRight: Int?,
+        listEvidence: ListEvidence,
+    ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        if (node.isScrollable) {
+            val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
+            val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
+            if (grows) listEvidence.itemCount = rows
+            if (grows || listEvidence.containerLeft == null) {
+                val listRect = Rect()
+                if (runCatching { node.getBoundsInScreen(listRect); listRect.right > listRect.left }.getOrDefault(false)) {
+                    listEvidence.containerLeft = listRect.left
+                    listEvidence.containerRight = listRect.right
+                }
+            }
+        }
+        val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
+        val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+        val currentRowKey = if (isRow) {
+            System.identityHashCode(node).toString()
+        } else {
+            conversationRowKey
+        }
+        var currentRowLeft = rowBoundsLeft
+        var currentRowRight = rowBoundsRight
+        if (isRow) {
+            val rowRect = Rect()
+            if (runCatching { node.getBoundsInScreen(rowRect); rowRect.right > rowRect.left }.getOrDefault(false)) {
+                currentRowLeft = rowRect.left
+                currentRowRight = rowRect.right
+            } else {
+                currentRowLeft = null
+                currentRowRight = null
+            }
+        }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
-        if (!text.isNullOrBlank()) {
-            out.add(text)
+        if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
+            val nodeRect = Rect()
+            val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
+            out.add(
+                ConversationCapturePolicy.VisibleNode(
+                    text = text,
+                    viewIdResourceName = node.viewIdResourceName.orEmpty(),
+                    className = node.className?.toString().orEmpty(),
+                    isEditable = node.isEditable,
+                    isFocused = node.isFocused,
+                    parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
+                    conversationRowKey = currentRowKey,
+                    windowId = node.windowId,
+                    listItemIndex = currentItemIndex,
+                    boundsLeft = if (hasBounds) nodeRect.left else null,
+                    boundsRight = if (hasBounds) nodeRect.right else null,
+                    rowBoundsLeft = currentRowLeft,
+                    rowBoundsRight = currentRowRight,
+                ),
+            )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            collectVisibleText(child, budget, out)
+            collectVisibleText(
+                child,
+                budget,
+                out,
+                currentRowKey,
+                currentItemIndex,
+                currentRowLeft,
+                currentRowRight,
+                listEvidence,
+            )
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) return
         }
     }
 
+    fun onMonitoringPaused() = synchronized(lock) {
+        cancelAllTrailing()
+        conversationSeen.clear()
+        genericContinuity.clear()
+        staged.invalidateAll()
+    }
+
     companion object {
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
+        private const val TRAILING_QUIET_MS = 600L
+        /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
+        const val TRAILING_MAX_WAIT_MS: Long = 2000L
+
+        /**
+         * Kimi Code (#1464): when the trailing open-chat read is due. It waits for a quiet gap and for the
+         * immediate-read debounce, but never past the HARD deadline `firstPendingAtMs + TRAILING_MAX_WAIT_MS`:
+         * later immediate reads (which move [lastReadAtMs]) cannot postpone it.
+         */
+        internal fun trailingReadAtMs(lastEventAtMs: Long, firstPendingAtMs: Long, lastReadAtMs: Long): Long {
+            val hardDeadline = firstPendingAtMs + TRAILING_MAX_WAIT_MS
+            val quietTarget = minOf(lastEventAtMs + TRAILING_QUIET_MS, hardDeadline)
+            return minOf(maxOf(quietTarget, lastReadAtMs + SocialHeuristics.DEBOUNCE_WINDOW_MS), hardDeadline)
+        }
     }
 }

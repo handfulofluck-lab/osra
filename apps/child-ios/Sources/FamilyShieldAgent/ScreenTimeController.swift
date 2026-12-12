@@ -37,15 +37,19 @@ public final class ScreenTimeController {
     /// Persists packageIds in shared app group (IOS-05) and applies tokens/blocked apps.
     public func applyBlockedApps(packageIds: [String]) {
         guard ensureAuthorized(#function) else { return }
+        // #1627: a rule that names an OSRA app would shield or hide the very app that sets the rule.
+        // Filtered before it is persisted, so the phone never stores an intent to restrict itself and
+        // a later restart cannot reapply one.
+        let shieldableIds = SelfProtection.excludingOwn(packageIds)
         UserDefaults(suiteName: AgentIdentityStore.suiteName)?
-            .set(packageIds, forKey: "apps.blockedBundleIdentifiers")
+            .set(shieldableIds, forKey: "apps.blockedBundleIdentifiers")
 
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: packageIds)
+        let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: shieldableIds)
         store.shield.applications = tokens.isEmpty ? nil : tokens
         // #1090: hide only the apps no shield can cover. `blockedApplications` removes the icon from the Home Screen
         // and the App Library, so hiding a shielded app moves it instead of blocking it.
-        let hidden = BlockedAppHiding.hiddenBundleIdentifiers(packageIds) {
+        let hidden = BlockedAppHiding.hiddenBundleIdentifiers(shieldableIds) {
             Application(bundleIdentifier: $0).token != nil
         }
         store.application.blockedApplications = Set(hidden.map { Application(bundleIdentifier: $0) })
@@ -61,12 +65,21 @@ public final class ScreenTimeController {
         guard ensureAuthorized(#function) else { return }
         let store = ManagedSettingsStore(named: Self.groupsStoreName)
         let selections = groups.blockedSelections(alsoBlocked: serverBlocked)
-        let apps = selections.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.applicationTokens) }
+        // #1627: exclude our own apps here too. A blocked group can contain an OSRA app, and a
+        // category shield covers every app in its category unless it is excepted, so both the token
+        // set and the `except:` argument are filtered rather than trusted.
+        let ownTokens = TokenResolver.applicationTokens(forBundleIdentifiers: SelfProtection.ownBundleIdentifiers)
+        let apps = selections.reduce(into: Set<ApplicationToken>()) {
+            $0.formUnion($1.applicationTokens)
+        }.subtracting(ownTokens)
         let categories = selections.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.categoryTokens) }
         let sites = selections.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.webDomainTokens) }
         store.shield.applications = apps.isEmpty ? nil : apps
-        store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: [])
+        store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: ownTokens)
         store.shield.webDomains = sites.isEmpty ? nil : sites
+        // A web-domain category shield covers web domains, not installed apps, so the application
+        // exception above does not belong here — passing it would not even typecheck, and none of
+        // OSRA's apps is a web domain.
         store.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories, except: [])
     }
 
@@ -125,7 +138,7 @@ public final class ScreenTimeController {
     /// #475: throws when the rules were not put in force, so the caller does not report them as applied:
     /// `notAuthorized` without Screen Time authorization, `unscheduled` when the system refused a bedtime or
     /// routine activity.
-    public func applyRules(_ rules: RuleSet) throws {
+    public func applyRules(_ rules: RuleSet, forDeviceID deviceID: String? = nil) throws {
         applyBlockedApps(packageIds: rules.blockedBundleIdentifiers)
         applyGroups(AppGroupStore<FamilyActivitySelection>().load(), serverBlocked: Set(rules.blockedGroupIds))
         applyWebFilter(blockedCategories: rules.webFilter.blockedCategories,
@@ -143,8 +156,20 @@ public final class ScreenTimeController {
                 let center = DeviceActivityCenter()
                 Self.stop(center.activities.filter { $0.rawValue.hasPrefix("bedtime.") }, center: center)
             }
+        } else {
+            // #1172: the server blanks the times of a Bedtime the parent switched off. Stop any bedtime this
+            // phone scheduled earlier, so switching it off on the parent app really ends it here too.
+            let center = DeviceActivityCenter()
+            Self.stop(center.activities.filter { $0.rawValue.hasPrefix("bedtime.") }, center: center)
         }
         refused += scheduleRoutines(RuleStore.routineSchedules())
+        if #available(iOS 17.4, *), let deviceID = deviceID ?? AlertReporter.pairedDeviceId() {
+            do {
+                try DailyScreenTimeMonitor.configure(rules, deviceID: deviceID)
+            } catch {
+                refused.append("daily screen time: \(error.localizedDescription)")
+            }
+        }
         RuleStore.recordUnscheduled(refused)
         if !refused.isEmpty {
             Self.logger.error("\(refused.count) activities not monitored: \(refused.joined(separator: "; "), privacy: .public)")
@@ -195,6 +220,8 @@ public final class ScreenTimeController {
         ManagedSettingsStore(named: Self.rulesStoreName).clearAllSettings()
         // Consent withdrawn stops every enforcement, the groups' shields included (the groups stay saved).
         ManagedSettingsStore(named: Self.groupsStoreName).clearAllSettings()
+        // osra-security#93: and the parent's Lock and Pause, which live in their own stores.
+        ShieldSet.clearAllStores()
         RuleStore.recordUnscheduled([])
     }
 

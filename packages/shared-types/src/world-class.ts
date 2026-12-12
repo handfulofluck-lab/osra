@@ -1,14 +1,14 @@
 // World-class addendum types (docs/SPEC-ADDENDUM-WORLD-CLASS.md is the binding contract).
 
 export type CommandType =
-  | "lock" | "unlock" | "ring" | "sos_clear" | "pause" | "resume"
+  | "lock" | "unlock" | "ring" | "stop_ring" | "sos_clear" | "pause" | "resume"
   | "pause_internet" | "resume_internet" | "bonus_time" | "wind_down";
 
 export type AlertCategoryExtended =
   | "web_threat" | "app_blocked" | "screen_time_exceeded" | "geofence" | "sos"
   | "ai_concern" | "cyberbullying" | "self_harm" | "grooming"
   | "social_concern" | "gaming_chat" | "call_sms" | "tamper" | "vpn_detected"
-  | "install_request" | "unknown_contact" | "bonus_granted" | "wind_down";
+  | "install_request" | "app_first_used" | "unknown_contact" | "bonus_granted" | "wind_down" | "ring";
 
 /** Recommended default categories, applied to every new child (Feature #1). */
 export const DEFAULT_BLOCKED_CATEGORIES = [
@@ -16,12 +16,24 @@ export const DEFAULT_BLOCKED_CATEGORIES = [
   "dating", "social_media_nsfw", "chat_random", "proxies_vpn", "warez", "ai_chatbots",
 ] as const;
 
+/**
+ * Flip4, 11 Dec (Karim): categories the pack carries that are **not** on by default. A parent turns each on
+ * for a child in the web filter; `DEFAULT_BLOCKED_CATEGORIES` and "recommended protection" leave them alone.
+ */
+export const OPTIONAL_BLOCK_CATEGORIES = ["lgbt"] as const;
+
 export interface BlocklistPack {
   version: number;
   updatedAt: string;
   categories: Array<{
     category: string;
     domains: string[];
+    /**
+     * Flip4, 11 Dec: `host/path` prefixes for pages a DNS filter cannot tell apart from the rest of a site
+     * (`reddit.com/r/lgbt`). Matched on the browser's address bar by the Android agent; a host matches its
+     * subdomains and a path matches whole segments. Optional, so an older client ignores it.
+     */
+    paths?: string[];
     appsAndroid: string[];
     appsWindows: string[];
   }>;

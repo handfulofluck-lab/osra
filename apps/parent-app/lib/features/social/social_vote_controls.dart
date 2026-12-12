@@ -4,16 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ltr_isolate.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../theme/app_tokens.dart';
 
-double measureCompactVoteControlWidth(BuildContext context, String? verdict) {
-  if (verdict == null) return 48 * 2 + AppSpace.sm;
-  final l10n = context.l10n;
-  final label = verdict == 'concerning'
-      ? l10n.flagVoteConcerning
-      : l10n.flagVoteNotConcerning;
+double _measureVoteButtonWidth(BuildContext context, String label) {
   final painter = TextPainter(
     text: TextSpan(
       text: label,
@@ -26,14 +22,31 @@ double measureCompactVoteControlWidth(BuildContext context, String? verdict) {
   return painter.width + 18 + 8 + 24;
 }
 
+double measureCompactVoteControlWidth(BuildContext context, String? verdict) {
+  final l10n = context.l10n;
+  if (verdict == null) {
+    return _measureVoteButtonWidth(context, l10n.flagVoteConcerning) +
+        AppSpace.sm +
+        _measureVoteButtonWidth(context, l10n.flagVoteNotConcerning);
+  }
+  final label = verdict == 'concerning'
+      ? l10n.flagVoteConcerning
+      : l10n.flagVoteNotConcerning;
+  return _measureVoteButtonWidth(context, label);
+}
+
 class SocialVoteControls extends ConsumerStatefulWidget {
   final String eventId;
   final bool compact;
+  final bool? editing;
+  final ValueChanged<bool>? onEditingChanged;
 
   const SocialVoteControls({
     super.key,
     required this.eventId,
     this.compact = false,
+    this.editing,
+    this.onEditingChanged,
   });
 
   @override
@@ -42,6 +55,15 @@ class SocialVoteControls extends ConsumerStatefulWidget {
 
 class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
   bool _editing = false;
+
+  bool get _isEditing => widget.editing ?? _editing;
+
+  void _setEditing(bool value) {
+    if (widget.editing == null) {
+      setState(() => _editing = value);
+    }
+    widget.onEditingChanged?.call(value);
+  }
 
   @override
   void didUpdateWidget(covariant SocialVoteControls oldWidget) {
@@ -59,38 +81,56 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     if (ref.read(socialVoteProvider(widget.eventId)).ownVerdict == verdict) {
       return;
     }
-    setState(() => _editing = false);
-    unawaited(controller.vote(verdict));
+    _setEditing(false);
+    unawaited(_castAndConfirm(verdict, controller));
+  }
+
+  /// #1531: the confirmation names what the vote did, so it waits for the response that carries
+  /// the outcome. A failed save shows nothing — the existing retry path already tells the parent
+  /// the vote did not land, and a "thanks" there would claim a mute that does not exist.
+  Future<void> _castAndConfirm(
+    String verdict,
+    SocialVoteController controller,
+  ) async {
+    // Bind the confirmation to the vote that started it: the event id and the controller revision are
+    // captured before awaiting, and a superseding vote moves the revision, so the older response can
+    // never show a line for a vote the parent has already replaced (Codex review, 19:32).
+    final eventId = widget.eventId;
+    final pending = controller.vote(verdict);
+    final revision = controller.revision;
+    await pending;
+    if (!mounted || widget.eventId != eventId) return;
+    if (controller.revision != revision) return;
+    final vote = ref.read(socialVoteProvider(eventId));
+    if (vote.needsRetry || vote.isUnavailable) return;
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        persist: false,
-        content: Text(l10n.flagVoteThanks),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () => unawaited(controller.undo()),
-        ),
-      ));
+    final line = switch (vote.muteKind) {
+      'sender_muted' => l10n.socialMuteSenderMuted,
+      'template_suppressed' => l10n.socialMuteTemplateSuppressed,
+      // #1531 Arabic Bureau 8 Dec: no_mute is the server's default case and must say that nothing
+      // was muted, not reuse the generic thanks.
+      'no_mute' => l10n.socialMuteNone,
+      _ => l10n.flagVoteThanks,
+    };
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      message: line,
+      undoLabel: l10n.undo,
+      onUndo: () => unawaited(controller.undo()),
+    );
   }
 
   void _clear() {
     final controller = ref.read(socialVoteProvider(widget.eventId).notifier);
-    setState(() => _editing = false);
+    _setEditing(false);
     unawaited(controller.withdraw());
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        persist: false,
-        content: Text(l10n.flagVoteCleared),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () => unawaited(controller.undo()),
-        ),
-      ));
+    showUndoSnackBar(
+      ScaffoldMessenger.of(context),
+      message: l10n.flagVoteCleared,
+      undoLabel: l10n.undo,
+      onUndo: () => unawaited(controller.undo()),
+    );
   }
 
   @override
@@ -247,7 +287,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (verdict != null && !_editing)
+        if (verdict != null && !_isEditing)
           _selectedPill(verdict)
         else
           Wrap(
@@ -271,35 +311,53 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     final concerning = verdict == 'concerning';
     final selected = selectedVerdict == verdict;
     final tokens = context.tokens;
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: Semantics(
-        label: concerning
-            ? l10n.flagVoteA11yConcerning
-            : l10n.flagVoteA11yNotConcerning,
-        button: true,
-        enabled: !selected,
-        child: IconButton(
-          onPressed: selected ? null : () => _cast(verdict),
-          tooltip: concerning
-              ? l10n.flagVoteA11yConcerning
-              : l10n.flagVoteA11yNotConcerning,
-          icon: Icon(concerning ? Icons.flag : Icons.check_circle, size: 20),
-          color: selected
-              ? concerning
-                  ? tokens.severityWarningText
-                  : tokens.onSurfaceVariant
-              : null,
-          style: IconButton.styleFrom(
-            backgroundColor: selected
-                ? concerning
-                    ? tokens.severityWarning.withValues(alpha: 0.24)
-                    : tokens.surfaceVariant
-                : null,
-            side: BorderSide(color: tokens.border),
-          ),
+    final a11yLabel = concerning
+        ? l10n.flagVoteA11yConcerning
+        : l10n.flagVoteA11yNotConcerning;
+    final label = _label(l10n, verdict);
+    final icon = Icon(concerning ? Icons.flag : Icons.check_circle, size: 18);
+    final Widget button;
+    if (selected) {
+      final bg = concerning
+          ? tokens.severityWarning.withValues(alpha: 0.24)
+          : tokens.surfaceVariant;
+      final fg =
+          concerning ? tokens.severityWarningText : tokens.onSurfaceVariant;
+      button = FilledButton.tonalIcon(
+        onPressed: null,
+        icon: icon,
+        label: Text(label),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          backgroundColor: bg,
+          foregroundColor: fg,
+          disabledBackgroundColor: bg,
+          disabledForegroundColor: fg,
+          side: BorderSide(color: tokens.border),
         ),
+      );
+    } else {
+      button = OutlinedButton.icon(
+        onPressed: () => _cast(verdict),
+        icon: icon,
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          side: BorderSide(color: tokens.border),
+        ),
+      );
+    }
+    return Tooltip(
+      message: a11yLabel,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: a11yLabel,
+        button: true,
+        selected: selected,
+        enabled: !selected,
+        child: button,
       ),
     );
   }
@@ -309,7 +367,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     final concerning = verdict == 'concerning';
     final tokens = context.tokens;
     return FilledButton.tonalIcon(
-      onPressed: () => setState(() => _editing = true),
+      onPressed: () => _setEditing(true),
       icon: const Icon(Icons.check, size: 18),
       label: Text(_label(l10n, verdict)),
       style: FilledButton.styleFrom(

@@ -37,23 +37,73 @@ object NotificationCapturePolicy {
          * "new line" is the message's own time; an empty list means the entries carry none.
          */
         val messageTimesMs: List<Long?> = emptyList(),
+        val messageSenders: List<String?> = emptyList(),
+        val conversationTitle: String? = null,
         /** True when this snapshot came from `onNotificationRemoved`. */
         val isRemoved: Boolean = false,
         val postedAtMs: Long = 0L,
+        /** #1642: Android user profile id (`0` = primary, `95`/`999` = Dual Messenger / Dual Apps clone). */
+        val userId: Int = 0,
+        /** #1708 / osra-security#147: stable `key:` or `uri:` identity from `EXTRA_MESSAGING_PERSON` (never display name). */
+        val selfPersonId: String? = null,
+        /** #1708 / osra-security#147: stable `key:` or `uri:` identity per MessagingStyle message from `sender_person`. */
+        val messageSenderIds: List<String?> = emptyList(),
+        /** #1708 / osra-security#147: true when a MessagingStyle message omits both `sender_person` and `sender` (documented self-message signal). */
+        val messageExplicitSelf: List<Boolean> = emptyList(),
+        /** #1708 / osra-security#147: true when the notification carries `EXTRA_MESSAGING_PERSON` or `EXTRA_SELF_DISPLAY_NAME`. */
+        val hasMessagingSelf: Boolean = false,
     )
 
     /** One thing worth scanning: the app key the backend knows, the sender, and the newest line. */
-    data class Capture(val appKey: String, val contact: String?, val text: String, val key: String, val postedAtMs: Long)
+    data class Capture(
+        val appKey: String,
+        val contact: String?,
+        val text: String,
+        val key: String,
+        val postedAtMs: Long,
+        val occurrenceId: String = "",
+        /** #1642: Android user profile id (`0` = primary, `> 0` = second app copy). */
+        val userId: Int = 0,
+        /** #1708: verified direction from MessagingStyle self vs sender, or [Direction.UNKNOWN] when unconfirmed. */
+        val direction: Direction = Direction.UNKNOWN,
+    ) {
+        val secondCopy: Boolean get() = userId > 0
+    }
 
-    /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, and its own time when it has one. */
-    data class Entry(val text: CharSequence?, val atMs: Long?)
+    fun occurrenceIdOf(capture: Capture): String =
+        capture.occurrenceId.ifBlank {
+            if (capture.userId == 0) "${capture.key}:${capture.postedAtMs}" else "u${capture.userId}:${capture.key}:${capture.postedAtMs}"
+        }
+
+    /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, its time, sender label, stable identity and explicit-self bit. */
+    data class Entry(
+        val text: CharSequence?,
+        val atMs: Long?,
+        val sender: CharSequence? = null,
+        val senderId: String? = null,
+        val isExplicitSelf: Boolean = false,
+    )
+
+    /**
+     * #1708 / osra-security#147: extracts a stable, comparable identity from an Android [android.app.Person]
+     * (`key:` or `uri:`). Display names are explicitly ignored because different people can share a name.
+     */
+    @Suppress("NewApi")
+    internal fun stablePersonId(person: android.app.Person?): String? {
+        if (person == null || android.os.Build.VERSION.SDK_INT < 28) return null
+        val key = person.key?.trim()?.takeIf { it.isNotEmpty() }
+        if (key != null) return "key:$key"
+        val uri = person.uri?.trim()?.takeIf { it.isNotEmpty() }
+        if (uri != null) return "uri:$uri"
+        return null
+    }
 
     /**
      * Issue #1027, review finding (Codex, on #1032): the platform fills `EXTRA_MESSAGES` with
      * `Notification.MessagingStyle.Message.getMessagesFromBundleArray(...)` — a `Parcelable[]` of `Bundle`s,
      * the line under `"text"` and its time under `"time"` — while `NotificationCompat` callers put an
      * `ArrayList<Bundle>` and pre-MessagingStyle senders put plain `CharSequence`s. Every one of those shapes
-     * arrives here. A shape nobody handles does not fail loudly: the caller falls back to the single-line
+     * arrives here. A shape nobody handles does not fail loudly: the caller falls back to the
      * `bigText`, which is the exact bug this issue fixes, so the shapes are enumerated rather than guessed.
      */
     fun entriesOf(raw: Any?): List<Entry> = when (raw) {
@@ -63,17 +113,49 @@ object NotificationCapturePolicy {
         else -> emptyList()
     }
 
+    @Suppress("DEPRECATION")
     private fun entryOf(item: Any?): Entry? = when (item) {
         null -> null
-        is Notification.MessagingStyle.Message -> Entry(item.text, item.timestamp.takeIf { it > 0L })
-        is Bundle -> Entry(item.getCharSequence(KEY_TEXT), item.getLong(KEY_TIME).takeIf { it > 0L })
+        is Notification.MessagingStyle.Message -> {
+            val person = if (android.os.Build.VERSION.SDK_INT >= 28) item.senderPerson else null
+            val legacySender = item.sender
+            Entry(
+                text = item.text,
+                atMs = item.timestamp.takeIf { it > 0L },
+                sender = person?.name ?: legacySender,
+                senderId = stablePersonId(person),
+                isExplicitSelf = person == null && legacySender == null,
+            )
+        }
+        is Bundle -> {
+            val person = senderPersonOf(item)
+            val legacySender = item.getCharSequence(KEY_SENDER)
+            Entry(
+                text = item.getCharSequence(KEY_TEXT),
+                atMs = item.getLong(KEY_TIME).takeIf { it > 0L },
+                sender = person?.name ?: legacySender,
+                senderId = stablePersonId(person),
+                isExplicitSelf = person == null && legacySender == null,
+            )
+        }
         is CharSequence -> Entry(item, null)
+        else -> null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun senderPersonOf(bundle: Bundle): android.app.Person? = when {
+        android.os.Build.VERSION.SDK_INT >= 33 ->
+            bundle.getParcelable(KEY_SENDER_PERSON, android.app.Person::class.java)
+        android.os.Build.VERSION.SDK_INT >= 28 ->
+            bundle.getParcelable(KEY_SENDER_PERSON) as? android.app.Person
         else -> null
     }
 
     /** The keys `Notification.MessagingStyle.Message.getBundle()` writes; not part of the public SDK. */
     private const val KEY_TEXT = "text"
     private const val KEY_TIME = "time"
+    private const val KEY_SENDER = "sender"
+    private const val KEY_SENDER_PERSON = "sender_person"
 
     /**
      * Returns the capture to enqueue, or null when the notification carries nothing to scan.
@@ -96,15 +178,27 @@ object NotificationCapturePolicy {
             // fromNotification takes CharSequence, so the upcast is explicit rather than positional.
             snapshot.messages.map { it as CharSequence? },
         ) ?: return null
-        return Capture(appKey = appKey, contact = contact, text = body, key = snapshot.key, postedAtMs = snapshot.postedAtMs)
+        val lastIndex = snapshot.messages.lastIndex
+        val lastSenderId = if (lastIndex >= 0) snapshot.messageSenderIds.getOrNull(lastIndex) else null
+        val lastExplicitSelf = if (lastIndex >= 0) snapshot.messageExplicitSelf.getOrNull(lastIndex) == true else false
+        return Capture(
+            appKey = appKey,
+            contact = contact,
+            text = body,
+            key = snapshot.key,
+            postedAtMs = snapshot.postedAtMs,
+            userId = snapshot.userId,
+            direction = directionFor(snapshot, lastSenderId, lastExplicitSelf),
+        )
     }
 
     /**
      * Issue #1027 security review (`osra-security#73`): **scope is decided before any state is kept.**
      *
-     * [BurstTracker] remembers message text, so it must never see a notification the parent has not
-     * designated: the eligibility check runs on the app key and sender — both derived from the snapshot
-     * without touching the tracker — and only an eligible notification reaches [BurstTracker.newCaptures].
+     * [BurstTracker] remembers message-derived occurrence IDs, so it must never see a line the parent has not
+     * designated. A conversation title is the explicit authorization scope when present; otherwise each message
+     * sender (or the notification title fallback) is authorized independently. Only the authorized snapshot reaches
+     * [BurstTracker.newCaptures]. Output attribution remains sender-first in [contactFor].
      * A removal releases the key instead of returning early, so a chat the parent de-scopes does not leave
      * its text behind for the life of the service.
      *
@@ -119,18 +213,90 @@ object NotificationCapturePolicy {
     ): List<Capture> {
         val appKey = MonitoredApps.appKeyFor(snapshot.packageId) ?: return emptyList()
         if (snapshot.isRemoved) {
-            tracker.forget(snapshot.key)
+            tracker.forget(snapshot.key, snapshot.userId)
             return emptyList()
         }
         if (snapshot.isGroupSummary) return emptyList()
+        if (ScanQueuePolicy.isPresenceTitle(snapshot.title) && !hasChatIdentity(snapshot)) return emptyList()
         // Issue #1035: a parent's per-app OFF stops the scan *and* releases what this notification left behind,
         // so turning an app off cannot leave its text in memory until the tracker's lifetime runs out.
         if (!monitoringEnabled(appKey)) {
-            tracker.forget(snapshot.key)
+            tracker.forget(snapshot.key, snapshot.userId)
             return emptyList()
         }
-        if (!eligible(appKey, ScanQueuePolicy.contactOf(snapshot.title))) return emptyList()
-        return tracker.newCaptures(snapshot)
+        val authorized = authorizedSnapshot(snapshot, appKey, eligible) ?: return emptyList()
+        return tracker.newCaptures(authorized)
+    }
+
+    private fun authorizedSnapshot(
+        snapshot: Snapshot,
+        appKey: String,
+        eligible: (appKey: String, contact: String?) -> Boolean,
+    ): Snapshot? {
+        if (snapshot.messages.isEmpty()) {
+            return snapshot.takeIf { eligible(appKey, authorizationContactFor(snapshot, null)) }
+        }
+        val authorizationScopes = snapshot.messages.indices.map { index ->
+            authorizationContactFor(snapshot, snapshot.messageSenders.getOrNull(index))
+        }
+        val allowedIndices = authorizationScopes.indices.filter { index ->
+            eligible(appKey, authorizationScopes[index])
+        }
+        if (allowedIndices.isEmpty()) return null
+        val notificationScope = authorizationContactFor(snapshot, null)
+        val summaryAuthorized = allowedIndices.size == authorizationScopes.size &&
+            authorizationScopes.all { it == notificationScope }
+        val authorized = if (allowedIndices.size == snapshot.messages.size) {
+            snapshot
+        } else {
+            snapshot.copy(
+                messages = allowedIndices.map { snapshot.messages[it] },
+                messageTimesMs = allowedIndices.map { snapshot.messageTimesMs.getOrNull(it) },
+                messageSenders = allowedIndices.map { snapshot.messageSenders.getOrNull(it) },
+                messageSenderIds = allowedIndices.map { snapshot.messageSenderIds.getOrNull(it) },
+                messageExplicitSelf = allowedIndices.map { snapshot.messageExplicitSelf.getOrNull(it) == true },
+            )
+        }
+        return if (summaryAuthorized) authorized else authorized.copy(text = null, bigText = null)
+    }
+
+    private fun hasChatIdentity(snapshot: Snapshot): Boolean =
+        !snapshot.conversationTitle.isNullOrBlank() || snapshot.messageSenders.any { !it.isNullOrBlank() }
+
+    private fun authorizationContactFor(snapshot: Snapshot, sender: String?): String? =
+        ScanQueuePolicy.contactOf(snapshot.conversationTitle)
+            ?: ScanQueuePolicy.contactOf(sender)
+            ?: ScanQueuePolicy.contactOf(snapshot.title)
+
+    private fun contactFor(snapshot: Snapshot, sender: String?): String? =
+        ScanQueuePolicy.contactOf(sender)
+            ?: ScanQueuePolicy.contactOf(snapshot.conversationTitle)
+            ?: ScanQueuePolicy.contactOf(snapshot.title)
+
+    /**
+     * #1708 / osra-security#147: positive-only direction for a notification line across all 14 monitored apps.
+     *
+     * - Returns [Direction.OUTBOUND] when Android's documented `MessagingStyle.Message` null-sender self
+     *   signal is present on a `MessagingStyle` notification (`isExplicitSelf` && `hasMessagingSelf` / `selfPersonId`).
+     * - Returns [Direction.OUTBOUND] / [Direction.INBOUND] when BOTH [Snapshot.selfPersonId] and the message's
+     *   [senderId] carry comparable stable `Person` identities in the same scheme (`key:` vs `key:` or `uri:` vs `uri:`).
+     * - Never compares display names: a display-name-only, missing, or incomparable identity returns [Direction.UNKNOWN]
+     *   while leaving scanning enabled.
+     */
+    internal fun directionFor(
+        snapshot: Snapshot,
+        senderId: String?,
+        isExplicitSelf: Boolean,
+    ): Direction {
+        if (isExplicitSelf && (snapshot.hasMessagingSelf || !snapshot.selfPersonId.isNullOrBlank())) {
+            return Direction.OUTBOUND
+        }
+        val selfId = snapshot.selfPersonId?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        val cleanSenderId = senderId?.trim()?.takeIf { it.isNotEmpty() } ?: return Direction.UNKNOWN
+        val selfScheme = selfId.substringBefore(':', "")
+        val senderScheme = cleanSenderId.substringBefore(':', "")
+        if (selfScheme.isEmpty() || selfScheme != senderScheme) return Direction.UNKNOWN
+        return if (cleanSenderId == selfId) Direction.OUTBOUND else Direction.INBOUND
     }
 
     /**
@@ -142,8 +308,8 @@ object NotificationCapturePolicy {
      * rather than in a singleton so a process death simply re-reads the current notification (at worst one line
      * is scanned twice; the queue's content-hash dedupe still drops the repeat).
      *
-     * **Bounded on purpose** (`osra-security#73`): an entry holds message text, so its lifetime is capped by
-     * [ttlMs], its total size by [maxKeys] keys and [maxLinesPerKey] lines, and both are enforced on every
+     * **Bounded on purpose** (`osra-security#73`): an entry holds message-derived state, so its lifetime is capped by
+     * [ttlMs], its total size by [maxKeys] keys and [maxLinesPerKey] signed occurrences, and both are enforced on every
      * call rather than only on removal — a notification the user swipes away may never produce a removal at all.
      */
     class BurstTracker(
@@ -153,7 +319,18 @@ object NotificationCapturePolicy {
         private val clock: () -> Long = System::currentTimeMillis,
     ) {
 
-        private data class Seen(val lastAtMs: Long, val touchedAtMs: Long, val texts: ArrayDeque<String>)
+        private data class Seen(
+            val lastAtMs: Long,
+            val touchedAtMs: Long,
+            val occurrences: ArrayDeque<Occurrence>,
+            val nextSequence: Long = 0L,
+        )
+
+        private data class Occurrence(
+            val occurrenceId: String,
+            val atMs: Long? = null,
+            val textSignature: String? = null,
+        )
 
         /** Insertion order is touch order: the least recently touched key is the first one. */
         private val seen = LinkedHashMap<String, Seen>()
@@ -162,9 +339,12 @@ object NotificationCapturePolicy {
         val trackedKeys: Int get() = seen.size
 
         /** Release everything this notification produced; called on removal and available to the service. */
-        fun forget(key: String) {
-            seen.remove(key)
+        fun forget(key: String, userId: Int = 0) {
+            seen.remove(trackerKey(key, userId))
         }
+
+        private fun trackerKey(key: String, userId: Int): String =
+            if (userId == 0) key else "u$userId:$key"
 
         /** Every line of [snapshot] that has not been scanned yet, oldest first. */
         fun newCaptures(snapshot: Snapshot): List<Capture> {
@@ -176,38 +356,167 @@ object NotificationCapturePolicy {
             val lines = linesOf(snapshot)
             if (lines.isEmpty()) return emptyList()
 
-            val state = seen[snapshot.key]
-            val fresh = when {
-                lines.any { it.atMs != null } -> {
-                    val lastAt = state?.lastAtMs ?: 0L
-                    lines.filter { it.atMs != null && it.atMs > lastAt }
-                }
-                // No timestamps on this platform path: compare text against what this notification already
-                // produced. Bounded, so a chatty thread cannot grow the map without limit.
-                else -> lines.filter { line -> state?.texts?.contains(line.text) != true }
+            val stateKey = trackerKey(snapshot.key, snapshot.userId)
+            val state = seen[stateKey]
+            if (lines.any { it.atMs != null }) {
+                return newTimestampedCaptures(snapshot, stateKey, state, lines, appKey)
+            }
+
+            // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
+            // position is not mistaken for a redraw. Bounded, so a chatty thread cannot grow the map.
+            val indexedLines = lines.withIndex()
+            val fresh = indexedLines.filter { line ->
+                state?.occurrences?.any { it.occurrenceId == occurrenceId(snapshot, line.index) } != true
             }
             if (fresh.isEmpty()) return emptyList()
 
             val lastAt = lines.mapNotNull { it.atMs }.maxOrNull() ?: state?.lastAtMs ?: 0L
-            val texts = state?.texts ?: ArrayDeque()
+            val occurrences = state?.occurrences ?: ArrayDeque()
             fresh.forEach { line ->
-                if (texts.size >= maxLinesPerKey) texts.removeFirst()
-                texts.addLast(line.text)
+                if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
+                occurrences.addLast(Occurrence(occurrenceId = occurrenceId(snapshot, line.index)))
             }
-            remember(snapshot.key, Seen(lastAtMs = lastAt, touchedAtMs = clock(), texts = texts))
+            remember(
+                stateKey,
+                Seen(
+                    lastAtMs = lastAt,
+                    touchedAtMs = clock(),
+                    occurrences = occurrences,
+                    nextSequence = state?.nextSequence ?: 0L,
+                ),
+            )
 
-            return fresh.map {
+            return fresh.map { indexed ->
                 Capture(
                     appKey = appKey,
-                    contact = ScanQueuePolicy.contactOf(snapshot.title),
-                    text = it.text,
+                    contact = contactFor(snapshot, indexed.value.sender),
+                    text = indexed.value.text,
                     key = snapshot.key,
-                    postedAtMs = it.atMs ?: snapshot.postedAtMs,
+                    postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
+                    occurrenceId = occurrenceId(snapshot, indexed.index),
+                    userId = snapshot.userId,
+                    direction = directionFor(snapshot, indexed.value.senderId, indexed.value.isExplicitSelf),
                 )
             }
         }
 
-        private data class Line(val text: String, val atMs: Long?)
+        private data class Line(
+            val text: String,
+            val atMs: Long?,
+            val sender: String?,
+            val senderId: String? = null,
+            val isExplicitSelf: Boolean = false,
+        )
+
+        private data class TimestampedLine(
+            val text: String,
+            val atMs: Long,
+            val textSignature: String,
+            val sender: String?,
+            val senderId: String? = null,
+            val isExplicitSelf: Boolean = false,
+        )
+
+        private fun newTimestampedCaptures(
+            snapshot: Snapshot,
+            stateKey: String,
+            state: Seen?,
+            lines: List<Line>,
+            appKey: String,
+        ): List<Capture> {
+            val current = lines.mapNotNull { line ->
+                val atMs = line.atMs ?: return@mapNotNull null
+                TimestampedLine(
+                    text = line.text,
+                    atMs = atMs,
+                    textSignature = ConversationCapturePolicy.occurrenceSignature(line.text),
+                    sender = line.sender,
+                    senderId = line.senderId,
+                    isExplicitSelf = line.isExplicitSelf,
+                )
+            }
+            val previous = state?.occurrences?.filter { it.atMs != null }.orEmpty()
+            val overlap = longestSuffixPrefixOverlap(previous, current)
+            val lastAt = state?.lastAtMs ?: 0L
+            var nextSequence = state?.nextSequence ?: 0L
+            val resolved = current.mapIndexed { index, line ->
+                if (index < overlap) {
+                    previous[previous.size - overlap + index]
+                } else {
+                    val occurrence = Occurrence(
+                        occurrenceId = timestampedOccurrenceId(snapshot, line, nextSequence),
+                        atMs = line.atMs,
+                        textSignature = line.textSignature,
+                    )
+                    nextSequence += 1
+                    occurrence
+                }
+            }
+            val unmatchedSuffix = resolved.zip(current).drop(overlap)
+            // The matched prefix is already seen. Newer and same-timestamp suffix occurrences are fresh;
+            // older suffix occurrences are scroll-back. Without timestamped history, admit as before.
+            val fresh = if (previous.isEmpty()) {
+                unmatchedSuffix
+            } else {
+                unmatchedSuffix.filter { it.second.atMs >= lastAt }
+            }
+            if (fresh.isEmpty()) return emptyList()
+
+            val occurrences = ArrayDeque<Occurrence>()
+            resolved.forEach { occurrence ->
+                if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
+                occurrences.addLast(occurrence)
+            }
+            val newestAt = current.maxOf { it.atMs }
+            remember(
+                stateKey,
+                Seen(
+                    lastAtMs = maxOf(lastAt, newestAt),
+                    touchedAtMs = clock(),
+                    occurrences = occurrences,
+                    nextSequence = nextSequence,
+                ),
+            )
+
+            return fresh.map { (occurrence, line) ->
+                Capture(
+                    appKey = appKey,
+                    contact = contactFor(snapshot, line.sender),
+                    text = line.text,
+                    key = snapshot.key,
+                    postedAtMs = line.atMs,
+                    occurrenceId = occurrence.occurrenceId,
+                    userId = snapshot.userId,
+                    direction = directionFor(snapshot, line.senderId, line.isExplicitSelf),
+                )
+            }
+        }
+
+        private fun longestSuffixPrefixOverlap(
+            previous: List<Occurrence>,
+            current: List<TimestampedLine>,
+        ): Int {
+            for (size in minOf(previous.size, current.size) downTo 1) {
+                val previousOffset = previous.size - size
+                if ((0 until size).all { index ->
+                        previous[previousOffset + index].atMs == current[index].atMs &&
+                            previous[previousOffset + index].textSignature == current[index].textSignature
+                    }
+                ) {
+                    return size
+                }
+            }
+            return 0
+        }
+
+        private fun occurrenceId(snapshot: Snapshot, index: Int): String {
+            val line = linesOf(snapshot)[index]
+            val prefix = trackerKey(snapshot.key, snapshot.userId)
+            return "$prefix:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
+        }
+
+        private fun timestampedOccurrenceId(snapshot: Snapshot, line: TimestampedLine, sequence: Long): String =
+            "${trackerKey(snapshot.key, snapshot.userId)}:${line.atMs}:$sequence:${line.textSignature}"
 
         /** Drops entries older than [ttlMs]; called on every access so an idle key cannot outlive its use. */
         private fun prune() {
@@ -227,18 +536,30 @@ object NotificationCapturePolicy {
 
         /**
          * The message entries, with their timestamps when the notification carries them, falling back to the
-         * single `bigText`/`text` pair for apps that do not use MessagingStyle. [ScanQueuePolicy.cleanText]
+         * `bigText`/`text` lines for apps that do not use MessagingStyle. [ScanQueuePolicy.cleanText]
          * drops placeholders line by line, which is the difference from the old behaviour: a burst whose newest
          * line was "3 new messages" used to hide the real messages behind it.
          */
         private fun linesOf(snapshot: Snapshot): List<Line> {
-            val fromMessages = snapshot.messages.mapIndexedNotNull { index, raw ->
-                val text = ScanQueuePolicy.cleanText(raw) ?: return@mapIndexedNotNull null
-                Line(text, snapshot.messageTimesMs.getOrNull(index))
+            val fromMessages = snapshot.messages.flatMapIndexed { index, raw ->
+                ScanQueuePolicy.textLines(raw).mapNotNull(ScanQueuePolicy::cleanText).map { text ->
+                    Line(
+                        text = text,
+                        atMs = snapshot.messageTimesMs.getOrNull(index),
+                        sender = snapshot.messageSenders.getOrNull(index),
+                        senderId = snapshot.messageSenderIds.getOrNull(index),
+                        isExplicitSelf = snapshot.messageExplicitSelf.getOrNull(index) == true,
+                    )
+                }
             }
             if (fromMessages.isNotEmpty()) return fromMessages
-            val fallback = ScanQueuePolicy.cleanText(snapshot.bigText) ?: ScanQueuePolicy.cleanText(snapshot.text)
-            return if (fallback != null) listOf(Line(fallback, null)) else emptyList()
+            val bigTextLines = ScanQueuePolicy.textLines(snapshot.bigText).mapNotNull(ScanQueuePolicy::cleanText)
+            val fallback = if (bigTextLines.isNotEmpty()) {
+                bigTextLines
+            } else {
+                ScanQueuePolicy.textLines(snapshot.text).mapNotNull(ScanQueuePolicy::cleanText)
+            }
+            return fallback.map { Line(it, null, null) }
         }
     }
 }

@@ -34,7 +34,7 @@ import pathMod from 'node:path';
 const REQUIRED_SECRETS = ['DATABASE_URL', 'JWT_SECRET', 'VAULT_KEY', 'INTERNAL_HMAC_SECRET'];
 
 /** May be absent; when present, only as a `secrets` entry. */
-const SECRET_ONLY = ['FCM_SERVICE_ACCOUNT_JSON', 'APNS_KEY_P8', 'RESEND_API_KEY'];
+const SECRET_ONLY = ['FCM_SERVICE_ACCOUNT_JSON', 'APNS_KEY_P8', 'RESEND_API_KEY', 'SMS_CODE_HMAC_SECRET'];
 
 /** Must be present with a value that passes its rule. A rule returns a reason, or null. */
 const REQUIRED_SECURITY = {
@@ -76,15 +76,18 @@ const FORBIDDEN = {
   IDLE_BUDGET_COUNTING: 'staging instrument; it fills the cache that holds revocations (#346)',
   IDLE_BUDGET_M10: 'staging instrument (#346)',
   OSRA_DEPLOYMENT_SCOPE: 'explicit scope for the synthetic staging model test (#962)',
+  RATE_LIMIT_GLOBAL_MAX: 'raises the per-address rate limit; load-test stack only (loadtest/README.md)',
   OSRA_STAGING_QA_ANALYZER_ENABLED: 'enables the synthetic staging model test (#962)',
   OSRA_OWN_MODEL_REGION: 'pins the consented staging own-model region (#1144)',
   OSRA_STAGING_AI_ALL_CHILDREN: 'enables consented paired-device scoring in staging only (#1144)',
   OSRA_STAGING_AI_FAMILY_DAILY_CAP: 'caps a staging family’s analyzer attempts (#1144)',
   OSRA_STAGING_AI_GLOBAL_DAILY_CAP: 'caps all staging analyzer attempts (#1144)',
   OSRA_STAGING_QA_ENGINE: 'selects providers for the synthetic staging model test (#962)',
+  OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: 'enables the French GPT-OSS hybrid second look in expiring staging fixture windows (#1206)',
   OSRA_STAGING_QA_OWN_MODEL_ENABLED: 'enables the staging own-model CPU inference service (#1015)',
   OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: 'allows operator-chosen text in the synthetic staging model test (#962)',
   OSRA_STAGING_QA_ANDROID_SOURCES: 'enables Android capture sources in the synthetic staging test (#962)',
+  OSRA_STAGING_QA_SCREEN_APPS: 'overrides the staging QA screen-capture package allowlist (#1305)',
   OSRA_STAGING_QA_ANALYZER_URL: 'private endpoint for the synthetic staging model test (#962)',
   OSRA_STAGING_QA_CHILD_ID: 'restricts the synthetic staging model test to its QA child (#962)',
   OSRA_STAGING_QA_DEVICE_ID: 'restricts the synthetic staging model test to its QA device (#962)',
@@ -97,15 +100,36 @@ const FORBIDDEN = {
   // #830: the site-name history is off until the privacy notice (#649) and the Play data-safety form are
   // live. Turning it on means removing this line in its own reviewed change, with that evidence.
   SITE_NAMES_ENABLED: 'site names stay off until the privacy notice and the Play form are live (Karim, 2026-11-16)',
+  // #1305 F1: ADR-0059 box 2 (the AI-training opt-in at sign-up) is parked by counsel's amendment (A2/A8) until
+  // its evidence exists, so production serves box 1 only. Offering it there means removing this line in its own
+  // reviewed change, with that evidence; staging may set it to test the flow.
+  CONSENT_AI_IMPROVEMENT_VISIBLE: 'the AI-training opt-in stays parked in production until counsel clears it (ADR-0059 A2/A8, #1305)',
   // #1061: staging-only test switch. With it on, every flagged message pushes immediately instead of being
   // folded into the 10-minute window, which is how a parent is meant to be spared a push per message.
+  // #1319 Task 6: lets a staging QA parent mark their own address verified without a mailbox (ADR-0051).
+  STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: 'staging QA switch: marks a parent email verified without the link (#1319); staging only',
   SOCIAL_ALERT_PUSH_EVERY_MESSAGE: 'sends a push for every flagged message instead of the 10-minute window (#1061); staging test only',
+  // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
+  // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
+  SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
+  // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
+  // email is also the password-reset channel. Strictly staging simulator testing only.
+  OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1645: staging-only WhatsApp mock allowlist; production must use AWS End User Messaging Social (or disabled).
+  OSRA_STAGING_WHATSAPP_MOCK_NUMBERS: 'staging-only WhatsApp mock test-number allowlist (#1645); forbidden in production',
+  // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
+  // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
 const OPTIONAL = {
   PORT: null,
   LOG_LEVEL: (v) => (['info', 'warn', 'error', 'fatal'].includes(v) ? null : 'must be info, warn, error or fatal (debug and trace log request detail)'),
+  // #1397: share of successful routine device check-ins that are logged (default 0.05).
+  LOG_SAMPLE_DEVICE_OK: (v) => (/^(0(\.\d+)?|1(\.0+)?)$/.test(v) ? null : 'a number from 0 to 1 (#1397)'),
+  // #1398: the WAF-free device hostname the API advertises; must be devices.<host>.
+  DEVICE_API_HOST: (v) => (/^devices\.[a-z0-9.-]+$/.test(v) ? null : 'must be devices.<api host> (#1398)'),
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,
@@ -116,9 +140,12 @@ const OPTIONAL = {
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,
+  // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
+  LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
+  DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -129,7 +156,48 @@ const OPTIONAL = {
   // The code clamps too (socialAlertWindow.ts); the rule keeps an out-of-range value from reading as intended.
   SOCIAL_ALERT_FIRST_PUSHES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 20 ? null : 'first pushes per child and app: a whole number 1 to 20 (#1139)'),
   SOCIAL_ALERT_SUMMARY_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 60 ? null : 'grouped summary every 1 to 60 minutes (#1139)'),
+  // P-23: what the privacy screen says about server logs and backups. They describe settings kept elsewhere
+  // (log_retention_days, db_backup_retention_days in terraform), so the rule only stops a value past the policy.
+  PRIVACY_LOG_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 90 ? null : "server logs are kept 90 days at most (privacy policy section 11); 1 to 90"),
+  PRIVACY_BACKUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 14 ? null : "backups expire after 14 days at most (privacy policy section 11); 1 to 14"),
   ROLLUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 90 && Number(v) <= 365 ? null : 'daily totals are kept 365 days at most (privacy policy); 90 to 365'),
+  // #1305 item 8 / ADR-0050: monthly consented real-user feedback training batch.
+  // Scheduler is default OFF when TRAINING_BATCH_ENABLED is absent; production enforces >= 2,000 eligible votes.
+  TRAINING_BATCH_ENABLED: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#1305 item 8 / ADR-0050; omit to keep scheduler off)'),
+  TRAINING_BATCH_MIN_VOTES: (v) => (/^\d+$/.test(v) && Number(v) >= 2000 ? null : 'production training batches require at least 2,000 eligible votes (#1305 item 8 / ADR-0050)'),
+  TRAINING_BATCH_DAY_OF_MONTH: (v) => (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 28 ? null : 'monthly training batch day of month (UTC) must be a whole number 1 to 28 (#1305 item 8 / ADR-0050)'),
+  TRAINING_BATCH_HOUR_UTC: (v) => (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 23 ? null : 'monthly training batch hour (UTC) must be a whole number 0 to 23 (#1305 item 8 / ADR-0050)'),
+  TRAINING_BATCH_OUTPUT_DIR: (v) => (/^\/[a-z0-9._/-]+$/i.test(v) && !v.includes('..') ? null : 'must be a normalized absolute path without ".." (#1305 item 8 / ADR-0050)'),
+  // #1305 items 10 & 13: SOS multi-channel delivery, shared SMS seam & phone-code 2FA pumping controls.
+  APNS_CRITICAL_ALERTS_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#1305 item 10)'),
+  SMS_PROVIDER: (v) => (['disabled', 'sns', 'aws'].includes(v) ? null : 'must be "disabled", "sns" or "aws" (#1305 items 10/13 & B3)'),
+  SMS_ORIGINATION_IDENTITY: (v) => (v.trim().length > 0 ? null : 'must be a non-empty AWS End User Messaging origination identity (#1305 B3)'),
+  AWS_SMS_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production SMS region must be an EU region (ADR-0030)'),
+  AWS_SMS_CONFIGURATION_SET: null,
+  AWS_SMS_MAX_PRICE: (v) => (/^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0 && Number(v) <= 5 ? null : 'AWS SMS max price per message must be a positive USD decimal <= 5 (#1305 B3)'),
+  SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 50 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 50 (#1305 item 10)'),
+  SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 30 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 30 to 600 seconds (#1305 item 10)'),
+  SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 180 ? null : 'SOS reminder max window: a whole number 5 to 180 minutes (#1305 item 10)'),
+  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'SOS reminder max attempts: a whole number 1 to 30 (#1305 item 10)'),
+  SMS_ALLOWED_COUNTRIES: (v) => (/^[A-Z]{2}(,[A-Z]{2})*$/.test(v.replace(/\s+/g, '').toUpperCase()) ? null : 'comma-separated ISO-2 country codes (#1305 item 13 / ADR-0052)'),
+  SMS_2FA_PARENT_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'per-parent daily SMS 2FA cap: a whole number 1 to 30 (#1305 item 13)'),
+  SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
+  SMS_2FA_SPIKE_THRESHOLD: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1000 ? null : 'SMS 2FA spike threshold: a whole number 5 to 1000 (#1305 item 13)'),
+  SMS_2FA_ACCOUNT_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 30 ? null : 'account-wide SMS 2FA attempt budget: a whole number 5 to 30 (#1305 item 13)'),
+  // #1645: Parent phone verification & 2FA over WhatsApp (AWS End User Messaging Social).
+  OTP_CHANNEL: (v) => (['whatsapp', 'sms'].includes(v) ? null : 'must be "whatsapp" or "sms" (#1645)'),
+  OTP_PHONE_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'per-number daily OTP cap: a whole number 1 to 30 (#1645)'),
+  WHATSAPP_PROVIDER: (v) => (['disabled', 'aws'].includes(v) ? null : 'must be "disabled" or "aws" in production — mock is forbidden (#1645)'),
+  AWS_WHATSAPP_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production WhatsApp region must be an EU region (ADR-0030 / #1645)'),
+  WHATSAPP_ORIGINATION_PHONE_NUMBER_ID: (v) => (v.trim().length > 0 ? null : 'must be a non-empty AWS End User Messaging Social phone number ID (#1645)'),
+  WHATSAPP_TEMPLATE_NAME: (v) => (/^[a-z0-9_]{1,64}$/.test(v) ? null : 'must be a lowercase alphanumeric/underscore Meta template name (#1645)'),
+  WHATSAPP_TEMPLATE_LANG: (v) => (/^[a-z]{2}(?:_[A-Z]{2})?$/.test(v) ? null : 'must be a Meta template language code like "en" or "ar" (#1645)'),
+  // #1691: the per-language templates Meta has approved; the API uses the parent's language only when it is listed here.
+  WHATSAPP_TEMPLATE_LANGS: (v) => (v.split(',').map((x) => x.trim()).filter(Boolean).every((x) => ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'].includes(x)) ? null : 'must be a comma-separated list drawn from en, ar, fr, id, ms, tr, ur (#1691)'),
+  WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v25.0" (#1645)'),
+  // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
+  FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
+  FULL_ANDROID_LATEST_RELEASED_AT: (v) => (Number.isFinite(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) ? null : 'latest Child Full Android release timestamp: an ISO-8601 timestamp (#1646)'),
 };
 
 const KNOWN = new Set([
@@ -243,6 +311,11 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     if (!env.has(name) || !rule) continue;
     const reason = rule(env.get(name));
     if (reason) findings.push(`${name}: ${reason}`);
+  }
+  // #1645 threat model row 8: when AWS WhatsApp is enabled, require an explicit EU AWS_WHATSAPP_REGION
+  // rather than relying on AWS_SMS_REGION / AWS_REGION fallback.
+  if (env.get('WHATSAPP_PROVIDER') === 'aws' && !env.has('AWS_WHATSAPP_REGION')) {
+    findings.push('AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws" (must be an EU region, ADR-0030 / #1645)');
   }
 
   // The cache holds sessions and revocations. Plain: TLS and no credential in the value. Secret: cannot be read.
@@ -378,6 +451,8 @@ function selftest() {
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
     ['idle counter', (t) => setEnv(t, 'IDLE_BUDGET_COUNTING', '1'), 'IDLE_BUDGET_COUNTING: not allowed'],
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
+    ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
@@ -396,9 +471,12 @@ function selftest() {
     ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
       .map((name) => [`consented staging setting ${name} forbidden in production`, (t) => setEnv(t, name, '0'), `${name}: not allowed`]),
+    ['AI-training opt-in switch even when off', (t) => setEnv(t, 'CONSENT_AI_IMPROVEMENT_VISIBLE', 'false'), 'CONSENT_AI_IMPROVEMENT_VISIBLE: not allowed'],
     ['staging QA switch even when disabled', (t) => setEnv(t, 'OSRA_STAGING_QA_ANALYZER_ENABLED', '0'), 'OSRA_STAGING_QA_ANALYZER_ENABLED: not allowed'],
     ['staging QA Android sources', (t) => setEnv(t, 'OSRA_STAGING_QA_ANDROID_SOURCES', '1'), 'OSRA_STAGING_QA_ANDROID_SOURCES: not allowed'],
+    ['staging QA screen app allowlist', (t) => setEnv(t, 'OSRA_STAGING_QA_SCREEN_APPS', 'com.whatsapp'), 'OSRA_STAGING_QA_SCREEN_APPS: not allowed'],
     ['staging QA provider selection', (t) => setEnv(t, 'OSRA_STAGING_QA_ENGINE', 'both'), 'OSRA_STAGING_QA_ENGINE: not allowed'],
+    ['staging QA French hybrid second-look switch even when off', (t) => setEnv(t, 'OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED', '0'), 'OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: not allowed'],
     ['staging QA exploratory switch', (t) => setEnv(t, 'OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT', '1'), 'OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: not allowed'],
     ['location kept too long', (t) => setEnv(t, 'LOCATION_RETENTION_DAYS', '365'), 'LOCATION_RETENTION_DAYS: location history'],
     ['daily totals kept too long', (t) => setEnv(t, 'ROLLUP_RETENTION_DAYS', '1000'), 'ROLLUP_RETENTION_DAYS: daily totals'],
@@ -436,10 +514,42 @@ function selftest() {
     ['the site-name switch before the notice is live', (t) => setEnv(t, 'SITE_NAMES_ENABLED', 'true'), 'SITE_NAMES_ENABLED: not allowed'],
     ['iPhone push key missing at launch', (t) => dropSecret(t, 'APNS_KEY_P8'), 'APNS_KEY_P8: missing (needed at launch'],
     ['Play package missing at launch', (t) => dropEnv(t, 'PLAY_PACKAGE_NAME'), 'PLAY_PACKAGE_NAME: missing (needed at launch'],
+    ['staging email-verification fixture switch even when false', (t) => setEnv(t, 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED', 'false'), 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: not allowed'],
     ['staging own-model switch forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_QA_OWN_MODEL_ENABLED', '1'), 'OSRA_STAGING_QA_OWN_MODEL_ENABLED: not allowed'],
+    ['load-test rate limit forbidden in production', (t) => setEnv(t, 'RATE_LIMIT_GLOBAL_MAX', '1000000'), 'RATE_LIMIT_GLOBAL_MAX: not allowed'],
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
+    ['message context switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_MESSAGE_CONTEXT_ENABLED', 'false'), 'SOCIAL_MESSAGE_CONTEXT_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
+    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],
+    ['training batch threshold below 2,000 floor', (t) => setEnv(t, 'TRAINING_BATCH_MIN_VOTES', '1999'), 'TRAINING_BATCH_MIN_VOTES: production training batches require at least 2,000'],
+    ['training batch day of month out of range', (t) => setEnv(t, 'TRAINING_BATCH_DAY_OF_MONTH', '29'), 'TRAINING_BATCH_DAY_OF_MONTH: monthly training batch day of month'],
+    ['training batch hour out of range', (t) => setEnv(t, 'TRAINING_BATCH_HOUR_UTC', '24'), 'TRAINING_BATCH_HOUR_UTC: monthly training batch hour'],
+    ['training batch output dir traversal', (t) => setEnv(t, 'TRAINING_BATCH_OUTPUT_DIR', '/var/../tmp/batches'), 'TRAINING_BATCH_OUTPUT_DIR: must be a normalized absolute path'],
+    ['SOS critical alerts flag invalid', (t) => setEnv(t, 'APNS_CRITICAL_ALERTS_ENABLED', 'yes'), 'APNS_CRITICAL_ALERTS_ENABLED: must be "true" or "false"'],
+    ['SMS code HMAC secret in plain env', (t) => setEnv(t, 'SMS_CODE_HMAC_SECRET', 'plain-secret'), 'SMS_CODE_HMAC_SECRET: is a plain environment value'],
+    ['SMS provider unknown', (t) => setEnv(t, 'SMS_PROVIDER', 'twilio'), 'SMS_PROVIDER: must be "disabled", "sns" or "aws"'],
+    ['SMS staging email mirror forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_SMS_EMAIL_MIRROR', '{}'), 'OSRA_STAGING_SMS_EMAIL_MIRROR: not allowed'],
+    ['AWS SMS region outside EU', (t) => setEnv(t, 'AWS_SMS_REGION', 'us-east-1'), 'AWS_SMS_REGION: production SMS region must be an EU region'],
+    ['AWS SMS max price out of range', (t) => setEnv(t, 'AWS_SMS_MAX_PRICE', '99'), 'AWS_SMS_MAX_PRICE: AWS SMS max price per message'],
+    ['SOS SMS hourly cap out of range', (t) => setEnv(t, 'SOS_SMS_HOURLY_CAP_PER_FAMILY', '999'), 'SOS_SMS_HOURLY_CAP_PER_FAMILY: per-family hourly SOS SMS cap'],
+    ['SOS reminder interval out of range', (t) => setEnv(t, 'SOS_REMINDER_INTERVAL_SECONDS', '5'), 'SOS_REMINDER_INTERVAL_SECONDS: SOS reminder cadence'],
+    ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '500'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
+    ['SOS reminder attempts out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_ATTEMPTS', '0'), 'SOS_REMINDER_MAX_ATTEMPTS: SOS reminder max attempts'],
+    ['SMS allowed countries malformed', (t) => setEnv(t, 'SMS_ALLOWED_COUNTRIES', '971'), 'SMS_ALLOWED_COUNTRIES: comma-separated ISO-2 country codes'],
+    ['SMS 2FA parent daily cap out of range', (t) => setEnv(t, 'SMS_2FA_PARENT_DAILY_CAP', '99'), 'SMS_2FA_PARENT_DAILY_CAP: per-parent daily SMS 2FA cap'],
+    ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
+    ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
+    ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
+    ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
+    ['WhatsApp mock allowlist forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS', '+971501234567'), 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS: not allowed'],
+    ['WhatsApp mock provider forbidden in production', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'mock'), 'WHATSAPP_PROVIDER: must be "disabled" or "aws" in production'],
+    ['WhatsApp region outside EU', (t) => setEnv(t, 'AWS_WHATSAPP_REGION', 'us-east-1'), 'AWS_WHATSAPP_REGION: production WhatsApp region must be an EU region'],
+    ['WhatsApp AWS provider without explicit AWS_WHATSAPP_REGION', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'aws'), 'AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws"'],
+    ['OTP channel unknown', (t) => setEnv(t, 'OTP_CHANNEL', 'telegram'), 'OTP_CHANNEL: must be "whatsapp" or "sms"'],
+    ['OTP per-number daily cap out of range', (t) => setEnv(t, 'OTP_PHONE_DAILY_CAP', '99'), 'OTP_PHONE_DAILY_CAP: per-number daily OTP cap'],
+    ['Full Android latest build not a positive integer', (t) => setEnv(t, 'FULL_ANDROID_LATEST_BUILD', '0'), 'FULL_ANDROID_LATEST_BUILD: latest Child Full Android versionCode'],
+    ['Full Android latest releasedAt not an ISO timestamp', (t) => setEnv(t, 'FULL_ANDROID_LATEST_RELEASED_AT', 'not-a-date'), 'FULL_ANDROID_LATEST_RELEASED_AT: latest Child Full Android release timestamp'],
   ];
 
   let failed = 0;
@@ -493,7 +603,22 @@ function selftest() {
     '--account fails a task definition, and its image, from any other account');
   say(checkTaskDefinition(goodTask(), { account: '000000000000' }).findings.length === 0, '--account accepts the matching account');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 10} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  // WhatsApp AWS provider passes when paired with an explicit EU AWS_WHATSAPP_REGION.
+  const waOk = goodTask();
+  setEnv(waOk, 'OTP_CHANNEL', 'whatsapp');
+  setEnv(waOk, 'WHATSAPP_PROVIDER', 'aws');
+  setEnv(waOk, 'AWS_WHATSAPP_REGION', 'eu-central-1');
+  setEnv(waOk, 'WHATSAPP_ORIGINATION_PHONE_NUMBER_ID', 'phone-number-id-0123456789abcdef');
+  say(checkTaskDefinition(waOk).findings.length === 0, 'WHATSAPP_PROVIDER=aws with EU AWS_WHATSAPP_REGION passes');
+
+  // #1691: the enabled template languages must be drawn from the seven the app ships.
+  const waLangs = goodTask();
+  setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,ar,fr,id,ms,tr,ur');
+  say(checkTaskDefinition(waLangs).findings.length === 0, 'WHATSAPP_TEMPLATE_LANGS with the seven app languages passes');
+  setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
+  say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 13} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 

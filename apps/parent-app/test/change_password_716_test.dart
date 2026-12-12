@@ -146,8 +146,65 @@ void main() {
     });
   }
 
+  testWidgets('C8 codes by text message: the refusal names recovery codes and offers the way to new ones', (tester) async {
+    final client = api(mfa: true, onChange: (_) => const FakeHttpError(401, {'error': 'mfa_recovery_code_required'}));
+    await pump(tester, client);
+    expect(find.byKey(const ValueKey('cpOpenTwoStep')), findsNothing, reason: 'only shown once the server asks for a recovery code');
+    await fill(tester, code: '123456');
+    await submit(tester);
+    expect(
+      find.text('Your sign-in codes come by text message, and no text is sent for a password change. '
+          'Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'),
+      findsOneWidget,
+    );
+    // A parent with no codes left is not stranded: the button leads to where new codes are made.
+    final open = tester.widget<TextButton>(find.byKey(const ValueKey('cpOpenTwoStep')));
+    expect(open.onPressed, isNotNull);
+    expect(find.descendant(of: find.byKey(const ValueKey('cpOpenTwoStep')), matching: find.text('Two-step verification')), findsOneWidget);
+    // Nothing was stored and nothing was retried.
+    expect(client.calls('POST', '/v1/auth/password'), hasLength(1));
+    expect(await const FlutterSecureStorage().read(key: 'jwt'), 'old-jwt');
+  });
+
+  testWidgets('C9 the way to Two-step verification goes away once a new try starts', (tester) async {
+    var first = true;
+    final client = api(mfa: true, onChange: (_) {
+      if (first) {
+        first = false;
+        return const FakeHttpError(401, {'error': 'mfa_recovery_code_required'});
+      }
+      return {'ok': true, 'token': 'new-jwt', 'refreshToken': 'new-refresh'};
+    });
+    await pump(tester, client);
+    await fill(tester, code: '123456');
+    await submit(tester);
+    expect(find.byKey(const ValueKey('cpOpenTwoStep')), findsOneWidget);
+    await fill(tester, code: 'ABCD-EFGH-JKMN-PQRS');
+    await submit(tester);
+    expect(client.calls('POST', '/v1/auth/password').last.body['code'], 'ABCD-EFGH-JKMN-PQRS');
+    expect(await const FlutterSecureStorage().read(key: 'jwt'), 'new-jwt');
+  });
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('C10 every sentence of the screen exists in ${locale.languageCode} and is not the English one', (tester) async {
+      final l10n = await AppLocalizations.delegate.load(locale);
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      String Function(AppLocalizations) g(String Function(AppLocalizations) f) => f;
+      final getters = <String Function(AppLocalizations)>[
+        g((l) => l.changePasswordMenu), g((l) => l.cpIntro), g((l) => l.cpCurrent), g((l) => l.cpNew), g((l) => l.cpNewHint),
+        g((l) => l.cpConfirm), g((l) => l.cpCode), g((l) => l.cpCodeHint), g((l) => l.cpBusy), g((l) => l.cpMismatch),
+        g((l) => l.cpWrongCurrent), g((l) => l.cpCodeNeeded), g((l) => l.cpSame), g((l) => l.cpRateLimited),
+        g((l) => l.cpFailed), g((l) => l.cpDone), g((l) => l.cpRecoveryCodeNeeded),
+      ];
+      for (final get in getters) {
+        expect(get(l10n).trim(), isNotEmpty);
+        if (locale.languageCode != 'en') expect(get(l10n), isNot(get(en)));
+      }
+    });
+  }
+
   for (final dark in [false, true]) {
-    for (final locale in const [Locale('en'), Locale('ar')]) {
+    for (final locale in AppLocalizations.supportedLocales) {
       testWidgets('C7 320 px at 200% text fits (${locale.languageCode}, ${dark ? 'dark' : 'light'})', (tester) async {
         await pump(tester, api(mfa: true), locale: locale, size: const Size(320, 3000), textScale: 2, dark: dark);
         expect(tester.takeException(), isNull);

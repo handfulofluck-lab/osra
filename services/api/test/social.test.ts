@@ -392,6 +392,27 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("persists the flagged line's direction on a single scan (#1708)", async () => {
+    // Mutant: omit direction from eventData or infer it from source.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    try {
+      vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { cyberbullying: 0.9 } }));
+      prismaMock.child.findUnique.mockResolvedValue(CHILD);
+      const response = await postScan(app, scanBody({
+        text: "A synthetic flagged line",
+        source: "screen",
+        direction: "outbound",
+      }));
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ flagged: true });
+      expect(prismaMock.socialEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ direction: "outbound" }),
+      }));
+    } finally {
+      await app.close();
+    }
+  });
+
   it("the day key is the family's zone, and a broken zone falls back to UTC (#897 review, u4/u9)", () => {
     // 21:30 UTC is 01:30 the next day in Dubai. A UTC key would file that scan under yesterday, and a
     // monthly figure would drift by a day per family without anyone seeing it. Tested on the pure function
@@ -483,6 +504,26 @@ describe("social routes", () => {
 
     // The family realtime channel received the alert.
     expect(familyAlertPublishes().length).toBe(1);
+    await app.close();
+  });
+
+  it("keeps an uncertain contact scannable and marks its event and alert", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { self_harm: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "se-uncertain" });
+    prismaMock.alert.create.mockResolvedValue({ id: "a-uncertain" });
+
+    const res = await postScan(app, scanBody({ contact: "Best effort chat", contactUncertain: true }));
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ flagged: true });
+    expect(prismaMock.socialEvent.create.mock.calls[0][0].data).toMatchObject({
+      contact: "Best effort chat",
+      contactUncertain: true,
+    });
+    const alert = prismaMock.alert.create.mock.calls[0][0].data;
+    expect(alert.metadata).toMatchObject({ contactUncertain: true });
     await app.close();
   });
 
@@ -653,6 +694,20 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("stores a scan whose contact is null as an unknown contact instead of rejecting it (#1050)", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { cyberbullying: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockResolvedValue({ id: "a-1" });
+    const res = await postScan(app, scanBody({ contact: null }));
+    expect(res.statusCode).toBe(200);
+    // The capture must still reach the vault: before this fix a null contact failed schema validation and the
+    // whole message was dropped (no vault row, no alert, nothing for a parent to review).
+    const eventData = prismaMock.socialEvent.create.mock.calls[0][0] as { data: { contact: string } };
+    expect(eventData.data.contact).toBe("");
+    await app.close();
+  });
+
   it("rejects a scan without a valid HMAC signature (401)", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     const res = await app.inject({ method: "POST", url: "/v1/social/scan", payload: scanBody() });
@@ -705,6 +760,35 @@ describe("social routes", () => {
       });
       expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(2);
       await app.close();
+    });
+
+    it("keeps each flagged line's direction independently, including unknown (#1708)", async () => {
+      // Mutants: borrow direction across items, assume inbound, or reject missing/unknown metadata.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      try {
+        vi.stubGlobal("fetch", flaggedAi());
+        prismaMock.child.findUnique.mockResolvedValue(CHILD);
+        const res = await postScan(app, { items: [
+          scanBody({ contact: "fixture-in", direction: "inbound" }),
+          scanBody({ contact: "fixture-out", direction: "outbound" }),
+          scanBody({ contact: "fixture-legacy", source: "notification" }),
+          scanBody({ contact: "fixture-null", direction: null }),
+          scanBody({ contact: "fixture-other", direction: "unknown" }),
+        ] });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().results.map((item: { flagged?: boolean }) => item.flagged)).toEqual([true, true, true, true, true]);
+        const events = prismaMock.socialEvent.create.mock.calls.map(([call]) =>
+          (call as { data: { contact: string; direction: string | null } }).data);
+        expect(Object.fromEntries(events.map(({ contact, direction }) => [contact, direction]))).toEqual({
+          "fixture-in": "inbound",
+          "fixture-out": "outbound",
+          "fixture-legacy": null,
+          "fixture-null": null,
+          "fixture-other": null,
+        });
+      } finally {
+        await app.close();
+      }
     });
 
     it("takes exactly 6 items and refuses 7 as a whole", async () => {
@@ -1039,6 +1123,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> = { ...initial };
       prismaMock.socialEventFeedback.findUnique.mockResolvedValue(initial);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row.verdict === verdict) return [];
         row = { ...row, verdict, lastChangedAt: values[7], changeCount: Number(row.changeCount) + 1 };
@@ -1073,6 +1159,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.socialEventFeedback.findUnique.mockImplementation(async () => row);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
@@ -1137,6 +1225,7 @@ describe("social routes", () => {
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async ({ where }: { where: { socialEventId_parentId: { parentId: string } } }) => find(where.socialEventId_parentId.parentId));
       prismaMock.socialEventFeedback.findFirst.mockImplementation(async () => latest());
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        if (String(values[0]).includes('"Parent"') && String(values[0]).includes('FOR UPDATE')) return [{ id: values[1] }];
         const parentId = values[3] as string;
         const verdict = values[4] as string;
         const previous = find(parentId);
@@ -1233,7 +1322,7 @@ describe("social routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     const previewCipher = JSON.stringify(encryptForFamily("are you alone tonight?", VAULT_KEY));
     prismaMock.socialEvent.findMany.mockResolvedValue([
-      { id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T10:00:00Z",
+      { id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", contactUncertain: true, previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T10:00:00Z",
         feedback: [
           { parentId: "parent-2", verdict: "not_concerning", parentName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 },
           { parentId: "parent-1", verdict: "concerning", parentName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 },
@@ -1257,9 +1346,12 @@ describe("social routes", () => {
     );
     const item = res.json().items[0];
     expect(item.preview).toBe("are you alone tonight?");
-    expect(item).toMatchObject({ id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", concernTypes: ["grooming"] });
+    expect(item).toMatchObject({ id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", contactUncertain: true, concernTypes: ["grooming"] });
     expect(item.latestFeedback).toEqual({ verdict: "not_concerning", parentDisplayName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 });
     expect(item.ownFeedback).toEqual({ verdict: "concerning", parentDisplayName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 });
+    expect(res.json().items[1].contactUncertain).toBe(false);
+    // An older event with no direction still returns its preview and an explicit null.
+    expect(res.json().items[1]).toMatchObject({ preview: "are you alone tonight?", flaggedDirection: null });
     expect(res.json().items[1].latestFeedback).toBeNull();
     expect(res.json().items[1].ownFeedback).toBeNull();
     await app.close();
@@ -1270,9 +1362,9 @@ describe("social routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     const previewCipher = JSON.stringify(encryptForFamily("A synthetic event preview", VAULT_KEY));
     const events = [
-      { id: "se-newer", childId: CHILD.id, createdAt: "2026-09-16T10:00:00Z" },
+      { id: "se-newer", childId: CHILD.id, direction: "inbound", createdAt: "2026-09-16T10:00:00Z" },
       { id: "se-other-child", childId: "child-2", createdAt: "2026-09-16T09:30:00Z" },
-      { id: "se-target", childId: CHILD.id, createdAt: "2026-09-16T09:00:00Z" },
+      { id: "se-target", childId: CHILD.id, direction: "outbound", createdAt: "2026-09-16T09:00:00Z" },
     ].map((event) => ({ ...event, app: "whatsapp", contact: "c-1", severity: "warning", previewCipher, concernTypes: [] }));
     prismaMock.socialEvent.findMany.mockImplementation(async ({ where, take }) => events
       .filter((event) => (where.childId === undefined || event.childId === where.childId)
@@ -1287,7 +1379,8 @@ describe("social routes", () => {
 
     const target = await get("se-target");
     expect(target.statusCode).toBe(200);
-    expect(target.json().items.map((event: { id: string }) => event.id)).toEqual(["se-target"]);
+    // Mutant: omit flaggedDirection or get it from a newer event in the same conversation.
+    expect(target.json().items).toMatchObject([{ id: "se-target", flaggedDirection: "outbound" }]);
     expect(prismaMock.socialEvent.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { childId: CHILD.id, id: "se-target" },
       take: 1,
@@ -1300,6 +1393,63 @@ describe("social routes", () => {
     }
 
     expect((await get("")).statusCode).toBe(400);
+    await app.close();
+  });
+
+  // Mutant: ignoring `eventIds` in GET /v1/social/events either leaks unlinked events (`se-unrelated`)
+  // or fails to pass `id: { in: [...] }` scoped to `childId` (#1349).
+  it("resolves explicit grouped eventIds for the same child only and rejects oversize/empty lists (#1349)", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    const previewCipher = JSON.stringify(encryptForFamily("Grouped excerpt", VAULT_KEY));
+    const events = [
+      { id: "se-unrelated", childId: CHILD.id, createdAt: "2026-12-02T10:05:00Z" },
+      { id: "se-g2", childId: CHILD.id, createdAt: "2026-12-02T10:02:00Z" },
+      { id: "se-other-child", childId: "child-2", createdAt: "2026-12-02T10:01:00Z" },
+      { id: "se-g1", childId: CHILD.id, createdAt: "2026-12-02T10:00:00Z" },
+    ].map((event) => ({ ...event, app: "whatsapp", contact: "c-1", severity: "warning", previewCipher, concernTypes: [] }));
+
+    prismaMock.socialEvent.findMany.mockImplementation((async ({ where, take }: {
+      where: { childId?: string; id?: string | { in: string[] } };
+      take?: number;
+    }) => events
+      .filter((event) => {
+        if (where.childId !== undefined && event.childId !== where.childId) return false;
+        if (typeof where.id === "string") return event.id === where.id;
+        if (where.id && typeof where.id === "object" && "in" in where.id) {
+          return where.id.in.includes(event.id);
+        }
+        return true;
+      })
+      .slice(0, take)) as never);
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=se-g1,se-g2,se-other-child&limit=10`,
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items.map((e: { id: string }) => e.id)).toEqual(["se-g2", "se-g1"]);
+    expect(prismaMock.socialEvent.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { childId: CHILD.id, id: { in: ["se-g1", "se-g2", "se-other-child"] } },
+      take: 10,
+    }));
+
+    // Empty eventIds or > 25 IDs must be rejected with 400.
+    const emptyRes = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=`,
+      headers: authHeader(app),
+    });
+    expect(emptyRes.statusCode).toBe(400);
+
+    const tooMany = Array.from({ length: 26 }, (_, i) => `se-${i}`).join(",");
+    const oversizeRes = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=${tooMany}`,
+      headers: authHeader(app),
+    });
+    expect(oversizeRes.statusCode).toBe(400);
     await app.close();
   });
 
@@ -1561,5 +1711,111 @@ describe("rules passthrough: socialMonitoring + contactAllowlist", () => {
       }),
     );
     await app.close();
+  });
+});
+
+/**
+ * #1531 + osra-security#121: the vote's mute kind depends on the ingestion source, not on how the contact
+ * happens to read. A permanent sender mute is only for the authenticated SMS source; a chat contact whose
+ * display name looks like a business id stays on the seven-day template policy.
+ */
+describe("sender mute from a vote (#1531, osra-security#121)", () => {
+  const smsEvent = {
+    id: "se-sms-mute",
+    childId: "child-1",
+    app: "sms",
+    contact: "BATELCO",
+    severity: "warning",
+    concernTypes: ["cyberbullying"],
+    templateHash: "tpl-1",
+    modelVersion: "v9b",
+    lang: "en",
+    topCategory: "cyberbullying",
+    topScore: 0.4,
+    cutoff: null,
+    path: "own",
+    child: { familyId: "fam-1" },
+    contactUncertain: false,
+  };
+
+  const chatEvent = { ...smsEvent, id: "se-chat-mute", app: "whatsapp", contact: "BATELCO" };
+
+  beforeEach(() => {
+    resetPrismaMock();
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
+    prismaMock.socialSenderMute.upsert.mockResolvedValue({ id: "mute-1" });
+    prismaMock.$queryRaw.mockImplementation(async () => [{
+      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parentName: "Parent One",
+      firstVotedAt: new Date(), lastChangedAt: new Date(), changeCount: 0,
+      modelVersion: "v9b", lang: "en", topCategory: "cyberbullying", topScore: 0.4, cutoff: null, path: "own", severity: "warning",
+    }]);
+  });
+
+  async function vote(event: Record<string, unknown>, verdict: "not_concerning" | "concerning") {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    return app.inject({
+      method: "POST",
+      url: `/v1/social/events/${String(event.id)}/feedback`,
+      headers: { ...authHeader(app) },
+      payload: { verdict },
+    });
+  }
+
+  it("an SMS sender that reads like a business id is muted as a business sender", async () => {
+    const res = await vote(smsEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    const args = prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0] as { create: Record<string, unknown> };
+    expect(args.create.kind).toBe("business");
+    expect(args.create.expiresAt).toBeNull();
+  });
+
+  it("the same display name on a chat app stays on the seven-day template policy", async () => {
+    const res = await vote(chatEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    const args = prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0] as { create: Record<string, unknown> };
+    expect(args.create.kind).toBe("person");
+    expect(args.create.templateHash).toBe("tpl-1");
+    expect(args.create.expiresAt).not.toBeNull();
+  });
+
+  it("a chat vote on an event with no stored template writes no mute at all", async () => {
+    const res = await vote({ ...chatEvent, templateHash: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.upsert).not.toHaveBeenCalled();
+  });
+
+  // #1531 follow-up: the parent line can only tell the truth if the response says what the vote did.
+  it("reports sender_muted after a business sender is muted", async () => {
+    const res = await vote(smsEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "sender_muted" });
+  });
+
+  it("reports template_suppressed after a person's template is muted", async () => {
+    const res = await vote(chatEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "template_suppressed" });
+  });
+
+  it("reports no_mute when the vote wrote nothing, never a mute that does not exist", async () => {
+    const res = await vote({ ...chatEvent, templateHash: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "no_mute" });
+  });
+
+  it("reports null on a concerning vote, which undoes a mute rather than creating one", async () => {
+    const res = await vote(smsEvent, "concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toBeNull();
+  });
+
+  // Codex review of #1569: a saved event can have an empty sender label. The vote wrote no mute, so the
+  // response must say no_mute rather than reusing null, which is reserved for the undo path.
+  it("reports no_mute when the event has no sender label at all", async () => {
+    const res = await vote({ ...smsEvent, contact: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "no_mute" });
+    expect(prismaMock.socialSenderMute.upsert).not.toHaveBeenCalled();
   });
 });

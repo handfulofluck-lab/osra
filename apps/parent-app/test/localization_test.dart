@@ -180,7 +180,7 @@ void main() {
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
       expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -334,6 +334,25 @@ void main() {
       }
     });
 
+    test('ring dismissal count uses locale-aware decimal formatting', () {
+      final en = readArb('app_en.arb');
+      final enMeta = en['@alertBodyRingChildDismissed'] as Map<String, dynamic>;
+      final enPlaceholders = enMeta['placeholders'] as Map<String, dynamic>;
+      expect(
+        enPlaceholders['count']?['format'],
+        'decimalPattern',
+        reason: 'alertBodyRingChildDismissed count must use decimalPattern so rows never mix digit sets',
+      );
+      final ar = readArb('app_ar.arb');
+      final arMeta = ar['@alertBodyRingChildDismissed'] as Map<String, dynamic>?;
+      final arPlaceholders = arMeta?['placeholders'] as Map<String, dynamic>?;
+      expect(
+        arPlaceholders?['count']?['format'],
+        'decimalPattern',
+        reason: 'Arabic ring dismissal count must also use decimalPattern',
+      );
+    });
+
     test('the four alert-title keys are present and non-empty in both locales', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
@@ -374,13 +393,31 @@ void main() {
           // them into a single column and every tile is laid out.
           alerts: [
             for (var i = 0; i < serverAlertCategories.length; i++)
-              alertJson(
-                'all-$i',
-                serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
-                serverAlertCategories[i],
-                'SERVER TITLE ${serverAlertCategories[i]}',
-                now.subtract(Duration(minutes: 5 * i)),
-              ),
+              if (serverAlertCategories[i] == 'ring')
+                {
+                  ...alertJson(
+                    'all-$i',
+                    'warning',
+                    'ring',
+                    'SERVER TITLE ring',
+                    now.subtract(Duration(minutes: 5 * i)),
+                  ),
+                  'body': 'The ring ended by itself after 5 minutes.',
+                  'metadata': {
+                    'state': 'timed_out',
+                    'ringId': 'ring-1',
+                    'bodyKey': 'alertBodyRingTimedOut',
+                    'bodyParams': {'ringId': 'ring-1'},
+                  },
+                }
+              else
+                alertJson(
+                  'all-$i',
+                  serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
+                  serverAlertCategories[i],
+                  'SERVER TITLE ${serverAlertCategories[i]}',
+                  now.subtract(Duration(minutes: 5 * i)),
+                ),
           ],
           unacked: serverAlertCategories.length,
         ),
@@ -399,13 +436,23 @@ void main() {
         expect(title, isNot(ar.alertTitleGeneric), reason: '"$category" fell through to the generic title');
         // The line under the title is the short label, through the same mapping
         // as the dialog -- render 03's finding was these 11 raw keys.
+        // UI/UX Bureau (#760): ring alerts show their localized body sentence in
+        // the subtitle instead of the category label.
         final label = ar.alertCategory(category);
         expect(label, isNot(category), reason: '"$category" still renders the raw key');
-        expect(
-          find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
-          findsWidgets,
-          reason: '"$category" shows no "$label" label under its title',
-        );
+        if (category == 'ring') {
+          expect(
+            find.textContaining(ar.alertBodyRingTimedOut),
+            findsWidgets,
+            reason: '"$category" shows no localized body sentence under its title',
+          );
+        } else {
+          expect(
+            find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
+            findsWidgets,
+            reason: '"$category" shows no "$label" label under its title',
+          );
+        }
         // Every tile is laid out in the feed's single day column, so the finder
         // sees all 13; a frame of 568 px holds only the first five, hence the
         // scroll before the geometry check. That is what makes this the render
@@ -760,12 +807,50 @@ void main() {
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'block_bypass'), 'An app got around the block');
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'agent_data_cleared'), "OSRA's data was cleared on a phone");
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleTamper);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleRemovalAttempt);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'some_future_type'), en.alertTitleTamper);
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true), en.alertTitleTamper);
       expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: 'block_bypass'), ar.alertTitleBlockBypass);
       expect(ar.alertTitleBlockBypass, isNot(en.alertTitleBlockBypass));
       // The type only refines a tamper alert; another category ignores it.
       expect(en.alertTitleFor('sos', 'x', isEnglish: true, tamperType: 'block_bypass'), en.alertTitleSos);
+    });
+
+    // Karim, 23 Nov (#1010): every tamper type an agent or the server sends has its own title in all 7 locales.
+    test('every tamper type the agents and the server send has its own title in EN and AR', () async {
+      final ar = await arabic();
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      const types = <String>[
+        'block_bypass',
+        'agent_data_cleared',
+        'app_uninstalled',
+        'protection_removed_for_uninstall',
+        'setup_complete',
+        'setup_incomplete',
+        'location_disabled',
+        'location_restored',
+        'accessibility_restored',
+        'battery_exemption_lost',
+        'replaced',
+        'device_silent',
+        'accessibility',
+        'accessibility_off',
+        'device_admin_removed',
+        'protection_screen_opened',
+        'parent_pin_locked',
+        'content_filter_disconnected',
+        'proxy_failed',
+        'private_dns_bypass',
+        'proxy_disabled',
+        'overlay_revoked',
+      ];
+      for (final t in types) {
+        expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
+        expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA was updated on a phone');
+      expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A phone stopped reporting');
     });
 
     /// The drift guard for the blocking finding: the fixture, the mapping and
@@ -784,7 +869,9 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(13));
+      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it; so does
+      // #1646's update_declined, which arrived on main while this branch was open.
+      expect(serverAlertCategories, hasLength(16));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -844,6 +931,23 @@ void main() {
       expect(en.searchRiskCategory('late_night'), 'Late at night');
       expect(en.searchRiskCategory('future_tag'), 'future_tag');
       expect(ar.searchRiskCategory('future_tag'), 'future_tag');
+    });
+
+    test('#1637 gambling search risk tag is localized across all 7 OSRA locales', () async {
+      final expected = <String, String>{
+        'en': 'Gambling',
+        'ar': 'المقامرة',
+        'fr': 'Jeux d’argent',
+        'id': 'Perjudian',
+        'ms': 'Perjudian',
+        'tr': 'Kumar',
+        'ur': 'جوا',
+      };
+      for (final entry in expected.entries) {
+        final loc = await AppLocalizations.delegate.load(Locale(entry.key));
+        expect(loc.searchRiskCategory('gambling'), entry.value, reason: 'locale=${entry.key}');
+        expect(loc.searchRiskCategory(' GAMBLING '), entry.value, reason: 'trimmed locale=${entry.key}');
+      }
     });
   });
 

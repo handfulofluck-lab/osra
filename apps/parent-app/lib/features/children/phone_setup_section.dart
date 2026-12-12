@@ -4,6 +4,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
@@ -38,12 +39,12 @@ class PhoneSetupSection extends StatelessWidget {
     'full_screen_intent',
     'family_controls',
     'background_refresh',
+    'install_updates',
   ];
 
   /// The order the ADR lists features in; anything else the phone reports is appended after them.
   static const featureOrder = [
     'lock_screen',
-    'pause_screen',
     'app_blocking',
     'screen_time',
     'web_filter',
@@ -53,6 +54,9 @@ class PhoneSetupSection extends StatelessWidget {
     'notification_scan',
     'call_sms_log',
   ];
+
+  /// #1454 item 5: retired feature keys hidden even when still reported by older child APKs.
+  static const _retiredFeatureKeys = {'pause_screen'};
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +79,9 @@ class PhoneSetupSection extends StatelessWidget {
     final age = formatLastSeen(context, setup.reportedAt);
     final features = [
       ...featureOrder.where(setup.features.containsKey),
-      ...setup.features.keys.where((k) => !featureOrder.contains(k)),
+      ...setup.features.keys.where(
+        (k) => !featureOrder.contains(k) && !_retiredFeatureKeys.contains(k),
+      ),
     ];
 
     return Padding(
@@ -125,6 +131,24 @@ class PhoneSetupSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
+          if (setup.updateStale)
+            _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
+          if (setup.pendingUpdate case final pending?) ...[
+            const SizedBox(height: AppSpace.sm),
+            PlayProtectUpdateCard.updateWaiting(
+              childName: childName,
+              pendingUpdate: pending,
+            ),
+          ],
+          if (const {'windows', 'macos'}
+                  .contains(device.platform.toLowerCase()) &&
+              setup.features['child_account_admin'] == 'degraded')
+            _line(
+              context,
+              Icons.admin_panel_settings_outlined,
+              context.tokens.warn,
+              l10n.p06AdminWarning(firstStrongIsolate(childName ?? '')),
+            ),
           if (features.isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),
             Wrap(
@@ -221,6 +245,7 @@ class PhoneSetupSection extends StatelessWidget {
         'uninstall_guard' => l10n.phoneSetupFeatureUninstallGuard,
         'notification_scan' => l10n.phoneSetupFeatureNotificationScan,
         'call_sms_log' => l10n.phoneSetupFeatureCallSmsLog,
+        'child_account_admin' => l10n.phoneSetupFeatureChildAccountAdmin,
         // A newer agent naming a feature this build of the app does not know: show the wire key rather than
         // dropping the row, so the parent sees that something is reported.
         _ => key,
@@ -244,6 +269,7 @@ class PhoneSetupSection extends StatelessWidget {
         'battery' => l10n.grantBattery,
         'usb_debugging' => l10n.grantUsbDebugging,
         'notification_listener' => l10n.grantNotificationListener,
+        'install_updates' => l10n.grantInstallUpdates,
         'full_screen_intent' => l10n.grantFullScreenIntent,
         'family_controls' => l10n.grantFamilyControls,
         'background_refresh' => l10n.grantBackgroundRefresh,

@@ -21,6 +21,7 @@ String changePasswordError(AppLocalizations l10n, DioException e) {
   return switch (code) {
     'invalid_credentials' => l10n.cpWrongCurrent,
     'mfa_required' => l10n.cpCodeNeeded,
+    'mfa_recovery_code_required' => l10n.cpRecoveryCodeNeeded,
     'password_unchanged' => l10n.cpSame,
     _ => status == 400 ? l10n.cpNewHint : friendlyErrorText(l10n, e, () => l10n.cpFailed),
   };
@@ -45,6 +46,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   bool _obscured = true;
   bool _busy = false;
   String? _error;
+
+  /// The server said only a recovery code will do (second step by text message, no authenticator). The
+  /// screen then offers the way to Two-step verification, where a parent with none left creates new codes.
+  bool _needsRecoveryCode = false;
 
   @override
   void dispose() {
@@ -75,6 +80,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _needsRecoveryCode = false;
     });
     final String token;
     final String? refreshToken;
@@ -95,9 +101,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     } on DioException catch (e) {
       if (!mounted) return;
       logParentError(e);
+      final body = e.response?.data;
       setState(() {
         _busy = false;
         _error = changePasswordError(l10n, e);
+        _needsRecoveryCode = body is Map && body['error'] == 'mfa_recovery_code_required';
       });
       return;
     } catch (e) {
@@ -174,6 +182,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             Text(_error!, key: const ValueKey('cpError'), style: TextStyle(color: context.tokens.danger)),
             const SizedBox(height: AppSpace.sm),
           ],
+          if (_needsRecoveryCode)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const ValueKey('cpOpenTwoStep'),
+                onPressed: _busy ? null : () => context.push('/settings/mfa'),
+                child: Text(l10n.mfaSettingsTitle),
+              ),
+            ),
           FilledButton(
             key: const ValueKey('cpSubmit'),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

@@ -72,6 +72,35 @@ public sealed class RuleSyncDispatchTests : IDisposable
         Assert.Equal(30, _store.BonusMinutesToday());
     }
 
+    // Without checking the command's issue date, an old full-day grant opens a new day.
+    [Fact]
+    public void BonusTimeLateDeliveryDoesNotApplyAnEarlierDaysGrant()
+    {
+        var yesterday = new DateTimeOffset(DateTime.Today.AddDays(-1).AddHours(12));
+        _sync.Dispatch("bonus_time", MinutesPayload(1440), yesterday);
+
+        Assert.Equal(0, _store.BonusMinutesToday());
+    }
+
+    // Mutants: increment again on a replay, or lose the pending receipt at restart.
+    [Fact]
+    public void BonusCommandPersistsReceiptAndAppliesOnlyOnceAcrossReopen()
+    {
+        var now = DateTime.Today.AddHours(12);
+        _store.RecordBonusCommand("device-a", "command-a", 15, now);
+        using var reopened = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath, _statusPath);
+        reopened.RecordBonusCommand("device-a", "command-a", 15, now);
+        reopened.RecordBonusCommand("device-a", "old-command", 0, now);
+
+        Assert.Equal(15, reopened.BonusMinutesOn(now));
+        Assert.Empty(reopened.PendingBonusReceipts("device-b"));
+        Assert.Equal(new[] { ("command-a", true), ("old-command", false) }, reopened.PendingBonusReceipts("device-a").ToArray());
+        reopened.CompleteBonusReceipt("device-a", "command-a", now);
+        reopened.RecordBonusCommand("device-a", "command-a", 15, now);
+        Assert.Equal(15, reopened.BonusMinutesOn(now));
+        Assert.Equal(("old-command", false), Assert.Single(reopened.PendingBonusReceipts("device-a")));
+    }
+
     [Fact]
     public void BonusTimeToleratesAStringMinutesPayload()
     {

@@ -13,6 +13,39 @@ export const SOCIAL_ALERT_WINDOW_MS = SOCIAL_ALERT_WINDOW_SECONDS * 1000;
 /** Default budget a concurrent replica waits for `__pending__` before handing off to the deferred queue. */
 export const DEFAULT_PENDING_WAIT_MS = 5_000;
 
+/** #1349: maximum authoritative grouped SocialEvent IDs persisted on one Alert metadata row. */
+export const MAX_GROUPED_SOURCE_EVENT_IDS = 25;
+
+type SocialDirection = "inbound" | "outbound";
+
+export function normalizeSocialDirection(value: unknown): SocialDirection | null {
+  return value === "inbound" || value === "outbound" ? value : null;
+}
+
+function mergeSourceEventIds(
+  existingMetaObj: Record<string, unknown>,
+  incomingIds: Array<string | undefined>,
+): string[] {
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const pushId = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    ordered.push(trimmed);
+  };
+  if (Array.isArray(existingMetaObj.sourceEventIds)) {
+    for (const id of existingMetaObj.sourceEventIds) pushId(id);
+  }
+  pushId(existingMetaObj.primarySocialEventId);
+  pushId(existingMetaObj.latestSourceEventId);
+  for (const id of incomingIds) pushId(id);
+  if (ordered.length <= MAX_GROUPED_SOURCE_EVENT_IDS) return ordered;
+  // Always keep primarySocialEventId at index 0 plus the newest remaining events.
+  return [ordered[0]!, ...ordered.slice(-(MAX_GROUPED_SOURCE_EVENT_IDS - 1))];
+}
+
 /**
  * Issue #1061: staging-only switch — one push per flagged message instead of the 10-minute window.
  *
@@ -145,7 +178,7 @@ export function normalizeSocialSeverity(value: unknown): SocialSeverity {
  * Derive a domain-separated HMAC key from the API's existing classified secrets (`VAULT_KEY` or
  * `INTERNAL_HMAC_SECRET`), avoiding an extra unclassified env var in `check-production-taskdef.mjs`.
  */
-function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
+export function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
   const baseSecret = env.VAULT_KEY || env.INTERNAL_HMAC_SECRET;
   if (baseSecret) {
     return createHmac("sha256", baseSecret).update("osra:social-alert-contact-key:v1").digest();
@@ -163,11 +196,17 @@ function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
  * prevents cross-child correlation across keys, and an empty/missing contact maps to a dedicated
  * unknown sentinel bucket so unknown-contact bursts coalesce without colliding with named contacts.
  */
-export function socialContactKey(childId: string, contact: string, env: NodeJS.ProcessEnv = process.env): string {
+export function socialContactKey(
+  childId: string,
+  contact: string,
+  env: NodeJS.ProcessEnv = process.env,
+  contactUncertain = false,
+  secondCopy = false,
+): string {
   const normalized = contact.trim().toLowerCase();
   const token = normalized.length > 0 ? normalized : "\u0000unknown";
   return createHmac("sha256", getContactKeySalt(env))
-    .update(`${childId}\u0000${token}`)
+    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}${secondCopy ? "\u0000second_copy" : ""}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -178,9 +217,11 @@ export function socialAlertThrottleKey(
   appName: string,
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
+  contactUncertain = false,
+  secondCopy = false,
 ): string {
   const app = appName.trim().toLowerCase();
-  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env)}`;
+  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain, secondCopy)}`;
 }
 
 /** Per-window deferred observation queue key bound to the originating claimId (#1029, Codex 7119167276). */
@@ -200,6 +241,7 @@ export interface SocialWindowMetadata {
   app: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
   windowClaimId?: string;
   concernTypes: string[];
   flaggedCount: number;
@@ -231,6 +273,7 @@ export function parseSocialWindowMetadata(raw: unknown): SocialWindowMetadata | 
     app: m.app,
     contact: typeof m.contact === "string" ? m.contact : "",
     contactKey: typeof m.contactKey === "string" ? m.contactKey : "",
+    ...(m.secondCopy === true ? { secondCopy: true } : {}),
     ...(typeof m.windowClaimId === "string" && m.windowClaimId.length > 0 ? { windowClaimId: m.windowClaimId } : {}),
     concernTypes: Array.isArray(m.concernTypes) ? m.concernTypes.filter((x): x is string => typeof x === "string") : [],
     flaggedCount,
@@ -317,6 +360,7 @@ export interface DeferredSocialObservation {
   concernTypes: string[];
   observedAt: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   attribution?: Record<string, unknown>;
 }
 
@@ -334,6 +378,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
         : [],
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
+      flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
@@ -420,6 +465,7 @@ export interface RecordFlaggedSocialAlertInput {
   childId: string;
   familyId: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   childName?: string | null;
   deviceId?: string | null;
   appName: string;
@@ -427,6 +473,10 @@ export interface RecordFlaggedSocialAlertInput {
   category: "social_concern" | "gaming_chat";
   severity: SocialSeverity;
   concernTypes: string[];
+  /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
+  contactUncertain?: boolean;
+  /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
+  secondCopy?: boolean;
   attribution?: Record<string, unknown>;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
@@ -451,6 +501,7 @@ interface ApplyContext {
   appName: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
   throttleKey: string;
   nowMs: number;
   nowIso: string;
@@ -517,7 +568,10 @@ async function applyObservationsToAlert(
     let combinedAttribution: Record<string, unknown> | undefined;
     let latestSourceEventId = existingMeta?.latestSourceEventId;
     let latestSourceAt = existingMeta?.latestAt ?? "";
+    // Missing or mixed direction remains unknown even as the window receives more scans.
+    let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
     for (const obs of unapplied) {
+      if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -544,9 +598,12 @@ async function applyObservationsToAlert(
         ? highestIncomingSeverity
         : normalizeSocialSeverity(current.severity);
     const pushEvery = ctx.pushEveryMessage === true;
-    // #1139: a step-up or a critical message always pushes; otherwise only a message that took a slot of
-    // the (child, app) first-N budget does. Everything else waits for the window summary.
-    pushNow = bypass || pushEvery || ctx.budgetAllowed === true || highestIncomingSeverity === "critical";
+    // #1430 (Karim 2 Dec 21:06 UAE): repeat lines from the SAME contact inside an already-open
+    // grouped window update the alert silently (count, lastActivityAt, latestSourceEventId,
+    // sourceEventIds, realtime event) instead of buzzing the locked phone again. Only a strict
+    // severity escalation (`bypass`, e.g. warning -> critical) or explicit staging switch
+    // `SOCIAL_ALERT_PUSH_EVERY_MESSAGE=true` pushes mid-window.
+    pushNow = bypass || pushEvery;
     const nextPushedCount = pushNow ? nextCount : prevPushedCount;
     nextPushedSeverity = pushNow
       ? (SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[prevPushedSeverity] ? highestIncomingSeverity : prevPushedSeverity)
@@ -558,6 +615,12 @@ async function applyObservationsToAlert(
     effectiveWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt ?? ctx.windowEndsAtIso;
     const effectiveLatestAt =
       existingMeta?.latestAt && existingMeta.latestAt > latestObservedAt ? existingMeta.latestAt : latestObservedAt;
+    const nextSourceEventIds = mergeSourceEventIds(
+      existingMetaObj,
+      unapplied.map((o) => o.sourceEventId),
+    );
+    const parsedActivityMs = Date.parse(effectiveLatestAt);
+    const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
@@ -566,8 +629,10 @@ async function applyObservationsToAlert(
       contactKey: ctx.contactKey,
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
+      flaggedDirection,
       latestAt: effectiveLatestAt,
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
+      ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
       windowStartedAt: effectiveWindowStart,
       windowEndsAt: effectiveWindowEnd,
       pushedCount: nextPushedCount,
@@ -575,23 +640,37 @@ async function applyObservationsToAlert(
       summaryPending: nextSummaryPending,
       summaryPushed: existingMeta?.summaryPushed ?? false,
       bodyKey: "alertBodySocialConcern",
-      bodyParams: { app: ctx.appName, ...(ctx.contact ? { contact: ctx.contact } : {}) },
+      bodyParams: {
+        app: ctx.appName,
+        ...(ctx.contact ? { contact: ctx.contact } : {}),
+        ...(ctx.secondCopy ? { secondCopy: true } : {}),
+      },
+      ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
       // #1139: a new delivery identity only when this update is pushed.
       ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
     };
 
-    const nextBody = `${nextCount} concerning messages on ${ctx.appName}`;
+    const displayApp = ctx.secondCopy ? `${ctx.appName} (second copy)` : ctx.appName;
+    const nextBody = `${nextCount} concerning messages on ${displayApp}`;
     const casData = {
       severity: nextSeverity,
       attemptCount: nextCount,
       body: nextBody,
       acknowledged: false,
+      lastActivityAt: nextLastActivityAt,
       metadata: nextMetadata as Prisma.InputJsonValue,
     };
     const casRes = await prisma.alert.updateMany({
-      where: { id: current.id, attemptCount: prevCount },
+      where: {
+        id: current.id,
+        attemptCount: prevCount,
+        acknowledged: current.acknowledged,
+        ...(existingMetaObj === current.metadata
+          ? { metadata: { equals: existingMetaObj as Prisma.InputJsonValue } }
+          : {}),
+      },
       data: casData,
     });
     if (casRes && typeof casRes.count === "number") {
@@ -698,6 +777,7 @@ export async function replayDeferredSocialObservations(
     appName: meta.app,
     contact: meta.contact,
     contactKey: meta.contactKey,
+    secondCopy: meta.secondCopy === true,
     throttleKey,
     nowMs: now.getTime(),
     nowIso: now.toISOString(),
@@ -732,8 +812,10 @@ export async function recordFlaggedSocialAlert(
 ): Promise<RecordFlaggedSocialAlertResult> {
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
-  const contactKey = socialContactKey(childId, contact);
-  const throttleKey = socialAlertThrottleKey(childId, appName, contact);
+  const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const secondCopy = input.secondCopy === true;
+  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
+  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
@@ -746,13 +828,12 @@ export async function recordFlaggedSocialAlert(
     const nowIso = now.toISOString();
     const windowEndsAtIso = new Date(nowMs + socialAlertWindowMs()).toISOString();
     const redis = getRedis();
-    // #1139: a critical message (or the #1061 staging switch) always pushes and takes no budget slot.
-    const budgetAllowed = severity === "critical" || pushEvery ? true : await takeSocialPushBudget(redis, childId, appName);
     const observation: DeferredSocialObservation = {
       id: randomUUID(),
       severity,
       concernTypes,
       observedAt: nowIso,
+      flaggedDirection,
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     };
@@ -762,13 +843,14 @@ export async function recordFlaggedSocialAlert(
       appName,
       contact,
       contactKey,
+      secondCopy,
       throttleKey,
       nowMs,
       nowIso,
       windowEndsAtIso,
       redis,
       pushEveryMessage: pushEvery,
-      budgetAllowed,
+      budgetAllowed: false,
     };
 
     for (let claimPass = 0; claimPass < 2; claimPass += 1) {
@@ -776,32 +858,48 @@ export async function recordFlaggedSocialAlert(
       const pendingToken = `${PENDING_PREFIX}${claimId}`;
       const claimed = (await redis.set(throttleKey, pendingToken, "EX", socialAlertWindowSeconds(), "NX")) === "OK";
       if (claimed) {
+        // #1139 + #1430: only opening a NEW contact window consumes a (child, app) first-N push
+        // budget slot (a critical first line or explicit pushEvery switch always pushes without
+        // taking a slot). Same-contact repeats stay silent and never starve other contacts.
+        const budgetAllowed =
+          severity === "critical" || pushEvery ? true : await takeSocialPushBudget(redis, childId, appName);
         const ownDeferredKey = socialAlertDeferredKey(throttleKey, claimId);
         let alert: Alert | undefined;
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
           // #1029 per-contact window counters. Push payloads never carry text or contact names (#410, #1029).
+          const displayApp = secondCopy ? `${appName} (second copy)` : appName;
           alert = await raiseAlert({
             childId,
             familyId,
             deviceId,
             severity,
             category,
-            title: `Social concern in ${appName}`,
-            body: `${contact || "A contact"} sent a flagged message on ${appName}`,
+            title: `Social concern in ${displayApp}`,
+            body: `${contact || "A contact"} sent a flagged message on ${displayApp}`,
             bodyKey: "alertBodySocialConcern",
-            params: { app: appName, ...(contact ? { contact } : {}) },
+            params: { app: appName, ...(contact ? { contact } : {}), ...(secondCopy ? { secondCopy: true } : {}) },
             attemptCount: 1,
             metadata: {
               app: appName,
               contact,
               contactKey,
+              ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,
+              flaggedDirection,
               latestAt: nowIso,
-              // The alert link stays on its original event while feedback follows the latest event.
-              ...(sourceEventId ? { primarySocialEventId: sourceEventId, latestSourceEventId: sourceEventId } : {}),
+              // The alert link stays on its original event while feedback follows the latest event;
+              // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
+              ...(sourceEventId
+                ? {
+                    primarySocialEventId: sourceEventId,
+                    latestSourceEventId: sourceEventId,
+                    sourceEventIds: [sourceEventId],
+                  }
+                : {}),
               windowStartedAt: nowIso,
               windowEndsAt: windowEndsAtIso,
               // #1139: past the (child, app) budget a new card is written and published but not pushed;

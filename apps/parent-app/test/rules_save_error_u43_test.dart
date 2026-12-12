@@ -13,6 +13,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 
 Future<void> _loadBundledFonts() async {
   final sep = Platform.pathSeparator;
@@ -75,6 +76,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // #1221: Save is offered only for a changed form, so every row here starts from one edit.
+    await dirtyRulesDraft(tester);
   }
 
   testWidgets('offline save keeps edits intact, shows saveFailed inline banner above 52dp Save, and Retry succeeds', (tester) async {
@@ -194,5 +197,85 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  // #801: the API refuses a bedtime that overlaps school hours with a typed body. The parent must read the
+  // Bureaus' sentence with the days that are actually shared — never the body, never a hint at allowOverlap.
+  // Two-day, five-day and seven-day cases are the ones the Bureaus said they would review (#801, #604).
+  const arSentence =
+      // Arabic Bureau 6 Dec 03:03 UAE (#1519 comment 7447253174): shorter, so the banner fits at 320 px / 200%.
+      '\u064a\u062a\u062f\u0627\u062e\u0644 \u0645\u0639 \u0627\u0644\u0645\u062f\u0631\u0633\u0629: {days}. \u063a\u064a\u0651\u0631 \u0623\u062d\u062f\u0647\u0645\u0627.';
+  for (final c in [
+    (
+      locale: const Locale('en'),
+      days: [1, 2],
+      expected: 'This overlaps with School hours on Mon, Tue. Change one of them.',
+      label: 'English two-day list',
+    ),
+    (
+      locale: const Locale('en'),
+      days: [1, 2, 3, 4, 5],
+      expected: 'This overlaps with School hours on Mon, Tue, Wed, Thu, Fri. Change one of them.',
+      label: 'English five-day list',
+    ),
+    (
+      locale: const Locale('ar'),
+      days: [1, 2],
+      expected: arSentence.replaceFirst('{days}', '\u0627\u0644\u0627\u062b\u0646\u064a\u0646 \u0648\u0627\u0644\u062b\u0644\u0627\u062b\u0627\u0621'),
+      label: 'Arabic two-day list joined with waw and no comma',
+    ),
+    (
+      locale: const Locale('ar'),
+      days: [1, 2, 3, 4, 5],
+      expected: arSentence.replaceFirst('{days}', '\u0627\u0644\u0627\u062b\u0646\u064a\u0646 \u0648\u0627\u0644\u062b\u0644\u0627\u062b\u0627\u0621 \u0648\u0627\u0644\u0623\u0631\u0628\u0639\u0627\u0621 \u0648\u0627\u0644\u062e\u0645\u064a\u0633 \u0648\u0627\u0644\u062c\u0645\u0639\u0629'),
+      label: 'Arabic five-day list joined with waw and no commas',
+    ),
+  ]) {
+    testWidgets('#801 schedule overlap shows the Bureaus sentence (${c.label})', (tester) async {
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+        'PATCH /v1/rules/child-1': (_) => FakeHttpError(400, {
+              'error': 'schedule_overlap',
+              'windows': {
+                'bedtime': {'start': '21:00', 'end': '07:00'},
+                'schoolHours': {'start': '07:00', 'end': '14:00', 'days': c.days},
+              },
+            }),
+      });
+
+      await pumpEditor(tester, api, locale: c.locale, width: 320);
+      await tester.tap(find.byKey(const ValueKey('rules-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text(c.expected), findsOneWidget);
+      // The body's own words must never reach a parent, and neither must the override hint.
+      expect(find.textContaining('allowOverlap'), findsNothing);
+      expect(find.textContaining('schedule_overlap'), findsNothing);
+      expect(find.textContaining('overlaps school hours'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('#801 seven shared days read as one phrase (${locale.languageCode})', (tester) async {
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+        'PATCH /v1/rules/child-1': (_) => FakeHttpError(400, {
+              'error': 'schedule_overlap',
+              'windows': {
+                'bedtime': {'start': '21:00', 'end': '07:00'},
+                'schoolHours': {'start': '07:00', 'end': '14:00', 'days': [1, 2, 3, 4, 5, 6, 7]},
+              },
+            }),
+      });
+      await pumpEditor(tester, api, locale: locale, width: 320);
+      final l10n = lookupAppLocalizations(locale);
+      await tester.tap(find.byKey(const ValueKey('rules-save-button')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.scheduleOverlapSchool(l10n.weekdayAllDays)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

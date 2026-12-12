@@ -48,6 +48,29 @@ describe("usage model — bucketing (Phase 2c, ADR-0013)", () => {
     expect(visits).toEqual([]);
   });
 
+  it.each([
+    ["Asia/Qatar", "2026-12-11T20:59:00Z", "2026-12-11T21:01:00Z"],
+    ["Asia/Kuala_Lumpur", "2026-12-11T15:59:00Z", "2026-12-11T16:01:00Z"],
+  ])("#1712 uses the family midnight for %s even when both reports share a UTC date", (timeZone, before, after) => {
+    const { usage } = bucketEvents([
+      { ts: before, type: "app_usage", payload: { app: "example", minutes: 40 } },
+      { ts: after, type: "app_usage", payload: { app: "example", minutes: 5 } },
+    ], timeZone);
+    // Falling back to UTC when a valid family zone is supplied collapses these into one 45-minute row.
+    expect([...usage.entries()].map(([key, value]) => [key, value.minutes])).toEqual([
+      ["2026-12-11|example", 40],
+      ["2026-12-12|example", 5],
+    ]);
+  });
+
+  it("#1712 keeps both occurrences of a repeated local hour on the same day", () => {
+    const { usage } = bucketEvents([
+      { ts: "2026-11-01T05:10:00Z", type: "app_usage", payload: { app: "example", minutes: 8 } },
+      { ts: "2026-11-01T06:10:00Z", type: "app_usage", payload: { app: "example", minutes: 6 } },
+    ], "America/New_York");
+    expect([...usage.entries()].map(([key, value]) => [key, value.minutes])).toEqual([["2026-11-01|example", 14]]);
+  });
+
   it("turns url events into host-only WebVisit rows and drops values with no host", () => {
     const { visits } = bucketEvents([
       { ts: "2026-10-15T10:00:00Z", type: "url", payload: { url: "https://Example.COM/a?b=1", blocked: true, category: "games" } },
@@ -112,7 +135,7 @@ describe("usage model — reads and rollup", () => {
     const written = await rollupDay(DAY);
     expect(written).toBe(2);
     const where = prismaMock.activityEvent.findMany.mock.calls[0][0].where;
-    expect(where).toEqual({ type: "app_usage", ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
+    expect(where).toEqual({ type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
     const calls = prismaMock.appUsageDaily.upsert.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({
       where: { childId_deviceId_day_app: { childId: "c1", deviceId: "d1", day: DAY, app: "YouTube" } },
@@ -123,14 +146,14 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention deletes raw rows older than RETENTION_DAYS, location pings at the 30-day default of #238, and rollups older than ROLLUP_RETENTION_DAYS, binding the instant from JS", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 2 });
     }
     const now = new Date("2026-10-16T02:00:00Z");
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     // #841: the url rows are deleted a second time against the 90-day site-name window; both counts
     // add into `activityEvents`, so the mock's 2 + 2 is reported as 4.
-    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 2, alerts: 2, alertLocations: expect.any(Number) });
+    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, alerts: 2, alertLocations: expect.any(Number) });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the
@@ -141,6 +164,7 @@ describe("usage model — reads and rollup", () => {
     expect(prismaMock.socialEvent.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });
     expect(prismaMock.locationPing.deleteMany).toHaveBeenCalledWith({ where: { timestamp: { lt: locationCutoff } } });
     expect(prismaMock.appUsageDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
+    expect(prismaMock.appUsageLocalDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     // A too-short window is refused (never below 7 days), and rollups never outlive-less than raw.
     const guard = await applyRetention(now, { RETENTION_DAYS: "1", ROLLUP_RETENTION_DAYS: "3" } as NodeJS.ProcessEnv);
     expect(guard.activityEvents).toBe(4);
@@ -149,7 +173,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention keeps site names to 90 days even when RETENTION_DAYS is raised (#830, Fable B1)", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-11-12T02:00:00Z");
@@ -168,7 +192,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention keeps alerts for 365 days: a 366-day-old alert goes, a 364-day-old one stays (Play decision 10 B)", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-11-12T02:00:00Z");
@@ -187,7 +211,7 @@ describe("usage model — reads and rollup", () => {
    * SOS — and only the five location keys go.
    */
   it("applyRetention removes the location keys from an alert older than the location window and keeps the alert", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-11-12T02:00:00Z");
@@ -225,7 +249,7 @@ describe("usage model — reads and rollup", () => {
     expect(alertRetentionDays({ ALERT_RETENTION_DAYS: "" } as NodeJS.ProcessEnv)).toBe(365);
     expect(alertRetentionDays({} as NodeJS.ProcessEnv)).toBe(365);
 
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-11-12T02:00:00Z");
@@ -236,7 +260,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention caps the location window at RETENTION_DAYS: LOCATION_RETENTION_DAYS=120 with 90 keeps 90, not 120 (#238)", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-10-16T02:00:00Z");
@@ -251,7 +275,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention floors the location window at 7 days: LOCATION_RETENTION_DAYS=3 keeps 7 (#238)", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-10-16T02:00:00Z");
@@ -264,7 +288,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention falls back to min(30, RETENTION_DAYS) for an unusable LOCATION_RETENTION_DAYS (#238)", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     const now = new Date("2026-10-16T02:00:00Z");
@@ -287,8 +311,10 @@ describe("usage model — reads and rollup", () => {
   it("the erasure list covers every child-scoped model that exists in the schema", () => {
     // If a child-scoped model is added to prisma/schema.prisma this list must grow with it.
     expect([...CHILD_SCOPED_DELETE_ORDER]).toEqual([
-      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "socialEvent", "installRequest",
-      "webVisit", "appUsageDaily", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
+      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
+      // #1531: the mute rows are child-scoped and must be erased with the child.
+      "socialSenderMute", "socialEvent", "installRequest",
+      "webVisit", "appUsageDaily", "appUsageLocalDaily", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
     ]);
   });
 });
@@ -346,7 +372,7 @@ describe("usage rollup scheduler", () => {
   it("runs only at the configured UTC hour, claims the day once via SET NX, rolls up YESTERDAY", async () => {
     const redis = getRedis() as unknown as MockRedis;
     prismaMock.activityEvent.findMany.mockResolvedValue([]);
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
     }
     expect(rollupHourUtc({ ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBe(2);
@@ -369,6 +395,35 @@ describe("usage model — ingestion hooks and routes", () => {
     resetPrismaMock();
     const redis = getRedis() as unknown as MockRedis;
     redis.get.mockResolvedValue(null);
+  });
+
+  it("keeps the two local dates in one activity upload out of the UTC rollup (#1712)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-11T21:03:00Z"));
+    try {
+      const previous = new Date("2026-12-11T00:00:00Z");
+      const current = new Date("2026-12-12T00:00:00Z");
+      prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
+      prismaMock.child.findUnique.mockResolvedValue({ usageLocalStartDay: previous, family: { timezone: "Asia/Qatar" } });
+      const response = await app.inject({
+        method: "POST", url: "/v1/devices/dev-1/activity", headers: deviceHeader(app),
+        payload: { events: [
+          { ts: "2026-12-11T20:59:00Z", type: "app_usage", payload: { app: "example", minutes: 9 } },
+          { ts: "2026-12-11T21:01:00Z", type: "app_usage", payload: { app: "example", minutes: 5 } },
+        ] },
+      });
+      expect(response.statusCode).toBe(202);
+      // Mutants: bucket both events at receipt, omit the raw-event marker, or also increment the UTC table.
+      expect(prismaMock.activityEvent.createMany.mock.calls[0][0].data.map((row: { usageLocalDay: Date }) => row.usageLocalDay))
+        .toEqual([previous, current]);
+      expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([upsert]) => [upsert.create.day, upsert.create.activityMinutes]))
+        .toEqual([[previous, 9], [current, 5]]);
+      expect(prismaMock.appUsageDaily.upsert).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
   });
 
   it("POST /devices/:id/activity folds the batch into AppUsageDaily and WebVisit; a rollup failure does not reject the batch", async () => {

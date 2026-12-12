@@ -49,7 +49,7 @@ let codeRows: CodeRow[];
 let store: Map<string, string>;
 let capture: CaptureSender;
 
-async function setup(opts: { mfa?: boolean } = {}) {
+async function setup(opts: { mfa?: boolean; smsOnly?: boolean; noCodes?: boolean } = {}) {
   const app = await buildApp(authRoutes, "/v1/auth");
   store = new Map();
   capture = new CaptureSender();
@@ -57,9 +57,9 @@ async function setup(opts: { mfa?: boolean } = {}) {
   parents = [{
     id: "parent-1", familyId: "fam-1", email: EMAIL, passwordHash: await argon2.hash(PASSWORD),
     displayName: "Change Parent", role: "owner",
-    mfaEnabled: opts.mfa ?? false, mfaSecret: opts.mfa ? encryptSecret(SECRET) : null,
+    mfaEnabled: opts.mfa ?? false, mfaSecret: opts.mfa && !opts.smsOnly ? encryptSecret(SECRET) : null,
   }];
-  codeRows = opts.mfa
+  codeRows = opts.mfa && !opts.noCodes
     ? [{ id: "code-1", parentId: "parent-1", codeHash: hashRecoveryCode(normaliseRecoveryCode(RECOVERY)), createdAt: new Date(), usedAt: null }]
     : [];
 
@@ -216,6 +216,47 @@ describe("POST /v1/auth/password (#716)", () => {
     expect(again.statusCode).toBe(401);
     expect(again.json().error).toBe("mfa_required");
     expect(await argon2.verify(parents[0].passwordHash, NEW_PASSWORD)).toBe(true);
+    await app.close();
+  });
+
+  // ADR-0052 parents whose second step is a text message have no authenticator bound. No text is sent for a
+  // password change, so the second factor here is a recovery code and nothing else.
+  it("second step by text message only: a six-digit code is refused with its own reason, and nothing changes", async () => {
+    const app = await setup({ mfa: true, smsOnly: true });
+    for (const code of [undefined, "123456", totpAtCounter(SECRET, counter())]) {
+      const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, ...(code ? { code } : {}) });
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error).toBe("mfa_recovery_code_required");
+    }
+    expect(await argon2.verify(parents[0].passwordHash, PASSWORD)).toBe(true);
+    expect(store.get(svKey)).toBeUndefined();
+    expect(capture.sent).toHaveLength(0);
+    await app.close();
+  });
+
+  it("second step by text message only: an unused recovery code changes the password and is spent", async () => {
+    const app = await setup({ mfa: true, smsOnly: true });
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: RECOVERY });
+    expect(res.statusCode).toBe(200);
+    expect(codeRows[0].usedAt).toBeInstanceOf(Date);
+    expect(await argon2.verify(parents[0].passwordHash, NEW_PASSWORD)).toBe(true);
+    await app.close();
+  });
+
+  it("second step by text message only, no recovery codes left: refused with the recovery-code reason", async () => {
+    const app = await setup({ mfa: true, smsOnly: true, noCodes: true });
+    const res = await change(app, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: RECOVERY });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe("mfa_recovery_code_required");
+    expect(await argon2.verify(parents[0].passwordHash, PASSWORD)).toBe(true);
+    await app.close();
+  });
+
+  it("the second-step reason is only given after the current password is right", async () => {
+    const app = await setup({ mfa: true, smsOnly: true });
+    const res = await change(app, { currentPassword: "not-the-password", newPassword: NEW_PASSWORD });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe("invalid_credentials");
     await app.close();
   });
 

@@ -133,8 +133,14 @@ public sealed class BlocklistPackDto
 /// <summary>A pending device command polled from GET /v1/devices/:id/commands.</summary>
 public sealed class DeviceCommandDto
 {
+    /// <summary>Server command ID for the application receipt.</summary>
+    [JsonPropertyName("id")] public string? Id { get; set; }
+
     /// <summary>Command type: lock|unlock|ring|sos_clear|rules_updated.</summary>
     [JsonPropertyName("type")] public string? Type { get; set; }
+
+    /// <summary>When the server queued the command.</summary>
+    [JsonPropertyName("ts")] public DateTimeOffset? IssuedAt { get; set; }
 
     /// <summary>Optional command payload; contents are command-specific.</summary>
     [JsonPropertyName("payload")] public JsonElement? Payload { get; set; }
@@ -288,6 +294,9 @@ public sealed class RoutineSnapshot
 /// <summary>Normalized rule set the agent enforces locally.</summary>
 public sealed class RuleSetSnapshot
 {
+    /// <summary>#1577: a 24-hour (1440 min) limit or effective allowance means no daily cap.</summary>
+    public const int NoDailyLimitMinutes = 1440;
+
     /// <summary>Daily screen-time budget in minutes.</summary>
     public int DailyLimitMinutes { get; init; }
 
