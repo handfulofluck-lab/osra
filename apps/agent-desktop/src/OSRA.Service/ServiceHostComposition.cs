@@ -4,7 +4,17 @@ namespace OSRA.Service;
 
 internal static class ServiceHostComposition
 {
-    public static void ConfigureServices(IServiceCollection services, AgentConfig? config, RuntimeCoordinator? coordinator = null)
+#if DEBUG
+    internal const bool DefaultAllowEnvironmentOverrides = true;
+#else
+    internal const bool DefaultAllowEnvironmentOverrides = false;
+#endif
+
+    public static void ConfigureServices(
+        IServiceCollection services,
+        AgentConfig? config,
+        RuntimeCoordinator? coordinator = null,
+        bool allowEnvironmentOverrides = DefaultAllowEnvironmentOverrides)
     {
         services.AddSingleton<IInteractiveSessionSource, WtsInteractiveSessionSource>();
         services.AddSingleton<INativeProcessLauncher, NativeProcessLauncher>();
@@ -20,7 +30,7 @@ internal static class ServiceHostComposition
             return;
         }
 
-        var transportConfig = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase };
+        var transportConfig = AgentConfig.CreateUnpairedTransport(allowEnvironmentOverrides);
         services.AddSingleton(transportConfig);
         if (coordinator is null)
         {
