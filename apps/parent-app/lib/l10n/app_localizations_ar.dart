@@ -338,6 +338,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noLocationYet => 'لا يوجد موقع بعد';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'في $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'قرب $place';
+  }
+
+  @override
   String get screenTime => 'وقت الشاشة';
 
   @override

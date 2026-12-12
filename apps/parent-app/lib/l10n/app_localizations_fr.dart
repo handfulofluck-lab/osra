@@ -335,6 +335,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get noLocationYet => 'Aucune position pour le moment';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'À $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'Près de $place';
+  }
+
+  @override
   String get screenTime => 'Temps d’écran';
 
   @override

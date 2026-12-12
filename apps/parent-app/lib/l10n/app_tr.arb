@@ -1632,5 +1632,7 @@
   "stWeekend": "Hafta sonu",
   "stWhereTimeWent": "Bugünkü kullanım dağılımı",
   "alertTitleBatteryExemptionLost": "Pil ayarı dikkat gerektiriyor",
-  "alertBodyBatteryExemptionLost": "Bu telefon OSRA'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın."
+  "alertBodyBatteryExemptionLost": "Bu telefon OSRA'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın.",
+  "childLocationAtPlace": "{place} konumunda",
+  "childLocationNearPlace": "{place} yakınında"
 }
