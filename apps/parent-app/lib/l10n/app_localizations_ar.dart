@@ -3955,7 +3955,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialAlertPreviewNoPermissionBody =>
-      'اطلب من مدير العائلة منحك صلاحية «التواصل» لعرض المعاينة المشفّرة. ما زالت تفاصيل التنبيه وإرشادات الحديث مع طفلك متاحة هنا.';
+      'اطلب من مدير العائلة منحك صلاحية «وسائل التواصل الاجتماعي» لعرض المعاينة المشفّرة. ما زالت تفاصيل التنبيه وإرشادات الحديث مع طفلك متاحة هنا.';
 
   @override
   String get socialAlertPreviewExpiredTitle => 'لم تعد المعاينة متاحة';
