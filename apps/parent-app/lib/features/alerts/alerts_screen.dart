@@ -32,6 +32,7 @@ import 'sos_alert_actions.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapIsAvailable;
 import '../../push/sos_fix_text.dart';
+import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
@@ -101,10 +102,18 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
     if (prev != null &&
         prev.requestedScreenTimeMinutes != null &&
-        prev.acknowledged &&
+        (prev.acknowledged || prev.timeRequestResolution != null) &&
         (!a.acknowledged ||
             (prev.timeRequestResolution != null &&
                 a.timeRequestResolution == null))) {
+      continue;
+    }
+    if (prev != null &&
+        isAccessRequestAlert(prev) &&
+        (prev.acknowledged || hasParentRequestResolution(prev)) &&
+        (!a.acknowledged ||
+            (hasParentRequestResolution(prev) &&
+                !hasParentRequestResolution(a)))) {
       continue;
     }
     if (prev != null &&
@@ -124,10 +133,8 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   }
   final merged = byId.values.toList();
   merged.sort((a, b) {
-    final aPinned =
-        isParentDecisionAlert(a) && !a.acknowledged && !a.timeRequestExpired;
-    final bPinned =
-        isParentDecisionAlert(b) && !b.acknowledged && !b.timeRequestExpired;
+    final aPinned = isParentDecisionAlert(a) && isPendingParentRequest(a);
+    final bPinned = isParentDecisionAlert(b) && isPendingParentRequest(b);
     if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
@@ -362,10 +369,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       return;
     }
     // Feature #16: conversation-coach card for AI/social alert categories.
-    // UI/UX Bureau (#760): an operational ring alert needs no coaching.
-    final coachCard = alert.category == 'ring'
-        ? null
-        : coachCardFor(alert.category, _concernTypesOf(alert));
+    // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
+    // site or app, requests, tamper and anything unknown get none.
+    final coachCard = coachCardForAlert(
+        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -383,9 +390,15 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: Text(
-                      l10n.alertTitleFor(alert.category, alert.title,
-                          isEnglish: dialogContext.localeName.startsWith('en'),
-                          tamperType: alert.metadata['type']?.toString()),
+                      l10n.alertTitleFor(
+                        alert.category,
+                        alert.title,
+                        isEnglish: dialogContext.localeName.startsWith('en'),
+                        tamperType: alert.metadata['type']?.toString(),
+                        childName: (alert.metadata['bodyParams'] as Map?)?[
+                                'childName']
+                            ?.toString(),
+                      ),
                       style: Theme.of(dialogContext).textTheme.titleMedium)),
             ],
           ),
@@ -413,6 +426,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       l10n: l10n,
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
+                      childName: childName,
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     return Text(localizedBody);
@@ -506,6 +520,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                 child: Text(l10n.blockThisApp),
               ),
             ],
+            // #1066 Part E: a first-use alert is not a request — the app is installed and already
+            // open — so it offers only Block. Allow would be a promise the app can keep only by
+            // rewriting a rule the child already obeyed.
+            if (alert.category == 'app_first_used')
+              FilledButton(
+                onPressed: () => _blockRequestedApp(dialogContext, alert),
+                child: Text(l10n.blockThisApp),
+              ),
             // #672 UI/UX: an SOS that carried a fix gets one tap to the place, on the same family map the
             // tab shows. One **filled** button, and it is the one that works (#743 UI/UX review): on a build
             // #672/#743 UI/UX: the one filled button is the one that works, and the stacked order is set in
@@ -592,7 +614,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       final body = ruleSet.toJson();
       final pkg = '${alert.metadata['packageId'] ?? ''}'.trim();
       if (pkg.isEmpty)
-        throw StateError('install_request alert has no packageId');
+        throw StateError('${alert.category} alert has no packageId');
       (body['appRules'] as List).add({
         'packageId': pkg,
         'appName': '${alert.metadata['appName'] ?? pkg}',
@@ -640,17 +662,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final visible = bulk.visibleAlerts(_items);
     final pinned = visible
         .where((alert) =>
-            isParentDecisionAlert(alert) &&
-            !alert.acknowledged &&
-            !alert.timeRequestExpired)
+            isParentDecisionAlert(alert) && isPendingParentRequest(alert))
         .toList();
     // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
     final order = <String>[];
     for (final a in visible) {
       if (pinned.any((request) => request.id == a.id)) continue;
-      final ts = a.effectiveTimestamp;
-      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
+      final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
         order.add(day);

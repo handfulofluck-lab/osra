@@ -185,6 +185,8 @@
     <string name="c05_cat_proxies_vpn">الوكلاء وشبكات VPN</string>
     <string name="c05_cat_warez">القرصنة</string>
     <string name="c05_cat_ai_chatbots">روبوتات الدردشة بالذكاء الاصطناعي</string>
+    <string name="c05_cat_lgbt">مجتمع الميم</string>
+    <string name="site_page_blocked">هذه الصفحة محظورة من قبل والديك.</string>
     <string name="c05_cat_social_media">وسائل التواصل الاجتماعي</string>
     <string name="c05_cat_chat">الدردشة</string>
     <!-- C-05 (#1208 B7): Arabic Bureau finals for child-facing per-step permission copy (7209156693). -->
@@ -324,6 +326,7 @@
     <string name="pin_gate_reason_remove">إزالة الحماية تتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_ring">إيقاف الرنين يتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_settings">تغيير هذا الإعداد يتطلب رمز PIN للوالدين.\nأُرسل تنبيه إلى والدك أو والدتك.</string>
+    <string name="pin_gate_reason_parent_settings">فتح إعدادات الوالدين يتطلب رمز PIN للوالدين.</string>
 
     <string name="ring_title">🔔 هذا الهاتف يرنّ بطلب من والدك أو والدتك</string>
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
@@ -566,6 +569,8 @@
     <string name="c03_reply_granted_line">أضاف أهلك مزيدًا من وقت الشاشة.</string>
     <string name="c03_reply_declined_title">ليس اليوم</string>
     <string name="c03_reply_declined_line">لم يُضف أهلك وقتًا إضافيًا الآن.</string>
+    <string name="time_request_notice_approved">أضاف وليّ أمرك %1$s.</string>
+    <string name="time_request_notice_declined">ليس اليوم. لم يُضَف وقت.</string>
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
@@ -575,6 +580,8 @@
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">إعدادات الوالدين</string>
     <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="c01_finish_setup_title">إكمال الإعداد</string>
+    <string name="c01_finish_setup_subtitle">تبقّت خطوة أخيرة — اطلب من والدك أو والدتك (رمز PIN للوالدين)</string>
     <string name="pin_gate_settings_unlocked_hint">لإزالة أسرة، افتح أسرة ثم إعدادات الوالدين ثم أزل الحماية.</string>
 
     <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
@@ -590,4 +597,11 @@
     <!-- #1148: Arabic Language Bureau 7191839045 rule (space before waw, none after; no commas). -->
     <string name="adults_join_two">%1$s و%2$s</string>
     <string name="adults_join_three">%1$s و%2$s و%3$s</string>
+    <string name="repair_confirm_title">فصل الهاتف وإعادة إقرانه؟</string>
+    <string name="repair_confirm_body">ستتوقف حماية هذا الهاتف والتحكم فيه (القفل والرنين والتنبيهات) حتى تعيد إقرانه.</string>
+    <string name="repair_confirm_proceed">فصل وإعادة الإقران</string>
+    <string name="repair_confirm_cancel">إلغاء</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
+    <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
 </resources>

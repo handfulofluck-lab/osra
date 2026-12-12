@@ -48,6 +48,13 @@ public sealed class LocalRuleStore : IDisposable
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS bonus_command_receipts (
+            id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            applied INTEGER NOT NULL,
+            pending INTEGER NOT NULL DEFAULT 1
+        );
         """;
 
     private static string Today => DateTime.Now.ToString("yyyy-MM-dd");
@@ -314,10 +321,12 @@ public sealed class LocalRuleStore : IDisposable
     public int MinutesUsedToday() => QueryMinutes(null);
 
     /// <summary>Bonus minutes granted today via bonus_time commands (Feature #10).</summary>
-    public int BonusMinutesToday()
+    public int BonusMinutesToday() => BonusMinutesOn(DateTime.Now);
+
+    internal int BonusMinutesOn(DateTime day)
     {
         EnsureOpen();
-        lock (_gate) return QueryBonusMinutes();
+        lock (_gate) return QueryBonusMinutes(day);
     }
 
     /// <summary>
@@ -325,22 +334,85 @@ public sealed class LocalRuleStore : IDisposable
     /// of the agent_state key, so the counter resets at day rollover exactly like app_usage;
     /// old days' rows are kept (same retention behaviour as app_usage).
     /// </summary>
-    public void AddBonusMinutes(int minutes)
+    public void AddBonusMinutes(int minutes) => AddBonusMinutes(minutes, DateTime.Now);
+
+    internal void AddBonusMinutes(int minutes, DateTime day)
     {
         if (minutes <= 0) return;
         EnsureOpen();
+        lock (_gate) WriteBonusMinutes(minutes, day);
+    }
+
+    internal void RecordBonusCommand(string deviceId, string commandId, int minutes, DateTime day)
+    {
+        EnsureOpen();
         lock (_gate)
         {
-            var total = QueryBonusMinutes() + minutes;
-            using var cmd = _db!.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO agent_state (key, value) VALUES ($k, $v)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            using var transaction = _db!.BeginTransaction();
+            using var command = _db.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO bonus_command_receipts (id, device_id, day, applied)
+                VALUES ($id, $device, $day, $applied) ON CONFLICT(id) DO NOTHING
                 """;
-            cmd.Parameters.AddWithValue("$k", $"bonusMinutes:{Today}");
-            cmd.Parameters.AddWithValue("$v", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            cmd.ExecuteNonQuery();
+            command.Parameters.AddWithValue("$id", commandId);
+            command.Parameters.AddWithValue("$device", deviceId);
+            command.Parameters.AddWithValue("$day", day.ToString("yyyy-MM-dd"));
+            command.Parameters.AddWithValue("$applied", minutes > 0 ? 1 : 0);
+            if (command.ExecuteNonQuery() == 1 && minutes > 0)
+                WriteBonusMinutes(minutes, day, transaction);
+            transaction.Commit();
         }
+    }
+
+    internal IReadOnlyList<(string CommandId, bool Applied)> PendingBonusReceipts(string deviceId)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var command = _db!.CreateCommand();
+            command.CommandText = """
+                SELECT id, applied FROM bonus_command_receipts
+                WHERE device_id = $device AND pending = 1
+                ORDER BY day, rowid LIMIT 20
+                """;
+            command.Parameters.AddWithValue("$device", deviceId);
+            using var reader = command.ExecuteReader();
+            var receipts = new List<(string, bool)>();
+            while (reader.Read()) receipts.Add((reader.GetString(0), reader.GetBoolean(1)));
+            return receipts;
+        }
+    }
+
+    internal void CompleteBonusReceipt(string deviceId, string commandId, DateTime now)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var command = _db!.CreateCommand();
+            command.CommandText = """
+                UPDATE bonus_command_receipts SET pending = 0 WHERE id = $id AND device_id = $device;
+                DELETE FROM bonus_command_receipts WHERE day < $earliest AND pending = 0;
+                """;
+            command.Parameters.AddWithValue("$id", commandId);
+            command.Parameters.AddWithValue("$device", deviceId);
+            command.Parameters.AddWithValue("$earliest", now.AddDays(-2).ToString("yyyy-MM-dd"));
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void WriteBonusMinutes(int minutes, DateTime day, SqliteTransaction? transaction = null)
+    {
+        var total = Math.Min(RuleSetSnapshot.NoDailyLimitMinutes, (long)QueryBonusMinutes(day, transaction) + minutes);
+        using var command = _db!.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        command.Parameters.AddWithValue("$k", $"bonusMinutes:{day:yyyy-MM-dd}");
+        command.Parameters.AddWithValue("$v", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Appends a request to the local URL log.</summary>
@@ -483,11 +555,12 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
-    private int QueryBonusMinutes()
+    private int QueryBonusMinutes(DateTime day, SqliteTransaction? transaction = null)
     {
         using var cmd = _db!.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
-        cmd.Parameters.AddWithValue("$k", $"bonusMinutes:{Today}");
+        cmd.Parameters.AddWithValue("$k", $"bonusMinutes:{day:yyyy-MM-dd}");
         var raw = cmd.ExecuteScalar() as string;
         return int.TryParse(raw, System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : 0;

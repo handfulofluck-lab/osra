@@ -774,6 +774,117 @@ run "armed_v11_swap_prep_renders_four_checkpoint_pins_and_config_override" {
   }
 }
 
+run "v11b_slot_serving_r14b_reads_and_preloads_the_override_key" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      v11b_sha256       = sha256("archive-r14b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      v11_model_sha256  = sha256("weights-eleven")
+      v11b_model_sha256 = sha256("weights-r14b")
+      thresholds_sha256 = sha256("thresholds")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: ignoring s3_keys leaves the v11b slot on own-model/v11b.tar.gz and breaks both checks.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_V11_S3_KEY", "own-model/v11.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/r14b.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_ARCHIVE_SHA256", sha256("archive-r14b")],
+        ["OSRA_STAGING_QA_V11B_MODEL_SHA256", sha256("weights-r14b")],
+        ["OSRA_OWN_MODEL_PRELOAD_TAGS", "v11,v11b,v9,v9b"],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ])
+    error_message = "A slot with an s3_keys override must load its archive from the override key."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource) == toset([
+      for key in ["v9", "v9b", "v11", "r14b"] : "${local.staging_model_bucket_arn}/own-model/${key}.tar.gz"
+    ])
+    error_message = "The analyzer read policy must follow the s3_keys override and drop the unused default key."
+  }
+}
+
+run "s3_keys_override_for_an_unpinned_slot_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "s3_keys_override_outside_own_model_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      s3_keys = {
+        v9b = "other/v9b.tar.gz"
+      }
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
 run "v11_swap_prep_rejects_unpinned_serving_config" {
   command = plan
 
@@ -2114,12 +2225,113 @@ run "staging_sms_wires_sender_mirror_secret_and_task_role" {
       aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn,
       strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "sms-voice:SendTextMessage"),
       strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-email-mirror-Z95MQV"),
+      length(aws_iam_role_policy.staging_api_whatsapp) == 0,
+      alltrue([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name != "OTP_CHANNEL"]),
     ])
     error_message = "staging_sms must wire SMS_PROVIDER=aws, SMS_ORIGINATION_IDENTITY, OSRA_STAGING_SMS_EMAIL_MIRROR secret, and task-role sms-voice:SendTextMessage in staging"
   }
 }
 
-run "production_refuses_staging_sms" {
+run "staging_whatsapp_grants_only_the_linked_sender_and_preserves_sms" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      sms_region              = "eu-north-1"
+      email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
+    }
+    staging_whatsapp = {
+      phone_number_id    = "phone-number-id-0123456789abcdef0123456789abcdef"
+      template_name      = "osra_other_verification_code"
+      template_language  = "ar"
+      template_languages = ["fr", "ar"]
+    }
+  }
+
+  # Mutants include a wildcard or second action, keeping the API ID prefix in the resource ARN,
+  # using a different sender in the environment, or setting SMS to the WhatsApp region.
+  assert {
+    condition = (
+      jsonencode(jsondecode(aws_iam_role_policy.staging_api_whatsapp[0].policy).Statement) == jsonencode([{
+        Effect   = "Allow"
+        Action   = "social-messaging:SendWhatsAppMessage"
+        Resource = "arn:aws:social-messaging:eu-central-1:000000000000:phone-number-id/0123456789abcdef0123456789abcdef"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = "eu-central-1" }
+        }
+      }]) &&
+      aws_iam_role_policy.staging_api_whatsapp[0].role == aws_iam_role.staging_api_task[0].id &&
+      aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn
+    )
+    error_message = "The staging API role must send WhatsApp messages from exactly the linked Frankfurt sender."
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OTP_CHANNEL"]) == "whatsapp",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_WHATSAPP_REGION"]) == "eu-central-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID"]) == var.staging_whatsapp.phone_number_id,
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_NAME"]) == "osra_other_verification_code",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANG"]) == "ar",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANGS"]) == "ar,fr",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_META_API_VERSION"]) == "v25.0",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_SMS_REGION"]) == "eu-north-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == var.staging_sms.email_mirror_secret_arn,
+    ])
+    error_message = "Live WhatsApp must use its configured phone and template while the existing SMS provider, region and mirror stay in place."
+  }
+}
+
+run "staging_whatsapp_defaults_to_the_fallback_template" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_whatsapp = {
+      phone_number_id = "phone-number-id-0123456789abcdef0123456789abcdef"
+    }
+  }
+
+  # A default list of all locales would try templates Meta may not have approved yet.
+  assert {
+    condition = alltrue([
+      aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "WHATSAPP_TEMPLATE_LANG"]) == "en",
+      alltrue([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name != "WHATSAPP_TEMPLATE_LANGS"]),
+    ])
+    error_message = "Without approved locales, the staging sender must use its English fallback and still have a sending role."
+  }
+}
+
+run "staging_whatsapp_refuses_a_wildcard_sender" {
+  command = plan
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_whatsapp = {
+      phone_number_id = "phone-number-id-*"
+    }
+  }
+
+  expect_failures = [var.staging_whatsapp]
+}
+
+run "production_refuses_staging_messaging" {
   command = plan
 
   variables {
@@ -2160,9 +2372,12 @@ run "production_refuses_staging_sms" {
       origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
       email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
     }
+    staging_whatsapp = {
+      phone_number_id = "phone-number-id-0123456789abcdef0123456789abcdef"
+    }
   }
 
-  expect_failures = [var.staging_sms]
+  expect_failures = [var.staging_sms, var.staging_whatsapp]
 }
 
 # #1398: routine device check-ins on their own hostname, on an ALB without WAF that forwards nothing else.
@@ -2238,4 +2453,53 @@ run "device_hostname_serves_only_device_routes_without_waf" {
     condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
     error_message = "the API must advertise the device hostname"
   }
+}
+
+# 10 Dec: real sandbox SMS from Frankfurt to verified destination numbers, no simulator or mirror.
+run "staging_sms_real_frankfurt_sandbox" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      sms_region           = "eu-central-1"
+      allowed_countries    = "AE,QA,EG"
+      code_hmac_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-code-hmac-AbC123"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_SMS_REGION"]) == "eu-central-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_ALLOWED_COUNTRIES"]) == "AE,QA,EG",
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if x.name == "SMS_ORIGINATION_IDENTITY"]) == 0,
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == 0,
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "SMS_CODE_HMAC_SECRET"]) == "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-code-hmac-AbC123",
+      strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "arn:aws:sms-voice:eu-central-1:000000000000:*"),
+      strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-code-hmac-AbC123"),
+    ])
+    error_message = "real staging SMS must send from Frankfurt with the code HMAC secret, the country list, and no simulator identity or mirror"
+  }
+}
+
+run "staging_sms_refuses_other_sms_region" {
+  command = plan
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      sms_region = "us-east-1"
+    }
+  }
+
+  expect_failures = [var.staging_sms]
 }

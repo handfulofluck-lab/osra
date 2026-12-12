@@ -2,4 +2,16 @@
     <string name="full_update_channel">OSRA ایپ اپ ڈیٹس</string>
     <string name="full_update_install">OSRA کو اپ ڈیٹ کی ضرورت ہے۔ انسٹال کرنے کے لیے ٹیپ کریں۔</string>
     <string name="full_update_permission">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت درکار ہے۔ ترتیبات کھولنے کے لیے ٹیپ کریں۔</string>
+    <string name="full_update_guide_title">OSRA اپ ڈیٹ کریں</string>
+    <string name="full_update_guide_body">Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ اگلی اسکرین پر بہر حال انسٹال کریں پر ٹیپ کریں۔</string>
+    <string name="full_update_guide_step_scan">Google Play Protect اپ ڈیٹ اسکین کرتا ہے</string>
+    <string name="full_update_guide_step_install_anyway">بہر حال انسٹال کریں پر ٹیپ کریں</string>
+    <string name="full_update_guide_step_done">اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے</string>
+    <string name="full_update_guide_anim_scan_title">Play Protect اسکین</string>
+    <string name="full_update_guide_anim_tap_button">بہر حال انسٹال کریں</string>
+    <string name="full_update_guide_anim_done_title">اپ ڈیٹ مکمل</string>
+    <string name="full_update_guide_continue">انسٹال جاری رکھیں</string>
+    <string name="full_update_guide_not_now">ابھی نہیں</string>
+    <string name="full_update_blocked_title">OSRA کو اپ ڈیٹ کی ضرورت ہے</string>
+    <string name="full_update_blocked_body">انسٹال کرنے کے لیے ٹیپ کریں، یا اپنے والدین سے پوچھیں۔</string>
 </resources>

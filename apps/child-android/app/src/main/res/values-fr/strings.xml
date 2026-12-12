@@ -131,6 +131,8 @@
     <string name="c05_cat_proxies_vpn">Proxys et VPN</string>
     <string name="c05_cat_warez">Piratage</string>
     <string name="c05_cat_ai_chatbots">Chatbots IA</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Cette page est bloquée par votre parent.</string>
     <string name="c05_cat_social_media">Réseaux sociaux</string>
     <string name="c05_cat_chat">Chat</string>
     <string name="c05_grant_accessibility_title">Accessibilité</string>
@@ -251,6 +253,7 @@
     <string name="pin_gate_reason_remove">Le code parental est nécessaire pour retirer la protection.</string>
     <string name="pin_gate_reason_ring">Le code parental est nécessaire pour arrêter la sonnerie.</string>
     <string name="pin_gate_reason_settings">Le code parental est nécessaire pour modifier ce paramètre.\nVotre parent a été prévenu.</string>
+    <string name="pin_gate_reason_parent_settings">Le code parental est nécessaire pour ouvrir les paramètres parent.</string>
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>
@@ -456,6 +459,8 @@
     <string name="c03_reply_granted_line">Votre parent vous a accordé plus de temps d’écran.</string>
     <string name="c03_reply_declined_title">Pas aujourd’hui</string>
     <string name="c03_reply_declined_line">Votre parent n’a pas ajouté de temps supplémentaire pour le moment.</string>
+    <string name="time_request_notice_approved">Ton parent a ajouté %1$s.</string>
+    <string name="time_request_notice_declined">Pas aujourd’hui. Aucun temps n’a été ajouté.</string>
     <string name="c03_sent_to_line">Envoyée à %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Aucune limite quotidienne de temps d’écran n’est active en ce moment.</string>
     <string name="c03_footer_honest">Vous verrez la réponse dans Demandes. Une demande à la fois.</string>
@@ -464,6 +469,8 @@
     <string name="onboarding_grant_updates_button">Ouvrir les paramètres</string>
     <string name="c01_parent_settings">Paramètres parent</string>
     <string name="c01_parent_settings_subtitle">Associer à nouveau ou retirer la protection (code parental)</string>
+    <string name="c01_finish_setup_title">Terminer la configuration</string>
+    <string name="c01_finish_setup_subtitle">Dernière étape restante — demandez à votre parent (code parental)</string>
     <string name="pin_gate_settings_unlocked_hint">Pour désinstaller OSRA, ouvrez OSRA, puis Paramètres parent, puis Retirer la protection.</string>
     <string name="location_off_block_pill">Localisation désactivée</string>
     <string name="location_off_block_title">Réactivez la localisation</string>
@@ -474,4 +481,11 @@
     <!-- #1148 Draft: Codex 7519731919 French values pending Kimi-Mac Bureau review -->
     <string name="adults_join_two">%1$s et %2$s</string>
     <string name="adults_join_three">%1$s, %2$s et %3$s</string>
+    <string name="repair_confirm_title">Déconnecter et associer à nouveau ?</string>
+    <string name="repair_confirm_body">Ce téléphone ne sera plus protégé ni contrôlé (verrouillage, sonnerie et alertes) tant que vous ne l’aurez pas reconnecté.</string>
+    <string name="repair_confirm_proceed">Déconnecter et associer</string>
+    <string name="repair_confirm_cancel">Annuler</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Paramètre de batterie modifié</string>
+    <string name="battery_drop_notice_body">Votre téléphone a cessé de laisser OSRA fonctionner en arrière-plan. Appuyez pour remettre la batterie sur « Aucune restriction ».</string>
 </resources>

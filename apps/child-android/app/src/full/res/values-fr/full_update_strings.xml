@@ -2,4 +2,16 @@
     <string name="full_update_channel">Mises à jour d’OSRA</string>
     <string name="full_update_install">Une mise à jour d’OSRA est nécessaire. Touchez pour l’installer.</string>
     <string name="full_update_permission">OSRA doit être autorisé à installer ses mises à jour. Touchez pour ouvrir les paramètres.</string>
+    <string name="full_update_guide_title">Mettre à jour OSRA</string>
+    <string name="full_update_guide_body">Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » sur l’écran suivant.</string>
+    <string name="full_update_guide_step_scan">Google Play Protect analyse la mise à jour</string>
+    <string name="full_update_guide_step_install_anyway">Appuyez sur « Installer quand même »</string>
+    <string name="full_update_guide_step_done">La mise à jour se termine automatiquement</string>
+    <string name="full_update_guide_anim_scan_title">Analyse Play Protect</string>
+    <string name="full_update_guide_anim_tap_button">Installer quand même</string>
+    <string name="full_update_guide_anim_done_title">Mis à jour</string>
+    <string name="full_update_guide_continue">Continuer l’installation</string>
+    <string name="full_update_guide_not_now">Plus tard</string>
+    <string name="full_update_blocked_title">OSRA doit être mis à jour</string>
+    <string name="full_update_blocked_body">Touche pour l’installer, ou demande à ton parent.</string>
 </resources>

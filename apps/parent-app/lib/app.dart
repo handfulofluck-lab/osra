@@ -20,6 +20,7 @@ import 'features/onboarding/setup_child_screen.dart';
 import 'features/onboarding/setup_done_screen.dart';
 import 'features/onboarding/setup_monitoring_screen.dart';
 import 'features/onboarding/setup_pair_screen.dart';
+import 'features/onboarding/setup_routine_screen.dart';
 import 'features/onboarding/startup_screen.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/pairing/pair_qr_screen.dart';
@@ -28,6 +29,7 @@ import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
+import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
@@ -53,7 +55,7 @@ import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
@@ -65,6 +67,7 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
   GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
   GoRoute(path: '/setup/child', builder: (_, __) => const SetupChildScreen()),
+  GoRoute(path: '/setup/routine', builder: (_, __) => const SetupRoutineScreen()),
   GoRoute(path: '/setup/pair', builder: (_, __) => const SetupPairScreen()),
   // Play decision 14 A: the parent picks the monitored apps here, between pairing and the hand-over, so the
   // first thing the family sees is a choice they made rather than a default.
@@ -105,7 +108,14 @@ final List<RouteBase> appRoutes = [
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
-  GoRoute(path: '/child/:id/pair', builder: (_, s) => PairingQrScreen(childId: s.pathParameters['id']!)),
+  // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
+  GoRoute(
+    path: '/child/:id/pair',
+    builder: (_, s) => RoutineBeforePairing(
+      childId: s.pathParameters['id']!,
+      child: PairingQrScreen(childId: s.pathParameters['id']!),
+    ),
+  ),
   GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
   GoRoute(
@@ -124,6 +134,7 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
+  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
   GoRoute(
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
@@ -178,6 +189,8 @@ final List<RouteBase> appRoutes = [
 
 final router = GoRouter(
   initialLocation: '/starting',
+  // #1714: an Undo snackbar leaves the screen with the page it belongs to.
+  observers: [UndoSnackBarRouteObserver()],
   refreshListenable: Listenable.merge([
     authRouterListenable,
     onboardingRouterListenable,
@@ -270,6 +283,7 @@ final router = GoRouter(
 
     final target = switch (onboarding.step) {
       OnboardingStep.welcome || OnboardingStep.signIn || OnboardingStep.addChild => '/setup/child',
+      OnboardingStep.routine => '/setup/routine',
       OnboardingStep.pair => '/setup/pair',
       OnboardingStep.monitoring => '/setup/monitoring',
       OnboardingStep.done => '/setup/done',

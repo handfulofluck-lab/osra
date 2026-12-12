@@ -585,8 +585,20 @@ describe("#1409 + osra-security#114: exact-match re-pair retirement, history pre
     // Location AND command history survived deletion; pending/delivered commands expired so stale locks never fire.
     expect(pings).toEqual([{ id: "p-1", childId: "child-1", deviceId: "dev-new", lat: 25.2, lng: 55.3 }]);
     expect(commands).toEqual([
-      { id: "cmd-pending", deviceId: "dev-new", type: "lock", status: "expired" },
-      { id: "cmd-delivered", deviceId: "dev-new", type: "pause_internet", status: "expired" },
+      {
+        id: "cmd-pending",
+        deviceId: "dev-new",
+        type: "lock",
+        status: "expired",
+        result: { reason: "not_delivered", cause: "device_repaired", supersededDeviceId: "dev-old" },
+      },
+      {
+        id: "cmd-delivered",
+        deviceId: "dev-new",
+        type: "pause_internet",
+        status: "expired",
+        result: { reason: "not_delivered", cause: "device_repaired", supersededDeviceId: "dev-old" },
+      },
       { id: "cmd-acked", deviceId: "dev-new", type: "ring", status: "acked" },
     ]);
 

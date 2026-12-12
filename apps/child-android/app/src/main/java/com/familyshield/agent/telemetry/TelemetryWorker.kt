@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.receivers.InstallCatchUp
 import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
 
@@ -41,7 +43,26 @@ class TelemetryWorker(
             entryPoint.usageReporter().aggregateAndUpload()
             // Roadmap 3.4: piggyback on the same tick; the reporter uploads only when the list changed.
             entryPoint.installedAppsReporter().reportIfChanged()
+            // #1066 A: the platform's own change feed catches installs the broadcast missed while the
+            // process was dead. Quiet on every tick but the one that follows an install.
+            InstallCatchUp(
+                context = applicationContext,
+                api = entryPoint.apiService(),
+                settings = entryPoint.agentSettings(),
+            ).scan()
             entryPoint.commsCapture().flush() // Feature #6 backstop alongside the 5-min in-process loop
+            // #1636: the baseline and the late-drop read. Last, and guarded, so a battery read can never fail or
+            // delay the upload above; only paired phones are watched.
+            runCatching {
+                val settings = entryPoint.agentSettings()
+                if (settings.isPaired()) {
+                    BatteryExemptionWatchdog.check(
+                        applicationContext,
+                        settings,
+                        BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE,
+                    )
+                }
+            }
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()

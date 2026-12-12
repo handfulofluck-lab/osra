@@ -5,12 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 
 /// How long \"Undo\" stays offered after Mark as reviewed before the server is told (#1562).
 const Duration kAckUndoWindow = Duration(seconds: 4);
+
+/// The same window for a parent using TalkBack or VoiceOver, who cannot reach "Undo" in four seconds
+/// (#1733, #1738, UI/UX Bureau). When it ends the snackbar leaves and the server is told.
+const Duration kAckAccessibleUndoWindow = Duration(seconds: 30);
 
 /// Calls `POST /v1/alerts/:id/ack` and invalidates every alert/home cache on
 /// [container] so every parent's Home card and detail view clears immediately
@@ -70,8 +75,9 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
   }
 
   /// UI/UX Bureau (#1562, 7447294404): one tap clears a safety alert for every parent, so it must be
-  /// undoable. The alert reads "Reviewed" at once and a snackbar offers Undo for [kAckUndoWindow];
-  /// the server is told only when the snackbar closes without Undo. No API change.
+  /// undoable. The alert reads "Reviewed" at once and a snackbar offers Undo for [kAckUndoWindow]
+  /// ([kAckAccessibleUndoWindow] with a screen reader); the server is told only when the snackbar closes
+  /// without Undo, which also happens at once when the app goes to the background (#1738). No API change.
   Future<void> _acknowledge() async {
     if (_saving || _acknowledged || widget.alert.acknowledged) return;
     final l10n = context.l10n;
@@ -104,16 +110,19 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
       await commit();
       return;
     }
-    final reason = await messenger
-        .showSnackBar(SnackBar(
-          key: ValueKey('alertAckUndoSnack-$alertId'),
-          content: Text(l10n.alertReviewed),
-          duration: kAckUndoWindow,
-          // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
-          persist: false,
-          action: SnackBarAction(label: l10n.undo, onPressed: () {}),
-        ))
-        .closed;
+    // #1714: one "Reviewed" snackbar at a time. Reviewing the next alert, or leaving this screen,
+    // closes this one as "not undone", so the review is saved and nothing replays on a later screen.
+    final reason = await showUndoSnackBar(
+      messenger,
+      key: ValueKey('alertAckUndoSnack-$alertId'),
+      message: l10n.alertReviewed,
+      undoLabel: l10n.undo,
+      duration: kAckUndoWindow,
+      // #1738: nothing is sent until this closes, so it may not stay for ever and may not outlive the app
+      // being put away. See [showUndoSnackBar].
+      accessibleWindow: kAckAccessibleUndoWindow,
+      onUndo: () {},
+    ).closed;
     if (reason == SnackBarClosedReason.action) {
       if (mounted) setState(() => _acknowledged = false);
       return;
