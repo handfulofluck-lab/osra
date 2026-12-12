@@ -75,21 +75,25 @@ internal object ChildUpdateSchedule {
             FullUpdateState.FOREGROUND_CONFIRM -> {
                 val confirmation = FullUpdateInstallActivity.pendingConfirmation(activity, action.sessionId)
                     ?: return shownUpdate
-                dialog.setMessage(R.string.full_update_blocked_body)
+                dialog.setMessage(R.string.full_update_ready_body)
                     .setPositiveButton(R.string.full_update_guide_continue) { _, _ -> runCatching { confirmation.send() } }
                     .setNegativeButton(R.string.full_update_guide_not_now, null)
             }
-            FullUpdateState.FOREGROUND_RETRY -> {
-                if (state.retainedUpdate()?.versionCode != action.version) return shownUpdate
-                dialog.setMessage(R.string.full_update_blocked_body)
-                    .setPositiveButton(R.string.full_update_guide_continue) { _, _ ->
+            FullUpdateState.FOREGROUND_RETRY, FullUpdateState.FOREGROUND_VERIFICATION_REFUSED -> {
+                val verifierRefused = action.action == FullUpdateState.FOREGROUND_VERIFICATION_REFUSED
+                dialog.setMessage(
+                    if (verifierRefused) R.string.full_update_verification_refused else R.string.full_update_ready_body,
+                )
+                if (state.retainedUpdate()?.versionCode == action.version) {
+                    dialog.setPositiveButton(R.string.full_update_guide_continue) { _, _ ->
                         activity.startActivity(FullUpdateInstallActivity.createIntent(activity, action.version))
-                    }
-                    .setNegativeButton(R.string.full_update_guide_not_now, null)
+                    }.setNegativeButton(R.string.full_update_guide_not_now, null)
+                } else if (verifierRefused) {
+                    dialog.setPositiveButton(android.R.string.ok, null)
+                } else {
+                    return shownUpdate
+                }
             }
-            FullUpdateState.FOREGROUND_VERIFICATION_REFUSED -> dialog
-                .setMessage(R.string.full_update_verification_refused)
-                .setPositiveButton(android.R.string.ok, null)
             else -> return shownUpdate
         }
         dialog.show()

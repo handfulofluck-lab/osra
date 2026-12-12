@@ -14,5 +14,6 @@
     <string name="full_update_guide_not_now">Not now</string>
     <string name="full_update_blocked_title">OSRA needs an update</string>
     <string name="full_update_blocked_body">Tap to install it, or ask your parent.</string>
+    <string name="full_update_ready_body">A new version of OSRA Kids is ready. Continue to install it.</string>
     <string name="full_update_verification_refused">Android blocked this update during verification. Ask your parent for help.</string>
 </resources>

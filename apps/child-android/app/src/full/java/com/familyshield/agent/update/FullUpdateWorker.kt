@@ -80,7 +80,7 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         }
 
         val updater = FullUpdater(applicationContext, policy)
-        if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store))) return
+        if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store, now))) return
         val retained = updater.findVerifiedRetained(manifest)
         val refusal = if (retained != null) {
             Log.i(TAG, "update_retry_retained")
@@ -307,9 +307,10 @@ internal class FullUpdateState(context: Context) {
         .commit()
 
     fun mayShowPermissionNotice(version: Long, now: Long): Boolean {
-        val previous = prefs.getLong("last_permission_prompt_at", 0L)
-        return prefs.getLong("last_permission_prompt_version", 0L) != version || now < previous ||
-            now - previous >= PROMPT_INTERVAL_MS
+        return FullUpdateRetryPolicy.mayNotify(
+            version, now, prefs.getLong("last_permission_prompt_version", 0L),
+            prefs.getLong("last_permission_prompt_at", 0L),
+        )
     }
 
     fun permissionNoticePosted(version: Long, at: Long) {
@@ -317,8 +318,18 @@ internal class FullUpdateState(context: Context) {
             .putLong("last_permission_prompt_at", at).apply()
     }
 
+    fun mayShowInstallNotice(version: Long, now: Long): Boolean =
+        FullUpdateRetryPolicy.mayNotify(
+            version, now, prefs.getLong("last_install_notice_version", 0L),
+            prefs.getLong("last_install_notice_at", 0L),
+        )
+
+    fun installNoticePosted(version: Long, at: Long) {
+        prefs.edit().putLong("last_install_notice_version", version)
+            .putLong("last_install_notice_at", at).apply()
+    }
+
     companion object {
-        private const val PROMPT_INTERVAL_MS = 6 * 60 * 60 * 1000L
         const val FOREGROUND_CONFIRM = "confirm"
         const val FOREGROUND_RETRY = "retry"
         const val FOREGROUND_VERIFICATION_REFUSED = "verification_refused"
