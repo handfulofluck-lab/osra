@@ -180,7 +180,7 @@
   "commandRefusedLocationPermission": "{command} tidak terkirim ke {device}: ponsel tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.",
   "commandRefusedLockScreen": "Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.",
   "commandRefusedLockScreenIos": "Buka OSRA Kids di iPhone anak Anda dan izinkan akses ke Durasi Layar.",
-  "commandRefusedLockScreenUnknownDevice": "Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah pemberian izin.",
+  "commandRefusedLockScreenUnknownDevice": "Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah izin.",
   "commandRefusedWebFilter": "Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.",
   "commandRefusedWebFilterStart": "Jeda internet tidak dapat dimulai di ponsel anak Anda. Buka OSRA Kids di sana dan coba lagi.",
   "commandRefusedUnsupportedCommand": "Perintah ini memerlukan versi OSRA Kids yang lebih baru di ponsel anak Anda.",

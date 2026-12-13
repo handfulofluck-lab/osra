@@ -666,7 +666,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get commandRefusedLockScreenUnknownDevice =>
-      'Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah pemberian izin.';
+      'Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah izin.';
 
   @override
   String get commandRefusedWebFilter =>
