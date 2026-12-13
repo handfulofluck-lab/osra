@@ -1809,5 +1809,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔"
+  "alertBodyHelplineVisitNoName": "کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
+  "usageArchiveTailLabel": "ٹائم زون اپ ڈیٹ سے پہلے"
 }
