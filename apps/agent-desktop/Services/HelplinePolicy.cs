@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace FamilyShield.Agent.Services;
 
 /// <summary>
@@ -99,5 +101,60 @@ public static class HelplinePolicy
         if (colon >= 0) host = host[..colon];
         host = NormalizeDomain(host);
         return host.Length > 0 ? (host, path) : null;
+    }
+}
+
+/// <summary>
+/// #1827: Per-service per-UTC-day helpline alert tracker for Windows. Marks a day's dedupe key as
+/// sent ONLY after the API POST succeeds (`true`), so a transient network failure retries on the
+/// next visit while concurrent requests for the same service coalesce via `_inFlight`.
+/// </summary>
+public sealed class HelplineAlertTracker
+{
+    private readonly ConcurrentDictionary<string, byte> _sentByDay = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _inFlight = new(StringComparer.Ordinal);
+
+    public async Task<bool> TrySendOnceAsync(
+        string serviceId,
+        DateTime utcNow,
+        Func<string, Task<bool>> postAsync)
+    {
+        var normalized = serviceId.Trim().ToLowerInvariant();
+        if (normalized.Length == 0) return false;
+        var key = HelplinePolicy.DedupeKey(normalized, utcNow);
+        if (_sentByDay.ContainsKey(key)) return false;
+        if (!_inFlight.TryAdd(key, 0)) return false;
+
+        try
+        {
+            var ok = await postAsync(key).ConfigureAwait(false);
+            if (ok)
+            {
+                _sentByDay.TryAdd(key, 0);
+                PruneOldDays(utcNow);
+            }
+            return ok;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            _inFlight.TryRemove(key, out _);
+        }
+    }
+
+    private void PruneOldDays(DateTime utcNow)
+    {
+        if (_sentByDay.Count <= 256) return;
+        var suffix = $":{utcNow:yyyy-MM-dd}";
+        foreach (var existing in _sentByDay.Keys)
+        {
+            if (!existing.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                _sentByDay.TryRemove(existing, out _);
+            }
+        }
     }
 }
