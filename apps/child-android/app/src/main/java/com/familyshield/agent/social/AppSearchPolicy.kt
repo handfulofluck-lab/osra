@@ -692,7 +692,9 @@ object AppSearchPolicy {
             }
         }
 
-        val googleDirectMatch = if (target is Target.GoogleApp && focusedField == null) {
+        // Computed while an input is focused too, so the tracker can record a results page that was
+        // already on screen during the edit and never treat it as a fresh confirmation (#1866 review).
+        val googleDirectMatch = if (target is Target.GoogleApp) {
             googleAppDirectSearchWithTitle(nodes)
         } else {
             null

@@ -227,6 +227,130 @@ class AppAndGoogleSearch1815Test {
         }
     }
 
+    private fun srpScreen(pkg: String, query: String): AccessibilityNodeInfo = mockNode(
+        pkg = pkg,
+        className = "android.widget.FrameLayout",
+        children = listOf(
+            mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = query,
+            ),
+            mockNode(pkg = pkg, className = "android.webkit.WebView"),
+        ),
+    )
+
+    private fun editingOverResults(pkg: String, typed: String, previous: String): Pair<AccessibilityNodeInfo, AccessibilityNodeInfo> {
+        val box = mockNode(
+            pkg = pkg,
+            viewId = "$pkg:id/googleapp_search_box",
+            className = "android.widget.EditText",
+            text = typed,
+            focused = true,
+            editable = true,
+        )
+        val previousBar = mockNode(
+            pkg = pkg,
+            viewId = "$pkg:id/googleapp_srp_search_box_text",
+            className = "android.widget.TextView",
+            text = previous,
+        )
+        return box to mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(previousBar, box))
+    }
+
+    @Test
+    fun `google app abandoned edit over an earlier results page never re-emits the earlier query`() {
+        // #1866 review (Codex 7678352394), M3: the earlier results bar is still on screen while a different
+        // query is edited; the edit is abandoned and the same bar returns. Expected: no new event.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val first = CountDownLatch(1)
+            val capture = buildCapture(posted, first)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            assertTrue(first.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+
+            // Past the 60 s dedupe window, so only the new guard can keep this silent.
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 71_000L, foregroundPackage = pkg)
+            assertEquals("unchanged results bar after an abandoned edit must not emit", 1, posted.size)
+
+            // Same for an edit that leaves the text as it was and closes (stale exact echo).
+            val (sameBox, sameEditing) = editingOverResults(pkg, typed = "zzqx old", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = sameBox), { sameEditing }, nowMs = 140_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 141_000L, foregroundPackage = pkg)
+            assertEquals("re-showing the same results without a submit must not emit", 1, posted.size)
+        }
+    }
+
+    @Test
+    fun `google app edit over an earlier results page captures when the results bar changes to the submitted query`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(2)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx new") }, nowMs = 71_000L, foregroundPackage = pkg)
+
+            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertEquals(2, posted.size)
+            assertEquals("zzqx new", posted[1].query)
+            assertEquals("google_app", posted[1].engine)
+        }
+    }
+
+    @Test
+    fun `google app search confirmed but deduplicated is reported as dedupe, not as a missed confirmation`() {
+        // #1866 review: after Chrome already uploaded the query, the Google app confirmation is dropped by the
+        // shared 60 s dedupe. The tracker must say so, so SearchCapture logs `dedupe` and not `not_confirmed` (M4).
+        val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+        val tracker = AppSearchTracker()
+        assertTrue(tracker.accept("google", "zzqx", 500L))
+
+        val typing = AppSearchPolicy.observeScreen(
+            target = AppSearchPolicy.Target.GoogleApp,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_search_box",
+                    className = "android.widget.EditText",
+                    text = "zzqx",
+                    isEditable = true,
+                    isFocused = true,
+                ),
+            ),
+            activeDraftViewId = null,
+        )
+        assertNull(tracker.onScreenObserved(pkg, AppSearchPolicy.Target.GoogleApp, typing, isWindowStateChanged = false, nowMs = 1_000L))
+        assertFalse(tracker.consumeDeduped())
+
+        val results = AppSearchPolicy.observeScreen(
+            target = AppSearchPolicy.Target.GoogleApp,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.TextView",
+                    text = "zzqx",
+                ),
+                AppSearchPolicy.NodeSnapshot(className = "android.webkit.WebView"),
+            ),
+            activeDraftViewId = tracker.activeDraftViewIdFor(pkg),
+        )
+        assertNull(tracker.onScreenObserved(pkg, AppSearchPolicy.Target.GoogleApp, results, isWindowStateChanged = true, nowMs = 2_000L))
+        assertTrue("confirmed-but-deduplicated must be reported", tracker.consumeDeduped())
+        assertFalse("the flag is read once", tracker.consumeDeduped())
+        assertFalse(tracker.hasDraftFor(pkg))
+    }
+
     @Test
     fun `google app results bar rule ignores placeholders, editable boxes and other ids`() {
         val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE

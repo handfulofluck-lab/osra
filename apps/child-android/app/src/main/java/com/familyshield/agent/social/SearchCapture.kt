@@ -597,7 +597,9 @@ class SearchCapture internal constructor(
             if (captured == null) {
                 // A draft that disappears without a capture means the results screen wasn't
                 // recognised: log it (rate-limited, no query text) so a miss is visible on device.
-                if (hadDraft && !appTracker.hasDraftFor(pkg)) {
+                if (appTracker.consumeDeduped()) {
+                    logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.DEDUPED, nowMs)
+                } else if (hadDraft && !appTracker.hasDraftFor(pkg)) {
                     logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NOT_CONFIRMED, nowMs)
                 }
                 return

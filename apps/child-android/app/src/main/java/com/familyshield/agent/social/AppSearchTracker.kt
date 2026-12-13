@@ -43,6 +43,14 @@ class AppSearchTracker(
 
     private var activeDraft: Draft? = null
     private val recent = LinkedHashMap<String, Long>()
+    private var lastWasDeduped = false
+
+    /** True once after [onScreenObserved] confirmed a search that the 60-second dedupe then dropped. */
+    fun consumeDeduped(): Boolean {
+        val deduped = lastWasDeduped
+        lastWasDeduped = false
+        return deduped
+    }
 
     fun hasDraft(): Boolean = activeDraft != null
 
@@ -107,6 +115,7 @@ class AppSearchTracker(
             else -> return null
         }
 
+        lastWasDeduped = false
         // Expire stale drafts before inspecting the new screen.
         activeDraft?.let { existing ->
             if (existing.packageId != packageId || isExpired(existing.updatedAtMs, nowMs, draftTtlMs)) {
@@ -121,7 +130,8 @@ class AppSearchTracker(
                 activeDraft = null
             } else {
                 val visibleTitlesNow = observation.resultsTitleCandidates
-                    .mapNotNull(AppSearchPolicy::normalizeResultsTitleCandidate)
+                    .mapNotNull(AppSearchPolicy::normalizeResultsTitleCandidate) +
+                    listOfNotNull(observation.googleDirectTitle)
                 val visibleEchoesNow = observation.unfocusedSearchEchoes.map { it.lowercase() }
                 val existing = activeDraft
                 if (existing != null && existing.packageId == packageId) {
@@ -212,7 +222,14 @@ class AppSearchTracker(
                 }
                 // Search EditText was replaced by a non-editable results bar/header echoing the draft.
                 exactEcho -> {
-                    if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults) {
+                    // Google app: a results bar that already showed this query during the edit is the old
+                    // page coming back after an abandoned edit, not a submit (#1866 review).
+                    val staleGoogleEcho = target is AppSearchPolicy.Target.GoogleApp &&
+                        draft.query.lowercase() in draft.visibleEchoesWhileFocused &&
+                        freshGoogleDirect == null
+                    if (staleGoogleEcho) {
+                        null
+                    } else if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults) {
                         draft.query
                     } else {
                         null
@@ -230,8 +247,11 @@ class AppSearchTracker(
                 } else {
                     draft.source
                 }
-                if (confirmedQuery.length >= MIN_QUERY_CHARS && accept(draft.dedupeScope, confirmedQuery, nowMs)) {
-                    return CapturedSearch(engine = draft.engine, query = confirmedQuery, source = finalSource)
+                if (confirmedQuery.length >= MIN_QUERY_CHARS) {
+                    if (accept(draft.dedupeScope, confirmedQuery, nowMs)) {
+                        return CapturedSearch(engine = draft.engine, query = confirmedQuery, source = finalSource)
+                    }
+                    lastWasDeduped = true
                 }
                 return null
             }
@@ -249,12 +269,15 @@ class AppSearchTracker(
         // (e.g. from the home-screen Google search bar widget or Discover quick search).
         if (target is AppSearchPolicy.Target.GoogleApp && observation.googleDirectQuery != null) {
             val query = observation.googleDirectQuery
-            if (query.length >= MIN_QUERY_CHARS && accept(dedupeScope, query, nowMs)) {
-                return CapturedSearch(
-                    engine = AppSearchPolicy.GOOGLE_APP_ENGINE,
-                    query = query,
-                    source = SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_RESULTS,
-                )
+            if (query.length >= MIN_QUERY_CHARS) {
+                if (accept(dedupeScope, query, nowMs)) {
+                    return CapturedSearch(
+                        engine = AppSearchPolicy.GOOGLE_APP_ENGINE,
+                        query = query,
+                        source = SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_RESULTS,
+                    )
+                }
+                lastWasDeduped = true
             }
         }
 
