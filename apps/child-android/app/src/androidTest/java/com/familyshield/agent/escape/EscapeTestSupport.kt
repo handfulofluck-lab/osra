@@ -154,13 +154,13 @@ internal object EscapeTestSupport {
     fun findNonEssentialLaunchableApp(context: Context): TargetAppIntent {
         val pm = context.packageManager
         val preferred = listOf(
-            "com.android.chrome",
             "com.google.android.deskclock",
-            "com.google.android.calendar",
             "com.google.android.calculator",
             "com.android.calculator2",
+            "com.google.android.calendar",
             "com.google.android.contacts",
             "com.android.contacts",
+            "com.android.chrome",
             "com.google.android.apps.messaging",
         )
         for (pkg in preferred) {
