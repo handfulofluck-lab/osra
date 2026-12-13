@@ -6444,6 +6444,36 @@ class AppLocalizationsMs extends AppLocalizations {
   String get tzCityBuenosAires => 'Buenos Aires';
 
   @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Kandungan membimbangkan di $app',
+      one: 'Kandungan membimbangkan di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Lagi kandungan membimbangkan untuk $child di $app ($count)',
+      one: 'Lagi kandungan membimbangkan untuk $child di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Terkini $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Kandungan dibenderakan';
+
+  @override
   String get alertCategoryHelplineVisit => 'Perkhidmatan bantuan dan krisis';
 
   @override
