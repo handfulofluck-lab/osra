@@ -161,12 +161,7 @@ class BackgroundAlertWake {
     }
 
     final candidates = notificationHistoryKeys(alerts);
-    final Set<String> shown;
-    try {
-      shown = await readShown(candidates);
-    } catch (_) {
-      return WakeOutcome.failed;
-    }
+    final shown = await _tryReadHistory(candidates) ?? <String>{};
     final plan = planNotifications(
       alerts: alerts,
       alreadyShown: shown,
@@ -215,7 +210,7 @@ class BackgroundAlertWake {
       // A wake that was reading settings while another presenter posted may
       // acquire the claim after that presenter has released it. Check only the
       // current page again so a stale plan cannot post that delivery twice.
-      final latest = await readShown(candidates);
+      final latest = await _tryReadHistory(candidates) ?? shown;
       final stillFresh = planNotifications(
         alerts: alerts,
         alreadyShown: latest,
@@ -236,6 +231,15 @@ class BackgroundAlertWake {
       return WakeOutcome.failed;
     } finally {
       claimer.releaseAll(claimedIds);
+    }
+  }
+
+  Future<Set<String>?> _tryReadHistory(Set<String> candidates) async {
+    try {
+      return await readShown(candidates);
+    } catch (_) {
+      // Notification history is best effort. A repeat is preferable to a missed alert.
+      return null;
     }
   }
 }

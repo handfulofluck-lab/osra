@@ -204,6 +204,29 @@ void main() {
       expect(writes, 1);
     });
 
+    for (final failedRead in [1, 2]) {
+      test('history read $failedRead failure still presents a new alert', () async {
+        // Mutant: propagate either history read failure and abort presentation.
+        var reads = 0;
+        final w = BackgroundAlertWake(
+          readJwt: () async => 'session-token',
+          fetchAlerts: (_) async => AlertFetchOk([alert('a')]),
+          notifier: notifier,
+          readShown: (_) async {
+            if (++reads == failedRead) throw StateError('unreadable preferences');
+            return {};
+          },
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+        );
+
+        expect(await w.run(), WakeOutcome.shown);
+        expect(reads, 2);
+        expect(notifier.shown.map((item) => item.alertId), ['a']);
+        expect(stored, {'a'});
+      });
+    }
+
     test('a second wake over the same page shows nothing and writes nothing', () async {
       final page = AlertFetchOk([alert('a')]);
       await wake(fetch: page).run();
