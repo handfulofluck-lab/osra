@@ -198,8 +198,20 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 confirmationShown = confirmationShown,
                 verificationRefused = verificationRefused,
             )
+            // #1860 review: read the stored handoff BEFORE clearing it, so a same-session ordinary
+            // failure can't wipe an explicit FOREGROUND_VERIFICATION_REFUSED for this build.
+            val priorHandoff = state.foregroundUpdate()
             if (classification.outcome != FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION) {
                 FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
+            }
+            if (BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                    outcome = classification.outcome,
+                    reason = classification.reason,
+                    currentForegroundVersion = priorHandoff?.version,
+                    currentForegroundAction = priorHandoff?.action,
+                    targetVersion = targetVersion,
+                )
+            ) {
                 state.clearForegroundUpdate(sessionId)
             }
             when (classification.outcome) {
@@ -264,10 +276,9 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                         }.getOrNull()
                         state.recordBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT, targetVersion, now)
                     }
-                    val existingFg = state.foregroundUpdate()
                     if (BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
-                            currentForegroundVersion = existingFg?.version,
-                            currentForegroundAction = existingFg?.action,
+                            currentForegroundVersion = priorHandoff?.version,
+                            currentForegroundAction = priorHandoff?.action,
                             targetVersion = targetVersion,
                         )
                     ) {

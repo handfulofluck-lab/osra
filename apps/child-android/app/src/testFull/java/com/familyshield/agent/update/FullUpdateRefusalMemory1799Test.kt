@@ -28,6 +28,10 @@ import org.junit.Test
  *   skip `writeSession` on refusal memory, drop `onPairingCleared` from `AgentSettings.clearPairing`,
  *   or drop the Child Home update card wiring ->
  *   `source wiring records pre-prompt refusal, preserves scheduled commit and verification refusal, and renders Child Home card` fails.
+ * - M5: Clear the same-session handoff before checking whether a `FOREGROUND_VERIFICATION_REFUSED`
+ *   must be preserved, or let an ordinary `SYSTEM_FAILURE` clear it ->
+ *   `same-session ordinary failure never clears a verification refusal handoff` and
+ *   `receiver reads the handoff before clearing and gates the clear on the preservation policy` fail.
  */
 class FullUpdateRefusalMemory1799Test {
 
@@ -320,6 +324,105 @@ class FullUpdateRefusalMemory1799Test {
                 xml.contains("<string name=\"full_update_blocked_title\">$expected</string>"),
             )
         }
+    }
+
+    @Test
+    fun `same-session ordinary failure never clears a verification refusal handoff`() {
+        val refused = FullUpdateState.FOREGROUND_VERIFICATION_REFUSED
+        // Play Protect refused 2033 earlier; a later ordinary failure for 2033 (same session) must keep it.
+        assertFalse(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE,
+                reason = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = refused,
+                targetVersion = 2033L,
+            ),
+        )
+        assertFalse(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE,
+                reason = null,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = refused,
+                targetVersion = 2033L,
+            ),
+        )
+        // A fresh verifier refusal still clears and re-records its own state.
+        assertTrue(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE,
+                reason = FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = refused,
+                targetVersion = 2033L,
+            ),
+        )
+        // Ordinary failure with a RETRY handoff, or a refusal for an older build, clears as before.
+        assertTrue(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE,
+                reason = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = FullUpdateState.FOREGROUND_RETRY,
+                targetVersion = 2033L,
+            ),
+        )
+        assertTrue(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE,
+                reason = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = refused,
+                targetVersion = 2042L,
+            ),
+        )
+        // Install success and child decline clear; a confirmation prompt keeps its handoff.
+        assertTrue(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.INSTALLED,
+                reason = null,
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = refused,
+                targetVersion = 2033L,
+            ),
+        )
+        assertTrue(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.DECLINED,
+                reason = FullUpdateResultPolicy.REASON_ABORTED,
+                currentForegroundVersion = null,
+                currentForegroundAction = null,
+                targetVersion = 2033L,
+            ),
+        )
+        assertFalse(
+            BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(
+                outcome = FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION,
+                reason = null,
+                currentForegroundVersion = null,
+                currentForegroundAction = null,
+                targetVersion = 2033L,
+            ),
+        )
+    }
+
+    @Test
+    fun `receiver reads the handoff before clearing and gates the clear on the preservation policy`() {
+        val updater = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdater.kt")
+        val receiver = updater.substringAfter("class ResultReceiver")
+            .substringBefore("FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {")
+        val read = receiver.indexOf("val priorHandoff = state.foregroundUpdate()")
+        val gate = receiver.indexOf("BackgroundInstallRefusalPolicy.mayClearHandoffOnResult(")
+        val clear = receiver.indexOf("state.clearForegroundUpdate(sessionId)")
+        assertTrue("handoff must be read before any clear", read in 0 until gate)
+        assertTrue("clear must sit behind the preservation gate", gate in 0 until clear)
+        assertEquals("exactly one handoff clear before the outcome branches", 1, Regex("clearForegroundUpdate\\(").findAll(receiver).count())
+        val sysFailBranch = updater.substringAfter("FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {")
+        assertFalse(
+            "SYSTEM_FAILURE must use the handoff read before the clear",
+            sysFailBranch.substringBefore("companion object").contains("state.foregroundUpdate()"),
+        )
     }
 
     @Test

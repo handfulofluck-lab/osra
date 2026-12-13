@@ -144,6 +144,31 @@ internal object BackgroundInstallRefusalPolicy {
             currentForegroundAction == FullUpdateState.FOREGROUND_VERIFICATION_REFUSED
 
     /**
+     * #1860 review (Codex 7674021515, Ahmed 7675284877): whether the install-result receiver may
+     * clear the stored foreground handoff for this session. It must decide BEFORE clearing: a later
+     * ordinary `SYSTEM_FAILURE` for the same build must never wipe an explicit
+     * `FOREGROUND_VERIFICATION_REFUSED` handoff, or the preservation check that follows would see
+     * nothing to preserve. `NEEDS_CONFIRMATION` keeps its handoff as before, and a fresh verifier
+     * refusal clears and re-records its own state.
+     */
+    fun mayClearHandoffOnResult(
+        outcome: FullUpdateResultPolicy.Outcome,
+        reason: String?,
+        currentForegroundVersion: Long?,
+        currentForegroundAction: String?,
+        targetVersion: Long,
+    ): Boolean {
+        if (outcome == FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION) return false
+        if (outcome == FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE &&
+            reason != FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED &&
+            shouldPreserveVerificationRefused(currentForegroundVersion, currentForegroundAction, targetVersion)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /**
      * Whether Child Home should show the persistent in-app "Update ready" card handing straight to
      * `FullUpdateInstallActivity` (or pending confirmation) using existing localized strings.
      * Never shows when [foregroundAction] is `FOREGROUND_VERIFICATION_REFUSED` for [pendingVersion].
