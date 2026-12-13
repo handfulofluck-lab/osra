@@ -123,7 +123,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
-        const calendar = familyUsageCalendar(family.timezone, c.usageLocalStartDay, family.timezoneSource);
+        const calendar = familyUsageCalendar(family.timezone, c.usageLocalStartDay, family.timezoneSource, c.usageCutoverAt);
         if (calendar) {
           screenTimeTodayMinutes = await screenTimeTodayFromDb(c.id, now, calendar);
         } else {
@@ -151,7 +151,7 @@ export async function familyRoutes(app: FastifyInstance) {
         }
         // Issue #475: the pair the rule screens compare, on the request the app already makes. The child
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
-        const { usageLocalStartDay: _usageLocalStartDay, ...child } = c;
+        const { usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt, ...child } = c;
         return {
           ...child,
           screenTimeTodayMinutes,

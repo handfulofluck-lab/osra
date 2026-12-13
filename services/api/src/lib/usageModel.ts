@@ -551,10 +551,43 @@ export interface UsageDay {
   apps: Array<{ app: string; minutes: number }>;
 }
 
+export interface UsageArchiveTail {
+  utcDate: string;
+  minutes: number;
+  apps: Array<{ app: string; minutes: number }>;
+  basis: "utc";
+  /** True when `utcDate` is already the `series[]` entry (no local row took that date). */
+  includedInSeries: boolean;
+}
+
+export interface UsageArchiveOverlap {
+  day: string;
+  minutes: number;
+}
+
+export interface UsageSeriesReport {
+  series: UsageDay[];
+  archiveTail: UsageArchiveTail | null;
+  archiveOverlaps: UsageArchiveOverlap[];
+  totalMinutes: number;
+}
+
 export interface FamilyUsageCalendar {
   timeZone: string;
   startDay: Date | null;
   cutoverAt?: Date | null;
+}
+
+/**
+ * Returns the UTC calendar day of the single pre-cutover partial UTC day
+ * (`[00:00Z, cutoverAt)`) whenever a family's local cutover midnight does not fall
+ * on UTC midnight. Returns `null` when no cutover exists or cutover is UTC midnight.
+ */
+export function usageArchiveTailDay(calendar?: FamilyUsageCalendar | null): Date | null {
+  if (!calendar?.startDay) return null;
+  const cutoverAt = calendar.cutoverAt ?? localMidnightUtc(calendar.startDay, calendar.timeZone);
+  const cutoverUtcDay = utcDay(cutoverAt);
+  return cutoverAt.getTime() > cutoverUtcDay.getTime() ? cutoverUtcDay : null;
 }
 
 export async function readFamilyUsageCalendar(childId: string): Promise<FamilyUsageCalendar | null> {
@@ -610,6 +643,142 @@ async function localUsageRows(childId: string, from: Date, to: Date) {
   }));
 }
 
+function aggregateUsageRows(
+  rows: ReadonlyArray<{ app: string; minutes: number }>,
+): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
+  const appTotals = new Map<string, number>();
+  let deviceTotal: number | null = null;
+  for (const r of rows) {
+    if (r.app === DEVICE_TOTAL_APP) {
+      deviceTotal = (deviceTotal ?? 0) + r.minutes;
+      continue;
+    }
+    if (r.minutes > 0) {
+      appTotals.set(r.app, (appTotals.get(r.app) ?? 0) + r.minutes);
+    }
+  }
+  const apps = [...appTotals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([app, minutes]) => ({ app, minutes }));
+  const perAppSum = apps.reduce((n, a) => n + a.minutes, 0);
+  return { minutes: deviceTotal !== null ? deviceTotal : perAppSum, apps };
+}
+
+function groupUsageByDay(
+  rows: ReadonlyArray<{ day: Date; app: string; minutes: number }>,
+): Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }> {
+  const grouped = new Map<string, Array<{ app: string; minutes: number }>>();
+  for (const r of rows) {
+    const d = dayKey(r.day);
+    const list = grouped.get(d);
+    if (list) list.push(r);
+    else grouped.set(d, [r]);
+  }
+  const out = new Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }>();
+  for (const [d, dayRows] of grouped) {
+    out.set(d, aggregateUsageRows(dayRows));
+  }
+  return out;
+}
+
+/**
+ * Per-day series for the trailing `days` days (today included), oldest first, following
+ * Option A (Claude ruling 7668189904):
+ *  - `series[]` ALWAYS has exactly one entry per calendar date (safe for installed Parent
+ *    clients that key rows/bars by date). When both a post-cutover local row and a pre-cutover
+ *    UTC archive row share a date, the local row takes the `series[]` slot.
+ *  - Every row in `AppUsageLocalDaily` was written strictly after `usageCutoverAt`, so local
+ *    rows are queried over `[from, today]` with NO `>= usageLocalStartDay` lower bound.
+ *  - `archiveTail` describes the partial cutover UTC day when present inside `[from, today]`,
+ *    with `includedInSeries: false` whenever a local row took that date (or `tailDay >= localFrom`).
+ *  - `archiveOverlaps` lists every full UTC archive day displaced from `series[]` by a local row
+ *    of the same date, oldest first (empty array when none).
+ *  - `totalMinutes` sums everything stored: `series` + non-included `archiveTail` + `archiveOverlaps`.
+ */
+export async function usageSeriesReport(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<UsageSeriesReport> {
+  const today = usageDay(at, calendar?.timeZone);
+  const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
+  const localFrom = calendar?.startDay ?? today;
+  const tailDay = usageArchiveTailDay(calendar);
+  const tailInRange = tailDay !== null && tailDay >= from && tailDay <= today;
+  const tailDayKey = tailDay ? dayKey(tailDay) : null;
+  const tailFetchedByLegacy = tailInRange && tailDay < localFrom;
+
+  type UsageRowLite = { day: Date; app: string; minutes: number };
+  const legacyDayFilter =
+    !calendar || localFrom > today
+      ? { gte: from, lte: today }
+      : { gte: from, lt: localFrom };
+  const legacyPromise: Promise<UsageRowLite[]> =
+    !calendar || localFrom > from
+      ? prisma.appUsageDaily.findMany({
+          where: { childId, day: legacyDayFilter },
+          select: { day: true, app: true, minutes: true },
+        })
+      : Promise.resolve([]);
+  const localPromise: Promise<UsageRowLite[]> = calendar
+    ? localUsageRows(childId, from, today)
+    : Promise.resolve([]);
+  const tailPromise: Promise<UsageRowLite[]> =
+    tailInRange && !tailFetchedByLegacy
+      ? prisma.appUsageDaily.findMany({
+          where: { childId, day: { gte: tailDay, lte: tailDay } },
+          select: { day: true, app: true, minutes: true },
+        })
+      : Promise.resolve([]);
+
+  const [legacy, local, fetchedTailRows] = await Promise.all([legacyPromise, localPromise, tailPromise]);
+  const utcByDay = groupUsageByDay(legacy ?? []);
+  const localByDay = groupUsageByDay(local ?? []);
+
+  const series: UsageDay[] = [];
+  const archiveOverlaps: UsageArchiveOverlap[] = [];
+  for (let i = 0; i < days; i += 1) {
+    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
+    const localEntry = localByDay.get(d);
+    const utcEntry = utcByDay.get(d);
+    if (localEntry) {
+      series.push({ day: d, minutes: localEntry.minutes, apps: localEntry.apps });
+      if (utcEntry && d !== tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
+        archiveOverlaps.push({ day: d, minutes: utcEntry.minutes });
+      }
+    } else if (utcEntry) {
+      series.push({ day: d, minutes: utcEntry.minutes, apps: utcEntry.apps });
+    } else {
+      series.push({ day: d, minutes: 0, apps: [] });
+    }
+  }
+
+  const tailRows = tailFetchedByLegacy
+    ? (legacy ?? []).filter((r) => r.day.getTime() === tailDay.getTime())
+    : fetchedTailRows;
+  let archiveTail: UsageArchiveTail | null = null;
+  if (tailDay && tailDayKey && tailRows && tailRows.length > 0) {
+    const agg = aggregateUsageRows(tailRows);
+    if (agg.minutes > 0 || agg.apps.length > 0) {
+      archiveTail = {
+        utcDate: tailDayKey,
+        minutes: agg.minutes,
+        apps: agg.apps,
+        basis: "utc",
+        includedInSeries: tailFetchedByLegacy && !localByDay.has(tailDayKey),
+      };
+    }
+  }
+
+  const totalMinutes =
+    series.reduce((n, d) => n + d.minutes, 0) +
+    (archiveTail && !archiveTail.includedInSeries ? archiveTail.minutes : 0) +
+    archiveOverlaps.reduce((n, o) => n + o.minutes, 0);
+
+  return { series, archiveTail, archiveOverlaps, totalMinutes };
+}
+
 /** Per-day series for the trailing `days` days (today included), oldest first; days with no data are 0. */
 export async function usageSeries(
   childId: string,
@@ -617,40 +786,8 @@ export async function usageSeries(
   at: Date = new Date(),
   calendar?: FamilyUsageCalendar | null,
 ): Promise<UsageDay[]> {
-  const today = usageDay(at, calendar?.timeZone);
-  const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
-  const localFrom = calendar?.startDay ?? today;
-  const [legacy, local] = await Promise.all([
-    !calendar || localFrom > from ? prisma.appUsageDaily.findMany({
-      where: { childId, day: { gte: from, ...(calendar ? { lt: localFrom } : { lte: today }) } },
-    }) : [],
-    calendar ? localUsageRows(childId, localFrom > from ? localFrom : from, today) : [],
-  ]);
-  const rows = [...(legacy ?? []), ...local];
-  const byDay = new Map<string, UsageDay>();
-  for (let i = 0; i < days; i += 1) {
-    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
-    byDay.set(d, { day: d, minutes: 0, apps: [] });
-  }
-  const appTotals = new Map<string, Map<string, number>>();
-  const deviceTotals = new Map<string, number>();
-  for (const r of rows) {
-    const d = dayKey(r.day);
-    if (r.app === DEVICE_TOTAL_APP) {
-      deviceTotals.set(d, (deviceTotals.get(d) ?? 0) + r.minutes);
-      continue;
-    }
-    const m = appTotals.get(d) ?? new Map<string, number>();
-    m.set(r.app, (m.get(r.app) ?? 0) + r.minutes);
-    appTotals.set(d, m);
-  }
-  for (const [d, entry] of byDay) {
-    const apps = [...(appTotals.get(d) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]).map(([app, minutes]) => ({ app, minutes }));
-    const perAppSum = apps.reduce((n, a) => n + a.minutes, 0);
-    entry.apps = apps;
-    entry.minutes = deviceTotals.has(d) ? deviceTotals.get(d)! : perAppSum;
-  }
-  return [...byDay.values()];
+  const { series } = await usageSeriesReport(childId, days, at, calendar);
+  return series;
 }
 
 /** Browsing history, newest first. */

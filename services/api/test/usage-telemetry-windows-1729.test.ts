@@ -13,6 +13,7 @@ import {
   recordUsageTelemetryWindows,
   resetUsageWindowOverlapRejectedCountForTest,
   usageSeries,
+  usageSeriesReport,
 } from "../src/lib/usageModel.js";
 import {
   allocateMinutesProportionally,
@@ -1438,6 +1439,264 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       );
       expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-14");
       expect(persistedCutoverAt?.toISOString()).toBe("2026-12-13T20:00:00.000Z");
+    });
+
+    it("(l1 / test e) inverse timezone edit (Dubai -> LA): usageSeries drops usageLocalStartDay lower bound and returns local Dec 12 (15) + Dec 13 (10) = 25 (Codex 7667863195 / Claude 7667873403)", async () => {
+      wireInMemoryWindowStore();
+      let persistedStartDay: Date | null = null;
+      let persistedCutoverAt: Date | null = null;
+      let familyTimeZone = "Asia/Dubai";
+      const archiveRows: Array<{ day: Date; app: string; minutes: number }> = [];
+      const localRows: Array<{ day: Date; app: string; telemetryMinutes: number; activityMinutes: number }> = [];
+
+      prismaMock.child.findUnique.mockImplementation(async () => ({
+        usageLocalStartDay: persistedStartDay,
+        usageCutoverAt: persistedCutoverAt,
+        family: { timezone: familyTimeZone, timezoneSource: "parent" },
+      }));
+      prismaMock.child.updateMany.mockImplementation(async (arg: {
+        data?: { usageLocalStartDay?: Date; usageCutoverAt?: Date };
+      }) => {
+        if (persistedStartDay === null && arg.data?.usageLocalStartDay) {
+          persistedStartDay = arg.data.usageLocalStartDay;
+          if (arg.data.usageCutoverAt) persistedCutoverAt = arg.data.usageCutoverAt;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+      prismaMock.appUsageDaily.upsert.mockImplementation(async (arg: {
+        create: { day: Date; app: string; minutes: number };
+      }) => {
+        const existing = archiveRows.find(
+          (r) => r.day.getTime() === arg.create.day.getTime() && r.app === arg.create.app,
+        );
+        if (existing) existing.minutes += arg.create.minutes;
+        else archiveRows.push({ day: arg.create.day, app: arg.create.app, minutes: arg.create.minutes });
+        return {};
+      });
+      prismaMock.appUsageLocalDaily.upsert.mockImplementation(async (arg: {
+        create: { day: Date; app: string; telemetryMinutes?: number; activityMinutes?: number };
+      }) => {
+        const tm = arg.create.telemetryMinutes ?? 0;
+        const am = arg.create.activityMinutes ?? 0;
+        const existing = localRows.find(
+          (r) => r.day.getTime() === arg.create.day.getTime() && r.app === arg.create.app,
+        );
+        if (existing) {
+          existing.telemetryMinutes += tm;
+          existing.activityMinutes += am;
+        } else {
+          localRows.push({ day: arg.create.day, app: arg.create.app, telemetryMinutes: tm, activityMinutes: am });
+        }
+        return {};
+      });
+      prismaMock.appUsageDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lt?: Date; lte?: Date } };
+      }) =>
+        archiveRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lt && !(r.day < d.lt)) return false;
+          if (d?.lte && !(r.day <= d.lte)) return false;
+          return true;
+        }),
+      );
+      prismaMock.appUsageLocalDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lte?: Date } };
+      }) =>
+        localRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lte && r.day > d.lte) return false;
+          return true;
+        }),
+      );
+
+      // 1. Establish local Dec 13 in Asia/Dubai -> usageCutoverAt fixed at 2026-12-12T20:00:00.000Z.
+      const calDubai = await readFamilyUsageCalendar("child-1");
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:dubai-dec13-initial",
+            startedAt: new Date("2026-12-12T20:10:00.000Z"), // 00:10 Dec 13 Dubai
+            endedAt: new Date("2026-12-12T20:20:00.000Z"),
+            childLocalDate: new Date("2026-12-13T00:00:00.000Z"),
+            totalMinutes: 10,
+            appUsage: [{ packageId: "com.example.dubai", minutes: 10 }],
+          },
+        ],
+        new Date("2026-12-12T20:25:00.000Z"),
+        calDubai,
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(persistedCutoverAt?.toISOString()).toBe("2026-12-12T20:00:00.000Z");
+
+      // 2. Owner switches family timezone from Asia/Dubai to America/Los_Angeles.
+      familyTimeZone = "America/Los_Angeles";
+      const calAfterEdit = await readFamilyUsageCalendar("child-1");
+      expect(calAfterEdit?.cutoverAt?.toISOString()).toBe("2026-12-12T20:00:00.000Z");
+
+      // 3. Post-cutover window at 2026-12-12T21:00Z..21:15Z (13:00..13:15 Dec 12 LA) stores 15m on local Dec 12.
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:la-dec12-post-cutover",
+            startedAt: new Date("2026-12-12T21:00:00.000Z"),
+            endedAt: new Date("2026-12-12T21:15:00.000Z"),
+            childLocalDate: new Date("2026-12-12T00:00:00.000Z"),
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.la", minutes: 15 }],
+          },
+        ],
+        new Date("2026-12-12T21:20:00.000Z"),
+        calAfterEdit,
+      );
+      expect(persistedCutoverAt?.toISOString()).toBe("2026-12-12T20:00:00.000Z");
+
+      // Mutant: keeping `localFrom > from ? localFrom : from` in `usageSeriesReport` hides local Dec 12
+      // and returns total 10 instead of 25.
+      const report = await usageSeriesReport(
+        "child-1",
+        3,
+        new Date("2026-12-13T18:00:00.000Z"), // 10:00 Dec 13 LA -> window [Dec 11, Dec 12, Dec 13]
+        calAfterEdit,
+      );
+      expect(report.series.map(({ day, minutes }) => [day, minutes])).toEqual([
+        ["2026-12-11", 0],
+        ["2026-12-12", 15],
+        ["2026-12-13", 10],
+      ]);
+      expect(report.archiveOverlaps).toEqual([]);
+      expect(report.archiveTail).toBeNull();
+      expect(report.totalMinutes).toBe(25);
+    });
+
+    it("(l2) Kiritimati -> UTC-12 full-day overlap (Codex 7668016035 / Claude Option A 7668189904): series stays 1-per-date (15, 25, 10), archiveOverlaps holds [Dec 11: 20], totalMinutes = 70", async () => {
+      wireInMemoryWindowStore();
+      const archiveRows: Array<{ day: Date; app: string; minutes: number }> = [
+        // Full pre-cutover UTC day Dec 11 = 20m
+        { day: new Date("2026-12-11T00:00:00.000Z"), app: DEVICE_TOTAL_APP, minutes: 20 },
+        { day: new Date("2026-12-11T00:00:00.000Z"), app: "com.archive.dec11", minutes: 20 },
+        // Partial cutover UTC day Dec 12 (00:00Z..10:00Z before Kiritimati Dec 13 midnight) = 25m
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: DEVICE_TOTAL_APP, minutes: 25 },
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: "com.archive.dec12", minutes: 25 },
+      ];
+      const localRows: Array<{ day: Date; app: string; telemetryMinutes: number; activityMinutes: number }> = [
+        // Post-cutover report after switching to Etc/GMT+12 (UTC-12): local Dec 11 = 15m
+        { day: new Date("2026-12-11T00:00:00.000Z"), app: DEVICE_TOTAL_APP, telemetryMinutes: 15, activityMinutes: 0 },
+        { day: new Date("2026-12-11T00:00:00.000Z"), app: "com.local.utcminus12", telemetryMinutes: 15, activityMinutes: 0 },
+        // Earlier Kiritimati post-cutover report: local Dec 13 = 10m
+        { day: new Date("2026-12-13T00:00:00.000Z"), app: DEVICE_TOTAL_APP, telemetryMinutes: 10, activityMinutes: 0 },
+        { day: new Date("2026-12-13T00:00:00.000Z"), app: "com.local.kiritimati", telemetryMinutes: 10, activityMinutes: 0 },
+      ];
+      prismaMock.appUsageDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lt?: Date; lte?: Date } };
+      }) =>
+        archiveRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lt && !(r.day < d.lt)) return false;
+          if (d?.lte && !(r.day <= d.lte)) return false;
+          return true;
+        }),
+      );
+      prismaMock.appUsageLocalDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lte?: Date } };
+      }) =>
+        localRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lte && r.day > d.lte) return false;
+          return true;
+        }),
+      );
+
+      // Kiritimati cutover (2026-12-12T10:00Z = Dec 13 00:00 UTC+14), later switched to Etc/GMT+12 (UTC-12).
+      const cal = {
+        timeZone: "Etc/GMT+12",
+        startDay: new Date("2026-12-13T00:00:00.000Z"),
+        cutoverAt: new Date("2026-12-12T10:00:00.000Z"),
+      };
+      // Mutant: omitting archiveOverlaps or dropping local Dec 11 returns totalMinutes 50 or 55 instead of 70;
+      // emitting two Dec 11 entries inside series[] breaks the 1-entry-per-date invariant for older Parent builds.
+      const report = await usageSeriesReport("child-1", 3, new Date("2026-12-14T02:00:00.000Z"), cal);
+      expect(report.series.map(({ day, minutes }) => [day, minutes])).toEqual([
+        ["2026-12-11", 15],
+        ["2026-12-12", 25],
+        ["2026-12-13", 10],
+      ]);
+      expect(new Set(report.series.map((d) => d.day)).size).toBe(report.series.length);
+      expect(report.archiveOverlaps).toEqual([{ day: "2026-12-11", minutes: 20 }]);
+      expect(report.archiveTail).toEqual({
+        utcDate: "2026-12-12",
+        minutes: 25,
+        apps: [{ app: "com.archive.dec12", minutes: 25 }],
+        basis: "utc",
+        includedInSeries: true,
+      });
+      expect(report.totalMinutes).toBe(70);
+    });
+
+    it("(l3) Dubai -> LA with pre-cutover Dec 12 UTC archive tail: local Dec 12 takes series slot, archiveTail marks includedInSeries: false, archiveOverlaps stays empty, totalMinutes = 50", async () => {
+      wireInMemoryWindowStore();
+      const archiveRows: Array<{ day: Date; app: string; minutes: number }> = [
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: DEVICE_TOTAL_APP, minutes: 25 },
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: "com.youtube", minutes: 25 },
+      ];
+      const localRows: Array<{ day: Date; app: string; telemetryMinutes: number; activityMinutes: number }> = [
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: DEVICE_TOTAL_APP, telemetryMinutes: 15, activityMinutes: 0 },
+        { day: new Date("2026-12-12T00:00:00.000Z"), app: "com.example.la", telemetryMinutes: 15, activityMinutes: 0 },
+        { day: new Date("2026-12-13T00:00:00.000Z"), app: DEVICE_TOTAL_APP, telemetryMinutes: 10, activityMinutes: 0 },
+        { day: new Date("2026-12-13T00:00:00.000Z"), app: "com.example.dubai", telemetryMinutes: 10, activityMinutes: 0 },
+      ];
+      prismaMock.appUsageDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lt?: Date; lte?: Date } };
+      }) =>
+        archiveRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lt && !(r.day < d.lt)) return false;
+          if (d?.lte && !(r.day <= d.lte)) return false;
+          return true;
+        }),
+      );
+      prismaMock.appUsageLocalDaily.findMany.mockImplementation(async (arg: {
+        where: { day?: { gte?: Date; lte?: Date } };
+      }) =>
+        localRows.filter((r) => {
+          const d = arg.where.day;
+          if (d?.gte && r.day < d.gte) return false;
+          if (d?.lte && r.day > d.lte) return false;
+          return true;
+        }),
+      );
+
+      const cal = {
+        timeZone: "America/Los_Angeles",
+        startDay: new Date("2026-12-13T00:00:00.000Z"),
+        cutoverAt: new Date("2026-12-12T20:00:00.000Z"),
+      };
+      // Mutant: setting includedInSeries: true when local Dec 12 took the slot drops 25m from totalMinutes (25 instead of 50);
+      // putting the partial tail into archiveOverlaps as well double-counts it (total 75 instead of 50).
+      const report = await usageSeriesReport("child-1", 3, new Date("2026-12-13T18:00:00.000Z"), cal);
+      expect(report.series.map(({ day, minutes }) => [day, minutes])).toEqual([
+        ["2026-12-11", 0],
+        ["2026-12-12", 15],
+        ["2026-12-13", 10],
+      ]);
+      expect(report.archiveTail).toEqual({
+        utcDate: "2026-12-12",
+        minutes: 25,
+        apps: [{ app: "com.youtube", minutes: 25 }],
+        basis: "utc",
+        includedInSeries: false,
+      });
+      expect(report.archiveOverlaps).toEqual([]);
+      expect(report.totalMinutes).toBe(50);
     });
   });
 });
