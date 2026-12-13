@@ -291,7 +291,7 @@
   "commandConsentRevoked": "Onay geri alındı",
   "statusConfirmed": "Cihaz tarafından onaylandı",
   "statusDelivered": "İletildi — cihaz onayı bekleniyor",
-  "statusFailed": "Cihazda başarısız oldu",
+  "statusFailed": "Cihazda uygulanamadı",
   "statusExpired": "İletilmeden süresi doldu",
   "statusPending": "Beklemede — cihaz bekleniyor",
   "alertsTitle": "Uyarılar",

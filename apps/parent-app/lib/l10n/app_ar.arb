@@ -308,7 +308,7 @@
   "commandConsentRevoked": "سحب الموافقة",
   "statusConfirmed": "أكّده الجهاز",
   "statusDelivered": "تم التسليم — بانتظار تأكيد الجهاز",
-  "statusFailed": "فشل على الجهاز",
+  "statusFailed": "تعذّر التنفيذ على الجهاز",
   "statusExpired": "انتهت صلاحيته قبل التسليم",
   "statusPending": "قيد الانتظار — بانتظار الجهاز",
   "alertsTitle": "التنبيهات",
