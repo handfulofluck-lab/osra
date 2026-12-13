@@ -585,7 +585,9 @@ export function familyUsageCalendar(
   if (zone === "UTC" && !startDay && timezoneSource !== "parent" && timezoneSource !== "device") return null;
   const resolvedStart = startDay ?? null;
   const resolvedCutover = cutoverAt ?? (resolvedStart ? localMidnightUtc(resolvedStart, zone) : null);
-  return { timeZone: zone, startDay: resolvedStart, cutoverAt: resolvedCutover };
+  return resolvedCutover
+    ? { timeZone: zone, startDay: resolvedStart, cutoverAt: resolvedCutover }
+    : { timeZone: zone, startDay: resolvedStart };
 }
 
 export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receivedAt: Date): Date | null {

@@ -952,8 +952,8 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       // Both Device A and Device B capture the same pre-transaction null cutover snapshot.
       const snapshotA = await readFamilyUsageCalendar("child-1");
       const snapshotB = await readFamilyUsageCalendar("child-1");
-      expect(snapshotA).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
-      expect(snapshotB).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
+      expect(snapshotA).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(snapshotB).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
 
       const now = new Date("2026-12-13T10:00:00.000Z");
       // Device A commits a post-cutover LA Dec 13 window -> establishes usageLocalStartDay = 2026-12-13.
@@ -1056,8 +1056,8 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       // Both the activity writer and a dated-window upload capture null cutover before writing.
       const actSnapshot = await readFamilyUsageCalendar("child-1");
       const datedSnapshot = await readFamilyUsageCalendar("child-1");
-      expect(actSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
-      expect(datedSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
+      expect(actSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(datedSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
 
       // 1. Existing activity writer establishes Dec 13 LA first (acquiring shared usage-cutover:child-1).
       prismaMock.$executeRaw.mockClear();
@@ -1417,7 +1417,7 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       // Owner changes timezone to Asia/Dubai BEFORE any local window has ever arrived.
       familyTimeZone = "Asia/Dubai";
       const cal = await readFamilyUsageCalendar("child-1");
-      expect(cal).toEqual({ timeZone: "Asia/Dubai", startDay: null, cutoverAt: null });
+      expect(cal).toEqual({ timeZone: "Asia/Dubai", startDay: null });
 
       // First window at 2026-12-13T21:00Z (01:00 Dec 14 Dubai) establishes cutover in Asia/Dubai.
       await recordUsageTelemetryWindows(
