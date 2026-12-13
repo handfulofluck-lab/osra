@@ -1359,6 +1359,17 @@ other children's legacy state. Before rolling forward again, retire the pre-roll
 those children and preserve the command history so the latest legacy action remains visible until
 the next durable request. Confirm the cutover and rollback steps on staging before wider rollout.
 
+
+### Suggestive website alert and block action (#1817)
+
+Use an isolated API with synthetic domains and model responses. Keep the environment flags off in non-local builds until the rollout review. In the local fixture, enable both `SITE_NAMES_ENABLED=true` and `SUGGESTIVE_SITE_ALERTS_ENABLED=true` only for the rows that need collection.
+
+- Show that each disabled flag, consent withdrawal, an ordinary hostname, and a missing or unrelated device credential produces no alert. Verify that a valid Android fixture sends only a normalized hostname. Focused or unlisted address controls and background DNS must produce no candidate. Browser UI that supplies only a site label is tracked separately from a readable address.
+- Submit a catalog match and a high-confidence web-model match, plus a model failure and a low-confidence result. Verify one warning per child, hostname and family-local day on repeated or concurrent visits, including visits from two paired devices.
+- From the warning card and detail, use a caregiver with rule-write access and press **Block this site**. Confirm the child's blocked list and rule revision, then read rule delivery on each supported paired device. Another child must stay unaffected. A repeated tap should return the current block without adding duplicates. Check an existing allow rule, recovery after a failed save, and undo in the web filter.
+- Review the warning text and labels in all seven locales. Check Arabic directionality and a long hostname. Record the response, actual policy application and app versions separately in signed device evidence.
+
+
 ## 5d. Guided onboarding on hardware (plan 1.6)
 
 Fresh install, pair, set the PIN, then revoke one required grant at a time and confirm the agent

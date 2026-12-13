@@ -22,6 +22,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
 /// Enable at build time via `--dart-define=OSRA_UX_P14=true` or
@@ -1036,6 +1037,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (suggestiveSiteDomain(alert) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
+                  ),
+                ),
             ],
           ),
         ),

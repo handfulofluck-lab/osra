@@ -96,6 +96,25 @@ class SignatureInterceptorTest {
     }
 
     @Test
+    fun `suggestive site sends the path device and signs only the hostname body`() {
+        // Mutant: omit the device header or derive it from the domain-only body.
+        val body = """{"domain":"example.com"}"""
+        val interceptor = SignatureInterceptor { "device-secret-1" }.apply {
+            clock = { 1800000000L }
+            nonceProvider = { "nonce-0123456789abcdef" }
+        }
+        val captured = runIntercept(
+            interceptor, "https://api.staging.osratech.com/v1/devices/dev-1/suggestive-site-visit", body,
+        )
+        val expected = SignatureInterceptor.hmacSha256Hex(
+            "device-secret-1",
+            SignatureInterceptor.signingBytes("1800000000", "nonce-0123456789abcdef", body.toByteArray()),
+        )
+        assertEquals("dev-1", captured.header(SignatureInterceptor.HEADER_DEVICE_ID))
+        assertEquals(expected, captured.header(SignatureInterceptor.HEADER))
+    }
+
+    @Test
     fun `intercept leaves non-internal device telemetry and rules unsigned`() {
         val interceptor = SignatureInterceptor { "device-secret-1" }
         for (path in listOf("v1/devices/dev-1/telemetry", "v1/devices/dev-1/activity", "v1/rules/child-1")) {

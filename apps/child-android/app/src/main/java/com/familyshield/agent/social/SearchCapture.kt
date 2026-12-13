@@ -62,6 +62,9 @@ class SearchCapture internal constructor(
      */
     @Volatile var onAddressRead: ((pkg: String, address: String?) -> Boolean)? = null
 
+    /** Only a listed, visible foreground browser control can supply a visit for #1817. */
+    @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
+
     init {
         consent.addListener { paused -> if (paused) tracker.clear() }
     }
@@ -246,9 +249,10 @@ class SearchCapture internal constructor(
                     // #1819 (Codex review): never read text from hidden or password-flagged controls.
                     if (!node.isVisibleToUser || node.isPassword) continue
                     sawUnfocusedListedBar = true
-                    if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                    val barText = node.text?.toString()
-                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, barText)
+                    val address = node.text?.toString()
+                    if (onAddressRead?.invoke(pkg, address) == true) return
+                    onForegroundPageRead?.invoke(address)
+                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address)
                     if (search != null) {
                         sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
                         return
@@ -256,7 +260,7 @@ class SearchCapture internal constructor(
                     unfocusedListedBars.add(
                         AddressBarReading(
                             viewId = node.viewIdResourceName,
-                            text = barText,
+                            text = address,
                             hint = node.hintText?.toString(),
                         ),
                     )
@@ -284,9 +288,9 @@ class SearchCapture internal constructor(
             }
             val unfocusedLookalikes = ArrayList<AddressBarReading>()
             for (node in candidates) {
-                if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                val barText = node.text?.toString()
-                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, barText, allowLookalike = true)
+                val address = node.text?.toString()
+                if (onAddressRead?.invoke(pkg, address) == true) return
+                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address, allowLookalike = true)
                 if (search != null) {
                     sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
                     return
@@ -294,7 +298,7 @@ class SearchCapture internal constructor(
                 unfocusedLookalikes.add(
                     AddressBarReading(
                         viewId = node.viewIdResourceName,
-                        text = barText,
+                        text = address,
                         hint = node.hintText?.toString(),
                     ),
                 )

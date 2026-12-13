@@ -3,7 +3,7 @@ import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
-import { siteNamesEnabled } from "./siteNames.js";
+import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { normalizeE164Phone } from "./sms/index.js";
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
@@ -162,6 +162,7 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const adultNames = child?.familyId ? await agentAdultNames(child.familyId).catch(() => []) : [];
   const projected = {
     ...ruleSet,
+    suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
