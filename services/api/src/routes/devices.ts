@@ -38,6 +38,7 @@ import {
   recordActivityUsage,
   recordUsageTelemetry,
   recordUsageTelemetryWindows,
+  resolveUsageCutoverInTx,
 } from "../lib/usageModel.js";
 import {
   ISO_LOCAL_DATE_RE,
@@ -1583,25 +1584,42 @@ export async function deviceRoutes(app: FastifyInstance) {
       const datedEvents = persistentEvents.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
       }));
-      const rawRows = datedEvents.map((e) => {
-        const ts = new Date(e.ts);
-        const usageLocalDay = calendar && e.type === "app_usage" ? activityUsageDay(ts, calendar, at) : null;
-        return {
-          childId: device.childId,
-          deviceId: id,
-          ts,
-          type: e.type,
-          payload: e.payload as Prisma.InputJsonValue,
-          ...(usageLocalDay ? { usageLocalDay } : {}),
-        };
-      });
       if (calendar) {
         // Retain the assigned calendar date alongside each raw event and commit both writes together.
+        // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
+        // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
         await prisma.$transaction(async (tx) => {
+          const resolvedStartDay = await resolveUsageCutoverInTx(tx, device.childId, calendar);
+          const resolvedCalendar = resolvedStartDay ? { ...calendar, startDay: resolvedStartDay } : calendar;
+          const rawRows = datedEvents.map((e) => {
+            const ts = new Date(e.ts);
+            const usageLocalDay = e.type === "app_usage" ? activityUsageDay(ts, resolvedCalendar, at) : null;
+            return {
+              childId: device.childId,
+              deviceId: id,
+              ts,
+              type: e.type,
+              payload: e.payload as Prisma.InputJsonValue,
+              ...(usageLocalDay ? { usageLocalDay } : {}),
+            };
+          });
           await tx.activityEvent.createMany({ data: rawRows });
-          await recordActivityUsage(device.childId, id, datedEvents, { siteNames, calendar, at, tx });
+          await recordActivityUsage(device.childId, id, datedEvents, {
+            siteNames,
+            calendar: resolvedCalendar,
+            at,
+            tx,
+            cutoverResolved: true,
+          });
         });
       } else {
+        const rawRows = datedEvents.map((e) => ({
+          childId: device.childId,
+          deviceId: id,
+          ts: new Date(e.ts),
+          type: e.type,
+          payload: e.payload as Prisma.InputJsonValue,
+        }));
         await prisma.activityEvent.createMany({ data: rawRows });
         try {
           await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });

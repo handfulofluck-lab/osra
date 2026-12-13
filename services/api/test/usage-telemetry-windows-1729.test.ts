@@ -8,6 +8,8 @@ import {
   eraseChildData,
   getUsageWindowOverlapRejectedCount,
   readFamilyUsageCalendar,
+  recordActivityUsage,
+  recordUsageTelemetry,
   recordUsageTelemetryWindows,
   resetUsageWindowOverlapRejectedCountForTest,
 } from "../src/lib/usageModel.js";
@@ -1021,6 +1023,111 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({
         where: { createdAt: { lt: expectedFloorCutoff } },
       });
+    });
+
+    it("(h) mixed-writer cutover race: activity writer + legacy telemetry share usage-cutover lock with dated windows and never move established cutover back (Codex 7666278211)", async () => {
+      wireInMemoryWindowStore();
+      let persistedStartDay: Date | null = null;
+      prismaMock.child.findUnique.mockImplementation(async () => ({
+        usageLocalStartDay: persistedStartDay,
+        family: { timezone: "America/Los_Angeles", timezoneSource: "parent" },
+      }));
+      prismaMock.child.updateMany.mockImplementation(async (arg: {
+        where?: { usageLocalStartDay?: null; OR?: Array<{ usageLocalStartDay?: null | { gt?: Date } }> };
+        data?: { usageLocalStartDay?: Date };
+      }) => {
+        const next = arg.data?.usageLocalStartDay ?? null;
+        if (!next) return { count: 0 };
+        if (arg.where?.OR) {
+          if (persistedStartDay === null || persistedStartDay > next) {
+            persistedStartDay = next;
+            return { count: 1 };
+          }
+          return { count: 0 };
+        }
+        if (persistedStartDay === null) {
+          persistedStartDay = next;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+
+      // Both the activity writer and a dated-window upload capture null cutover before writing.
+      const actSnapshot = await readFamilyUsageCalendar("child-1");
+      const datedSnapshot = await readFamilyUsageCalendar("child-1");
+      expect(actSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(datedSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+
+      // 1. Existing activity writer establishes Dec 13 LA first (acquiring shared usage-cutover:child-1).
+      prismaMock.$executeRaw.mockClear();
+      await recordActivityUsage(
+        "child-1",
+        "dev-1",
+        [
+          {
+            type: "app_usage",
+            ts: "2026-12-13T09:00:00.000Z",
+            payload: { app: "com.example.act", minutes: 5 },
+          },
+        ],
+        { calendar: actSnapshot, at: new Date("2026-12-13T09:05:00.000Z") },
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(prismaMock.$executeRaw).toHaveBeenCalledWith(expect.anything(), "usage-cutover:child-1");
+
+      // 2. Dated-window batch resumes with its stale null snapshot and a late Dec 12 LA window (Dec 13 01:00–01:15 UTC).
+      prismaMock.appUsageDaily.upsert.mockClear();
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-2",
+        [
+          {
+            windowId: "android:mixed-late-dec12",
+            startedAt: new Date("2026-12-13T01:00:00.000Z"),
+            endedAt: new Date("2026-12-13T01:15:00.000Z"),
+            childLocalDate: new Date("2026-12-12T00:00:00.000Z"),
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.late", minutes: 15 }],
+          },
+        ],
+        new Date("2026-12-13T09:10:00.000Z"),
+        datedSnapshot,
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+      expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.minutes,
+      ])).toEqual([
+        ["2026-12-13", DEVICE_TOTAL_APP, 15],
+        ["2026-12-13", "com.example.late", 15],
+      ]);
+
+      // 3. Legacy telemetry writer with stale null snapshot also acquires usage-cutover:child-1 and adopts Dec 13.
+      prismaMock.$executeRaw.mockClear();
+      prismaMock.appUsageDaily.upsert.mockClear();
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      await recordUsageTelemetry(
+        "child-1",
+        "dev-3",
+        8,
+        [{ packageId: "com.example.legacy", minutes: 8 }],
+        new Date("2026-12-13T02:00:00.000Z"), // Dec 12 LA (< Dec 13 established cutover)
+        datedSnapshot,
+      );
+      expect(prismaMock.$executeRaw).toHaveBeenCalledWith(expect.anything(), "usage-cutover:child-1");
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+      expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.minutes,
+      ])).toEqual([
+        ["2026-12-13", DEVICE_TOTAL_APP, 8],
+        ["2026-12-13", "com.example.legacy", 8],
+      ]);
     });
   });
 });

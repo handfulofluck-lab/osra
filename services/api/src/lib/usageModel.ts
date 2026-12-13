@@ -155,6 +155,24 @@ async function addMinutes(childId: string, deviceId: string, day: Date, app: str
 
 type DailyMinutes = { day: Date; app: string; minutes: number };
 
+export async function resolveUsageCutoverInTx(
+  tx: Prisma.TransactionClient,
+  childId: string,
+  calendar: FamilyUsageCalendar,
+): Promise<Date | null> {
+  if (calendar.startDay) return calendar.startDay;
+  // Serialize first-time cutover establishment per child across all usage writers
+  // (`recordActivityUsage`, `recordUsageTelemetry`, `recordUsageTelemetryWindows`).
+  // Callers that also acquire a per-device lock (`usage-telemetry:${deviceId}`) MUST
+  // call this helper BEFORE acquiring the device lock (strict child -> device order).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-cutover:${childId}`}))`;
+  const freshChild = await tx.child.findUnique({
+    where: { id: childId },
+    select: { usageLocalStartDay: true },
+  });
+  return freshChild?.usageLocalStartDay ?? null;
+}
+
 async function addLocalMinutes(
   db: Prisma.TransactionClient,
   childId: string,
@@ -164,7 +182,7 @@ async function addLocalMinutes(
   column: "telemetryMinutes" | "activityMinutes",
 ): Promise<void> {
   await db.child.updateMany({
-    where: { id: childId, OR: [{ usageLocalStartDay: null }, { usageLocalStartDay: { gt: day } }] },
+    where: { id: childId, usageLocalStartDay: null },
     data: { usageLocalStartDay: day },
   });
   for (const { day: rowDay, app, minutes } of rows) {
@@ -211,23 +229,35 @@ export async function recordActivityUsage(
   childId: string,
   deviceId: string,
   events: IncomingEvent[],
-  options: { siteNames?: boolean; calendar?: FamilyUsageCalendar | null; at?: Date; tx?: Prisma.TransactionClient } = {},
+  options: {
+    siteNames?: boolean;
+    calendar?: FamilyUsageCalendar | null;
+    at?: Date;
+    tx?: Prisma.TransactionClient;
+    cutoverResolved?: boolean;
+  } = {},
 ): Promise<{ usageRows: number; visits: number }> {
   const { calendar } = options;
   const at = options.at ?? new Date();
   const dated = events.map((event) => ({ ...event, ts: event.ts ?? at.toISOString() }));
   const { usage, visits } = bucketEvents(dated, calendar?.timeZone);
   if (calendar && usage.size) {
-    const startDay = calendar.startDay ?? usageDay(at, calendar.timeZone);
-    const local = [...usage.values()].filter((row) => row.day >= startDay);
-    if (local.length) {
-      if (options.tx) await addLocalMinutes(options.tx, childId, deviceId, startDay, local, "activityMinutes");
-      else await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes"));
-    }
-    const historical = dated.filter((e) => usageDay(new Date(e.ts), calendar.timeZone) < startDay && utcDay(new Date(e.ts)) < startDay);
-    for (const { day, app, minutes } of bucketEvents(historical).usage.values()) {
-      await addMinutes(childId, deviceId, day, app, minutes, options.tx);
-    }
+    const applyActivityCalendar = async (tx: Prisma.TransactionClient) => {
+      const existingStartDay = options.cutoverResolved
+        ? calendar.startDay
+        : await resolveUsageCutoverInTx(tx, childId, calendar);
+      const startDay = existingStartDay ?? usageDay(at, calendar.timeZone);
+      const local = [...usage.values()].filter((row) => row.day >= startDay);
+      if (local.length) {
+        await addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes");
+      }
+      const historical = dated.filter((e) => usageDay(new Date(e.ts), calendar.timeZone) < startDay && utcDay(new Date(e.ts)) < startDay);
+      for (const { day, app, minutes } of bucketEvents(historical).usage.values()) {
+        await addMinutes(childId, deviceId, day, app, minutes, tx);
+      }
+    };
+    if (options.tx) await applyActivityCalendar(options.tx);
+    else await prisma.$transaction((tx) => applyActivityCalendar(tx));
   } else {
     for (const { day, app, minutes } of usage.values()) await addMinutes(childId, deviceId, day, app, minutes, options.tx);
   }
@@ -282,7 +312,18 @@ export async function recordUsageTelemetry(
   }
   if (!rows.length) return;
   if (calendar) {
-    await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, day, rows, "telemetryMinutes"));
+    await prisma.$transaction(async (tx) => {
+      const existingStartDay = await resolveUsageCutoverInTx(tx, childId, calendar);
+      const startDay = existingStartDay ?? day;
+      if (day >= startDay) {
+        await addLocalMinutes(tx, childId, deviceId, startDay, rows, "telemetryMinutes");
+      } else {
+        const archiveDay = utcDay(at);
+        for (const row of rows) {
+          await addMinutes(childId, deviceId, archiveDay, row.app, row.minutes, tx);
+        }
+      }
+    });
   } else {
     for (const row of rows) await addMinutes(childId, deviceId, row.day, row.app, row.minutes);
   }
@@ -364,12 +405,12 @@ export async function recordUsageTelemetryWindows(
   const todayUtcKey = dayKey(utcDay(at));
 
   return prisma.$transaction(async (tx) => {
-    // Serialize cross-device cutover establishment per child before acquiring the per-device lock
-    // (strict child -> device lock order, deadlock-free) so two devices on the same child reading
-    // `usageLocalStartDay = null` concurrently cannot move the cutover backward (Codex #1837 7666172778).
-    if (calendar && !calendar.startDay) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-cutover:${childId}`}))`;
-    }
+    // Serialize cross-device and mixed-writer cutover establishment per child before acquiring
+    // the per-device lock (strict child -> device lock order, deadlock-free) so concurrent
+    // writers reading `usageLocalStartDay = null` cannot move the cutover backward (Codex #1837).
+    let activeStartDay = calendar
+      ? await resolveUsageCutoverInTx(tx, childId, calendar)
+      : null;
     // Serialize concurrent uploads from the same device so two parallel retries cannot race the overlap check.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-telemetry:${deviceId}`}))`;
 
@@ -377,14 +418,6 @@ export async function recordUsageTelemetryWindows(
     let duplicate = 0;
     let overlapRejected = 0;
     let acceptedTodayUtcMinutes = 0;
-    let activeStartDay = calendar?.startDay ?? null;
-    if (calendar && !activeStartDay) {
-      const freshChild = await tx.child.findUnique({
-        where: { id: childId },
-        select: { usageLocalStartDay: true },
-      });
-      activeStartDay = freshChild?.usageLocalStartDay ?? null;
-    }
 
     for (const w of windows) {
       const existingById = await tx.usageTelemetryWindow.findUnique({
