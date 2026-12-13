@@ -1869,7 +1869,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed on device'**
+  /// **'Couldn\'t run on device'**
   String get statusFailed;
 
   /// No description provided for @statusExpired.

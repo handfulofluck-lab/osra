@@ -1048,7 +1048,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get statusDelivered => 'Terkirim — menunggu konfirmasi perangkat';
 
   @override
-  String get statusFailed => 'Gagal di perangkat';
+  String get statusFailed => 'Tidak dapat dijalankan di perangkat';
 
   @override
   String get statusExpired => 'Kedaluwarsa sebelum terkirim';

@@ -291,7 +291,7 @@
   "commandConsentRevoked": "Persetujuan dicabut",
   "statusConfirmed": "Dikonfirmasi oleh perangkat",
   "statusDelivered": "Terkirim — menunggu konfirmasi perangkat",
-  "statusFailed": "Gagal di perangkat",
+  "statusFailed": "Tidak dapat dijalankan di perangkat",
   "statusExpired": "Kedaluwarsa sebelum terkirim",
   "statusPending": "Tertunda — menunggu perangkat",
   "alertsTitle": "Peringatan",
