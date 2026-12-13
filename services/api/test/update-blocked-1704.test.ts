@@ -98,7 +98,7 @@ describe("#1704 POST /v1/alerts/internal update_blocked", () => {
     expect(alert.severity).toBe("warning");
     expect(alert.title).toBe("OSRA update needed on Zayd's phone");
     expect(alert.body).toBe(
-      "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.",
+      "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
     );
     expect(alert.metadata).toMatchObject({
       type: "update_blocked",
@@ -113,6 +113,36 @@ describe("#1704 POST /v1/alerts/internal update_blocked", () => {
     const second = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(second.statusCode).toBe(200);
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutant: overwrite a known blocked reason with system_blocked or retain the client text.
+  it.each([
+    ["notifications_blocked", "Notifications for OSRA Kids are off on that phone."],
+    ["verification_refused", "Android blocked the OSRA Kids update during verification."],
+  ])("keeps the %s reason and server-owned guidance", async (reason, bodyPrefix) => {
+    const raw = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "update_declined",
+      title: "Spoofed title",
+      body: "Spoofed client text",
+      metadata: { type: "update_blocked", targetBuild: 1945, reason },
+    });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "alert-blk-reason", ...data,
+    }));
+    const response = await app.inject({
+      method: "POST", url: "/v1/alerts/internal", payload: raw,
+      headers: {
+        "content-type": "application/json",
+        ...signV2(process.env.INTERNAL_HMAC_SECRET!, raw, { caller: "ai-engine" }),
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().alert.metadata.reason).toBe(reason);
+    expect(response.json().alert.body).toContain(bodyPrefix);
   });
 
   it("preserves update_declined classification unchanged for real declines", async () => {

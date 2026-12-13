@@ -128,6 +128,9 @@ class PlayProtectUpdateGuideActivity : ComponentActivity() {
         installerLaunched = true
         runCatching {
             startActivity(next)
+        }.onSuccess {
+            val sessionId = intent.getIntExtra(EXTRA_SESSION_ID, -1)
+            if (sessionId >= 0) FullUpdateState(this).markConfirmationPrompted(sessionId, targetVersion)
         }.onFailure { err ->
             Log.w(TAG, "failed to open system installer confirmation", err)
             installerLaunched = false
@@ -156,10 +159,13 @@ class PlayProtectUpdateGuideActivity : ComponentActivity() {
         const val EXTRA_CONFIRMATION_INTENT = "com.osratech.child.full.EXTRA_CONFIRMATION_INTENT"
         const val EXTRA_TARGET_VERSION = "com.osratech.child.full.EXTRA_TARGET_VERSION"
 
-        fun createIntent(context: Context, confirmation: Intent, targetVersion: Long): Intent =
+        private const val EXTRA_SESSION_ID = "com.osratech.child.full.GUIDE_UPDATE_SESSION_ID"
+
+        fun createIntent(context: Context, confirmation: Intent, targetVersion: Long, sessionId: Int): Intent =
             Intent(context, PlayProtectUpdateGuideActivity::class.java)
                 .putExtra(EXTRA_CONFIRMATION_INTENT, confirmation)
                 .putExtra(EXTRA_TARGET_VERSION, targetVersion)
+                .putExtra(EXTRA_SESSION_ID, sessionId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

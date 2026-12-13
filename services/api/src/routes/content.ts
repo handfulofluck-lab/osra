@@ -136,6 +136,14 @@ const AR_SUBSTANCE_TERM = new RegExp(
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
   { pattern: /\b(buy (guns?|glock|ammo|drugs|weed|fentanyl)|how to make a bomb|pipe bomb)\b/i, concern: "substance_abuse" },
+  // Karim's live test, 13 Dec: "vape" and "smoking" searched on the Flip4 raised nothing, because only "buy drugs/weed"
+  // phrases were listed for searches while chats already flagged "vape". A bare substance term in a search is
+  // enough for a warning; the AI can still add or raise a concern.
+  {
+    pattern:
+      /\b(vapes?|vaping|vape pens?|e-?cigs?|e-?cigarettes?|cigarettes?|cigs|smoking|smoke weed|weed|marijuana|cannabis|hashish|thc|nicotine|juul|elf ?bars?|vodka|alcohol|drunk|xanax|cocaine|ketamine|mdma|ecstasy)\b/i,
+    concern: "substance_use",
+  },
   { pattern: /\b(free porn|hentai|xxx|sex video|nude pics)\b/i, concern: "adult_content" },
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
@@ -419,15 +427,12 @@ export async function contentRoutes(app: FastifyInstance) {
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
-      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
-      if (isYouTube) {
-        const created = await prisma.socialEvent.create({
-          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
-        });
-        if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
-      } else if (receipt) {
-        await prisma.stagingScanOutcome.create({ data: receipt });
-      }
+      // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
+      // what was searched even when nothing in it is a concern.
+      const created = await prisma.socialEvent.create({
+        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+      });
+      if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }

@@ -49,7 +49,22 @@ object ScanQueuePolicy {
     fun contactOf(title: CharSequence?): String? = title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Whether the notification title is a presence label rather than a sender. */
-    fun isPresenceTitle(title: CharSequence?): Boolean = title?.toString()?.trim()?.lowercase() == "online"
+    fun isPresenceTitle(title: CharSequence?): Boolean {
+        val lower = title?.toString()?.trim()?.lowercase() ?: return false
+        return lower in PRESENCE_TITLES || PRESENCE_PREFIXES.any(lower::startsWith)
+    }
+
+    private val PRESENCE_TITLES = setOf("online", "متصل", "çevrimiçi", "dalam talian", "en ligne", "آن لائن")
+
+    private val PRESENCE_PREFIXES = listOf(
+        "typing", "recording audio",
+        "يكتب", "يسجل",
+        "yazıyor", "ses kaydediyor",
+        "mengetik", "merekam audio",
+        "menaip", "merakam audio",
+        "écrit", "enregistre un audio",
+        "لکھ رہا ہے", "آڈیو ریکارڈ کر رہا ہے",
+    )
 
     /** Splits one captured block into trimmed, non-empty lines in their original on-screen order. */
     fun textLines(raw: CharSequence?): List<String> =

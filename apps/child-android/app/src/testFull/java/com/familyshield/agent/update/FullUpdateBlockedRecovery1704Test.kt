@@ -191,7 +191,7 @@ class FullUpdateBlockedRecovery1704Test {
     fun `FullUpdater retains verified APK before session commit and wires SYSTEM_FAILURE recovery`() {
         val updater = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdater.kt")
         val stageFn = updater.substringAfter("fun stage(", missingDelimiterValue = "")
-            .substringBefore("private fun writeSession(", missingDelimiterValue = "")
+            .substringBefore("fun hasOutstandingSession(", missingDelimiterValue = "")
         val verifyIdx = stageFn.indexOf("policy.verifyArchive(manifest, proof)")
         val retainIdx = stageFn.indexOf("retainVerifiedArchive(context, archive, manifest)")
         val writeIdx = stageFn.indexOf("writeSession(archive, manifest)")
