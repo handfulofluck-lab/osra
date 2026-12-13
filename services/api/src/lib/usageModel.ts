@@ -364,6 +364,12 @@ export async function recordUsageTelemetryWindows(
   const todayUtcKey = dayKey(utcDay(at));
 
   return prisma.$transaction(async (tx) => {
+    // Serialize cross-device cutover establishment per child before acquiring the per-device lock
+    // (strict child -> device lock order, deadlock-free) so two devices on the same child reading
+    // `usageLocalStartDay = null` concurrently cannot move the cutover backward (Codex #1837 7666172778).
+    if (calendar && !calendar.startDay) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-cutover:${childId}`}))`;
+    }
     // Serialize concurrent uploads from the same device so two parallel retries cannot race the overlap check.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-telemetry:${deviceId}`}))`;
 
@@ -372,6 +378,13 @@ export async function recordUsageTelemetryWindows(
     let overlapRejected = 0;
     let acceptedTodayUtcMinutes = 0;
     let activeStartDay = calendar?.startDay ?? null;
+    if (calendar && !activeStartDay) {
+      const freshChild = await tx.child.findUnique({
+        where: { id: childId },
+        select: { usageLocalStartDay: true },
+      });
+      activeStartDay = freshChild?.usageLocalStartDay ?? null;
+    }
 
     for (const w of windows) {
       const existingById = await tx.usageTelemetryWindow.findUnique({
@@ -686,6 +699,9 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
+  // #1729 (Ahmed 7666150601): keep at least 30 days matching MAX_WINDOW_AGE_MS so replay protection
+  // never expires while older windows are still accepted.
+  const usageWindowCutoff = new Date(at.getTime() - Math.max(retentionDays(env), 30) * MS_PER_DAY);
   const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
     prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
@@ -696,8 +712,8 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
     prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
     prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
-    // #1729: telemetry window dedupe rows follow `RETENTION_DAYS`.
-    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
+    // #1729: telemetry window dedupe rows follow `max(RETENTION_DAYS, 30 days)`.
+    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } }),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
     prisma.alert.deleteMany({

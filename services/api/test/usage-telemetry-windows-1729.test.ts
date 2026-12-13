@@ -7,6 +7,8 @@ import {
   applyRetention,
   eraseChildData,
   getUsageWindowOverlapRejectedCount,
+  readFamilyUsageCalendar,
+  recordUsageTelemetryWindows,
   resetUsageWindowOverlapRejectedCountForTest,
 } from "../src/lib/usageModel.js";
 import {
@@ -923,6 +925,102 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
         vi.useRealTimers();
         await app.close();
       }
+    });
+
+    it("(f) cross-device stale null-cutover race: Device A establishes Dec 13, Device B with stale null snapshot lands late Dec 12 LA window in archive Dec 13 UTC without moving cutover back (Codex 7666172778)", async () => {
+      wireInMemoryWindowStore();
+      let persistedStartDay: Date | null = null;
+      prismaMock.child.findUnique.mockImplementation(async () => ({
+        usageLocalStartDay: persistedStartDay,
+        family: { timezone: "America/Los_Angeles", timezoneSource: "parent" },
+      }));
+      prismaMock.child.updateMany.mockImplementation(async (arg: {
+        where?: { OR?: Array<{ usageLocalStartDay?: null | { gt?: Date } }> };
+        data?: { usageLocalStartDay?: Date };
+      }) => {
+        const next = arg.data?.usageLocalStartDay ?? null;
+        if (next && (persistedStartDay === null || persistedStartDay > next)) {
+          persistedStartDay = next;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+
+      // Both Device A and Device B capture the same pre-transaction null cutover snapshot.
+      const snapshotA = await readFamilyUsageCalendar("child-1");
+      const snapshotB = await readFamilyUsageCalendar("child-1");
+      expect(snapshotA).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(snapshotB).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+
+      const now = new Date("2026-12-13T10:00:00.000Z");
+      // Device A commits a post-cutover LA Dec 13 window -> establishes usageLocalStartDay = 2026-12-13.
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:dev1-dec13",
+            startedAt: new Date("2026-12-13T09:00:00.000Z"),
+            endedAt: new Date("2026-12-13T09:10:00.000Z"),
+            childLocalDate: new Date("2026-12-13T00:00:00.000Z"),
+            totalMinutes: 10,
+            appUsage: [{ packageId: "com.example.a", minutes: 10 }],
+          },
+        ],
+        now,
+        snapshotA,
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+
+      // Now Device B runs using its stale pre-transaction snapshotB (startDay = null) with a late Dec 12 LA window (Dec 13 01:00–01:15 UTC).
+      prismaMock.appUsageDaily.upsert.mockClear();
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-2",
+        [
+          {
+            windowId: "android:dev2-late-dec12",
+            startedAt: new Date("2026-12-13T01:00:00.000Z"),
+            endedAt: new Date("2026-12-13T01:15:00.000Z"),
+            childLocalDate: new Date("2026-12-12T00:00:00.000Z"),
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.b", minutes: 15 }],
+          },
+        ],
+        now,
+        snapshotB,
+      );
+
+      // Mutant: trusting stale snapshotB.startDay === null moves persistedStartDay back to 2026-12-12
+      // and writes 15m to AppUsageLocalDaily instead of AppUsageDaily 2026-12-13 UTC.
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+      expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.minutes,
+      ])).toEqual([
+        ["2026-12-13", DEVICE_TOTAL_APP, 15],
+        ["2026-12-13", "com.example.b", 15],
+      ]);
+      // Cross-device cutover lock was acquired for child-1 before dev-2's device lock.
+      expect(prismaMock.$executeRaw).toHaveBeenCalledWith(expect.anything(), "usage-cutover:child-1");
+    });
+
+    it("(g) UsageTelemetryWindow retention keeps at least 30 days even when RETENTION_DAYS < 30 (Ahmed 7666150601)", async () => {
+      for (const m of [
+        "activityEvent", "webVisit", "socialEvent", "locationPing",
+        "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert",
+      ] as const) {
+        prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
+      }
+      const now = new Date("2026-12-13T02:00:00.000Z");
+      await applyRetention(now, { RETENTION_DAYS: "7", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+      const expectedFloorCutoff = new Date(now.getTime() - 30 * 86_400_000);
+      expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: expectedFloorCutoff } },
+      });
     });
   });
 });
