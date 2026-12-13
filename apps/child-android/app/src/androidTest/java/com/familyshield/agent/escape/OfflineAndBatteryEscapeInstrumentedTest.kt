@@ -48,6 +48,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
     private var rulesVersionCounter: Int = 0
+    private var lastBlockActivity: BlockActivity? = null
     private val touchedTargetPackages = mutableSetOf<String>()
 
     @Before
@@ -83,6 +84,16 @@ class OfflineAndBatteryEscapeInstrumentedTest {
         runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys battery reset") }
         runCatching { Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
+        runCatching {
+            val activity = lastBlockActivity
+            if (activity != null) {
+                instrumentation.runOnMainSync {
+                    for (pkg in touchedTargetPackages) activity.appBlocker.clearDebounce(pkg)
+                    if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+                }
+            }
+        }
+        lastBlockActivity = null
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { syncBlockedPackages(emptyList()) }
         runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
@@ -92,7 +103,10 @@ class OfflineAndBatteryEscapeInstrumentedTest {
             runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg") }
         }
         touchedTargetPackages.clear()
+        runCatching { EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard") }
+        runCatching { EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_WAKEUP") }
         device.pressHome()
+        device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L)
         device.waitForIdle()
     }
 
@@ -138,6 +152,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
         ) {
             app.startActivity(target.intent)
         }
+        lastBlockActivity = blockActivity
         val blockVisible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertTrue(
             "BlockActivity must cover ${target.packageName} while offline " +
@@ -187,10 +202,14 @@ class OfflineAndBatteryEscapeInstrumentedTest {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val ringTitle = targetContext.getString(R.string.ring_title)
 
-        // Simulate unplugged 5% battery + Battery Saver enabled.
+        // Simulate unplugged 5% battery + Battery Saver enabled; keep screen awake and dismiss any low-battery dialog.
         EscapeTestSupport.runShell(instrumentation, "dumpsys battery unplug")
         EscapeTestSupport.runShell(instrumentation, "dumpsys battery set level 5")
         EscapeTestSupport.runShell(instrumentation, "settings put global low_power 1")
+        EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+        EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_WAKEUP")
+        device.pressHome()
+        device.waitForIdle()
 
         // 1. Lock survives Home under 5% battery + Battery Saver.
         LockState.set(app, LockActivity.MODE_LOCKED)
@@ -201,9 +220,11 @@ class OfflineAndBatteryEscapeInstrumentedTest {
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
             )
         }
+        val lockShown = device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), 12_000L)
         assertTrue(
-            "LockActivity must show at 5% battery + Battery Saver",
-            device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            "LockActivity must show at 5% battery + Battery Saver " +
+                "(AO02; currentPkg=${device.currentPackageName}, isShowing=${LockActivity.isShowing})",
+            lockShown,
         )
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java, timeoutMs = 8_000L) {
             device.pressHome()

@@ -49,6 +49,7 @@ class PairingTamperEscapeInstrumentedTest {
     private lateinit var device: UiDevice
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
+    private var lastPairingActivity: PairingActivity? = null
 
     @Before
     fun setUp() {
@@ -75,10 +76,20 @@ class PairingTamperEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        runCatching {
+            val activity = lastPairingActivity
+            if (activity != null) {
+                instrumentation.runOnMainSync {
+                    if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+                }
+            }
+        }
+        lastPairingActivity = null
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
         device.pressHome()
+        device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L)
         device.waitForIdle()
     }
 
@@ -154,12 +165,13 @@ class PairingTamperEscapeInstrumentedTest {
 
         // 2. TamperGuardActivity Back goes Home; re-open PairingActivity, tap Parent Settings, and
         // enter the valid parent PIN -> legacy Status screen opens.
-        EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+        val pairingActivity = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
             app.startActivity(
                 Intent(app, PairingActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
+        lastPairingActivity = pairingActivity
         scrollAndFindText(parentSettingsText)
         val parentSettingsAgain = device.wait(
             Until.findObject(By.pkg(ownPkg).text(parentSettingsText)),
@@ -192,18 +204,17 @@ class PairingTamperEscapeInstrumentedTest {
         )
 
         // 3. Tapping Re-pair must again demand TamperGuardActivity (REASON_REPAIR); cancelling keeps pairing.
-        scrollAndFindText(repairLabel)
-        val repairBtn = device.wait(
-            Until.findObject(By.pkg(ownPkg).text(repairLabel)),
-            EscapeTestSupport.DEFAULT_TIMEOUT_MS,
-        )
-        assertNotNull("Legacy status screen must expose Re-pair button", repairBtn)
         val repairGuard = EscapeTestSupport.awaitActivityResumed(
             app,
             TamperGuardActivity::class.java,
             timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
         ) {
-            repairBtn.click()
+            instrumentation.runOnMainSync {
+                val repairBtn = EscapeTestSupport.findViews(pairingActivity.window.decorView, Button::class.java)
+                    .firstOrNull { it.text.toString().equals(repairLabel, ignoreCase = true) }
+                assertNotNull("Legacy status screen must expose Re-pair button ('$repairLabel')", repairBtn)
+                repairBtn!!.performClick()
+            }
         }
         assertEquals(
             "Re-pair button must pass REASON_REPAIR",

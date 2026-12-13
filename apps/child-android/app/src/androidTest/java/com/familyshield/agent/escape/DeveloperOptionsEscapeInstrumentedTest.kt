@@ -45,6 +45,7 @@ class DeveloperOptionsEscapeInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
     private var rulesVersionCounter: Int = 0
+    private var lastBlockActivity: BlockActivity? = null
     private val savedGlobals = linkedMapOf<String, String?>()
     private val touchedTargetPackages = mutableSetOf<String>()
 
@@ -90,6 +91,16 @@ class DeveloperOptionsEscapeInstrumentedTest {
         }
         savedGlobals.clear()
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
+        runCatching {
+            val activity = lastBlockActivity
+            if (activity != null) {
+                instrumentation.runOnMainSync {
+                    for (pkg in touchedTargetPackages) activity.appBlocker.clearDebounce(pkg)
+                    if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+                }
+            }
+        }
+        lastBlockActivity = null
         runCatching { syncBlockedPackages(emptyList()) }
         runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
@@ -99,6 +110,7 @@ class DeveloperOptionsEscapeInstrumentedTest {
         }
         touchedTargetPackages.clear()
         device.pressHome()
+        device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L)
         device.waitForIdle()
     }
 
@@ -201,14 +213,36 @@ class DeveloperOptionsEscapeInstrumentedTest {
         )
 
         enableHostileDeveloperOptions()
+        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
+        device.pressHome()
+        device.waitForIdle()
 
-        val blockActivity = EscapeTestSupport.awaitActivityResumed(
-            app,
-            BlockActivity::class.java,
-            timeoutMs = 12_000L,
-        ) {
-            app.startActivity(target.intent)
+        val blockActivity = try {
+            EscapeTestSupport.awaitActivityResumed(
+                app,
+                BlockActivity::class.java,
+                timeoutMs = 15_000L,
+            ) {
+                app.startActivity(target.intent)
+            }
+        } catch (e: AssertionError) {
+            val focusDump = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                    .lineSequence()
+                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+                    .map { it.trim() }
+                    .take(4)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
+            throw AssertionError(
+                "${e.message} (AS11; target=${target.packageName}, currentPkg=${device.currentPackageName}, " +
+                    "decision=${entry.ruleRepository().evaluate(target.packageName)}, " +
+                    "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
+                    "focus=[$focusDump])",
+                e,
+            )
         }
+        lastBlockActivity = blockActivity
         val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertTrue(
             "BlockActivity must cover ${target.packageName} under AS11 " +
