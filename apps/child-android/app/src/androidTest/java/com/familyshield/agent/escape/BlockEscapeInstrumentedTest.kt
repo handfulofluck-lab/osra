@@ -201,13 +201,25 @@ class BlockEscapeInstrumentedTest {
         // 1. Open while allowed so the app genuinely sits at the top of Recents, then go Home.
         forceStopTarget(target.packageName)
         syncBlockedPackages(emptyList())
+        // A system "isn't responding" dialog on the booting emulator covered the clock app (currentPkg=android).
+        val dismissedBefore = EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         app.startActivity(target.intent)
-        val seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
-        assertTrue(
-            "Allowed app ${target.packageName} must open before seeding Recents " +
-                "(currentPkg=${device.currentPackageName})",
-            seeded,
-        )
+        var seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
+        var dismissedAfter: String? = null
+        if (!seeded) {
+            dismissedAfter = EscapeTestSupport.dismissSystemNotRespondingDialog(device)
+            if (dismissedAfter != null) {
+                app.startActivity(target.intent)
+                seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
+            }
+        }
+        if (!seeded) {
+            fail(
+                "Allowed app ${target.packageName} must open before seeding Recents " +
+                    "(currentPkg=${device.currentPackageName}, focus=[${EscapeTestSupport.focusSummary(instrumentation)}], " +
+                    "dismissedBefore=$dismissedBefore, dismissedAfter=$dismissedAfter)",
+            )
+        }
         device.pressHome()
         assertTrue(
             "Home must leave ${target.packageName} in background before blocking",

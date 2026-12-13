@@ -77,6 +77,33 @@ internal object EscapeTestSupport {
     }
 
     /**
+     * AB01 E03 (14 Dec): on the hosted emulator a window from the `android` package sometimes covers the
+     * clock app the test opens first (`currentPkg=android`). On a freshly booted, loaded emulator that is
+     * usually an "isn't responding" dialog for a system process, which is the environment, not OSRA. Press
+     * its "Wait" button (`android:id/aerr_wait`) if one is showing and say what was there, so the test
+     * reports the dialog instead of a bare timeout. Returns null when no such dialog was found.
+     */
+    fun dismissSystemNotRespondingDialog(device: UiDevice): String? {
+        val wait = device.findObject(androidx.test.uiautomator.By.res("android", "aerr_wait")) ?: return null
+        val title = runCatching {
+            device.findObject(androidx.test.uiautomator.By.res("android", "alertTitle"))?.text
+        }.getOrNull()
+        runCatching { wait.click() }
+        device.waitForIdle()
+        return title ?: "system not-responding dialog"
+    }
+
+    /** `mCurrentFocus` and `mFocusedApp` from `dumpsys window`, for failure messages; never throws. */
+    fun focusSummary(instrumentation: Instrumentation): String = runCatching {
+        runShell(instrumentation, "dumpsys window displays")
+            .lineSequence()
+            .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+            .map { it.trim() }
+            .take(4)
+            .joinToString(" | ")
+    }.getOrDefault("unavailable")
+
+    /**
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
      * enables AccessibilityMonitorService, wakes/unlocks the emulator screen, and waits on
      * AccessibilityMonitorService.runningState until onServiceConnected runs.
