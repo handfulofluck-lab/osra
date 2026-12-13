@@ -639,7 +639,7 @@
   "commandConsentRevoked": "Consent revoked",
   "statusConfirmed": "Confirmed by device",
   "statusDelivered": "Delivered — awaiting device confirmation",
-  "statusFailed": "Failed on device",
+  "statusFailed": "Couldn't run on device",
   "statusExpired": "Expired before delivery",
   "statusPending": "Pending — waiting for the device",
   "alertsTitle": "Alerts",

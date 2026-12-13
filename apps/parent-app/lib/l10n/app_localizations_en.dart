@@ -1044,7 +1044,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusDelivered => 'Delivered — awaiting device confirmation';
 
   @override
-  String get statusFailed => 'Failed on device';
+  String get statusFailed => 'Couldn\'t run on device';
 
   @override
   String get statusExpired => 'Expired before delivery';
