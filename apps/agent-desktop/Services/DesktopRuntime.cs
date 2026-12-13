@@ -57,6 +57,9 @@ public static class DesktopRuntime
         services.AddHostedService<TelemetryUploader>();
         // #1066 part C: diff the installed inventory on a timer and tell the parent about new apps.
         services.AddHostedService<AppInstallMonitor>();
+        // #1066 part C: the foreground watcher for "first use", a separate service so its path
+        // resolution cannot couple to the enforcement loop.
+        services.AddHostedService<AppFirstRunMonitor>();
         return services;
     }
 
