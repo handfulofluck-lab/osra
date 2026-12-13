@@ -1564,6 +1564,8 @@ class _AlertsTab extends ConsumerStatefulWidget {
 
 class _AlertsTabState extends ConsumerState<_AlertsTab> {
   final List<Alert> _olderItems = [];
+  final Map<String, ProviderSubscription<AsyncValue<AlertLookupResult>>>
+      _olderDetailSubscriptions = {};
   int _loadedPage = 1;
   int? _latestTotal;
   bool _loadingMore = false;
@@ -1578,6 +1580,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   }
 
   @override
+  void dispose() {
+    _closeOlderDetailSubscriptions();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant _AlertsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.childId != widget.childId) {
@@ -1586,7 +1594,15 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     }
   }
 
+  void _closeOlderDetailSubscriptions() {
+    for (final sub in _olderDetailSubscriptions.values) {
+      sub.close();
+    }
+    _olderDetailSubscriptions.clear();
+  }
+
   void _resetPagination() {
+    _closeOlderDetailSubscriptions();
     _olderItems.clear();
     _loadedPage = 1;
     _latestTotal = null;
@@ -1609,12 +1625,33 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   }
 
   void _markOlderItemAcknowledged(String alertId) {
+    _olderDetailSubscriptions.remove(alertId)?.close();
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
     if (idx < 0 || _olderItems[idx].acknowledged) return;
     if (!mounted) return;
     setState(() {
       _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
     });
+  }
+
+  void _watchOlderDetailReconciliation(String alertId) {
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    final current = ref.read(alertByIdProvider(alertId));
+    if (current.asData?.value.alert?.acknowledged == true) {
+      _markOlderItemAcknowledged(alertId);
+      return;
+    }
+    if (_olderDetailSubscriptions.containsKey(alertId)) return;
+    _olderDetailSubscriptions[alertId] =
+        ref.listenManual<AsyncValue<AlertLookupResult>>(
+      alertByIdProvider(alertId),
+      (previous, next) {
+        if (next.asData?.value.alert?.acknowledged == true) {
+          _markOlderItemAcknowledged(alertId);
+        }
+      },
+    );
   }
 
   Future<void> _loadOlderAlerts(AlertFilter filter) async {
@@ -1678,6 +1715,7 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
+    final ackedIds = ref.watch(acknowledgedAlertIdsProvider);
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
@@ -1713,7 +1751,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            mergedById.putIfAbsent(a.id, () => a);
+            final reconciled = !a.acknowledged && ackedIds.contains(a.id)
+                ? a.copyWith(acknowledged: true)
+                : a;
+            mergedById.putIfAbsent(a.id, () => reconciled);
           }
         }
         final items = mergedById.values.toList()
@@ -1751,15 +1792,7 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                       ),
                     );
                     if (!mounted) return;
-                    final idx =
-                        _olderItems.indexWhere((item) => item.id == a.id);
-                    if (idx >= 0 && !_olderItems[idx].acknowledged) {
-                      final latest =
-                          ref.read(alertByIdProvider(a.id)).valueOrNull;
-                      if (latest?.alert?.acknowledged == true) {
-                        _markOlderItemAcknowledged(a.id);
-                      }
-                    }
+                    _watchOlderDetailReconciliation(a.id);
                   },
                   onAck: () async {
                     await acknowledgeAlertOnServer(

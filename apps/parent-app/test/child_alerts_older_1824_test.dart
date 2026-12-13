@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -479,6 +480,242 @@ void main() {
         matching: find.text('Mark as reviewed'),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'acknowledging a page-2 row inside AlertDetailScreen reconciles even when reload is held during pop (#1824)',
+      (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51)];
+    var ackedOnServer = false;
+    var holdPostAckReload = false;
+    final reloadGate = Completer<void>();
+
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family': (_) => {
+            'family': {'id': 'fam-1', 'name': 'Sample Family'},
+            'children': [
+              {'id': 'child-1', 'displayName': 'Alex', 'devices': []},
+            ],
+          },
+      'GET /v1/alerts': (req) {
+        final page = (req.query['page'] as num?)?.toInt() ?? 1;
+        Map<String, dynamic> payload() => {
+              'items': page == 1
+                  ? page1
+                  : [
+                      {
+                        ...page2.first,
+                        'acknowledged': ackedOnServer,
+                      },
+                    ],
+              'total': 51,
+              'page': page,
+              'limit': 50,
+            };
+        if (holdPostAckReload && req.query['childId'] == null) {
+          return FakeDeferred(reloadGate.future.then((_) => payload()));
+        }
+        return payload();
+      },
+      'POST /v1/alerts/a-child-1-51/ack': (_) {
+        ackedOnServer = true;
+        holdPostAckReload = true;
+        return {'ok': true};
+      },
+    });
+
+    await openAlertsTab(tester, api, size: const Size(800, 600));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    // Open AlertDetailScreen for row 51.
+    await tester.tap(
+      find
+          .descendant(
+            of: _tileById('a-child-1-51'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('alertDetailMarkReviewed')), findsOneWidget);
+
+    // Acknowledge inside AlertDetailScreen and let Undo expire -> POST /ack succeeds,
+    // while the follow-up alertByIdProvider reload stays held.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('alertDetailMarkReviewed')),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('alertDetailMarkReviewed')));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(kAckUndoWindow + const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(ackedOnServer, isTrue);
+
+    // Return to Child Alerts BEFORE the held reload resolves.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Even while the reload is still held, row 51 is already marked acknowledged.
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isTrue,
+    );
+
+    // Release the held reload now that we are back on Child Alerts.
+    reloadGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isTrue,
+    );
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Mark as reviewed'),
+      ),
+      findsNothing,
+    );
+
+    // Scroll offscreen until disposed and back -> still acknowledged.
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-1'),
+      -600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(_tileById('a-child-1-51'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isTrue,
+    );
+  });
+
+  testWidgets(
+      'returning from AlertDetailScreen while an external alertByIdProvider reload is held reconciles row 51 once it completes (#1824)',
+      (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51)];
+    final externalLookupGate = Completer<void>();
+
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family': (_) => {
+            'family': {'id': 'fam-1', 'name': 'Sample Family'},
+            'children': [
+              {'id': 'child-1', 'displayName': 'Alex', 'devices': []},
+            ],
+          },
+      'GET /v1/alerts': (req) {
+        final page = (req.query['page'] as num?)?.toInt() ?? 1;
+        final isUnfilteredLookup = req.query['childId'] == null;
+        if (isUnfilteredLookup && page == 2) {
+          return FakeDeferred(
+            externalLookupGate.future.then(
+              (_) => {
+                'items': [
+                  {...page2.first, 'acknowledged': true},
+                ],
+                'total': 51,
+                'page': 2,
+                'limit': 50,
+              },
+            ),
+          );
+        }
+        return {
+          'items': page == 1 ? page1 : page2,
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+    });
+
+    await openAlertsTab(tester, api, size: const Size(800, 600));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    // Open AlertDetailScreen (triggers alertByIdProvider('a-child-1-51') which pauses on page 2).
+    await tester.tap(
+      find
+          .descendant(
+            of: _tileById('a-child-1-51'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+
+    // Return to Child Alerts BEFORE alertByIdProvider resolves.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isFalse,
+    );
+
+    // Release the held alertByIdProvider reload with acknowledged: true.
+    externalLookupGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isTrue,
+    );
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Mark as reviewed'),
+      ),
+      findsNothing,
     );
   });
 

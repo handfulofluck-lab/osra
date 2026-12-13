@@ -392,6 +392,18 @@ final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenS
   return notifier;
 });
 
+/// Alert IDs whose `POST /v1/alerts/:id/ack` has succeeded in this session (#1824),
+/// so older paginated rows reconcile immediately even if a detail reload is still
+/// in flight when the parent navigates back. Cleared on sign-out alongside [alertsSeenProvider].
+final acknowledgedAlertIdsProvider = StateProvider<Set<String>>((ref) {
+  ref.listen(authProvider, (prev, next) {
+    if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
+      ref.controller.state = const {};
+    }
+  });
+  return const {};
+});
+
 /// #1029: returns how many additional flagged messages have arrived on [alert]
 /// since the parent last opened it. Returns 0 if never opened yet or if no new
 /// messages have arrived since opening.
