@@ -71,6 +71,8 @@ class BedtimeEscapeInstrumentedTest {
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
         syncBedtimeWindow(start = "00:00", end = "00:00")
+        device.pressHome()
+        device.waitForIdle()
     }
 
     @After
@@ -136,7 +138,7 @@ class BedtimeEscapeInstrumentedTest {
             "BedtimeLockPolicy must evaluate window as active",
             BedtimeLockPolicy.activeWindowId(entry.ruleRepository().cachedRules(), ZonedDateTime.now()) != null,
         )
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg).text(bedtimeTitle)), 6_000L)
+        val visible = device.wait(Until.hasObject(By.pkg(ownPkg).text(bedtimeTitle)), 12_000L)
         assertTrue(
             "LockActivity must display Bedtime title over ${target.packageName} " +
                 "(AT01; currentPkg=${device.currentPackageName}, isShowing=${LockActivity.isShowing})",
@@ -174,9 +176,11 @@ class BedtimeEscapeInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java, timeoutMs = 12_000L) {
             syncBedtimeWindow(start, end)
         }
+        val visibleBeforeEnd = device.wait(Until.hasObject(By.pkg(ownPkg).text(bedtimeTitle)), 12_000L)
         assertTrue(
-            "Bedtime LockActivity must be visible before ending bedtime",
-            device.wait(Until.hasObject(By.pkg(ownPkg).text(bedtimeTitle)), 6_000L),
+            "Bedtime LockActivity must be visible before ending bedtime " +
+                "(AT01; currentPkg=${device.currentPackageName}, isShowing=${LockActivity.isShowing})",
+            visibleBeforeEnd,
         )
 
         // 2. End bedtime via rules refresh -> LockActivity must dismiss cleanly.

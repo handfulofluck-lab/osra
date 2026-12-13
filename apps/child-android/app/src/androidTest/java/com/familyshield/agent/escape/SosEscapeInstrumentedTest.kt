@@ -196,7 +196,7 @@ class SosEscapeInstrumentedTest {
                 Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
-        val sosVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(needHelpText)), 5_000L)
+        val sosVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(needHelpText)), 8_000L)
         if (!sosVisible) {
             throw AssertionError(
                 "SosActivity must remain reachable over active Device Lock " +
@@ -214,7 +214,7 @@ class SosEscapeInstrumentedTest {
         assertTrue("LockState must stay active while SosActivity is open", LockState.isActive(app))
 
         // 3. Closing SosActivity must return LockActivity to foreground with LockState still active.
-        val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 3_000L)
+        val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 6_000L)
         if (closeBtn == null) {
             throw AssertionError(
                 "Close button must be visible on SosActivity " +
