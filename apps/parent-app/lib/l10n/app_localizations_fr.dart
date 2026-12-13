@@ -668,11 +668,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedLockScreenIos =>
-      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à Temps d’écran.';
+      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
 
   @override
   String get commandRefusedLockScreenUnknownDevice =>
-      'Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez la configuration des autorisations.';
+      'Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.';
 
   @override
   String get commandRefusedWebFilter =>
