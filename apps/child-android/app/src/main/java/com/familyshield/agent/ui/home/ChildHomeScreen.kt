@@ -124,6 +124,13 @@ data class ChildHomeCopy(
      */
     val finishSetupTitle: String = "",
     val finishSetupSubtitle: String = "",
+    /**
+     * #1799: calm in-app "Update ready" card shown on Child Home when a verified Child Full update
+     * APK is ready for one-tap system install (reuses existing #1813 strings; empty hides the card).
+     */
+    val updateReadyTitle: String = "",
+    val updateReadyBody: String = "",
+    val updateReadyButtonLabel: String = "",
     val activityItems: List<ChildActivityItemUi>,
     val activityEmptyLine: String,
     val dialogCloseLabel: String,
@@ -145,6 +152,7 @@ fun ChildHomeScreen(
     onSendSos: () -> Unit,
     onOpenDeviceSetup: () -> Unit,
     onFinishSetup: () -> Unit = onOpenDeviceSetup,
+    onInstallUpdate: () -> Unit = {},
     requestSendState: TimeRequestSendState = TimeRequestSendState.IDLE,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -202,6 +210,7 @@ fun ChildHomeScreen(
                             onSendSos = onSendSos,
                             onOpenParentSettings = onOpenDeviceSetup,
                             onFinishSetup = onFinishSetup,
+                            onInstallUpdate = onInstallUpdate,
                         )
                         ChildHomeTab.REQUESTS -> RequestsTabContent(
                             copy = copy,
@@ -387,6 +396,7 @@ private fun TodayTabContent(
     onSendSos: () -> Unit,
     onOpenParentSettings: () -> Unit = {},
     onFinishSetup: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
@@ -424,6 +434,54 @@ private fun TodayTabContent(
                 modifier = Modifier.padding(spaces.lg),
                 style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
             )
+        }
+    }
+
+    // #1799: calm in-app "Update ready" card handing directly to the system installer.
+    if (copy.updateReadyTitle.isNotEmpty() && copy.updateReadyButtonLabel.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = cardShape,
+            color = palette.card,
+            border = cardBorder,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(spaces.lg),
+                verticalArrangement = Arrangement.spacedBy(spaces.sm),
+            ) {
+                Text(
+                    text = copy.updateReadyTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDirection = TextDirection.Unspecified,
+                    ),
+                    color = palette.ink,
+                )
+                if (copy.updateReadyBody.isNotEmpty()) {
+                    Text(
+                        text = copy.updateReadyBody,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = TextDirection.Unspecified,
+                        ),
+                        color = palette.muted,
+                    )
+                }
+                Button(
+                    onClick = onInstallUpdate,
+                    shape = controlShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(text = copy.updateReadyButtonLabel)
+                }
+            }
         }
     }
 
