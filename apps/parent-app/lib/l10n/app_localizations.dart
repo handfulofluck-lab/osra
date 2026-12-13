@@ -8450,6 +8450,42 @@ abstract class AppLocalizations {
   /// **'A concerning search was made on {engine}.'**
   String alertBodySearchFlagged(String engine);
 
+  /// #1815: flagged-search alert body when the source is generic in-app search (never exposes a raw package name).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made inside an app.'**
+  String get alertBodySearchFlaggedInApp;
+
+  /// #1815: flagged-search alert body when the source is the Google Android app.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the Google app.'**
+  String get alertBodySearchFlaggedGoogleApp;
+
+  /// #1858: flagged-search alert body when the search came from a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the browser.'**
+  String get alertBodySearchFlaggedBrowser;
+
+  /// #1815: label for searches made in the Google Android app or home-screen Google search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Google app'**
+  String get searchSourceGoogleApp;
+
+  /// #1815: label for searches made inside a third-party app without a dedicated named source key.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app search'**
+  String get searchSourceInApp;
+
+  /// #1858: source label for searches made in a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get searchSourceBrowser;
+
   /// No description provided for @searchAlertSearchedLabel.
   ///
   /// In en, this message translates to:
