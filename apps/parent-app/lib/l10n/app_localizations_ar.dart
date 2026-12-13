@@ -684,6 +684,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'افتح تطبيق أسرة للأطفال على آيفون طفلك، واسمح له بالوصول إلى «مدة استخدام الجهاز».';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'افتح تطبيق أسرة للأطفال على جهاز طفلك، وأكمل خطوات الأذونات.';
+
+  @override
   String get commandRefusedWebFilter =>
       'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.';
 
