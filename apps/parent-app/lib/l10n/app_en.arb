@@ -1842,6 +1842,30 @@
   "digestPrefsSendHourLabel": "Send hour",
   "alertTitleSos": "SOS pressed",
   "alertTitleBlockedSite": "Blocked site attempted",
+  "alertTitleSuggestiveSite": "Visited a website that may not suit their age",
+  "alertBodySuggestiveSite": "{childName} opened {site}.",
+  "alertActionBlockSite": "Block this site",
+  "alertActionBlockSiteDone": "Blocked for {childName}",
+  "alertActionBlockSiteFailed": "Couldn't block this site. Try again.",
+  "@alertBodySuggestiveSite": {
+    "description": "In-app alert body for an age-inappropriate site visit. The site is a hostname.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "site": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertActionBlockSiteDone": {
+    "description": "Disabled action after the site is present in the child blocked-site rules.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "blockedSiteDomainLine": "Site: {domain}",
   "@blockedSiteDomainLine": {
     "placeholders": {

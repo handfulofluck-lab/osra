@@ -43,6 +43,7 @@ export const NOTIFICATION_CATEGORIES = [
   "gaming_chat",
   "unknown_contact",
   "web_threat",
+  "suggestive_site",
   "app_blocked",
   "install_request",
   "app_first_used",

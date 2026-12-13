@@ -44,6 +44,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'gaming_chat' => Icons.sports_esports_outlined,
         'unknown_contact' => Icons.person_search_outlined,
         'web_threat' => Icons.public_off_outlined,
+        'suggestive_site' => Icons.language_outlined,
         'app_blocked' => Icons.block_outlined,
         'install_request' => Icons.get_app_outlined,
         // #1066 Part E: a used app, not a download request — same family, different event.

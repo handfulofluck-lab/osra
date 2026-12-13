@@ -70,6 +70,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyRingParentStopped",
   "alertBodyRingTimedOut",
   "alertBodyWebThreat",
+  "alertBodySuggestiveSite",
   "alertBodyAppBlocked",
   "alertBodyScreenTimeExceeded",
   "alertBodyGeofenceGeneric",
@@ -104,7 +105,7 @@ export type AlertBodyParams = Record<string, string | number | boolean>;
 
 export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   severity: "info"|"warning"|"critical";
-  category: "web_threat"|"app_blocked"|"screen_time_exceeded"|"geofence"|"sos"|
+  category: "web_threat"|"suggestive_site"|"app_blocked"|"screen_time_exceeded"|"geofence"|"sos"|
             "ai_concern"|"cyberbullying"|"self_harm"|"grooming"|"device_restarted";
   title: string; body: string; metadata: Record<string, unknown>;
   createdAt: ISODate; acknowledged: boolean; }

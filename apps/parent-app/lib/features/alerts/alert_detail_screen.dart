@@ -34,6 +34,7 @@ import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 
 /// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
 /// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
@@ -121,6 +122,9 @@ String formatGeneralAlertBody(
   }
   if (alert.category == 'sos') {
     return '';
+  }
+  if (alert.category == suggestiveSiteCategory) {
+    return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
     final domain = alert.metadata['domain']?.toString().trim() ?? '';
@@ -1267,6 +1271,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpace.md),
+        ],
+        if (suggestiveSiteDomain(alert) != null) ...[
+          SuggestiveSiteAction(key: ValueKey(alert.id), alert: alert),
+          const SizedBox(height: AppSpace.lg),
         ],
         if (isFlaggedSearchAlert(alert)) ...[
           SearchAlertWordsSection(
