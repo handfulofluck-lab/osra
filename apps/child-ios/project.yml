@@ -39,6 +39,7 @@ settings:
     # the extensions refuse any other stored server. Empty for simulator and local builds, which keep the editable
     # field. The TestFlight/App Store build sets it, e.g. xcodebuild ... OSRA_API_BASE=https://…
     OSRA_API_BASE: ""
+    OSRA_COMMAND_FETCH_PROBE_ENABLED: "NO"
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
 
 packages:
@@ -113,8 +114,8 @@ targets:
   # #760 redesign: answers the server's visible ring push. A physical-device row proved a priority-5
   # background push cannot wake a locked/suspended/force-quit iPhone, so the ring push is a
   # time-sensitive alert with a bundled sound; this service extension localizes the title/body and
-  # preserves the sound, but does not call AlarmKit or poll the command channel. App-group
-  # entitlements only: it touches no Screen Time API, so it holds no family-controls entitlement.
+  # preserves the sound. An explicitly enabled staging build may peek at the command queue for
+  # #1805. The extension holds only its existing app-group entitlement and never applies commands.
   OSRAAgentRingService:
     type: app-extension
     platform: iOS

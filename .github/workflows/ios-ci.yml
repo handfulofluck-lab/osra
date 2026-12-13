@@ -179,6 +179,12 @@ jobs:
               "FamilyShieldAgentTests.DeviceCommandsTests/testCommandShieldOnlyLooksUpTokensForExplicitExemptions",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockAndAPauseInternetAckTheStoresOutcome",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockWithoutThePhoneExemptionAcksOkWithANote",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testRingAndDisabledProbeKeepTheirOwnNotificationPaths",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testEnabledProbeIsStillRestrictedToTheExactStagingOrigin",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testMissingCredentialStopsBeforeNetworkAccess",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testIdentityForAnotherServerStopsBeforeNetworkAccess",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testPendingProbeUsesOneAuthenticatedPeekAndLeavesTheQueueUntouched",
+              "FamilyShieldAgentTests.CommandFetchProbeTests/testEmptyFetchAndRefusedFetchAreReportedSeparately",
               "FamilyShieldAgentTests.ShieldTapPolicyTests/testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems",
               "FamilyShieldAgentTests.ShieldTapPolicyTests/testTheOpenOSRAActionUsesLocalizedButtonCopy",
               "FamilyShieldAgentTests.ShieldTapPolicyTests/testCommandLockTakesPrecedenceOnDailyLimitShields",
@@ -208,10 +214,11 @@ jobs:
           # #857 adds one Arabic Screen Time footer case (449 -> 450). #1787 adds four shield-cause file-store cases (450 -> 454) and four tap-side cases (454 -> 458).
           # #1089 adds one command-shield exemption case (458 -> 459).
           # #1320 adds six native shield action, localized-copy, and lock-precedence cases (459 -> 465).
+          # #1805 adds six read-only notification extension probe cases (465 -> 471).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 465:
-              print(f"macOS test count changed: expected 465, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 465:
+          if len(tests) != 471:
+              print(f"macOS test count changed: expected 471, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 471:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
