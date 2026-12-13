@@ -6459,4 +6459,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'İşaretlenen içerik';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Yardım ve kriz hizmetleri';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
 }

@@ -263,6 +263,15 @@ String formatGeneralAlertBody(
       }
     case 'alertBodyWebThreat':
       return l10n.alertBodyWebThreat;
+    case 'alertBodyHelplineVisit':
+      final service = stringParam('service');
+      if (service.isNotEmpty) {
+        return l10n.alertBodyHelplineVisit(firstStrongIsolate(service));
+      }
+      return l10n.alertBodyHelplineVisitNoName;
+    case 'alertBodyHelplineVisitNoName':
+    case null when alert.category == 'helpline_visit':
+      return l10n.alertBodyHelplineVisitNoName;
     case 'alertBodyAppBlocked':
       return l10n.alertBodyAppBlocked;
     case 'alertBodyScreenTimeExceeded':

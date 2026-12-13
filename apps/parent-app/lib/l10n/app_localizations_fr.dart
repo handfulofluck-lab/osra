@@ -6534,4 +6534,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'Contenu signalé';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
+
+  @override
+  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'Consultation de $service. Ce service reste toujours accessible.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
 }

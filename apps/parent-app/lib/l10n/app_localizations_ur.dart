@@ -6476,4 +6476,19 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'نشان زدہ مواد';
+
+  @override
+  String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
+
+  @override
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کھولی گئی';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
 }
