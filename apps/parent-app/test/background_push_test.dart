@@ -144,10 +144,10 @@ void main() {
           readJwt: () async => jwt,
           fetchAlerts: fetchAlerts ?? (_) async => fetch ?? AlertFetchOk([alert('a')]),
           notifier: notifier,
-          readShown: () async => {...stored},
+          readShown: (_) async => {...stored},
           writeShown: (ids) async {
             writes++;
-            stored = {...ids};
+            stored.addAll(ids);
           },
           toVisible: passthrough,
         );
@@ -161,7 +161,7 @@ void main() {
           return AlertFetchOk([alert('a')]);
         },
         notifier: notifier,
-        readShown: () async => {},
+        readShown: (_) async => {},
         writeShown: (_) async => writes++,
         toVisible: passthrough,
       );
@@ -204,6 +204,29 @@ void main() {
       expect(writes, 1);
     });
 
+    for (final failedRead in [1, 2]) {
+      test('history read $failedRead failure still presents a new alert', () async {
+        // Mutant: propagate either history read failure and abort presentation.
+        var reads = 0;
+        final w = BackgroundAlertWake(
+          readJwt: () async => 'session-token',
+          fetchAlerts: (_) async => AlertFetchOk([alert('a')]),
+          notifier: notifier,
+          readShown: (_) async {
+            if (++reads == failedRead) throw StateError('unreadable preferences');
+            return {};
+          },
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+        );
+
+        expect(await w.run(), WakeOutcome.shown);
+        expect(reads, 2);
+        expect(notifier.shown.map((item) => item.alertId), ['a']);
+        expect(stored, {'a'});
+      });
+    }
+
     test('a second wake over the same page shows nothing and writes nothing', () async {
       final page = AlertFetchOk([alert('a')]);
       await wake(fetch: page).run();
@@ -214,21 +237,21 @@ void main() {
       expect(writes, before);
     });
 
-    test('the shown store is bounded, so months of wakes cannot grow it forever', () async {
-      final many = {for (var i = 0; i < BackgroundAlertWake.maxRememberedIds + 10; i++) 'old-$i'};
+    test('an already shown unread alert stays quiet after 51 newer notifications', () async {
+      // Restoring a 50-entry limit causes the last wake to replay the first alert.
+      final older = alert('first-unread');
+      expect(await wake(fetch: AlertFetchOk([older])).run(), WakeOutcome.shown);
+      for (var index = 0; index < 51; index++) {
+        final timestamp = DateTime.utc(2026, 10, 27).add(Duration(minutes: index)).toIso8601String();
+        final newer = alert('newer-$index', at: timestamp);
+        expect(await wake(fetch: AlertFetchOk([newer])).run(), WakeOutcome.shown);
+      }
 
-      await BackgroundAlertWake(
-        readJwt: () async => 't',
-        fetchAlerts: (_) async => AlertFetchOk([alert('fresh')]),
-        notifier: notifier,
-        readShown: () async => many,
-        writeShown: (ids) async => stored = {...ids},
-        toVisible: passthrough,
-      ).run();
-
-      expect(stored.length, BackgroundAlertWake.maxRememberedIds);
-      expect(stored.contains('fresh'), isTrue);
+      expect(notifier.shown.length, 52);
+      expect(await wake(fetch: AlertFetchOk([older])).run(), WakeOutcome.nothingNew);
+      expect(notifier.shown.where((item) => item.alertId == older.id), hasLength(1));
     });
+
     test('shows exactly the new alert when a capped backlog is followed by one more', () async {
       // 8 waiting, cap 5: the first wake shows the newest 5 and remembers all 8.
       final first = [for (var i = 0; i < 8; i++) alert('a$i', at: '2026-10-26T0$i:00:00.000Z')];
@@ -247,10 +270,10 @@ void main() {
         readJwt: () async => 'session-token',
         fetchAlerts: (_) async => AlertFetchOk([alert('a'), alert('b', at: '2026-10-26T11:00:00.000Z')]),
         notifier: ThrowingNotifier(failOn: 'b'),
-        readShown: () async => {...stored},
+        readShown: (_) async => {...stored},
         writeShown: (ids) async {
           writes++;
-          stored = {...ids};
+          stored.addAll(ids);
         },
         toVisible: passthrough,
       );
@@ -275,7 +298,7 @@ void main() {
         },
         fetchAlerts: (_) async => const AlertFetchUnauthorized(),
         notifier: notifier,
-        readShown: () async => {},
+        readShown: (_) async => {},
         writeShown: (_) async => writes++,
         toVisible: passthrough,
       );

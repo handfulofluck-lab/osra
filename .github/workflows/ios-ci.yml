@@ -204,6 +204,9 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testARecordedRowWinsOverTheDerivation",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testNothingButTheDailyLimitAloneDerivesATimeRequest",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
           }
           missing = sorted(required - tests)
           if missing:
@@ -213,11 +216,12 @@ jobs:
           # #857 adds one Arabic Screen Time footer case (449 -> 450). #1787 adds four shield-cause file-store cases (450 -> 454) and four tap-side cases (454 -> 458).
           # #1089 adds one command-shield exemption case (458 -> 459).
           # #1320 adds six native shield action, localized-copy, and lock-precedence cases (459 -> 465).
-          # #1805 adds four Screen Time capability reporting cases (465 -> 469).
+          # #1811 adds three helpline exclusion and 50-domain-cap cases (465 -> 468).
+          # #1805 adds four Screen Time capability reporting cases (468 -> 472).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 469:
-              print(f"macOS test count changed: expected 469, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 469:
+          if len(tests) != 472:
+              print(f"macOS test count changed: expected 472, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 472:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

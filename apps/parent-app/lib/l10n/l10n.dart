@@ -39,6 +39,7 @@ const serverAlertCategories = <String>[
   'update_declined',
   'unknown_contact',
   'ring',
+  'helpline_visit',
 ];
 
 /// Human labels for values that cross the API boundary. Unknown values fall
@@ -49,6 +50,34 @@ extension AppLocalizationsLabels on AppLocalizations {
         'verification_refused' => alertBodyUpdateVerificationRefused,
         _ => alertBodyUpdateBlocked,
       };
+
+  /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
+  /// and keeps chat-message wording for messaging apps.
+  String socialAlertCountTitleFor(
+    Alert alert, {
+    required int count,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertContentCountTitle(count, appLabel)
+          : socialAlertCountTitle(count, appLabel);
+
+  /// #1798: follow-up summary wording split between content and chat messages.
+  String socialAlertMorePushFor(
+    Alert alert, {
+    required int count,
+    required String child,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertMoreContentPush(count, child, appLabel)
+          : socialAlertMorePush(count, child, appLabel);
+
+  /// #1798: timestamp label split so Arabic content alerts do not say "آخر رسالة".
+  String socialAlertLatestAtFor(Alert alert, String time) =>
+      alert.isContentSocialAlert
+          ? socialAlertLatestContentAt(time)
+          : socialAlertLatestAt(time);
 
   String weekdayShort(int day) => switch (day) {
         1 => weekdayMon,
@@ -105,6 +134,7 @@ extension AppLocalizationsLabels on AppLocalizations {
   /// fails before one ships.
   String alertCategory(String category) => switch (category) {
         'web_threat' => alertCategoryWebThreat,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertCategoryAppBlocked,
         'screen_time_exceeded' => alertCategoryScreenTime,
         'geofence' => alertCategoryGeofence,
@@ -126,6 +156,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
+        'helpline_visit' => alertCategoryHelplineVisit,
         _ => category,
       };
 
@@ -149,6 +180,7 @@ extension AppLocalizationsLabels on AppLocalizations {
     String? childName,
   }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
         'geofence' => alertTitleGeofence,
@@ -200,6 +232,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'ring' => alertTitleRing,
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
+        'helpline_visit' => alertTitleHelplineVisit,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

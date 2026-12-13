@@ -71,7 +71,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
     const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.categories).toEqual([...NOTIFICATION_CATEGORIES]);
+    expect(body.categories).toEqual(NOTIFICATION_CATEGORIES.filter((category) => category !== "suggestive_site"));
     expect(Object.values(body.levels).every((v) => v === "alert")).toBe(true);
     expect(body.locked).toEqual(["sos", "tamper"]);
     expect(body.allowedLevels).toEqual(["alert", "quiet", "app_only"]);

@@ -658,6 +658,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Open OSRA Kids on your child\'s device and finish the permission steps.';
+
+  @override
   String get commandRefusedWebFilter =>
       'The web filter is not set up on your child\'s phone, so the internet was not paused.';
 
@@ -3207,6 +3215,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertTitleBlockedSite => 'Blocked site attempted';
+
+  @override
+  String get alertTitleSuggestiveSite =>
+      'Visited a website that may not suit their age';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName opened $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Block this site';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Blocked for $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Couldn\'t block this site. Try again.';
 
   @override
   String blockedSiteDomainLine(String domain) {
@@ -6364,4 +6393,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Concerning content on $app',
+      one: 'Concerning content on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'More concerning content for $child on $app ($count)',
+      one: 'More concerning content for $child on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Latest $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Flagged content';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Help and crisis services';
+
+  @override
+  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service was visited. This service always stays open.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'A help or crisis service was visited. This service always stays open.';
 }

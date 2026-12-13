@@ -88,7 +88,9 @@ public final class ScreenTimeController {
     public func applyWebFilter(blockedCategories: [String], blockedDomains: [String]) {
         guard ensureAuthorized(#function) else { return }
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        let domains = Set(blockedDomains.map { WebDomain(domain: $0) })
+        // #1811: helplines outside the lgbt category are never blocked, even if listed in blockedDomains.
+        let filteredDomains = HelplinePolicy.excludingHelplines(blockedDomains, helplines: HelplineStore.domains())
+        let domains = Set(filteredDomains.map { WebDomain(domain: $0) })
         store.webContent.blockedByFilter = domains.isEmpty
             ? WebContentSettings.FilterPolicy.none
             : WebContentSettings.FilterPolicy.specific(domains)

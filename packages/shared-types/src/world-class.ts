@@ -5,10 +5,11 @@ export type CommandType =
   | "pause_internet" | "resume_internet" | "bonus_time" | "wind_down";
 
 export type AlertCategoryExtended =
-  | "web_threat" | "app_blocked" | "screen_time_exceeded" | "geofence" | "sos"
+  | "web_threat" | "suggestive_site" | "app_blocked" | "screen_time_exceeded" | "geofence" | "sos"
   | "ai_concern" | "cyberbullying" | "self_harm" | "grooming"
   | "social_concern" | "gaming_chat" | "call_sms" | "tamper" | "vpn_detected"
-  | "install_request" | "app_first_used" | "unknown_contact" | "bonus_granted" | "wind_down" | "ring";
+  | "install_request" | "app_first_used" | "unknown_contact" | "bonus_granted" | "wind_down" | "ring"
+  | "helpline_visit";
 
 /** Recommended default categories, applied to every new child (Feature #1). */
 export const DEFAULT_BLOCKED_CATEGORIES = [
@@ -21,6 +22,18 @@ export const DEFAULT_BLOCKED_CATEGORIES = [
  * for a child in the web filter; `DEFAULT_BLOCKED_CATEGORIES` and "recommended protection" leave them alone.
  */
 export const OPTIONAL_BLOCK_CATEGORIES = ["lgbt"] as const;
+
+/** #1811: coarse helpline topic for audit/tests only — never drives blocking. */
+export type HelplineTopic = "crisis" | "abuse" | "disaster" | "support";
+
+/** #1811: alert-only helpline entry. Never blocked; a visit raises a deduped `helpline_visit` alert. */
+export interface HelplineEntry {
+  id: string;
+  name: string;
+  topic: HelplineTopic;
+  domains: string[];
+  paths?: string[];
+}
 
 export interface BlocklistPack {
   version: number;
@@ -37,6 +50,11 @@ export interface BlocklistPack {
     appsAndroid: string[];
     appsWindows: string[];
   }>;
+  /**
+   * #1811: alert-only helplines (crisis, abuse/DV, disaster, support) outside the `lgbt` category.
+   * Never blocked; clients allow them at Precedence 0 and raise one `helpline_visit` alert per service per day.
+   */
+  helplines?: HelplineEntry[];
 }
 
 export interface SocialConcernEvent {

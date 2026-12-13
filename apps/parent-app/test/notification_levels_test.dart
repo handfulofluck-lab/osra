@@ -313,10 +313,8 @@ void main() {
             alertOf('a-sos', 'sos'),
           ]),
           notifier: notifier,
-          readShown: () async => {...store},
-          writeShown: (ids) async => store
-            ..clear()
-            ..addAll(ids),
+          readShown: (_) async => {...store},
+          writeShown: (ids) async => store.addAll(ids),
           toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
           readLevels: (_) async => WakeNotificationLevels(levels),
           claimer: AlertPresentationClaimer(),
@@ -350,10 +348,8 @@ void main() {
         readJwt: () async => 'jwt',
         fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence')]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => throw StateError('offline'),
         claimer: AlertPresentationClaimer(),
@@ -375,10 +371,8 @@ void main() {
         readJwt: () async => 'jwt',
         fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence'), alertOf('a-app', 'app_blocked')]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(levels),
         claimer: AlertPresentationClaimer(),
@@ -403,10 +397,8 @@ void main() {
           alertOf('new-wake', 'app_blocked', createdAt: '2026-12-06T10:10:00.000Z'),
         ]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(
           const {},
@@ -425,10 +417,8 @@ void main() {
         fetchAlerts: (_) async =>
             AlertFetchOk([alertOf('old-while-off', 'geofence', createdAt: '2026-12-06T10:00:00.000Z')]),
         notifier: again,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels.none,
         claimer: AlertPresentationClaimer(),
@@ -447,10 +437,8 @@ void main() {
           alertOf('old-tamper', 'tamper', createdAt: '2026-12-06T10:00:00.000Z'),
         ]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(
           const {},

@@ -661,6 +661,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın ve Ekran Süresi\'ne erişim izni verin.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Çocuğunuzun cihazında OSRA Kids\'i açın ve izin adımlarını tamamlayın.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.';
 
@@ -3223,6 +3231,26 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
+
+  @override
+  String get alertTitleSuggestiveSite =>
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName, $site sitesini açtı.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bu siteyi engelle';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return '$childName için engellendi';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
 
   @override
   String blockedSiteDomainLine(String domain) {
@@ -6408,4 +6436,51 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app uygulamasında endişe verici içerik',
+      one: '$app uygulamasında endişe verici içerik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$child için $app uygulamasında daha fazla endişe verici içerik ($count)',
+      one: '$child için $app uygulamasında daha fazla endişe verici içerik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Son: $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'İşaretlenen içerik';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Yardım ve kriz hizmetleri';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
 }

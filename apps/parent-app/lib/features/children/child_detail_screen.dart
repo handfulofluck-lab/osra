@@ -33,6 +33,7 @@ import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
+import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
 import '../social/chat_identity_uncertainty.dart';
@@ -413,8 +414,7 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xxs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.effectiveName),
+                          child: _DeviceDeliverySummary(device: d),
                         ),
                       ),
                       Padding(
@@ -828,14 +828,12 @@ class _DeviceActionsSection extends ConsumerWidget {
 }
 
 class _DeviceDeliverySummary extends ConsumerWidget {
-  final String deviceId;
-  final String deviceModel;
-  const _DeviceDeliverySummary(
-      {required this.deviceId, required this.deviceModel});
+  final Device device;
+  const _DeviceDeliverySummary({required this.device});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(deviceCommandHistoryProvider(deviceId));
+    final history = ref.watch(deviceCommandHistoryProvider(device.id));
     final style = Theme.of(context).textTheme.bodySmall;
     final l10n = context.l10n;
     return history.when(
@@ -862,11 +860,12 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             // place the parent ever sees why the command did not take effect.
             if (reason != null)
               Text(
-                commandRefusalText(l10n, latest.type, deviceModel, reason),
+                commandRefusalText(
+                  l10n, latest.type, device.effectiveName, reason,
+                  devicePlatform: latest.deviceId == device.id ? device.platform : null,
+                ),
                 style:
                     style?.copyWith(color: Theme.of(context).colorScheme.error),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
               ),
           ],
         );
@@ -1122,7 +1121,9 @@ Future<void> _postCommand(
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.effectiveName, e))));
+          content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -1138,7 +1139,9 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.effectiveName, reason);
+    commandRefusalText(
+      l10n, command, device.effectiveName, reason, devicePlatform: device.platform,
+    );
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -1795,13 +1798,15 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
-        ? socialContactHeaderLine(
-            l10n,
-            alertFlaggedDirection(alert),
-            contactName == null
-                ? l10n.socialAlertUnknownContact
-                : firstStrongIsolate(contactName))
+        ? (alert.isContentSocialAlert
+            ? (contactName == null ? null : firstStrongIsolate(contactName))
+            // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+            : socialContactHeaderLine(
+                l10n,
+                alertFlaggedDirection(alert),
+                contactName == null
+                    ? l10n.socialAlertUnknownContact
+                    : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
@@ -1810,13 +1815,18 @@ class AlertTile extends ConsumerWidget {
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
       final isSecondCopy = alert.metadata['secondCopy'] == true;
       final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
-      titleText =
-          l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
+      titleText = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: appLabel,
+      );
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
           : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
-      socialLatestLine = latestClock.isEmpty ? null : l10n.socialAlertLatestAt(latestClock);
+      socialLatestLine = latestClock.isEmpty
+          ? null
+          : l10n.socialAlertLatestAtFor(alert, latestClock);
       genericSubtitleText = null;
     } else {
       final when = alert.createdAt == null
@@ -1862,10 +1872,15 @@ class AlertTile extends ConsumerWidget {
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
           : l10n.alertCategory(alert.category);
-      final ringLine = alert.category == 'ring' ? alertBodyFor(alert, l10n) : '';
-      genericSubtitleText = ringLine.isEmpty
+      final detail = switch (alert.category) {
+        'ring' => alertBodyFor(alert, l10n),
+        suggestiveSiteCategory =>
+          formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
+        _ => '',
+      };
+      genericSubtitleText = detail.isEmpty
           ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
-          : (when.isEmpty ? ringLine : '$ringLine · $when');
+          : (when.isEmpty ? detail : '$detail · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0
@@ -1890,7 +1905,7 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || newBadge != null) {
+    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1907,7 +1922,8 @@ class AlertTile extends ConsumerWidget {
                     style: mutedStyle,
                   ),
                 ),
-                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+                if (!alert.isContentSocialAlert && alert.contactUncertain)
+                  const ChatIdentityUncertaintyMarker(),
               ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
@@ -1925,7 +1941,7 @@ class AlertTile extends ConsumerWidget {
       );
     } else {
       subtitleContent = Text(
-        genericSubtitleText!,
+        genericSubtitleText ?? '',
         maxLines: alert.category == 'ring' ? 2 : null,
       );
     }
@@ -1974,6 +1990,22 @@ class AlertTile extends ConsumerWidget {
                     buttonKey: ValueKey('alert-ack-${alert.id}'),
                     alert: alert,
                     onAckOverride: onAck,
+                  ),
+                ),
+              ),
+            if (suggestiveSiteDomain(alert) != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpace.lg,
+                  0,
+                  AppSpace.lg,
+                  AppSpace.md,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
                   ),
                 ),
               ),

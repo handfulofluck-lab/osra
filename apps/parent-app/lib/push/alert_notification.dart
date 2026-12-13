@@ -91,7 +91,6 @@ String? _nonEmptyString(Object? value) =>
 int _sequence(Object? value) => value is int && value > 0 ? value : 0;
 
 const _deliveryProgressPrefix = 'delivery-seq:';
-const _maxRememberedSequencesPerAlert = 64;
 
 ({String alertId, Iterable<int> sequences})? _storedProgress(String key) {
   if (!key.startsWith(_deliveryProgressPrefix)) return null;
@@ -117,27 +116,16 @@ Map<String, Set<int>> _deliveryProgress(Iterable<String> keys) {
   return progress;
 }
 
-/// Compact several shown entries for an alert into one store row. Keep the
-/// individual sequences so a failed lower delivery can retry even if a
-/// concurrent wake already presented a higher sequence.
-Set<String> compactShownNotificationKeys(Set<String> keys,
-    {required int limit}) {
-  final progress = _deliveryProgress(keys);
-  final newestFirst = <String>[];
-  for (final key in keys.toList().reversed) {
-    final item = _storedProgress(key);
-    if (item == null) {
-      newestFirst.add(key);
-      continue;
-    }
-    final seen = progress.remove(item.alertId);
-    if (seen == null) continue;
-    final retained = seen.toList()..sort((a, b) => b.compareTo(a));
-    final sequences = retained.take(_maxRememberedSequencesPerAlert).join(',');
-    newestFirst.add('$_deliveryProgressPrefix$sequences:${item.alertId}');
-  }
-  return newestFirst.take(limit).toList().reversed.toSet();
-}
+/// History keys a wake needs. Older releases persisted delivery IDs as well
+/// as plain alert IDs. New grouped deliveries are remembered by sequence.
+Set<String> notificationHistoryKeys(Iterable<Alert> alerts) => {
+      for (final alert in alerts)
+        if (!alert.acknowledged)
+          for (final delivery in _deliveriesFor(alert)) ...{
+            delivery.key,
+            delivery.rememberKey,
+          },
+    };
 
 int _compareDeliveries(NotificationDelivery a, NotificationDelivery b) {
   final at = a.createdAt;
