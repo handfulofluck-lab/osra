@@ -18,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +107,17 @@ class BlockEscapeInstrumentedTest {
             """{"id":"rules-741","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$appRulesJson]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertTrue("RuleRepository.refresh() must load rules from LocalRulesServer", refreshed != null)
+        // #1868: refresh() hands back the cached set when the fetch fails, so a non-null result alone cannot
+        // tell a failed fetch from a fresh one. AB01 failed once with the old rules still applied; name the
+        // version and the state that explain it instead of failing later on a bare BLOCK.
+        if (refreshed!!.rulesVersion != rulesVersionCounter) {
+            val direct = runCatching { runBlocking { entry.apiService().getRules(TEST_CHILD_ID) } }
+            fail(
+                "RuleRepository.refresh() kept rulesVersion ${refreshed.rulesVersion}, expected $rulesVersionCounter " +
+                    "(${ruleStateForMessage()}, direct fetch=" +
+                    direct.fold({ "v${it.rulesVersion}" }, { "${it.javaClass.simpleName}: ${it.message}" }) + ")",
+            )
+        }
         for (pkg in packages) {
             assertEquals(
                 "RuleRepository.evaluate($pkg) must return BLOCK after refresh",
@@ -114,6 +126,9 @@ class BlockEscapeInstrumentedTest {
             )
         }
     }
+
+    private fun ruleStateForMessage(): String =
+        "consentPaused=${entry.consentState().isPaused()}, paired=${entry.agentSettings().isPairedSync()}"
 
     private fun forceStopTarget(pkg: String) {
         EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg")
@@ -336,10 +351,12 @@ class BlockEscapeInstrumentedTest {
 
         // 2. Unblock via rules refresh, dismiss BlockActivity, and verify the app opens and stays open.
         syncBlockedPackages(emptyList())
+        val afterUnblock = entry.ruleRepository().verdict(target.packageName)
         assertEquals(
-            "RuleRepository.evaluate(${target.packageName}) must return ALLOW after unblock",
+            "RuleRepository.evaluate(${target.packageName}) must return ALLOW after unblock " +
+                "(reason=${afterUnblock.reason}, ${ruleStateForMessage()})",
             RuleRepository.Decision.ALLOW,
-            entry.ruleRepository().evaluate(target.packageName),
+            afterUnblock.decision,
         )
         instrumentation.runOnMainSync {
             blockActivity.appBlocker.clearDebounce(target.packageName)
