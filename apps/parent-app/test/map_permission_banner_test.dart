@@ -298,8 +298,15 @@ void main() {
       ));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
 
       final unfocusedMap = tester.widget<GoogleMap>(find.byType(GoogleMap));
+      // Precondition (Codex 7667479773): confirm both children's async pings have landed as markers
+      // so `firstPing` is non-null when asserting the unfocused map withholds "Open in Maps".
+      expect(
+        unfocusedMap.markers.map((m) => m.markerId.value).toSet(),
+        containsAll(<String>['child-1', 'child-2']),
+      );
       expect(find.byKey(const ValueKey('family-map-open-external')), findsNothing);
       expect(unfocusedMap.padding, EdgeInsets.zero);
 
