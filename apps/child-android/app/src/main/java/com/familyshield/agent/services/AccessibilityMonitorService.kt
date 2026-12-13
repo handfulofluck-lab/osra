@@ -254,6 +254,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var shadeTailRecheck: Runnable? = null
     private var shadeFinalRecheck: Runnable? = null
     private var shadeContentRecheck: Runnable? = null
+    /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
+    private var shadeFollowUp: Runnable? = null
+    private var shadeFollowUps = 0
     private var ringWindowExpiry: Runnable? = null
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
@@ -746,6 +749,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFinalRecheck = null
         shadeContentRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeContentRecheck = null
+        shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeFollowUp = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
         IncomingRingWindow.unbindCallbacks()
@@ -813,6 +818,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
         ) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
             // #741 AL01: on a loaded device SystemUI can still be settling the shade after 700 ms, and no
@@ -1514,10 +1520,49 @@ class AccessibilityMonitorService : AccessibilityService() {
             setShadePulse(slot, null)
             if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()
         }
         setShadePulse(slot, task)
         ringRecheckHandler.postDelayed(task, delayMs)
     }
+
+    /**
+     * #741 AL01 follow-up (1 failure in 5 emulator samples after the TAIL/FINAL pulses): on a slow device
+     * SystemUI can finish expanding the shade after the 2 s FINAL pulse, and no further event arrives, so
+     * NotificationShade kept focus over Lock for the test's whole 8 s. After FINAL, dismiss again every
+     * [SHADE_FOLLOWUP_MS] only while a SystemUI window still holds focus, at most
+     * [ShadePolicy.MAX_SHADE_FOLLOWUPS] times per shade episode ([ShadePolicy.shouldFollowUp]).
+     */
+    private fun scheduleShadeFollowUp() {
+        if (shadeFollowUp != null) return
+        val task = Runnable {
+            shadeFollowUp = null
+            if (!ShadePolicy.shouldFollowUp(
+                    locked = isEffectiveLockActive(),
+                    callRinging = calls.isRinging(),
+                    shadeFocused = isSystemUiFocused(),
+                    followUpsDone = shadeFollowUps,
+                )
+            ) return@Runnable
+            shadeFollowUps += 1
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            scheduleShadeFollowUp()
+        }
+        shadeFollowUp = task
+        ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)
+    }
+
+    /** True while a SystemUI window (the expanded shade) holds input focus; false if the list is unreadable. */
+    private fun isSystemUiFocused(): Boolean =
+        runCatching { windows }.getOrNull().orEmpty().any { window ->
+            runCatching {
+                if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM || !window.isFocused) return@runCatching false
+                val root = window.root ?: return@runCatching false
+                val pkg = root.packageName?.toString()
+                runCatching { root.recycle() }
+                pkg == ShadePolicy.SHADE_PACKAGE
+            }.getOrDefault(false)
+        }
 
     private fun shadePulse(slot: ShadePulse): Runnable? = when (slot) {
         ShadePulse.STATE -> shadeRecheck
@@ -2331,6 +2376,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             callRinging = calls.isRinging(),
         ) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
             // #741 AL01: on a loaded device SystemUI can still be settling the shade after 700 ms, and no
@@ -2358,6 +2404,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         internal const val SHADE_LATE_RECHECK_MS = 700L
         internal const val SHADE_TAIL_RECHECK_MS = 1_200L
         internal const val SHADE_FINAL_RECHECK_MS = 2_000L
+        internal const val SHADE_FOLLOWUP_MS = 1_000L
         internal const val SHADE_CONTENT_RECHECK_MS = 300L
 
         internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =

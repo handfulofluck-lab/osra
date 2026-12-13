@@ -25,6 +25,9 @@ import java.io.File
  *   during shade teardown can ANR the service.
  * - M6 (#741 AL01): drop the TAIL / FINAL pulses -> on a loaded device the shade that finishes settling
  *   after 700 ms stays over LockActivity (hosted emulator, 13 Dec, four runs).
+ * - M7 (#741 AL01 follow-up): drop `shadeFocused` or the budget from [ShadePolicy.shouldFollowUp], or never
+ *   call `scheduleShadeFollowUp()` from the FINAL pulse -> a shade that finishes expanding after 2 s keeps
+ *   focus over LockActivity (hosted emulator, #1850 at 80c9e760, 14 Dec), or the dismissals never stop.
  */
 class ShadePolicyTest {
 
@@ -175,6 +178,50 @@ class ShadePolicyTest {
         assertTrue(source.contains("if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable"))
         assertFalse("a pulse never schedules another pulse", source.substringAfter("private fun scheduleShadeRecheck(")
             .substringBefore("private fun shadePulse(").contains("scheduleShadeRecheck("))
+    }
+
+    @Test
+    fun `AL01 follow-up - dismiss again after FINAL only while the shade holds focus, within the budget`() {
+        assertTrue(ShadePolicy.shouldFollowUp(locked = true, callRinging = false, shadeFocused = true, followUpsDone = 0))
+        assertTrue(
+            ShadePolicy.shouldFollowUp(
+                locked = true, callRinging = false, shadeFocused = true,
+                followUpsDone = ShadePolicy.MAX_SHADE_FOLLOWUPS - 1,
+            ),
+        )
+        // M7: the budget ends the chain.
+        assertFalse(
+            ShadePolicy.shouldFollowUp(
+                locked = true, callRinging = false, shadeFocused = true,
+                followUpsDone = ShadePolicy.MAX_SHADE_FOLLOWUPS,
+            ),
+        )
+        // M7: a collapsed shade stops it at once.
+        assertFalse(ShadePolicy.shouldFollowUp(locked = true, callRinging = false, shadeFocused = false, followUpsDone = 0))
+        assertFalse(ShadePolicy.shouldFollowUp(locked = false, callRinging = false, shadeFocused = true, followUpsDone = 0))
+        assertFalse(ShadePolicy.shouldFollowUp(locked = true, callRinging = true, shadeFocused = true, followUpsDone = 0))
+        assertEquals(8, ShadePolicy.MAX_SHADE_FOLLOWUPS)
+    }
+
+    @Test
+    fun `AL01 follow-up - only the FINAL pulse starts it, it is state-checked, bounded and cancelled with the service`() {
+        val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        assertTrue(source.contains("if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()"))
+        val followUp = source.substringAfter("private fun scheduleShadeFollowUp() {")
+            .substringBefore("private fun isSystemUiFocused()")
+        assertTrue(followUp.contains("if (shadeFollowUp != null) return"))
+        assertTrue(followUp.contains("shadeFocused = isSystemUiFocused()"))
+        assertTrue(followUp.contains("followUpsDone = shadeFollowUps"))
+        assertTrue(followUp.contains("shadeFollowUps += 1"))
+        assertTrue(followUp.contains("ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)"))
+        // A new shade episode gets a fresh budget only when no chain is running, on both trigger paths.
+        assertEquals(2, source.split("if (shadeFollowUp == null) shadeFollowUps = 0").size - 1)
+        assertTrue(source.contains("shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }"))
+        assertTrue(source.contains("internal const val SHADE_FOLLOWUP_MS = 1_000L"))
+        val focused = source.substringAfter("private fun isSystemUiFocused()").substringBefore("private fun shadePulse(")
+        assertTrue(focused.contains("AccessibilityWindowInfo.TYPE_SYSTEM"))
+        assertTrue(focused.contains("window.isFocused"))
+        assertTrue(focused.contains("pkg == ShadePolicy.SHADE_PACKAGE"))
     }
 
     private fun source(relative: String): String {
