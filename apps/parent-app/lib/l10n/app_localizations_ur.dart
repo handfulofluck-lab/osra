@@ -5345,6 +5345,20 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'کسی ایپ کے اندر تشویشناک تلاش کی گئی۔';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'گوگل ایپ میں ایک تشویشناک تلاش کی گئی۔';
+
+  @override
+  String get searchSourceGoogleApp => 'گوگل ایپ';
+
+  @override
+  String get searchSourceInApp => 'ایپ کے اندر تلاش';
+
+  @override
   String get searchAlertSearchedLabel => 'تلاش کیا گیا';
 
   @override

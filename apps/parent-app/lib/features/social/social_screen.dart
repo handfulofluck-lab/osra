@@ -17,8 +17,11 @@ import '../../providers/social_provider.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../core/digits.dart';
 import '../../theme/app_tokens.dart';
+import '../alerts/search_alert_words_section.dart'
+    show formatSearchEngineLabel;
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../content/search_safety_screen.dart' show searchEngineIcon;
 import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
@@ -653,11 +656,13 @@ class SearchActivityGroup extends StatelessWidget {
       children: [
         const SizedBox(height: AppSpace.md),
         Row(children: [
-          Icon(socialAppIcon(engine), size: 20, color: muted),
+          Icon(searchEngineIcon(engine), size: 20, color: muted),
           const SizedBox(width: AppSpace.sm),
           Expanded(
-            child: Text(socialAppLabel(engine, l10n),
-                style: theme.textTheme.titleSmall),
+            child: Text(
+              formatSearchEngineLabel(engine, l10n),
+              style: theme.textTheme.titleSmall,
+            ),
           ),
         ]),
         for (final e in searches)
@@ -810,7 +815,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${socialAppLabel(searchEngine ?? e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
+                  '${searchEngine != null ? formatSearchEngineLabel(searchEngine, l10n) : socialAppLabel(e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -863,7 +868,9 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     snippet: e.preview,
                     severity: e.severity,
                     concernTypes: e.concernTypes,
-                    sourceLabel: socialAppLabel(searchEngine ?? e.app, l10n),
+                    sourceLabel: searchEngine != null
+                        ? formatSearchEngineLabel(searchEngine, l10n)
+                        : socialAppLabel(e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
                     flaggedDirection: e.flaggedDirection,

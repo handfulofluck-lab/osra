@@ -14,6 +14,9 @@ object SearchCaptureDiagPolicy {
         BROWSER_HOST_ONLY("browser_host_only"),
         BROWSER_OMNIBOX_TERMS("browser_omnibox_terms"),
         YOUTUBE_APP("youtube_app"),
+        GOOGLE_APP_DRAFT("google_app_draft"),
+        GOOGLE_APP_RESULTS("google_app_results"),
+        MONITORED_APP("monitored_app"),
     }
 
     enum class ElidedShape(val wire: String) {

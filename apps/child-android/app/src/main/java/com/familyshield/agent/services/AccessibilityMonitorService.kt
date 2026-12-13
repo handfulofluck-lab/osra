@@ -781,11 +781,18 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         // #1530: the launcher's own uninstall (MIUI / HyperOS and other makers delete without opening a system
-        // window). Taps and long-presses feed only this; nothing else in the service subscribes to them.
+        // window). #1815: TYPE_VIEW_CLICKED also feeds SearchCapture's O(1) submit/suggestion click signal
+        // when a search draft is active (zero tree walk and immediate no-op when no draft is held).
         if (event?.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
             event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         ) {
             onLauncherViewEvent(event)
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && !consentState.isPaused()) {
+                val clickPkg = event.packageName?.toString()
+                if (clickPkg != null && clickPkg != packageName) {
+                    searches.onViewClicked(event, foregroundPackage = clickPkg)
+                }
+            }
             return
         }
         val eventPkg = event?.packageName?.toString() ?: return

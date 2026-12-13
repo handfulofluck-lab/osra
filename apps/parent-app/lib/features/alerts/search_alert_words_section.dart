@@ -30,16 +30,36 @@ String searchAlertRevision(Alert alert) {
   ].map((v) => v?.toString() ?? '').join('|');
 }
 
-/// Human-friendly display label for a search engine key (`google` -> `Google`, `youtube` -> `YouTube`).
+/// Human-friendly display label for a search engine or source key
+/// (`google` -> `Google`, `google_app` -> localized "Google app", `in_app` -> localized "In-app search").
 String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return l10n.searchSafetyEngineFallback;
   return switch (trimmed.toLowerCase()) {
     'google' => 'Google',
+    'google_app' => l10n.searchSourceGoogleApp,
     'youtube' => 'YouTube',
     'bing' => 'Bing',
     'duckduckgo' => 'DuckDuckGo',
     'yahoo' => 'Yahoo',
+    'yandex' => 'Yandex',
+    'ecosia' => 'Ecosia',
+    'brave' => 'Brave',
+    'startpage' => 'Startpage',
+    'baidu' => 'Baidu',
+    'whatsapp' => 'WhatsApp',
+    'instagram' => 'Instagram',
+    'tiktok' => 'TikTok',
+    'snapchat' => 'Snapchat',
+    'twitter' => 'X',
+    'discord' => 'Discord',
+    'line' => 'LINE',
+    'telegram' => 'Telegram',
+    'reddit' => 'Reddit',
+    'messenger' => 'Messenger',
+    'facebook' => 'Facebook',
+    'in_app' => l10n.searchSourceInApp,
+    'web' => l10n.searchSafetyEngineFallback,
     _ => trimmed[0].toUpperCase() + trimmed.substring(1),
   };
 }
@@ -166,7 +186,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         Icon(searchEngineIcon(primary.engine),
                             color: primarySev, size: 18),
                         Text(
-                          '${l10n.searchAlertSearchedLabel} · ${ltrIsolate(primaryEngine)}',
+                          '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: tokens.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -307,7 +327,7 @@ class _AdditionalSearchRow extends StatelessWidget {
               children: [
                 Icon(searchEngineIcon(item.engine), color: sev, size: 16),
                 Text(
-                  ltrIsolate(engine),
+                  firstStrongIsolate(engine),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: tokens.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
