@@ -15,6 +15,7 @@ import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart'
     show AlertTile;
+import 'package:familyshield_parent/features/social/chat_identity_uncertainty.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -50,6 +51,7 @@ Map<String, dynamic> _socialAlertJson({
   required String app,
   required int flaggedCount,
   String? contact = 'CreatorChannel',
+  bool contactUncertain = false,
   String? contentKind,
   String? source,
   List<String>? sourceEventIds,
@@ -63,13 +65,12 @@ Map<String, dynamic> _socialAlertJson({
       'severity': 'warning',
       'title': 'Social concern in $app',
       'body': contentKind == 'content'
-          ? (flaggedCount <= 1
-              ? 'Concerning content on YouTube'
-              : '$flaggedCount concerning content items on YouTube')
+          ? 'Concerning content on YouTube'
           : '$flaggedCount concerning messages on $app',
       'metadata': {
         'app': app,
         if (contact != null) 'contact': contact,
+        if (contactUncertain) 'contactUncertain': true,
         if (contentKind != null) 'contentKind': contentKind,
         if (source != null) 'source': source,
         'flaggedCount': flaggedCount,
@@ -226,16 +227,43 @@ void main() {
       );
     }
 
-    // Exact English strings pinned for #1798.
+    // Exact Bureau-signed strings pinned for #1798 (UI/UX 7663165948, AR 7663172708, FR 7663193685).
     final en = await AppLocalizations.delegate.load(const Locale('en'));
     expect(en.socialAlertContentCountTitle(1, 'YouTube'), 'Concerning content on YouTube');
-    expect(en.socialAlertContentCountTitle(2, 'YouTube'), '2 concerning content items on YouTube');
+    expect(en.socialAlertContentCountTitle(2, 'YouTube'), 'Concerning content on YouTube');
     expect(en.socialAlertMoreContentPush(1, 'Alex', 'YouTube'),
         'More concerning content for Alex on YouTube');
     expect(en.socialAlertMoreContentPush(2, 'Alex', 'YouTube'),
-        '2 more concerning content items for Alex on YouTube');
+        'More concerning content for Alex on YouTube (2)');
     expect(en.socialAlertCountTitle(1, 'WhatsApp'), '1 concerning message on WhatsApp');
     expect(en.socialAlertCountTitle(2, 'WhatsApp'), '2 concerning messages on WhatsApp');
+
+    final ar = await AppLocalizations.delegate.load(const Locale('ar'));
+    expect(ar.socialAlertContentCountTitle(1, 'YouTube'), 'محتوى يستدعي المراجعة في YouTube');
+    expect(ar.socialAlertContentCountTitle(2, 'YouTube'), 'محتوى يستدعي المراجعة في YouTube');
+    expect(ar.socialAlertMoreContentPush(1, 'Alex', 'YouTube'),
+        'محتوى آخر يستدعي المراجعة لدى Alex في YouTube');
+    expect(ar.socialAlertMoreContentPush(2, 'Alex', 'YouTube'),
+        'محتوى آخر يستدعي المراجعة لدى Alex في YouTube (2)');
+    expect(ar.socialAlertLatestContentAt('08:10'), 'آخر محتوى 08:10');
+
+    final fr = await AppLocalizations.delegate.load(const Locale('fr'));
+    expect(fr.socialAlertContentCountTitle(2, 'YouTube'), 'Contenu préoccupant sur YouTube');
+    expect(fr.socialAlertMoreContentPush(1, 'Alex', 'YouTube'),
+        'Un autre contenu préoccupant pour Alex sur YouTube');
+    expect(fr.socialAlertMoreContentPush(2, 'Alex', 'YouTube'),
+        'Autres contenus préoccupants pour Alex sur YouTube (2)');
+
+    final tr = await AppLocalizations.delegate.load(const Locale('tr'));
+    expect(tr.socialAlertContentCountTitle(2, 'YouTube'), 'YouTube uygulamasında endişe verici içerik');
+    expect(tr.socialAlertMoreContentPush(2, 'Alex', 'YouTube'),
+        'Alex için YouTube uygulamasında daha fazla endişe verici içerik (2)');
+
+    final ur = await AppLocalizations.delegate.load(const Locale('ur'));
+    expect(ur.socialAlertContentCountTitle(2, 'YouTube'), 'YouTube پر تشویشناک مواد');
+    expect(ur.socialAlertMoreContentPush(2, 'Alex', 'YouTube'),
+        'YouTube پر Alex کے لیے مزید تشویشناک مواد (2)');
+    expect(ur.socialContextFlaggedContentLabel, 'نشان زدہ مواد');
   });
 
   test('legacy alerts missing source metadata and lock-screen push stay accurate (#1798)', () async {
@@ -251,7 +279,7 @@ void main() {
     expect(legacyYt.isContentSocialAlert, isTrue);
     expect(
       en.socialAlertCountTitleFor(legacyYt, count: 2, appLabel: 'YouTube'),
-      '2 concerning content items on YouTube',
+      'Concerning content on YouTube',
     );
 
     // Legacy WhatsApp alert with NO source and NO contentKind -> retains messages.
@@ -374,8 +402,7 @@ void main() {
       api: api,
     ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Concerning content on'), findsOneWidget);
-    expect(find.textContaining('2 concerning content items on'), findsOneWidget);
+    expect(find.textContaining('Concerning content on'), findsNWidgets(2));
     expect(find.textContaining('2 concerning messages on'), findsOneWidget);
 
     // 2. P-15 detail route (2 YouTube videos in one window -> header + grouped accordion say content, no "Chat with")
@@ -388,8 +415,7 @@ void main() {
       p15Enabled: true,
     ));
     await tester.pumpAndSettle();
-    expect(find.text('2 concerning content items on ${ltrIsolate('YouTube')}'), findsOneWidget);
-    expect(find.textContaining('Concerning content on ${ltrIsolate('YouTube')}'), findsOneWidget);
+    expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsNWidgets(2));
     expect(find.text('Flagged content'), findsNWidgets(2));
     expect(find.textContaining('Flagged message'), findsNothing);
     expect(find.textContaining('concerning message'), findsNothing);
@@ -420,7 +446,7 @@ void main() {
       p15Enabled: false,
     ));
     await tester.pumpAndSettle();
-    expect(find.text('2 concerning content items on ${ltrIsolate('YouTube')}'), findsOneWidget);
+    expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsOneWidget);
     expect(find.textContaining('concerning message'), findsNothing);
     expect(find.textContaining('Chat with'), findsNothing);
 
@@ -445,11 +471,107 @@ void main() {
       api: api,
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsNWidgets(2));
-    expect(find.text('2 concerning content items on ${ltrIsolate('YouTube')}'), findsOneWidget);
+    expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsNWidgets(3));
     expect(find.text('2 concerning messages on ${ltrIsolate('WhatsApp')}'), findsOneWidget);
     expect(find.text('Chat with ${firstStrongIsolate('Samira')}'), findsOneWidget);
     expect(find.textContaining('unknown contact'), findsNothing);
+  });
+
+  testWidgets(
+      'ChatIdentityUncertaintyMarker is gated to chat alerts on both detail routes and AlertTile (#1798 Codex review)',
+      (tester) async {
+    // Mutant: rendering ChatIdentityUncertaintyMarker for content alerts with contactUncertain=true
+    // exposes chat-specific help on YouTube video alerts.
+    final ytUncertainNoChannel = _socialAlertJson(
+      id: 'yt-uncertain',
+      app: 'youtube',
+      flaggedCount: 1,
+      contact: '',
+      contactUncertain: true,
+      contentKind: 'content',
+      source: 'screen',
+      sourceEventIds: ['ev-yt-u'],
+    );
+    final waUncertain = _socialAlertJson(
+      id: 'wa-uncertain',
+      app: 'whatsapp',
+      flaggedCount: 1,
+      contact: 'Samira',
+      contactUncertain: true,
+      contentKind: 'message',
+      source: 'screen',
+      sourceEventIds: ['ev-wa-u'],
+    );
+    final api = _makeApi(
+      alertItems: [ytUncertainNoChannel, waUncertain],
+      socialEvents: [
+        {
+          'id': 'ev-yt-u',
+          'childId': 'child-1',
+          'app': 'youtube',
+          'contact': '',
+          'contactUncertain': true,
+          'preview': 'Synthetic flagged video title',
+          'severity': 'warning',
+          'createdAt': '2026-12-13T04:00:00Z',
+        },
+        {
+          'id': 'ev-wa-u',
+          'childId': 'child-1',
+          'app': 'whatsapp',
+          'contact': 'Samira',
+          'contactUncertain': true,
+          'preview': 'Synthetic flagged chat text',
+          'severity': 'warning',
+          'createdAt': '2026-12-13T04:00:00Z',
+        },
+      ],
+    );
+
+    // Content alert with contactUncertain=true and absent channel -> NO marker on P-15, classic, or AlertTile.
+    for (final p15 in [true, false]) {
+      await tester.pumpWidget(_wrapScreen(
+        AlertDetailScreen(
+          alertId: 'yt-uncertain',
+          initialAlert: Alert.fromJson(ytUncertainNoChannel),
+        ),
+        api: api,
+        p15Enabled: p15,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsOneWidget);
+      expect(find.byType(ChatIdentityUncertaintyMarker), findsNothing,
+          reason: 'content alert must not show chat uncertainty marker (p15=$p15)');
+      expect(find.textContaining('Chat with'), findsNothing);
+    }
+
+    await tester.pumpWidget(_wrapScreen(
+      Scaffold(
+        body: ListView(
+          children: [AlertTile(alert: Alert.fromJson(ytUncertainNoChannel))],
+        ),
+      ),
+      api: api,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Concerning content on ${ltrIsolate('YouTube')}'), findsOneWidget);
+    expect(find.byType(ChatIdentityUncertaintyMarker), findsNothing);
+
+    // Chat control with contactUncertain=true -> KEEPS marker on both detail routes.
+    for (final p15 in [true, false]) {
+      await tester.pumpWidget(_wrapScreen(
+        AlertDetailScreen(
+          alertId: 'wa-uncertain',
+          initialAlert: Alert.fromJson(waUncertain),
+        ),
+        api: api,
+        p15Enabled: p15,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('1 concerning message on ${ltrIsolate('WhatsApp')}'), findsOneWidget);
+      expect(find.byType(ChatIdentityUncertaintyMarker), findsOneWidget,
+          reason: 'chat alert must retain chat uncertainty marker (p15=$p15)');
+    }
   });
 
   group('EN + AR review frames at 320 dp and 200% text (#1798)', () {
@@ -561,7 +683,7 @@ void main() {
         if (tag == 'ar') {
           expect(find.textContaining('آخر رسالة'), findsNothing);
           expect(find.textContaining('الرسالة التي أثارت التنبيه'), findsNothing);
-          expect(find.textContaining('الأحدث'), findsOneWidget);
+          expect(find.textContaining('آخر محتوى'), findsOneWidget);
         }
         await maybeCaptureFrame(tester, '1798_alert_detail_${tag}_320_200.png');
       });

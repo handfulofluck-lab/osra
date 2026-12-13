@@ -1787,8 +1787,8 @@
   "tzCityChicago": "شکاگو",
   "tzCityLosAngeles": "لاس اینجلس",
   "tzCityBuenosAires": "بیونس آئرس",
-  "socialAlertContentCountTitle": "{count, plural, =1{{app} پر تشویشناک مواد} other{{app} پر {count} تشویشناک مواد}}",
-  "socialAlertMoreContentPush": "{count, plural, =1{{app} پر {child} کے لیے مزید تشویشناک مواد} other{{app} پر {child} کے لیے {count} مزید تشویشناک مواد}}",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} پر تشویشناک مواد} other{{app} پر تشویشناک مواد}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{app} پر {child} کے لیے مزید تشویشناک مواد} other{{app} پر {child} کے لیے مزید تشویشناک مواد ({count})}}",
   "socialAlertLatestContentAt": "تازہ ترین {time}",
-  "socialContextFlaggedContentLabel": "نشان زد مواد"
+  "socialContextFlaggedContentLabel": "نشان زدہ مواد"
 }

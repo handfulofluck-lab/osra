@@ -6489,7 +6489,7 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count contenus préoccupants sur $app',
+      other: 'Contenu préoccupant sur $app',
       one: 'Contenu préoccupant sur $app',
     );
     return '$_temp0';
@@ -6500,8 +6500,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count autres contenus préoccupants pour $child sur $app',
-      one: 'Autre contenu préoccupant pour $child sur $app',
+      other: 'Autres contenus préoccupants pour $child sur $app ($count)',
+      one: 'Un autre contenu préoccupant pour $child sur $app',
     );
     return '$_temp0';
   }

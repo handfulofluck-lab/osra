@@ -275,7 +275,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               ),
           ],
         ),
-        if (senderLine != null || contactUncertain) ...[
+        if (senderLine != null || (!alert.isContentSocialAlert && contactUncertain)) ...[
           const SizedBox(height: AppSpace.xs),
           Row(
             children: [
@@ -287,7 +287,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                     style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
                   ),
                 ),
-              if (contactUncertain) const ChatIdentityUncertaintyMarker(),
+              if (!alert.isContentSocialAlert && contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
             ],
           ),
         ],

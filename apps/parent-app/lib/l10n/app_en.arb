@@ -4278,7 +4278,7 @@
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
   "tzCityBuenosAires": "Buenos Aires",
-  "socialAlertContentCountTitle": "{count, plural, =1{Concerning content on {app}} other{{count} concerning content items on {app}}}",
+  "socialAlertContentCountTitle": "{count, plural, =1{Concerning content on {app}} other{Concerning content on {app}}}",
   "@socialAlertContentCountTitle": {
     "description": "Alert title for flagged video/watch/browse content items such as YouTube (#1798).",
     "placeholders": {
@@ -4290,7 +4290,7 @@
       }
     }
   },
-  "socialAlertMoreContentPush": "{count, plural, =1{More concerning content for {child} on {app}} other{{count} more concerning content items for {child} on {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{More concerning content for {child} on {app}} other{More concerning content for {child} on {app} ({count})}}",
   "@socialAlertMoreContentPush": {
     "description": "Follow-up summary wording for additional flagged video/watch/browse content items (#1798).",
     "placeholders": {

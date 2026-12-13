@@ -1914,7 +1914,8 @@ class AlertTile extends ConsumerWidget {
                     style: mutedStyle,
                   ),
                 ),
-                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+                if (!alert.isContentSocialAlert && alert.contactUncertain)
+                  const ChatIdentityUncertaintyMarker(),
               ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),

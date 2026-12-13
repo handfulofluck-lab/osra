@@ -1738,8 +1738,8 @@
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
   "tzCityBuenosAires": "Buenos Aires",
-  "socialAlertContentCountTitle": "{count, plural, =1{Konten mengkhawatirkan di {app}} other{{count} konten mengkhawatirkan di {app}}}",
-  "socialAlertMoreContentPush": "{count, plural, =1{1 konten mengkhawatirkan lainnya untuk {child} di {app}} other{{count} konten mengkhawatirkan lainnya untuk {child} di {app}}}",
+  "socialAlertContentCountTitle": "{count, plural, =1{Konten mengkhawatirkan di {app}} other{Konten mengkhawatirkan di {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Konten mengkhawatirkan lainnya untuk {child} di {app}} other{Konten mengkhawatirkan lainnya untuk {child} di {app} ({count})}}",
   "socialAlertLatestContentAt": "Terbaru {time}",
   "socialContextFlaggedContentLabel": "Konten ditandai"
 }

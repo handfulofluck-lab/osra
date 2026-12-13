@@ -838,7 +838,8 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        if (senderLine != null || alert.contactUncertain)
+        if (senderLine != null ||
+            (!alert.isContentSocialAlert && alert.contactUncertain))
           Row(
             children: [
               if (senderLine != null)
@@ -851,7 +852,8 @@ class _SocialAlertDetailBodyState
                         ?.copyWith(color: tokens.onSurfaceVariant),
                   ),
                 ),
-              if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+              if (!alert.isContentSocialAlert && alert.contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
             ],
           ),
         if (countLatestLine != null) ...[

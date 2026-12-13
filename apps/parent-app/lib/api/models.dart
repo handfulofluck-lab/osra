@@ -1804,28 +1804,15 @@ class Alert {
             null;
   }
 
-  /// #1798: true when this social alert describes video/watch/browse content
-  /// (e.g. YouTube) rather than chat messages. Explicit server metadata wins;
-  /// known content app keys (`youtube`, `youtube_kids`, `search:*`) stay accurate
-  /// even on legacy alerts written without source metadata.
+  /// #1798: true when this social alert describes video/content activity
+  /// (YouTube, YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`)
+  /// rather than chat messages. Falls back to known content app keys so legacy
+  /// alerts written without `source` or `contentKind` metadata stay accurate.
   bool get isContentSocialAlert {
     final explicit =
         metadata['contentKind']?.toString().trim().toLowerCase() ?? '';
-    if (explicit == 'content' ||
-        explicit == 'video' ||
-        explicit == 'watch' ||
-        explicit == 'browse') {
-      return true;
-    }
-    if (explicit == 'message' || explicit == 'chat') return false;
-    final source = metadata['source']?.toString().trim().toLowerCase() ?? '';
-    if (source == 'video' ||
-        source == 'watch' ||
-        source == 'youtube_watch' ||
-        source == 'browse' ||
-        source == 'content') {
-      return true;
-    }
+    if (explicit == 'content') return true;
+    if (explicit == 'message') return false;
     final videoId = metadata['videoId']?.toString().trim() ?? '';
     if (videoId.isNotEmpty) return true;
     final app = metadata['app']?.toString().trim().toLowerCase() ?? '';

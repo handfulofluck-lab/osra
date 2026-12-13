@@ -7,7 +7,6 @@ import {
   SOCIAL_PENDING_DEFER_SCRIPT,
   SOCIAL_PENDING_PUBLISH_AND_PEEK_SCRIPT,
   SOCIAL_PENDING_RELEASE_SCRIPT,
-  recordFlaggedSocialAlert,
 } from "../src/lib/socialAlertWindow.js";
 import { SOCIAL_WINDOW_ROLLOVER_SCRIPT, runSocialAlertSummarySweep } from "../src/jobs/socialAlertSummary.js";
 import { setPushProviders } from "../src/lib/push/notify.js";
@@ -325,7 +324,7 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(alerts.size).toBe(1);
     const updated = alerts.get(first.id)!;
     expect(updated.attemptCount).toBe(2);
-    expect(updated.body).toBe("2 concerning content items on YouTube");
+    expect(updated.body).toBe("Concerning content on YouTube");
     expect(updated.body.toLowerCase()).not.toContain("message");
     expect(updated.metadata.contentKind).toBe("content");
     expect(updated.metadata.summaryPending).toBe(true);
@@ -337,7 +336,7 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(sweep.pushed).toHaveLength(1);
     expect(sentPushes).toHaveLength(2);
     const afterSummary = alerts.get(first.id)!;
-    expect(afterSummary.body).toBe("2 concerning content items on YouTube");
+    expect(afterSummary.body).toBe("Concerning content on YouTube");
     expect(afterSummary.body.toLowerCase()).not.toContain("message");
     expect(afterSummary.metadata.contentKind).toBe("content");
     expect(afterSummary.metadata.summaryPushed).toBe(true);
@@ -435,7 +434,7 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(sweep.pushed).toHaveLength(2);
 
     const yt = alerts.get("legacy-yt")!;
-    expect(yt.body).toBe("2 concerning content items on YouTube");
+    expect(yt.body).toBe("Concerning content on YouTube");
     expect(yt.metadata.contentKind).toBe("content");
 
     const wa = alerts.get("legacy-wa")!;
@@ -443,21 +442,18 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(wa.metadata.contentKind).toBe("message");
   });
 
-  it("4. explicit watch/video/browse source uses content wording even on another app", async () => {
-    const out = await recordFlaggedSocialAlert({
-      childId: CHILD.id,
-      familyId: CHILD.familyId,
-      childName: CHILD.displayName,
-      appName: "tiktok",
+  it("4. YouTube scan with omitted source and empty channel still classifies as content via /v1/social/scan", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const r = await postScan(app, {
+      app: "youtube",
       contact: "",
-      category: "social_concern",
-      severity: "warning",
-      concernTypes: ["substance_use"],
-      source: "watch",
-    } as Parameters<typeof recordFlaggedSocialAlert>[0] & { source?: string });
-    const row = alerts.get(out.alertId!)!;
-    expect(row.body).toBe("Concerning content on tiktok");
+      text: "how to hide a vape from parents",
+    });
+    expect(r.statusCode).toBe(200);
+    const row = [...alerts.values()][0]!;
+    expect(row.body).toBe("Concerning content on YouTube");
+    expect(row.body.toLowerCase()).not.toContain("message");
     expect(row.metadata.contentKind).toBe("content");
-    expect(row.metadata.source).toBe("watch");
+    expect(row.metadata.source).toBeUndefined();
   });
 });

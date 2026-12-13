@@ -6431,7 +6431,7 @@ class AppLocalizationsUr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$app پر $count تشویشناک مواد',
+      other: '$app پر تشویشناک مواد',
       one: '$app پر تشویشناک مواد',
     );
     return '$_temp0';
@@ -6442,7 +6442,7 @@ class AppLocalizationsUr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$app پر $child کے لیے $count مزید تشویشناک مواد',
+      other: '$app پر $child کے لیے مزید تشویشناک مواد ($count)',
       one: '$app پر $child کے لیے مزید تشویشناک مواد',
     );
     return '$_temp0';
@@ -6454,5 +6454,5 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get socialContextFlaggedContentLabel => 'نشان زد مواد';
+  String get socialContextFlaggedContentLabel => 'نشان زدہ مواد';
 }

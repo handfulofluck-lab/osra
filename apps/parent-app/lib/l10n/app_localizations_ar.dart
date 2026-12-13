@@ -6703,12 +6703,12 @@ class AppLocalizationsAr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count عنصر محتوى يستدعي المراجعة في $app',
-      many: '$count عنصر محتوى يستدعي المراجعة في $app',
-      few: '$count عناصر محتوى تستدعي المراجعة في $app',
-      two: 'عنصران من المحتوى يستدعيان المراجعة في $app',
+      other: 'محتوى يستدعي المراجعة في $app',
+      many: 'محتوى يستدعي المراجعة في $app',
+      few: 'محتوى يستدعي المراجعة في $app',
+      two: 'محتوى يستدعي المراجعة في $app',
       one: 'محتوى يستدعي المراجعة في $app',
-      zero: 'لا محتوى يستدعي المراجعة في $app',
+      zero: 'محتوى يستدعي المراجعة في $app',
     );
     return '$_temp0';
   }
@@ -6718,19 +6718,19 @@ class AppLocalizationsAr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count عنصر محتوى آخر يستدعي المراجعة لدى $child في $app',
-      many: '$count عنصر محتوى آخر يستدعي المراجعة لدى $child في $app',
-      few: '$count عناصر محتوى أخرى تستدعي المراجعة لدى $child في $app',
-      two: 'عنصران آخران من المحتوى يستدعيان المراجعة لدى $child في $app',
+      other: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      many: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      few: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      two: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
       one: 'محتوى آخر يستدعي المراجعة لدى $child في $app',
-      zero: 'لا محتوى آخر يستدعي المراجعة لدى $child في $app',
+      zero: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
     );
     return '$_temp0';
   }
 
   @override
   String socialAlertLatestContentAt(String time) {
-    return 'الأحدث $time';
+    return 'آخر محتوى $time';
   }
 
   @override

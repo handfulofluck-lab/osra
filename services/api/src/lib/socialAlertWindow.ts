@@ -246,12 +246,11 @@ const CONTENT_APP_KEYS = new Set([
   "com.google.android.apps.youtube.kids",
 ]);
 
-const CONTENT_SOURCES = new Set(["video", "watch", "youtube_watch", "browse", "content"]);
-
 /**
- * #1798: Classify whether a social alert describes video/watch/browse content or chat messages.
- * Explicit `contentKind`/`source`/`videoId` win; otherwise falls back to known content app keys
- * (`youtube`, `youtube_kids`, `search:*`) so legacy alerts without source metadata still stay accurate.
+ * #1798: Classify whether a social alert describes video/content activity (YouTube,
+ * YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`) vs chat messages.
+ * Falls back to known content app keys so legacy alerts written without `source` or
+ * `contentKind` metadata still render accurate content wording.
  */
 export function socialAlertContentKind(input: {
   appName?: string | null;
@@ -260,12 +259,8 @@ export function socialAlertContentKind(input: {
   videoId?: unknown;
 }): SocialAlertContentKind {
   const explicit = typeof input.contentKind === "string" ? input.contentKind.trim().toLowerCase() : "";
-  if (explicit === "content" || explicit === "video" || explicit === "watch" || explicit === "browse") {
-    return "content";
-  }
-  if (explicit === "message" || explicit === "chat") return "message";
-  const src = typeof input.source === "string" ? input.source.trim().toLowerCase() : "";
-  if (CONTENT_SOURCES.has(src)) return "content";
+  if (explicit === "content") return "content";
+  if (explicit === "message") return "message";
   if (typeof input.videoId === "string" && input.videoId.trim().length > 0) return "content";
   const app = typeof input.appName === "string" ? input.appName.trim().toLowerCase() : "";
   if (CONTENT_APP_KEYS.has(app) || app.startsWith("search:")) return "content";
@@ -293,9 +288,7 @@ export function formatSocialAlertBody(input: {
   isInitial?: boolean;
 }): string {
   if (input.contentKind === "content") {
-    return input.count <= 1
-      ? `Concerning content on ${input.displayApp}`
-      : `${input.count} concerning content items on ${input.displayApp}`;
+    return `Concerning content on ${input.displayApp}`;
   }
   if (input.isInitial) {
     return `${input.contact || "A contact"} sent a flagged message on ${input.displayApp}`;
