@@ -205,7 +205,7 @@ jobs:
               # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 475.
               "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
               "FamilyShieldAgentTests.RuleSyncTests/testBlocklistFailureKeepsLastHelplinesAndStillAppliesRules",
-              "FamilyShieldAgentTests.RuleSyncTests/testSuccessfulEmptyListClearsPreviousExclusions",
+              "FamilyShieldAgentTests.RuleSyncTests/testEmptyOrMissingListKeepsPreviousExclusions",
               "FamilyShieldAgentTests.RuleSyncTests/testOptingOutOfHelplineRefreshOnlyFetchesRules",
               "FamilyShieldAgentTests.RuleSyncTests/testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply",
               "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationUnpairsAndClearsHelplines",

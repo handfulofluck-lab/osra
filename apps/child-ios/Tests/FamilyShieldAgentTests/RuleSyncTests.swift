@@ -348,16 +348,28 @@ final class RuleSyncTests: XCTestCase {
         XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/blocklists")
     }
 
-    func testSuccessfulEmptyListClearsPreviousExclusions() async {
+    // Mutant: save an empty parsed list and erase the last known exclusions.
+    func testEmptyOrMissingListKeepsPreviousExclusions() async {
         pair()
         HelplineStore.save(["previous.example"])
-        StubProtocol.responder = { request in
-            if request.url?.path == "/v1/blocklists" { return (200, Data(#"{"helplines":[]}"#.utf8)) }
-            return (200, Data(self.rulesJSON.utf8))
+
+        for data in [
+            Data(#"{"helplines":[]}"#.utf8),
+            Data("{}".utf8),
+            Data(#"{"helplines":[{"id":"empty","domains":["*","."]}]}"#.utf8),
+        ] {
+            StubProtocol.responder = { request in
+                if request.url?.path == "/v1/blocklists" { return (200, data) }
+                return (200, Data(self.rulesJSON.utf8))
+            }
+            var applied = false
+            let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
+                applied = true
+                XCTAssertEqual(HelplineStore.domains(), ["previous.example"])
+            }, reportApplied: { _, _ in 202 })
+            guard case .synced = outcome else { return XCTFail("got \(outcome)") }
+            XCTAssertTrue(applied)
         }
-        let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false)
-        guard case .synced = outcome else { return XCTFail("got \(outcome)") }
-        XCTAssertTrue(HelplineStore.domains().isEmpty)
     }
 
     func testOptingOutOfHelplineRefreshOnlyFetchesRules() async {

@@ -66,6 +66,8 @@ public enum HelplineStore {
 
     public static func save(_ domains: [String]) {
         let cleaned = HelplinePolicy.pauseInternetExceptions(domains)
+        // An empty response cannot replace the last usable list. Pairing and consent cleanup call clear().
+        guard !cleaned.isEmpty else { return }
         UserDefaults(suiteName: AgentIdentityStore.suiteName)?.set(cleaned, forKey: domainsKey)
     }
 
