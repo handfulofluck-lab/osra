@@ -1786,5 +1786,9 @@
   "tzCityNewYork": "نیویارک",
   "tzCityChicago": "شکاگو",
   "tzCityLosAngeles": "لاس اینجلس",
-  "tzCityBuenosAires": "بیونس آئرس"
+  "tzCityBuenosAires": "بیونس آئرس",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} پر تشویشناک مواد} other{{app} پر {count} تشویشناک مواد}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{app} پر {child} کے لیے مزید تشویشناک مواد} other{{app} پر {child} کے لیے {count} مزید تشویشناک مواد}}",
+  "socialAlertLatestContentAt": "تازہ ترین {time}",
+  "socialContextFlaggedContentLabel": "نشان زد مواد"
 }

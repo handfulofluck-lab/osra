@@ -6425,4 +6425,34 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بیونس آئرس';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر $count تشویشناک مواد',
+      one: '$app پر تشویشناک مواد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر $child کے لیے $count مزید تشویشناک مواد',
+      one: '$app پر $child کے لیے مزید تشویشناک مواد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'تازہ ترین $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'نشان زد مواد';
 }

@@ -1795,13 +1795,15 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
-        ? socialContactHeaderLine(
-            l10n,
-            alertFlaggedDirection(alert),
-            contactName == null
-                ? l10n.socialAlertUnknownContact
-                : firstStrongIsolate(contactName))
+        ? (alert.isContentSocialAlert
+            ? (contactName == null ? null : firstStrongIsolate(contactName))
+            // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+            : socialContactHeaderLine(
+                l10n,
+                alertFlaggedDirection(alert),
+                contactName == null
+                    ? l10n.socialAlertUnknownContact
+                    : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
@@ -1810,13 +1812,18 @@ class AlertTile extends ConsumerWidget {
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
       final isSecondCopy = alert.metadata['secondCopy'] == true;
       final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
-      titleText =
-          l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
+      titleText = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: appLabel,
+      );
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
           : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
-      socialLatestLine = latestClock.isEmpty ? null : l10n.socialAlertLatestAt(latestClock);
+      socialLatestLine = latestClock.isEmpty
+          ? null
+          : l10n.socialAlertLatestAtFor(alert, latestClock);
       genericSubtitleText = null;
     } else {
       final when = alert.createdAt == null
@@ -1890,7 +1897,7 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || newBadge != null) {
+    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1925,7 +1932,7 @@ class AlertTile extends ConsumerWidget {
       );
     } else {
       subtitleContent = Text(
-        genericSubtitleText!,
+        genericSubtitleText ?? '',
         maxLines: alert.category == 'ring' ? 2 : null,
       );
     }

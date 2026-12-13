@@ -4277,5 +4277,45 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Concerning content on {app}} other{{count} concerning content items on {app}}}",
+  "@socialAlertContentCountTitle": {
+    "description": "Alert title for flagged video/watch/browse content items such as YouTube (#1798).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertMoreContentPush": "{count, plural, =1{More concerning content for {child} on {app}} other{{count} more concerning content items for {child} on {app}}}",
+  "@socialAlertMoreContentPush": {
+    "description": "Follow-up summary wording for additional flagged video/watch/browse content items (#1798).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertLatestContentAt": "Latest {time}",
+  "@socialAlertLatestContentAt": {
+    "description": "Timestamp label for the latest flagged content item on a content app (#1798).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "socialContextFlaggedContentLabel": "Flagged content",
+  "@socialContextFlaggedContentLabel": {
+    "description": "Header label inside the alert detail preview box for flagged video/watch content (#1798)."
+  }
 }

@@ -6483,4 +6483,34 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count contenus préoccupants sur $app',
+      one: 'Contenu préoccupant sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count autres contenus préoccupants pour $child sur $app',
+      one: 'Autre contenu préoccupant pour $child sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Dernier à $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Contenu signalé';
 }

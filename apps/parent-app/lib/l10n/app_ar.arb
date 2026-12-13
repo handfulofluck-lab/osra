@@ -2350,5 +2350,9 @@
   "tzCityNewYork": "نيويورك",
   "tzCityChicago": "شيكاغو",
   "tzCityLosAngeles": "لوس أنجلوس",
-  "tzCityBuenosAires": "بوينس آيرس"
+  "tzCityBuenosAires": "بوينس آيرس",
+  "socialAlertContentCountTitle": "{count, plural, =0{لا محتوى يستدعي المراجعة في {app}} =1{محتوى يستدعي المراجعة في {app}} =2{عنصران من المحتوى يستدعيان المراجعة في {app}} few{{count} عناصر محتوى تستدعي المراجعة في {app}} many{{count} عنصر محتوى يستدعي المراجعة في {app}} other{{count} عنصر محتوى يستدعي المراجعة في {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =0{لا محتوى آخر يستدعي المراجعة لدى {child} في {app}} =1{محتوى آخر يستدعي المراجعة لدى {child} في {app}} =2{عنصران آخران من المحتوى يستدعيان المراجعة لدى {child} في {app}} few{{count} عناصر محتوى أخرى تستدعي المراجعة لدى {child} في {app}} many{{count} عنصر محتوى آخر يستدعي المراجعة لدى {child} في {app}} other{{count} عنصر محتوى آخر يستدعي المراجعة لدى {child} في {app}}}",
+  "socialAlertLatestContentAt": "الأحدث {time}",
+  "socialContextFlaggedContentLabel": "المحتوى الذي أثار التنبيه"
 }
