@@ -138,7 +138,7 @@ before and after first unlock. Record actual notification delivery, the `Command
 outcome lines, and the Parent command state. `fetched_pending` shows that the authenticated peek saw
 a pending command. `fetched_empty` shows that a request succeeded with an empty queue. If the
 extension runs before first unlock, record any `credential_unavailable` or `identity_unavailable`
-outcome. A missing entry is a separate result.
+outcome. A missing entry is a separate result. An HTTP redirect is reported as `fetch_failed`.
 
 The peek may refresh the server's device activity timestamp. It leaves the command pending and
 performs neither an apply nor an acknowledgment. Record both of those later rows separately. Clear

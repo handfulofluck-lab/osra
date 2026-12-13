@@ -448,6 +448,7 @@ final class StubProtocol: URLProtocol {
     static var responder: ((URLRequest) -> (Int, Data))?
     /// Response headers for every answer (`X-Push-Token`, #383).
     static var headers: [String: String]?
+    static var redirectTo: URL?
     static var requests: [(request: URLRequest, body: Data)] = []
     static var lastRequest: URLRequest? {
         get { requests.last?.request }
@@ -458,6 +459,7 @@ final class StubProtocol: URLProtocol {
         response = nil
         responder = nil
         headers = nil
+        redirectTo = nil
         requests = []
     }
 
@@ -466,6 +468,12 @@ final class StubProtocol: URLProtocol {
 
     override func startLoading() {
         Self.requests.append((request, Self.body(of: request)))
+        if let destination = Self.redirectTo, let source = request.url, source != destination {
+            let response = HTTPURLResponse(url: source, statusCode: 302, httpVersion: nil,
+                                           headerFields: ["Location": destination.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: destination), redirectResponse: response)
+            return
+        }
         let (status, body) = Self.responder?(request) ?? Self.response ?? (599, Data())
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: Self.headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

@@ -133,7 +133,10 @@ public struct CommandClient {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(identity.deviceToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = timeout
-        let (data, response) = try await session.data(for: request)
+        // A redirect can change the endpoint or drop the peek query. An
+        // observer may only fetch the exact, unclaimed queue request above.
+        let redirectPolicy = claim ? nil : CommandPeekRedirectPolicy()
+        let (data, response) = try await session.data(for: request, delegate: redirectPolicy)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
         guard status == 200 else { throw CommandError.httpError(status: status) }
@@ -173,6 +176,14 @@ public struct CommandClient {
 
     private func devicesURL(_ identity: AgentIdentity) -> URL {
         identity.apiBaseURL.appendingPathComponent("v1/devices").appendingPathComponent(identity.deviceId)
+    }
+}
+
+private final class CommandPeekRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
     }
 }
 

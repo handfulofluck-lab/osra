@@ -73,6 +73,18 @@ final class CommandFetchProbeTests: XCTestCase {
         XCTAssertEqual(refused, .fetchFailed)
     }
 
+    // Mutant: let the URL session follow a redirect to the ordinary command queue without peek=1.
+    func testRedirectWithoutPeekIsRefusedBeforeASecondRequest() async {
+        StubProtocol.redirectTo = staging.appendingPathComponent("v1/devices/dev-probe/commands")
+        StubProtocol.response = (200, Data("[]".utf8))
+        let client = CommandClient(session: StubProtocol.session)
+        let outcome = await CommandFetchProbe.run(identity: .paired(identity(server: staging)), client: client)
+
+        XCTAssertEqual(outcome, .fetchFailed)
+        XCTAssertEqual(StubProtocol.requests.count, 1)
+        XCTAssertTrue(StubProtocol.lastRequest?.url?.query?.contains("peek=1") == true)
+    }
+
     private func identity(server: URL) -> AgentIdentity {
         AgentIdentity(
             apiBaseURL: server,
