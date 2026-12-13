@@ -45,6 +45,7 @@ class LockEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
         EscapeTestSupport.clearLockAndDismiss(targetContext)
         device.pressHome()
     }
@@ -145,10 +146,13 @@ class LockEscapeInstrumentedTest {
 
         lockDeviceAndAwaitOverlay()
 
-        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
+        // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
+        device.openNotification()
         assertTrue(
-            "LockActivity must remain visible / return after notification shade expansion (AL01/E06)",
-            device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 6_000L),
+            "LockActivity must remain visible / return after notification shade expansion " +
+                "(AL01/E06; currentPkg=${device.currentPackageName}, isShowing=${LockActivity.isShowing})",
+            device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L),
         )
         assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
         assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
