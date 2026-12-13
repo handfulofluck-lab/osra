@@ -188,6 +188,27 @@ class PersistentCaptureStateTest {
     }
 
     @Test
+    fun `tracker output never persists raw message contact or window identity`() {
+        // Mutant: placing raw values in Seen.lastVisible/history or conversationKey leaks them into this actual file.
+        val (file, store) = store()
+        val rawMessage = "sensitive production-path message"
+        val rawContact = "Sensitive Production Contact"
+        val rawWindowId = 918273645
+        val tracker = tracker(store, signer("test-key-a"), { 10_000_000L })
+
+        tracker.newCaptures("whatsapp", conversation(rawContact, listOf(rawMessage)))
+        tracker.newCaptures(
+            "whatsapp",
+            ConversationCapturePolicy.Conversation(contact = null, messages = listOf(rawMessage), windowId = rawWindowId),
+        )
+        val persisted = file.readBytes().toString(StandardCharsets.UTF_8)
+
+        assertFalse(persisted.contains(rawMessage))
+        assertFalse(persisted.contains(rawContact))
+        assertFalse(persisted.contains(rawWindowId.toString()))
+    }
+
+    @Test
     fun `clear retain and forget invalidate persisted state`() {
         val (_, store) = store()
         val hmac = signer("test-key-a")

@@ -8,6 +8,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,11 +34,48 @@ class SocialCapture @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val settings: AgentSettings,
 ) {
+    internal constructor(
+        rules: RuleRepository,
+        queue: SocialScanQueue,
+        consent: ConsentState,
+        context: android.content.Context,
+        settings: AgentSettings,
+        admissionDispatcher: CoroutineDispatcher,
+    ) : this(rules, queue, consent, context, settings) {
+        admissionScope = CoroutineScope(SupervisorJob() + admissionDispatcher)
+    }
+
+    internal constructor(
+        rules: RuleRepository,
+        queue: SocialScanQueue,
+        consent: ConsentState,
+        context: android.content.Context,
+        settings: AgentSettings,
+        store: ConversationCaptureStateStore,
+        hmac: CaptureHmac,
+        admissionDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    ) : this(rules, queue, consent, context, settings, admissionDispatcher) {
+        installConversationTracker(store = store, signature = hmac::sign)
+    }
+
+    private var admissionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
-    private val conversationSeen = ConversationCapturePolicy.SeenTracker()
-    private val genericContinuity = GenericWindowContinuity()
+    private lateinit var conversationSeen: ConversationCapturePolicy.SeenTracker
+    private lateinit var genericContinuity: GenericWindowContinuity
     private val identity = ConversationIdentity()
+
+    init {
+        installConversationTracker()
+    }
+
+    private fun installConversationTracker(
+        store: ConversationCaptureStateStore? = if (settings.isPairedSync()) ConversationCaptureFileStore(context) else null,
+        signature: (String) -> String = AndroidCaptureHmac()::sign,
+    ) {
+        conversationSeen = ConversationCapturePolicy.SeenTracker(store = store, signature = signature)
+        genericContinuity = GenericWindowContinuity(conversationSeen)
+    }
     private val staged = StagedConversationCapture(
         eligible = {
             StagedCaptureGate.buildEligible(
@@ -88,6 +126,7 @@ class SocialCapture @Inject constructor(
                 cancelAllTrailing()
                 conversationSeen.clear()
                 genericContinuity.clear()
+                installConversationTracker()
                 staged.onPairingChanged()
             }
         }
@@ -276,41 +315,41 @@ class SocialCapture @Inject constructor(
                 if (!stableVisit) {
                     conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
                 }
-                val captures = conversationSeen.newCaptures(
-                    appKey,
-                    conversation,
-                    packageId = pkg,
-                    userId = profileUserId,
-                    windowGeneration = if (stableVisit) generationAfter else null,
-                    allowWindowLink = stableVisit,
-                ).map {
-                    it.copy(
-                        verifiedChatKey = assessment.verifiedChatKey,
-                        contactUncertain = assessment.contactUncertain,
-                    )
-                }
-                for (capture in captures) {
-                    val redacted = TextRedaction.redact(capture.text)
-                    if (!capture.verifiedChatKey.isNullOrBlank() && capture.direction != null) {
-                        staged.onCapture(
-                            appPackage = pkg,
-                            verifiedChatKey = capture.verifiedChatKey,
-                            direction = capture.direction,
-                            occurrenceId = capture.occurrenceId,
-                            redactedText = redacted,
-                            profileUserId = profileUserId,
-                        )
-                    }
-                    // Display-label-only screen captures still queue below but never join context.
-                    queue.enqueue(
+                admissionScope.launch {
+                    conversationSeen.newCapturesDurable(
                         appKey,
-                        capture.contact,
-                        redacted,
-                        occurrenceId = capture.occurrenceId,
-                        contactUncertain = capture.contactUncertain,
+                        conversation,
+                        packageId = pkg,
                         userId = profileUserId,
-                        direction = capture.direction,
-                    )
+                        windowGeneration = generationAfter,
+                        allowWindowLink = stableVisit,
+                    ) { capture ->
+                        val assessed = capture.copy(
+                            verifiedChatKey = assessment.verifiedChatKey,
+                            contactUncertain = assessment.contactUncertain,
+                        )
+                        val redacted = TextRedaction.redact(assessed.text)
+                        val admitted = queue.enqueueDurable(
+                            appKey,
+                            assessed.contact,
+                            redacted,
+                            occurrenceId = assessed.occurrenceId,
+                            contactUncertain = assessed.contactUncertain,
+                            userId = profileUserId,
+                            direction = assessed.direction,
+                        )
+                        if (admitted && !assessed.verifiedChatKey.isNullOrBlank() && assessed.direction != null) {
+                            staged.onCapture(
+                                appPackage = pkg,
+                                verifiedChatKey = assessed.verifiedChatKey,
+                                direction = assessed.direction,
+                                occurrenceId = assessed.occurrenceId,
+                                redactedText = redacted,
+                                profileUserId = profileUserId,
+                            )
+                        }
+                        admitted
+                    }
                 }
                 return
             }
@@ -327,39 +366,27 @@ class SocialCapture @Inject constructor(
                 genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
             }
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
-            val ordinals = mutableMapOf<String, Int>()
-            val candidates = messages.map { message ->
-                val signature = ConversationCapturePolicy.occurrenceSignature(message)
-                val ordinal = ordinals[signature] ?: 0
-                ordinals[signature] = ordinal + 1
-                val occurrenceId = if (profileUserId == 0) {
-                    "$appKey:screen:$signature:$ordinal"
-                } else {
-                    "$appKey:u$profileUserId:screen:$signature:$ordinal"
-                }
-                occurrenceId to message
-            }
-            val toEnqueue = genericContinuity.filterOccurrences(
-                appKey = appKey,
-                packageId = pkg,
-                userId = profileUserId,
-                windowId = windowId,
-                contact = contact,
-                occurrences = candidates,
-                windowGeneration = if (stableVisit) generationAfter else null,
-                allowWindowLink = stableVisit,
-            )
-            for ((occurrenceId, message) in toEnqueue) {
-                val redacted = TextRedaction.redact(message)
-                queue.enqueue(
-                    appKey,
-                    contact,
-                    redacted,
-                    occurrenceId = occurrenceId,
-                    contactUncertain = true,
+            admissionScope.launch {
+                genericContinuity.newCapturesDurable(
+                    appKey = appKey,
+                    packageId = pkg,
                     userId = profileUserId,
-                    direction = Direction.UNKNOWN,
-                )
+                    windowId = windowId,
+                    contact = contact,
+                    messages = messages,
+                    windowGeneration = generationAfter,
+                    allowWindowLink = stableVisit,
+                ) { capture ->
+                    queue.enqueueDurable(
+                        appKey,
+                        capture.contact,
+                        TextRedaction.redact(capture.text),
+                        occurrenceId = capture.occurrenceId,
+                        contactUncertain = capture.contactUncertain,
+                        userId = profileUserId,
+                        direction = capture.direction ?: Direction.UNKNOWN,
+                    )
+                }
             }
         }
     }

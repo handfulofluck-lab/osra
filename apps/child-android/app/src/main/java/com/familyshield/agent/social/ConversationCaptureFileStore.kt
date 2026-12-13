@@ -17,8 +17,12 @@ internal class ConversationCaptureFileStore(
 
     private val lock = Any()
     private val temporary: File get() = File(file.parentFile, "${file.name}.tmp")
+    private val tombstoneFile: File get() = File(file.parentFile, "${file.name}.invalid")
+    private val tombstoneTemporary: File get() = File(file.parentFile, "${file.name}.invalid.tmp")
 
     override fun load(): List<CaptureConversationState> = synchronized(lock) {
+        val invalidations = readTombstones()
+        if (invalidations.contains(null)) return@synchronized emptyList()
         if (!file.isFile) return@synchronized emptyList()
         val states = FileInputStream(file).use { input ->
             DataInputStream(input).use { data ->
@@ -29,7 +33,10 @@ internal class ConversationCaptureFileStore(
                 result
             }
         }
-        ConversationCaptureRetention.prune(states, clock())
+        val retained = states.filterNot { state ->
+            state.key.split('\u0000').getOrNull(1) in invalidations
+        }
+        ConversationCaptureRetention.prune(retained, clock())
     }
 
     override fun save(states: List<CaptureConversationState>) = synchronized(lock) {
@@ -47,6 +54,7 @@ internal class ConversationCaptureFileStore(
                 if (file.exists() && !file.delete()) throw IOException("Cannot replace capture state")
                 if (!temporary.renameTo(file)) throw IOException("Cannot commit capture state")
             }
+            deleteTombstones()
         } catch (error: Throwable) {
             temporary.delete()
             throw error
@@ -54,8 +62,57 @@ internal class ConversationCaptureFileStore(
     }
 
     override fun clear() = synchronized(lock) {
+        writeTombstones(setOf(null))
         if (file.exists() && !file.delete()) throw IOException("Cannot clear capture state")
         if (temporary.exists() && !temporary.delete()) throw IOException("Cannot clear temporary capture state")
+    }
+
+    override fun invalidate(appKey: String) = synchronized(lock) {
+        writeTombstones(readTombstones() + appKey)
+    }
+
+    private fun writeTombstones(scopes: Set<String?>) {
+        file.parentFile?.let { if (!it.isDirectory && !it.mkdirs() && !it.isDirectory) throw IOException("Cannot create capture-state directory") }
+        try {
+            FileOutputStream(tombstoneTemporary, false).use { output ->
+                DataOutputStream(output).use { data ->
+                    data.writeInt(TOMBSTONE_VERSION)
+                    data.writeInt(scopes.size)
+                    for (scope in scopes) {
+                        data.writeBoolean(scope == null)
+                        if (scope != null) data.writeString(scope)
+                    }
+                }
+            }
+            if (!tombstoneTemporary.renameTo(tombstoneFile)) {
+                if (tombstoneFile.exists() && !tombstoneFile.delete()) throw IOException("Cannot replace capture tombstones")
+                if (!tombstoneTemporary.renameTo(tombstoneFile)) throw IOException("Cannot commit capture tombstones")
+            }
+        } catch (error: Throwable) {
+            tombstoneTemporary.delete()
+            throw error
+        }
+    }
+
+    private fun readTombstones(): Set<String?> {
+        if (!tombstoneFile.isFile) return emptySet()
+        return FileInputStream(tombstoneFile).use { input ->
+            DataInputStream(input).use { data ->
+                if (data.readInt() != TOMBSTONE_VERSION) throw IOException("Unsupported capture-tombstone version")
+                val count = data.readCount(ConversationCaptureRetention.MAX_CONVERSATIONS + 1)
+                val scopes = LinkedHashSet<String?>()
+                repeat(count) {
+                    if (data.readBoolean()) scopes += null else scopes += data.readString()
+                }
+                if (data.read() != -1) throw IOException("Trailing capture-tombstone data")
+                scopes
+            }
+        }
+    }
+
+    private fun deleteTombstones() {
+        if (tombstoneFile.exists() && !tombstoneFile.delete()) throw IOException("Cannot clear capture tombstones")
+        if (tombstoneTemporary.exists() && !tombstoneTemporary.delete()) throw IOException("Cannot clear temporary capture tombstones")
     }
 
     private fun DataOutputStream.writeState(state: CaptureConversationState) {
@@ -128,6 +185,7 @@ internal class ConversationCaptureFileStore(
 
     private companion object {
         const val VERSION = 1
+        const val TOMBSTONE_VERSION = 1
         const val NULL_TAIL_COUNT = Int.MIN_VALUE
         const val MAX_SIGNATURES = 128
         const val MAX_VISIBLE = 20

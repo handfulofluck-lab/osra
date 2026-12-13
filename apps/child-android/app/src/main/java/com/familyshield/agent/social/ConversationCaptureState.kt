@@ -14,6 +14,7 @@ internal interface ConversationCaptureStateStore {
     fun load(): List<CaptureConversationState>
     fun save(states: List<CaptureConversationState>)
     fun clear()
+    fun invalidate(appKey: String)
 }
 
 internal object ConversationCaptureRetention {
