@@ -15,7 +15,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/**
+ * #1754: Observable lifecycle-independent state of the Re-pair handoff so a recreated Activity
+ * (after fold/rotation) still receives completion or failure without holding stale Activity callbacks.
+ */
+enum class RepairHandoffState {
+    IDLE,
+    IN_PROGRESS,
+    FAILED,
+    COMPLETED,
+}
 
 /**
  * Durable marker seam for the pending-repair identity so atomic disk writes, failed clears,
@@ -120,14 +134,32 @@ class RepairHandoffEngine(
     private val sendUnpairedAlert: suspend () -> Unit,
     private val clearPairing: suspend () -> Unit,
     private val inProgress: AtomicBoolean = AtomicBoolean(false),
+    private val stateFlow: MutableStateFlow<RepairHandoffState> = MutableStateFlow(RepairHandoffState.IDLE),
 ) {
+    val state: StateFlow<RepairHandoffState>
+        get() = stateFlow.asStateFlow()
+
+    internal fun stateFlowForTesting(): MutableStateFlow<RepairHandoffState> = stateFlow
+
     fun isInProgress(): Boolean = inProgress.get()
+
+    fun acknowledgeCompleted(): Boolean =
+        stateFlow.compareAndSet(RepairHandoffState.COMPLETED, RepairHandoffState.IDLE)
+
+    fun clearFailed(): Boolean =
+        stateFlow.compareAndSet(RepairHandoffState.FAILED, RepairHandoffState.IDLE)
+
+    fun acknowledgeTerminalState() {
+        acknowledgeCompleted()
+        clearFailed()
+    }
 
     fun startRepairHandoff(
         onFailure: (() -> Unit)? = null,
         onComplete: (() -> Unit)? = null,
     ): Job? {
         if (!inProgress.compareAndSet(false, true)) return null
+        stateFlow.value = RepairHandoffState.IN_PROGRESS
         return appScope.launch {
             var completed = false
             try {
@@ -144,8 +176,10 @@ class RepairHandoffEngine(
                 inProgress.set(false)
             }
             if (completed) {
+                stateFlow.value = RepairHandoffState.COMPLETED
                 onComplete?.let { callback -> runCatching { callback() } }
             } else {
+                stateFlow.value = RepairHandoffState.FAILED
                 onFailure?.let { callback -> runCatching { callback() } }
             }
         }
@@ -166,7 +200,11 @@ class RepairHandoffEngine(
             // Active identity either matches the pending enrolment OR is absent (interrupted mid-cleanup
             // after pairing identifiers were removed): resume idempotent clearPairing() to finish cleanup.
             clearPairing()
-            runCatching { storage.clearPending() }.getOrDefault(false)
+            val cleared = runCatching { storage.clearPending() }.getOrDefault(false)
+            if (cleared) {
+                stateFlow.value = RepairHandoffState.COMPLETED
+            }
+            cleared
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             // Retain the pending marker so a subsequent resume/launch can finish cleanup.
@@ -182,8 +220,23 @@ object RepairHandoffCoordinator {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inProgress = AtomicBoolean(false)
+    private val stateFlow = MutableStateFlow(RepairHandoffState.IDLE)
+
+    val state: StateFlow<RepairHandoffState>
+        get() = stateFlow.asStateFlow()
 
     fun isInProgress(): Boolean = inProgress.get()
+
+    fun acknowledgeCompleted(): Boolean =
+        stateFlow.compareAndSet(RepairHandoffState.COMPLETED, RepairHandoffState.IDLE)
+
+    fun clearFailed(): Boolean =
+        stateFlow.compareAndSet(RepairHandoffState.FAILED, RepairHandoffState.IDLE)
+
+    fun acknowledgeTerminalState() {
+        acknowledgeCompleted()
+        clearFailed()
+    }
 
     private fun storageFor(context: Context): RepairHandoffStorage =
         AtomicFileRepairHandoffStorage(File(context.applicationContext.filesDir, MARKER_FILENAME))
@@ -211,6 +264,7 @@ object RepairHandoffCoordinator {
             sendUnpairedAlert = { UninstallAlertNotifier.postUnpairedByParentPinBeforeClear(appContext) },
             clearPairing = { settings.clearPairing() },
             inProgress = inProgress,
+            stateFlow = stateFlow,
         )
     }
 

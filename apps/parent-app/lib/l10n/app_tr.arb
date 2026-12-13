@@ -1809,5 +1809,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır."
+  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce"
 }
