@@ -442,35 +442,43 @@ describe("usage model — ingestion hooks and routes", () => {
   });
 
   it("POST /devices/:id/activity folds the batch into AppUsageDaily and WebVisit; a rollup failure does not reject the batch", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Pin clock to the fixture's day so #1853's 7-day app_usage freshness bound treats the
+    // 2026-10-15T10:00:00Z fixture event as in-bound rather than stale.
+    vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
     const app = await buildApp(deviceRoutes, "/v1/devices");
-    prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
-    prismaMock.activityEvent.createMany.mockResolvedValue({ count: 2 });
-    prismaMock.appUsageDaily.upsert.mockResolvedValue({});
-    prismaMock.webVisit.createMany.mockResolvedValue({ count: 1 });
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/devices/dev-1/activity",
-      headers: deviceHeader(app),
-      payload: { events: [
-        { ts: "2026-10-15T10:00:00Z", type: "app_usage", payload: { app: "YouTube", minutes: 12 } },
-        { ts: "2026-10-15T10:01:00Z", type: "url", payload: { url: "https://example.com/x", blocked: true } },
-        { ts: "2026-10-15T10:02:00Z", type: "app_usage", payload: { app: "YouTube", minutes: 1, live: true } },
-      ] },
-    });
-    expect(res.statusCode).toBe(202);
-    expect(prismaMock.appUsageDaily.upsert).toHaveBeenCalledWith({
-      where: { childId_deviceId_day_app: { childId: "child-1", deviceId: "dev-1", day: DAY, app: "YouTube" } },
-      create: { childId: "child-1", deviceId: "dev-1", day: DAY, app: "YouTube", minutes: 12 },
-      update: { minutes: { increment: 12 } },
-    });
-    // #841 + Claude's finding-5 ruling: with the flag off no host is stored, so the blocked url in this
-    // batch produces no WebVisit row; the app_usage row above is still folded.
-    expect(prismaMock.webVisit.createMany).not.toHaveBeenCalled();
+    try {
+      prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
+      prismaMock.activityEvent.createMany.mockResolvedValue({ count: 2 });
+      prismaMock.appUsageDaily.upsert.mockResolvedValue({});
+      prismaMock.webVisit.createMany.mockResolvedValue({ count: 1 });
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/activity",
+        headers: deviceHeader(app),
+        payload: { events: [
+          { ts: "2026-10-15T10:00:00Z", type: "app_usage", payload: { app: "YouTube", minutes: 12 } },
+          { ts: "2026-10-15T10:01:00Z", type: "url", payload: { url: "https://example.com/x", blocked: true } },
+          { ts: "2026-10-15T10:02:00Z", type: "app_usage", payload: { app: "YouTube", minutes: 1, live: true } },
+        ] },
+      });
+      expect(res.statusCode).toBe(202);
+      expect(prismaMock.appUsageDaily.upsert).toHaveBeenCalledWith({
+        where: { childId_deviceId_day_app: { childId: "child-1", deviceId: "dev-1", day: DAY, app: "YouTube" } },
+        create: { childId: "child-1", deviceId: "dev-1", day: DAY, app: "YouTube", minutes: 12 },
+        update: { minutes: { increment: 12 } },
+      });
+      // #841 + Claude's finding-5 ruling: with the flag off no host is stored, so the blocked url in this
+      // batch produces no WebVisit row; the app_usage row above is still folded.
+      expect(prismaMock.webVisit.createMany).not.toHaveBeenCalled();
 
-    prismaMock.appUsageDaily.upsert.mockRejectedValueOnce(new Error("db down"));
-    const again = await app.inject({ method: "POST", url: "/v1/devices/dev-1/activity", headers: deviceHeader(app), payload: { events: [{ type: "app_usage", payload: { app: "X", minutes: 1 } }] } });
-    expect(again.statusCode).toBe(202);
-    await app.close();
+      prismaMock.appUsageDaily.upsert.mockRejectedValueOnce(new Error("db down"));
+      const again = await app.inject({ method: "POST", url: "/v1/devices/dev-1/activity", headers: deviceHeader(app), payload: { events: [{ type: "app_usage", payload: { app: "X", minutes: 1 } }] } });
+      expect(again.statusCode).toBe(202);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
   });
 
   it("POST /devices/:id/telemetry writes the device day total (*) alongside the Redis counter", async () => {

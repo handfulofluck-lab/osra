@@ -292,6 +292,18 @@ function activityEventTs(ts: string | undefined, now: Date = new Date()): Date {
 }
 
 /**
+ * #1853: `app_usage` events older than `ACTIVITY_MAX_AGE_MS` (7 days) must be refused rather than
+ * clamped to the 7-day floor — clamping shifts old minutes onto the bound's calendar day.
+ * Events without `ts` default to receipt time (`now`) and remain in-bound.
+ */
+function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): boolean {
+  if (event.type !== "app_usage" || !event.ts) return false;
+  const millis = Date.parse(event.ts);
+  if (Number.isNaN(millis)) return false;
+  return millis < now.getTime() - ACTIVITY_MAX_AGE_MS;
+}
+
+/**
  * Roadmap 3.4: the installed-launchable-app inventory contract.
  *
  * The payload is an inventory only — package id, launcher label, system flag — never usage. The device
@@ -1568,18 +1580,35 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    const at = new Date();
+    // #1853: refuse (never clamp) `app_usage` rows older than ACTIVITY_MAX_AGE_MS (7 days) so no
+    // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
+    const acceptedInputEvents: typeof parsed.data.events = [];
+    let refusedStaleAppUsage = 0;
+    for (const event of parsed.data.events) {
+      if (isStaleAppUsageEvent(event, at)) {
+        refusedStaleAppUsage++;
+        continue;
+      }
+      acceptedInputEvents.push(event);
+    }
+    if (refusedStaleAppUsage > 0) {
+      req.log.warn(
+        { metric: "activity_stale_app_usage_refused", count: refusedStaleAppUsage },
+        "refused app_usage activity events older than bound",
+      );
+    }
     // Filter out live-activity heartbeat snapshots from persistent historical log (BUG-002), then apply
     // the site-name gate before anything is stored: a `url` event that may not be kept is dropped here,
     // and a kept one carries only its host, so the raw log never holds a path or query (#841 Fable B1).
     const siteNames = siteNamesEnabled();
     const persistentEvents = gateActivityEvents(
-      parsed.data.events.filter(
+      acceptedInputEvents.filter(
         (e) => !(e.type === "app_usage" && (e.payload as Record<string, unknown>)?.live === true),
       ) as Array<{ ts?: string; type: string; payload: Record<string, unknown> }>,
       siteNames,
     );
     if (persistentEvents.length > 0) {
-      const at = new Date();
       const calendar = await readFamilyUsageCalendar(device.childId);
       const datedEvents = persistentEvents.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
@@ -1630,9 +1659,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         }
       }
     }
-    // Live activity (#29): broadcast the latest app_usage event of the batch so the
-    // parent dashboard's live chip updates without polling.
-    const latestAppUsage = [...parsed.data.events].reverse().find((e) => e.type === "app_usage");
+    // Live activity (#29): broadcast the latest accepted app_usage event of the batch so the
+    // parent dashboard's live chip updates without polling (never broadcast a refused stale row).
+    const latestAppUsage = [...acceptedInputEvents].reverse().find((e) => e.type === "app_usage");
     const familyId = (device as { child?: { familyId?: string } }).child?.familyId;
     if (latestAppUsage && familyId) {
       const payload = latestAppUsage.payload as Record<string, unknown>;
@@ -1654,7 +1683,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     // #1454 item 1: live-activity heartbeats and call/SMS batches prove the phone is alive.
     await touchLastSeen(device);
-    return reply.code(202).send({ accepted: parsed.data.events.length });
+    return reply.code(202).send({
+      accepted: acceptedInputEvents.length,
+      ...(refusedStaleAppUsage > 0
+        ? {
+            refused: refusedStaleAppUsage,
+            refusedReasons: { stale_app_usage_timestamp: refusedStaleAppUsage },
+          }
+        : {}),
+    });
   });
 
   /**
