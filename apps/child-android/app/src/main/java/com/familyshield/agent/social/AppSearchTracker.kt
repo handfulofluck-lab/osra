@@ -1,15 +1,15 @@
 package com.familyshield.agent.social
 
 /**
- * #1815: Pure-JVM draft & commit state machine for Google app, monitored apps, and scoped generic in-app search.
+ * #1815: Pure-JVM draft & commit state machine for the Google app and the 12 supported monitored apps.
  *
  * Key invariants:
  * 1. Never emits raw keystrokes/drafts while a search field is focused.
  * 2. Abandoned search with an unchanged unfocused echo (e.g. dismissing the keyboard or tapping outside so the
  *    exact same `EditText` goes `isFocused=true -> isFocused=false` with unchanged text and NO independent submit
- *    click, expanded suggestion, or results-screen indicator) stays SILENT — never emits.
- * 3. Dedupe runs on the full RAM-only `dedupeScope` (e.g. `"in_app:<packageId>"` for generic apps, `"google"` shared
- *    between Google app and browser Google) BEFORE wire collapse to `"in_app"`, with a 60-second window.
+ *    click, expanded suggestion, or corroborated results title) stays SILENT — never emits.
+ * 3. Dedupe runs on the RAM-only `dedupeScope` (e.g. `"google"` shared between Google app and browser Google;
+ *    per-app engine for monitored apps) with a 60-second window.
  * 4. Consent pause, `web_search` switch off, package switch, clear/cancel click, or draft TTL expiry immediately
  *    drops any active draft.
  *
@@ -104,7 +104,6 @@ class AppSearchTracker(
         val draftSource = when (target) {
             AppSearchPolicy.Target.GoogleApp -> SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_DRAFT
             is AppSearchPolicy.Target.MonitoredApp -> SearchCaptureDiagPolicy.CaptureSource.MONITORED_APP
-            AppSearchPolicy.Target.GenericInApp -> SearchCaptureDiagPolicy.CaptureSource.GENERIC_IN_APP
             else -> return null
         }
 

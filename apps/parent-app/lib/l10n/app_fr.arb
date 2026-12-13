@@ -3428,6 +3428,7 @@
     }
   },
   "alertBodySearchFlaggedInApp": "Une recherche inquiétante a été faite dans une application.",
+  "alertBodySearchFlaggedGoogleApp": "Une recherche inquiétante a été faite dans l’application Google.",
   "searchSourceGoogleApp": "Application Google",
   "searchSourceInApp": "Recherche dans l’application",
   "searchAlertSearchedLabel": "Terme recherché",

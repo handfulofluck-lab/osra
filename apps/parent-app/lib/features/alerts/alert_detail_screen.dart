@@ -257,8 +257,12 @@ String formatGeneralAlertBody(
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
-        if (engine.trim().toLowerCase() == 'in_app') {
+        final normalizedEngine = engine.trim().toLowerCase();
+        if (normalizedEngine == 'in_app') {
           return l10n.alertBodySearchFlaggedInApp;
+        }
+        if (normalizedEngine == 'google_app') {
+          return l10n.alertBodySearchFlaggedGoogleApp;
         }
         return l10n.alertBodySearchFlagged(
           firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),

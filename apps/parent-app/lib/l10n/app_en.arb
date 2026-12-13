@@ -3610,6 +3610,10 @@
   "@alertBodySearchFlaggedInApp": {
     "description": "#1815: flagged-search alert body when the source is generic in-app search (never exposes a raw package name)."
   },
+  "alertBodySearchFlaggedGoogleApp": "A concerning search was made in the Google app.",
+  "@alertBodySearchFlaggedGoogleApp": {
+    "description": "#1815: flagged-search alert body when the source is the Google Android app."
+  },
   "searchSourceGoogleApp": "Google app",
   "@searchSourceGoogleApp": {
     "description": "#1815: label for searches made in the Google Android app or home-screen Google search bar."

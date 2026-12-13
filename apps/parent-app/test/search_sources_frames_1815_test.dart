@@ -76,10 +76,10 @@ void main() {
       category: 'ai_concern',
       title: engine == 'in_app'
           ? 'Search query concern inside an app'
-          : 'Search query concern on Google app',
+          : 'Search query concern in the Google app',
       body: engine == 'in_app'
           ? 'A concerning search was made inside an app.'
-          : 'A concerning search was conducted on Google app',
+          : 'A concerning search was made in the Google app.',
       createdAt: DateTime.utc(2026, 12, 13, 10, 0),
       metadata: {
         'engine': engine,

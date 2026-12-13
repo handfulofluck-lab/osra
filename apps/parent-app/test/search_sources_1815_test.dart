@@ -20,42 +20,49 @@ void main() {
   });
 
   group('#1815 search source localization & bidi isolation', () {
-    test('all 7 locales match locked copy verbatim for the 3 new keys', () async {
-      final expected = <String, ({String googleApp, String inApp, String bodyInApp})>{
+    test('all 7 locales match locked copy verbatim for the 4 new keys', () async {
+      final expected = <String, ({String googleApp, String inApp, String bodyInApp, String bodyGoogleApp})>{
         'en': (
           googleApp: 'Google app',
           inApp: 'In-app search',
           bodyInApp: 'A concerning search was made inside an app.',
+          bodyGoogleApp: 'A concerning search was made in the Google app.',
         ),
         'ar': (
           googleApp: 'تطبيق Google',
           inApp: 'البحث داخل التطبيق',
           bodyInApp: 'تم إجراء بحث مثير للقلق داخل أحد التطبيقات.',
+          bodyGoogleApp: 'تم إجراء بحث مثير للقلق في تطبيق Google.',
         ),
         'fr': (
           googleApp: 'Application Google',
           inApp: 'Recherche dans l’application',
           bodyInApp: 'Une recherche inquiétante a été faite dans une application.',
+          bodyGoogleApp: 'Une recherche inquiétante a été faite dans l’application Google.',
         ),
         'tr': (
           googleApp: 'Google uygulaması',
           inApp: 'Uygulama içi arama',
           bodyInApp: 'Bir uygulamanın içinde endişe verici bir arama yapıldı.',
+          bodyGoogleApp: 'Google uygulamasında endişe verici bir arama yapıldı.',
         ),
         'ur': (
           googleApp: 'گوگل ایپ',
           inApp: 'ایپ کے اندر تلاش',
           bodyInApp: 'کسی ایپ کے اندر تشویشناک تلاش کی گئی۔',
+          bodyGoogleApp: 'گوگل ایپ میں ایک تشویشناک تلاش کی گئی۔',
         ),
         'id': (
           googleApp: 'Aplikasi Google',
           inApp: 'Pencarian dalam aplikasi',
           bodyInApp: 'Pencarian yang mengkhawatirkan dilakukan di dalam aplikasi.',
+          bodyGoogleApp: 'Pencarian yang mengkhawatirkan dilakukan di aplikasi Google.',
         ),
         'ms': (
           googleApp: 'Apl Google',
           inApp: 'Carian dalam apl',
           bodyInApp: 'Carian yang membimbangkan telah dibuat dalam apl.',
+          bodyGoogleApp: 'Carian yang membimbangkan telah dibuat dalam apl Google.',
         ),
       };
 
@@ -64,6 +71,11 @@ void main() {
         expect(l10n.searchSourceGoogleApp, entry.value.googleApp, reason: '${entry.key} searchSourceGoogleApp');
         expect(l10n.searchSourceInApp, entry.value.inApp, reason: '${entry.key} searchSourceInApp');
         expect(l10n.alertBodySearchFlaggedInApp, entry.value.bodyInApp, reason: '${entry.key} alertBodySearchFlaggedInApp');
+        expect(
+          l10n.alertBodySearchFlaggedGoogleApp,
+          entry.value.bodyGoogleApp,
+          reason: '${entry.key} alertBodySearchFlaggedGoogleApp',
+        );
         expect(formatSearchEngineLabel('google_app', l10n), entry.value.googleApp);
         expect(formatSearchEngineLabel('in_app', l10n), entry.value.inApp);
         expect(formatSearchEngineLabel('web', l10n), l10n.searchSafetyEngineFallback);
@@ -88,7 +100,7 @@ void main() {
       expect(formatSearchEngineLabel('facebook', en), 'Facebook');
     });
 
-    test('alert body uses firstStrongIsolate for both Latin and Arabic source labels and dedicated copy for in_app', () async {
+    test('alert body covers dedicated google_app body, generic engine FSI body, and unchanged in_app body', () async {
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       final ar = await AppLocalizations.delegate.load(const Locale('ar'));
 
@@ -108,17 +120,27 @@ void main() {
             },
           );
 
-      // Latin brand inside Arabic sentence uses FSI..PDI (not LRI)
+      // Generic website/search-engine body uses firstStrongIsolate (FSI..PDI, not LRI)
+      final enGoogle = formatGeneralAlertBody(makeAlert('google'), l10n: en, localeName: 'en');
+      expect(enGoogle, 'A concerning search was made on \u2068Google\u2069.');
       final arGoogle = formatGeneralAlertBody(makeAlert('google'), l10n: ar, localeName: 'ar');
       expect(arGoogle, 'تم إجراء بحث مثير للقلق على \u2068Google\u2069.');
       expect(arGoogle.contains('\u2066'), isFalse);
+      final arWeb = formatGeneralAlertBody(makeAlert('web'), l10n: ar, localeName: 'ar');
+      expect(arWeb, 'تم إجراء بحث مثير للقلق على \u2068${ar.searchSafetyEngineFallback}\u2069.');
+      expect(arWeb.contains('\u2066'), isFalse);
 
-      // Arabic-leading label inside Arabic sentence uses FSI..PDI so word order stays RTL
-      final arGoogleApp = formatGeneralAlertBody(makeAlert('google_app'), l10n: ar, localeName: 'ar');
-      expect(arGoogleApp, 'تم إجراء بحث مثير للقلق على \u2068تطبيق Google\u2069.');
-      expect(arGoogleApp.contains('\u2066'), isFalse);
+      // google_app uses dedicated body copy (no engine placeholder / isolate needed)
+      expect(
+        formatGeneralAlertBody(makeAlert('google_app'), l10n: en, localeName: 'en'),
+        'A concerning search was made in the Google app.',
+      );
+      expect(
+        formatGeneralAlertBody(makeAlert('google_app'), l10n: ar, localeName: 'ar'),
+        'تم إجراء بحث مثير للقلق في تطبيق Google.',
+      );
 
-      // in_app uses dedicated body copy (no engine slot)
+      // in_app uses dedicated body copy unchanged
       expect(
         formatGeneralAlertBody(makeAlert('in_app'), l10n: en, localeName: 'en'),
         'A concerning search was made inside an app.',
@@ -126,10 +148,6 @@ void main() {
       expect(
         formatGeneralAlertBody(makeAlert('in_app'), l10n: ar, localeName: 'ar'),
         'تم إجراء بحث مثير للقلق داخل أحد التطبيقات.',
-      );
-      expect(
-        formatGeneralAlertBody(makeAlert('google_app'), l10n: en, localeName: 'en'),
-        'A concerning search was made on \u2068Google app\u2069.',
       );
     });
 
@@ -214,13 +232,13 @@ void main() {
       await verifyDetail(
         locale: const Locale('en'),
         engine: 'google_app',
-        expectedBody: 'A concerning search was made on \u2068Google app\u2069.',
+        expectedBody: 'A concerning search was made in the Google app.',
         expectedWordsHeader: 'Searched · \u2068Google app\u2069',
       );
       await verifyDetail(
         locale: const Locale('ar'),
         engine: 'google_app',
-        expectedBody: 'تم إجراء بحث مثير للقلق على \u2068تطبيق Google\u2069.',
+        expectedBody: 'تم إجراء بحث مثير للقلق في تطبيق Google.',
         expectedWordsHeader: 'عبارة البحث · \u2068تطبيق Google\u2069',
       );
       await verifyDetail(

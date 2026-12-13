@@ -1379,6 +1379,7 @@
   "screenTimeLimitWeekend": "Hafta sonu sınırı",
   "alertBodySearchFlagged": "{engine} üzerinde endişe verici bir arama yapıldı.",
   "alertBodySearchFlaggedInApp": "Bir uygulamanın içinde endişe verici bir arama yapıldı.",
+  "alertBodySearchFlaggedGoogleApp": "Google uygulamasında endişe verici bir arama yapıldı.",
   "searchSourceGoogleApp": "Google uygulaması",
   "searchSourceInApp": "Uygulama içi arama",
   "searchAlertSearchedLabel": "Aranan",

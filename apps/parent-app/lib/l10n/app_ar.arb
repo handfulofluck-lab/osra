@@ -1942,6 +1942,7 @@
   "screenTimeLimitWeekend": "حد عطلة نهاية الأسبوع",
   "alertBodySearchFlagged": "تم إجراء بحث مثير للقلق على {engine}.",
   "alertBodySearchFlaggedInApp": "تم إجراء بحث مثير للقلق داخل أحد التطبيقات.",
+  "alertBodySearchFlaggedGoogleApp": "تم إجراء بحث مثير للقلق في تطبيق Google.",
   "searchSourceGoogleApp": "تطبيق Google",
   "searchSourceInApp": "البحث داخل التطبيق",
   "searchAlertSearchedLabel": "عبارة البحث",

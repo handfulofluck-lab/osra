@@ -8456,6 +8456,12 @@ abstract class AppLocalizations {
   /// **'A concerning search was made inside an app.'**
   String get alertBodySearchFlaggedInApp;
 
+  /// #1815: flagged-search alert body when the source is the Google Android app.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the Google app.'**
+  String get alertBodySearchFlaggedGoogleApp;
+
   /// #1815: label for searches made in the Google Android app or home-screen Google search bar.
   ///
   /// In en, this message translates to:

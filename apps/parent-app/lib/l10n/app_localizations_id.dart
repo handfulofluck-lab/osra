@@ -5334,6 +5334,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Pencarian yang mengkhawatirkan dilakukan di dalam aplikasi.';
 
   @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Pencarian yang mengkhawatirkan dilakukan di aplikasi Google.';
+
+  @override
   String get searchSourceGoogleApp => 'Aplikasi Google';
 
   @override

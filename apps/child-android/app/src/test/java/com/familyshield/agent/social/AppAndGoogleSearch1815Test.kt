@@ -441,7 +441,7 @@ class AppAndGoogleSearch1815Test {
         Mockito.mockStatic(Log::class.java).use {
             for (pair in listOf(
                 "com.instagram.android" to "instagram",
-                "com.amazon.mShop.android.shopping" to "in_app",
+                "com.reddit.frontpage" to "reddit",
             )) {
                 val (pkg, expectedEngine) = pair
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
@@ -524,54 +524,71 @@ class AppAndGoogleSearch1815Test {
     }
 
     @Test
-    fun `codex case 2 - generic in_app dedupes per package before collapsing wire engine to in_app`() {
+    fun `strict allow-list excludes generic third-party, maps, banking, health, and crisis apps`() {
         Mockito.mockStatic(Log::class.java).use {
-            val posted = CopyOnWriteArrayList<SearchEventDto>()
-            val capture = buildCapture(posted, latch = CountDownLatch(2))
-            val appOne = "com.amazon.mShop.android.shopping"
-            val appTwo = "com.pinterest"
+            val excludedThirdParty = listOf(
+                "com.google.android.apps.maps",
+                "com.waze",
+                "com.chase.sig.android",
+                "com.revolut.revolut",
+                "com.myfitnesspal.android",
+                "com.webmd.android",
+                "org.crisistextline.app",
+                "com.amazon.mShop.android.shopping",
+                "com.pinterest",
+                "com.example.shop",
+            )
+            for (pkg in excludedThirdParty) {
+                val target = AppSearchPolicy.classifyPackage(pkg)
+                assertEquals("$pkg must fail closed as Excluded", AppSearchPolicy.Target.Excluded, target)
+                assertNull("$pkg must have no wire engine", AppSearchPolicy.wireEngineFor(target))
+                assertNull("$pkg must have no dedupe scope", AppSearchPolicy.dedupeScopeFor(target, pkg))
 
-            fun runSearch(pkg: String, query: String, baseMs: Long) {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
                 val field = mockNode(
                     pkg = pkg,
                     viewId = "$pkg:id/search_edit_text",
                     className = "android.widget.EditText",
-                    text = query,
+                    text = "sensitive query",
                     hintText = "Search",
                     focused = true,
                     editable = true,
                 )
-                capture.onAccessibilityEvent(mockEvent(pkg, source = field), { mockNode(pkg, children = listOf(field)) }, nowMs = baseMs, foregroundPackage = pkg)
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = field),
+                    { mockNode(pkg, children = listOf(field)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val submitBtn = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_go_btn",
+                    className = "android.widget.ImageButton",
+                    contentDescription = "Search",
+                    clickable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_VIEW_CLICKED, source = submitBtn),
+                    { null },
+                    nowMs = 1_300L,
+                    foregroundPackage = pkg,
+                )
                 val resultsBar = mockNode(
                     pkg = pkg,
                     viewId = "$pkg:id/search_bar_text",
                     className = "android.widget.TextView",
-                    text = query,
+                    text = "sensitive query",
                     focused = false,
                 )
                 capture.onAccessibilityEvent(
                     mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
                     { mockNode(pkg, children = listOf(resultsBar)) },
-                    nowMs = baseMs + 500L,
+                    nowMs = 1_600L,
                     foregroundPackage = pkg,
                 )
+                assertEquals("unlisted third-party app $pkg must emit 0 events", 0, posted.size)
             }
-
-            // 1. Committed query in appOne -> captured as in_app.
-            runSearch(appOne, "vape", 1_000L)
-            assertEquals(1, posted.size)
-            assertEquals("in_app", posted[0].engine)
-            assertEquals("vape", posted[0].query)
-
-            // 2. Repeated same query in appOne within 60 s -> deduped!
-            runSearch(appOne, "vape", 10_000L)
-            assertEquals("same query in same generic app within 60s must dedupe", 1, posted.size)
-
-            // 3. Identical query in appTwo within 60 s -> accepted as a second in_app search!
-            runSearch(appTwo, "vape", 20_000L)
-            assertEquals("same query in a different generic app must NOT be suppressed", 2, posted.size)
-            assertEquals("in_app", posted[1].engine)
-            assertEquals("vape", posted[1].query)
         }
     }
 
@@ -601,7 +618,7 @@ class AppAndGoogleSearch1815Test {
             assertEquals("$pkg must be excluded", AppSearchPolicy.Target.Excluded, AppSearchPolicy.classifyPackage(pkg))
         }
 
-        val target = AppSearchPolicy.Target.GenericInApp
+        val target = AppSearchPolicy.classifyPackage("com.instagram.android")
         // Password flag
         assertFalse(
             AppSearchPolicy.isSearchInputField(
@@ -641,7 +658,7 @@ class AppAndGoogleSearch1815Test {
     }
 
     @Test
-    fun `redaction, web_search opt-out, consent pause, and zero-leak logcat hold for generic in_app`() {
+    fun `redaction, web_search opt-out, consent pause, and zero-leak logcat hold for monitored app search`() {
         val logLines = CopyOnWriteArrayList<String>()
         Mockito.mockStatic(Log::class.java).use { mockedLog ->
             mockedLog.`when`<Int> { Log.i(anyString(), anyString()) }.thenAnswer { inv ->
@@ -661,10 +678,10 @@ class AppAndGoogleSearch1815Test {
                 webSearchEnabled = { webSearchOn },
                 consentPaused = { paused },
             )
-            val pkg = "com.secret.shopping.app"
+            val pkg = "com.instagram.android"
             val rawQuery = "call +971501234567 canary-1815-secret"
 
-            // 1. Redaction + zero-leak logcat on committed generic search.
+            // 1. Redaction + zero-leak logcat on committed monitored-app search.
             val field = mockNode(
                 pkg = pkg,
                 viewId = "$pkg:id/search_edit_text",
@@ -689,14 +706,13 @@ class AppAndGoogleSearch1815Test {
                 foregroundPackage = pkg,
             )
             assertEquals(1, posted.size)
-            assertEquals("in_app", posted[0].engine)
+            assertEquals("instagram", posted[0].engine)
             assertFalse("phone number must be redacted before upload", posted[0].query.contains("971501234567"))
             assertTrue("expected redaction token", posted[0].query.contains("[phone]"))
 
             assertTrue("expected diagnostic log lines", logLines.isNotEmpty())
             for (line in logLines) {
                 assertFalse("raw query must never appear in logcat: $line", line.contains("canary-1815-secret"))
-                assertFalse("generic package name must never appear in logcat: $line", line.contains(pkg))
             }
 
             // 2. web_search=false blocks capture and drops any active draft.
@@ -713,7 +729,7 @@ class AppAndGoogleSearch1815Test {
             capture.onAccessibilityEvent(mockEvent(pkg, source = field2), { mockNode(pkg, children = listOf(field2)) }, nowMs = 5_000L, foregroundPackage = pkg)
             val results2 = mockNode(pkg = pkg, viewId = "$pkg:id/search_bar_text", className = "android.widget.TextView", text = "blocked query", focused = false)
             capture.onAccessibilityEvent(mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED), { mockNode(pkg, children = listOf(results2)) }, nowMs = 6_000L, foregroundPackage = pkg)
-            assertEquals("web_search=false must block in_app capture", 1, posted.size)
+            assertEquals("web_search=false must block monitored app capture", 1, posted.size)
 
             // 3. Consent paused clears an active draft so resuming never sends the abandoned draft.
             webSearchOn = true
@@ -733,7 +749,7 @@ class AppAndGoogleSearch1815Test {
             run {
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
                 val capture = buildCapture(posted)
-                val pkg = "com.example.catalog"
+                val pkg = "com.instagram.android"
                 val preExistingTabs = mockNode(pkg = pkg, className = "com.google.android.material.tabs.TabLayout")
                 val focusedEdit = mockNode(
                     pkg = pkg,
@@ -778,7 +794,7 @@ class AppAndGoogleSearch1815Test {
             run {
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
                 val capture = buildCapture(posted)
-                val pkg = "com.example.reader"
+                val pkg = "com.reddit.frontpage"
                 val browseWebView = mockNode(
                     pkg = pkg,
                     className = "android.webkit.WebView",
@@ -835,7 +851,7 @@ class AppAndGoogleSearch1815Test {
                     foregroundPackage = pkg,
                 )
                 assertEquals("query-correlated results WebView must capture once", 1, posted.size)
-                assertEquals("in_app", posted[0].engine)
+                assertEquals("reddit", posted[0].engine)
                 assertEquals("abandoned webview draft", posted[0].query)
             }
         }
@@ -843,7 +859,7 @@ class AppAndGoogleSearch1815Test {
 
     @Test
     fun `submit click survives identical focused redraw but clears on text change, field change, or original expiry`() {
-        val pkg = "com.example.shop"
+        val pkg = "com.instagram.android"
         val target = AppSearchPolicy.classifyPackage(pkg)
         val fieldId = "$pkg:id/search_edit_text"
 
@@ -938,7 +954,7 @@ class AppAndGoogleSearch1815Test {
             run {
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
                 val capture = buildCapture(posted)
-                val pkg = "com.example.winterstore"
+                val pkg = "com.reddit.frontpage"
                 val catalogPanel = mockNode(
                     pkg = pkg,
                     className = "android.webkit.WebView",
@@ -1001,7 +1017,7 @@ class AppAndGoogleSearch1815Test {
                     foregroundPackage = pkg,
                 )
                 assertEquals("new recognized results title for exact query must capture once", 1, posted.size)
-                assertEquals("in_app", posted[0].engine)
+                assertEquals("reddit", posted[0].engine)
                 assertEquals("winter coats", posted[0].query)
             }
 
@@ -1009,7 +1025,7 @@ class AppAndGoogleSearch1815Test {
             run {
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
                 val capture = buildCapture(posted)
-                val pkg = "com.example.browseapp"
+                val pkg = "com.facebook.katana"
                 val focusedEdit = mockNode(
                     pkg = pkg,
                     viewId = "$pkg:id/search_edit_text",
@@ -1102,11 +1118,11 @@ class AppAndGoogleSearch1815Test {
                 assertEquals("Google editable draft + unrelated WebView must NOT emit on blur", 0, posted.size)
             }
 
-            // Case 2: generic app showing a suggestion preview while typing; blurring without click/results -> 0 uploads.
+            // Case 2: monitored app showing a suggestion preview while typing; blurring without click/results -> 0 uploads.
             run {
                 val posted = CopyOnWriteArrayList<SearchEventDto>()
                 val capture = buildCapture(posted)
-                val pkg = "com.example.previewapp"
+                val pkg = "com.instagram.android"
                 val focusedEdit = mockNode(
                     pkg = pkg,
                     viewId = "$pkg:id/search_edit_text",
@@ -1167,7 +1183,7 @@ class AppAndGoogleSearch1815Test {
                     foregroundPackage = pkg,
                 )
                 assertEquals("explicit suggestion click must capture selected suggestion once", 1, posted.size)
-                assertEquals("in_app", posted[0].engine)
+                assertEquals("instagram", posted[0].engine)
                 assertEquals("winter coats sale", posted[0].query)
             }
         }

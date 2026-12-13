@@ -1379,6 +1379,7 @@
   "screenTimeLimitWeekend": "Akhir pekan",
   "alertBodySearchFlagged": "Pencarian yang mengkhawatirkan dilakukan di {engine}.",
   "alertBodySearchFlaggedInApp": "Pencarian yang mengkhawatirkan dilakukan di dalam aplikasi.",
+  "alertBodySearchFlaggedGoogleApp": "Pencarian yang mengkhawatirkan dilakukan di aplikasi Google.",
   "searchSourceGoogleApp": "Aplikasi Google",
   "searchSourceInApp": "Pencarian dalam aplikasi",
   "searchAlertSearchedLabel": "Dicari",

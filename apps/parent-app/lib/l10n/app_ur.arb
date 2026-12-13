@@ -1379,6 +1379,7 @@
   "screenTimeLimitWeekend": "ویک اینڈ کی حد",
   "alertBodySearchFlagged": "{engine} پر ایک تشویشناک تلاش کی گئی۔",
   "alertBodySearchFlaggedInApp": "کسی ایپ کے اندر تشویشناک تلاش کی گئی۔",
+  "alertBodySearchFlaggedGoogleApp": "گوگل ایپ میں ایک تشویشناک تلاش کی گئی۔",
   "searchSourceGoogleApp": "گوگل ایپ",
   "searchSourceInApp": "ایپ کے اندر تلاش",
   "searchAlertSearchedLabel": "تلاش کیا گیا",

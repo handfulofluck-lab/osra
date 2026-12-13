@@ -55,7 +55,6 @@ class SearchCapture internal constructor(
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
     private var lastBrowserReadAt = 0L
-    private var lastAppReadAt = 0L
 
     /**
      * Flip4, 11 Dec: the page address each read finds in a browser's unfocused address bar, offered before the
@@ -144,15 +143,9 @@ class SearchCapture internal constructor(
             return
         }
         if ((target is AppSearchPolicy.Target.GoogleApp ||
-                target is AppSearchPolicy.Target.MonitoredApp ||
-                target is AppSearchPolicy.Target.GenericInApp) && !webSearchOn
+                target is AppSearchPolicy.Target.MonitoredApp) && !webSearchOn
         ) {
-            val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
-                AppSearchPolicy.GENERIC_IN_APP_ENGINE
-            } else {
-                pkg
-            }
-            logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
             return
         }
         val fgOverride = foregroundPackage != null && foregroundPackage != event.packageName?.toString()
@@ -169,7 +162,6 @@ class SearchCapture internal constructor(
                 AppSearchPolicy.Target.Browser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
                 AppSearchPolicy.Target.GoogleApp,
                 is AppSearchPolicy.Target.MonitoredApp,
-                AppSearchPolicy.Target.GenericInApp,
                 -> onAppSearch(event, pkg, target, resolvedRoot, { rootTier }, fgOverride, nowMs)
                 is AppSearchPolicy.Target.Unsupported,
                 AppSearchPolicy.Target.Excluded,
@@ -178,12 +170,7 @@ class SearchCapture internal constructor(
         } catch (e: RuntimeException) {
             // A node can go stale between the event and the read; rate-limit and log only fixed exception class name.
             val errType = e.javaClass.simpleName
-            val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
-                AppSearchPolicy.GENERIC_IN_APP_ENGINE
-            } else {
-                pkg
-            }
-            val decision = skipLogThrottle.evaluate("$diagPkg:read_error:$errType", nowMs)
+            val decision = skipLogThrottle.evaluate("$pkg:read_error:$errType", nowMs)
             if (decision.emit) {
                 Log.w(TAG, SearchCaptureDiagPolicy.formatReadError(errType))
             }
@@ -542,13 +529,7 @@ class SearchCapture internal constructor(
         nowMs: Long,
     ) {
         val isStateChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
-            AppSearchPolicy.GENERIC_IN_APP_ENGINE
-        } else {
-            pkg
-        }
 
-        // Throttle idle content ticks in generic apps when no draft is active and no focused search source is present.
         val sourceSnap = event.source?.let { src ->
             try {
                 snapshotNode(src)
@@ -559,15 +540,6 @@ class SearchCapture internal constructor(
         val sourceIsFocusedSearch = sourceSnap != null &&
             sourceSnap.isFocused &&
             AppSearchPolicy.isSearchInputField(sourceSnap, target)
-
-        if (target is AppSearchPolicy.Target.GenericInApp &&
-            !appTracker.hasDraftFor(pkg) &&
-            !sourceIsFocusedSearch &&
-            !isStateChange &&
-            SearchCaptureDiagPolicy.shouldThrottleBrowserRead(lastAppReadAt, nowMs, APP_IDLE_READ_INTERVAL_MS)
-        ) {
-            return
-        }
 
         val r = root()
         if (r == null) {
@@ -587,7 +559,7 @@ class SearchCapture internal constructor(
                 return
             }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
-                logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
             }
             return
         }
@@ -595,11 +567,10 @@ class SearchCapture internal constructor(
             val rootPkg = r.packageName?.toString()
             if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, rootPkg)) {
                 if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
-                    logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs, foreignPkg = rootPkg)
+                    logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs)
                 }
                 return
             }
-            lastAppReadAt = nowMs
             val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
             collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
             val rawObservation = AppSearchPolicy.observeScreen(
@@ -813,7 +784,6 @@ class SearchCapture internal constructor(
         /** #1436: the parent's switch for web search engines (Google, Bing, …); absent means on. */
         const val WEB_SEARCH_KEY = "web_search"
         const val BROWSER_READ_INTERVAL_MS = 750L
-        const val APP_IDLE_READ_INTERVAL_MS = 200L
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
         const val MAX_APP_DEPTH = 18

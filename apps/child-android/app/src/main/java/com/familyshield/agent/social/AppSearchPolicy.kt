@@ -1,16 +1,16 @@
 package com.familyshield.agent.social
 
 /**
- * #1815: Pure-JVM policy for Android search capture across:
+ * #1815: Pure-JVM allow-list policy for Android search capture across:
  * 1. The Google app (`com.google.android.googlequicksearchbox`, including home-screen Google search bar widget
  *    searches that launch `SearchActivity`).
  * 2. The 12 supported monitored apps in [MonitoredApps.APP_KEYS] (YouTube stays on its dedicated tracker/switch;
  *    Roblox and Facebook Lite fail closed as [Target.Unsupported], tracked in #1849).
- * 3. Scoped generic third-party apps (`in_app` wire engine — never exposing raw package names on wire or logs),
- *    strictly excluding OSRA's own packages, system/OEM surfaces, launchers, IMEs, dialers, contacts, SMS, email,
- *    password managers, authenticators, installers, and keychains.
  *
- * Pure and JVM-tested: zero Android framework dependencies live here so every exclusion, field classifier,
+ * Every other third-party app (maps/navigation, banking/finance, health, crisis/helpline, launchers, IMEs,
+ * password managers, shopping, notes, etc.) classifies as [Target.Excluded] — strict allow-list only.
+ *
+ * Pure and JVM-tested: zero Android framework dependencies live here so every allow-list gate, field classifier,
  * direct-results rule, and abandoned-blur check is unit-tested directly.
  */
 object AppSearchPolicy {
@@ -18,7 +18,6 @@ object AppSearchPolicy {
     const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
     const val YOUTUBE_KIDS_PACKAGE = "com.google.android.apps.youtube.kids"
     const val GOOGLE_APP_ENGINE = "google_app"
-    const val GENERIC_IN_APP_ENGINE = "in_app"
     const val GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE = "google"
 
     // Standard android.text.InputType bitmask constants (redeclared here to keep this file pure JVM).
@@ -61,7 +60,6 @@ object AppSearchPolicy {
         data object GoogleApp : Target
         data class MonitoredApp(val config: MonitoredAppConfig) : Target
         data class Unsupported(val appKey: String) : Target
-        data object GenericInApp : Target
         data object Excluded : Target
     }
 
@@ -176,117 +174,6 @@ object AppSearchPolicy {
     private val unsupportedMonitoredPackages: Map<String, String> = mapOf(
         "com.roblox.client" to "roblox",
         "com.facebook.lite" to "facebook_lite",
-    )
-
-    private val excludedGenericExactPackages = setOf(
-        "android",
-        "com.google.android.gms",
-        "com.google.android.gsf",
-        "com.google.android.dialer",
-        "com.google.android.contacts",
-        "com.google.android.apps.messaging",
-        "com.google.android.gm",
-        "com.google.android.apps.nexuslauncher",
-        "com.google.android.apps.wellbeing",
-        "com.google.android.apps.safetyhub",
-        "com.google.android.apps.authenticator2",
-        "com.google.android.apps.walletnfcrel",
-        "com.google.android.permissioncontroller",
-        "com.google.android.packageinstaller",
-        "com.google.android.setupwizard",
-        "com.google.android.webview",
-        "com.google.android.captiveportallogin",
-        "com.google.android.networkstack",
-        "com.google.android.cellbroadcastreceiver",
-        "com.sec.android.app.launcher",
-        "com.miui.home",
-        "com.mi.android.globallauncher",
-        "com.huawei.android.launcher",
-        "com.oppo.launcher",
-        "com.oneplus.launcher",
-        "com.nothing.launcher",
-        "com.teslacoilsw.launcher",
-        "com.microsoft.launcher",
-        "ch.deletescape.lawnchair",
-        "app.lawnchair",
-        "com.touchtype.swiftkey",
-        "com.microsoft.swiftkey",
-        "com.baidu.input",
-        "com.sohu.inputmethod",
-        "com.jb.gokeyboard",
-        "org.dslul.openboard",
-        "helium314.keyboard",
-        "rkr.simplekeyboard.inputmethod",
-        "com.anysoftkeyboard",
-        "com.grammarly.android.keyboard",
-        "com.facemoji.lite",
-        "com.emoji.keyboard",
-        "com.agilebits.onepassword",
-        "com.onepassword.android",
-        "com.x8bit.bitwarden",
-        "com.dashlane",
-        "com.lastpass.lpandroid",
-        "keepass2android.keepass2android",
-        "com.kunzisoft.keepass.free",
-        "com.kunzisoft.keepass.libre",
-        "org.mozilla.firefox.lockwise",
-        "com.nordpass.android.app.password.manager",
-        "me.proton.android.pass",
-        "com.authy.authy",
-        "com.azure.authenticator",
-        "com.duosecurity.duomobile",
-        "com.microsoft.office.outlook",
-        "com.yahoo.mobile.client.android.mail",
-        "ch.protonmail.android",
-        "me.proton.android.mail",
-        "com.fsck.k9",
-        "net.thunderbird.android",
-        "com.readdle.spark",
-        "org.thoughtcrime.securesms",
-        "com.simplemobiletools.smsmessenger",
-        "com.textra",
-        "com.jb.gosms",
-        "com.truecaller",
-    )
-
-    private val excludedGenericPrefixes = listOf(
-        "com.familyshield.",
-        "com.android.",
-        "com.google.android.inputmethod.",
-        "com.google.android.ext.",
-        "com.sec.android.",
-        "com.samsung.android.",
-        "com.miui.",
-        "com.xiaomi.",
-        "com.coloros.",
-        "com.oplus.",
-        "com.vivo.",
-        "com.huawei.systemmanager",
-    )
-
-    private val excludedGenericSegments = setOf(
-        "launcher",
-        "inputmethod",
-        "keyboard",
-        "ime",
-        "dialer",
-        "telecom",
-        "telephony",
-        "contacts",
-        "keychain",
-        "packageinstaller",
-        "permissioncontroller",
-        "systemui",
-        "settings",
-        "autofill",
-        "password",
-        "authenticator",
-        "setupwizard",
-        "wallet",
-        "mms",
-        "sms",
-        "mail",
-        "email",
     )
 
     private val negativeFieldIdTokens = setOf(
@@ -461,38 +348,24 @@ object AppSearchPolicy {
         if (pkg == GOOGLE_APP_PACKAGE) return Target.GoogleApp
         unsupportedMonitoredPackages[pkg]?.let { return Target.Unsupported(it) }
         monitoredConfigsByPackage[pkg]?.let { return Target.MonitoredApp(it) }
-        if (isExcludedGenericPackage(pkg)) return Target.Excluded
-        return Target.GenericInApp
+        return Target.Excluded
     }
 
     fun wireEngineFor(target: Target): String? = when (target) {
         Target.GoogleApp -> GOOGLE_APP_ENGINE
         is Target.MonitoredApp -> target.config.engine
-        Target.GenericInApp -> GENERIC_IN_APP_ENGINE
         else -> null
     }
 
     /**
-     * RAM-only dedupe scope before collapsing generic apps to wire `in_app`:
+     * RAM-only dedupe scope:
      * - Google app shares `"google"` with browser Google searches (60 s cross-surface dedupe).
      * - Named monitored apps dedupe per app engine (`instagram`, `whatsapp`, ...).
-     * - Generic third-party apps dedupe per `"in_app:<packageId>"` so identical queries in two
-     *   different apps remain distinct while wire payloads and logs emit only `"in_app"`.
      */
     fun dedupeScopeFor(target: Target, packageId: String): String? = when (target) {
         Target.GoogleApp -> GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE
         is Target.MonitoredApp -> target.config.engine
-        Target.GenericInApp -> "$GENERIC_IN_APP_ENGINE:${packageId.trim().lowercase()}"
         else -> null
-    }
-
-    fun isExcludedGenericPackage(packageId: String): Boolean {
-        val lower = packageId.trim().lowercase()
-        if (lower.isEmpty()) return true
-        if (lower in excludedGenericExactPackages) return true
-        if (excludedGenericPrefixes.any { lower.startsWith(it) }) return true
-        val segments = lower.split('.')
-        return segments.any { it in excludedGenericSegments }
     }
 
     fun isPasswordInputType(inputType: Int): Boolean {

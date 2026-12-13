@@ -17,7 +17,6 @@ object SearchCaptureDiagPolicy {
         GOOGLE_APP_DRAFT("google_app_draft"),
         GOOGLE_APP_RESULTS("google_app_results"),
         MONITORED_APP("monitored_app"),
-        GENERIC_IN_APP("generic_in_app"),
     }
 
     enum class ElidedShape(val wire: String) {

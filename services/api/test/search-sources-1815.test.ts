@@ -127,6 +127,8 @@ describe("#1815: expanded fixed-enum search sources", () => {
       expect(alertCreate.metadata).not.toHaveProperty("url");
       if (engine === "in_app") {
         expect(alertCreate.body).toBe("A concerning search was made inside an app.");
+      } else if (engine === "google_app") {
+        expect(alertCreate.body).toBe("A concerning search was made in the Google app.");
       }
     }
   });
