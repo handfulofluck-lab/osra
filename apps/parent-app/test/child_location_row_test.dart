@@ -76,8 +76,14 @@ void main() {
     expect(android.queryParameters['q'], '$lat,$lng(Map preview)');
   });
 
-  Future<void> pumpRow(WidgetTester tester,
-      {required LocationPing fix, bool refused = false}) async {
+  Future<void> pumpRow(
+    WidgetTester tester, {
+    required LocationPing fix,
+    bool refused = false,
+    bool? mapAvailable,
+    List<Uri>? launchedUris,
+    bool launchResult = true,
+  }) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
@@ -85,6 +91,14 @@ void main() {
         placemarkLookupProvider.overrideWithValue((lat, lng, locale) async => []),
         familyProvider.overrideWith((_) async =>
             throw StateError('Map data omitted from this fixture')),
+        googleMapLoadTimeoutProvider.overrideWithValue(null),
+        if (mapAvailable != null)
+          mapAvailableProvider.overrideWithValue((_) => mapAvailable),
+        if (launchedUris != null)
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launchedUris.add(uri);
+            return launchResult;
+          }),
       ],
       child: localizedTestApp(
         Scaffold(
@@ -99,14 +113,82 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('saved place action preserves the exact fix on the family map',
+  /// Mutant: return `true` from `mapIsAvailable(TargetPlatform.android, key: '')` -> `launched` stays empty
+  /// and a blank `FamilyMapScreen` is pushed instead of opening the system map app (`geo:`).
+  testWidgets(
+      '#1812: on Android with no Maps key, tapping the location row opens the system map at the exact pin',
+      (tester) async {
+    final launched = <Uri>[];
+    final recent = _fix(
+        tester.binding.clock.now().subtract(const Duration(minutes: 1)),
+        latitude: 34.000012345);
+    await pumpRow(tester, fix: recent, launchedUris: launched);
+
+    final rowFinder = find.byKey(const ValueKey('child-location-map-child-1'));
+    expect(rowFinder, findsOneWidget);
+    expect(tester.getSize(rowFinder).height, greaterThanOrEqualTo(48));
+    expect(find.byKey(const ValueKey('child-location-show-on-map-child-1')),
+        findsOneWidget);
+    expect(find.text('Show on map'), findsOneWidget);
+
+    await tester.tap(rowFinder);
+    await tester.pumpAndSettle();
+    expect(launched, hasLength(1));
+    expect(launched.single.scheme, 'geo');
+    expect(launched.single.queryParameters['q'],
+        '${recent.lat},${recent.lng}(Map preview)');
+    expect(find.byType(FamilyMapScreen), findsNothing);
+  });
+
+  /// Mutant: ignore `mapLoadFailedProvider` in `mapAvailableProvider` -> `launched` stays empty after a prior map load error.
+  testWidgets(
+      '#1812: after a runtime map load failure, tapping the location row opens the system map instead of retrying GoogleMap',
+      (tester) async {
+    final launched = <Uri>[];
+    final recent = _fix(
+        tester.binding.clock.now().subtract(const Duration(minutes: 1)),
+        latitude: 34.000012345);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+        clockProvider.overrideWithValue(tester.binding.clock.now),
+        placemarkLookupProvider.overrideWithValue((lat, lng, locale) async => []),
+        familyProvider.overrideWith((_) async =>
+            throw StateError('Map data omitted from this fixture')),
+        mapLoadFailedProvider.overrideWith((_) => true),
+        externalMapLauncherProvider.overrideWithValue((uri) async {
+          launched.add(uri);
+          return true;
+        }),
+      ],
+      child: localizedTestApp(
+        Scaffold(
+            body: ChildLocationRow(
+                child: _child,
+                fix: recent,
+                places: [_place('Home')],
+                refused: false)),
+        theme: ThemeData(platform: TargetPlatform.android),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('child-location-map-child-1')));
+    await tester.pumpAndSettle();
+    expect(launched, hasLength(1));
+    expect(launched.single.scheme, 'geo');
+    expect(find.byType(FamilyMapScreen), findsNothing);
+  });
+
+  testWidgets('saved place action preserves the exact fix on the family map when Maps key is present',
       (tester) async {
     final recent = _fix(
         tester.binding.clock.now().subtract(const Duration(minutes: 1)),
         latitude: 34.000012345);
-    await pumpRow(tester, fix: recent);
+    await pumpRow(tester, fix: recent, mapAvailable: true);
 
     expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
+    expect(find.text('Show on map'), findsOneWidget);
     expect(find.textContaining('34.0000'), findsNothing);
     await tester.tap(find.text('At ${firstStrongIsolate('Home')}'));
     await tester.pumpAndSettle();
@@ -121,12 +203,14 @@ void main() {
       (tester) async {
     final clock = tester.binding.clock;
     await pumpRow(tester,
-        fix: _fix(clock.now().subtract(const Duration(minutes: 14))));
+        fix: _fix(clock.now().subtract(const Duration(minutes: 14))),
+        mapAvailable: true);
     expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 30));
     await pumpRow(tester,
-        fix: _fix(clock.now().subtract(const Duration(minutes: 13))));
+        fix: _fix(clock.now().subtract(const Duration(minutes: 13))),
+        mapAvailable: true);
     expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
 
     await tester.pump(const Duration(minutes: 1));

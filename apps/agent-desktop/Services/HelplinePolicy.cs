@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+
 namespace FamilyShield.Agent.Services;
 
 /// <summary>
@@ -76,8 +79,11 @@ public static class HelplinePolicy
         return null;
     }
 
+    internal static string FormatUtcDay(DateTime utcNow) =>
+        utcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     public static string DedupeKey(string serviceId, DateTime utcNow) =>
-        $"helpline:{serviceId.Trim().ToLowerInvariant()}:{utcNow:yyyy-MM-dd}";
+        $"helpline:{serviceId.Trim().ToLowerInvariant()}:{FormatUtcDay(utcNow)}";
 
     private static (string Host, string Path)? SplitUrl(string? raw)
     {
@@ -99,5 +105,75 @@ public static class HelplinePolicy
         if (colon >= 0) host = host[..colon];
         host = NormalizeDomain(host);
         return host.Length > 0 ? (host, path) : null;
+    }
+}
+
+/// <summary>
+/// #1827: Per-service per-UTC-day helpline alert tracker for Windows. Uses a single atomic
+/// per-key state machine (`StateInFlight` → `StateSent` in place on success; removed only if
+/// still `StateInFlight` on failure/exception) so concurrent requests cannot race between a
+/// sent-map check and an in-flight claim while transient failures still retry on the next visit.
+/// </summary>
+public sealed class HelplineAlertTracker
+{
+    private const byte StateInFlight = 0;
+    private const byte StateSent = 1;
+
+    private readonly ConcurrentDictionary<string, byte> _stateByDay = new(StringComparer.Ordinal);
+
+    public async Task<bool> TrySendOnceAsync(
+        string serviceId,
+        DateTime utcNow,
+        Func<string, Task<bool>> postAsync)
+    {
+        var normalized = serviceId.Trim().ToLowerInvariant();
+        if (normalized.Length == 0) return false;
+        var key = HelplinePolicy.DedupeKey(normalized, utcNow);
+        // Single atomic claim: rejects both already-in-flight and already-sent keys with zero
+        // check-then-act window (Codex #1832 7666757082).
+        if (!_stateByDay.TryAdd(key, StateInFlight)) return false;
+
+        var ok = false;
+        try
+        {
+            ok = await postAsync(key).ConfigureAwait(false);
+            return ok;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (ok)
+            {
+                _stateByDay[key] = StateSent;
+                PruneOldDays(utcNow);
+            }
+            else
+            {
+                _stateByDay.TryRemove(new KeyValuePair<string, byte>(key, StateInFlight));
+            }
+        }
+    }
+
+    private void PruneOldDays(DateTime utcNow)
+    {
+        if (_stateByDay.Count <= 256) return;
+        // Prune ONLY completed (`StateSent`) keys whose UTC date (`yyyy-MM-dd`) is strictly
+        // older than `utcNow`, so an older request finishing after UTC midnight can never
+        // clear a newer day's completed keys and in-flight keys are never evicted (Codex #1832 7667138035).
+        var cutoffDate = HelplinePolicy.FormatUtcDay(utcNow);
+        foreach (var kvp in _stateByDay)
+        {
+            if (kvp.Value != StateSent) continue;
+            var sep = kvp.Key.LastIndexOf(':');
+            if (sep < 0 || sep + 1 >= kvp.Key.Length) continue;
+            var keyDate = kvp.Key.AsSpan(sep + 1);
+            if (keyDate.CompareTo(cutoffDate.AsSpan(), StringComparison.Ordinal) < 0)
+            {
+                _stateByDay.TryRemove(kvp);
+            }
+        }
     }
 }
