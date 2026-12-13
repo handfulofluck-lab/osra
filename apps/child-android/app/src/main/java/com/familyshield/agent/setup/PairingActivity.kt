@@ -2650,7 +2650,13 @@ class PairingActivity : ComponentActivity() {
             val dayType = if (weekend) "weekend" else "school"
             Log.d(
                 SCREEN_TIME_LOG_TAG,
-                "limit=${budget.effectiveLimitMinutes ?: 0} used=${budget.usedMinutes} bonus=$bonusMinutes dayType=$dayType",
+                com.familyshield.agent.telemetry.ScreenTimeDiagnosticFormatter.format(
+                    limitMinutes = budget.effectiveLimitMinutes ?: 0,
+                    usedMinutes = budget.usedMinutes,
+                    bonusMinutes = bonusMinutes,
+                    dayType = dayType,
+                    childLocalDate = now.toLocalDate(),
+                ),
             )
         }
         val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)

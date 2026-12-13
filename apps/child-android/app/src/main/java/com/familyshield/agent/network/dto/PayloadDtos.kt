@@ -21,6 +21,21 @@ data class AppUsageDto(
     val minutes: Int,
 )
 
+/**
+ * One child-local calendar slice of a telemetry upload (#1729).
+ *
+ * [windowId] is sealed before the first send and replayed verbatim on retries so a dropped HTTP
+ * response never double-counts minutes even after wall-clock time moves on.
+ */
+data class UsageWindowDto(
+    val windowId: String,
+    val startedAt: String,
+    val endedAt: String,
+    val childLocalDate: String,
+    val totalMinutes: Int,
+    val appUsage: List<AppUsageDto>,
+)
+
 /** Aggregated usage delta for POST /v1/devices/<id>/telemetry. */
 data class TelemetryDto(
     /**
@@ -70,6 +85,10 @@ data class TelemetryDto(
      * for the same reasons as [bootedAt] — an older build, or a device whose setting is absent.
      */
     val bootCount: Int? = null,
+    /** #1729: child device's local calendar date (`YYYY-MM-DD`) at upload time (informational only). */
+    val childLocalDate: String? = null,
+    /** #1729: midnight-split usage windows; when non-empty, upgraded APIs ingest exclusively from this list. */
+    val usageWindows: List<UsageWindowDto>? = null,
 )
 
 /**
