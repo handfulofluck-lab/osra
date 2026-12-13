@@ -1,14 +1,18 @@
 package com.familyshield.agent.enforcement
 
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.Verdict
 import com.familyshield.agent.location.LocationOffPolicy
 import com.familyshield.agent.security.TamperScreen
 import com.familyshield.agent.sos.SosActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * #1852 (catalogue row AQ01): Child SOS must NEVER be covered by Device Lock, Bedtime, Block,
@@ -264,9 +268,21 @@ class SosOverLock1852Test {
         )
 
         val visibleBlocksFn = svcSrc.substringAfter("private fun enforceVisibleBlocks(").substringBefore("private fun ")
+        val decideIdx = visibleBlocksFn.indexOf("VisibleBlockStep.decide(")
+        val pipCoverIdx = visibleBlocksFn.indexOf("pipCover.update(pipWindow?.bounds)")
+        val sosReturnIdx = visibleBlocksFn.indexOf("if (sosShowing) {")
         assertTrue(
-            "enforceVisibleBlocks must exempt SosActivity.isShowing",
-            visibleBlocksFn.contains("SosActivity.isShowing"),
+            "enforceVisibleBlocks must pass sosShowing to VisibleBlockStep.decide, update pipCover first, then return before full-screen raise",
+            visibleBlocksFn.contains("sosShowing = sosShowing") &&
+                decideIdx >= 0 &&
+                pipCoverIdx > decideIdx &&
+                sosReturnIdx > pipCoverIdx,
+        )
+
+        val deferredRaiseFn = svcSrc.substringAfter("private fun raiseDeferredIfDue()").substringBefore("private fun cancelDeferredRaise()")
+        assertTrue(
+            "raiseDeferredIfDue must cancel and stand down when SosActivity.isShowing is true",
+            deferredRaiseFn.contains("SosActivity.isShowing"),
         )
 
         val launchLocBlockFn = locCtrlSrc.substringAfter("fun launchBlockScreenIfAllowed(").substringBefore("private fun notifyRestored()")
@@ -274,5 +290,110 @@ class SosOverLock1852Test {
             "LocationOffController.launchBlockScreenIfAllowed must exempt SosActivity.isShowing",
             launchLocBlockFn.contains("SosActivity.isShowing"),
         )
+    }
+
+    /**
+     * #1852 (Claude review item 1): `SosActivity` must declare `android:resizeableActivity="false"`
+     * (and `supportsPictureInPicture="false"`) in `AndroidManifest.xml` so a child cannot split-screen
+     * SOS beside a blocked app to keep `SosActivity.isShowing` true indefinitely (#533 escape).
+     *
+     * Mutant that breaks this test: removing `android:resizeableActivity="false"` or setting it to
+     * `"true"` on `.sos.SosActivity` in `AndroidManifest.xml`.
+     */
+    @Test
+    fun `SosActivity declares resizeableActivity false in AndroidManifest`() {
+        val mainRoot = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
+        val manifest = File(mainRoot, "AndroidManifest.xml")
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val doc = factory.newDocumentBuilder().parse(manifest)
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val activities = doc.getElementsByTagName("activity")
+        var sosEl: org.w3c.dom.Element? = null
+        for (i in 0 until activities.length) {
+            val el = activities.item(i) as org.w3c.dom.Element
+            if (el.getAttributeNS(androidNs, "name") == ".sos.SosActivity") {
+                sosEl = el
+                break
+            }
+        }
+        assertNotNull(".sos.SosActivity must be declared in AndroidManifest.xml", sosEl)
+        assertTrue(
+            ".sos.SosActivity must explicitly declare android:resizeableActivity",
+            sosEl!!.hasAttributeNS(androidNs, "resizeableActivity"),
+        )
+        assertEquals(
+            ".sos.SosActivity android:resizeableActivity must be false",
+            "false",
+            sosEl.getAttributeNS(androidNs, "resizeableActivity"),
+        )
+        assertTrue(
+            ".sos.SosActivity must explicitly declare android:supportsPictureInPicture",
+            sosEl.hasAttributeNS(androidNs, "supportsPictureInPicture"),
+        )
+        assertEquals(
+            ".sos.SosActivity android:supportsPictureInPicture must be false",
+            "false",
+            sosEl.getAttributeNS(androidNs, "supportsPictureInPicture"),
+        )
+    }
+
+    /**
+     * #1852 (Claude review item 2): while `SosActivity` is showing with a blocked app floating in
+     * Picture-in-Picture, `VisibleBlockStep.decide(..., sosShowing = true)` must still return the
+     * blocked PiP package (so `enforceVisibleBlocks` updates `pipCover` over its bounds) while
+     * suppressing full-screen `BlockActivity` raise, `GLOBAL_ACTION_HOME`, and bypass reporting.
+     *
+     * Mutant that breaks this test: returning `null` from `VisibleBlockStep.decide` when
+     * `sosShowing = true` (which drops the PiP cover) or returning `raise = true` (which covers SOS).
+     */
+    @Test
+    fun `VisibleBlockStep keeps PiP cover target while suppressing full-screen block raises over SOS`() {
+        val pipBounds = WindowBounds(left = 600, top = 1200, right = 1040, bottom = 1480)
+        val blockedPkg = "com.google.android.youtube"
+        val snapshot = WindowSnapshot(
+            activePackage = ownPkg,
+            windows = listOf(
+                VisibleWindow(ownPkg, inPictureInPicture = false),
+                VisibleWindow(blockedPkg, inPictureInPicture = true, bounds = pipBounds),
+            ),
+        )
+        val policy = BlockRaisePolicy()
+        val whileSos = VisibleBlockStep.decide(
+            snapshot = snapshot,
+            active = ownPkg,
+            evaluate = { pkg ->
+                if (pkg == blockedPkg) Verdict(RuleRepository.Decision.BLOCK, null)
+                else Verdict(RuleRepository.Decision.ALLOW, null)
+            },
+            isEssential = { it == ownPkg },
+            policy = policy,
+            nowMs = 1_000L,
+            sosShowing = true,
+        )
+        assertNotNull("Blocked PiP package must still be returned while SOS shows so pipCover applies", whileSos)
+        assertEquals(blockedPkg, whileSos!!.pkg)
+        assertEquals(
+            "Full-screen raise, Home, and bypass report must all be suppressed while SOS shows",
+            BlockRaise.NOTHING,
+            whileSos.step,
+        )
+        val pipMatch = snapshot.windows.firstOrNull { it.inPictureInPicture && it.packageName == whileSos.pkg }
+        assertEquals("PiP cover bounds must target the blocked PiP window", pipBounds, pipMatch?.bounds)
+
+        // Paired control: once SOS closes, normal block raise fires immediately (budget unspent).
+        val afterSos = VisibleBlockStep.decide(
+            snapshot = snapshot,
+            active = ownPkg,
+            evaluate = { pkg ->
+                if (pkg == blockedPkg) Verdict(RuleRepository.Decision.BLOCK, null)
+                else Verdict(RuleRepository.Decision.ALLOW, null)
+            },
+            isEssential = { it == ownPkg },
+            policy = policy,
+            nowMs = 2_000L,
+            sosShowing = false,
+        )
+        assertNotNull(afterSos)
+        assertTrue("Paired control: block raise must resume immediately after SOS closes", afterSos!!.step.raise)
     }
 }

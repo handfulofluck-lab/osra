@@ -1087,6 +1087,10 @@ class AccessibilityMonitorService : AccessibilityService() {
      * that reports nothing still gets the raise.
      */
     private fun advanceDeferredRaise(frontPackage: String?) {
+        if (SosActivity.isShowing) {
+            cancelDeferredRaise()
+            return
+        }
         val launcherFront = frontPackage != null && packageFacts.homePackages().contains(frontPackage)
         val deferred = blockRaisePolicy.launcherFront(
             launcherFront = launcherFront,
@@ -1105,7 +1109,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * reports no event, that is the app staying blocked with no screen.
      */
     private fun raiseDeferredIfDue() {
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice()) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
             cancelDeferredRaise()
             return
         }
@@ -1136,14 +1140,14 @@ class AccessibilityMonitorService : AccessibilityService() {
      * by [pipCover], because a PiP window stays above the block screen.
      */
     private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?) {
-        // Issue #1174 / #1852: no app-block or routine enforcement until onboarding grants are done
-        // or while Child SOS is showing on screen.
-        if (requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
+        // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
+        if (requiredGrantsIncompleteForPairedDevice()) {
             pipCover.update(null)
             clearBlockBackstop()
             cancelDeferredRaise()
             return
         }
+        val sosShowing = SosActivity.isShowing
         val found = VisibleBlockStep.decide(
             snapshot,
             active,
@@ -1151,10 +1155,12 @@ class AccessibilityMonitorService : AccessibilityService() {
             isEssential = { EssentialPackages.isEssential(it, packageFacts) },
             policy = blockRaisePolicy,
             nowMs = System.currentTimeMillis(),
+            sosShowing = sosShowing,
         )
         if (found == null) {
             pipCover.update(null)
             clearBlockBackstop()
+            if (sosShowing) cancelDeferredRaise()
             return
         }
         val (pkg, verdict, step) = found
@@ -1162,6 +1168,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         val layout = snapshot.layout
         val pipWindow = snapshot.windows.firstOrNull { it.inPictureInPicture && it.packageName == pkg }
         pipCover.update(pipWindow?.bounds)
+        if (sosShowing) {
+            // #1852 (Claude review): keep pipCover over any floating blocked PiP window while SOS
+            // is showing, but never raise full-screen BlockActivity/backstop or send Home over SOS.
+            clearBlockBackstop()
+            cancelDeferredRaise()
+            return
+        }
         if (step.goHome) performGlobalAction(GLOBAL_ACTION_HOME)
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)
