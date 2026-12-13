@@ -23,7 +23,7 @@ public sealed class WebFilterProxy : BackgroundService
     private object? _previousProxyServer;
     private DateTime _lastBlockAlertUtc = DateTime.MinValue;
     private DateTime _lastProxyFailedAlertUtc = DateTime.MinValue;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _sentHelplinesByDay = new();
+    private readonly HelplineAlertTracker _helplineTracker = new();
 
     /// <summary>Creates the proxy service.</summary>
     public WebFilterProxy(ILogger<WebFilterProxy> log, LocalRuleStore store, ApiClient api, AgentConfig config)
@@ -255,23 +255,27 @@ public sealed class WebFilterProxy : BackgroundService
         return (HelplineOrPauseOutcome.ContinueToWebFilter, Task.CompletedTask);
     }
 
-    /// <summary>#1811: Raises at most one deduped helpline_visit warning alert per service per UTC day (zero URL/path).</summary>
+    /// <summary>
+    /// #1811 / #1827: Raises at most one deduped helpline_visit warning alert per service per UTC day
+    /// (zero URL/path). Marks the day's key only after `PostAlert` returns true so transient failures retry.
+    /// </summary>
     private Task RaiseHelplineAlertAsync(string serviceId, DateTime utcNow)
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Task.CompletedTask;
-        var key = HelplinePolicy.DedupeKey(serviceId, utcNow);
-        if (!_sentHelplinesByDay.TryAdd(key, 0)) return Task.CompletedTask;
-        return _api.PostAlert(new AlertDto
-        {
-            ChildId = _config.ChildId,
-            DeviceId = _config.DeviceId,
-            Severity = "warning",
-            Category = "helpline_visit",
-            Title = "Help or crisis service visited",
-            Body = "A help or crisis service was visited. Help and crisis services are never blocked.",
-            Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
-            DedupeKey = key,
-        });
+        return _helplineTracker.TrySendOnceAsync(
+            serviceId,
+            utcNow,
+            key => _api.PostAlert(new AlertDto
+            {
+                ChildId = _config.ChildId,
+                DeviceId = _config.DeviceId,
+                Severity = "warning",
+                Category = "helpline_visit",
+                Title = "Help or crisis service visited",
+                Body = "A help or crisis service was visited. This service always stays open.",
+                Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
+                DedupeKey = key,
+            }));
     }
 
     /// <summary>Raises a throttled web_threat alert so blocked sites appear in the parent app.</summary>
