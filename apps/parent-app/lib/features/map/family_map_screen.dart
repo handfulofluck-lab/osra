@@ -498,11 +498,24 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     }
 
     final externalTarget = focus?.position ?? firstPing;
+    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
+    // "Open in Maps" button so the Google logo and attribution never sit under it.
+    final openInMapsButtonHeight = math.max(
+      kMinInteractiveDimension,
+      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
+    );
+    final googleMapBottomPadding = externalTarget != null
+        ? MediaQuery.paddingOf(context).bottom +
+            AppSpace.xl +
+            openInMapsButtonHeight +
+            AppSpace.sm
+        : 0.0;
     return Stack(
       children: [
         if (useGoogle)
           GoogleMap(
             initialCameraPosition: CameraPosition(target: camera.target, zoom: camera.zoom),
+            padding: EdgeInsets.only(bottom: googleMapBottomPadding),
             markers: markers,
             circles: circles,
             onMapCreated: (c) {
@@ -529,16 +542,25 @@ class _MapBodyState extends ConsumerState<_MapBody> {
           Positioned.directional(
             textDirection: Directionality.of(context),
             start: AppSpace.md,
+            end: AppSpace.md,
             bottom: AppSpace.xl,
             child: SafeArea(
-              child: FilledButton.tonalIcon(
-                key: const ValueKey('family-map-open-external'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('family-map-open-external'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
+                  ),
+                  onPressed: () => _openExternalOrFallback(platform, externalTarget),
                 ),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(context.l10n.alertOpenInMaps),
-                onPressed: () => _openExternalOrFallback(platform, externalTarget),
               ),
             ),
           ),

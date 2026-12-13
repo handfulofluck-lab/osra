@@ -1,4 +1,5 @@
 import 'dart:async' show Timer, unawaited;
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -799,6 +800,13 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
         ),
     };
     _armLoadWatchdog();
+    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
+    // "Open in Maps" button so the Google logo and attribution stay visible.
+    final openInMapsButtonHeight = math.max(
+      kMinInteractiveDimension,
+      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
+    );
+    final googleMapBottomPadding = AppSpace.sm + openInMapsButtonHeight + AppSpace.sm;
     return Stack(
       children: [
         GoogleMap(
@@ -807,6 +815,7 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
             target: LatLng(first.ping.lat, first.ping.lng),
             zoom: 13,
           ),
+          padding: EdgeInsets.only(bottom: googleMapBottomPadding),
           markers: markers,
           circles: circles,
           onMapCreated: (c) {
@@ -824,15 +833,24 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
         Positioned.directional(
           textDirection: Directionality.of(context),
           start: AppSpace.sm,
+          end: AppSpace.sm,
           bottom: AppSpace.sm,
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('p13-map-open-external'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+          child: Align(
+            alignment: AlignmentDirectional.bottomStart,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('p13-map-open-external'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+              ),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
+              ),
+              onPressed: () => _openExternalOrFallback(platform, first.ping),
             ),
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: Text(context.l10n.alertOpenInMaps),
-            onPressed: () => _openExternalOrFallback(platform, first.ping),
           ),
         ),
       ],

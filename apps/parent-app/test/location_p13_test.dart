@@ -418,9 +418,20 @@ void main() {
     mapWidget.onMapCreated?.call(_FakeP13GoogleMapController());
     await tester.pump(const Duration(seconds: 3));
 
+    final mapFinder = find.byKey(const ValueKey('p13AllChildrenMap'));
+    final mapRect = tester.getRect(mapFinder);
     final action = find.byKey(const ValueKey('p13-map-open-external'));
     expect(action, findsOneWidget);
-    expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    final actionRect = tester.getRect(action);
+    expect(actionRect.height, greaterThanOrEqualTo(48));
+    expect(actionRect.left, greaterThanOrEqualTo(mapRect.left));
+    expect(actionRect.right, lessThanOrEqualTo(mapRect.right));
+    // UI/UX Bureau #1812 (7662502463): GoogleMap bottom padding keeps Google logo above the button.
+    // Mutant: dropping `padding:` on GoogleMap (default EdgeInsets.zero) fails this assertion.
+    expect(
+      mapWidget.padding.bottom,
+      greaterThanOrEqualTo((mapRect.bottom - actionRect.top) + 4),
+    );
 
     await tester.tap(action);
     await tester.pump();

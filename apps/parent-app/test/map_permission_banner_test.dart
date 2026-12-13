@@ -219,9 +219,19 @@ void main() {
 
       // Watchdog was cancelled, GoogleMap is still mounted, and Open in Maps remains >= 48 dp & reachable.
       expect(find.byType(GoogleMap), findsOneWidget);
+      final mapRect = tester.getRect(find.byType(GoogleMap));
       final action = find.byKey(const ValueKey('family-map-open-external'));
       expect(action, findsOneWidget);
-      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      final actionRect = tester.getRect(action);
+      expect(actionRect.height, greaterThanOrEqualTo(48));
+      expect(actionRect.left, greaterThanOrEqualTo(mapRect.left));
+      expect(actionRect.right, lessThanOrEqualTo(mapRect.right));
+      // UI/UX Bureau #1812 (7662502463): GoogleMap bottom padding keeps Google logo above the button.
+      // Mutant: dropping `padding:` on GoogleMap (default EdgeInsets.zero) fails this assertion.
+      expect(
+        googleMap.padding.bottom,
+        greaterThanOrEqualTo((mapRect.bottom - actionRect.top) + 4),
+      );
 
       await tester.tap(action);
       await tester.pump();
