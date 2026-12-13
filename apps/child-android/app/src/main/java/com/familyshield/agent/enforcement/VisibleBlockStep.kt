@@ -31,10 +31,18 @@ object VisibleBlockStep {
         isEssential: (String) -> Boolean,
         policy: BlockRaisePolicy,
         nowMs: Long,
+        sosShowing: Boolean = false,
     ): VisibleBlock? {
         for (pkg in EssentialPackages.blockCandidates(active, snapshot.windows)) {
             val verdict = evaluate(pkg)
             if (verdict.decision == Decision.ALLOW) continue
+            if (sosShowing) {
+                // #1852 (Claude review): while Child SOS is showing, never send Home or raise a
+                // full-screen BlockActivity/backstop over SOS, and never consume the retry budget;
+                // still return the blocked package so enforceVisibleBlocks keeps pipCover over any
+                // floating blocked PiP window.
+                return VisibleBlock(pkg, verdict, BlockRaise.NOTHING)
+            }
             val step = policy.decide(pkg, snapshot.layout, blockedIsActive = pkg == active, nowMs = nowMs)
             val homeIsSafe = active == null || active == pkg || !isEssential(active)
             return VisibleBlock(pkg, verdict, if (homeIsSafe) step else step.copy(goHome = false))

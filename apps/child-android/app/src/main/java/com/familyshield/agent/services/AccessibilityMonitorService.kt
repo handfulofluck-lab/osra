@@ -67,6 +67,7 @@ import com.familyshield.agent.security.ShadePolicy
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.social.SocialCapture
+import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.telemetry.FOREGROUND_HEARTBEAT_MS
 import com.familyshield.agent.telemetry.UsageReporter
 import com.familyshield.agent.vpn.FilterVpnService
@@ -952,7 +953,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun enforceFilterRecovery(snapshot: WindowSnapshot, foreground: String?): Boolean {
         if (requiredGrantsIncompleteForPairedDevice() ||
             !VpnState.isFilterLost(this, settings, consentState) ||
-            isEffectiveLockActive() || Ringer.isRinging ||
+            isEffectiveLockActive() || Ringer.isRinging || SosActivity.isShowing ||
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         ) {
             updateFilterRecoveryCovers(emptySet())
@@ -1053,7 +1054,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             lockActive = LockState.isActive(this),
             ringing = Ringer.isRinging,
             keyguardLocked = keyguardLocked,
-            protectedOwnScreenShowing = GuardGateState.showing,
+            protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing,
             snapshot = snapshot,
             fallbackPackage = foreground,
             activeWindowClass = activeClass,
@@ -1093,6 +1094,10 @@ class AccessibilityMonitorService : AccessibilityService() {
      * that reports nothing still gets the raise.
      */
     private fun advanceDeferredRaise(frontPackage: String?) {
+        if (SosActivity.isShowing) {
+            cancelDeferredRaise()
+            return
+        }
         val launcherFront = frontPackage != null && packageFacts.homePackages().contains(frontPackage)
         val deferred = blockRaisePolicy.launcherFront(
             launcherFront = launcherFront,
@@ -1111,7 +1116,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * reports no event, that is the app staying blocked with no screen.
      */
     private fun raiseDeferredIfDue() {
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice()) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
             cancelDeferredRaise()
             return
         }
@@ -1149,6 +1154,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             cancelDeferredRaise()
             return
         }
+        val sosShowing = SosActivity.isShowing
         val found = VisibleBlockStep.decide(
             snapshot,
             active,
@@ -1156,10 +1162,12 @@ class AccessibilityMonitorService : AccessibilityService() {
             isEssential = { EssentialPackages.isEssential(it, packageFacts) },
             policy = blockRaisePolicy,
             nowMs = System.currentTimeMillis(),
+            sosShowing = sosShowing,
         )
         if (found == null) {
             pipCover.update(null)
             clearBlockBackstop()
+            if (sosShowing) cancelDeferredRaise()
             return
         }
         val (pkg, verdict, step) = found
@@ -1167,6 +1175,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         val layout = snapshot.layout
         val pipWindow = snapshot.windows.firstOrNull { it.inPictureInPicture && it.packageName == pkg }
         pipCover.update(pipWindow?.bounds)
+        if (sosShowing) {
+            // #1852 (Claude review): keep pipCover over any floating blocked PiP window while SOS
+            // is showing, but never raise full-screen BlockActivity/backstop or send Home over SOS.
+            clearBlockBackstop()
+            cancelDeferredRaise()
+            return
+        }
         if (step.goHome) performGlobalAction(GLOBAL_ACTION_HOME)
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)
@@ -2094,7 +2109,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         lastClassByPkg[packageName]?.let { return it }
         if (!com.familyshield.agent.commands.LockActivity.isShowing &&
             !Ringer.isRinging &&
-            !GuardGateState.showing
+            !GuardGateState.showing &&
+            !SosActivity.isShowing
         ) {
             return LockEnforcementPolicy.UNKNOWN_OWN_WINDOW_CLASS
         }
@@ -2120,7 +2136,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 alwaysAllowedPackages = alwaysAllowed,
                 ownWindowClass = resolveOwnLockWindowClass(),
                 lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
-                protectedOwnScreenShowing = GuardGateState.showing,
+                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing,
                 callRinging = calls.isRinging(),
                 inCall = inCall,
                 alarmRinging = Ringer.isRinging,
@@ -2149,7 +2165,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing
+        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,

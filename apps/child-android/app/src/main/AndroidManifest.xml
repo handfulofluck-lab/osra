@@ -148,11 +148,16 @@
             </intent-filter>
         </service>
 
+        <!-- #1852 / #533: SOS must not share the screen with a blocked app. In split screen both halves
+             stay resumed, so SosActivity.isShowing would stay true and suppress Lock/Block for as long
+             as the split lasted. Same rule #533 gave the PIN gate and #175 gave the overlay activities. -->
         <activity android:name=".sos.SosActivity"
             android:exported="false"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
             android:taskAffinity=""
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
             android:showWhenLocked="true"
             android:turnScreenOn="true"/>
 
