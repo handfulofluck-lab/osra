@@ -1566,6 +1566,16 @@ class _AlertsTab extends ConsumerStatefulWidget {
 }
 
 class _AlertsTabState extends ConsumerState<_AlertsTab> {
+  final List<Alert> _olderItems = [];
+  final Map<String, ProviderSubscription<AsyncValue<AlertLookupResult>>>
+      _olderDetailSubscriptions = {};
+  int _loadedPage = 1;
+  int? _latestTotal;
+  bool _loadingMore = false;
+  bool _exhausted = false;
+  String? _loadMoreError;
+  int _loadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
@@ -1573,11 +1583,36 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   }
 
   @override
+  void dispose() {
+    _closeOlderDetailSubscriptions();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant _AlertsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.childId != widget.childId) {
+      _resetPagination();
       _refreshIfAlreadyCached(widget.childId);
     }
+  }
+
+  void _closeOlderDetailSubscriptions() {
+    for (final sub in _olderDetailSubscriptions.values) {
+      sub.close();
+    }
+    _olderDetailSubscriptions.clear();
+  }
+
+  void _resetPagination() {
+    _closeOlderDetailSubscriptions();
+    _olderItems.clear();
+    _loadedPage = 1;
+    _latestTotal = null;
+    _loadingMore = false;
+    _exhausted = false;
+    _loadMoreError = null;
+    _loadGeneration++;
   }
 
   /// #1801: `alertsProvider` is non-autoDispose, so reopening a child's Alerts
@@ -1592,11 +1627,103 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
+  void _markOlderItemAcknowledged(String alertId) {
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (!mounted) return;
+    setState(() {
+      _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
+    });
+  }
+
+  void _watchOlderDetailReconciliation(String alertId) {
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    final current = ref.read(alertByIdProvider(alertId));
+    if (current.asData?.value.alert?.acknowledged == true) {
+      _markOlderItemAcknowledged(alertId);
+      return;
+    }
+    if (_olderDetailSubscriptions.containsKey(alertId)) return;
+    _olderDetailSubscriptions[alertId] =
+        ref.listenManual<AsyncValue<AlertLookupResult>>(
+      alertByIdProvider(alertId),
+      (previous, next) {
+        if (next.asData?.value.alert?.acknowledged == true) {
+          _markOlderItemAcknowledged(alertId);
+        }
+      },
+    );
+  }
+
+  Future<void> _loadOlderAlerts(AlertFilter filter) async {
+    if (_loadingMore || _exhausted) return;
+    final generation = _loadGeneration;
+    final targetChildId = widget.childId;
+    final nextPage = _loadedPage + 1;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).raw.get(
+        '/v1/alerts',
+        queryParameters: {'page': nextPage, 'limit': 50, ...filter.toQuery()},
+      );
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      final nextData = AlertsPage.fromJson(res.data);
+      final matching = [
+        for (final a in nextData.items)
+          if (a.childId.isEmpty || a.childId == targetChildId) a,
+      ];
+      setState(() {
+        _loadedPage = nextPage;
+        _latestTotal = nextData.total;
+        if (nextData.items.isEmpty) {
+          _exhausted = true;
+        } else {
+          final existingIds = {for (final a in _olderItems) a.id};
+          for (final a in matching) {
+            if (existingIds.add(a.id)) _olderItems.add(a);
+          }
+        }
+      });
+    } on DioException catch (e) {
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      setState(() {
+        _loadMoreError = friendlyErrorText(
+          context.l10n,
+          e,
+          () => context.l10n.alertsLoadFailed,
+        );
+      });
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
+    ref.listen<({String alertId, int seq})?>(
+      lastAcknowledgedAlertProvider,
+      (_, next) {
+        if (next != null) _markOlderItemAcknowledged(next.alertId);
+      },
+    );
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
@@ -1605,6 +1732,7 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
       ),
       data: (page) {
         Future<void> refreshAlerts() async {
+          setState(_resetPagination);
           ref.invalidate(alertsProvider(filter));
           await ref.read(alertsProvider(filter).future);
         }
@@ -1623,7 +1751,19 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
             ),
           );
         }
-        final items = [...page.items]..sort((a, b) {
+        final mergedById = <String, Alert>{};
+        for (final a in page.items) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById[a.id] = a;
+          }
+        }
+        for (final a in _olderItems) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById.putIfAbsent(a.id, () => a);
+          }
+        }
+        final items = mergedById.values.toList()
+          ..sort((a, b) {
             final aPinned =
                 isParentDecisionAlert(a) && isPendingParentRequest(a);
             final bPinned =
@@ -1637,6 +1777,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
             final byTime = bTime.compareTo(aTime);
             return byTime != 0 ? byTime : b.id.compareTo(a.id);
           });
+        final effectiveTotal =
+            _loadedPage > 1 && _latestTotal != null ? _latestTotal! : page.total;
+        final hasMore =
+            !_exhausted && page.items.isNotEmpty && items.length < effectiveTotal;
         return RefreshIndicator(
           onRefresh: refreshAlerts,
           child: ListView(
@@ -1645,15 +1789,75 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
               for (final a in items)
                 AlertTile(
                   alert: a,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AlertDetailScreen(alertId: a.id, initialAlert: a),
-                    ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AlertDetailScreen(alertId: a.id, initialAlert: a),
+                      ),
+                    );
+                    if (!mounted) return;
+                    _watchOlderDetailReconciliation(a.id);
+                  },
+                  onAck: () async {
+                    await acknowledgeAlertOnServer(
+                      ProviderScope.containerOf(context, listen: false),
+                      a.id,
+                    );
+                    _markOlderItemAcknowledged(a.id);
+                  },
+                ),
+              if (_loadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpace.lg),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_loadMoreError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
                   ),
-                  onAck: () => acknowledgeAlertOnServer(
-                    ProviderScope.containerOf(context, listen: false),
-                    a.id,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _loadMoreError!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      TextButton(
+                        key: const ValueKey('child-alerts-load-more'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => _loadOlderAlerts(filter),
+                        child: Text(
+                          l10n.loadMore,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (hasMore)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Center(
+                    child: TextButton(
+                      key: const ValueKey('child-alerts-load-more'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _loadOlderAlerts(filter),
+                      child: Text(
+                        l10n.loadMore,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
                 ),
             ],
