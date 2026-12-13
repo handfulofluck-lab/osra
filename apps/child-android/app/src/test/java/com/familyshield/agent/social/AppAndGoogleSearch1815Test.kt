@@ -309,11 +309,11 @@ class AppAndGoogleSearch1815Test {
             val unfocusedBar = mockNode(
                 pkg = pkg,
                 viewId = "$pkg:id/action_bar_search_edit_text",
-                className = "android.widget.EditText",
+                className = "android.widget.TextView",
                 text = "smoking",
                 hintText = "Search",
                 focused = false,
-                editable = true,
+                editable = false,
             )
             val tabs = mockNode(pkg = pkg, className = "com.google.android.material.tabs.TabLayout")
             val resultsRoot = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(unfocusedBar, tabs))
@@ -927,6 +927,126 @@ class AppAndGoogleSearch1815Test {
             assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen", otherFieldId), false, nowMs = 1_400L))
             val captured = tracker.onScreenObserved(pkg, target, blurObs("vape pen", otherFieldId), false, nowMs = 1_600L)
             assertNull("changed field viewId must clear prior submit click", captured)
+        }
+    }
+
+    @Test
+    fun `static catalog WebView containing draft substring and unrelated newly visible TabLayout stay silent on blur`() {
+        Mockito.mockStatic(Log::class.java).use {
+            // Case 1: static catalog WebView whose accessibility description contains the draft phrase
+            // ("Shop winter coats and accessories" vs "winter coats") before & after blur -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = "com.example.winterstore"
+                val catalogPanel = mockNode(
+                    pkg = pkg,
+                    className = "android.webkit.WebView",
+                    contentDescription = "Shop winter coats and accessories",
+                )
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, catalogPanel)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, catalogPanel)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, catalogPanel)) },
+                    nowMs = 2_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("static catalog WebView with draft substring must NOT emit on blur", 0, posted.size)
+
+                // Positive control: genuine newly visible results title format matching exact normalized draft captures once.
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, catalogPanel)) },
+                    nowMs = 4_000L,
+                    foregroundPackage = pkg,
+                )
+                val resultsPanel = mockNode(
+                    pkg = pkg,
+                    className = "android.webkit.WebView",
+                    contentDescription = "Search results for winter coats",
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, resultsPanel)) },
+                    nowMs = 4_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("new recognized results title for exact query must capture once", 1, posted.size)
+                assertEquals("in_app", posted[0].engine)
+                assertEquals("winter coats", posted[0].query)
+            }
+
+            // Case 2: unrelated newly visible TabLayout appearing on blur without any submit click or query result -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = "com.example.browseapp"
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                val newlyVisibleBrowseTabs = mockNode(
+                    pkg = pkg,
+                    className = "com.google.android.material.tabs.TabLayout",
+                    contentDescription = "Home",
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, newlyVisibleBrowseTabs)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("unrelated newly visible TabLayout without query result must NOT emit on blur", 0, posted.size)
+            }
         }
     }
 }

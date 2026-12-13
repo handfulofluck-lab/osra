@@ -661,21 +661,71 @@ object AppSearchPolicy {
         return false
     }
 
+    private val resultsTitlePrefixes = listOf(
+        "search results for ",
+        "showing results for ",
+        "results for ",
+        "search: ",
+        "نتائج البحث عن ",
+        "نتائج البحث لـ ",
+        "نتائج ",
+        "résultats de recherche pour ",
+        "résultats pour ",
+        "hasil penelusuran untuk ",
+        "hasil pencarian untuk ",
+        "hasil untuk ",
+        "keputusan carian untuk ",
+        "keputusan untuk ",
+        "arama sonuçları: ",
+    )
+
+    private val resultsTitleSuffixes = listOf(
+        " - search results",
+        " – search results",
+        " — search results",
+        " | search results",
+        " - results",
+        " | results",
+        " için arama sonuçları",
+        " için sonuçlar",
+    )
+
+    fun normalizeResultsTitleCandidate(raw: String): String? =
+        SearchQueryPolicy.normalise(raw)?.lowercase()
+
     /**
-     * True only when a visible results-page title (WebView or non-editable results header) explicitly
-     * corroborates [draftQuery], proving a real results screen rather than an unrelated pre-existing
-     * browse tab or WebView.
+     * True ONLY when [resultsTitleCandidates] contains a NEW title/description (not present in
+     * [previouslyVisibleTitles] while typing) that matches a recognized search-results title format
+     * for the exact normalized [draftQuery]. Never matches bare substrings or ordinary catalog panels.
      */
-    fun hasQueryCorrelatedResults(draftQuery: String, resultsTitleCandidates: List<String>): Boolean {
+    fun hasQueryCorrelatedResults(
+        draftQuery: String,
+        resultsTitleCandidates: List<String>,
+        previouslyVisibleTitles: Set<String> = emptySet(),
+    ): Boolean {
         val normalizedDraft = SearchQueryPolicy.normalise(draftQuery)?.lowercase() ?: return false
         if (normalizedDraft.length < AppSearchTracker.MIN_QUERY_CHARS) return false
         for (raw in resultsTitleCandidates) {
+            val normalizedFull = normalizeResultsTitleCandidate(raw) ?: continue
+            if (normalizedFull in previouslyVisibleTitles) continue
             SearchQueryPolicy.resultsTitleSearch(raw)?.let { parsed ->
                 if (parsed.query.equals(normalizedDraft, ignoreCase = true)) return true
             }
-            val normalizedCandidate = SearchQueryPolicy.normalise(raw)?.lowercase() ?: continue
-            if (normalizedCandidate.length > normalizedDraft.length && normalizedDraft in normalizedCandidate) {
-                return true
+            for (prefix in resultsTitlePrefixes) {
+                if (normalizedFull.startsWith(prefix)) {
+                    val extracted = SearchQueryPolicy.normalise(
+                        normalizedFull.removePrefix(prefix).trim(' ', '"', '\'', '“', '”', '«', '»', ':', '.'),
+                    )
+                    if (extracted != null && extracted.equals(normalizedDraft, ignoreCase = true)) return true
+                }
+            }
+            for (suffix in resultsTitleSuffixes) {
+                if (normalizedFull.endsWith(suffix)) {
+                    val extracted = SearchQueryPolicy.normalise(
+                        normalizedFull.removeSuffix(suffix).trim(' ', '"', '\'', '“', '”', '«', '»', ':', '.'),
+                    )
+                    if (extracted != null && extracted.equals(normalizedDraft, ignoreCase = true)) return true
+                }
             }
         }
         return false

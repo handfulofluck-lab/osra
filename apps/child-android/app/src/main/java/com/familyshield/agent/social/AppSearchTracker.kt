@@ -35,7 +35,7 @@ class AppSearchTracker(
         var query: String,
         var viewId: String?,
         var updatedAtMs: Long,
-        var sawResultsIndicatorWhileFocused: Boolean = false,
+        val visibleResultsTitlesWhileFocused: MutableSet<String> = HashSet(),
         var submitClickAtMs: Long? = null,
         var clickedQuery: String? = null,
     )
@@ -120,6 +120,8 @@ class AppSearchTracker(
             if (q == null) {
                 activeDraft = null
             } else {
+                val visibleTitlesNow = observation.resultsTitleCandidates
+                    .mapNotNull(AppSearchPolicy::normalizeResultsTitleCandidate)
                 val existing = activeDraft
                 if (existing != null && existing.packageId == packageId) {
                     val queryChanged = existing.query != q
@@ -127,7 +129,7 @@ class AppSearchTracker(
                     existing.query = q
                     existing.viewId = observation.focusedSearchField.viewId
                     existing.updatedAtMs = nowMs
-                    existing.sawResultsIndicatorWhileFocused = observation.hasResultsIndicator
+                    existing.visibleResultsTitlesWhileFocused.addAll(visibleTitlesNow)
                     // Only clear a pending submit/suggestion click when the query or field actually changed;
                     // an identical focused redraw before blur preserves the click and its original expiry.
                     if (queryChanged || fieldChanged) {
@@ -144,7 +146,7 @@ class AppSearchTracker(
                         query = q,
                         viewId = observation.focusedSearchField.viewId,
                         updatedAtMs = nowMs,
-                        sawResultsIndicatorWhileFocused = observation.hasResultsIndicator,
+                        visibleResultsTitlesWhileFocused = visibleTitlesNow.toMutableSet(),
                     )
                 }
             }
@@ -162,9 +164,8 @@ class AppSearchTracker(
             val queryCorrelatedResults = AppSearchPolicy.hasQueryCorrelatedResults(
                 draftQuery = draft.query,
                 resultsTitleCandidates = observation.resultsTitleCandidates,
+                previouslyVisibleTitles = draft.visibleResultsTitlesWhileFocused,
             )
-            val newlyObservedResultsTransition =
-                !draft.sawResultsIndicatorWhileFocused && observation.hasResultsIndicator && isWindowStateChanged
 
             val confirmedQuery: String? = when {
                 // Independent explicit submit or suggestion click.
@@ -175,22 +176,24 @@ class AppSearchTracker(
                 }
                 // Tapped suggestion expanded the query in the search bar / results header.
                 expandedEcho != null -> expandedEcho
-                // Exact same EditText remained visible unfocused with unchanged text:
-                // NEVER emit on a pre-existing browse TabLayout/WebView; require either a query-correlated
-                // results title, a newly observed results-screen transition (indicator absent while typing,
-                // appearing on TYPE_WINDOW_STATE_CHANGED), or Google app corroborated direct results.
+                // Exact same editable search field remained visible unfocused with unchanged text:
+                // NEVER emit from pre-existing or newly visible bare TabLayout/TabWidget/WebView panels;
+                // require either a NEW recognized results-title format matching the exact normalized query
+                // or corroborated Google app direct results.
                 observation.sameEditableStillPresent -> {
-                    if (exactEcho && (queryCorrelatedResults || newlyObservedResultsTransition)) {
+                    if (exactEcho && queryCorrelatedResults) {
                         draft.query
-                    } else if (observation.googleDirectQuery != null) {
+                    } else if (observation.googleDirectQuery != null &&
+                        observation.googleDirectQuery.equals(draft.query, ignoreCase = true)
+                    ) {
                         observation.googleDirectQuery
                     } else {
                         null
                     }
                 }
-                // Search EditText was replaced by a results screen (non-editable bar/header echoing the draft).
+                // Search EditText was replaced by a non-editable results bar/header echoing the draft.
                 exactEcho -> {
-                    if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults || newlyObservedResultsTransition) {
+                    if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults) {
                         draft.query
                     } else {
                         null
