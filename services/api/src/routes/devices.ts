@@ -1589,8 +1589,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
         // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
         await prisma.$transaction(async (tx) => {
-          const resolvedStartDay = await resolveUsageCutoverInTx(tx, device.childId, calendar);
-          const resolvedCalendar = resolvedStartDay ? { ...calendar, startDay: resolvedStartDay } : calendar;
+          const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
+          const resolvedCalendar = resolvedCutover.startDay
+            ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
+            : calendar;
           const rawRows = datedEvents.map((e) => {
             const ts = new Date(e.ts);
             const usageLocalDay = e.type === "app_usage" ? activityUsageDay(ts, resolvedCalendar, at) : null;

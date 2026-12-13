@@ -155,12 +155,22 @@ async function addMinutes(childId: string, deviceId: string, day: Date, app: str
 
 type DailyMinutes = { day: Date; app: string; minutes: number };
 
+export interface ResolvedUsageCutover {
+  startDay: Date | null;
+  cutoverAt: Date | null;
+}
+
 export async function resolveUsageCutoverInTx(
   tx: Prisma.TransactionClient,
   childId: string,
   calendar: FamilyUsageCalendar,
-): Promise<Date | null> {
-  if (calendar.startDay) return calendar.startDay;
+): Promise<ResolvedUsageCutover> {
+  if (calendar.startDay) {
+    return {
+      startDay: calendar.startDay,
+      cutoverAt: calendar.cutoverAt ?? localMidnightUtc(calendar.startDay, calendar.timeZone),
+    };
+  }
   // Serialize first-time cutover establishment per child across all usage writers
   // (`recordActivityUsage`, `recordUsageTelemetry`, `recordUsageTelemetryWindows`).
   // Callers that also acquire a per-device lock (`usage-telemetry:${deviceId}`) MUST
@@ -168,9 +178,11 @@ export async function resolveUsageCutoverInTx(
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-cutover:${childId}`}))`;
   const freshChild = await tx.child.findUnique({
     where: { id: childId },
-    select: { usageLocalStartDay: true },
+    select: { usageLocalStartDay: true, usageCutoverAt: true },
   });
-  return freshChild?.usageLocalStartDay ?? null;
+  const startDay = freshChild?.usageLocalStartDay ?? null;
+  const cutoverAt = freshChild?.usageCutoverAt ?? (startDay ? localMidnightUtc(startDay, calendar.timeZone) : null);
+  return { startDay, cutoverAt };
 }
 
 async function addLocalMinutes(
@@ -180,10 +192,14 @@ async function addLocalMinutes(
   day: Date,
   rows: Iterable<DailyMinutes>,
   column: "telemetryMinutes" | "activityMinutes",
+  cutoverAt?: Date | null,
 ): Promise<void> {
   await db.child.updateMany({
-    where: { id: childId, usageLocalStartDay: null },
-    data: { usageLocalStartDay: day },
+    where: { id: childId, usageLocalStartDay: null, usageCutoverAt: null },
+    data: {
+      usageLocalStartDay: day,
+      ...(cutoverAt ? { usageCutoverAt: cutoverAt } : {}),
+    },
   });
   for (const { day: rowDay, app, minutes } of rows) {
     await db.appUsageLocalDaily.upsert({
@@ -243,16 +259,23 @@ export async function recordActivityUsage(
   const { usage, visits } = bucketEvents(dated, calendar?.timeZone);
   if (calendar && usage.size) {
     const applyActivityCalendar = async (tx: Prisma.TransactionClient) => {
-      const existingStartDay = options.cutoverResolved
-        ? calendar.startDay
+      const resolved = options.cutoverResolved
+        ? {
+            startDay: calendar.startDay,
+            cutoverAt:
+              calendar.cutoverAt ??
+              (calendar.startDay ? localMidnightUtc(calendar.startDay, calendar.timeZone) : null),
+          }
         : await resolveUsageCutoverInTx(tx, childId, calendar);
-      const startDay = existingStartDay ?? usageDay(at, calendar.timeZone);
-      const local = [...usage.values()].filter((row) => row.day >= startDay);
+      const startDay = resolved.startDay ?? usageDay(at, calendar.timeZone);
+      const cutoverAt = resolved.cutoverAt ?? localMidnightUtc(startDay, calendar.timeZone);
+      const postCutoverEvents = dated.filter((e) => new Date(e.ts).getTime() >= cutoverAt.getTime());
+      const preCutoverEvents = dated.filter((e) => new Date(e.ts).getTime() < cutoverAt.getTime());
+      const local = [...bucketEvents(postCutoverEvents, calendar.timeZone).usage.values()];
       if (local.length) {
-        await addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes");
+        await addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes", cutoverAt);
       }
-      const historical = dated.filter((e) => usageDay(new Date(e.ts), calendar.timeZone) < startDay && utcDay(new Date(e.ts)) < startDay);
-      for (const { day, app, minutes } of bucketEvents(historical).usage.values()) {
+      for (const { day, app, minutes } of bucketEvents(preCutoverEvents).usage.values()) {
         await addMinutes(childId, deviceId, day, app, minutes, tx);
       }
     };
@@ -313,10 +336,11 @@ export async function recordUsageTelemetry(
   if (!rows.length) return;
   if (calendar) {
     await prisma.$transaction(async (tx) => {
-      const existingStartDay = await resolveUsageCutoverInTx(tx, childId, calendar);
-      const startDay = existingStartDay ?? day;
-      if (day >= startDay) {
-        await addLocalMinutes(tx, childId, deviceId, startDay, rows, "telemetryMinutes");
+      const resolved = await resolveUsageCutoverInTx(tx, childId, calendar);
+      const startDay = resolved.startDay ?? day;
+      const cutoverAt = resolved.cutoverAt ?? localMidnightUtc(startDay, calendar.timeZone);
+      if (at.getTime() >= cutoverAt.getTime()) {
+        await addLocalMinutes(tx, childId, deviceId, startDay, rows, "telemetryMinutes", cutoverAt);
       } else {
         const archiveDay = utcDay(at);
         for (const row of rows) {
@@ -408,9 +432,11 @@ export async function recordUsageTelemetryWindows(
     // Serialize cross-device and mixed-writer cutover establishment per child before acquiring
     // the per-device lock (strict child -> device lock order, deadlock-free) so concurrent
     // writers reading `usageLocalStartDay = null` cannot move the cutover backward (Codex #1837).
-    let activeStartDay = calendar
+    const initialCutover = calendar
       ? await resolveUsageCutoverInTx(tx, childId, calendar)
-      : null;
+      : { startDay: null, cutoverAt: null };
+    let activeStartDay = initialCutover.startDay;
+    let activeCutoverAt = initialCutover.cutoverAt;
     // Serialize concurrent uploads from the same device so two parallel retries cannot race the overlap check.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-telemetry:${deviceId}`}))`;
 
@@ -456,13 +482,12 @@ export async function recordUsageTelemetryWindows(
       accepted += 1;
 
       if (calendar) {
-        if (activeStartDay) {
-          // Claude ADR-0061 cutover ruling (7666042652): split at the single UTC cutover
-          // instant first. Pre-cutover goes to legacy `AppUsageDaily` split at UTC midnight
-          // (keyed by UTC date, never family date); at/after cutover goes to `AppUsageLocalDaily`
-          // split at family midnight (keyed by family date).
-          const cutoverAt = localMidnightUtc(activeStartDay, calendar.timeZone);
-          const { archive, local } = splitWindowAtCutover(w, cutoverAt);
+        if (activeStartDay && activeCutoverAt) {
+          // Claude ADR-0061 cutover rulings (7666042652 / 7667329465): split strictly against the
+          // stored immutable UTC cutover instant (never recompute from startDay + current zone).
+          // Pre-cutover goes to legacy `AppUsageDaily` split at UTC midnight (keyed by UTC date);
+          // at/after cutover goes to `AppUsageLocalDaily` split at family midnight in the current zone.
+          const { archive, local } = splitWindowAtCutover(w, activeCutoverAt);
           if (archive) {
             const archiveRows = buildWindowDailyRows(archive, "UTC");
             for (const row of archiveRows) {
@@ -472,7 +497,7 @@ export async function recordUsageTelemetryWindows(
           if (local) {
             const localRows = buildWindowDailyRows(local, calendar.timeZone);
             if (localRows.length > 0) {
-              await addLocalMinutes(tx, childId, deviceId, activeStartDay, localRows, "telemetryMinutes");
+              await addLocalMinutes(tx, childId, deviceId, activeStartDay, localRows, "telemetryMinutes", activeCutoverAt);
             }
           }
         } else {
@@ -482,8 +507,10 @@ export async function recordUsageTelemetryWindows(
             for (const row of localRows) {
               if (row.day < earliestDay) earliestDay = row.day;
             }
-            await addLocalMinutes(tx, childId, deviceId, earliestDay, localRows, "telemetryMinutes");
+            const establishedCutoverAt = localMidnightUtc(earliestDay, calendar.timeZone);
+            await addLocalMinutes(tx, childId, deviceId, earliestDay, localRows, "telemetryMinutes", establishedCutoverAt);
             activeStartDay = earliestDay;
+            activeCutoverAt = establishedCutoverAt;
           }
         }
       } else {
@@ -527,30 +554,45 @@ export interface UsageDay {
 export interface FamilyUsageCalendar {
   timeZone: string;
   startDay: Date | null;
+  cutoverAt?: Date | null;
 }
 
 export async function readFamilyUsageCalendar(childId: string): Promise<FamilyUsageCalendar | null> {
   const child = await prisma.child.findUnique({
     where: { id: childId },
-    select: { usageLocalStartDay: true, family: { select: { timezone: true, timezoneSource: true } } },
+    select: {
+      usageLocalStartDay: true,
+      usageCutoverAt: true,
+      family: { select: { timezone: true, timezoneSource: true } },
+    },
   });
-  return familyUsageCalendar(child?.family?.timezone, child?.usageLocalStartDay, child?.family?.timezoneSource);
+  return familyUsageCalendar(
+    child?.family?.timezone,
+    child?.usageLocalStartDay,
+    child?.family?.timezoneSource,
+    child?.usageCutoverAt,
+  );
 }
 
 export function familyUsageCalendar(
   timeZone?: string | null,
   startDay?: Date | null,
   timezoneSource?: string,
+  cutoverAt?: Date | null,
 ): FamilyUsageCalendar | null {
   if (!startDay && timezoneSource === "default") return null;
   const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
   if (zone === "UTC" && !startDay && timezoneSource !== "parent" && timezoneSource !== "device") return null;
-  return { timeZone: zone, startDay: startDay ?? null };
+  const resolvedStart = startDay ?? null;
+  const resolvedCutover = cutoverAt ?? (resolvedStart ? localMidnightUtc(resolvedStart, zone) : null);
+  return { timeZone: zone, startDay: resolvedStart, cutoverAt: resolvedCutover };
 }
 
 export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receivedAt: Date): Date | null {
-  const day = usageDay(at, calendar.timeZone);
-  return day >= (calendar.startDay ?? usageDay(receivedAt, calendar.timeZone)) ? day : null;
+  const cutoverAt =
+    calendar.cutoverAt ??
+    localMidnightUtc(calendar.startDay ?? usageDay(receivedAt, calendar.timeZone), calendar.timeZone);
+  return at.getTime() >= cutoverAt.getTime() ? usageDay(at, calendar.timeZone) : null;
 }
 
 async function localUsageRows(childId: string, from: Date, to: Date) {

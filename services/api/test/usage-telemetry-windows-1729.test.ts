@@ -952,8 +952,8 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       // Both Device A and Device B capture the same pre-transaction null cutover snapshot.
       const snapshotA = await readFamilyUsageCalendar("child-1");
       const snapshotB = await readFamilyUsageCalendar("child-1");
-      expect(snapshotA).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
-      expect(snapshotB).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(snapshotA).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
+      expect(snapshotB).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
 
       const now = new Date("2026-12-13T10:00:00.000Z");
       // Device A commits a post-cutover LA Dec 13 window -> establishes usageLocalStartDay = 2026-12-13.
@@ -1056,8 +1056,8 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
       // Both the activity writer and a dated-window upload capture null cutover before writing.
       const actSnapshot = await readFamilyUsageCalendar("child-1");
       const datedSnapshot = await readFamilyUsageCalendar("child-1");
-      expect(actSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
-      expect(datedSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null });
+      expect(actSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
+      expect(datedSnapshot).toEqual({ timeZone: "America/Los_Angeles", startDay: null, cutoverAt: null });
 
       // 1. Existing activity writer establishes Dec 13 LA first (acquiring shared usage-cutover:child-1).
       prismaMock.$executeRaw.mockClear();
@@ -1255,6 +1255,189 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
         minutes: 30,
         apps: [{ app: "com.example.cross", minutes: 30 }],
       });
+    });
+
+    it("(j) timezone edit AFTER cutover keeps the stored UTC cutover instant immutable (Claude ruling 7667329465 / Codex 7667319069: 30 archive / 10 local)", async () => {
+      wireInMemoryWindowStore();
+      let persistedStartDay: Date | null = null;
+      let persistedCutoverAt: Date | null = null;
+      let familyTimeZone = "America/Los_Angeles";
+      const archiveRows: Array<{ day: string; app: string; minutes: number }> = [];
+      const localRows: Array<{ day: string; app: string; minutes: number }> = [];
+
+      prismaMock.child.findUnique.mockImplementation(async () => ({
+        usageLocalStartDay: persistedStartDay,
+        usageCutoverAt: persistedCutoverAt,
+        family: { timezone: familyTimeZone, timezoneSource: "parent" },
+      }));
+      prismaMock.child.updateMany.mockImplementation(async (arg: {
+        where?: { usageLocalStartDay?: null; usageCutoverAt?: null };
+        data?: { usageLocalStartDay?: Date; usageCutoverAt?: Date };
+      }) => {
+        if (persistedStartDay === null && arg.data?.usageLocalStartDay) {
+          persistedStartDay = arg.data.usageLocalStartDay;
+          if (arg.data.usageCutoverAt) persistedCutoverAt = arg.data.usageCutoverAt;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+      prismaMock.appUsageDaily.upsert.mockImplementation(async (arg: {
+        create: { day: Date; app: string; minutes: number };
+        update: { minutes: { increment: number } };
+      }) => {
+        const d = arg.create.day.toISOString().slice(0, 10);
+        const hit = archiveRows.find((r) => r.day === d && r.app === arg.create.app);
+        if (hit) hit.minutes += arg.update.minutes.increment;
+        else archiveRows.push({ day: d, app: arg.create.app, minutes: arg.create.minutes });
+        return {};
+      });
+      prismaMock.appUsageLocalDaily.upsert.mockImplementation(async (arg: {
+        create: { day: Date; app: string; telemetryMinutes?: number };
+        update: { telemetryMinutes?: { increment: number } };
+      }) => {
+        const d = arg.create.day.toISOString().slice(0, 10);
+        const mins = arg.create.telemetryMinutes ?? 0;
+        const hit = localRows.find((r) => r.day === d && r.app === arg.create.app);
+        if (hit) hit.minutes += arg.update.telemetryMinutes?.increment ?? 0;
+        else localRows.push({ day: d, app: arg.create.app, minutes: mins });
+        return {};
+      });
+
+      // 1. First local window in America/Los_Angeles (09:00–09:10Z = 01:00–01:10 Dec 13 LA)
+      //    establishes usageLocalStartDay = 2026-12-13 and usageCutoverAt = 2026-12-13T08:00:00Z.
+      const calBeforeEdit = await readFamilyUsageCalendar("child-1");
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:la-first-local",
+            startedAt: new Date("2026-12-13T09:00:00.000Z"),
+            endedAt: new Date("2026-12-13T09:10:00.000Z"),
+            childLocalDate: new Date("2026-12-13T00:00:00.000Z"),
+            totalMinutes: 10,
+            appUsage: [{ packageId: "com.example.local", minutes: 10 }],
+          },
+        ],
+        new Date("2026-12-13T09:15:00.000Z"),
+        calBeforeEdit,
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-13");
+      expect(persistedCutoverAt?.toISOString()).toBe("2026-12-13T08:00:00.000Z");
+
+      // 2. Late pre-cutover window (01:00–01:15Z, 15m) archives to Dec 13 UTC.
+      const calLa = await readFamilyUsageCalendar("child-1");
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:la-late-1",
+            startedAt: new Date("2026-12-13T01:00:00.000Z"),
+            endedAt: new Date("2026-12-13T01:15:00.000Z"),
+            childLocalDate: new Date("2026-12-12T00:00:00.000Z"),
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.pre1", minutes: 15 }],
+          },
+        ],
+        new Date("2026-12-13T09:20:00.000Z"),
+        calLa,
+      );
+
+      // 3. Owner edits family timezone from America/Los_Angeles to Asia/Dubai.
+      familyTimeZone = "Asia/Dubai";
+      const calAfterEdit = await readFamilyUsageCalendar("child-1");
+
+      // 4. Another late pre-cutover window (02:00–02:15Z, 15m) arrives AFTER the timezone edit.
+      //    It still predates the immutable 08:00Z cutover -> MUST archive to Dec 13 UTC (30 archive / 10 local).
+      // Mutant: recomputing cutover from usageLocalStartDay + Asia/Dubai shifts cutover to Dec 12 20:00Z,
+      // misrouting 02:00Z into local (archive 15 / local 25).
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:la-late-2-after-tz-edit",
+            startedAt: new Date("2026-12-13T02:00:00.000Z"),
+            endedAt: new Date("2026-12-13T02:15:00.000Z"),
+            childLocalDate: new Date("2026-12-12T00:00:00.000Z"),
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.pre2", minutes: 15 }],
+          },
+        ],
+        new Date("2026-12-13T09:30:00.000Z"),
+        calAfterEdit,
+      );
+
+      expect(archiveRows.find((r) => r.day === "2026-12-13" && r.app === DEVICE_TOTAL_APP)?.minutes).toBe(30);
+      expect(localRows.find((r) => r.day === "2026-12-13" && r.app === DEVICE_TOTAL_APP)?.minutes).toBe(10);
+
+      // 5. A new post-cutover window (21:00–21:05Z = 01:00 Dec 14 Dubai) is dated in the NEW zone (Dec 14).
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:dubai-post-edit",
+            startedAt: new Date("2026-12-13T21:00:00.000Z"),
+            endedAt: new Date("2026-12-13T21:05:00.000Z"),
+            childLocalDate: new Date("2026-12-14T00:00:00.000Z"),
+            totalMinutes: 5,
+            appUsage: [{ packageId: "com.example.dxb", minutes: 5 }],
+          },
+        ],
+        new Date("2026-12-13T21:10:00.000Z"),
+        calAfterEdit,
+      );
+      expect(localRows.find((r) => r.day === "2026-12-14" && r.app === DEVICE_TOTAL_APP)?.minutes).toBe(5);
+    });
+
+    it("(k) timezone edit BEFORE any local window establishes the cutover with the new zone (Claude ruling 7667329465)", async () => {
+      wireInMemoryWindowStore();
+      let persistedStartDay: Date | null = null;
+      let persistedCutoverAt: Date | null = null;
+      let familyTimeZone = "America/Los_Angeles";
+
+      prismaMock.child.findUnique.mockImplementation(async () => ({
+        usageLocalStartDay: persistedStartDay,
+        usageCutoverAt: persistedCutoverAt,
+        family: { timezone: familyTimeZone, timezoneSource: "parent" },
+      }));
+      prismaMock.child.updateMany.mockImplementation(async (arg: {
+        data?: { usageLocalStartDay?: Date; usageCutoverAt?: Date };
+      }) => {
+        if (persistedStartDay === null && arg.data?.usageLocalStartDay) {
+          persistedStartDay = arg.data.usageLocalStartDay;
+          if (arg.data.usageCutoverAt) persistedCutoverAt = arg.data.usageCutoverAt;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+
+      // Owner changes timezone to Asia/Dubai BEFORE any local window has ever arrived.
+      familyTimeZone = "Asia/Dubai";
+      const cal = await readFamilyUsageCalendar("child-1");
+      expect(cal).toEqual({ timeZone: "Asia/Dubai", startDay: null, cutoverAt: null });
+
+      // First window at 2026-12-13T21:00Z (01:00 Dec 14 Dubai) establishes cutover in Asia/Dubai.
+      await recordUsageTelemetryWindows(
+        "child-1",
+        "dev-1",
+        [
+          {
+            windowId: "android:first-after-pre-cutover-tz-edit",
+            startedAt: new Date("2026-12-13T21:00:00.000Z"),
+            endedAt: new Date("2026-12-13T21:10:00.000Z"),
+            childLocalDate: new Date("2026-12-14T00:00:00.000Z"),
+            totalMinutes: 10,
+            appUsage: [{ packageId: "com.example.first", minutes: 10 }],
+          },
+        ],
+        new Date("2026-12-13T21:15:00.000Z"),
+        cal,
+      );
+      expect(persistedStartDay?.toISOString().slice(0, 10)).toBe("2026-12-14");
+      expect(persistedCutoverAt?.toISOString()).toBe("2026-12-13T20:00:00.000Z");
     });
   });
 });

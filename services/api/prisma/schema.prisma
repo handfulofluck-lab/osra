@@ -319,6 +319,9 @@ model Child {
   usageTelemetryWindows UsageTelemetryWindow[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
+  /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
+  /// persisted atomically with `usageLocalStartDay` so later timezone edits never shift the boundary.
+  usageCutoverAt DateTime? @db.Timestamptz(3)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
