@@ -93,9 +93,10 @@ class TamperGuardEscapeInstrumentedTest {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     /**
-     * #741 rows AS01 / AS05 / AS06: opening Android's App Info screen for OSRA (Force stop /
-     * Clear storage / Uninstall) while paired with a parent PIN set must immediately raise
-     * TamperGuardActivity, and hardware Back must send the child Home rather than exposing App Info.
+     * #741 rows AS01 / AS05 / AS06: opening Android's App Info screen for OSRA (the Settings
+     * entry point for Force stop / Clear storage / Uninstall) while paired with a parent PIN set
+     * must immediately raise TamperGuardActivity, and hardware Back must send the child Home
+     * rather than exposing App Info.
      *
      * Mutant that breaks this test: dropping APP_INFO_CLASSES from TamperScreenPolicy or skipping
      * guardProtectionScreens() in AccessibilityMonitorService.

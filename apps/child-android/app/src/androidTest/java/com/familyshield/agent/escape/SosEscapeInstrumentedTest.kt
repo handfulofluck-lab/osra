@@ -80,8 +80,9 @@ class SosEscapeInstrumentedTest {
 
     /**
      * #741 row AQ01 (pocket-dial guard & cancel): tapping the SOS button starts the cancelable
-     * countdown without skipping directly to firing, and tapping Cancel aborts cleanly with zero
-     * alert POSTs to the server.
+     * countdown without skipping directly to firing, and tapping Cancel transitions to the
+     * cancelled state with zero alert POSTs to the server (checked immediately upon cancellation,
+     * without sleeping for an additional countdown duration).
      *
      * Mutant that breaks this test: firing the SOS alert immediately on tap (skipping Counting)
      * or ignoring the Cancel button inside SosStateMachine.
