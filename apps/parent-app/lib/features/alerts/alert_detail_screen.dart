@@ -22,7 +22,7 @@ import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
@@ -1341,7 +1341,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                   runSpacing: AppSpace.xs,
                   children: sosAlertActions(
                     l10n: l10n,
-                    mapAvailable: mapIsAvailable(theme.platform),
+                    mapAvailable: ref.watch(mapAvailableProvider)(theme.platform),
                     onShowOnMap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

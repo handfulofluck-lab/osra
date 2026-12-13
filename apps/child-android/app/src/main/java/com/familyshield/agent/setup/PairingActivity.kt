@@ -227,10 +227,12 @@ class PairingActivity : ComponentActivity() {
             action?.invoke()
         } else {
             DeviceSetupHandoffGate.clear()
+            ParentSettingsConfigChangeCarry.clear()
             // #1705: a PIN prompt that was not passed closes parent settings, so the resume that follows
             // cannot keep an unlocked screen on display.
             forceLegacyStatusView = false
             legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
         }
     }
 
@@ -410,7 +412,27 @@ class PairingActivity : ComponentActivity() {
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
         onBackPressedDispatcher.addCallback(this, guidedBackCallback)
-        consumeOpenDeviceSetupIntent(intent)
+        val openedDeviceSetup = consumeOpenDeviceSetupIntent(intent)
+        val restoredParentSettings = if (savedInstanceState == null) {
+            ParentSettingsConfigChangeCarry.clear()
+            false
+        } else {
+            savedInstanceState.getBoolean(KEY_LEGACY_STATUS_VISIBLE, false) &&
+                ParentSettingsConfigChangeCarry.consume(settings.deviceIdSync())
+        }
+        val parentSettingsAuthorizedOnCreate = openedDeviceSetup || restoredParentSettings
+        if (parentSettingsAuthorizedOnCreate) {
+            forceLegacyStatusView = true
+            legacyStatusVisible = true
+            restoredParentSettingsFromConfigChange = true
+        }
+        // #1754: Observe process-scoped Re-pair handoff state so fold/rotation during handoff still
+        // updates the recreated Activity on completion or failure without capturing stale Activity lambdas.
+        lifecycleScope.launch {
+            RepairHandoffCoordinator.state.collect { handoffState ->
+                applyRepairHandoffState(handoffState)
+            }
+        }
         // NOTE: reading the token (not the cache) — a fresh process has empty caches.
         lifecycleScope.launch {
             if (RepairHandoffCoordinator.recoverPendingIfNeeded(applicationContext, settings)) {
@@ -432,7 +454,18 @@ class PairingActivity : ComponentActivity() {
                 } else {
                     restoredStage
                 }
-                renderStage(stage)
+                if (SetupResumePolicy.shouldKeepParentSettingsOnCreate(
+                        pinConfigured = pinStore.isConfigured(),
+                        stage = stage,
+                        parentSettingsAuthorized = forceLegacyStatusView ||
+                            (parentSettingsAuthorizedOnCreate && legacyStatusVisible),
+                    )
+                ) {
+                    forceLegacyStatusView = true
+                    showStatus()
+                } else {
+                    renderStage(stage)
+                }
             } else {
                 SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
                 val hasTypedOrScanned = restoredScan != null ||
@@ -466,8 +499,10 @@ class PairingActivity : ComponentActivity() {
                         openDeviceSetup = false,
                         returningFromSetupPrompt = false,
                     )
+                    ParentSettingsConfigChangeCarry.clear()
                     forceLegacyStatusView = false
                     legacyStatusVisible = false
+                    restoredParentSettingsFromConfigChange = false
                     awaitingExternalSetupReturn = false
                     renderStage(stage)
                 }
@@ -507,6 +542,9 @@ class PairingActivity : ComponentActivity() {
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
+    private var restoredParentSettingsFromConfigChange = false
+    private var repairButtonView: Button? = null
+    private var repairErrorView: TextView? = null
     /**
      * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
      * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
@@ -619,13 +657,19 @@ class PairingActivity : ComponentActivity() {
         if (!awaitingExternalSetupReturn || !legacyStatusVisible) return
         if (SetupResumePolicy.ownPromptReturnIsFresh(ownPromptOpenedAtElapsedMs, SystemClock.elapsedRealtime())) return
         DeviceSetupHandoffGate.clear()
+        ParentSettingsConfigChangeCarry.clear()
         forceLegacyStatusView = false
         legacyStatusVisible = false
+        restoredParentSettingsFromConfigChange = false
     }
 
     override fun onStop() {
         accessibilityBindObserver.stop()
         runCatching { unregisterReceiver(unlinkedReceiver) }
+        if (!isChangingConfigurations) {
+            // #1754: Clear any stale Re-pair inline error when leaving the app; fold/rotation keeps it visible.
+            RepairHandoffCoordinator.clearFailed()
+        }
         if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
                 paired = settings.isPairedSync(),
                 pinConfigured = pinStore.isConfigured(),
@@ -635,8 +679,10 @@ class PairingActivity : ComponentActivity() {
             )
         ) {
             DeviceSetupHandoffGate.clear()
+            ParentSettingsConfigChangeCarry.clear()
             forceLegacyStatusView = false
             legacyStatusVisible = false
+            restoredParentSettingsFromConfigChange = false
             activeGuidedStage = GuidedStage.STATUS
         }
         super.onStop()
@@ -648,6 +694,12 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        // #1754: Preserve parent settings only across in-process configuration changes (fold/rotation),
+        // never across backgrounding or process death (osra-security#143).
+        if (isChangingConfigurations && legacyStatusVisible) {
+            ParentSettingsConfigChangeCarry.arm(settings.deviceIdSync())
+            outState.putBoolean(KEY_LEGACY_STATUS_VISIBLE, true)
+        }
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
@@ -678,6 +730,8 @@ class PairingActivity : ComponentActivity() {
         val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
         awaitingExternalSetupReturn = false
         ownPromptResultPending = false
+        val restoredFromConfigChange = restoredParentSettingsFromConfigChange
+        restoredParentSettingsFromConfigChange = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
@@ -703,6 +757,7 @@ class PairingActivity : ComponentActivity() {
                     activeStage = stage,
                     parentSettingsVisible = legacyStatusVisible,
                     returningFromOwnPrompt = returningFromExternalSetup,
+                    restoredFromConfigChange = restoredFromConfigChange,
                 )
                 when (resumeAction) {
                     // #1705: the activity result ran first and opened parent settings (or a prompt was opened
@@ -834,6 +889,7 @@ class PairingActivity : ComponentActivity() {
         forceChecklistView = false
         forceLegacyStatusView = false
         legacyStatusVisible = false
+        restoredParentSettingsFromConfigChange = false
         showStatus()
     }
 
@@ -868,6 +924,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage = null
         // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
         legacyStatusVisible = false
+        RepairHandoffCoordinator.acknowledgeTerminalState()
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         val brand = getString(R.string.brand_header)
@@ -935,6 +992,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage = null
         // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
         legacyStatusVisible = false
+        RepairHandoffCoordinator.acknowledgeTerminalState()
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         if (ChildUxFlags.c05FirstRunEnabled) {
@@ -2139,54 +2197,48 @@ class PairingActivity : ComponentActivity() {
                     },
                 )
                 addWebFilterRow(this)
-                addView(
-                    Button(this@PairingActivity).apply {
-                        val repairButton = this
-                        text = getString(R.string.status_repair)
-                        isEnabled = !RepairHandoffCoordinator.isInProgress()
-                        setOnClickListener {
-                            if (RepairHandoffCoordinator.isInProgress()) return@setOnClickListener
-                            requirePin(TamperGuardActivity.REASON_REPAIR) {
-                                // #1647 Part 2 + follow-up (osra-security#139 point 3): confirm plainly
-                                // that protection and remote control stop until reconnected, disable the
-                                // button during handoff, and run alert + clearPairing() in an
-                                // application-scoped single-flight coordinator so Activity destruction
-                                // cannot split the pair.
-                                android.app.AlertDialog.Builder(this@PairingActivity)
-                                    .setTitle(R.string.repair_confirm_title)
-                                    .setMessage(R.string.repair_confirm_body)
-                                    .setNegativeButton(R.string.repair_confirm_cancel, null)
-                                    .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
-                                        repairButton.isEnabled = false
-                                        val started = RepairHandoffCoordinator.startRepairHandoff(
-                                            context = applicationContext,
-                                            settings = settings,
-                                            onComplete = {
-                                                runOnUiThread {
-                                                    if (!isFinishing && !isDestroyed) {
-                                                        activeGuidedStage = null
-                                                        skippedPermissionSteps.clear()
-                                                        showForm()
-                                                    }
-                                                }
-                                            },
-                                            onFailure = {
-                                                runOnUiThread {
-                                                    if (!isFinishing && !isDestroyed) {
-                                                        repairButton.isEnabled = true
-                                                    }
-                                                }
-                                            },
-                                        )
-                                        if (started == null && !RepairHandoffCoordinator.isInProgress()) {
-                                            repairButton.isEnabled = true
-                                        }
+                val repairError = TextView(this@PairingActivity).apply {
+                    setTextColor(0xFFB00020.toInt())
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    visibility = View.GONE
+                }
+                val repairButton = Button(this@PairingActivity).apply {
+                    val repairButton = this
+                    text = getString(R.string.status_repair)
+                    isEnabled = !RepairHandoffCoordinator.isInProgress()
+                    setOnClickListener {
+                        if (RepairHandoffCoordinator.isInProgress()) return@setOnClickListener
+                        requirePin(TamperGuardActivity.REASON_REPAIR) {
+                            // #1647 Part 2 + follow-up (osra-security#139 point 3) + #1754: confirm plainly
+                            // that protection and remote control stop until reconnected, disable the
+                            // button during handoff, and run alert + clearPairing() in an
+                            // application-scoped single-flight coordinator observed via StateFlow so
+                            // fold/rotation never drops completion or failure feedback.
+                            android.app.AlertDialog.Builder(this@PairingActivity)
+                                .setTitle(R.string.repair_confirm_title)
+                                .setMessage(R.string.repair_confirm_body)
+                                .setNegativeButton(R.string.repair_confirm_cancel, null)
+                                .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
+                                    repairButton.isEnabled = false
+                                    repairError.text = ""
+                                    repairError.visibility = View.GONE
+                                    val started = RepairHandoffCoordinator.startRepairHandoff(
+                                        context = applicationContext,
+                                        settings = settings,
+                                    )
+                                    if (started == null && !RepairHandoffCoordinator.isInProgress()) {
+                                        repairButton.isEnabled = true
                                     }
-                                    .show()
-                            }
+                                }
+                                .show()
                         }
-                    },
-                )
+                    }
+                }
+                addView(repairButton)
+                addView(repairError)
+                repairButtonView = repairButton
+                repairErrorView = repairError
+                applyRepairHandoffState(RepairHandoffCoordinator.state.value)
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_remove_protection)
@@ -2780,10 +2832,46 @@ class PairingActivity : ComponentActivity() {
         )
     }
 
+    private fun applyRepairHandoffState(state: RepairHandoffState) {
+        if (isFinishing || isDestroyed) return
+        when (state) {
+            RepairHandoffState.IDLE -> {
+                repairButtonView?.isEnabled = true
+                repairErrorView?.apply {
+                    text = ""
+                    visibility = View.GONE
+                }
+            }
+            RepairHandoffState.IN_PROGRESS -> {
+                repairButtonView?.isEnabled = false
+                repairErrorView?.apply {
+                    text = ""
+                    visibility = View.GONE
+                }
+            }
+            RepairHandoffState.FAILED -> {
+                repairButtonView?.isEnabled = true
+                repairErrorView?.apply {
+                    text = getString(R.string.repair_handoff_failed)
+                    visibility = View.VISIBLE
+                }
+            }
+            RepairHandoffState.COMPLETED -> {
+                if (RepairHandoffCoordinator.acknowledgeCompleted()) {
+                    activeGuidedStage = null
+                    skippedPermissionSteps.clear()
+                    showForm()
+                }
+            }
+        }
+    }
+
     // ---- view helpers ----
 
     private fun replaceWith(build: LinearLayout.() -> Unit) {
         accessibilityBindObserver.stop()
+        repairButtonView = null
+        repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
         root.setPadding(pad, pad, pad, pad)
         root.removeAllViews()
@@ -2792,6 +2880,8 @@ class PairingActivity : ComponentActivity() {
 
     private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
         accessibilityBindObserver.stop()
+        repairButtonView = null
+        repairErrorView = null
         root.setPadding(0, 0, 0, 0)
         root.removeAllViews()
         root.addView(
@@ -2992,6 +3082,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_LEGACY_STATUS_VISIBLE = "legacy_status_visible"
         private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
