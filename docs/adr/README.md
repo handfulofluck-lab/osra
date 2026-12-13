@@ -69,6 +69,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0060](0060-server-knows-every-device-build.md) | The server always knows which build each device runs: `X-OSRA-Client` on every request, per-device build history written only on change, an IAM-gated ops tool for one-device lookup and a per-build census (ids and counts only), self-update status in the capability report, and the child app version behind the three-dots menu of the parent's device card (#1682) | proposed |
 | [0061](0061-family-local-usage-days.md) | Report usage by the family calendar while preserving existing UTC rollups | accepted |
 | [0062](0062-feedback-export-consent-and-name-source.md) | Feedback aggregation reuses active consent, including jurisdiction, at export time; parent names come only from the Parent relation and migration 0067 drops the copied column | accepted |
+| [0063](0063-persistent-capture-state.md) | Visible-chat redraw suppression restores bounded keyed occurrence state before capture; permanent queue markers remain limited to unique SMS and timestamped-notification IDs | accepted |
 
 ## Writing a new ADR
 

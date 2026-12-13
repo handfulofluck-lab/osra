@@ -18,6 +18,21 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
 
+For persistent visible-chat continuity (#1800, ADR-0063), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
+
+```bash
+./gradlew.bat testFullDebugUnitTest testPlayDebugUnitTest \
+  --tests 'com.familyshield.agent.social.PersistentCaptureStateTest' \
+  --tests 'com.familyshield.agent.social.PersistentCaptureAdmissionTest' \
+  --tests 'com.familyshield.agent.social.ConversationCapturePolicyTest' \
+  --tests 'com.familyshield.agent.social.SocialCaptureTest' \
+  --tests 'com.familyshield.agent.social.GenericWindowContinuity1721Test' \
+  --tests 'com.familyshield.agent.SocialScanQueueFlushTest' \
+  --tests 'com.familyshield.agent.NotificationCapturePolicyTest'
+```
+
+These cases cover restart redraws, appended identical messages, different contacts and days, corrupt storage, 200/5,000/7-day/32 retention bounds, pause/opt-out/re-pair invalidation, permanent-marker routing, durable-admission ordering, and tombstone failure recovery. `ConversationCaptureFileStore` takes the target **file**, not its parent directory; integration fixtures must pass the same `visible-capture-v1.bin` path they assert. JVM tests inject deterministic HMAC, file fakes, and suspension controls: they do not prove real Android Keystore behavior, real chat accessibility trees, actual process death, or handset performance. Claude must schedule a separate leased-device row for those claims; do not convert a green JVM run into handset evidence. The double-write-failure fixture proves in-process re-admission only: pause/opt-out has no durable generation, so a restart after both tombstone and blanking fail remains a documented recovery limit.
+
 For the 12-app Social monitoring catalog (#1037), run `flutter test test/social_screen_test.dart test/setup_monitoring_test.dart`. The tests pin the shared Android package mapping, missing-key ON behavior, installed-first grouping, usable collapsed controls, onboarding preselection, Select all, and one-time banner persistence. To generate the UI/UX Bureau's 320 px / 200% EN and AR frames, set `OSRA_FRAME_DIR` to a scratch output directory and run the same command; `test/frame_capture.dart` writes `social-*.png` and `onboarding-*.png` only when that variable is set, so ordinary test runs have no filesystem side effects.
 
 For the P-20 daily-limit request, run `flutter test --dart-define=OSRA_UX_P20=true
