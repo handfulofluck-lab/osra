@@ -179,6 +179,8 @@
   "commandRefusedBackgroundLocation": "{command} کو {device} پر نہیں بھیجا گیا: فون میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔",
   "commandRefusedLocationPermission": "{command} کو {device} پر نہیں بھیجا گیا: فون میں مقام کی اجازت نہیں ہے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر مقام کی اجازت دے۔",
   "commandRefusedLockScreen": "آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔",
+  "commandRefusedLockScreenIos": "اپنے بچے کے iPhone پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی اجازت دیں۔",
+  "commandRefusedLockScreenUnknownDevice": "اپنے بچے کے آلے پر OSRA Kids کھولیں اور اجازت کے مراحل مکمل کریں۔",
   "commandRefusedWebFilter": "آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔",
   "commandRefusedWebFilterStart": "آپ کے بچے کے فون پر انٹرنیٹ روکنے کا عمل شروع نہیں ہو سکا۔ وہاں OSRA Kids کھولیں اور دوبارہ کوشش کریں۔",
   "commandRefusedUnsupportedCommand": "اس کمانڈ کے لیے آپ کے بچے کے فون پر OSRA Kids کا نیا ورژن درکار ہے۔",

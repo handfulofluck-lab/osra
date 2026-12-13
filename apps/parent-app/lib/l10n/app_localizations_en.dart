@@ -658,6 +658,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Open OSRA Kids on your child\'s device and finish the permission steps.';
+
+  @override
   String get commandRefusedWebFilter =>
       'The web filter is not set up on your child\'s phone, so the internet was not paused.';
 

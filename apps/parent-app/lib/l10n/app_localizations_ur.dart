@@ -662,6 +662,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'اپنے بچے کے iPhone پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی اجازت دیں۔';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'اپنے بچے کے آلے پر OSRA Kids کھولیں اور اجازت کے مراحل مکمل کریں۔';
+
+  @override
   String get commandRefusedWebFilter =>
       'آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔';
 
