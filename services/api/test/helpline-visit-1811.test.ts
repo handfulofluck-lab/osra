@@ -190,4 +190,58 @@ describe("helpline_visit alerts (#1811)", () => {
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     await app.close();
   });
+
+  it("POST /v1/alerts/internal accepts null dedupeKey without returning 400 (older Windows agent safety net)", async () => {
+    const app = await buildApp();
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Alex",
+      family: { timezone: "UTC" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "consent-1",
+      childId: "child-1",
+      revokedAt: null,
+      expiresAt: null,
+    });
+    const createdRow = {
+      id: "alert-tamper-1",
+      childId: "child-1",
+      familyId: "fam-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "tamper",
+      title: "Proxy disabled",
+      body: "Windows system proxy was disabled.",
+      metadata: { type: "proxy_disabled" },
+      dedupeKey: null,
+      acknowledged: false,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    };
+    prismaMock.alert.create.mockResolvedValue(createdRow);
+    prismaMock.parent.findMany.mockResolvedValue([]);
+
+    const payload = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "tamper",
+      title: "Proxy disabled",
+      body: "Windows system proxy was disabled.",
+      metadata: { type: "proxy_disabled" },
+      dedupeKey: null,
+    });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: signInternal(payload),
+      payload,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
 });

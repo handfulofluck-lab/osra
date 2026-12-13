@@ -183,8 +183,10 @@ public sealed class AlertDto
     /// <summary>Free-form metadata.</summary>
     [JsonPropertyName("metadata")] public Dictionary<string, object>? Metadata { get; set; }
 
-    /// <summary>Optional producer idempotency key (#225 / #1811).</summary>
-    [JsonPropertyName("dedupeKey")] public string? DedupeKey { get; set; }
+    /// <summary>Optional producer idempotency key (#225 / #1811). Omitted when null so non-deduped alerts never send `"dedupeKey": null`.</summary>
+    [JsonPropertyName("dedupeKey")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DedupeKey { get; set; }
 }
 
 /// <summary>One buffered URL log row.</summary>

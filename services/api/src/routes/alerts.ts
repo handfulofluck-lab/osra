@@ -90,8 +90,9 @@ const InternalAlertSchema = z.object({
   /**
    * Issue #225: producer idempotency key. `<deviceId>|<type>|<event timestamp>` makes a retry of a
    * device-admin-removed alert return the existing row instead of paging the parent twice.
+   * Accepts `null` as absent (`#1825` safety net for older Windows agents serializing null fields).
    */
-  dedupeKey: z.string().min(1).max(200).optional(),
+  dedupeKey: z.string().min(1).max(200).nullish(),
   /**
    * Issue #227: attempts aggregated into one window alert. A repeat key with a higher count
    * updates the existing row instead of inserting or dropping the information.
@@ -421,7 +422,8 @@ export async function alertsRoutes(app: FastifyInstance) {
     }
     const parsed = InternalAlertSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { childId, deviceId, severity, category, title, body, dedupeKey, attemptCount } = parsed.data;
+    const { childId, deviceId, severity, category, title, body, dedupeKey: rawDedupeKey, attemptCount } = parsed.data;
+    const dedupeKey = rawDedupeKey ?? undefined;
     // Provider attribution and delivery identity are assigned by the server.
     const {
       providerOutcomes: _providerOutcomes,

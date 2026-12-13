@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -94,5 +95,39 @@ public sealed class HelplinePolicy1811Tests : IDisposable
     {
         var key = HelplinePolicy.DedupeKey("Childline_UK", new DateTime(2026, 12, 13, 21, 5, 0, DateTimeKind.Utc));
         Assert.Equal("helpline:childline_uk:2026-12-13", key);
+    }
+
+    // Mutant: remove `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` from
+    // `AlertDto.DedupeKey` → JSON contains `"dedupeKey":null` and fails the assertion.
+    [Fact]
+    public void AlertDtoOmitsNullDedupeKeyWhenSerializedWithWebDefaults()
+    {
+        var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var withoutKey = new AlertDto
+        {
+            DeviceId = "dev-1",
+            ChildId = "child-1",
+            Severity = "warning",
+            Category = "tamper",
+            Title = "Proxy disabled",
+            Body = "System proxy was disabled.",
+        };
+
+        var jsonWithoutKey = JsonSerializer.Serialize(withoutKey, opts);
+        Assert.DoesNotContain("dedupeKey", jsonWithoutKey, StringComparison.OrdinalIgnoreCase);
+
+        var withKey = new AlertDto
+        {
+            DeviceId = "dev-1",
+            ChildId = "child-1",
+            Severity = "warning",
+            Category = "helpline_visit",
+            Title = "Help or crisis service visited",
+            Body = "A help or crisis service was visited.",
+            DedupeKey = "helpline:childline_uk:2026-12-13",
+        };
+
+        var jsonWithKey = JsonSerializer.Serialize(withKey, opts);
+        Assert.Contains("\"dedupeKey\":\"helpline:childline_uk:2026-12-13\"", jsonWithKey, StringComparison.Ordinal);
     }
 }
