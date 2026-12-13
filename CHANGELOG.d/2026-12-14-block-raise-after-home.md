@@ -1,0 +1,1 @@
+- Fixed a blocked app sometimes opening without its "blocked by your parent" screen: the screen could start before the phone had finished going Home, and Home then hid it. It now waits, briefly and with a limit, until the blocked app has left the screen.
