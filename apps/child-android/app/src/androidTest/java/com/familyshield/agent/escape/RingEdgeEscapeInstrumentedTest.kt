@@ -44,6 +44,8 @@ class RingEdgeEscapeInstrumentedTest {
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.seedParentCode(targetContext)
         Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND)
+        device.pressHome()
+        device.waitForIdle()
     }
 
     @After
@@ -51,6 +53,7 @@ class RingEdgeEscapeInstrumentedTest {
         Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND)
         EscapeTestSupport.clearParentCodeAndGrace(targetContext)
         device.pressHome()
+        device.waitForIdle()
     }
 
     private fun startRingAndAwaitActivity(): RingActivity {
@@ -133,9 +136,11 @@ class RingEdgeEscapeInstrumentedTest {
             assertNotNull("Stop ringing button must be present on RingActivity", stopBtn)
             stopBtn.click()
         }
+        val pinVisible = device.wait(Until.hasObject(By.pkg(pkg).text(pinTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertTrue(
-            "TamperGuardActivity must be visible over RingActivity",
-            device.wait(Until.hasObject(By.pkg(pkg).text(pinTitle)), 5_000L),
+            "TamperGuardActivity must be visible over RingActivity " +
+                "(AR06; currentPkg=${device.currentPackageName}, finishing=${guard.isFinishing})",
+            pinVisible,
         )
 
         // Parent sends stop_ring while TamperGuardActivity is in front.
