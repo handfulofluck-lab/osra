@@ -6755,4 +6755,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'المحتوى الذي أثار التنبيه';
+
+  @override
+  String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
+
+  @override
+  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
 }

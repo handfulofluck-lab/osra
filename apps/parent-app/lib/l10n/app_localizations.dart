@@ -10255,6 +10255,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flagged content'**
   String get socialContextFlaggedContentLabel;
+
+  /// No description provided for @alertCategoryHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help and crisis services'**
+  String get alertCategoryHelplineVisit;
+
+  /// No description provided for @alertTitleHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help or crisis service visited'**
+  String get alertTitleHelplineVisit;
+
+  /// Alert body when a child visits a crisis or support helpline (#1811).
+  ///
+  /// In en, this message translates to:
+  /// **'{service} was visited. This service always stays open.'**
+  String alertBodyHelplineVisit(String service);
+
+  /// No description provided for @alertBodyHelplineVisitNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A help or crisis service was visited. This service always stays open.'**
+  String get alertBodyHelplineVisitNoName;
 }
 
 class _AppLocalizationsDelegate

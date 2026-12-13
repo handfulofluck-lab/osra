@@ -6415,4 +6415,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'Flagged content';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Help and crisis services';
+
+  @override
+  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service was visited. This service always stays open.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'A help or crisis service was visited. This service always stays open.';
 }

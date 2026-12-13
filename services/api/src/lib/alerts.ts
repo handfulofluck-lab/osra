@@ -113,6 +113,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUpdateDeclined: ["childName"],
   alertBodyUpdateOverdue: ["childName"],
   alertBodyUpdateBlocked: ["childName"],
+  alertBodyHelplineVisit: ["service"],
+  alertBodyHelplineVisitNoName: [],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -129,6 +131,7 @@ const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
   vpn_detected: "alertBodyVpnDetected",
   unknown_contact: "alertBodyUnknownContact",
   ring: "alertBodyRingGeneric",
+  helpline_visit: "alertBodyHelplineVisitNoName",
 };
 
 function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey; params: AlertBodyParams } {

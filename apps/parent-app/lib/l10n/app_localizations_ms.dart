@@ -6472,4 +6472,20 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'Kandungan dibenderakan';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Perkhidmatan bantuan dan krisis';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Perkhidmatan bantuan atau krisis dilawati';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
 }

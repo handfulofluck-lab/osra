@@ -39,6 +39,7 @@ const serverAlertCategories = <String>[
   'update_declined',
   'unknown_contact',
   'ring',
+  'helpline_visit',
 ];
 
 /// Human labels for values that cross the API boundary. Unknown values fall
@@ -155,6 +156,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
+        'helpline_visit' => alertCategoryHelplineVisit,
         _ => category,
       };
 
@@ -230,6 +232,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'ring' => alertTitleRing,
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
+        'helpline_visit' => alertTitleHelplineVisit,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
