@@ -1,0 +1,1 @@
+- Location reports now record when the server received each new fix. Retries of the same timestamped fix from one device reuse the original report, and the latest-location response prevents HTTP caches from serving an old position. (#1867)

@@ -804,9 +804,11 @@ model LocationPing {
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
+  receivedAt DateTime?
   child     Child    @relation(fields: [childId], references: [id])
   device    Device   @relation(fields: [deviceId], references: [id])
   @@index([childId, timestamp])
+  @@index([deviceId, timestamp])
 }
 
 model Geofence {

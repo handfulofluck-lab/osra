@@ -1,7 +1,8 @@
+import type { LocationPing, Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { raiseAlert } from "../lib/alerts.js";
+import { storeAlertOnce } from "../lib/alerts.js";
 import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -108,32 +109,28 @@ function formatStaleGap(minutes: number): string {
 }
 
 /**
- * Evaluate geofence enter/exit transitions for this upload and raise alerts.
+ * Store geofence transitions in the same transaction as the new fixes.
  *
  * `upload` is the batch as received, in whatever order the agent sent it: `pickTransitionPair` sorts
  * it and chooses the two pings to judge, so an unordered `mem + stored` upload is read from its
  * newest ping (issue #243 review, F2).
  */
-async function evaluateGeofences(
+async function storeGeofenceTransitions(
+  tx: Prisma.TransactionClient,
+  previous: GeofencePoint | null,
   childId: string,
   familyId: string,
   upload: GeofencePoint[],
   deviceId: string,
   receivedAt: Date,
-): Promise<void> {
-  const fences = await prisma.geofence.findMany({ where: { childId } });
-  if (fences.length === 0) return;
-  // Review API-9: scope the previous ping to THIS device — with multiple devices a
-  // cross-device latest ping would misfire enter/exit transitions.
-  const previous = await prisma.locationPing.findFirst({
-    where: { childId, deviceId },
-    orderBy: { timestamp: "desc" },
-  });
+) {
+  const dispatch: Array<() => Promise<void>> = [];
   // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
   // there is no `before` at all (first ping ever, or retention deleted the history). Neither raises
   // an alert, and neither fires the school-routine nudge.
   const pair = pickTransitionPair(previous, upload, receivedAt);
-  if (!pair || "baseline" in pair) return;
+  if (!pair || "baseline" in pair) return dispatch;
+  const fences = await tx.geofence.findMany({ where: { childId } });
   for (const fence of fences) {
     const transition = geofenceTransition(pair.before, pair.now, fence);
     if (transition.kind !== "entered" && transition.kind !== "exited") continue;
@@ -145,7 +142,7 @@ async function evaluateGeofences(
     const gapNote = transition.gapMinutes === null
       ? ""
       : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
-    await raiseAlert({
+    const stored = await storeAlertOnce({
       childId,
       familyId,
       deviceId,
@@ -169,20 +166,22 @@ async function evaluateGeofences(
         label: fence.label,
         ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
       },
-    });
-    // Feature #23: entering a school/routine fence auto-applies the bound routine — push the
-    // child's ruleset and nudge every device to refresh.
+    }, tx);
+    dispatch.push(stored.dispatch);
+    // Feature #23: nudge rule sync for a routine entrance only after the ping commits.
     if (entered && fence.routineId) {
-      await publishChildRules(childId, "geofence_routine");
+      dispatch.push(() => publishChildRules(childId, "geofence_routine"));
     }
   }
+  return dispatch;
 }
 
 export async function locationRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
-  /** Ingest a location ping or batch (parent JWT or HMAC device auth) and evaluate geofences. */
+  /** Ingest a device-authenticated location upload and evaluate geofences. */
   app.post("/ping", { preHandler: pingAuth }, async (req, reply) => {
+    const receivedAt = new Date();
     const parsed = PingPayloadSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
 
@@ -256,38 +255,60 @@ export async function locationRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
 
-    // Issue #243 review (F2): the upload is not in time order — the agent sends fresh in-memory
-    // pings first, then older Room-buffered ones. `pickTransitionPair` sorts it by `timestamp` and
-    // merges the stored previous ping; a ping with no `timestamp` is stored with the schema's
-    // `now()` default, so it counts as received at `receivedAt`.
-    const receivedAt = new Date();
-    await evaluateGeofences(
-      effectiveChildId,
-      child.familyId,
-      pingsList.map((p) => ({ lat: p.lat, lng: p.lng, timestamp: p.timestamp ?? null })),
-      effectiveDeviceId,
-      receivedAt,
-    );
-
-    let createdPings;
+    const timedFixes = pingsList.map((ping) => ping.timestamp ? new Date(ping.timestamp) : null);
+    const lookupTimes = timedFixes.filter((fix): fix is Date => fix !== null);
+    let stored;
     try {
-      createdPings = await Promise.all(
-        pingsList.map((p) =>
-          prisma.locationPing.create({
+      stored = await prisma.$transaction(async (tx) => {
+        // All location writes use this device lock. Read historical fixes after acquiring it so a
+        // simultaneous upload sees the committed row, without changing old duplicate history.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`location-upload:${effectiveDeviceId}`}))`;
+        const existing = lookupTimes.length === 0 ? [] : await tx.locationPing.findMany({
+          where: { childId: effectiveChildId, deviceId: effectiveDeviceId, timestamp: { in: lookupTimes } },
+          distinct: ["timestamp"],
+          orderBy: { id: "asc" },
+        });
+        const byFixTime = new Map(existing.map((row) => [row.timestamp.getTime(), row]));
+        const previous = await tx.locationPing.findFirst({
+          where: { childId: effectiveChildId, deviceId: effectiveDeviceId },
+          orderBy: { timestamp: "desc" },
+        });
+        const pings: LocationPing[] = [];
+        const inserted: LocationPing[] = [];
+        for (const [index, input] of pingsList.entries()) {
+          const fix = timedFixes[index];
+          const duplicate = fix && byFixTime.get(fix.getTime());
+          if (duplicate) {
+            // Preserve the acknowledgement for every input, including acknowledged retries.
+            pings.push(duplicate);
+            continue;
+          }
+          const row = await tx.locationPing.create({
             data: {
               childId: effectiveChildId,
               deviceId: effectiveDeviceId,
-              lat: p.lat,
-              lng: p.lng,
-              accuracyM: p.accuracyM,
-              timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
+              lat: input.lat,
+              lng: input.lng,
+              accuracyM: input.accuracyM,
+              timestamp: fix ?? receivedAt,
+              receivedAt,
             },
-          }),
-        ),
-      );
-    } catch {
-      // Foreign key violation or missing device record -> 401 device_revoked
-      return reply.code(401).send({ error: "device_revoked" });
+          });
+          if (fix) byFixTime.set(fix.getTime(), row);
+          pings.push(row);
+          inserted.push(row);
+        }
+        const dispatch = inserted.length === 0 ? [] : await storeGeofenceTransitions(
+          tx, previous, effectiveChildId, child.familyId, inserted, effectiveDeviceId, receivedAt,
+        );
+        return { pings, inserted, dispatch };
+      }, { isolationLevel: "ReadCommitted" });
+    } catch (error) {
+      // Device or child removal can race a valid upload. Other database failures remain retryable.
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2003") {
+        return reply.code(401).send({ error: "device_revoked" });
+      }
+      throw error;
     }
 
     // A device that pings is alive — keep lastSeen fresh for the parent app while preserving
@@ -309,32 +330,31 @@ export async function locationRoutes(app: FastifyInstance) {
       // best-effort: never flip status when the write fails
     }
 
-    const last = createdPings[createdPings.length - 1];
+    for (const dispatch of stored.dispatch) {
+      await dispatch().catch(() => req.log.warn("location transition dispatch failed after commit"));
+    }
+    const [firstNew, ...otherNew] = stored.inserted;
+    if (firstNew) {
+      // The same upload can mix fresh and buffered fixes. The event carries the newest new
+      // fix time and no coordinates. A retry of a committed upload emits no second event.
+      const freshest = otherNew.reduce(
+        (newest, ping) => (ping.timestamp > newest.timestamp ? ping : newest),
+        firstNew,
+      );
+      await publishFamilyEvent(child.familyId, {
+        type: "location",
+        payload: { childId: effectiveChildId, ts: freshest.timestamp },
+        ts: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
 
-    // Issue #253: an open map has no way to learn that a ping arrived — the parent app's `location`
-    // branch was dead code. Publish one event per upload (not per ping: the app refetches the newest
-    // position once) with the child id and the ping's timestamp only. Coordinates never travel on the
-    // bus; the client reads them through the authorised `GET /:childId/latest` (#242). Best-effort:
-    // the rows are already stored, so a Redis failure must not fail the upload.
-    //
-    // The payload timestamp is the FRESHEST ping in the upload, not the last one in the array: since
-    // #243 we know the agent sends fresh in-memory pings first and the older buffered ones after, so
-    // `last.timestamp` would advertise a stale time for a fresh position.
-    const freshest = createdPings.reduce(
-      (newest, ping) => (ping.timestamp > newest.timestamp ? ping : newest),
-      createdPings[0],
-    );
-    await publishFamilyEvent(child.familyId, {
-      type: "location",
-      payload: { childId: effectiveChildId, ts: freshest.timestamp },
-      ts: new Date().toISOString(),
-    }).catch(() => undefined);
-
-    return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length });
+    const { pings } = stored;
+    return reply.code(201).send({ ping: pings[pings.length - 1], pings, count: pings.length });
   });
 
   /** Return the child's most recent location ping. */
   app.get("/:childId/latest", { preHandler: [requireGuardianRead("location"), requireFamily({ param: "childId", model: "child", deviceAccess: "own-child" })] }, async (req, reply) => {
+    reply.header("Cache-Control", "private, no-store");
     const { childId } = req.params as { childId: string };
     const latest = await prisma.locationPing.findFirst({
       where: { childId },
