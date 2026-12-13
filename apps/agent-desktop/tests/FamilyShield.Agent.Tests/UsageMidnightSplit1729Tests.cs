@@ -21,6 +21,8 @@ namespace FamilyShield.Agent.Tests;
 /// - Serialize raw UrlLogEntryDto / AppUsageEntryDto on /telemetry -> breaks API TelemetrySchema check.
 /// - Re-emit buffered app_usage minutes onto /activity -> violates Claude #1838 ruling 7670910202 and lets /activity's 7-day clamp move Nov 29/30 minutes onto Dec 7.
 /// - Drop expired >30d rows silently without a counted, content-free log line -> breaks expired-backlog observability.
+/// - Forward >7d buffered URLs to /activity -> server clamps 8-day-old URL onto day 7 instead of client dropping with counted log.
+/// - Re-upload legacy pre-#1729 app_usage rows on in-place upgrade -> double-counts 10m-acked+2m-new history instead of retiring once while preserving local enforcement.
 /// </summary>
 public sealed class UsageMidnightSplit1729Tests : IDisposable
 {
@@ -188,12 +190,17 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
             acc.AddSample(1, "minecraft", startUtc.AddSeconds(sec));
         }
 
-        // Live URL visit inside the 7-day /activity window.
+        // Eight-day-old URL visit (outside the 7-day /activity bound) and a fresh URL inside 7 days.
+        nowUtc = new DateTime(2026, 12, 5, 20, 2, 0, DateTimeKind.Utc);
+        store.LogUrl("eightdaysold.example", "https://eightdaysold.example/old", null, false);
+        nowUtc = new DateTime(2026, 12, 13, 20, 1, 0, DateTimeKind.Utc);
         store.LogUrl("library.example", "https://library.example/books", null, false);
+        nowUtc = new DateTime(2026, 12, 13, 20, 2, 0, DateTimeKind.Utc); // 00:02 Dec 14 UAE
 
+        var uploaderLog = new CapturingLogger<TelemetryUploader>();
         var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = true };
         var uploader = new TelemetryUploader(
-            NullLogger<TelemetryUploader>.Instance, store, api,
+            uploaderLog, store, api,
             new AgentConfig { DeviceId = "dev-win-1" },
             utcClock: () => nowUtc, timeZone: uae);
 
@@ -216,12 +223,18 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
         Assert.Equal("2026-12-14", batch2[1].ChildLocalDate);
         Assert.Equal(2, batch2[1].TotalMinutes);
 
-        // /activity carries ONLY the live URL event — zero app_usage rows (nothing added to Dec 7).
+        // /activity carries ONLY the fresh URL event with its exact timestamp — the 8-day-old URL
+        // is dropped with a counted, content-free log line (never silently redated to day 7), and
+        // zero app_usage rows are emitted (nothing added to Dec 7).
         var actBatch = Assert.Single(api.ActivityBatches);
         var urlEvent = Assert.Single(actBatch.Events);
         Assert.Equal("url", urlEvent.Type);
         Assert.Equal("library.example", urlEvent.Payload["domain"]);
+        Assert.Equal("2026-12-13T20:01:00.0000000Z", urlEvent.Ts);
         Assert.DoesNotContain(actBatch.Events, e => e.Type == "app_usage");
+        Assert.Contains(uploaderLog.Messages, m => m.Contains("activity_url_expired_dropped") && m.Contains("count=1"));
+        Assert.All(uploaderLog.Messages, m => Assert.DoesNotContain("eightdaysold.example", m, StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(store.GetUnuploadedTelemetry().Urls);
     }
 
     [Fact]
@@ -396,6 +409,114 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
             Assert.DoesNotContain("oldgame", m, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ancientapp", m, StringComparison.OrdinalIgnoreCase);
         });
+    }
+
+    [Theory]
+    [InlineData("acked_10_then_accrued_2", true)]
+    [InlineData("never_uploaded_12", false)]
+    public async Task LegacyUpgradeRetiresAmbiguousPendingRowsOncePreservesLocalEnforcementAndUploadsNextWindow(
+        string historyKind,
+        bool hadPriorAcked10m)
+    {
+        // Claude #1838 Point 2 ruling (7671866994) + Codex 7671579681: both pre-#1729 histories
+        // leave the identical SQLite row (minutes=12, uploaded=0) with no usage_window_accrual.
+        // On upgrade: preserve local enforcement (12m), log retired count once without app names,
+        // upload nothing historical on first tick, and upload subsequent dated windows normally.
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var nowUtc = new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc); // 14:00 Dec 13 UAE
+        var dbPath = Path.Combine(_dir, $"legacy-{historyKind}.db");
+        var statusPath = Path.Combine(_dir, $"status-{historyKind}.json");
+
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE app_usage (
+                    day TEXT NOT NULL,
+                    process TEXT NOT NULL,
+                    minutes INTEGER NOT NULL,
+                    uploaded INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, process)
+                );
+                CREATE TABLE agent_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                """;
+            cmd.ExecuteNonQuery();
+
+            if (hadPriorAcked10m)
+            {
+                // History A: 10m uploaded=1, then +2m accrued -> (12, uploaded=0).
+                using var seed = conn.CreateCommand();
+                seed.CommandText = """
+                    INSERT INTO app_usage (day, process, minutes, uploaded) VALUES ('2026-12-13', 'minecraft', 10, 1);
+                    UPDATE app_usage SET minutes = minutes + 2, uploaded = 0 WHERE day = '2026-12-13' AND process = 'minecraft';
+                    """;
+                seed.ExecuteNonQuery();
+            }
+            else
+            {
+                // History B: 12m never uploaded -> (12, uploaded=0).
+                using var seed = conn.CreateCommand();
+                seed.CommandText = "INSERT INTO app_usage (day, process, minutes, uploaded) VALUES ('2026-12-13', 'minecraft', 12, 0);";
+                seed.ExecuteNonQuery();
+            }
+        }
+
+        var storeLog = new CapturingLogger<LocalRuleStore>();
+        using (var store = new LocalRuleStore(storeLog, dbPath, statusPath, () => nowUtc, uae))
+        {
+            store.Initialize();
+
+            // 1. Local daily enforcement retains all 12 minutes untouched.
+            Assert.Equal(12, store.MinutesUsedToday());
+            Assert.Equal(12, store.MinutesUsedToday("minecraft"));
+
+            // 2. Retirement logged once with count=1 and zero app names.
+            Assert.Single(storeLog.Messages, m => m.Contains("legacy_app_usage_upload_retired") && m.Contains("count=1"));
+            Assert.All(storeLog.Messages, m => Assert.DoesNotContain("minecraft", m, StringComparison.OrdinalIgnoreCase));
+
+            // 3. First post-upgrade upload sends heartbeat only — zero ambiguous historical minutes.
+            var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = true };
+            var uploader = new TelemetryUploader(
+                NullLogger<TelemetryUploader>.Instance, store, api,
+                new AgentConfig { DeviceId = "dev-win-1" },
+                utcClock: () => nowUtc, timeZone: uae);
+
+            await uploader.UploadOnce(CancellationToken.None);
+            var firstTelemetry = Assert.Single(api.TelemetryBatches);
+            Assert.Null(firstTelemetry.UsageWindows);
+            Assert.Null(firstTelemetry.TotalMinutes);
+            Assert.Null(firstTelemetry.WireAppUsage);
+            Assert.Empty(api.ActivityBatches);
+
+            // 4. Subsequent post-upgrade dated accrual (4m) updates local enforcement to 16m
+            //    and uploads ONLY the fresh 4m dated window on /telemetry.
+            var nextStart = new DateTime(2026, 12, 13, 10, 1, 0, DateTimeKind.Utc);
+            store.AddAppMinutes("minecraft", 4, "2026-12-13", nextStart, nextStart.AddMinutes(4));
+            nowUtc = nextStart.AddMinutes(5);
+            Assert.Equal(16, store.MinutesUsedToday("minecraft"));
+
+            await uploader.UploadOnce(CancellationToken.None);
+            Assert.Equal(2, api.TelemetryBatches.Count);
+            var nextWin = Assert.Single(api.TelemetryBatches[1].UsageWindows!);
+            Assert.Equal("2026-12-13", nextWin.ChildLocalDate);
+            Assert.Equal(4, nextWin.TotalMinutes);
+            Assert.Equal("minecraft", Assert.Single(nextWin.AppUsage).PackageId);
+            Assert.Equal(4, Assert.Single(nextWin.AppUsage).Minutes);
+            Assert.Empty(api.ActivityBatches);
+        }
+
+        // 5. Reopening the store after upgrade must NOT re-emit the one-shot retirement log.
+        var restartLog = new CapturingLogger<LocalRuleStore>();
+        using (var reopened = new LocalRuleStore(restartLog, dbPath, statusPath, () => nowUtc, uae))
+        {
+            reopened.Initialize();
+            Assert.Equal(16, reopened.MinutesUsedToday("minecraft"));
+            Assert.DoesNotContain(restartLog.Messages, m => m.Contains("legacy_app_usage_upload_retired"));
+        }
     }
 
     [Fact]

@@ -154,6 +154,7 @@ public sealed class LocalRuleStore : IDisposable
             _db = new SqliteConnection($"Data Source={_dbPath}");
             _db.Open();
             Exec(SchemaSql);
+            RetireLegacyPendingAppUsageOnce();
             using (var stateCmd = _db.CreateCommand())
             {
                 stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
@@ -206,7 +207,7 @@ public sealed class LocalRuleStore : IDisposable
             {
                 cmd.CommandText = "INSERT INTO ruleset (id, json, updated_at) VALUES (1, $json, $ts)";
                 cmd.Parameters.AddWithValue("$json", RuleSetMapper.ToJson(snapshot));
-                cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+                cmd.Parameters.AddWithValue("$ts", UsageWindowSplitter.EnsureUtc(_utcClock()).ToString("O"));
                 cmd.ExecuteNonQuery();
             }
             foreach (var category in snapshot.BlockedCategories)
@@ -508,7 +509,7 @@ public sealed class LocalRuleStore : IDisposable
                 INSERT INTO url_log (ts, host, url, category, blocked)
                 VALUES ($ts, $host, $url, $cat, $blocked)
                 """;
-            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("$ts", UsageWindowSplitter.EnsureUtc(_utcClock()).ToString("O"));
             cmd.Parameters.AddWithValue("$host", host);
             cmd.Parameters.AddWithValue("$url", url);
             cmd.Parameters.AddWithValue("$cat", (object?)category ?? DBNull.Value);
@@ -594,6 +595,44 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string PendingUsageBatchStateKey = "pending_usage_batch";
     private const string LastSealedUsageEndMsStateKey = "last_sealed_usage_end_ms";
+    private const string LegacyUsageMigratedStateKey = "usage_windows_v1_migrated";
+
+    /// <summary>
+    /// Claude #1838 Point 2 ruling (7671866994) + Codex 7671579681: pre-#1729 SQLite stores carry
+    /// cumulative `(day, process, minutes, uploaded=0)` rows without acknowledged subtotals or
+    /// window bounds. Retain those rows intact for local enforcement (<see cref="MinutesUsedToday()"/>),
+    /// retire their upload eligibility once with a counted, content-free log line, and never upload
+    /// ambiguous pre-upgrade totals. Subsequent post-upgrade accruals upload normally via dated windows.
+    /// </summary>
+    private void RetireLegacyPendingAppUsageOnce()
+    {
+        if (ReadAgentState(LegacyUsageMigratedStateKey) == "1") return;
+
+        using var tx = _db!.BeginTransaction();
+        var hasAccruals = false;
+        using (var accCmd = _db.CreateCommand())
+        {
+            accCmd.Transaction = tx;
+            accCmd.CommandText = "SELECT EXISTS(SELECT 1 FROM usage_window_accrual LIMIT 1)";
+            hasAccruals = Convert.ToInt32(accCmd.ExecuteScalar()) != 0;
+        }
+        var hasPendingBatch = !string.IsNullOrEmpty(ReadAgentState(PendingUsageBatchStateKey, tx));
+        var retiredCount = 0;
+        if (!hasAccruals && !hasPendingBatch)
+        {
+            using var retireCmd = _db.CreateCommand();
+            retireCmd.Transaction = tx;
+            retireCmd.CommandText = "UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0";
+            retiredCount = retireCmd.ExecuteNonQuery();
+        }
+        WriteAgentState(LegacyUsageMigratedStateKey, "1", tx);
+        tx.Commit();
+
+        if (retiredCount > 0)
+        {
+            _log.LogWarning("legacy_app_usage_upload_retired count={RetiredCount}", retiredCount);
+        }
+    }
 
     /// <summary>
     /// Returns the immutable sealed usage-window batch awaiting HTTP 2xx acknowledgement, or atomically

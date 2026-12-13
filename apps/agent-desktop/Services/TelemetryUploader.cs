@@ -125,12 +125,17 @@ public sealed class TelemetryUploader : BackgroundService
         }
 
         // Feature #4 + Claude #1838 ruling 7670910202: usage minutes live exclusively in dated
-        // usageWindows on /telemetry; /activity carries buffered URL events (and live foreground
-        // heartbeats from ProcessMonitor) only. url_log rows stay buffered until /activity 2xx.
-        var events = ActivityEventMapper.FromBatch(batch);
+        // usageWindows on /telemetry; /activity carries buffered URL events within the 7-day bound
+        // (and live foreground heartbeats from ProcessMonitor) only. Expired >7d URLs are dropped
+        // with a counted, content-free log line rather than silently redated by the server.
+        var events = ActivityEventMapper.FromBatch(batch, nowUtc, out var droppedExpiredUrls);
+        if (droppedExpiredUrls > 0)
+        {
+            _log.LogWarning("activity_url_expired_dropped count={DroppedCount}", droppedExpiredUrls);
+        }
         if (events.Count > 0 && !await _api.PostActivityEvents(deviceId, new ActivityEventBatchDto { Events = events }, ct))
         {
-            _log.LogWarning("Activity POST not accepted; url_log/app_usage rows stay buffered for the next cycle");
+            _log.LogWarning("Activity POST not accepted; url_log rows stay buffered for the next cycle");
             return;
         }
 
@@ -167,20 +172,52 @@ public sealed class TelemetryUploader : BackgroundService
     }
 }
 
-/// <summary>Maps buffered url_log/app_usage rows to persisted ActivityEvents (Feature #4).</summary>
+/// <summary>Maps buffered url_log rows to persisted ActivityEvents (Feature #4).</summary>
 public static class ActivityEventMapper
 {
     /// <summary>
+    /// Client-side freshness bound matching the API's 7-day `/activity` timestamp floor
+    /// (`ACTIVITY_MAX_AGE_MS`), minus a 60-second clock-skew margin so buffered URLs older than
+    /// 7 days are explicitly dropped on the client instead of silently redated onto day 7 (#1838).
+    /// </summary>
+    public static readonly TimeSpan MaxActivityUrlAge =
+        TimeSpan.FromDays(7) - TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Builds the `/activity` batch from a telemetry batch: URL events carry `{domain, blocked}`.
     /// Per Claude #1838 ruling (7670910202), usage minutes travel exclusively via dated `usageWindows`
-    /// on `/telemetry`, so buffered `app_usage` rows are never emitted to `/activity` (avoiding
-    /// `/activity`'s 7-day timestamp clamp moving backlog minutes onto the wrong day).
+    /// on `/telemetry`, so buffered `app_usage` rows are never emitted to `/activity`.
     /// </summary>
-    public static List<ActivityEventDto> FromBatch(TelemetryBatchDto batch)
+    public static List<ActivityEventDto> FromBatch(TelemetryBatchDto batch) =>
+        FromBatch(batch, nowUtc: null, out _);
+
+    /// <summary>
+    /// Builds the `/activity` batch, dropping URL events older than <see cref="MaxActivityUrlAge"/>
+    /// relative to <paramref name="nowUtc"/> when a reference clock is supplied.
+    /// </summary>
+    public static List<ActivityEventDto> FromBatch(
+        TelemetryBatchDto batch,
+        DateTime? nowUtc,
+        out int droppedExpiredUrls)
     {
+        droppedExpiredUrls = 0;
+        DateTimeOffset? cutoff = nowUtc is { } now
+            ? new DateTimeOffset(UsageWindowSplitter.EnsureUtc(now) - MaxActivityUrlAge)
+            : null;
         var events = new List<ActivityEventDto>();
         foreach (var url in batch.Urls)
         {
+            if (cutoff is { } minTs &&
+                DateTimeOffset.TryParse(
+                    url.Ts,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var parsedTs) &&
+                parsedTs < minTs)
+            {
+                droppedExpiredUrls++;
+                continue;
+            }
             events.Add(new ActivityEventDto
             {
                 Ts = url.Ts,
