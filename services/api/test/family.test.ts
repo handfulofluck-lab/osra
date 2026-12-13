@@ -741,6 +741,39 @@ describe("family routes", () => {
     expect(body.children[0].screenTimeTodayMinutes).toBe(45);
     await app.close();
   });
+
+  it("#1837: GET /me strips internal usageLocalStartDay and usageCutoverAt from both child collections", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue({
+      id: FAMILY.id,
+      name: "Demo",
+      region: "US",
+      timezone: "America/Los_Angeles",
+      timezoneSource: "parent",
+      parents: [{ id: "parent-1", email: "demo@osratech.com" }],
+      children: [
+        {
+          id: CHILD_ID,
+          displayName: "Alex",
+          usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+          usageCutoverAt: new Date("2026-12-13T08:00:00.000Z"),
+          devices: [],
+          consents: [],
+        },
+      ],
+    });
+    prismaMock.appUsageLocalDaily.findMany.mockResolvedValue([]);
+
+    // Mutant: omitting usageCutoverAt from the destructuring in GET /v1/family/me leaks it in both collections.
+    const res = await app.inject({ method: "GET", url: "/v1/family/me", headers: authHeader(app) });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect("usageLocalStartDay" in body.children[0]).toBe(false);
+    expect("usageCutoverAt" in body.children[0]).toBe(false);
+    expect("usageLocalStartDay" in body.family.children[0]).toBe(false);
+    expect("usageCutoverAt" in body.family.children[0]).toBe(false);
+    await app.close();
+  });
 });
 
 

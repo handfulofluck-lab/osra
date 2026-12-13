@@ -146,14 +146,14 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("applyRetention deletes raw rows older than RETENTION_DAYS, location pings at the 30-day default of #238, and rollups older than ROLLUP_RETENTION_DAYS, binding the instant from JS", async () => {
-    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 2 });
     }
     const now = new Date("2026-10-16T02:00:00Z");
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     // #841: the url rows are deleted a second time against the 90-day site-name window; both counts
     // add into `activityEvents`, so the mock's 2 + 2 is reported as 4.
-    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, alerts: 2, alertLocations: expect.any(Number) });
+    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number) });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the
@@ -165,6 +165,7 @@ describe("usage model — reads and rollup", () => {
     expect(prismaMock.locationPing.deleteMany).toHaveBeenCalledWith({ where: { timestamp: { lt: locationCutoff } } });
     expect(prismaMock.appUsageDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     expect(prismaMock.appUsageLocalDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
+    expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });
     // A too-short window is refused (never below 7 days), and rollups never outlive-less than raw.
     const guard = await applyRetention(now, { RETENTION_DAYS: "1", ROLLUP_RETENTION_DAYS: "3" } as NodeJS.ProcessEnv);
     expect(guard.activityEvents).toBe(4);
@@ -328,7 +329,7 @@ describe("usage model — reads and rollup", () => {
       "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
       // #1531: the mute rows are child-scoped and must be erased with the child.
       "socialSenderMute", "socialEvent", "installRequest",
-      "webVisit", "appUsageDaily", "appUsageLocalDaily", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
+      "webVisit", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
     ]);
   });
 });
