@@ -7,6 +7,11 @@ import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
+import {
+  allocateMinutesProportionally,
+  splitIntervalAcrossLocalDays,
+  type ValidatedUsageWindow,
+} from "./usageWindows.js";
 
 /**
  * Phase 2c (ADR-0013): the durable usage model.
@@ -30,7 +35,7 @@ import { isValidTimeZone, localParts } from "./digestSchedule.js";
 export const DEVICE_TOTAL_APP = "*";
 
 /** A phone cannot sensibly report more apps than this in one tick; beyond it the payload is a bug. */
-const MAX_APP_USAGE_ENTRIES = 200;
+const MAX_APP_USAGE_ENTRIES = 300;
 
 /** Every minute of one day: a larger per-app figure is a broken counter, not a longer day. */
 const MAX_MINUTES_PER_DAY = 1440;
@@ -281,6 +286,161 @@ export async function recordUsageTelemetry(
   }
 }
 
+/** Process counter for #1729 overlapping-window refusals (counter-only observability, zero content). */
+let usageWindowOverlapRejectedCount = 0;
+
+export function getUsageWindowOverlapRejectedCount(): number {
+  return usageWindowOverlapRejectedCount;
+}
+
+export function resetUsageWindowOverlapRejectedCountForTest(): void {
+  usageWindowOverlapRejectedCount = 0;
+}
+
+export interface UsageWindowsIngestResult {
+  accepted: number;
+  duplicate: number;
+  overlapRejected: number;
+  acceptedTodayUtcMinutes: number;
+}
+
+function buildWindowDailyRows(
+  window: ValidatedUsageWindow,
+  timeZone?: string | null,
+): DailyMinutes[] {
+  const segments = splitIntervalAcrossLocalDays(window.startedAt, window.endedAt, timeZone);
+  const aggregated = new Map<string, DailyMinutes>();
+  const add = (day: Date, app: string, minutes: number) => {
+    if (minutes <= 0) return;
+    const key = `${dayKey(day)}|${app}`;
+    const existing = aggregated.get(key);
+    if (existing) existing.minutes += minutes;
+    else aggregated.set(key, { day, app, minutes });
+  };
+
+  if (window.totalMinutes > 0) {
+    const splitTotal = allocateMinutesProportionally(Math.min(Math.round(window.totalMinutes), MAX_MINUTES_PER_DAY), segments);
+    for (let i = 0; i < segments.length; i += 1) {
+      add(segments[i].day, DEVICE_TOTAL_APP, splitTotal[i]);
+    }
+  }
+
+  for (const entry of window.appUsage.slice(0, MAX_APP_USAGE_ENTRIES)) {
+    const app = typeof entry?.packageId === "string" ? entry.packageId.trim().slice(0, 200) : "";
+    const raw = typeof entry?.minutes === "number" && Number.isFinite(entry.minutes) ? Math.round(entry.minutes) : 0;
+    const minutes = Math.min(raw, MAX_MINUTES_PER_DAY);
+    if (!app || app === DEVICE_TOTAL_APP || !(minutes > 0)) continue;
+    const splitApp = allocateMinutesProportionally(minutes, segments);
+    for (let i = 0; i < segments.length; i += 1) {
+      add(segments[i].day, app, splitApp[i]);
+    }
+  }
+
+  return [...aggregated.values()];
+}
+
+/**
+ * #1729: ingests dated telemetry windows inside one transaction per batch with two server-side guards:
+ *  1. Exact `(deviceId, windowId)` idempotence (replays after dropped HTTP responses add 0 minutes).
+ *  2. Per-device overlap refusal (a window whose `[startedAt, endedAt)` overlaps an already-accepted
+ *     window for the same device is refused, adding 0 minutes and incrementing only a counter).
+ *
+ * Each accepted window is proportionally split across `calendar.timeZone` (or UTC when `calendar == null`)
+ * using millisecond overlap and largest-remainder rounding, then written in the same transaction as its
+ * `UsageTelemetryWindow` row.
+ */
+export async function recordUsageTelemetryWindows(
+  childId: string,
+  deviceId: string,
+  windows: ReadonlyArray<ValidatedUsageWindow>,
+  at: Date,
+  calendar: FamilyUsageCalendar | null,
+): Promise<UsageWindowsIngestResult> {
+  if (windows.length === 0) {
+    return { accepted: 0, duplicate: 0, overlapRejected: 0, acceptedTodayUtcMinutes: 0 };
+  }
+  const todayUtcKey = dayKey(utcDay(at));
+
+  return prisma.$transaction(async (tx) => {
+    // Serialize concurrent uploads from the same device so two parallel retries cannot race the overlap check.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-telemetry:${deviceId}`}))`;
+
+    let accepted = 0;
+    let duplicate = 0;
+    let overlapRejected = 0;
+    let acceptedTodayUtcMinutes = 0;
+
+    for (const w of windows) {
+      const existingById = await tx.usageTelemetryWindow.findUnique({
+        where: { deviceId_windowId: { deviceId, windowId: w.windowId } },
+        select: { windowId: true },
+      });
+      if (existingById) {
+        duplicate += 1;
+        continue;
+      }
+
+      const overlapWhere =
+        w.startedAt.getTime() < w.endedAt.getTime()
+          ? { deviceId, startedAt: { lt: w.endedAt }, endedAt: { gt: w.startedAt } }
+          : { deviceId, startedAt: { lte: w.startedAt }, endedAt: { gte: w.startedAt } };
+      const overlapping = await tx.usageTelemetryWindow.findFirst({
+        where: overlapWhere,
+        select: { windowId: true },
+      });
+      if (overlapping) {
+        overlapRejected += 1;
+        usageWindowOverlapRejectedCount += 1;
+        continue;
+      }
+
+      await tx.usageTelemetryWindow.create({
+        data: {
+          deviceId,
+          windowId: w.windowId,
+          childId,
+          childLocalDate: w.childLocalDate,
+          startedAt: w.startedAt,
+          endedAt: w.endedAt,
+        },
+      });
+      accepted += 1;
+
+      const rows = buildWindowDailyRows(w, calendar?.timeZone);
+      if (rows.length === 0) continue;
+
+      if (calendar) {
+        const startDay = calendar.startDay;
+        if (startDay) {
+          const localRows = rows.filter((r) => r.day >= startDay);
+          const preLocalRows = rows.filter((r) => r.day < startDay);
+          if (localRows.length > 0) {
+            await addLocalMinutes(tx, childId, deviceId, startDay, localRows, "telemetryMinutes");
+          }
+          for (const row of preLocalRows) {
+            await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+          }
+        } else {
+          let earliestDay = rows[0].day;
+          for (const row of rows) {
+            if (row.day < earliestDay) earliestDay = row.day;
+          }
+          await addLocalMinutes(tx, childId, deviceId, earliestDay, rows, "telemetryMinutes");
+        }
+      } else {
+        for (const row of rows) {
+          await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+          if (row.app === DEVICE_TOTAL_APP && dayKey(row.day) === todayUtcKey) {
+            acceptedTodayUtcMinutes += row.minutes;
+          }
+        }
+      }
+    }
+
+    return { accepted, duplicate, overlapRejected, acceptedTodayUtcMinutes };
+  });
+}
+
 /**
  * Today's screen time for a child from the durable table: the device totals when any device reported
  * one, else the per-app sum. Used when the Redis `usage:child:<id>:<day>` cache is missing (flushed,
@@ -486,6 +646,8 @@ export interface RetentionResult {
   socialEvents: number;
   locationPings: number;
   usageDays: number;
+  /** #1729: accepted telemetry window dedupe rows pruned under `RETENTION_DAYS`. */
+  usageTelemetryWindows: number;
   /** Play decision 10 B: alerts older than `ALERT_RETENTION_DAYS` (365, never raised). */
   alerts: number;
   /**
@@ -510,7 +672,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
-  const [a, url, w, s, l, u, localUsage, al] = await Promise.all([
+  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
     prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
@@ -520,6 +682,8 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
     prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
     prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
+    // #1729: telemetry window dedupe rows follow `RETENTION_DAYS`.
+    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
     prisma.alert.deleteMany({
@@ -557,6 +721,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     socialEvents: s.count,
     locationPings: l.count,
     usageDays: u.count + localUsage.count,
+    usageTelemetryWindows: tw?.count ?? 0,
     alerts: al.count,
     alertLocations,
   };
@@ -581,6 +746,7 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "webVisit",
   "appUsageDaily",
   "appUsageLocalDaily",
+  "usageTelemetryWindow",
   "device",
   "ruleSet",
   "geofence",
@@ -626,6 +792,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.webVisit.deleteMany({ where: { childId } }),
     prisma.appUsageDaily.deleteMany({ where: { childId } }),
     prisma.appUsageLocalDaily.deleteMany({ where: { childId } }),
+    prisma.usageTelemetryWindow.deleteMany({ where: { childId } }),
     prisma.device.deleteMany({ where: { childId } }),
     prisma.ruleSet.deleteMany({ where: { childId } }),
     prisma.geofence.deleteMany({ where: { childId } }),

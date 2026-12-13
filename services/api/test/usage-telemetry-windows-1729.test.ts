@@ -1,0 +1,551 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deviceRoutes } from "../src/routes/devices.js";
+import { getRedis } from "../src/redis.js";
+import {
+  CHILD_SCOPED_DELETE_ORDER,
+  DEVICE_TOTAL_APP,
+  applyRetention,
+  eraseChildData,
+  getUsageWindowOverlapRejectedCount,
+  resetUsageWindowOverlapRejectedCountForTest,
+} from "../src/lib/usageModel.js";
+import {
+  allocateMinutesProportionally,
+  splitIntervalAcrossLocalDays,
+} from "../src/lib/usageWindows.js";
+import { MockRedis, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+
+vi.mock("../src/db.js", async () => {
+  const { prismaMock } = await import("./helpers.js");
+  return { prisma: prismaMock };
+});
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
+
+interface StoredWindow {
+  deviceId: string;
+  windowId: string;
+  childId: string;
+  childLocalDate: Date;
+  startedAt: Date;
+  endedAt: Date;
+}
+
+function wireInMemoryWindowStore() {
+  const stored: StoredWindow[] = [];
+  prismaMock.usageTelemetryWindow.findUnique.mockImplementation(
+    async ({ where }: { where: { deviceId_windowId: { deviceId: string; windowId: string } } }) => {
+      const { deviceId, windowId } = where.deviceId_windowId;
+      return stored.find((w) => w.deviceId === deviceId && w.windowId === windowId) ?? null;
+    },
+  );
+  prismaMock.usageTelemetryWindow.findFirst.mockImplementation(
+    async ({ where }: { where: { deviceId: string; startedAt?: { lt?: Date; lte?: Date }; endedAt?: { gt?: Date; gte?: Date } } }) => {
+      return (
+        stored.find((w) => {
+          if (w.deviceId !== where.deviceId) return false;
+          if (where.startedAt?.lt && !(w.startedAt.getTime() < where.startedAt.lt.getTime())) return false;
+          if (where.startedAt?.lte && !(w.startedAt.getTime() <= where.startedAt.lte.getTime())) return false;
+          if (where.endedAt?.gt && !(w.endedAt.getTime() > where.endedAt.gt.getTime())) return false;
+          if (where.endedAt?.gte && !(w.endedAt.getTime() >= where.endedAt.gte.getTime())) return false;
+          return true;
+        }) ?? null
+      );
+    },
+  );
+  prismaMock.usageTelemetryWindow.create.mockImplementation(
+    async ({ data }: { data: StoredWindow }) => {
+      stored.push(data);
+      return data;
+    },
+  );
+  return stored;
+}
+
+describe("#1729 pure family-calendar window splitting and proportional rounding", () => {
+  it("splits an interval ending at exact local midnight onto day D only (0 ms on day D+1)", () => {
+    // Asia/Dubai is UTC+4: 2026-12-12 23:30..24:00 local == 2026-12-12T19:30:00Z..20:00:00Z
+    const segs = splitIntervalAcrossLocalDays(
+      new Date("2026-12-12T19:30:00.000Z"),
+      new Date("2026-12-12T20:00:00.000Z"),
+      "Asia/Dubai",
+    );
+    // Mutant: using inclusive end-day check leaks a 0-ms or non-zero slice onto 2026-12-13.
+    expect(segs).toEqual([{ day: new Date("2026-12-12T00:00:00.000Z"), durationMs: 30 * 60_000 }]);
+  });
+
+  it("splits across DST spring-forward (23h) and fall-back (25h) midnights in America/New_York", () => {
+    // 2026-03-08 is US spring-forward (EST UTC-5 -> EDT UTC-4 at 02:00 local).
+    // Midnight between Mar 8 and Mar 9 is 2026-03-09T04:00:00Z (23h after 2026-03-08T05:00:00Z).
+    const springSegs = splitIntervalAcrossLocalDays(
+      new Date("2026-03-09T03:45:00.000Z"), // 23:45 EDT on Mar 8
+      new Date("2026-03-09T04:15:00.000Z"), // 00:15 EDT on Mar 9
+      "America/New_York",
+    );
+    expect(springSegs).toEqual([
+      { day: new Date("2026-03-08T00:00:00.000Z"), durationMs: 15 * 60_000 },
+      { day: new Date("2026-03-09T00:00:00.000Z"), durationMs: 15 * 60_000 },
+    ]);
+
+    // 2026-11-01 is US fall-back (EDT UTC-4 -> EST UTC-5 at 02:00 local).
+    // Midnight between Nov 1 and Nov 2 is 2026-11-02T05:00:00Z (25h after 2026-11-01T04:00:00Z).
+    const fallSegs = splitIntervalAcrossLocalDays(
+      new Date("2026-11-02T04:40:00.000Z"), // 23:40 EST on Nov 1
+      new Date("2026-11-02T05:20:00.000Z"), // 00:20 EST on Nov 2
+      "America/New_York",
+    );
+    // Mutant: adding a naive 24h offset from midnight shifts the split to 04:00Z and misattributes all 40m to Nov 2.
+    expect(fallSegs).toEqual([
+      { day: new Date("2026-11-01T00:00:00.000Z"), durationMs: 20 * 60_000 },
+      { day: new Date("2026-11-02T00:00:00.000Z"), durationMs: 20 * 60_000 },
+    ]);
+  });
+
+  it("allocates minutes proportionally with largest-remainder rounding and preserves exact sums", () => {
+    const twoEqual = [
+      { day: new Date("2026-12-12T00:00:00.000Z"), durationMs: 20 * 60_000 },
+      { day: new Date("2026-12-13T00:00:00.000Z"), durationMs: 20 * 60_000 },
+    ];
+    expect(allocateMinutesProportionally(11, twoEqual)).toEqual([6, 5]);
+    expect(allocateMinutesProportionally(7, twoEqual)).toEqual([4, 3]);
+    expect(allocateMinutesProportionally(4, twoEqual)).toEqual([2, 2]);
+
+    const oneThirdTwoThirds = [
+      { day: new Date("2026-12-12T00:00:00.000Z"), durationMs: 10 * 60_000 },
+      { day: new Date("2026-12-13T00:00:00.000Z"), durationMs: 20 * 60_000 },
+    ];
+    // 10 * 1/3 = 3.333, 10 * 2/3 = 6.667 -> largest remainder goes to second segment: [3, 7] (sum = 10).
+    // Mutant: Math.floor loses 1 minute (sum = 9); Math.round on 50/50 invents 1 minute (sum = 12).
+    expect(allocateMinutesProportionally(10, oneThirdTwoThirds)).toEqual([3, 7]);
+  });
+});
+
+describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    resetUsageWindowOverlapRejectedCountForTest();
+    const redis = getRedis() as unknown as MockRedis;
+    redis.get.mockResolvedValue(null);
+    redis.set.mockResolvedValue("OK");
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "online",
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.device.update.mockResolvedValue({});
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.child.findUnique.mockResolvedValue({
+      usageLocalStartDay: new Date("2026-12-10T00:00:00.000Z"),
+      family: { timezone: "Asia/Dubai", timezoneSource: "parent" },
+    });
+    prismaMock.child.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.appUsageLocalDaily.upsert.mockResolvedValue({});
+    prismaMock.appUsageDaily.upsert.mockResolvedValue({});
+  });
+
+  it("isolates two dated windows across midnight instead of crediting both to receipt date, and ignores dual-sent legacy fields", async () => {
+    wireInMemoryWindowStore();
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T20:35:00.000Z")); // 2026-12-13 00:35 Asia/Dubai
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          // Transitional dual-send: legacy fields present alongside usageWindows must be ignored.
+          totalMinutes: 50,
+          appUsage: [{ packageId: "com.google.android.youtube", minutes: 50 }],
+          childLocalDate: "2026-12-13",
+          usageWindows: [
+            {
+              windowId: "android:1765567800000-1765569600000",
+              startedAt: "2026-12-12T19:30:00.000Z", // 23:30 Dubai (Dec 12)
+              endedAt: "2026-12-12T20:00:00.000Z",   // 00:00 Dubai (Dec 13 exclusive)
+              childLocalDate: "2026-12-12",
+              totalMinutes: 30,
+              appUsage: [{ packageId: "com.google.android.youtube", minutes: 30 }],
+            },
+            {
+              windowId: "android:1765569600000-1765570800000",
+              startedAt: "2026-12-12T20:00:00.000Z", // 00:00 Dubai (Dec 13)
+              endedAt: "2026-12-12T20:20:00.000Z",   // 00:20 Dubai (Dec 13)
+              childLocalDate: "2026-12-13",
+              totalMinutes: 20,
+              appUsage: [{ packageId: "com.google.android.youtube", minutes: 20 }],
+            },
+          ],
+        },
+      });
+      expect(res.statusCode).toBe(202);
+      // Mutant: crediting at receipt date writes all 50m to 2026-12-13; dual-counting writes 100m.
+      const writes = prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.telemetryMinutes,
+      ]);
+      expect(writes).toEqual([
+        ["2026-12-12", DEVICE_TOTAL_APP, 30],
+        ["2026-12-12", "com.google.android.youtube", 30],
+        ["2026-12-13", DEVICE_TOTAL_APP, 20],
+        ["2026-12-13", "com.google.android.youtube", 20],
+      ]);
+      // Redis snapshot strips usageWindows while keeping childLocalDate.
+      const redis = getRedis() as unknown as MockRedis;
+      const cachedCall = redis.set.mock.calls.find(([k]) => k === "device:dev-1:telemetry");
+      expect(cachedCall).toBeDefined();
+      const cachedBlob = JSON.parse(String(cachedCall![1]));
+      expect(cachedBlob.childLocalDate).toBe("2026-12-13");
+      expect(cachedBlob.usageWindows).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("proportionally splits a cross-TZ child window that straddles family midnight without losing or inventing minutes", async () => {
+    wireInMemoryWindowStore();
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T20:25:00.000Z"));
+    try {
+      // Child in America/New_York (14:40-15:20 EST on Dec 12) -> single child day,
+      // but crosses Asia/Dubai midnight (23:40 Dec 12 .. 00:20 Dec 13, 50/50 overlap).
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          childLocalDate: "2026-12-12",
+          usageWindows: [
+            {
+              windowId: "android:ny-cross-dubai-midnight",
+              startedAt: "2026-12-12T19:40:00.000Z",
+              endedAt: "2026-12-12T20:20:00.000Z",
+              childLocalDate: "2026-12-12",
+              totalMinutes: 11,
+              appUsage: [{ packageId: "com.example.game", minutes: 7 }],
+            },
+          ],
+        },
+      });
+      expect(res.statusCode).toBe(202);
+      const writes = prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.telemetryMinutes,
+      ]);
+      expect(writes).toEqual([
+        ["2026-12-12", DEVICE_TOTAL_APP, 6],
+        ["2026-12-13", DEVICE_TOTAL_APP, 5],
+        ["2026-12-12", "com.example.game", 4],
+        ["2026-12-13", "com.example.game", 3],
+      ]);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("retry after dropped response with a later now adds 0 minutes for exact replayed windowId", async () => {
+    wireInMemoryWindowStore();
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T10:15:00.000Z"));
+    try {
+      const payload = {
+        childLocalDate: "2026-12-12",
+        usageWindows: [
+          {
+            windowId: "android:1765533600000-1765534500000",
+            startedAt: "2026-12-12T10:00:00.000Z",
+            endedAt: "2026-12-12T10:15:00.000Z",
+            childLocalDate: "2026-12-12",
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.read", minutes: 15 }],
+          },
+        ],
+      };
+      const first = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload,
+      });
+      expect(first.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert).toHaveBeenCalledTimes(2);
+
+      // Response dropped; 10 minutes pass ("new now") and phone replays the exact sealed batch.
+      vi.setSystemTime(new Date("2026-12-12T10:25:00.000Z"));
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      const replay = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload,
+      });
+      expect(replay.statusCode).toBe(202);
+      // Mutant: missing UsageTelemetryWindow dedupe double-counts 15m on replay.
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("second guard refuses an overlapping window with a different windowId (adds 0 minutes, counter-only log) while allowing adjacent windows and other devices", async () => {
+    const stored = wireInMemoryWindowStore();
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T10:30:00.000Z"));
+    try {
+      // Accept [10:00, 10:15) on dev-1.
+      const r1 = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [
+            {
+              windowId: "android:1000-1015",
+              startedAt: "2026-12-12T10:00:00.000Z",
+              endedAt: "2026-12-12T10:15:00.000Z",
+              childLocalDate: "2026-12-12",
+              totalMinutes: 15,
+              appUsage: [{ packageId: "com.example.vid", minutes: 15 }],
+            },
+          ],
+        },
+      });
+      expect(r1.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert).toHaveBeenCalledTimes(2);
+
+      // Recomputed retry with a wider end time [10:00, 10:25) and a NEW windowId -> must be refused!
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      const rOverlap = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [
+            {
+              windowId: "android:1000-1025-recomputed",
+              startedAt: "2026-12-12T10:00:00.000Z",
+              endedAt: "2026-12-12T10:25:00.000Z",
+              childLocalDate: "2026-12-12",
+              totalMinutes: 25,
+              appUsage: [{ packageId: "com.example.vid", minutes: 25 }],
+            },
+          ],
+        },
+      });
+      expect(rOverlap.statusCode).toBe(202);
+      // Mutant: skipping overlap check credits 25m on top of 15m (40m total).
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+      expect(stored.map((w) => w.windowId)).toEqual(["android:1000-1015"]);
+      expect(getUsageWindowOverlapRejectedCount()).toBe(1);
+      // Advisory xact lock serializes concurrent uploads per device before checking overlaps.
+      expect(prismaMock.$executeRaw).toHaveBeenCalledWith(
+        expect.anything(),
+        "usage-telemetry:dev-1",
+      );
+
+      // Adjacent non-overlapping window [10:15, 10:25) on dev-1 MUST succeed!
+      const rAdj = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [
+            {
+              windowId: "android:1015-1025",
+              startedAt: "2026-12-12T10:15:00.000Z",
+              endedAt: "2026-12-12T10:25:00.000Z",
+              childLocalDate: "2026-12-12",
+              totalMinutes: 10,
+              appUsage: [{ packageId: "com.example.vid", minutes: 10 }],
+            },
+          ],
+        },
+      });
+      expect(rAdj.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert).toHaveBeenCalledTimes(2);
+
+      // Same interval [10:00, 10:15) on a DIFFERENT device dev-2 MUST succeed!
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      prismaMock.device.findUnique.mockResolvedValueOnce({
+        id: "dev-2",
+        childId: "child-1",
+        status: "online",
+        child: { familyId: "fam-1" },
+      });
+      const rOtherDev = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-2/telemetry",
+        headers: deviceHeader(app, { deviceId: "dev-2", childId: "child-1", familyId: "fam-1" }),
+        payload: {
+          usageWindows: [
+            {
+              windowId: "android:1000-1015",
+              startedAt: "2026-12-12T10:00:00.000Z",
+              endedAt: "2026-12-12T10:15:00.000Z",
+              childLocalDate: "2026-12-12",
+              totalMinutes: 15,
+              appUsage: [{ packageId: "com.example.vid", minutes: 15 }],
+            },
+          ],
+        },
+      });
+      expect(rOtherDev.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("keeps the legacy upload path working when usageWindows is omitted", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T20:35:00.000Z")); // 2026-12-13 00:35 Dubai
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          totalMinutes: 12,
+          appUsage: [{ packageId: "com.example.legacy", minutes: 12 }],
+        },
+      });
+      expect(res.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+        arg.create.day.toISOString().slice(0, 10),
+        arg.create.app,
+        arg.create.telemetryMinutes,
+      ])).toEqual([
+        ["2026-12-13", DEVICE_TOTAL_APP, 12],
+        ["2026-12-13", "com.example.legacy", 12],
+      ]);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("rejects out-of-bounds usageWindows (>14 windows, reversed bounds, future, stale, invalid calendar date)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T12:00:00.000Z"));
+    try {
+      const makeWin = (i: number) => ({
+        windowId: `w-${i}`,
+        startedAt: "2026-12-12T10:00:00.000Z",
+        endedAt: "2026-12-12T10:05:00.000Z",
+        childLocalDate: "2026-12-12",
+        totalMinutes: 5,
+        appUsage: [],
+      });
+      // >14 windows
+      const r15 = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: { usageWindows: Array.from({ length: 15 }, (_, i) => makeWin(i)) },
+      });
+      expect(r15.statusCode).toBe(400);
+
+      // Reversed timestamps
+      const rRev = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [{
+            ...makeWin(1),
+            startedAt: "2026-12-12T11:00:00.000Z",
+            endedAt: "2026-12-12T10:00:00.000Z",
+          }],
+        },
+      });
+      expect(rRev.statusCode).toBe(400);
+
+      // Future > 15m
+      const rFut = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [{
+            ...makeWin(2),
+            startedAt: "2026-12-12T12:10:00.000Z",
+            endedAt: "2026-12-12T12:30:00.000Z",
+          }],
+        },
+      });
+      expect(rFut.statusCode).toBe(400);
+
+      // Older than 30 days
+      const rOld = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [{
+            ...makeWin(3),
+            startedAt: "2026-11-01T10:00:00.000Z",
+            endedAt: "2026-11-01T10:05:00.000Z",
+            childLocalDate: "2026-11-01",
+          }],
+        },
+      });
+      expect(rOld.statusCode).toBe(400);
+
+      // Impossible calendar date
+      const rBadDate = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: {
+          usageWindows: [{ ...makeWin(4), childLocalDate: "2026-02-31" }],
+        },
+      });
+      expect(rBadDate.statusCode).toBe(400);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
+  it("prunes UsageTelemetryWindow under RETENTION_DAYS and erases it in eraseChildData", async () => {
+    expect(CHILD_SCOPED_DELETE_ORDER).toContain("usageTelemetryWindow");
+
+    for (const m of [
+      "activityEvent", "webVisit", "socialEvent", "locationPing",
+      "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert",
+    ] as const) {
+      prismaMock[m].deleteMany.mockResolvedValue({ count: 1 });
+    }
+    const now = new Date("2026-12-13T02:00:00.000Z");
+    const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+    const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
+    expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({
+      where: { createdAt: { lt: rawCutoff } },
+    });
+    expect(out.usageTelemetryWindows).toBe(1);
+
+    // GDPR erasure includes usageTelemetryWindow.
+    prismaMock.device.findMany.mockResolvedValue([]);
+    for (const model of CHILD_SCOPED_DELETE_ORDER) {
+      if (model === "child") prismaMock.child.delete.mockResolvedValue({ id: "child-1" });
+      else prismaMock[model].deleteMany.mockResolvedValue({ count: 1 });
+    }
+    const erased = await eraseChildData("child-1", 60);
+    expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { childId: "child-1" } });
+    expect(erased.rows.usageTelemetryWindow).toBe(1);
+  });
+});
