@@ -183,9 +183,11 @@ class BlockEscapeInstrumentedTest {
         forceStopTarget(target.packageName)
         syncBlockedPackages(emptyList())
         app.startActivity(target.intent)
+        val seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
         assertTrue(
-            "Allowed app ${target.packageName} must open before seeding Recents",
-            device.wait(Until.hasObject(By.pkg(target.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            "Allowed app ${target.packageName} must open before seeding Recents " +
+                "(currentPkg=${device.currentPackageName})",
+            seeded,
         )
         device.pressHome()
         assertTrue(
@@ -349,9 +351,11 @@ class BlockEscapeInstrumentedTest {
         device.wait(Until.gone(By.pkg(ownPkg)), 3_000L)
 
         app.startActivity(target.intent)
+        val reopened = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
         assertTrue(
-            "Unblocked app ${target.packageName} must open and stay visible (AB01)",
-            device.wait(Until.hasObject(By.pkg(target.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            "Unblocked app ${target.packageName} must open and stay visible " +
+                "(AB01; currentPkg=${device.currentPackageName})",
+            reopened,
         )
         assertTrue(
             "OSRA BlockActivity must not cover unblocked app ${target.packageName}",
