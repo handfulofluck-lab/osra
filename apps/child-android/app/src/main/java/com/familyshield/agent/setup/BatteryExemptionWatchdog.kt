@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.security.TamperAlertWorker
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -67,7 +68,11 @@ object BatteryExemptionWatchdog {
         val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrNull()
         val logged = runCatching { settings.batteryDropLogged() }.getOrNull()
 
-        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged)
+        // #1707: the validated parent confirmation of the MIUI PowerKeeper step. Unreadable is unknown, never
+        // "not attested": that would tell an attested family their battery step dropped.
+        val attested = runCatching { MiuiAutostartPolicy.isBatterySaverConfirmed(context) }.getOrNull()
+
+        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged, attested)
 
         if (BatteryExemptionWatch.authorizesWrites(verdict)) {
             runCatching { settings.setBatteryExemptObserved() }
@@ -83,11 +88,31 @@ object BatteryExemptionWatchdog {
         // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
         val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
         val paired = runCatching { settings.isPaired() }.getOrNull()
-        when (BatteryExemptionWatch.noticeAction(observedBefore, androidExemptNow, noticeShown, paired)) {
+        // #1707: "after a positive setup". While the required steps are still open the battery step is in front
+        // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
+        val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
+        val action = BatteryExemptionWatch.noticeAction(
+            observedExemptBefore = observedBefore,
+            androidExemptNow = androidExemptNow,
+            noticeShown = noticeShown,
+            paired = paired,
+            setupComplete = setupComplete,
+            powerKeeperAttested = attested,
+        )
+        when (action) {
             BatteryNoticeAction.SHOW -> {
                 // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
                 if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
                     runCatching { BatteryDropNotice.show(context) }
+                    // #1707: the parent is told in the same step, once per episode. The shown flag above is
+                    // the one gate for both, so the child notice and the parent alert cannot drift apart.
+                    runCatching {
+                        TamperAlertWorker.enqueue(
+                            context,
+                            TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
+                            eventAtMs = System.currentTimeMillis(),
+                        )
+                    }
                 }
             }
             BatteryNoticeAction.WITHDRAW -> {
@@ -97,6 +122,16 @@ object BatteryExemptionWatchdog {
             BatteryNoticeAction.NONE -> Unit
         }
         return verdict
+    }
+
+    /**
+     * Whether this pairing finished its required setup once. The upgrade seed runs first, exactly as the alert
+     * worker does, so a phone that was protected before this build counts as set up.
+     */
+    private suspend fun setupCompleteFor(context: Context, settings: AgentSettings): Boolean {
+        val deviceId = settings.deviceId()
+        SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
+        return SetupCompletionStore.isCompletedForDevice(context, deviceId)
     }
 
     /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */

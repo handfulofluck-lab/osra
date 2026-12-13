@@ -51,6 +51,7 @@ class SearchCapture internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val tracker = YouTubeSearchTracker()
+    private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
     private var lastBrowserReadAt = 0L
@@ -62,8 +63,43 @@ class SearchCapture internal constructor(
      */
     @Volatile var onAddressRead: ((pkg: String, address: String?) -> Boolean)? = null
 
+    /** Only a listed, visible foreground browser control can supply a visit for #1817. */
+    @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
+
     init {
-        consent.addListener { paused -> if (paused) tracker.clear() }
+        consent.addListener { paused ->
+            if (paused) {
+                tracker.clear()
+                appTracker.clearDraft()
+            }
+        }
+    }
+
+    /**
+     * #1815: lightweight click signal for submit buttons and search suggestion taps while an in-app
+     * or Google-app search draft is active. Zero tree walk; immediate no-op when no draft is held.
+     */
+    fun onViewClicked(
+        event: AccessibilityEvent,
+        nowMs: Long = System.currentTimeMillis(),
+        foregroundPackage: String? = null,
+    ) {
+        if (consent.isPaused() || !rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
+            appTracker.clearDraft()
+            return
+        }
+        if (!appTracker.hasDraft()) return
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val draftQuery = appTracker.activeDraftQueryFor(pkg) ?: return
+        val source = event.source ?: return
+        try {
+            val signal = AppSearchPolicy.classifyClick(snapshotNode(source), draftQuery)
+            appTracker.onClickSignal(pkg, signal, nowMs)
+        } catch (_: RuntimeException) {
+            // Stale node; never interrupt foreground UI.
+        } finally {
+            runCatching { source.recycle() }
+        }
     }
 
     fun onAccessibilityEvent(
@@ -72,26 +108,43 @@ class SearchCapture internal constructor(
         nowMs: Long = System.currentTimeMillis(),
         foregroundPackage: String? = null,
     ) {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            onViewClicked(event, nowMs = nowMs, foregroundPackage = foregroundPackage)
+            return
+        }
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val target = AppSearchPolicy.classifyPackage(pkg)
         if (consent.isPaused()) {
             tracker.clear()
+            appTracker.clearDraft()
             lastPackage = pkg
-            if (SearchQueryPolicy.isBrowser(pkg) || SearchQueryPolicy.isYoutubeApp(pkg)) {
+            if (target is AppSearchPolicy.Target.Browser ||
+                target is AppSearchPolicy.Target.YoutubeApp ||
+                target is AppSearchPolicy.Target.GoogleApp ||
+                target is AppSearchPolicy.Target.MonitoredApp
+            ) {
                 logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED, nowMs)
             }
             return
         }
         val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
+        val webSearchOn = rules.socialMonitoringEnabled(WEB_SEARCH_KEY)
         if (!youtubeOn) tracker.clear()
+        if (!webSearchOn) appTracker.clearDraft()
         if (pkg != lastPackage) {
-            // Leaving YouTube with a draft still in the field: it was never submitted, so it is dropped (osra#1331).
+            // Leaving YouTube or an app with an uncommitted draft: it was never submitted, so it is dropped (osra#1331).
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
+            appTracker.onPackageChanged(pkg)
             lastPackage = pkg
         }
-        val isYoutube = SearchQueryPolicy.isYoutubeApp(pkg)
-        val isBrowser = !isYoutube && SearchQueryPolicy.isBrowser(pkg)
-        if (!isYoutube && !isBrowser) return
-        if (isYoutube && !youtubeOn) {
+        if (target is AppSearchPolicy.Target.Excluded || target is AppSearchPolicy.Target.Unsupported) return
+        if (target is AppSearchPolicy.Target.YoutubeApp && !youtubeOn) {
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            return
+        }
+        if ((target is AppSearchPolicy.Target.GoogleApp ||
+                target is AppSearchPolicy.Target.MonitoredApp) && !webSearchOn
+        ) {
             logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
             return
         }
@@ -104,9 +157,15 @@ class SearchCapture internal constructor(
             onTier = { rootTier = it },
         )
         try {
-            when {
-                isYoutube -> onYoutube(event, pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
-                isBrowser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+            when (target) {
+                AppSearchPolicy.Target.YoutubeApp -> onYoutube(event, pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                AppSearchPolicy.Target.Browser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                AppSearchPolicy.Target.GoogleApp,
+                is AppSearchPolicy.Target.MonitoredApp,
+                -> onAppSearch(event, pkg, target, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                is AppSearchPolicy.Target.Unsupported,
+                AppSearchPolicy.Target.Excluded,
+                -> Unit
             }
         } catch (e: RuntimeException) {
             // A node can go stale between the event and the read; rate-limit and log only fixed exception class name.
@@ -232,25 +291,45 @@ class SearchCapture internal constructor(
             }
             lastBrowserReadAt = nowMs
             var sawListedBar = false
+            var sawFocusedListedBar = false
             var sawUnfocusedListedBar = false
+            val unfocusedListedBars = ArrayList<AddressBarReading>()
             for (id in SearchQueryPolicy.BROWSER_ADDRESS_BAR_IDS[pkg].orEmpty()) {
                 for (node in r.findAccessibilityNodeInfosByViewId(id)) {
                     sawListedBar = true
                     // A focused address bar is being edited; its text is a draft, not the page the child is on.
-                    if (node.isFocused) continue
+                    if (node.isFocused) {
+                        sawFocusedListedBar = true
+                        continue
+                    }
+                    // #1819 (Codex review): never read text from hidden or password-flagged controls.
+                    if (!node.isVisibleToUser || node.isPassword) continue
                     sawUnfocusedListedBar = true
-                    if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
-                        ?: continue
-                    sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
-                    return
+                    val address = node.text?.toString()
+                    if (onAddressRead?.invoke(pkg, address) == true) return
+                    onForegroundPageRead?.invoke(address)
+                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address)
+                    if (search != null) {
+                        sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
+                        return
+                    }
+                    unfocusedListedBars.add(
+                        AddressBarReading(
+                            viewId = node.viewIdResourceName,
+                            text = address,
+                            hint = node.hintText?.toString(),
+                        ),
+                    )
                 }
             }
             if (sawListedBar) {
-                val reason = if (sawUnfocusedListedBar) {
-                    SearchCaptureDiagPolicy.SkipReason.NO_QUERY
-                } else {
+                if (sawUnfocusedListedBar && tryResolveElidedBrowserSearch(pkg, r, unfocusedListedBars, allowLookalike = false, rootTier().wire, fgOverride, nowMs)) {
+                    return
+                }
+                val reason = if (!sawUnfocusedListedBar && sawFocusedListedBar) {
                     SearchCaptureDiagPolicy.SkipReason.BAR_FOCUSED
+                } else {
+                    SearchCaptureDiagPolicy.SkipReason.NO_QUERY
                 }
                 logSkipped(pkg, reason, nowMs)
                 return
@@ -263,11 +342,24 @@ class SearchCapture internal constructor(
                 logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.BAR_MISSING, nowMs)
                 return
             }
+            val unfocusedLookalikes = ArrayList<AddressBarReading>()
             for (node in candidates) {
-                if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
-                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
-                    ?: continue
-                sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
+                val address = node.text?.toString()
+                if (onAddressRead?.invoke(pkg, address) == true) return
+                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, address, allowLookalike = true)
+                if (search != null) {
+                    sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
+                    return
+                }
+                unfocusedLookalikes.add(
+                    AddressBarReading(
+                        viewId = node.viewIdResourceName,
+                        text = address,
+                        hint = node.hintText?.toString(),
+                    ),
+                )
+            }
+            if (tryResolveElidedBrowserSearch(pkg, r, unfocusedLookalikes, allowLookalike = true, rootTier().wire, fgOverride, nowMs)) {
                 return
             }
             logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NO_QUERY, nowMs)
@@ -276,17 +368,284 @@ class SearchCapture internal constructor(
         }
     }
 
+    private data class AddressBarReading(
+        val viewId: String?,
+        val text: String?,
+        val hint: String?,
+    )
+
+    /**
+     * #1819: fallback when an unfocused browser address bar does not expose a full `?q=` URL —
+     * either Shape 1 (host-only Custom Tab / elided bar on a search engine host) or Shape 2
+     * (committed search terms in the omnibox). Walks bounded page signals ONLY when an unfocused bar
+     * qualifies as one of those two shapes (never on regular non-search hosts like `scribd.com`).
+     */
+    private fun tryResolveElidedBrowserSearch(
+        pkg: String,
+        root: AccessibilityNodeInfo,
+        bars: List<AddressBarReading>,
+        allowLookalike: Boolean,
+        rootTier: String,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ): Boolean {
+        val hasHostOnly = bars.any { bar -> SearchQueryPolicy.searchEngineHost(bar.text) != null }
+        val hasOmnibox = bars.any { bar ->
+            SearchQueryPolicy.isOmniboxTermsBarId(bar.viewId) &&
+                SearchQueryPolicy.isOmniboxTermsCandidate(bar.text, bar.hint)
+        }
+        val shape = when {
+            hasHostOnly -> SearchCaptureDiagPolicy.ElidedShape.HOST_ONLY
+            hasOmnibox -> SearchCaptureDiagPolicy.ElidedShape.OMNIBOX
+            else -> SearchCaptureDiagPolicy.ElidedShape.NONE
+        }
+        if (shape == SearchCaptureDiagPolicy.ElidedShape.NONE) {
+            logElidedProbe(pkg, shape, titles = 0, fields = 0, nowMs = nowMs)
+            return false
+        }
+
+        val signals = collectBrowserPageSignals(pkg, root)
+        logElidedProbe(pkg, shape, titles = signals.pageTitles.size, fields = signals.inPageFields.size, nowMs = nowMs)
+        if (signals.pageTitles.isEmpty() && signals.inPageFields.isEmpty()) return false
+
+        for (bar in bars) {
+            val hostOnly = SearchQueryPolicy.hostOnlyBrowserSearch(
+                packageId = pkg,
+                viewId = bar.viewId,
+                addressBarText = bar.text,
+                signals = signals,
+                allowLookalike = allowLookalike,
+            )
+            if (hostOnly != null) {
+                sendBrowserSearch(pkg, hostOnly, SearchCaptureDiagPolicy.CaptureSource.BROWSER_HOST_ONLY, rootTier, fgOverride, nowMs)
+                return true
+            }
+        }
+        for (bar in bars) {
+            val omniboxTerms = SearchQueryPolicy.omniboxTermsBrowserSearch(
+                packageId = pkg,
+                viewId = bar.viewId,
+                addressBarText = bar.text,
+                addressBarHint = bar.hint,
+                signals = signals,
+                allowLookalike = allowLookalike,
+            )
+            if (omniboxTerms != null) {
+                sendBrowserSearch(pkg, omniboxTerms, SearchCaptureDiagPolicy.CaptureSource.BROWSER_OMNIBOX_TERMS, rootTier, fgOverride, nowMs)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun collectBrowserPageSignals(pkg: String, root: AccessibilityNodeInfo): SearchQueryPolicy.BrowserPageSignals {
+        val titles = LinkedHashSet<String>()
+        val inPageFields = ArrayList<SearchQueryPolicy.InPageField>()
+        for (titleId in listOf("$pkg:id/title_bar", "$pkg:id/custom_tab_title")) {
+            for (node in root.findAccessibilityNodeInfosByViewId(titleId).orEmpty()) {
+                if (titles.size >= MAX_PAGE_TITLES) break
+                if (!node.isVisibleToUser) continue
+                node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(titles::add)
+            }
+        }
+        val visited = intArrayOf(0)
+        walkBrowserPage(root, titles, inPageFields, insideWebView = false, depth = 0, visited = visited)
+        return SearchQueryPolicy.BrowserPageSignals(
+            pageTitles = titles.toList(),
+            inPageFields = inPageFields,
+        )
+    }
+
+    private fun walkBrowserPage(
+        node: AccessibilityNodeInfo,
+        titles: MutableSet<String>,
+        inPageFields: MutableList<SearchQueryPolicy.InPageField>,
+        insideWebView: Boolean,
+        depth: Int,
+        visited: IntArray,
+    ) {
+        if (depth > MAX_PAGE_DEPTH || visited[0] >= MAX_PAGE_NODES) return
+        if (titles.size >= MAX_PAGE_TITLES && inPageFields.size >= MAX_IN_PAGE_FIELDS) return
+        visited[0] += 1
+        if (!node.isVisibleToUser) return
+
+        val cls = node.className?.toString().orEmpty()
+        val isWebView = cls == "android.webkit.WebView" || cls.endsWith(".WebView")
+        if (isWebView && titles.size < MAX_PAGE_TITLES) {
+            node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(titles::add)
+            node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(titles::add)
+        }
+        val nowInWebView = insideWebView || isWebView
+        if (nowInWebView && inPageFields.size < MAX_IN_PAGE_FIELDS && !node.isFocused && !node.isPassword) {
+            val isEditable = node.isEditable || cls.endsWith("EditText")
+            if (isEditable) {
+                val raw = node.text?.toString()?.trim().orEmpty()
+                val hint = node.hintText?.toString()?.trim()
+                if (raw.isNotEmpty() && (hint == null || !raw.equals(hint, ignoreCase = true))) {
+                    val roleDesc = runCatching {
+                        node.extras?.getCharSequence(ROLE_DESCRIPTION_KEY)?.toString()
+                    }.getOrNull()
+                    val hasSearchRole = SearchQueryPolicy.isWebSearchBoxRole(
+                        viewId = node.viewIdResourceName,
+                        roleDescription = roleDesc,
+                        hint = hint,
+                        contentDescription = node.contentDescription?.toString(),
+                    )
+                    inPageFields.add(SearchQueryPolicy.InPageField(text = raw, hasSearchBoxRole = hasSearchRole))
+                }
+            }
+        }
+        for (i in 0 until node.childCount) {
+            if (visited[0] >= MAX_PAGE_NODES) return
+            val child = node.getChild(i) ?: continue
+            walkBrowserPage(child, titles, inPageFields, nowInWebView, depth + 1, visited)
+        }
+    }
+
     private fun collectAddressBarLike(node: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
         // The toolbar sits near the top of the tree; the page's own nodes below it can run to thousands, so the walk
         // stops at a shallow depth rather than reading the page every 750 ms.
         if (depth > MAX_TOOLBAR_DEPTH || out.size >= MAX_CANDIDATES) return
-        if (node.isVisibleToUser && !node.isFocused && SearchQueryPolicy.isAddressBarLikeId(node.viewIdResourceName)) {
+        if (node.isVisibleToUser && !node.isFocused && !node.isPassword && SearchQueryPolicy.isAddressBarLikeId(node.viewIdResourceName)) {
             out.add(node)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             collectAddressBarLike(child, out, depth + 1)
         }
+    }
+
+    /**
+     * #1815: committed search capture for the Google app, supported monitored apps, and scoped generic
+     * third-party apps. Never emits raw keystrokes, never exposes generic package names on wire or logs.
+     */
+    private fun onAppSearch(
+        event: AccessibilityEvent,
+        pkg: String,
+        target: AppSearchPolicy.Target,
+        root: () -> AccessibilityNodeInfo?,
+        rootTier: () -> AccessibilityRootHelper.RootTier,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ) {
+        val isStateChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+        val sourceSnap = event.source?.let { src ->
+            try {
+                snapshotNode(src)
+            } finally {
+                runCatching { src.recycle() }
+            }
+        }
+        val sourceIsFocusedSearch = sourceSnap != null &&
+            sourceSnap.isFocused &&
+            AppSearchPolicy.isSearchInputField(sourceSnap, target)
+
+        val r = root()
+        if (r == null) {
+            if (sourceIsFocusedSearch && sourceSnap != null) {
+                // Fallback when root is transiently null while typing: fail closed by marking
+                // hasResultsIndicator = true so a pre-existing tab/WebView is never mistaken for a transition.
+                val obs = AppSearchPolicy.ScreenObservation(
+                    focusedSearchField = sourceSnap,
+                    focusedSearchQuery = AppSearchPolicy.extractFieldQuery(sourceSnap, target),
+                    unfocusedSearchEchoes = emptyList(),
+                    sameEditableStillPresent = false,
+                    hasResultsIndicator = true,
+                    resultsTitleCandidates = emptyList(),
+                    googleDirectQuery = null,
+                )
+                appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                return
+            }
+            if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+            }
+            return
+        }
+        try {
+            val rootPkg = r.packageName?.toString()
+            if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, rootPkg)) {
+                if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
+                    logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs)
+                }
+                return
+            }
+            val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
+            collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
+            val rawObservation = AppSearchPolicy.observeScreen(
+                target = target,
+                nodes = snapshots,
+                activeDraftViewId = appTracker.activeDraftViewIdFor(pkg),
+            )
+            val observation = if (rawObservation.focusedSearchField == null && sourceIsFocusedSearch && sourceSnap != null) {
+                rawObservation.copy(
+                    focusedSearchField = sourceSnap,
+                    focusedSearchQuery = AppSearchPolicy.extractFieldQuery(sourceSnap, target),
+                )
+            } else {
+                rawObservation
+            }
+            val captured = appTracker.onScreenObserved(
+                packageId = pkg,
+                target = target,
+                observation = observation,
+                isWindowStateChanged = isStateChange,
+                nowMs = nowMs,
+            ) ?: return
+            Log.i(
+                TAG,
+                SearchCaptureDiagPolicy.formatCaptured(
+                    engine = captured.engine,
+                    source = captured.source,
+                    rootTier = rootTier().wire,
+                    fgOverride = fgOverride,
+                ),
+            )
+            send(captured.query, captured.engine)
+        } finally {
+            runCatching { r.recycle() }
+        }
+    }
+
+    private fun collectAppSnapshots(
+        node: AccessibilityNodeInfo,
+        out: MutableList<AppSearchPolicy.NodeSnapshot>,
+        depth: Int,
+        visited: IntArray,
+    ) {
+        if (depth > MAX_APP_DEPTH || visited[0] >= MAX_APP_NODES) return
+        visited[0] += 1
+        if (!node.isVisibleToUser) return
+        out.add(snapshotNode(node))
+        for (i in 0 until node.childCount) {
+            if (visited[0] >= MAX_APP_NODES) return
+            val child = node.getChild(i) ?: continue
+            collectAppSnapshots(child, out, depth + 1, visited)
+        }
+    }
+
+    private fun snapshotNode(node: AccessibilityNodeInfo): AppSearchPolicy.NodeSnapshot {
+        val roleDesc = runCatching {
+            node.extras?.getCharSequence(ROLE_DESCRIPTION_KEY)?.toString()
+        }.getOrNull()
+        val multiLine = runCatching { node.isMultiLine }.getOrDefault(false)
+        val inputType = runCatching { node.inputType }.getOrDefault(0)
+        return AppSearchPolicy.NodeSnapshot(
+            viewId = node.viewIdResourceName,
+            className = node.className?.toString(),
+            text = node.text?.toString(),
+            hintText = node.hintText?.toString(),
+            contentDescription = node.contentDescription?.toString(),
+            roleDescription = roleDesc,
+            isEditable = node.isEditable,
+            isFocused = node.isFocused,
+            isPassword = node.isPassword,
+            isVisibleToUser = node.isVisibleToUser,
+            isMultiLine = multiLine,
+            inputType = inputType,
+            isClickable = node.isClickable,
+        )
     }
 
     /**
@@ -307,8 +666,15 @@ class SearchCapture internal constructor(
             return
         }
         // YouTube keeps the bare query as its dedupe key, so the app field and a browser results page share it.
+        // #1815: browser Google searches also share a 60 s cross-surface dedupe scope with the Google app.
         val dedupeKey = if (search.engine == YOUTUBE_ENGINE) search.query else "${search.engine}:${search.query}"
-        if (tracker.accept(dedupeKey, nowMs)) {
+        val accepted = if (search.engine == GOOGLE_ENGINE) {
+            appTracker.accept(AppSearchPolicy.GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE, search.query, nowMs) &&
+                tracker.accept(dedupeKey, nowMs)
+        } else {
+            tracker.accept(dedupeKey, nowMs)
+        }
+        if (accepted) {
             Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
             send(search.query, search.engine)
         } else {
@@ -370,6 +736,20 @@ class SearchCapture internal constructor(
         }
     }
 
+    private fun logElidedProbe(
+        pkg: String,
+        shape: SearchCaptureDiagPolicy.ElidedShape,
+        titles: Int,
+        fields: Int,
+        nowMs: Long,
+    ) {
+        val key = "$pkg:elided_probe:${shape.wire}:$titles:$fields"
+        val decision = skipLogThrottle.evaluate(key, nowMs)
+        if (decision.emit) {
+            Log.i(TAG, SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles, fields))
+        }
+    }
+
     private fun logSkipped(
         pkg: String,
         reason: SearchCaptureDiagPolicy.SkipReason,
@@ -399,13 +779,21 @@ class SearchCapture internal constructor(
     private companion object {
         const val TAG = "SearchCapture"
         const val YOUTUBE_ENGINE = "youtube"
+        const val GOOGLE_ENGINE = "google"
         const val YOUTUBE_APP_KEY = "youtube"
         /** #1436: the parent's switch for web search engines (Google, Bing, …); absent means on. */
         const val WEB_SEARCH_KEY = "web_search"
         const val BROWSER_READ_INTERVAL_MS = 750L
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
+        const val MAX_APP_DEPTH = 18
+        const val MAX_APP_NODES = 160
         const val MAX_CANDIDATES = 40
+        const val MAX_PAGE_DEPTH = 20
+        const val MAX_PAGE_NODES = 250
+        const val MAX_PAGE_TITLES = 8
+        const val MAX_IN_PAGE_FIELDS = 8
+        const val ROLE_DESCRIPTION_KEY = "AccessibilityNodeInfo.roleDescription"
         val RETRY_DELAYS_MS = longArrayOf(0L, 5_000L, 30_000L, 120_000L)
     }
 }

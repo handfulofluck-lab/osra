@@ -22,8 +22,8 @@ import dagger.hilt.android.EntryPointAccessors
 /**
  * WorkManager wiring for the command poll (§14.2) and the fallback of a push wake-up (#319,
  * Decision 2). The fetch itself is [CommandPoller.pollOnce] — the same call the in-process wake-up
- * makes — so this worker only decides *when* it runs (the 60-second periodic job, or a one-shot
- * expedited [requestFetchNow]) and *what a failure means* (up to three retries).
+ * makes — so this worker only decides *when* it runs (the 15-minute periodic backstop job, or a
+ * one-shot expedited [requestFetchNow]) and *what a failure means* (up to three retries).
  *
  * Roadmap 5.8 (#353): the periodic run is skipped while [LocationService] is running, since that
  * service polls on the server's cadence ([IdleCadence.workerShouldPoll]); a run [requestFetchNow]
@@ -36,22 +36,26 @@ class CommandPollWorker(
 
     /** Runs one poll pass; a failed fetch is retried up to three attempts, then fails the work. */
     override suspend fun doWork(): Result {
-        recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
-        val wake = inputData.getBoolean(KEY_WAKE, false)
-        if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
-        val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         return try {
-            entryPoint.commandPoller().pollOnce()
-            Result.success()
-        } catch (e: Exception) {
-            Log.w(TAG, "command poll failed", e)
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+            recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
+            val wake = inputData.getBoolean(KEY_WAKE, false)
+            if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
+            val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            try {
+                entryPoint.commandPoller().pollOnce()
+                Result.success()
+            } catch (e: Exception) {
+                Log.w(TAG, "command poll failed", e)
+                if (runAttemptCount < 3) Result.retry() else Result.failure()
+            }
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
     /**
      * Expedited work runs as a foreground service below Android 12, and WorkManager refuses a worker
-     * that cannot describe its notification. Only [requestFetchNow] takes this path; the 60-second
+     * that cannot describe its notification. Only [requestFetchNow] takes this path; the 15-minute
      * periodic poll is never expedited. The channel is created here because the worker has no
      * `onCreate` and the wake may be the process's first work.
      */

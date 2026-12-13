@@ -3,9 +3,9 @@
 <resources>
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
-    <string name="accessibility_service_label">Aksesibilitas OSRA</string>
+    <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
     <string name="accessibility_description">OSRA memantau penggunaan aplikasi untuk menjalankan aturan durasi layar dari orang tuamu.</string>
-    <string name="device_admin_label">Kontrol orang tua OSRA</string>
+    <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
     <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
     <string name="reset_code_intro">%1$s butuh kode ini untuk masuk kembali ke akun OSRA mereka.</string>
@@ -121,7 +121,7 @@
     <string name="c05_grant_accessibility_title">Aksesibilitas</string>
     <string name="c05_grant_accessibility_why">Memungkinkan OSRA memblokir aplikasi dan menjaga batas waktu. OSRA tidak bisa bekerja tanpanya.</string>
     <string name="c05_grant_accessibility_button">Izinkan aksesibilitas</string>
-    <string name="setup_accessibility_settings_unavailable">Pengaturan Aksesibilitas tidak dapat dibuka. Buka Pengaturan → Aksesibilitas → Aplikasi yang diunduh → OSRA lalu aktifkan OSRA.</string>
+    <string name="setup_accessibility_settings_unavailable">Pengaturan Aksesibilitas tidak dapat dibuka. Buka Pengaturan → Aksesibilitas → Aplikasi yang diunduh → OSRA Kids lalu aktifkan OSRA Kids.</string>
     <string name="c05_grant_usage_title">Akses penggunaan</string>
     <string name="c05_grant_usage_why">Menghitung durasi layar tiap aplikasi agar batas waktunya tepat.</string>
     <string name="c05_grant_usage_button">Izinkan akses penggunaan</string>
@@ -282,9 +282,9 @@
     <string name="lock_paused_internet_body">Aplikasi belajar tetap bisa dipakai.</string>
     <string name="miui_popup_confirm_hint">Ponsel ini tidak melaporkan apakah pop-up latar belakang dan layar kunci sudah diizinkan. Buka Izin lainnya, aktifkan \"Tampilkan jendela pop-up saat berjalan di latar belakang\" dan \"Tampilkan di Layar kunci\", lalu konfirmasi di bawah.</string>
     <string name="miui_popup_confirm_button">Saya sudah mengaktifkan keduanya</string>
-    <string name="oem_hint_xiaomi_battery">Xiaomi: Pengaturan › Aplikasi › Kelola aplikasi › OSRA › Mulai otomatis Aktif, dan Penghemat baterai → Tidak ada pembatasan.</string>
-    <string name="oem_hint_xiaomi_overlay">Xiaomi: Pengaturan › Aplikasi › Kelola aplikasi › OSRA › Izin lainnya › Tampilkan jendela pop-up saat berjalan di latar belakang → Izinkan, dan Tampilkan di Layar kunci → Izinkan.</string>
-    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI bisa menonaktifkan layanan setelah ponsel dimulai ulang kecuali Mulai otomatis aktif untuk OSRA.</string>
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Pengaturan › Aplikasi › Kelola aplikasi › OSRA Kids › Mulai otomatis Aktif, dan Penghemat baterai → Tidak ada pembatasan.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Pengaturan › Aplikasi › Kelola aplikasi › OSRA Kids › Izin lainnya › Tampilkan jendela pop-up saat berjalan di latar belakang → Izinkan, dan Tampilkan di Layar kunci → Izinkan.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI bisa menonaktifkan layanan setelah ponsel dimulai ulang kecuali Mulai otomatis aktif untuk OSRA Kids.</string>
     <string name="miui_autostart_confirm_button">Selesai, keduanya aktif</string>
     <string name="miui_autostart_confirm_hint">Ponsel ini tidak dapat memeriksa \"Tidak ada pembatasan\" secara otomatis. Ketuk di bawah setelah Mulai otomatis dan Tidak ada pembatasan aktif.</string>
     <string name="miui_battery_part2_badge">Bagian 2 dari 2</string>
@@ -418,6 +418,8 @@
     <string name="c03_reply_granted_line">Orang tuamu memberimu tambahan durasi layar.</string>
     <string name="c03_reply_declined_title">Belum hari ini</string>
     <string name="c03_reply_declined_line">Orang tuamu belum menambahkan waktu tambahan sekarang.</string>
+    <string name="time_request_notice_approved">Orang tuamu menambahkan %1$s.</string>
+    <string name="time_request_notice_declined">Tidak hari ini. Tidak ada waktu yang ditambahkan.</string>
     <string name="c03_sent_to_line">Terkirim ke %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tidak ada batas durasi layar harian yang aktif sekarang.</string>
     <string name="c03_footer_honest">Kamu akan melihat jawabannya di Permintaan. Satu permintaan dalam satu waktu.</string>
@@ -484,7 +486,21 @@
     <string name="repair_confirm_body">Ponsel ini tidak akan lagi terlindungi atau dapat dikontrol (Kunci, Dering, dan peringatan) sampai Anda menghubungkannya kembali.</string>
     <string name="repair_confirm_proceed">Putuskan &amp; pasangkan ulang</string>
     <string name="repair_confirm_cancel">Batal</string>
+    <string name="repair_handoff_failed">Tidak dapat menyelesaikan pemasangan ulang. Coba lagi.</string>
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Pengaturan baterai berubah</string>
     <string name="battery_drop_notice_body">Ponsel Anda berhenti mengizinkan OSRA berjalan di latar belakang. Ketuk untuk mengatur baterai ke \"Tidak ada pembatasan\" lagi.</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">PIN minimal harus %1$s digit.</string>
+    <string name="pin_error_too_long">PIN maksimal %1$s digit.</string>
+    <string name="pin_error_digits_only">PIN hanya boleh berisi angka.</string>
+    <string name="pin_error_same_digit">Pilih PIN yang tidak terdiri dari angka yang sama semua.</string>
+    <string name="pin_error_weak">Pilih PIN yang tidak mudah ditebak.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Pengaturan › Baterai › Batas penggunaan latar belakang → tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis, lalu matikan \"Nonaktifkan apl yg tdk dipakai\".</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA Kids\" → Aktif. Jika mati sendiri, tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
+    <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA Kids\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA Kids\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
+    <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
+    <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
 </resources>

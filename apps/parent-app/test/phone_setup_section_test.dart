@@ -199,7 +199,7 @@ void main() {
     );
     expect(find.text('إعداد الهاتف'), findsOneWidget);
     expect(find.text('شاشة القفل · جاهز'), findsOneWidget);
-    expect(find.text('• خدمة إمكانية الوصول'), findsOneWidget);
+    expect(find.text('• خدمة إمكانية الوصول (تسهيل الاستخدام)'), findsOneWidget);
   });
 
   testWidgets('Arabic setup counts use the right plural forms', (tester) async {
@@ -249,7 +249,7 @@ void main() {
         .allMatches(block)
         .map((m) => m.group(1)!)
         .toList();
-    expect(shared.length, 14,
+    expect(shared.length, 15,
         reason:
             'the vocabulary grew or shrank; update the widget and this row together');
     expect(PhoneSetupSection.grantKeys, shared,

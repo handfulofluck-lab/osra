@@ -34,14 +34,14 @@ export async function runBlockedAttemptSummarySweep(
       category: { in: [...BLOCKED_GROUP_CATEGORIES] },
       createdAt: { gte: new Date(nowMs - LOOKBACK_MS) },
       heldDuringSetup: false,
-      // #1433: an answered access request is not waiting for anything. A summary that stamped it
-      // unacknowledged again put the card back on Home, where a parent could re-answer a decision
-      // they had already taken. Filtered here and guarded again below.
+      // A summary must never put an answered request back on Home (#1433, #1711).
       accessRequestResolution: { is: null },
+      timeRequestResolution: { is: null },
     },
     include: {
       child: { select: { familyId: true, displayName: true } },
       accessRequestResolution: { select: { alertId: true } },
+      timeRequestResolution: { select: { alertId: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -53,8 +53,7 @@ export async function runBlockedAttemptSummarySweep(
   const pushed: BlockedSummaryPushed[] = [];
 
   for (const row of rows) {
-    // Belt and braces with the `where` above: an answered request is never summarised.
-    if (row.accessRequestResolution) continue;
+    if (row.accessRequestResolution || row.timeRequestResolution) continue;
     const familyId = row.child?.familyId;
     if (!familyId || !row.childId) continue;
     const rawMeta = (row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
@@ -62,6 +61,8 @@ export async function runBlockedAttemptSummarySweep(
       : {}) as Record<string, unknown>;
     const group = parseBlockedGroup(rawMeta);
     if (!group?.summaryPending || !group.summaryDueAt) continue;
+    const isTimeRequest = rawMeta.requestType === "time";
+    if (isTimeRequest && (row.acknowledged || group.pushedCount > 0)) continue;
     const dueMs = Date.parse(group.summaryDueAt);
     if (!Number.isFinite(dueMs) || dueMs > nowMs) continue;
     const delta = (row.attemptCount ?? 1) - group.pushedCount;
@@ -91,18 +92,18 @@ export async function runBlockedAttemptSummarySweep(
       ...(willPush ? nextPushDelivery(rawMeta, nowIso) : { summaryGroupedInto: groupPush!.alertId }),
     };
     // Compare-and-set on the count: an attempt that lands during the sweep keeps its summary for the next tick.
-    // #1433 (Codex, 23:04): the answer can also land in that window. The read filtered answered rows out,
-    // but a parent who answers between this read and this write would still have the alert reset to unread
-    // and a summary pushed about a decision already taken — so the write re-checks the same condition and
-    // a lost race simply skips this row.
+    // A parent can also answer a request after the read. Recheck its resolution before changing unread state.
     const isAppAccessRequest =
       row.category === "app_blocked" &&
       (rawMeta.requestType === "access" ||
         (rawMeta.requestType == null && row.title === "Access requested"));
     const res = await prisma.alert.updateMany({
       where: {
-        id: row.id, attemptCount: row.attemptCount, accessRequestResolution: { is: null },
-        ...(isAppAccessRequest ? { acknowledged: false } : {}),
+        id: row.id,
+        attemptCount: row.attemptCount,
+        accessRequestResolution: { is: null },
+        timeRequestResolution: { is: null },
+        ...(isAppAccessRequest || isTimeRequest ? { acknowledged: false } : {}),
       },
       data: { acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
     });

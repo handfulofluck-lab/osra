@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 class FilterVpnService : VpnService() {
     @Inject lateinit var rules: RuleRepository
     @Inject lateinit var blocklist: BlocklistStore
+    @Inject lateinit var helplineReporter: HelplineAlertReporter
     @Inject lateinit var api: com.familyshield.agent.network.ApiService
     @Inject lateinit var settings: com.familyshield.agent.data.AgentSettings
     // S1 (osra-security#39): this service became a collector in #830/#841, so it is the one collector that
@@ -234,7 +235,7 @@ class FilterVpnService : VpnService() {
             serviceStopping = true
             try {
                 if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-                    TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+                    TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
                 }
             } finally {
                 transientResetController.handleServiceStopOnServiceThread()
@@ -317,6 +318,7 @@ class FilterVpnService : VpnService() {
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
             packLoaded = blocklist.packStored(),
             blockedCategories = wf?.blockedCategories ?: emptyList(),
+            helplineDomains = blocklist.helplineDomains().keys,
         )
     }
 
@@ -445,10 +447,25 @@ class FilterVpnService : VpnService() {
             val d = DnsFilterPolicy.decide(q.name, config)
             when (d.action) {
                 DnsFilterPolicy.Action.FORWARD -> {
-                    // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
-                    // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
-                    // later merge cannot drop the feature and leave the tests green.
-                    recordSiteVisit(q.name, blocked = false)
+                    // #1811 / #1827: helpline visits stay open and raise one deduped warning per
+                    // service/day, never write to browsing history (matching Windows), and do not
+                    // fire from a DNS lookup alone while Pause Internet / sinkhole-all drops traffic.
+                    val outcome = HelplinePolicy.vpnForwardOutcome(
+                        decision = d,
+                        pausedInternet = config.pausedInternet,
+                        sinkholeAll = mode == MODE_SINKHOLE_ALL,
+                    )
+                    if (outcome.reportHelplineAlert) {
+                        HelplinePolicy.matchDomain(q.name, blocklist.helplineDomains())?.let { serviceId ->
+                            helplineReporter.report(serviceId)
+                        }
+                    }
+                    if (outcome.recordSiteVisit) {
+                        // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
+                        // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
+                        // later merge cannot drop the feature and leave the tests green.
+                        recordSiteVisit(q.name, blocked = false)
+                    }
                     forward(query)
                 }
                 DnsFilterPolicy.Action.SINK -> {
@@ -697,7 +714,7 @@ class FilterVpnService : VpnService() {
             return
         }
         if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-            TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+            TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
         }
         val restartInstanceId = instanceId
         lifecycleHandler.post {

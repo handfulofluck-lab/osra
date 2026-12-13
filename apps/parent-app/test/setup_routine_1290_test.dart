@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -321,6 +322,68 @@ void main() {
     await _tap(tester, 'setupRoutineContinue');
     expect(find.text('PAIRING'), findsOneWidget);
     expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(2));
+  });
+
+  // #1713 (Ahmed, Android Parent 1790, row P8): after "Add child" the routine step must hand over to
+  // pairing for that child, not drop the parent back on the dashboard.
+  Future<FakeApiClient> openAddChildHandOff(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({_owedKey: true});
+    final api = FakeApiClient({...standardRoutes(), 'GET /v1/rules/child-1': (_) => _rules()});
+    await tester.pumpWidget(_app(
+      api,
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              key: const ValueKey('created'),
+              onPressed: () => Navigator.of(context).push(addChildRoutineThenPairingRoute(
+                'child-1',
+                pairing: (_) => const Scaffold(body: Center(child: Text('PAIRING'))),
+              )),
+              child: const Text('DASHBOARD'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('created')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupRoutineScreen), findsOneWidget);
+    expect(find.text('PAIRING'), findsNothing);
+    return api;
+  }
+
+  testWidgets('#1713 1: Continue on a new child\'s routine step goes straight to pairing for that child',
+      (tester) async {
+    final api = await openAddChildHandOff(tester);
+    await _tap(tester, 'setupRoutineContinue');
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(find.text('DASHBOARD'), findsNothing);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(2));
+    // Back from pairing lands on the dashboard, not on the routine step again.
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('DASHBOARD'), findsOneWidget);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+  });
+
+  testWidgets('#1713 2: "Skip for now" also goes to pairing, with nothing on and the card owed', (tester) async {
+    final api = await openAddChildHandOff(tester);
+    await _tap(tester, 'setupRoutineSkip');
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(api.calls('PATCH', '/v1/rules/child-1').single.data, _neutral);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1713 3: Back on the step returns to the dashboard without pairing', (tester) async {
+    await openAddChildHandOff(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('DASHBOARD'), findsOneWidget);
+    expect(find.text('PAIRING'), findsNothing);
   });
 
   testWidgets('#1290 6f: a child that owes nothing goes straight to pairing', (tester) async {

@@ -12,6 +12,7 @@
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { Redis } from "ioredis";
 
 // Node 20 hides the global WebSocket behind a flag — re-exec ourselves with it.
@@ -383,7 +384,15 @@ check("cross-family device command -> 403", crossDevice.status === 403, `got ${c
 
 // --- 11. World-class spot checks (blocklists, bonus, social AI vault, invites, reports) ---
 const bl = await call("GET", "/v1/blocklists", { token });
-check("blocklist pack serves 13 categories", bl.status === 200 && bl.data?.categories?.length === 13 && bl.data.categories.every((c) => c.domains.length > 0));
+// #1779: the expected categories come from the pack in this tree (14 since #1657 added the optional `lgbt`),
+// so a new category is one edit to pack.json, not a second edit here. Same names, same count, none empty.
+const packCategories = JSON.parse(readFileSync(new URL("../data/blocklists/pack.json", import.meta.url), "utf8"))
+  .categories.map((c) => c.category).sort();
+const servedCategories = (bl.data?.categories ?? []).map((c) => c.category).sort();
+check(`blocklist pack serves its ${packCategories.length} categories, each with domains`,
+  bl.status === 200 && packCategories.length > 0 && JSON.stringify(servedCategories) === JSON.stringify(packCategories) &&
+    bl.data.categories.every((c) => c.domains.length > 0),
+  `got ${bl.status}: [${servedCategories.join(", ")}] vs pack [${packCategories.join(", ")}]`);
 
 const bonus = await call("POST", `/v1/controls/children/${sam.id}/bonus`, { token, body: { minutes: 15 } });
 check("bonus time grants + queues command", bonus.status === 200 && bonus.data?.bonusMinutesToday >= 15, `got ${bonus.status}`);

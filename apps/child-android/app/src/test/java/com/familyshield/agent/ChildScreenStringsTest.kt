@@ -43,15 +43,10 @@ class ChildScreenStringsTest {
     private val arabic = res("values-ar/strings.xml")
 
     /**
-     * The lines that keep English only. `app_name` and `app_name_ar` are brand names, and
-     * `ChildSystemStringsTest` holds the rule that they keep no Arabic override; `app_name`'s Arabic is its
-     * own PR, because the name is also the notification title and the VPN session label. Everything else
-     * left this list with #725's Arabic Language Bureau review (13 Nov): its section 9 supplied the
-     * lock/pause overlays, the SOS button, the location channel name and `sos_tile_label` («الاستغاثة»),
-     * which the Bureau withdrew from the brand-name rule the same day.
+     * Only `app_name_ar` stays English-only (brand-name data string). As of #1697, `values-ar/strings.xml`
+     * overrides `app_name` with «أسرة للأطفال» to match iPhone (`CFBundleDisplayName`).
      */
     private val englishOnly = setOf(
-        "app_name",
         "app_name_ar",
     )
 

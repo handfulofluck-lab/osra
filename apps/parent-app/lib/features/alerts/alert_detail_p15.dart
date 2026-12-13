@@ -9,6 +9,7 @@ import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -138,7 +139,11 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final appDisplay = appLabel != null ? ltrIsolate(appLabel) : l10n.tabSocial;
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
-        ? l10n.socialAlertCountTitle(alert.socialMessageCount, ltrIsolate(appLabel))
+        ? l10n.socialAlertCountTitleFor(
+            alert,
+            count: alert.socialMessageCount,
+            appLabel: ltrIsolate(appLabel),
+          )
         : l10n.alertTitleFor(
             alert.category,
             alert.title,
@@ -186,14 +191,26 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final contactName = contactUncertain ? null : alert.socialContactName;
     final contactDisplay =
         contactName != null ? firstStrongIsolate(contactName) : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
+    // #1735: header, coaching card and the block action follow who wrote the flagged line. Until the
+    // message is loaded, when the phone could not tell, or when the alert's flagged messages do not all
+    // have the same direction, that is "not known" and the header and card are neutral.
+    final flaggedDirection = alertFlaggedDirection(alert, exactEvent, linkedEvents);
+    final senderLine = alert.isContentSocialAlert
+        ? (contactName != null ? firstStrongIsolate(contactName) : null)
+        : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
+    final showHelpBlock = !alert.isContentSocialAlert &&
+        showsHelpBlockAction(
+          flaggedDirection: flaggedDirection,
+          category: alert.category,
+          concernTypes: concernTypes,
+        );
 
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
         : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
     final timeLine = alert.hasSocialCountSummary && latestClock.isNotEmpty
-        ? l10n.socialAlertLatestAt(latestClock)
+        ? l10n.socialAlertLatestAtFor(alert, latestClock)
         : (alert.createdAt != null
             ? formatAlertLocalTime(
                 alert.createdAt!,
@@ -207,7 +224,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final availability =
         resolveSocialPreviewAvailability(alert, eventsAsync, exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = coachCardFor(alert.category, concernTypes);
+    final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('p15AlertDetailScroll'),
@@ -258,19 +275,23 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               ),
           ],
         ),
-        const SizedBox(height: AppSpace.xs),
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                senderLine,
-                key: const ValueKey('p15Sender'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
-              ),
-            ),
-            if (contactUncertain) const ChatIdentityUncertaintyMarker(),
-          ],
-        ),
+        if (senderLine != null || (!alert.isContentSocialAlert && contactUncertain)) ...[
+          const SizedBox(height: AppSpace.xs),
+          Row(
+            children: [
+              if (senderLine != null)
+                Flexible(
+                  child: Text(
+                    senderLine,
+                    key: const ValueKey('p15Sender'),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                  ),
+                ),
+              if (!alert.isContentSocialAlert && contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
+            ],
+          ),
+        ],
         if (timeLine != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -329,6 +350,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                       flaggedText: exactEvent.preview,
                       severity: exactEvent.severity,
                       flaggedDirection: exactEvent.flaggedDirection,
+                      isContent: alert.isContentSocialAlert,
                       // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
                       // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
                       // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
@@ -355,9 +377,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  l10n.socialAlertCountTitle(
-                                    additionalEvents.length,
-                                    appDisplay,
+                                  l10n.socialAlertCountTitleFor(
+                                    alert,
+                                    count: additionalEvents.length,
+                                    appLabel: appDisplay,
                                   ),
                                   style: theme.textTheme.labelLarge?.copyWith(
                                     color: tokens.onSurface,
@@ -401,6 +424,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                 flaggedText: sub.preview,
                                 severity: sub.severity,
                                 flaggedDirection: sub.flaggedDirection,
+                                isContent: alert.isContentSocialAlert,
                                 // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
                                 // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
                                 // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
@@ -461,18 +485,20 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             }
           },
         ),
-        const SizedBox(height: AppSpace.xs),
-        _ActionTile(
-          tileKey: const ValueKey('p15Action-helpBlock'),
-          icon: Icons.person_off_outlined,
-          title: l10n.p15HelpChildBlockContact(childName, contactDisplay),
-          onTap: () => _showHelpBlockDialog(
-            context,
-            childDisplay: childName,
-            contactDisplay: contactDisplay,
-            appDisplay: appDisplay,
+        if (showHelpBlock) ...[
+          const SizedBox(height: AppSpace.xs),
+          _ActionTile(
+            tileKey: const ValueKey('p15Action-helpBlock'),
+            icon: Icons.person_off_outlined,
+            title: l10n.p15HelpChildBlockContact(childName, contactDisplay),
+            onTap: () => _showHelpBlockDialog(
+              context,
+              childDisplay: childName,
+              contactDisplay: contactDisplay,
+              appDisplay: appDisplay,
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: AppSpace.xs),
         _ActionTile(
           tileKey: const ValueKey('p15Action-limits'),

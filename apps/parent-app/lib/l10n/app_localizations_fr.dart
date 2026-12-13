@@ -335,6 +335,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get noLocationYet => 'Aucune position pour le moment';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'À $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'Près de $place';
+  }
+
+  @override
   String get screenTime => 'Temps d’écran';
 
   @override
@@ -644,17 +654,25 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA et de l’accorder.';
+    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA et d’accorder l’accès à la localisation.';
+    return '$command n’a pas été envoyé à $device : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.';
+      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
+
+  @override
+  String get commandRefusedLockScreenIos =>
+      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -662,11 +680,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA sur cet appareil et réessayez.';
+      'La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.';
+      'Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1041,7 +1059,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Transmis — en attente de confirmation de l’appareil';
 
   @override
-  String get statusFailed => 'Échec sur l’appareil';
+  String get statusFailed => 'Non exécuté sur l’appareil';
 
   @override
   String get statusExpired => 'Expiré avant transmission';
@@ -1384,7 +1402,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return 'Ouvrez OSRA sur l’iPhone de $child et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.';
+    return 'Ouvrez OSRA Kids sur l’iPhone de $child et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.';
   }
 
   @override
@@ -1769,7 +1787,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'Les données d’OSRA ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.';
+      'Les données d’OSRA Kids ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.';
 
   @override
   String get appearanceTitle => 'Apparence';
@@ -2151,6 +2169,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthFailed => 'Ce mot de passe ou code n’a pas été accepté.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Saisissez le mot de passe de votre compte pour créer de nouveaux codes de récupération.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Saisissez votre mot de passe.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Ce mot de passe n’a pas été accepté.';
+
+  @override
   String get mfaEnrollTitle => 'Configurer la vérification en deux étapes';
 
   @override
@@ -2376,7 +2404,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return 'Ouvrez OSRA sur le téléphone de $childName et choisissez Associer avec un code.';
+    return 'Ouvrez OSRA Kids sur le téléphone de $childName et choisissez Associer avec un code.';
   }
 
   @override
@@ -2452,12 +2480,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return 'Ouvrez OSRA sur l’appareil de $childName et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.';
+    return 'Ouvrez OSRA Kids sur l’appareil de $childName et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'Ce téléphone peut arrêter OSRA pour économiser la batterie. Autorisez OSRA à fonctionner en arrière-plan.';
+      'Ce téléphone peut arrêter OSRA Kids pour économiser la batterie. Autorisez OSRA Kids à fonctionner en arrière-plan.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3240,6 +3268,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'A consulté un site qui pourrait ne pas convenir à son âge';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName a ouvert $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bloquer ce site';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Bloqué pour $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Impossible de bloquer ce site. Réessayez.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site : $domain';
   }
@@ -3253,6 +3302,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleAppBlocked => 'App bloquée';
+
+  @override
+  String get alertTitleTimeRequest => 'Demande de temps supplémentaire';
 
   @override
   String get alertTitleGeofence => 'Alerte de lieu';
@@ -3282,10 +3334,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleDataCleared =>
-      'Les données d’OSRA ont été effacées sur un téléphone';
+      'Les données d’OSRA Kids ont été effacées sur un téléphone';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA a été désinstallé';
+  String get alertTitleAppUninstalled => 'OSRA Kids a été désinstallé';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3526,17 +3578,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get grantInstallUpdates =>
-      'Autoriser OSRA à installer ses mises à jour';
+      'Autoriser OSRA Kids à installer ses mises à jour';
 
   @override
   String get phoneSetupUpdateStale =>
-      'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.';
+      'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
   String get grantNotificationListener => 'Accès aux notifications';
 
   @override
   String get grantFullScreenIntent => 'Alertes plein écran';
+
+  @override
+  String get grantMiuiPopup => 'Fenêtres pop-up en arrière-plan';
 
   @override
   String get grantFamilyControls => 'Temps d’écran (contrôle parental)';
@@ -3592,7 +3647,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA.';
+      'Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA Kids.';
 
   @override
   String get alertTitleRing => 'Sonnerie du téléphone';
@@ -3636,7 +3691,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA et d’activer la sonnerie dans Réglages.';
+    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.';
   }
 
   @override
@@ -3946,7 +4001,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return 'Ouvrez OSRA sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
+    return 'Ouvrez OSRA Kids sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
   }
 
   @override
@@ -4012,7 +4067,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String socialAlertFromContactOnly(String contact) {
-    return 'Avec $contact';
+    return 'De $contact';
   }
 
   @override
@@ -4094,12 +4149,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return 'OSRA a été réinstallé sur $model. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.';
+    return 'OSRA Kids a été réinstallé sur $model. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA a été désinstallé de l’appareil $model de $childName.';
+    return 'OSRA Kids a été désinstallé de l’appareil $model de $childName.';
   }
 
   @override
@@ -5117,6 +5172,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Envoyé';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Envoyé à $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Avec $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Expéditeur non confirmé';
+
+  @override
   String get chatNameUncertainTitle => 'Nom de la conversation incertain';
 
   @override
@@ -5188,6 +5256,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyLocationRestored =>
       'La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.';
+
+  @override
+  String get alertTitleAccessibilityRestored => 'Accessibilité réactivée';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.';
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
@@ -5298,6 +5373,27 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Une recherche inquiétante a été faite dans une application.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Une recherche inquiétante a été faite dans l’application Google.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Une recherche inquiétante a été faite dans le navigateur.';
+
+  @override
+  String get searchSourceGoogleApp => 'Application Google';
+
+  @override
+  String get searchSourceInApp => 'Recherche dans l’application';
+
+  @override
+  String get searchSourceBrowser => 'Navigateur';
+
+  @override
   String get searchAlertSearchedLabel => 'Terme recherché';
 
   @override
@@ -5403,7 +5499,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela.';
 
   @override
-  String get alertTitleAgentUpdated => 'OSRA a été mis à jour sur un téléphone';
+  String get alertTitleAgentUpdated =>
+      'OSRA Kids a été mis à jour sur un téléphone';
 
   @override
   String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
@@ -5478,7 +5575,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.';
 
   @override
-  String get alertBodyAgentUpdated => 'OSRA a été mis à jour sur un téléphone.';
+  String get alertBodyAgentUpdated =>
+      'OSRA Kids a été mis à jour sur un téléphone.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5608,30 +5706,52 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce code est incorrect. Vérifiez WhatsApp et réessayez.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA';
+  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA Kids';
 
   @override
-  String get alertTitleUpdateDeclined => 'Mise à jour OSRA non installée';
+  String get alertTitleUpdateDeclined => 'Mise à jour OSRA Kids non installée';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA utilise une ancienne version';
+  String get alertTitleUpdateOverdue =>
+      'OSRA Kids utilise une ancienne version';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
+    return '$childName n’a pas installé la mise à jour d’OSRA Kids. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
+    return 'Le téléphone de $childName utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'Mise à jour d’OSRA Kids nécessaire sur le téléphone de $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.';
 
   @override
   String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5640,7 +5760,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5715,6 +5835,120 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentDeclaredByParent => 'Déclaré par le parent';
 
   @override
+  String get screenTimeOpenDesc =>
+      'Limites, temps supplémentaire et utilisation du jour';
+
+  @override
+  String get stAddTimeHeader => 'Ajouter du temps · aujourd’hui uniquement';
+
+  @override
+  String get stEveryWeekHeader => 'Chaque semaine';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'Il reste $left aujourd’hui';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Moins de temps ($label)';
+  }
+
+  @override
+  String get stLoadFailed => 'Impossible de charger le temps d’écran.';
+
+  @override
+  String stMore(String label) {
+    return 'Plus de temps ($label)';
+  }
+
+  @override
+  String get stNeverCounted => 'Toujours autorisées';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count applications sont toujours autorisées',
+      one: '1 application est toujours autorisée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone =>
+      'Aucune application n’est toujours autorisée pour le moment';
+
+  @override
+  String get stNoLimit => 'Aucune limite';
+
+  @override
+  String get stNoLimitSet => 'Aucune limite quotidienne définie';
+
+  @override
+  String get stNoUseYet =>
+      'Aucune utilisation d’application signalée aujourd’hui';
+
+  @override
+  String stOverLimit(String over) {
+    return '$over au-delà de la limite du jour';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'L’heure du coucher et les applications bloquées continuent de s’appliquer.';
+
+  @override
+  String get stRestOfTodayHold =>
+      'Suppression de la limite pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Supprimer la limite de temps d’écran pour le reste de la journée';
+
+  @override
+  String get stSameAsSchoolDays => 'Identique aux jours d’école';
+
+  @override
+  String get stSaveFailed => 'Impossible d’enregistrer la limite.';
+
+  @override
+  String get stSaved =>
+      'Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.';
+
+  @override
+  String get stSchoolDays => 'Jours d’école';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'Temps utilisé : $used sur $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'Temps utilisé aujourd’hui : $used';
+  }
+
+  @override
+  String get stView => 'Afficher';
+
+  @override
+  String get stWeekend => 'Week-end';
+
+  @override
+  String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
+
+  @override
   String get aboutDeviceMenu => 'À propos de cet appareil';
 
   @override
@@ -5746,4 +5980,605 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Paramètre de batterie à vérifier';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
+
+  @override
+  String get changePasswordMenu => 'Modifier le mot de passe';
+
+  @override
+  String get cpIntro =>
+      'La modification de votre mot de passe vous déconnecte de tous les autres appareils. Ce téléphone reste connecté.';
+
+  @override
+  String get cpCurrent => 'Mot de passe actuel';
+
+  @override
+  String get cpNew => 'Nouveau mot de passe';
+
+  @override
+  String get cpNewHint => 'Utilisez au moins 12 caractères.';
+
+  @override
+  String get cpConfirm => 'Saisissez à nouveau le nouveau mot de passe';
+
+  @override
+  String get cpCode =>
+      'Code de l’application d’authentification ou code de récupération';
+
+  @override
+  String get cpCodeHint =>
+      'La vérification en deux étapes est activée, un code est donc aussi nécessaire.';
+
+  @override
+  String get cpBusy => 'Modification…';
+
+  @override
+  String get cpMismatch =>
+      'Les deux nouveaux mots de passe ne correspondent pas.';
+
+  @override
+  String get cpWrongCurrent => 'Votre mot de passe actuel est incorrect.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Saisissez un code actuel de votre application d’authentification ou un code de récupération non utilisé.';
+
+  @override
+  String get cpSame => 'Choisissez un mot de passe différent de l’actuel.';
+
+  @override
+  String get cpRateLimited =>
+      'Trop de tentatives. Patientez quelques minutes, puis réessayez.';
+
+  @override
+  String get cpFailed =>
+      'Votre mot de passe n’a pas été modifié. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get cpDone =>
+      'Mot de passe modifié. Vos autres appareils sont déconnectés.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun code n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.';
+
+  @override
+  String get coachSectionHeading => 'Comment en parler avec votre enfant';
+
+  @override
+  String get helpEmergencyUnknown =>
+      'appelez le numéro d’urgence de votre pays';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'appelez les secours au $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown => 'appelez la ligne d’écoute de votre pays';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'appelez la ligne d’écoute au $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'contactez le service de protection de l’enfance de votre pays';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'appelez la ligne de protection de l’enfance au $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'puis choisissez l’option 4';
+
+  @override
+  String get helpHoursOpen24h => '(ouvert 24h/24)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(ouvert tous les jours 08:00–20:00 ; pendant le ramadan 12:00–00:00)';
+
+  @override
+  String get helpHoursSaChildProtection =>
+      '(ouvert tous les jours 07:00–23:00)';
+
+  @override
+  String get helpHoursSaCrisis => '(ouvert 08:00–20:00 ; samedi 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(ouvert du samedi au jeudi 08:00–18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(ouvert du dimanche au jeudi 08:00–20:00, vendredi et samedi 09:00–17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(ouvert du lundi au vendredi 10:00–16:00)';
+
+  @override
+  String get coachSelfHarmTitle => 'Si votre enfant risque de se faire du mal';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Prenez chaque signe au sérieux — évoquer l’automutilation sert rarement « juste à attirer l’attention ». Restez calme, choisissez un moment tranquille et demandez directement : « Est-ce que tu penses à te faire du mal ? » Poser la question ouvertement ne fait pas naître l’idée ; cela montre à votre enfant qu’il peut vous parler. Croyez-le, prenez ses émotions au sérieux et faites appel à un professionnel de santé mentale dès que possible. En cas de crise, $crisis. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'Restez calme et choisissez un moment tranquille, en privé.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Posez la question directement — les questions ouvertes encouragent la sincérité.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Écoutez sans juger ni minimiser ce qu’il ressent.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'En cas de danger immédiat, restez avec votre enfant et $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Consultez un conseiller ou un médecin dans les jours qui suivent, pas dans plusieurs semaines.';
+
+  @override
+  String get coachGroomingTitle =>
+      'Lorsqu’un adulte cherche peut-être à manipuler votre enfant';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Les prédateurs en ligne gagnent la confiance peu à peu : compliments, cadeaux, « blagues », puis secrets et passage sur des messageries privées. Votre enfant est victime, jamais coupable — ne lui reprochez pas ce contact. Conservez les preuves : faites des captures d’écran et ne supprimez pas la conversation. Signalez et bloquez le compte ; en cas de menaces ou de demandes à caractère sexuel, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Rassurez votre enfant : « Tu n’as rien fait de mal — je suis content que tu m’en parles. »';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Enregistrez des captures d’écran ; ne supprimez pas les échanges et ne bloquez pas avant d’avoir gardé les preuves.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Signalez le compte sur la plateforme puis bloquez-le.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Soyez attentif aux secrets, aux cadeaux et aux demandes de passer sur des applications privées.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'En cas de demandes à caractère sexuel ou de menaces, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle =>
+      'Si votre enfant subit du cyberharcèlement';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Écoutez d’abord. Confisquer le téléphone en première réaction punit l’enfant et ferme le dialogue — le harcèlement n’est pas sa faute. Laissez-le tout raconter, notez les faits avec les dates et les captures d’écran, puis bloquez et signalez l’auteur ensemble. Si des camarades de classe sont impliqués, contactez l’école ; les menaces répétées doivent être signalées à la plateforme et, si elles sont graves, à la police.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Écoutez sans interrompre ; remerciez-le de vous en avoir parlé.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'Ne retirez pas son appareil en premier lieu — cela l’isole davantage.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Documentez tout : captures d’écran, dates, noms d’utilisateur.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Bloquez et signalez l’auteur sur la plateforme.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Informez l’école lorsque des camarades de classe sont concernés.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'Si votre enfant a envoyé un message blessant';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Commencez par poser des questions, pas par accuser. Hors contexte, un message peut paraître pire qu’il ne l’est : une blague entre amis, une réaction après avoir été blessé, ou une vraie méchanceté. Lisez la conversation ensemble et laissez votre enfant expliquer ce qui s’est passé avant. Si les mots visaient à blesser, dites clairement que ce n’est pas acceptable, aidez-le à comprendre ce que l’autre a pu ressentir et convenez comment réparer : s’excuser, supprimer le message ou prendre du recul par rapport au groupe. Retirer le téléphone en premier lieu apprend à cacher, pas à être bienveillant.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Choisissez un moment calme et privé ; ne le confrontez pas devant d’autres personnes.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Demandez ce qui s’est passé avant le message et écoutez toute l’histoire.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Nommez le comportement, pas l’enfant : « ce message était blessant », pas « tu es un harceleur ».';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Aidez-le à réparer : s’excuser, supprimer le message ou quitter le groupe quelque temps.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'Si cela se répète ou implique des camarades de classe, parlez-en à l’école.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'Un message blessant dans une conversation de votre enfant';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA n’a pas pu confirmer qui a écrit ce message : ne faites donc pas de supposition. Ouvrez la conversation avec votre enfant et demandez ce qui s’est passé. Si votre enfant l’a reçu, écoutez d’abord et rappelez-lui que ce n’est pas sa faute ; gardez des captures d’écran, puis bloquez et signalez ensemble. Si votre enfant l’a écrit, demandez ce qui y a mené, dites clairement que les mots blessants ne sont pas acceptables et aidez-le à réparer. Dans tous les cas, restez calme : retirer le téléphone en premier lieu ferme le dialogue.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Regardez la conversation ensemble avant de décider quoi que ce soit.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Posez des questions ouvertes : « Qu’est-ce qui se passait ici ? »';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'S’il l’a reçu : écoutez, gardez des captures d’écran, puis bloquez et signalez.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'S’il l’a envoyé : nommez le comportement, pas l’enfant, et aidez-le à réparer.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Informez l’école lorsque des camarades de classe sont concernés.';
+
+  @override
+  String get coachSexualContentTitle =>
+      'Parler des contenus à caractère sexuel';
+
+  @override
+  String get coachSexualContentBody =>
+      'Répondez avec sincérité et de façon adaptée à son âge — les enfants qui trouvent des réponses à la maison interrogent moins Internet. Abordez le sujet sous l’angle de la sécurité, pas de la honte : son corps, son intimité et ne jamais envoyer d’images de soi. S’il a reçu quelque chose d’indésirable, restez calme et concentrez-vous sur l’expéditeur et le blocage, pas sur une punition pour l’avoir vu.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Utilisez des mots justes et calmes — la honte réduit les enfants au silence.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Expliquez qu’on ne doit jamais envoyer ni demander d’images intimes.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Convenez qu’il peut toujours vous montrer un message étrange sans craindre d’être grondé.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Vérifiez ensemble les réglages de confidentialité et bloquez les inconnus.';
+
+  @override
+  String get coachViolenceTitle =>
+      'Si votre enfant voit ou partage des contenus violents';
+
+  @override
+  String get coachViolenceBody =>
+      'Restez curieux, pas en colère. Demandez ce qu’il a vu et ce qu’il a ressenti ; regarder des contenus violents de façon répétée ou avec excitation est un signal à comprendre, pas seulement à bloquer. Expliquez la différence entre fiction et mal réel, posez des repères clairs et parlez-en à l’école si des camarades ou des bagarres sont concernés.';
+
+  @override
+  String get coachViolenceTip1 => 'Demandez ce qu’il a vu avant de réagir.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Mettez des mots sur les émotions — peur, excitation, curiosité.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Fixez des règles claires sur le partage de contenus violents.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Prévenez l’école si d’autres enfants sont impliqués.';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'Lorsque votre enfant rencontre des propos haineux';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Faites des insultes et des mèmes haineux un moment d’échange, quelle que soit la cible. Demandez ce que ces mots signifient selon lui et qui ils blessent, puis expliquez simplement les valeurs de votre famille. Les enfants répètent souvent ce qui fait rire en ligne — félicitez-le lorsqu’il prend du recul et vérifiez les communautés qu’il fréquente.';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'Demandez d’abord ce que ces mots signifient pour lui.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Expliquez l’impact : de vraies personnes sont blessées par ces « blagues ».';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'Rappelez les valeurs de votre famille simplement et avec constance.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Passez en revue les groupes et les chaînes qu’il suit.';
+
+  @override
+  String get coachSocialConcernTitle =>
+      'Un message inquiétant — comment réagir';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Commencez par la curiosité, pas par l’accusation. Choisissez un moment calme, mentionnez ce qui vous a alerté sans le citer mot pour mot, et posez des questions ouvertes : « Comment connais-tu cette personne ? » Des échanges courts et réguliers fonctionnent mieux qu’une grande confrontation.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Choisissez un moment calme, jamais sous le coup de l’émotion.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Décrivez ce que vous avez remarqué plutôt que de juger ses amis.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Posez des questions ouvertes et laissez-le aller au bout.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Prenez des nouvelles régulièrement — plusieurs petits échanges valent mieux qu’un grand discours.';
+
+  @override
+  String get coachScreenTimeTitle =>
+      'Définir ensemble les limites de temps d’écran';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Présentez les limites comme une coopération, pas comme une punition : elles protègent le sommeil, les devoirs et les moments en famille, sans juger les applications que votre enfant aime. Fixez les règles ensemble, notez-les et montrez l’exemple. Lorsque la limite approche, proposez un choix (« devoirs d’abord, puis jeux ? ») plutôt qu’une coupure brutale, et utilisez les minutes bonus comme encouragement, pas comme monnaie d’échange.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Fixez les limites avec votre enfant, pas seulement pour lui.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Expliquez le pourquoi : sommeil, école, humeur, vie de famille.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Prévenez avant la fin du temps — les coupures brusques créent des tensions.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Montrez de bonnes habitudes avec votre propre usage des écrans.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Revoyez les limites ensemble toutes les quelques semaines.';
+
+  @override
+  String get coachGamingChatTitle =>
+      'Rester en sécurité dans les chats de jeux';
+
+  @override
+  String get coachGamingChatBody =>
+      'Le jeu vidéo est social — les coéquipiers deviennent vite des « amis », et tous ne sont pas des enfants. Rappelez les mêmes règles que partout en ligne : aucune donnée personnelle, pas de passage sur des messageries privées avec des inconnus et méfiance envers quiconque offre des cadeaux ou des codes de triche. Jouez parfois ensemble ; partager une partie maintient le dialogue ouvert.';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'Demandez avec qui il joue et comment ils se sont rencontrés.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Convenez d’une règle : jamais de vrai nom, d’adresse, d’école ni de photo dans le chat.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Considérez les offres de cadeaux et les liens de triche comme des signaux d’alerte.';
+
+  @override
+  String get coachGamingChatTip4 =>
+      'Faites une partie avec lui de temps en temps.';
+
+  @override
+  String get coachDefaultTitle => 'Une première conversation calme';
+
+  @override
+  String get coachDefaultBody =>
+      'Quel que soit l’objet de l’alerte, la première conversation donne le ton. Restez calme, dites franchement que vous veillez sur lui et posez des questions ouvertes sur ce qu’il ressent et ce qui s’est passé. L’objectif est un enfant qui vous parle — pas un enfant qui cache mieux les choses.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Respirez profondément avant de commencer — le calme est contagieux.';
+
+  @override
+  String get coachDefaultTip2 =>
+      'Expliquez pourquoi vous tenez à sa sécurité, pas seulement la règle.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?';
+
+  @override
+  String get coachDefaultTip4 =>
+      'Terminez par un plan sur lequel vous vous mettez d’accord ensemble.';
+
+  @override
+  String languageAlwaysOn(String name) {
+    return 'Langue toujours activée : $name.';
+  }
+
+  @override
+  String get p01PreviewChild1Name => 'Layla';
+
+  @override
+  String get p01PreviewChild1Initial => 'L';
+
+  @override
+  String get p01PreviewChild2Name => 'Omar';
+
+  @override
+  String get p01PreviewChild2Initial => 'O';
+
+  @override
+  String get p01PreviewChild3Name => 'Maya';
+
+  @override
+  String get p01PreviewChild3Initial => 'M';
+
+  @override
+  String get p01PreviewChild4Name => 'Zaïd';
+
+  @override
+  String get p01PreviewChild4Initial => 'Z';
+
+  @override
+  String get notificationChannelAlertsName => 'Alertes OSRA';
+
+  @override
+  String get notificationChannelAlertsDesc =>
+      'Alertes de verrouillage, de temps d’écran et de sécurité de votre famille';
+
+  @override
+  String get notificationChannelQuietName => 'Alertes silencieuses OSRA';
+
+  @override
+  String get notificationChannelQuietDesc =>
+      'Alertes que vous avez choisi de recevoir en silence';
+
+  @override
+  String get privacyCopyEmailSubject => 'Demande de copie des données';
+
+  @override
+  String get tzCityUtc => 'UTC';
+
+  @override
+  String get tzCityDubai => 'Dubaï';
+
+  @override
+  String get tzCityRiyadh => 'Riyad';
+
+  @override
+  String get tzCityKuwait => 'Koweït';
+
+  @override
+  String get tzCityDoha => 'Doha';
+
+  @override
+  String get tzCityManama => 'Manama';
+
+  @override
+  String get tzCityMuscat => 'Mascate';
+
+  @override
+  String get tzCityAmman => 'Amman';
+
+  @override
+  String get tzCityCairo => 'Le Caire';
+
+  @override
+  String get tzCityLondon => 'Londres';
+
+  @override
+  String get tzCityBerlin => 'Berlin';
+
+  @override
+  String get tzCityParis => 'Paris';
+
+  @override
+  String get tzCityIstanbul => 'Istanbul';
+
+  @override
+  String get tzCityKarachi => 'Karachi';
+
+  @override
+  String get tzCityMumbai => 'Mumbai';
+
+  @override
+  String get tzCityJakarta => 'Jakarta';
+
+  @override
+  String get tzCityKualaLumpur => 'Kuala Lumpur';
+
+  @override
+  String get tzCitySingapore => 'Singapour';
+
+  @override
+  String get tzCityTokyo => 'Tokyo';
+
+  @override
+  String get tzCityNewYork => 'New York';
+
+  @override
+  String get tzCityChicago => 'Chicago';
+
+  @override
+  String get tzCityLosAngeles => 'Los Angeles';
+
+  @override
+  String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Contenu préoccupant sur $app',
+      one: 'Contenu préoccupant sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Autres contenus préoccupants pour $child sur $app ($count)',
+      one: 'Un autre contenu préoccupant pour $child sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Dernier à $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Contenu signalé';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
+
+  @override
+  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'Consultation de $service. Ce service reste toujours accessible.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+
+  @override
+  String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
 }

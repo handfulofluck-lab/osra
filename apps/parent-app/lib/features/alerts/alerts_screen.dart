@@ -29,9 +29,11 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/sos_fix_text.dart';
+import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
@@ -101,10 +103,18 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
     if (prev != null &&
         prev.requestedScreenTimeMinutes != null &&
-        prev.acknowledged &&
+        (prev.acknowledged || prev.timeRequestResolution != null) &&
         (!a.acknowledged ||
             (prev.timeRequestResolution != null &&
                 a.timeRequestResolution == null))) {
+      continue;
+    }
+    if (prev != null &&
+        isAccessRequestAlert(prev) &&
+        (prev.acknowledged || hasParentRequestResolution(prev)) &&
+        (!a.acknowledged ||
+            (hasParentRequestResolution(prev) &&
+                !hasParentRequestResolution(a)))) {
       continue;
     }
     if (prev != null &&
@@ -124,10 +134,8 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   }
   final merged = byId.values.toList();
   merged.sort((a, b) {
-    final aPinned =
-        isParentDecisionAlert(a) && !a.acknowledged && !a.timeRequestExpired;
-    final bPinned =
-        isParentDecisionAlert(b) && !b.acknowledged && !b.timeRequestExpired;
+    final aPinned = isParentDecisionAlert(a) && isPendingParentRequest(a);
+    final bPinned = isParentDecisionAlert(b) && isPendingParentRequest(b);
     if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
@@ -344,7 +352,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
-    if (alert.category == 'app_blocked' || alert.category == 'child_deleted') {
+    if (alert.category == 'app_blocked' ||
+        alert.category == 'child_deleted' ||
+        alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
         router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);
@@ -364,7 +374,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     // Feature #16: conversation-coach card for AI/social alert categories.
     // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
     // site or app, requests, tamper and anything unknown get none.
-    final coachCard = coachCardForAlert(alert.category, _concernTypesOf(alert));
+    final coachCard = coachCardForAlert(
+        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -382,9 +393,15 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: Text(
-                      l10n.alertTitleFor(alert.category, alert.title,
-                          isEnglish: dialogContext.localeName.startsWith('en'),
-                          tamperType: alert.metadata['type']?.toString()),
+                      l10n.alertTitleFor(
+                        alert.category,
+                        alert.title,
+                        isEnglish: dialogContext.localeName.startsWith('en'),
+                        tamperType: alert.metadata['type']?.toString(),
+                        childName: (alert.metadata['bodyParams'] as Map?)?[
+                                'childName']
+                            ?.toString(),
+                      ),
                       style: Theme.of(dialogContext).textTheme.titleMedium)),
             ],
           ),
@@ -521,7 +538,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
             if (alert.category == 'sos' && alert.location != null)
               ...sosAlertActions(
                 l10n: l10n,
-                mapAvailable: mapIsAvailable(Theme.of(dialogContext).platform),
+                mapAvailable:
+                    ref.watch(mapAvailableProvider)(Theme.of(dialogContext).platform),
                 onShowOnMap: () {
                   final fix = alert.location!;
                   final text = SosFixText.of(alert, fix, DateTime.now());
@@ -648,17 +666,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final visible = bulk.visibleAlerts(_items);
     final pinned = visible
         .where((alert) =>
-            isParentDecisionAlert(alert) &&
-            !alert.acknowledged &&
-            !alert.timeRequestExpired)
+            isParentDecisionAlert(alert) && isPendingParentRequest(alert))
         .toList();
     // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
     final order = <String>[];
     for (final a in visible) {
       if (pinned.any((request) => request.id == a.id)) continue;
-      final ts = a.effectiveTimestamp;
-      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
+      final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
         order.add(day);

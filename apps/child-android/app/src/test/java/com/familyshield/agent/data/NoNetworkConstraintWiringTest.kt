@@ -27,7 +27,7 @@ class NoNetworkConstraintWiringTest {
 
     private fun sources(): Map<String, String> = roots.mapNotNull { findDir(it) }
         .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
-        .associate { it.path to it.readText() }
+        .associate { it.invariantSeparatorsPath to it.readText() }
 
     @Test
     fun `no child work request carries a network constraint`() {

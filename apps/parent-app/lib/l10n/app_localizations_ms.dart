@@ -331,6 +331,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noLocationYet => 'Tiada lokasi lagi';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'Di $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'Berhampiran $place';
+  }
+
+  @override
   String get screenTime => 'Masa skrin';
 
   @override
@@ -638,17 +648,25 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA dan memberikannya.';
+    return '$command tidak dihantar kepada $device: telefon belum memberikan kebenaran lokasi “Benarkan sepanjang masa”, jadi Cari dan amaran geopagar tidak dapat mencapainya. Minta anak anda membuka OSRA Kids dan memberikannya.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak dihantar kepada $device: telefon tiada kebenaran lokasi. Minta anak anda membuka OSRA dan memberikan kebenaran lokasi.';
+    return '$command tidak dihantar kepada $device: telefon tiada kebenaran lokasi. Minta anak anda membuka OSRA Kids dan memberikan kebenaran lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA di sana.';
+      'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA Kids di sana.';
+
+  @override
+  String get commandRefusedLockScreenIos =>
+      'Buka OSRA Kids pada iPhone anak anda dan benarkan akses kepada Masa Skrin.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Buka OSRA Kids pada peranti anak anda dan lengkapkan langkah kebenaran.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -656,11 +674,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Henti sementara internet tidak dapat dimulakan pada telefon anak anda. Buka OSRA di sana dan cuba lagi.';
+      'Henti sementara internet tidak dapat dimulakan pada telefon anak anda. Buka OSRA Kids di sana dan cuba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA yang lebih baharu pada telefon anak anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baharu pada telefon anak anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1031,7 +1049,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get statusDelivered => 'Dihantar — menunggu pengesahan peranti';
 
   @override
-  String get statusFailed => 'Gagal pada peranti';
+  String get statusFailed => 'Tidak dapat dijalankan pada peranti';
 
   @override
   String get statusExpired => 'Tamat tempoh sebelum dihantar';
@@ -1370,7 +1388,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return 'Buka OSRA pada iPhone $child dan pilih apl yang ingin anda uruskan. Apl tersebut akan muncul di sini.';
+    return 'Buka OSRA Kids pada iPhone $child dan pilih apl yang ingin anda uruskan. Apl tersebut akan muncul di sini.';
   }
 
   @override
@@ -1664,7 +1682,7 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
-  String get scanQr => 'Imbas kod QR ini dengan apl anak OSRA.';
+  String get scanQr => 'Imbas kod QR ini dengan apl OSRA Kids.';
 
   @override
   String get typeSixDigit =>
@@ -1748,7 +1766,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'Data OSRA telah dikosongkan pada telefon ini, jadi perlindungannya terhenti. Benarkan hanya jika anda menjangkakan perkara ini.';
+      'Data OSRA Kids telah dikosongkan pada telefon ini, jadi perlindungannya terhenti. Benarkan hanya jika anda menjangkakan perkara ini.';
 
   @override
   String get appearanceTitle => 'Penampilan';
@@ -2126,6 +2144,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mfaReauthFailed => 'Kata laluan atau kod tersebut tidak diterima.';
 
   @override
+  String get mfaReauthPasswordExplanation =>
+      'Masukkan kata laluan akaun anda untuk menjana kod pemulihan baharu.';
+
+  @override
+  String get mfaReauthPasswordRequired => 'Masukkan kata laluan anda.';
+
+  @override
+  String get mfaReauthPasswordFailed => 'Kata laluan tersebut tidak diterima.';
+
+  @override
   String get mfaEnrollTitle => 'Sediakan pengesahan dua langkah';
 
   @override
@@ -2351,7 +2379,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return 'Buka OSRA pada telefon $childName dan pilih Gandingkan dengan kod.';
+    return 'Buka OSRA Kids pada telefon $childName dan pilih Gandingkan dengan kod.';
   }
 
   @override
@@ -2427,12 +2455,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return 'Buka OSRA pada peranti $childName dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.';
+    return 'Buka OSRA Kids pada peranti $childName dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'Telefon ini mungkin menghentikan OSRA untuk menjimatkan bateri. Benarkan OSRA berjalan di latar belakang.';
+      'Telefon ini mungkin menghentikan OSRA Kids untuk menjimatkan bateri. Benarkan OSRA Kids berjalan di latar belakang.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3214,6 +3242,27 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleBlockedSite => 'Cubaan mengakses laman disekat';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Melawati laman web yang mungkin tidak sesuai dengan usianya';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName membuka $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Sekat laman ini';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Disekat untuk $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Tidak dapat menyekat laman ini. Cuba lagi.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Laman: $domain';
   }
@@ -3227,6 +3276,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleAppBlocked => 'Apl disekat';
+
+  @override
+  String get alertTitleTimeRequest => 'Permintaan masa tambahan';
 
   @override
   String get alertTitleGeofence => 'Amaran tempat';
@@ -3254,10 +3306,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Apl panggilan telah disekat, tetapi panggilannya terus berjalan di bawah skrin sekatan. OSRA tidak boleh menamatkan panggilan apl lain, jadi skrin kekal disekat sehingga panggilan tamat.';
 
   @override
-  String get alertTitleDataCleared => 'Data OSRA dikosongkan pada telefon';
+  String get alertTitleDataCleared => 'Data OSRA Kids dikosongkan pada telefon';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA telah dinyahpasang';
+  String get alertTitleAppUninstalled => 'OSRA Kids telah dinyahpasang';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3489,17 +3541,20 @@ class AppLocalizationsMs extends AppLocalizations {
   String get grantUsbDebugging => 'Nyahpepijat USB dimatikan';
 
   @override
-  String get grantInstallUpdates => 'Benarkan OSRA memasang kemas kininya';
+  String get grantInstallUpdates => 'Benarkan OSRA Kids memasang kemas kininya';
 
   @override
   String get phoneSetupUpdateStale =>
-      'Telefon ini tidak dapat menyemak kemas kini OSRA terkini.';
+      'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
   String get grantNotificationListener => 'Akses pemberitahuan';
 
   @override
   String get grantFullScreenIntent => 'Amaran skrin penuh';
+
+  @override
+  String get grantMiuiPopup => 'Tetingkap timbul di latar belakang';
 
   @override
   String get grantFamilyControls => 'Masa Skrin (Kawalan Keluarga)';
@@ -3555,7 +3610,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'Pada iPhone, apl ini disembunyikan dan bukannya memaparkan skrin OSRA.';
+      'Pada iPhone, apl ini disembunyikan dan bukannya memaparkan skrin OSRA Kids.';
 
   @override
   String get alertTitleRing => 'Deringan telefon';
@@ -3598,7 +3653,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device tidak berdering: deringan dimatikan pada peranti itu. Minta anak anda membuka OSRA di situ dan hidupkan deringan dalam Tetapan.';
+    return '$device tidak berdering: deringan dimatikan pada peranti itu. Minta anak anda membuka OSRA Kids di situ dan hidupkan deringan dalam Tetapan.';
   }
 
   @override
@@ -3906,7 +3961,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return 'Buka OSRA pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
+    return 'Buka OSRA Kids pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
   }
 
   @override
@@ -4054,12 +4109,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return 'OSRA telah dipasang semula pada $model. Perlindungannya dimatikan sehingga ia digandingkan semula.';
+    return 'OSRA Kids telah dipasang semula pada $model. Perlindungannya dimatikan sehingga ia digandingkan semula.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA telah dinyahpasang daripada $model milik $childName.';
+    return 'OSRA Kids telah dinyahpasang daripada $model milik $childName.';
   }
 
   @override
@@ -5070,6 +5125,19 @@ class AppLocalizationsMs extends AppLocalizations {
   String get socialContextDirectionOutbound => 'Dihantar';
 
   @override
+  String socialAlertSentToContact(String contact) {
+    return 'Dihantar kepada $contact';
+  }
+
+  @override
+  String socialAlertChatWithContact(String contact) {
+    return 'Sembang dengan $contact';
+  }
+
+  @override
+  String get socialContextDirectionUnknown => 'Penghantar belum dipastikan';
+
+  @override
   String get chatNameUncertainTitle => 'Nama sembang tidak pasti';
 
   @override
@@ -5141,6 +5209,14 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyLocationRestored =>
       'Lokasi dihidupkan semula untuk peranti ini. Penggunaan biasa disambung semula.';
+
+  @override
+  String get alertTitleAccessibilityRestored =>
+      'Kebolehcapaian dihidupkan semula';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Kebolehcapaian dihidupkan semula untuk peranti ini. Perlindungan disambung semula.';
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
@@ -5250,6 +5326,27 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Carian yang membimbangkan telah dibuat dalam apl.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Carian yang membimbangkan telah dibuat dalam apl Google.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Carian yang membimbangkan telah dibuat dalam pelayar.';
+
+  @override
+  String get searchSourceGoogleApp => 'Apl Google';
+
+  @override
+  String get searchSourceInApp => 'Carian dalam apl';
+
+  @override
+  String get searchSourceBrowser => 'Pelayar';
+
+  @override
   String get searchAlertSearchedLabel => 'Dicari';
 
   @override
@@ -5355,7 +5452,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleAgentUpdated =>
-      'OSRA telah dikemas kini pada sebuah telefon';
+      'OSRA Kids telah dikemas kini pada sebuah telefon';
 
   @override
   String get alertTitleDeviceSilent => 'Sebuah telefon berhenti melapor';
@@ -5431,7 +5528,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyAgentUpdated =>
-      'OSRA telah dikemas kini pada sebuah telefon.';
+      'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5559,30 +5656,51 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kod itu tidak betul. Semak WhatsApp dan cuba lagi.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'Kemas kini OSRA';
+  String get alertCategoryUpdateDeclined => 'Kemas kini OSRA Kids';
 
   @override
-  String get alertTitleUpdateDeclined => 'Kemas kini OSRA tidak dipasang';
+  String get alertTitleUpdateDeclined => 'Kemas kini OSRA Kids tidak dipasang';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+  String get alertTitleUpdateOverdue => 'OSRA Kids masih versi lama';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
+    return '$childName tidak memasang kemas kini OSRA Kids. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Telefon $childName menggunakan OSRA versi lama. Versi lama terus melindungi buat masa ini.';
+    return 'Telefon $childName menggunakan OSRA Kids versi lama. Versi lama terus melindungi buat masa ini.';
   }
+
+  @override
+  String alertTitleUpdateBlocked(String child) {
+    return 'OSRA Kids perlu dikemas kini pada telefon $child';
+  }
+
+  @override
+  String get alertTitleUpdateBlockedGeneric =>
+      'OSRA Kids perlu dikemas kini pada telefon anak anda';
+
+  @override
+  String get alertBodyUpdateBlocked =>
+      'Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android menyekat kemas kini OSRA Kids semasa pengesahan. Buka OSRA Kids pada telefon itu untuk menyemak kemas kini.';
 
   @override
   String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5591,7 +5709,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\".';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5664,6 +5782,115 @@ class AppLocalizationsMs extends AppLocalizations {
   String get consentDeclaredByParent => 'Diakui oleh ibu bapa';
 
   @override
+  String get screenTimeOpenDesc => 'Had, masa tambahan dan penggunaan hari ini';
+
+  @override
+  String get stAddTimeHeader => 'Tambah masa · hari ini sahaja';
+
+  @override
+  String get stEveryWeekHeader => 'Setiap minggu';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Belum tersedia pada iPhone: masa digunakan dan had harian hanya berfungsi pada telefon Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return '$left berbaki hari ini';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Kurangkan masa untuk $label';
+  }
+
+  @override
+  String get stLoadFailed => 'Tidak dapat memuatkan masa skrin.';
+
+  @override
+  String stMore(String label) {
+    return 'Tambah masa untuk $label';
+  }
+
+  @override
+  String get stNeverCounted => 'Sentiasa dibenarkan';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl sentiasa dibenarkan',
+      one: '1 apl sentiasa dibenarkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Belum ada apl yang sentiasa dibenarkan';
+
+  @override
+  String get stNoLimit => 'Tiada had';
+
+  @override
+  String get stNoLimitSet => 'Tiada had harian ditetapkan';
+
+  @override
+  String get stNoUseYet => 'Tiada penggunaan apl dilaporkan hari ini lagi';
+
+  @override
+  String stOverLimit(String over) {
+    return '$over melebihi had hari ini';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan apl yang disekat masih terpakai.';
+
+  @override
+  String get stRestOfTodayHold => 'Membuang had untuk baki hari ini';
+
+  @override
+  String get stRestOfTodayLabel => 'Buang had masa skrin untuk baki hari ini';
+
+  @override
+  String get stSameAsSchoolDays => 'Sama seperti hari persekolahan';
+
+  @override
+  String get stSaveFailed => 'Tidak dapat menyimpan had.';
+
+  @override
+  String get stSaved =>
+      'Disimpan. Telefon akan menerima had ini semasa semakan seterusnya.';
+
+  @override
+  String get stSchoolDays => 'Hari persekolahan';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used digunakan daripada $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used digunakan hari ini';
+  }
+
+  @override
+  String get stView => 'Lihat';
+
+  @override
+  String get stWeekend => 'Hujung minggu';
+
+  @override
+  String get stWhereTimeWent => 'Ke mana masa hari ini digunakan';
+
+  @override
   String get aboutDeviceMenu => 'Perihal peranti ini';
 
   @override
@@ -5695,4 +5922,602 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleBatteryExemptionLost =>
+      'Tetapan bateri memerlukan perhatian';
+
+  @override
+  String get alertBodyBatteryExemptionLost =>
+      'Telefon ini tidak membenarkan OSRA Kids berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids dan tetapkan bateri kepada \"Tiada sekatan\".';
+
+  @override
+  String get changePasswordMenu => 'Tukar kata laluan';
+
+  @override
+  String get cpIntro =>
+      'Menukar kata laluan akan melog keluar anda daripada semua peranti lain. Telefon ini kekal log masuk.';
+
+  @override
+  String get cpCurrent => 'Kata laluan semasa';
+
+  @override
+  String get cpNew => 'Kata laluan baharu';
+
+  @override
+  String get cpNewHint => 'Gunakan sekurang-kurangnya 12 aksara.';
+
+  @override
+  String get cpConfirm => 'Taip semula kata laluan baharu';
+
+  @override
+  String get cpCode => 'Kod pengesah atau kod pemulihan';
+
+  @override
+  String get cpCodeHint =>
+      'Pengesahan dua langkah dihidupkan, jadi kod juga diperlukan.';
+
+  @override
+  String get cpBusy => 'Menukar…';
+
+  @override
+  String get cpMismatch => 'Dua kata laluan baharu itu tidak sepadan.';
+
+  @override
+  String get cpWrongCurrent => 'Kata laluan semasa anda tidak betul.';
+
+  @override
+  String get cpCodeNeeded =>
+      'Masukkan kod semasa daripada apl pengesah anda, atau kod pemulihan yang belum digunakan.';
+
+  @override
+  String get cpSame =>
+      'Pilih kata laluan yang berbeza daripada kata laluan semasa.';
+
+  @override
+  String get cpRateLimited =>
+      'Terlalu banyak percubaan. Tunggu beberapa minit, kemudian cuba lagi.';
+
+  @override
+  String get cpFailed =>
+      'Kata laluan anda tidak ditukar. Semak sambungan anda dan cuba lagi.';
+
+  @override
+  String get cpDone =>
+      'Kata laluan ditukar. Peranti anda yang lain telah dilog keluar.';
+
+  @override
+  String get cpRecoveryCodeNeeded =>
+      'Kod log masuk anda dihantar ke nombor telefon anda, dan tiada kod dihantar untuk penukaran kata laluan. Masukkan salah satu kod pemulihan anda. Jika sudah habis, buka Pengesahan dua langkah dan cipta kod pemulihan baharu dahulu.';
+
+  @override
+  String get coachSectionHeading => 'Cara membincangkan perkara ini';
+
+  @override
+  String get helpEmergencyUnknown => 'hubungi nombor kecemasan di negara anda';
+
+  @override
+  String helpEmergencyWithNumber(String dial) {
+    return 'hubungi perkhidmatan kecemasan di $dial';
+  }
+
+  @override
+  String get helpCrisisUnknown =>
+      'hubungi talian bantuan krisis di negara anda';
+
+  @override
+  String helpCrisisWithNumber(String dial) {
+    return 'hubungi talian bantuan krisis di $dial';
+  }
+
+  @override
+  String get helpChildProtectionUnknown =>
+      'hubungi perkhidmatan perlindungan kanak-kanak di negara anda';
+
+  @override
+  String helpChildProtectionWithNumber(String dial) {
+    return 'hubungi talian perlindungan kanak-kanak di $dial';
+  }
+
+  @override
+  String get helpStepQaCrisis => 'kemudian pilih pilihan 4';
+
+  @override
+  String get helpHoursOpen24h => '(dibuka 24 jam)';
+
+  @override
+  String get helpHoursAeCrisis =>
+      '(dibuka setiap hari 08:00–20:00; pada bulan Ramadan 12:00 hingga tengah malam)';
+
+  @override
+  String get helpHoursSaChildProtection => '(dibuka setiap hari 07:00–23:00)';
+
+  @override
+  String get helpHoursSaCrisis => '(dibuka 08:00–20:00; Sabtu 13:00–20:00)';
+
+  @override
+  String get helpHoursQaCrisis => '(dibuka Sabtu hingga Khamis 08:00–18:00)';
+
+  @override
+  String get helpHoursJoChildProtection =>
+      '(dibuka Ahad hingga Khamis 08:00–20:00, Jumaat dan Sabtu 09:00–17:00)';
+
+  @override
+  String get helpHoursGbChildProtection =>
+      '(dibuka Isnin hingga Jumaat 10:00–16:00)';
+
+  @override
+  String get coachSelfHarmTitle =>
+      'Jika anak anda mungkin mencederakan diri sendiri';
+
+  @override
+  String coachSelfHarmBody(String crisis, String emergency) {
+    return 'Ambil serius setiap tanda — sebutan tentang mencederakan diri jarang sekali \"sekadar mencari perhatian\". Bertenang, pilih masa yang tenang, dan tanya secara terus terang: \"Adakah kamu terfikir untuk mencederakan diri sendiri?\" Bertanya secara terbuka tidak menanamkan idea itu; sebaliknya menunjukkan anak anda boleh bercakap dengan anda. Percayai mereka, ambil serius perasaannya, dan dapatkan bantuan profesional kesihatan mental secepat mungkin. Dalam situasi krisis, $crisis. Jika ada bahaya segera, $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip1 =>
+      'Bertenang dan pilih masa yang tenang serta privasi.';
+
+  @override
+  String get coachSelfHarmTip2 =>
+      'Tanya secara terus terang — soalan terbuka menggalakkan kejujuran.';
+
+  @override
+  String get coachSelfHarmTip3 =>
+      'Dengar tanpa menghakimi atau memperkecilkan perasaannya.';
+
+  @override
+  String coachSelfHarmTip4(String emergency) {
+    return 'Jika ada bahaya segera, kekal bersama anak anda dan $emergency.';
+  }
+
+  @override
+  String get coachSelfHarmTip5 =>
+      'Buat susulan dengan kaunselor atau doktor dalam beberapa hari, bukan berminggu-minggu.';
+
+  @override
+  String get coachGroomingTitle =>
+      'Apabila orang dewasa mungkin cuba memujuk atau memperdaya anak anda';
+
+  @override
+  String coachGroomingBody(String childProtection, String emergency) {
+    return 'Pemangsa dalam talian membina kepercayaan secara perlahan: pujian, hadiah, \"gurauan\", kemudian rahsia dan memindahkan sembang ke saluran peribadi. Anak anda ialah mangsa, bukan pihak yang bersalah — jangan sekali-kali menyalahkannya atas hubungan itu. Simpan bukti: ambil tangkap layar dan jangan padam perbualan. Laporkan dan sekat akaun tersebut; jika terdapat ugutan atau permintaan berunsur seksual, $childProtection atau hubungi polis. Jika ada bahaya segera, $emergency.';
+  }
+
+  @override
+  String get coachGroomingTip1 =>
+      'Tenangkan anak anda: \"Kamu tidak bersalah — saya lega kamu memberitahu saya.\"';
+
+  @override
+  String get coachGroomingTip2 =>
+      'Simpan tangkap layar; jangan padam sembang atau menyekat sebelum bukti disimpan.';
+
+  @override
+  String get coachGroomingTip3 =>
+      'Laporkan akaun tersebut kepada platform dan sekatnya.';
+
+  @override
+  String get coachGroomingTip4 =>
+      'Berwaspada terhadap sikap berahsia, hadiah, dan ajakan berpindah ke apl peribadi.';
+
+  @override
+  String coachGroomingTip5(String childProtection, String emergency) {
+    return 'Jika ada permintaan berunsur seksual atau ugutan, $childProtection atau hubungi polis. Jika ada bahaya segera, $emergency.';
+  }
+
+  @override
+  String get coachCyberbullyingTitle => 'Jika anak anda dibuli dalam talian';
+
+  @override
+  String get coachCyberbullyingBody =>
+      'Dengar dahulu. Merampas telefon sebagai tindakan pertama hanya menghukum anak dan menutup ruang perbualan — buli bukan salah mereka. Biarkan anak menceritakan segalanya, catat apa yang berlaku bersama tarikh dan tangkap layar, kemudian sekat dan laporkan pembuli bersama-sama. Jika rakan sekolah terlibat, hubungi pihak sekolah; ugutan berterusan perlu dilaporkan kepada platform dan, jika serius, kepada polis.';
+
+  @override
+  String get coachCyberbullyingTip1 =>
+      'Dengar tanpa menyampuk; ucapkan terima kasih kerana memberitahu anda.';
+
+  @override
+  String get coachCyberbullyingTip2 =>
+      'Jangan rampas perantinya sebagai langkah pertama — ia membuatkannya lebih terasing.';
+
+  @override
+  String get coachCyberbullyingTip3 =>
+      'Dokumentasikan semuanya: tangkap layar, tarikh, nama pengguna.';
+
+  @override
+  String get coachCyberbullyingTip4 =>
+      'Sekat dan laporkan pembuli pada platform tersebut.';
+
+  @override
+  String get coachCyberbullyingTip5 =>
+      'Libatkan pihak sekolah apabila rakan sekelas turut terlibat.';
+
+  @override
+  String get coachCyberbullyingOutboundTitle =>
+      'Jika anak anda menghantar mesej yang menyakitkan hati';
+
+  @override
+  String get coachCyberbullyingOutboundBody =>
+      'Mulakan dengan bertanya, bukan menuduh. Mesej boleh kelihatan lebih buruk di luar konteks: mungkin gurauan sesama kawan, balasan kerana disakiti dahulu, atau benar-benar tidak baik. Baca sembang bersama dan biarkan anak menjelaskan apa yang berlaku sebelumnya. Jika kata-kata itu memang bertujuan menyakitkan, nyatakan dengan jelas ia tidak wajar, bantu anak memahami perasaan pihak lain, dan persetujui cara membetulkannya: memohon maaf, memadam mesej, atau berehat sebentar daripada sembang itu. Merampas telefon sebagai langkah pertama mengajar menyembunyikan, bukan kebaikan.';
+
+  @override
+  String get coachCyberbullyingOutboundTip1 =>
+      'Pilih masa yang tenang dan privasi; jangan menegurnya di hadapan orang lain.';
+
+  @override
+  String get coachCyberbullyingOutboundTip2 =>
+      'Tanya apa yang berlaku sebelum mesej itu dan dengar keseluruhan cerita.';
+
+  @override
+  String get coachCyberbullyingOutboundTip3 =>
+      'Tegur kelakuannya, bukan melabel anak: \"mesej itu menyakitkan\", bukan \"kamu pembuli\".';
+
+  @override
+  String get coachCyberbullyingOutboundTip4 =>
+      'Bantu anak membetulkannya: memohon maaf, memadam mesej, atau keluar sementara daripada kumpulan.';
+
+  @override
+  String get coachCyberbullyingOutboundTip5 =>
+      'Jika ia berterusan atau melibatkan rakan sekelas, berbincang dengan pihak sekolah.';
+
+  @override
+  String get coachCyberbullyingUnknownTitle =>
+      'Mesej menyakitkan hati dalam sembang anak anda';
+
+  @override
+  String get coachCyberbullyingUnknownBody =>
+      'OSRA tidak dapat mengesahkan siapa yang menulis mesej ini, jadi jangan membuat andaian. Buka sembang bersama anak anda dan tanya apa yang berlaku. Jika anak anda menerimanya, dengar dahulu dan ingatkan ia bukan salahnya; simpan tangkap layar, kemudian sekat dan laporkan bersama. Jika anak anda menulisnya, tanya apa puncanya, nyatakan dengan jelas kata-kata menyakitkan tidak wajar, dan bantu dia membetulkannya. Walau apa pun keadaannya, bertenang: merampas telefon sebagai langkah pertama menutup ruang perbualan.';
+
+  @override
+  String get coachCyberbullyingUnknownTip1 =>
+      'Lihat sembang bersama-sama sebelum membuat sebarang keputusan.';
+
+  @override
+  String get coachCyberbullyingUnknownTip2 =>
+      'Tanya soalan terbuka: \"Apa yang sedang berlaku di sini?\"';
+
+  @override
+  String get coachCyberbullyingUnknownTip3 =>
+      'Jika dia menerimanya: dengar, simpan tangkap layar, kemudian sekat dan laporkan.';
+
+  @override
+  String get coachCyberbullyingUnknownTip4 =>
+      'Jika dia menghantarnya: tegur kelakuannya, bukan melabel anak, dan bantu dia membetulkannya.';
+
+  @override
+  String get coachCyberbullyingUnknownTip5 =>
+      'Libatkan pihak sekolah apabila rakan sekelas turut terlibat.';
+
+  @override
+  String get coachSexualContentTitle => 'Berbincang tentang kandungan seksual';
+
+  @override
+  String get coachSexualContentBody =>
+      'Jawab dengan jujur mengikut usia — kanak-kanak yang mendapat jawapan di rumah kurang mencari di internet. Bincangkan perkara ini sebagai keselamatan, bukan rasa malu: tubuh mereka, privasi mereka, dan tidak sesekali berkongsi gambar diri sendiri. Jika anak menerima sesuatu yang tidak diingini, bertenang dan fokus kepada penghantarnya serta cara menyekatnya, bukan menghukum anak kerana melihatnya.';
+
+  @override
+  String get coachSexualContentTip1 =>
+      'Gunakan perkataan yang tepat dan tenang — rasa malu membuat anak berdiam diri.';
+
+  @override
+  String get coachSexualContentTip2 =>
+      'Jelaskan bahawa gambar peribadi tidak boleh dihantar atau diminta sama sekali.';
+
+  @override
+  String get coachSexualContentTip3 =>
+      'Persetujui peraturan tanpa dimarahi apabila anak melaporkan mesej pelik.';
+
+  @override
+  String get coachSexualContentTip4 =>
+      'Semak tetapan privasi dan sekat kenalan tidak dikenali bersama-sama.';
+
+  @override
+  String get coachViolenceTitle =>
+      'Jika anak anda melihat atau berkongsi kandungan ganas';
+
+  @override
+  String get coachViolenceBody =>
+      'Bersikap ingin tahu, bukan marah. Tanya apa yang dilihat dan bagaimana perasaannya; menonton kandungan ganas secara berulang atau teruja adalah tanda yang perlu difahami, bukan sekadar disekat. Jelaskan perbezaan antara fiksyen dan bahaya sebenar, tetapkan jangkaan yang jelas, dan berbincang dengan pihak sekolah jika melibatkan rakan sekelas atau pergaduhan.';
+
+  @override
+  String get coachViolenceTip1 =>
+      'Tanya apa yang dilihat sebelum bertindak balas.';
+
+  @override
+  String get coachViolenceTip2 =>
+      'Namakan perasaannya — takut, teruja, ingin tahu.';
+
+  @override
+  String get coachViolenceTip3 =>
+      'Tetapkan peraturan yang jelas tentang berkongsi bahan ganas.';
+
+  @override
+  String get coachViolenceTip4 =>
+      'Libatkan pihak sekolah jika kanak-kanak lain turut terlibat.';
+
+  @override
+  String get coachHateSpeechTitle =>
+      'Apabila anak anda berdepan dengan ucapan kebencian';
+
+  @override
+  String get coachHateSpeechBody =>
+      'Jadikan kata-kata hinaan dan meme kebencian sebagai peluang mendidik, tidak kira siapa sasarannya. Tanya apa maksud perkataan itu pada pandangan mereka dan siapa yang tersakiti, lalu jelaskan nilai keluarga anda dengan bahasa mudah. Kanak-kanak sering mengulang perkara yang mengundang tawa dalam talian — puji mereka apabila berani mempersoalkannya, dan semak semula komuniti yang mereka sertai.';
+
+  @override
+  String get coachHateSpeechTip1 =>
+      'Tanya dahulu apa maksud perkataan itu pada pandangan mereka.';
+
+  @override
+  String get coachHateSpeechTip2 =>
+      'Jelaskan kesannya: manusia sebenar tersakiti oleh \"gurauan\".';
+
+  @override
+  String get coachHateSpeechTip3 =>
+      'Nyatakan nilai keluarga anda dengan jelas dan konsisten.';
+
+  @override
+  String get coachHateSpeechTip4 =>
+      'Semak kumpulan dan saluran yang mereka ikuti.';
+
+  @override
+  String get coachSocialConcernTitle =>
+      'Mesej yang membimbangkan — cara bertindak';
+
+  @override
+  String get coachSocialConcernBody =>
+      'Mulakan dengan sikap ingin tahu, bukan tuduhan. Pilih masa yang tenang, nyatakan apa yang anda perhatikan tanpa memetiknya perkataan demi perkataan, dan tanya soalan terbuka: \"Bagaimana kamu kenal orang ini?\" Perbualan ringkas yang berkala lebih berkesan daripada satu konfrontasi besar.';
+
+  @override
+  String get coachSocialConcernTip1 =>
+      'Pilih masa yang tenang, bukan ketika sedang marah.';
+
+  @override
+  String get coachSocialConcernTip2 =>
+      'Nyatakan apa yang anda perhatikan, bukan menghukum kawan-kawannya.';
+
+  @override
+  String get coachSocialConcernTip3 =>
+      'Tanya soalan terbuka dan biarkan anak menghabiskan ceritanya.';
+
+  @override
+  String get coachSocialConcernTip4 =>
+      'Terus bertanya khabar secara berkala — perbualan kecil lebih berkesan daripada syarahan panjang.';
+
+  @override
+  String get coachScreenTimeTitle => 'Mempersetujui had masa skrin bersama';
+
+  @override
+  String get coachScreenTimeBody =>
+      'Jadikan had masa sebagai kerjasama, bukan hukuman: had melindungi tidur, kerja sekolah dan masa keluarga — bukan penilaian buruk terhadap apl kegemaran anak anda. Persetujui peraturan bersama, tulis dengan jelas, dan tunjukkan teladan sendiri. Apabila had dicapai, tawarkan pilihan (\"kerja sekolah dahulu, kemudian permainan?\") daripada menamatkan secara mengejut, dan gunakan minit tambahan sebagai galakan, bukan ganjaran tawar-menawar.';
+
+  @override
+  String get coachScreenTimeTip1 =>
+      'Tetapkan had bersama anak anda, bukan sekadar untuk mereka.';
+
+  @override
+  String get coachScreenTimeTip2 =>
+      'Jelaskan sebabnya: tidur, sekolah, emosi, masa keluarga.';
+
+  @override
+  String get coachScreenTimeTip3 =>
+      'Beri peringatan sebelum masa tamat — gangguan mengejut mencetuskan konflik.';
+
+  @override
+  String get coachScreenTimeTip4 =>
+      'Tunjukkan tabiat sihat melalui penggunaan skrin anda sendiri.';
+
+  @override
+  String get coachScreenTimeTip5 =>
+      'Semak semula had masa bersama setiap beberapa minggu.';
+
+  @override
+  String get coachGamingChatTitle => 'Kekal selamat dalam sembang permainan';
+
+  @override
+  String get coachGamingChatBody =>
+      'Permainan bersifat sosial — rakan sepasukan cepat menjadi \"kawan\", dan bukan semuanya kanak-kanak. Bincangkan peraturan yang sama seperti di mana-mana dalam talian: tiada maklumat peribadi, tidak berpindah ke sembang peribadi dengan orang asing, dan berhati-hati terhadap sesiapa yang menawarkan hadiah atau cheat. Bermain bersama sekali-sekala; menjadi rakan permainan mengekalkan perbualan sentiasa terbuka.';
+
+  @override
+  String get coachGamingChatTip1 =>
+      'Tanya dengan siapa mereka bermain dan bagaimana mereka berkenalan.';
+
+  @override
+  String get coachGamingChatTip2 =>
+      'Persetujui: tiada nama sebenar, alamat, sekolah atau gambar dalam sembang.';
+
+  @override
+  String get coachGamingChatTip3 =>
+      'Anggap tawaran hadiah dan pautan cheat sebagai tanda amaran.';
+
+  @override
+  String get coachGamingChatTip4 =>
+      'Sertai permainan bersama mereka sekali-sekala.';
+
+  @override
+  String get coachDefaultTitle => 'Perbualan pertama yang tenang';
+
+  @override
+  String get coachDefaultBody =>
+      'Walau apa pun punca amaran itu, perbualan pertama menentukan suasananya. Bertenang, berterus terang bahawa anda menjaga keselamatan mereka, dan tanya soalan terbuka tentang perasaan mereka serta apa yang berlaku. Matlamatnya ialah anak yang sanggup berkongsi cerita dengan anda — bukan anak yang lebih pandai menyembunyikannya.';
+
+  @override
+  String get coachDefaultTip1 =>
+      'Tarik nafas sebelum bermula — ketenangan itu mudah berjangkit.';
+
+  @override
+  String get coachDefaultTip2 =>
+      'Nyatakan mengapa anda mengambil berat, bukan sekadar peraturannya.';
+
+  @override
+  String get coachDefaultTip3 =>
+      'Tanya soalan terbuka: apa yang berlaku, bagaimana perasaan kamu.';
+
+  @override
+  String get coachDefaultTip4 =>
+      'Akhiri dengan rancangan yang anda persetujui bersama.';
+
+  @override
+  String languageAlwaysOn(String name) {
+    return '$name sentiasa diaktifkan.';
+  }
+
+  @override
+  String get p01PreviewChild1Name => 'Layla';
+
+  @override
+  String get p01PreviewChild1Initial => 'L';
+
+  @override
+  String get p01PreviewChild2Name => 'Omar';
+
+  @override
+  String get p01PreviewChild2Initial => 'O';
+
+  @override
+  String get p01PreviewChild3Name => 'Maya';
+
+  @override
+  String get p01PreviewChild3Initial => 'M';
+
+  @override
+  String get p01PreviewChild4Name => 'Zaid';
+
+  @override
+  String get p01PreviewChild4Initial => 'Z';
+
+  @override
+  String get notificationChannelAlertsName => 'Amaran OSRA';
+
+  @override
+  String get notificationChannelAlertsDesc =>
+      'Amaran kunci skrin, masa skrin dan keselamatan daripada keluarga anda';
+
+  @override
+  String get notificationChannelQuietName => 'Amaran senyap OSRA';
+
+  @override
+  String get notificationChannelQuietDesc =>
+      'Amaran yang anda pilih untuk diterima secara senyap';
+
+  @override
+  String get privacyCopyEmailSubject => 'Permintaan salinan data';
+
+  @override
+  String get tzCityUtc => 'UTC';
+
+  @override
+  String get tzCityDubai => 'Dubai';
+
+  @override
+  String get tzCityRiyadh => 'Riyadh';
+
+  @override
+  String get tzCityKuwait => 'Kuwait';
+
+  @override
+  String get tzCityDoha => 'Doha';
+
+  @override
+  String get tzCityManama => 'Manama';
+
+  @override
+  String get tzCityMuscat => 'Muscat';
+
+  @override
+  String get tzCityAmman => 'Amman';
+
+  @override
+  String get tzCityCairo => 'Kaherah';
+
+  @override
+  String get tzCityLondon => 'London';
+
+  @override
+  String get tzCityBerlin => 'Berlin';
+
+  @override
+  String get tzCityParis => 'Paris';
+
+  @override
+  String get tzCityIstanbul => 'Istanbul';
+
+  @override
+  String get tzCityKarachi => 'Karachi';
+
+  @override
+  String get tzCityMumbai => 'Mumbai';
+
+  @override
+  String get tzCityJakarta => 'Jakarta';
+
+  @override
+  String get tzCityKualaLumpur => 'Kuala Lumpur';
+
+  @override
+  String get tzCitySingapore => 'Singapura';
+
+  @override
+  String get tzCityTokyo => 'Tokyo';
+
+  @override
+  String get tzCityNewYork => 'New York';
+
+  @override
+  String get tzCityChicago => 'Chicago';
+
+  @override
+  String get tzCityLosAngeles => 'Los Angeles';
+
+  @override
+  String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Kandungan membimbangkan di $app',
+      one: 'Kandungan membimbangkan di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Lagi kandungan membimbangkan untuk $child di $app ($count)',
+      one: 'Lagi kandungan membimbangkan untuk $child di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Terkini $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Kandungan dibenderakan';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Perkhidmatan bantuan dan krisis';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Perkhidmatan bantuan atau krisis dilawati';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+
+  @override
+  String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
 }

@@ -224,6 +224,36 @@ void main() {
   }
 
   group('G5 time-left formula & honest state words', () {
+    for (final offsetHours in [3, 8]) {
+      test('drops a stale usage total across family midnight at UTC+$offsetHours', () {
+        final midnight = DateTime.utc(2026, 12, 12)
+            .subtract(Duration(hours: offsetHours));
+        const rules = RuleSet(
+          screenTime: ScreenTimeRule(
+            dailyLimitMinutes: 60,
+            weekendLimitMinutes: 90,
+            schoolDays: [1, 2, 3, 4, 6],
+          ),
+        );
+        HomeTimeSummary summary(int minutes, String day, DateTime now) =>
+            computeHomeTimeSummary(
+              usedMinutes: minutes,
+              usageDay: day,
+              rules: rules,
+              now: now,
+              utcOffsetMinutes: offsetHours * 60,
+              primaryDeviceHistory: const [],
+            );
+
+        // Mutants: keep the stale 40 minutes at midnight, use UTC, or treat
+        // Saturday as a weekend even when this family lists it as a school day.
+        final justBefore = midnight.subtract(const Duration(minutes: 1));
+        expect(summary(40, '2026-12-11', justBefore).remainingMinutes, 50);
+        expect(summary(40, '2026-12-11', midnight).remainingMinutes, 60);
+        expect(summary(5, '2026-12-12', midnight).remainingMinutes, 55);
+      });
+    }
+
     /// Mutant: read `ruleSet.bonusMinutesToday` (which never resets on the server)
     /// and `effectiveLimitMinutes` jumps from 120 to 210 on a day with 0 acked grants.
     test('ignores stale ruleSet.bonusMinutesToday and counts only today acked bonus_time commands', () {
@@ -429,6 +459,42 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('homeFilterChip-all')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('homeChildCard-child-2')), findsOneWidget);
+    });
+
+    /// #1812 (UI/UX Bureau 7659133682): when a child chip is selected, the Material check mark
+    /// replaces the avatar in the same slot so the initial is never covered.
+    /// Mutant: pass `avatar: CircleAvatar(...)` unconditionally even when `selected == true`
+    /// -> the `selectedChip.avatar, isNull` and `CircleAvatar` assertions fail immediately.
+    testWidgets('#1812: selected child filter chip replaces avatar with check mark while unselected chips keep avatar', (tester) async {
+      final api = FakeApiClient(p07Routes());
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final child1Finder = find.byKey(const ValueKey('homeFilterChip-child-1'));
+      final child2Finder = find.byKey(const ValueKey('homeFilterChip-child-2'));
+
+      // Initially "All" is selected: both child chips are unselected and show their avatar initials.
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+      expect(find.descendant(of: child2Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+
+      // Select child-1: its avatar is replaced by the check mark; child-2 keeps its avatar.
+      await tester.tap(child1Finder);
+      await tester.pumpAndSettle();
+      final selectedChip = tester.widget<ChoiceChip>(child1Finder);
+      final unselectedChip = tester.widget<ChoiceChip>(child2Finder);
+      expect(selectedChip.selected, isTrue);
+      expect(selectedChip.showCheckmark, isTrue);
+      expect(selectedChip.avatar, isNull);
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsNothing);
+      expect(unselectedChip.selected, isFalse);
+      expect(unselectedChip.avatar, isNotNull);
+      expect(find.descendant(of: child2Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+
+      // Returning to "All" restores child-1's avatar.
+      await tester.tap(find.byKey(const ValueKey('homeFilterChip-all')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
     });
 
     /// Mutant: ack the safety alert on tapping `Review` instead of navigating to `/alerts/:id`
@@ -1263,6 +1329,80 @@ void main() {
 
     /// Mutant: enable bonus/pause/lock POSTs for an iPhone-only child and unsupported
     /// API calls are sent instead of showing `Not yet available on iPhone`.
+    /// #1787 device row (Codex, Parent 60 + Kids 61): the Home card took its iPhone-only branch and showed
+    /// "Not yet available on iPhone" before it reached the grant controls. Mutant: put that branch back and the
+    /// first row finds no buttons.
+    for (final screenTime in ['ready', 'unavailable']) {
+      testWidgets('#1787: an iPhone-only child\'s time request on Home with Screen Time $screenTime', (tester) async {
+        final request = <String, dynamic>{
+          'id': 'req-ios-1',
+          'childId': 'child-ios',
+          'deviceId': 'dev-ios',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {'requestType': 'time', 'reason': 'daily_limit', 'minutes': 15},
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+        };
+        final api = FakeApiClient({
+          ...p07Routes(
+            alerts: [request],
+            familyMe: {
+              ...familyMeTwoChildren(),
+              'children': [
+                {
+                  'id': 'child-ios',
+                  'familyId': 'fam-1',
+                  'displayName': 'Maya',
+                  'birthYear': 2014,
+                  'screenTimeTodayMinutes': 60,
+                },
+              ],
+              'devices': [
+                {
+                  'id': 'dev-ios',
+                  'childId': 'child-ios',
+                  'platform': 'ios',
+                  'model': 'iPhone 14',
+                  'osVersion': '17.4',
+                  'status': 'online',
+                  'batteryPct': 88,
+                  'lastSeen': weekdayNow.toIso8601String(),
+                  'setup': {
+                    'reportedAt': weekdayNow.toIso8601String(),
+                    'features': {'screen_time': screenTime},
+                  },
+                },
+              ],
+            },
+          ),
+          'GET /v1/rules/child-ios': (_) => ruleSetPayload('child-ios'),
+          'GET /v1/controls/children/child-ios/status': (_) => {'paused': false},
+          'GET /v1/devices/dev-ios/commands/history': (_) => {'items': <dynamic>[]},
+          'GET /v1/location/child-ios/latest': (_) => {'latest': null},
+        });
+
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+
+        final card = find.byKey(const ValueKey('homeTimeRequestActions-req-ios-1'));
+        expect(card, findsOneWidget, reason: 'the Home card always hands a time request to TimeRequestActions');
+        final grant = find.descendant(of: card, matching: find.byKey(const ValueKey('time-request-grant-15')));
+        if (screenTime == 'ready') {
+          expect(grant, findsOneWidget);
+          expect(find.descendant(of: card, matching: find.byKey(const ValueKey('time-request-decline'))),
+              findsOneWidget);
+          expect(find.descendant(of: card, matching: find.text('Not yet available on iPhone')), findsNothing);
+        } else {
+          expect(grant, findsNothing);
+          expect(find.descendant(of: card, matching: find.text('Not available')), findsOneWidget);
+        }
+      });
+    }
+
     testWidgets('G6: iPhone-only child shows Not yet available on iPhone and sends 0 unsupported commands', (tester) async {
       final api = FakeApiClient({
         ...p07Routes(
@@ -1705,5 +1845,70 @@ void main() {
         }
       }
     }
+  });
+
+  group('#1577 Rest of today on the Home card', () {
+    /// Mutant: give the Semantics wrapper `excludeSemantics: true` without an action (Claude's
+    /// 04:23 review item 3) — the node then has a label and no tap, and this row fails.
+    testWidgets('shown on a limited day: it is pressable, holds, then grants 1440', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: const Duration(seconds: 5)));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final tile = find.byKey(const ValueKey('homeActionRestOfToday-child-1'));
+      await tester.scrollUntilVisible(tile, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      expect(tile, findsOneWidget);
+
+      // Item 3: a parent using a screen reader must be able to press what they hear.
+      final handle = tester.ensureSemantics();
+      expect(
+        tester.getSemantics(tile).getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+        reason: 'the wrapper carries a label; it must carry the action too',
+      );
+      handle.dispose();
+
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      await tester.tap(tile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      // The hold line names the action, not a duration.
+      expect(find.text(l10n.stRestOfTodayHold), findsOneWidget);
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), isEmpty);
+
+      await tester.pump(const Duration(seconds: 5));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final posts = api.calls('POST', '/v1/controls/children/child-1/bonus');
+      expect(posts, hasLength(1));
+      // The whole cap, not the minutes left on the clock: the endpoint increments a daily counter.
+      expect((posts.single.data as Map)['minutes'], 1440);
+      expect(find.text(l10n.homeBonusRestOfTodayGranted), findsOneWidget);
+    });
+
+    testWidgets('absent on a day that already has no limit', (tester) async {
+      final base = ruleSetPayload('child-1');
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'GET /v1/rules/child-1': (_) => {
+          ...base,
+          'screenTime': {
+            ...(base['screenTime'] as Map<String, dynamic>),
+            'dailyLimitMinutes': 1440,
+            'weekendLimitMinutes': 1440,
+          },
+        },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeActionRestOfToday-child-1')), findsNothing);
+    });
   });
 }

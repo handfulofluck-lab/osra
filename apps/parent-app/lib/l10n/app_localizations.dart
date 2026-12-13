@@ -690,6 +690,18 @@ abstract class AppLocalizations {
   /// **'No location yet'**
   String get noLocationYet;
 
+  /// Child dashboard: the latest location fix is inside a parent-named saved place.
+  ///
+  /// In en, this message translates to:
+  /// **'At {place}'**
+  String childLocationAtPlace(String place);
+
+  /// Child dashboard: the latest location fix is close to a parent-named saved place.
+  ///
+  /// In en, this message translates to:
+  /// **'Near {place}'**
+  String childLocationNearPlace(String place);
+
   /// No description provided for @screenTime.
   ///
   /// In en, this message translates to:
@@ -1167,20 +1179,32 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedBackgroundLocation.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA and grant it.'**
+  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
   String commandRefusedBackgroundLocation(String command, String device);
 
   /// No description provided for @commandRefusedLocationPermission.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA and grant location.'**
+  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA Kids and grant location.'**
   String commandRefusedLocationPermission(String command, String device);
 
   /// No description provided for @commandRefusedLockScreen.
   ///
   /// In en, this message translates to:
-  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA\'s accessibility service there.'**
+  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
+
+  /// No description provided for @commandRefusedLockScreenIos.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.'**
+  String get commandRefusedLockScreenIos;
+
+  /// No description provided for @commandRefusedLockScreenUnknownDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s device and finish the permission steps.'**
+  String get commandRefusedLockScreenUnknownDevice;
 
   /// No description provided for @commandRefusedWebFilter.
   ///
@@ -1191,13 +1215,13 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedWebFilterStart.
   ///
   /// In en, this message translates to:
-  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA there and try again.'**
+  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.'**
   String get commandRefusedWebFilterStart;
 
   /// No description provided for @commandRefusedUnsupportedCommand.
   ///
   /// In en, this message translates to:
-  /// **'This command needs a newer OSRA on your child\'s phone.'**
+  /// **'This command needs a newer OSRA Kids on your child\'s phone.'**
   String get commandRefusedUnsupportedCommand;
 
   /// No description provided for @commandRefusedNotSupported.
@@ -1845,7 +1869,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed on device'**
+  /// **'Couldn\'t run on device'**
   String get statusFailed;
 
   /// No description provided for @statusExpired.
@@ -2433,7 +2457,7 @@ abstract class AppLocalizations {
   /// No description provided for @appPickerIosEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {child}\'s iPhone and choose the apps you want to manage. They\'ll appear here.'**
+  /// **'Open OSRA Kids on {child}\'s iPhone and choose the apps you want to manage. They\'ll appear here.'**
   String appPickerIosEmptyBody(Object child);
 
   /// No description provided for @installedAppsNoMatch.
@@ -2787,7 +2811,7 @@ abstract class AppLocalizations {
   /// No description provided for @scanQr.
   ///
   /// In en, this message translates to:
-  /// **'Scan this QR code with the OSRA child app.'**
+  /// **'Scan this QR code with OSRA Kids.'**
   String get scanQr;
 
   /// No description provided for @typeSixDigit.
@@ -2907,7 +2931,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA\'s data was cleared on this phone, so it lost its protection. Allow it only if you expected this.'**
+  /// **'OSRA Kids\' data was cleared on this phone, so it lost its protection. Allow it only if you expected this.'**
   String get pairClaimDataCleared;
 
   /// No description provided for @appearanceTitle.
@@ -3540,6 +3564,24 @@ abstract class AppLocalizations {
   /// **'That password or code was not accepted.'**
   String get mfaReauthFailed;
 
+  /// Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your account password to create new recovery codes.'**
+  String get mfaReauthPasswordExplanation;
+
+  /// No description provided for @mfaReauthPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password.'**
+  String get mfaReauthPasswordRequired;
+
+  /// No description provided for @mfaReauthPasswordFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That password was not accepted.'**
+  String get mfaReauthPasswordFailed;
+
   /// No description provided for @mfaEnrollTitle.
   ///
   /// In en, this message translates to:
@@ -3921,7 +3963,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPairIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {childName}\'s phone and choose Pair with a code.'**
+  /// **'Open OSRA Kids on {childName}\'s phone and choose Pair with a code.'**
   String onboardingPairIntro(String childName);
 
   /// No description provided for @onboardingPairSteps.
@@ -4041,13 +4083,13 @@ abstract class AppLocalizations {
   /// No description provided for @p06GuideBody.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {childName}\'s device and allow each item there. This screen updates by itself as each one is confirmed.'**
+  /// **'Open OSRA Kids on {childName}\'s device and allow each item there. This screen updates by itself as each one is confirmed.'**
   String p06GuideBody(String childName);
 
   /// No description provided for @p06BatteryWarning.
   ///
   /// In en, this message translates to:
-  /// **'This phone may stop OSRA to save battery. Allow OSRA to run in the background.'**
+  /// **'This phone may stop OSRA Kids to save battery. Allow OSRA Kids to run in the background.'**
   String get p06BatteryWarning;
 
   /// No description provided for @p06AdminWarning.
@@ -5310,6 +5352,36 @@ abstract class AppLocalizations {
   /// **'Blocked site attempted'**
   String get alertTitleBlockedSite;
 
+  /// No description provided for @alertTitleSuggestiveSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited a website that may not suit their age'**
+  String get alertTitleSuggestiveSite;
+
+  /// In-app alert body for an age-inappropriate site visit. The site is a hostname.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened {site}.'**
+  String alertBodySuggestiveSite(String childName, String site);
+
+  /// No description provided for @alertActionBlockSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Block this site'**
+  String get alertActionBlockSite;
+
+  /// Disabled action after the site is present in the child blocked-site rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked for {childName}'**
+  String alertActionBlockSiteDone(String childName);
+
+  /// No description provided for @alertActionBlockSiteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t block this site. Try again.'**
+  String get alertActionBlockSiteFailed;
+
   /// No description provided for @blockedSiteDomainLine.
   ///
   /// In en, this message translates to:
@@ -5333,6 +5405,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App blocked'**
   String get alertTitleAppBlocked;
+
+  /// Generic lock-screen and notification title for a child's request for more screen time (no child name or details).
+  ///
+  /// In en, this message translates to:
+  /// **'Request for more time'**
+  String get alertTitleTimeRequest;
 
   /// No description provided for @alertTitleGeofence.
   ///
@@ -5385,13 +5463,13 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA\'s data was cleared on a phone'**
+  /// **'OSRA Kids\' data was cleared on a phone'**
   String get alertTitleDataCleared;
 
   /// No description provided for @alertTitleAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was uninstalled'**
+  /// **'OSRA Kids was uninstalled'**
   String get alertTitleAppUninstalled;
 
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
@@ -5763,13 +5841,13 @@ abstract class AppLocalizations {
   /// No description provided for @grantInstallUpdates.
   ///
   /// In en, this message translates to:
-  /// **'Allow OSRA to install its updates'**
+  /// **'Allow OSRA Kids to install its updates'**
   String get grantInstallUpdates;
 
   /// No description provided for @phoneSetupUpdateStale.
   ///
   /// In en, this message translates to:
-  /// **'This phone could not check for the latest OSRA update.'**
+  /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
   /// No description provided for @grantNotificationListener.
@@ -5783,6 +5861,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Full-screen alerts'**
   String get grantFullScreenIntent;
+
+  /// No description provided for @grantMiuiPopup.
+  ///
+  /// In en, this message translates to:
+  /// **'Background pop-up windows'**
+  String get grantMiuiPopup;
 
   /// No description provided for @grantFamilyControls.
   ///
@@ -5877,7 +5961,7 @@ abstract class AppLocalizations {
   /// ADR-0037 decision 3: under a blocked app rule when the child has an iPhone, where a blocked app id is hidden rather than shielded. Arabic is a draft pending Karim's review.
   ///
   /// In en, this message translates to:
-  /// **'On the iPhone, this app is hidden instead of showing the OSRA screen.'**
+  /// **'On the iPhone, this app is hidden instead of showing the OSRA Kids screen.'**
   String get appRuleHiddenOnIphone;
 
   /// No description provided for @alertTitleRing.
@@ -5925,7 +6009,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedRingAlarmPermission.
   ///
   /// In en, this message translates to:
-  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.'**
+  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA Kids there and turn ringing on in Settings.'**
   String commandRefusedRingAlarmPermission(String device);
 
   /// No description provided for @webSiteNamesOnlyNote.
@@ -6328,7 +6412,7 @@ abstract class AppLocalizations {
   /// #1046: step 1 in the How it works sheet.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {child}\'s iPhone and group the apps you want to manage.'**
+  /// **'Open OSRA Kids on {child}\'s iPhone and group the apps you want to manage.'**
   String iphoneHowItWorksStep1(String child);
 
   /// #1046: step 2 in the How it works sheet.
@@ -6496,13 +6580,13 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
+  /// **'OSRA Kids was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
 
   /// No description provided for @alertBodyAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  /// **'OSRA Kids was uninstalled from {childName}\'s {model}.'**
   String alertBodyAppUninstalled(String childName, String model);
 
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
@@ -8108,6 +8192,24 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get socialContextDirectionOutbound;
 
+  /// No description provided for @socialAlertSentToContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {contact}'**
+  String socialAlertSentToContact(String contact);
+
+  /// No description provided for @socialAlertChatWithContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with {contact}'**
+  String socialAlertChatWithContact(String contact);
+
+  /// No description provided for @socialContextDirectionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender not confirmed'**
+  String get socialContextDirectionUnknown;
+
   /// No description provided for @chatNameUncertainTitle.
   ///
   /// In en, this message translates to:
@@ -8215,6 +8317,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Location is back on for this device. Normal use has resumed.'**
   String get alertBodyLocationRestored;
+
+  /// No description provided for @alertTitleAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility turned back on'**
+  String get alertTitleAccessibilityRestored;
+
+  /// No description provided for @alertBodyAccessibilityRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility is back on for this device. Protection has resumed.'**
+  String get alertBodyAccessibilityRestored;
 
   /// No description provided for @commandRefusedLocationServicesDisabled.
   ///
@@ -8335,6 +8449,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A concerning search was made on {engine}.'**
   String alertBodySearchFlagged(String engine);
+
+  /// #1815: flagged-search alert body when the source is generic in-app search (never exposes a raw package name).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made inside an app.'**
+  String get alertBodySearchFlaggedInApp;
+
+  /// #1815: flagged-search alert body when the source is the Google Android app.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the Google app.'**
+  String get alertBodySearchFlaggedGoogleApp;
+
+  /// #1858: flagged-search alert body when the search came from a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the browser.'**
+  String get alertBodySearchFlaggedBrowser;
+
+  /// #1815: label for searches made in the Google Android app or home-screen Google search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Google app'**
+  String get searchSourceGoogleApp;
+
+  /// #1815: label for searches made inside a third-party app without a dedicated named source key.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app search'**
+  String get searchSourceInApp;
+
+  /// #1858: source label for searches made in a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get searchSourceBrowser;
 
   /// No description provided for @searchAlertSearchedLabel.
   ///
@@ -8501,7 +8651,7 @@ abstract class AppLocalizations {
   /// Tamper alert metadata.type 'replaced': the OSRA agent was reinstalled or updated. Informational, not an attack (Karim, 23 Nov).
   ///
   /// In en, this message translates to:
-  /// **'OSRA was updated on a phone'**
+  /// **'OSRA Kids was updated on a phone'**
   String get alertTitleAgentUpdated;
 
   /// Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed).
@@ -8621,7 +8771,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyAgentUpdated.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was updated on a phone.'**
+  /// **'OSRA Kids was updated on a phone.'**
   String get alertBodyAgentUpdated;
 
   /// No description provided for @alertBodyDeviceReplaced.
@@ -8813,32 +8963,62 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryUpdateDeclined.
   ///
   /// In en, this message translates to:
-  /// **'OSRA update'**
+  /// **'OSRA Kids update'**
   String get alertCategoryUpdateDeclined;
 
   /// No description provided for @alertTitleUpdateDeclined.
   ///
   /// In en, this message translates to:
-  /// **'OSRA update not installed'**
+  /// **'OSRA Kids update not installed'**
   String get alertTitleUpdateDeclined;
 
   /// No description provided for @alertTitleUpdateOverdue.
   ///
   /// In en, this message translates to:
-  /// **'OSRA is on an old version'**
+  /// **'OSRA Kids is on an old version'**
   String get alertTitleUpdateOverdue;
 
   /// Immediate alert body when a child declines or cancels a Child Full update (#1646).
   ///
   /// In en, this message translates to:
-  /// **'{childName} didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.'**
+  /// **'{childName} didn\'t install the OSRA Kids update. Their phone stays on the old version until it\'s installed.'**
   String alertBodyUpdateDeclined(String childName);
 
   /// 24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).
   ///
   /// In en, this message translates to:
-  /// **'{childName}\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.'**
+  /// **'{childName}\'s phone is on an old OSRA Kids version. The old version keeps protecting meanwhile.'**
   String alertBodyUpdateOverdue(String childName);
+
+  /// Immediate alert title when a phone blocks Child Full auto-update (#1704).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids update needed on {child}\'s phone'**
+  String alertTitleUpdateBlocked(String child);
+
+  /// No description provided for @alertTitleUpdateBlockedGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids update needed on your child\'s phone'**
+  String get alertTitleUpdateBlockedGeneric;
+
+  /// No description provided for @alertBodyUpdateBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
+  String get alertBodyUpdateBlocked;
+
+  /// No description provided for @alertBodyUpdateNotificationsBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
+  String get alertBodyUpdateNotificationsBlocked;
+
+  /// No description provided for @alertBodyUpdateVerificationRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.'**
+  String get alertBodyUpdateVerificationRefused;
 
   /// No description provided for @playProtectPairingCardTitle.
   ///
@@ -8849,7 +9029,7 @@ abstract class AppLocalizations {
   /// No description provided for @playProtectPairingCardBody.
   ///
   /// In en, this message translates to:
-  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.'**
+  /// **'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.'**
   String get playProtectPairingCardBody;
 
   /// Card title when a Child Full update needs one tap on the child phone (#1646).
@@ -8861,7 +9041,7 @@ abstract class AppLocalizations {
   /// No description provided for @playProtectUpdateGuideBody.
   ///
   /// In en, this message translates to:
-  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.'**
+  /// **'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway.'**
   String get playProtectUpdateGuideBody;
 
   /// Installed build badge on the update-waiting card (#1646).
@@ -8978,6 +9158,174 @@ abstract class AppLocalizations {
   /// **'Declared by parent'**
   String get consentDeclaredByParent;
 
+  /// No description provided for @screenTimeOpenDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits, extra time and today\'s use'**
+  String get screenTimeOpenDesc;
+
+  /// No description provided for @stAddTimeHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Add time · today only'**
+  String get stAddTimeHeader;
+
+  /// No description provided for @stEveryWeekHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get stEveryWeekHeader;
+
+  /// No description provided for @stHoursMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} {minutes}'**
+  String stHoursMinutes(String hours, String minutes);
+
+  /// No description provided for @stIphoneNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet available on iPhone: time used and daily limits work on Android phones only.'**
+  String get stIphoneNotYet;
+
+  /// No description provided for @stLeftToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{left} left today'**
+  String stLeftToday(String left);
+
+  /// No description provided for @stLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Less time on {label}'**
+  String stLess(String label);
+
+  /// No description provided for @stLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load screen time.'**
+  String get stLoadFailed;
+
+  /// No description provided for @stMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More time on {label}'**
+  String stMore(String label);
+
+  /// No description provided for @stNeverCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Never counted'**
+  String get stNeverCounted;
+
+  /// No description provided for @stNeverCountedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}'**
+  String stNeverCountedCount(int count);
+
+  /// No description provided for @stNeverCountedNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps are always allowed yet'**
+  String get stNeverCountedNone;
+
+  /// No description provided for @stNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get stNoLimit;
+
+  /// No description provided for @stNoLimitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit is set'**
+  String get stNoLimitSet;
+
+  /// No description provided for @stNoUseYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No app use reported yet today'**
+  String get stNoUseYet;
+
+  /// No description provided for @stOverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{over} over today\'s limit'**
+  String stOverLimit(String over);
+
+  /// No description provided for @stRestOfTodayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bedtime and blocked apps still apply.'**
+  String get stRestOfTodayHint;
+
+  /// No description provided for @stRestOfTodayHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing the limit for the rest of today'**
+  String get stRestOfTodayHold;
+
+  /// No description provided for @stRestOfTodayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the screen time limit for the rest of today'**
+  String get stRestOfTodayLabel;
+
+  /// No description provided for @stSameAsSchoolDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as school days'**
+  String get stSameAsSchoolDays;
+
+  /// No description provided for @stSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the limit.'**
+  String get stSaveFailed;
+
+  /// No description provided for @stSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. The phone picks it up when it next checks in.'**
+  String get stSaved;
+
+  /// No description provided for @stSchoolDays.
+  ///
+  /// In en, this message translates to:
+  /// **'School days'**
+  String get stSchoolDays;
+
+  /// No description provided for @stUsedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used of {limit}'**
+  String stUsedOf(String used, String limit);
+
+  /// No description provided for @stUsedToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used today'**
+  String stUsedToday(String used);
+
+  /// No description provided for @stView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get stView;
+
+  /// No description provided for @stWeekend.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get stWeekend;
+
+  /// No description provided for @stWhereTimeWent.
+  ///
+  /// In en, this message translates to:
+  /// **'Where today\'s time went'**
+  String get stWhereTimeWent;
+
   /// No description provided for @aboutDeviceMenu.
   ///
   /// In en, this message translates to:
@@ -9037,6 +9385,954 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
+
+  /// No description provided for @alertTitleBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery setting needs attention'**
+  String get alertTitleBatteryExemptionLost;
+
+  /// No description provided for @alertBodyBatteryExemptionLost.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
+  String get alertBodyBatteryExemptionLost;
+
+  /// No description provided for @changePasswordMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get changePasswordMenu;
+
+  /// No description provided for @cpIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your password signs you out on every other device. This phone stays signed in.'**
+  String get cpIntro;
+
+  /// No description provided for @cpCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get cpCurrent;
+
+  /// No description provided for @cpNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get cpNew;
+
+  /// No description provided for @cpNewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least 12 characters.'**
+  String get cpNewHint;
+
+  /// No description provided for @cpConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the new password again'**
+  String get cpConfirm;
+
+  /// No description provided for @cpCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator code or recovery code'**
+  String get cpCode;
+
+  /// No description provided for @cpCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification is on, so a code is needed too.'**
+  String get cpCodeHint;
+
+  /// No description provided for @cpBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing…'**
+  String get cpBusy;
+
+  /// No description provided for @cpMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The two new passwords don\'t match.'**
+  String get cpMismatch;
+
+  /// No description provided for @cpWrongCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current password isn\'t right.'**
+  String get cpWrongCurrent;
+
+  /// No description provided for @cpCodeNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a current code from your authenticator app, or an unused recovery code.'**
+  String get cpCodeNeeded;
+
+  /// No description provided for @cpSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a password that\'s different from your current one.'**
+  String get cpSame;
+
+  /// No description provided for @cpRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a few minutes, then try again.'**
+  String get cpRateLimited;
+
+  /// No description provided for @cpFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password wasn\'t changed. Check your connection and try again.'**
+  String get cpFailed;
+
+  /// No description provided for @cpDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changed. Your other devices are signed out.'**
+  String get cpDone;
+
+  /// No description provided for @cpRecoveryCodeNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in codes are sent to your phone number, and none is sent for a password change. Enter one of your recovery codes. If you have none left, open Two-step verification and create new recovery codes first.'**
+  String get cpRecoveryCodeNeeded;
+
+  /// No description provided for @coachSectionHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'How to talk about this'**
+  String get coachSectionHeading;
+
+  /// No description provided for @helpEmergencyUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'call your country\'s emergency number'**
+  String get helpEmergencyUnknown;
+
+  /// No description provided for @helpEmergencyWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call emergency services on {dial}'**
+  String helpEmergencyWithNumber(String dial);
+
+  /// No description provided for @helpCrisisUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'call the crisis line in your country'**
+  String get helpCrisisUnknown;
+
+  /// No description provided for @helpCrisisWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call the crisis line on {dial}'**
+  String helpCrisisWithNumber(String dial);
+
+  /// No description provided for @helpChildProtectionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'contact your country\'s child-protection service'**
+  String get helpChildProtectionUnknown;
+
+  /// No description provided for @helpChildProtectionWithNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'call the child-protection line on {dial}'**
+  String helpChildProtectionWithNumber(String dial);
+
+  /// No description provided for @helpStepQaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'and choose option 4'**
+  String get helpStepQaCrisis;
+
+  /// No description provided for @helpHoursOpen24h.
+  ///
+  /// In en, this message translates to:
+  /// **'(open 24 hours)'**
+  String get helpHoursOpen24h;
+
+  /// No description provided for @helpHoursAeCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open daily 08:00–20:00; in Ramadan noon to midnight)'**
+  String get helpHoursAeCrisis;
+
+  /// No description provided for @helpHoursSaChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open daily 07:00–23:00)'**
+  String get helpHoursSaChildProtection;
+
+  /// No description provided for @helpHoursSaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open 08:00–20:00; Saturdays 13:00–20:00)'**
+  String get helpHoursSaCrisis;
+
+  /// No description provided for @helpHoursQaCrisis.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Saturday to Thursday 08:00–18:00)'**
+  String get helpHoursQaCrisis;
+
+  /// No description provided for @helpHoursJoChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Sunday to Thursday 08:00–20:00, Friday and Saturday 09:00–17:00)'**
+  String get helpHoursJoChildProtection;
+
+  /// No description provided for @helpHoursGbChildProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'(open Monday to Friday 10:00–16:00)'**
+  String get helpHoursGbChildProtection;
+
+  /// No description provided for @coachSelfHarmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child may be hurting themselves'**
+  String get coachSelfHarmTitle;
+
+  /// No description provided for @coachSelfHarmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Take every sign seriously — mentions of self-harm are rarely \"just for attention\". Stay calm, choose a quiet moment, and ask directly: \"Are you thinking about hurting yourself?\" Asking openly does not plant the idea; it shows your child they can talk to you. Believe them, take their feelings seriously, and involve a mental-health professional as soon as possible. In a crisis, {crisis}. If there is immediate danger, {emergency}.'**
+  String coachSelfHarmBody(String crisis, String emergency);
+
+  /// No description provided for @coachSelfHarmTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay calm and pick a quiet, private moment.'**
+  String get coachSelfHarmTip1;
+
+  /// No description provided for @coachSelfHarmTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask directly — open questions invite honesty.'**
+  String get coachSelfHarmTip2;
+
+  /// No description provided for @coachSelfHarmTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without judging or minimizing their feelings.'**
+  String get coachSelfHarmTip3;
+
+  /// No description provided for @coachSelfHarmTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'If there is immediate danger, stay with them and {emergency}.'**
+  String coachSelfHarmTip4(String emergency);
+
+  /// No description provided for @coachSelfHarmTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow up with a counselor or doctor within days, not weeks.'**
+  String get coachSelfHarmTip5;
+
+  /// No description provided for @coachGroomingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When an adult may be grooming your child'**
+  String get coachGroomingTitle;
+
+  /// No description provided for @coachGroomingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Online groomers build trust slowly: compliments, gifts, \"jokes\", then secrets and moving the chat to private channels. Your child is a victim, not at fault — never blame them for the contact. Keep the evidence: take screenshots and do not delete the conversation. Report and block the account; if there were threats or sexual requests, {childProtection} or contact the police. If there is immediate danger, {emergency}.'**
+  String coachGroomingBody(String childProtection, String emergency);
+
+  /// No description provided for @coachGroomingTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Reassure your child: \"You are not in trouble — I am glad you told me.\"'**
+  String get coachGroomingTip1;
+
+  /// No description provided for @coachGroomingTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Save screenshots; do not delete chats or block before preserving evidence.'**
+  String get coachGroomingTip2;
+
+  /// No description provided for @coachGroomingTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Report the account to the platform and block it.'**
+  String get coachGroomingTip3;
+
+  /// No description provided for @coachGroomingTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch for secrecy, gifts, and requests to move to private apps.'**
+  String get coachGroomingTip4;
+
+  /// No description provided for @coachGroomingTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'If requests were sexual or threatening, {childProtection} or contact the police. If there is immediate danger, {emergency}.'**
+  String coachGroomingTip5(String childProtection, String emergency);
+
+  /// No description provided for @coachCyberbullyingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child is being bullied online'**
+  String get coachCyberbullyingTitle;
+
+  /// No description provided for @coachCyberbullyingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen first. Confiscating the phone as a first response punishes the child and closes the conversation — the bullying is not their fault. Let them tell the whole story, write down what happened with dates and screenshots, then block and report the bully together. If classmates are involved, contact the school; persistent threats should go to the platform and, if serious, to the police.'**
+  String get coachCyberbullyingBody;
+
+  /// No description provided for @coachCyberbullyingTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without interrupting; thank them for telling you.'**
+  String get coachCyberbullyingTip1;
+
+  /// No description provided for @coachCyberbullyingTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not remove their device as the first step — it isolates them further.'**
+  String get coachCyberbullyingTip2;
+
+  /// No description provided for @coachCyberbullyingTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Document everything: screenshots, dates, usernames.'**
+  String get coachCyberbullyingTip3;
+
+  /// No description provided for @coachCyberbullyingTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Block and report the bully on the platform.'**
+  String get coachCyberbullyingTip4;
+
+  /// No description provided for @coachCyberbullyingTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Involve the school when classmates are part of it.'**
+  String get coachCyberbullyingTip5;
+
+  /// No description provided for @coachCyberbullyingOutboundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child sent a hurtful message'**
+  String get coachCyberbullyingOutboundTitle;
+
+  /// No description provided for @coachCyberbullyingOutboundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start by asking, not accusing. A message can look worse out of context: it may be a joke between friends, a reply to being hurt first, or real unkindness. Read the chat together and let your child explain what happened before it. If the words were meant to hurt, say clearly that this is not OK, help them see how it felt for the other person, and agree how to put it right: an apology, deleting the message, or stepping back from the chat. Taking the phone away as the first step teaches hiding, not kindness.'**
+  String get coachCyberbullyingOutboundBody;
+
+  /// No description provided for @coachCyberbullyingOutboundTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a calm, private moment; do not confront them in front of others.'**
+  String get coachCyberbullyingOutboundTip1;
+
+  /// No description provided for @coachCyberbullyingOutboundTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what happened before the message and listen to the whole story.'**
+  String get coachCyberbullyingOutboundTip2;
+
+  /// No description provided for @coachCyberbullyingOutboundTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Name the behaviour, not the child: \"that message was hurtful\", not \"you are a bully\".'**
+  String get coachCyberbullyingOutboundTip3;
+
+  /// No description provided for @coachCyberbullyingOutboundTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Help them put it right: apologise, delete it, or leave the group for a while.'**
+  String get coachCyberbullyingOutboundTip4;
+
+  /// No description provided for @coachCyberbullyingOutboundTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'If it keeps happening or classmates are involved, talk to the school.'**
+  String get coachCyberbullyingOutboundTip5;
+
+  /// No description provided for @coachCyberbullyingUnknownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A hurtful message in your child\'s chat'**
+  String get coachCyberbullyingUnknownTitle;
+
+  /// No description provided for @coachCyberbullyingUnknownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA could not confirm who wrote this message, so do not assume. Open the chat with your child and ask what happened. If your child received it, listen first and remind them it is not their fault; save screenshots, then block and report together. If your child wrote it, ask what led to it, say clearly that hurtful words are not OK, and help them put it right. Either way, stay calm: taking the phone away as the first step closes the conversation.'**
+  String get coachCyberbullyingUnknownBody;
+
+  /// No description provided for @coachCyberbullyingUnknownTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Look at the chat together before deciding anything.'**
+  String get coachCyberbullyingUnknownTip1;
+
+  /// No description provided for @coachCyberbullyingUnknownTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions: \"What was going on here?\"'**
+  String get coachCyberbullyingUnknownTip2;
+
+  /// No description provided for @coachCyberbullyingUnknownTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'If they received it: listen, save screenshots, then block and report.'**
+  String get coachCyberbullyingUnknownTip3;
+
+  /// No description provided for @coachCyberbullyingUnknownTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'If they sent it: name the behaviour, not the child, and help them put it right.'**
+  String get coachCyberbullyingUnknownTip4;
+
+  /// No description provided for @coachCyberbullyingUnknownTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Involve the school when classmates are part of it.'**
+  String get coachCyberbullyingUnknownTip5;
+
+  /// No description provided for @coachSexualContentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Talking about sexual content'**
+  String get coachSexualContentTitle;
+
+  /// No description provided for @coachSexualContentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer with age-appropriate honesty — children who get answers at home ask the internet less. Frame the issue as safety, not shame: their body, their privacy, and never sharing images of themselves. If they received something unwanted, stay calm and focus on who sent it and blocking it, not on punishing them for seeing it.'**
+  String get coachSexualContentBody;
+
+  /// No description provided for @coachSexualContentTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Use correct, calm words — shame silences children.'**
+  String get coachSexualContentTip1;
+
+  /// No description provided for @coachSexualContentTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain that private images are never to be sent or requested.'**
+  String get coachSexualContentTip2;
+
+  /// No description provided for @coachSexualContentTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree on a no-questions-asked rule for reporting weird messages.'**
+  String get coachSexualContentTip3;
+
+  /// No description provided for @coachSexualContentTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Check privacy settings and block unknown contacts together.'**
+  String get coachSexualContentTip4;
+
+  /// No description provided for @coachViolenceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If your child sees or shares violent content'**
+  String get coachViolenceTitle;
+
+  /// No description provided for @coachViolenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay curious, not angry. Ask what they saw and how it made them feel; repeated or excited consumption of violent content is a signal worth understanding, not just blocking. Explain the difference between fiction and real harm, set clear expectations, and talk to the school if it involves classmates or fights.'**
+  String get coachViolenceBody;
+
+  /// No description provided for @coachViolenceTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what they saw before reacting.'**
+  String get coachViolenceTip1;
+
+  /// No description provided for @coachViolenceTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Name the feelings — fear, excitement, curiosity.'**
+  String get coachViolenceTip2;
+
+  /// No description provided for @coachViolenceTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Set clear rules about sharing violent material.'**
+  String get coachViolenceTip3;
+
+  /// No description provided for @coachViolenceTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop in the school if other children are involved.'**
+  String get coachViolenceTip4;
+
+  /// No description provided for @coachHateSpeechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When your child encounters hate speech'**
+  String get coachHateSpeechTitle;
+
+  /// No description provided for @coachHateSpeechBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat slurs and hate memes as a teaching moment, whatever the target. Ask what they think the words mean and who they hurt, and explain your family\'s values in simple terms. Children often repeat what earns laughs online — praise them for questioning it, and re-check the communities they spend time in.'**
+  String get coachHateSpeechBody;
+
+  /// No description provided for @coachHateSpeechTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask what the words mean to them first.'**
+  String get coachHateSpeechTip1;
+
+  /// No description provided for @coachHateSpeechTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain impact: real people are hurt by \"jokes\".'**
+  String get coachHateSpeechTip2;
+
+  /// No description provided for @coachHateSpeechTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'State your family values plainly and consistently.'**
+  String get coachHateSpeechTip3;
+
+  /// No description provided for @coachHateSpeechTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the groups and channels they follow.'**
+  String get coachHateSpeechTip4;
+
+  /// No description provided for @coachSocialConcernTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A worrying message — how to respond'**
+  String get coachSocialConcernTitle;
+
+  /// No description provided for @coachSocialConcernBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from curiosity, not accusation. Pick a calm moment, mention what you noticed without quoting it word for word, and ask open questions: \"How do you know this person?\" Regular, short check-ins work better than one big confrontation.'**
+  String get coachSocialConcernBody;
+
+  /// No description provided for @coachSocialConcernTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a calm moment, not the heat of the moment.'**
+  String get coachSocialConcernTip1;
+
+  /// No description provided for @coachSocialConcernTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what you noticed, not verdicts about their friends.'**
+  String get coachSocialConcernTip2;
+
+  /// No description provided for @coachSocialConcernTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions and let them finish.'**
+  String get coachSocialConcernTip3;
+
+  /// No description provided for @coachSocialConcernTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep checking in regularly — small talks beat big talks.'**
+  String get coachSocialConcernTip4;
+
+  /// No description provided for @coachScreenTimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agreeing on screen-time limits together'**
+  String get coachScreenTimeTitle;
+
+  /// No description provided for @coachScreenTimeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame limits as collaboration, not punishment: limits protect sleep, homework, and family time — they are not a verdict on the apps your child loves. Agree on the rules together, write them down, and model them yourself. When the limit is hit, offer choices (\"homework first, then games?\") instead of abrupt shutdowns, and use bonus minutes as encouragement, not currency.'**
+  String get coachScreenTimeBody;
+
+  /// No description provided for @coachScreenTimeTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Set limits with your child, not just for them.'**
+  String get coachScreenTimeTip1;
+
+  /// No description provided for @coachScreenTimeTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain the why: sleep, school, mood, family time.'**
+  String get coachScreenTimeTip2;
+
+  /// No description provided for @coachScreenTimeTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Warn before time is up — abrupt cuts breed conflict.'**
+  String get coachScreenTimeTip3;
+
+  /// No description provided for @coachScreenTimeTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Model healthy habits with your own screen use.'**
+  String get coachScreenTimeTip4;
+
+  /// No description provided for @coachScreenTimeTip5.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the limits together every few weeks.'**
+  String get coachScreenTimeTip5;
+
+  /// No description provided for @coachGamingChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Staying safe in gaming chats'**
+  String get coachGamingChatTitle;
+
+  /// No description provided for @coachGamingChatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Gaming is social — teammates become \"friends\" fast, and not all of them are children. Talk about the same rules as everywhere online: no personal details, no moving to private chats with strangers, and suspicion of anyone offering gifts or cheats. Play together sometimes; being a fellow player keeps the conversation open.'**
+  String get coachGamingChatBody;
+
+  /// No description provided for @coachGamingChatTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask who they play with and how they met.'**
+  String get coachGamingChatTip1;
+
+  /// No description provided for @coachGamingChatTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree: no real name, address, school, or photos in chats.'**
+  String get coachGamingChatTip2;
+
+  /// No description provided for @coachGamingChatTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat gift-offers and cheat-links as red flags.'**
+  String get coachGamingChatTip3;
+
+  /// No description provided for @coachGamingChatTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'Join a game with them now and then.'**
+  String get coachGamingChatTip4;
+
+  /// No description provided for @coachDefaultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A calm first conversation'**
+  String get coachDefaultTitle;
+
+  /// No description provided for @coachDefaultBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Whatever the alert is about, the first conversation sets the tone. Stay calm, be honest that you are looking out for them, and ask open questions about how they feel and what happened. The goal is a child who tells you things — not a child who hides them better.'**
+  String get coachDefaultBody;
+
+  /// No description provided for @coachDefaultTip1.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a breath before you start — calm is contagious.'**
+  String get coachDefaultTip1;
+
+  /// No description provided for @coachDefaultTip2.
+  ///
+  /// In en, this message translates to:
+  /// **'Say why you care, not just what the rule is.'**
+  String get coachDefaultTip2;
+
+  /// No description provided for @coachDefaultTip3.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask open questions: what happened, how do you feel.'**
+  String get coachDefaultTip3;
+
+  /// No description provided for @coachDefaultTip4.
+  ///
+  /// In en, this message translates to:
+  /// **'End with a plan you agree on together.'**
+  String get coachDefaultTip4;
+
+  /// Status line in Settings > Appearance when a specific app language is pinned.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is always on.'**
+  String languageAlwaysOn(String name);
+
+  /// First example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Layla'**
+  String get p01PreviewChild1Name;
+
+  /// Avatar initial for the first example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'L'**
+  String get p01PreviewChild1Initial;
+
+  /// Second example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Omar'**
+  String get p01PreviewChild2Name;
+
+  /// Avatar initial for the second example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'O'**
+  String get p01PreviewChild2Initial;
+
+  /// Third example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Maya'**
+  String get p01PreviewChild3Name;
+
+  /// Avatar initial for the third example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'M'**
+  String get p01PreviewChild3Initial;
+
+  /// Fourth example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Zaid'**
+  String get p01PreviewChild4Name;
+
+  /// Avatar initial for the fourth example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Z'**
+  String get p01PreviewChild4Initial;
+
+  /// Android notification channel name for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alerts'**
+  String get notificationChannelAlertsName;
+
+  /// Android notification channel description for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen, screen time and safety alerts from your family'**
+  String get notificationChannelAlertsDesc;
+
+  /// Android notification channel name for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA silent alerts'**
+  String get notificationChannelQuietName;
+
+  /// Android notification channel description for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts you chose to receive silently'**
+  String get notificationChannelQuietDesc;
+
+  /// Email subject line prefilled when requesting a copy of family data.
+  ///
+  /// In en, this message translates to:
+  /// **'Data copy request'**
+  String get privacyCopyEmailSubject;
+
+  /// No description provided for @tzCityUtc.
+  ///
+  /// In en, this message translates to:
+  /// **'UTC'**
+  String get tzCityUtc;
+
+  /// No description provided for @tzCityDubai.
+  ///
+  /// In en, this message translates to:
+  /// **'Dubai'**
+  String get tzCityDubai;
+
+  /// No description provided for @tzCityRiyadh.
+  ///
+  /// In en, this message translates to:
+  /// **'Riyadh'**
+  String get tzCityRiyadh;
+
+  /// No description provided for @tzCityKuwait.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuwait'**
+  String get tzCityKuwait;
+
+  /// No description provided for @tzCityDoha.
+  ///
+  /// In en, this message translates to:
+  /// **'Doha'**
+  String get tzCityDoha;
+
+  /// No description provided for @tzCityManama.
+  ///
+  /// In en, this message translates to:
+  /// **'Manama'**
+  String get tzCityManama;
+
+  /// No description provided for @tzCityMuscat.
+  ///
+  /// In en, this message translates to:
+  /// **'Muscat'**
+  String get tzCityMuscat;
+
+  /// No description provided for @tzCityAmman.
+  ///
+  /// In en, this message translates to:
+  /// **'Amman'**
+  String get tzCityAmman;
+
+  /// No description provided for @tzCityCairo.
+  ///
+  /// In en, this message translates to:
+  /// **'Cairo'**
+  String get tzCityCairo;
+
+  /// No description provided for @tzCityLondon.
+  ///
+  /// In en, this message translates to:
+  /// **'London'**
+  String get tzCityLondon;
+
+  /// No description provided for @tzCityBerlin.
+  ///
+  /// In en, this message translates to:
+  /// **'Berlin'**
+  String get tzCityBerlin;
+
+  /// No description provided for @tzCityParis.
+  ///
+  /// In en, this message translates to:
+  /// **'Paris'**
+  String get tzCityParis;
+
+  /// No description provided for @tzCityIstanbul.
+  ///
+  /// In en, this message translates to:
+  /// **'Istanbul'**
+  String get tzCityIstanbul;
+
+  /// No description provided for @tzCityKarachi.
+  ///
+  /// In en, this message translates to:
+  /// **'Karachi'**
+  String get tzCityKarachi;
+
+  /// No description provided for @tzCityMumbai.
+  ///
+  /// In en, this message translates to:
+  /// **'Mumbai'**
+  String get tzCityMumbai;
+
+  /// No description provided for @tzCityJakarta.
+  ///
+  /// In en, this message translates to:
+  /// **'Jakarta'**
+  String get tzCityJakarta;
+
+  /// No description provided for @tzCityKualaLumpur.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuala Lumpur'**
+  String get tzCityKualaLumpur;
+
+  /// No description provided for @tzCitySingapore.
+  ///
+  /// In en, this message translates to:
+  /// **'Singapore'**
+  String get tzCitySingapore;
+
+  /// No description provided for @tzCityTokyo.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokyo'**
+  String get tzCityTokyo;
+
+  /// No description provided for @tzCityNewYork.
+  ///
+  /// In en, this message translates to:
+  /// **'New York'**
+  String get tzCityNewYork;
+
+  /// No description provided for @tzCityChicago.
+  ///
+  /// In en, this message translates to:
+  /// **'Chicago'**
+  String get tzCityChicago;
+
+  /// No description provided for @tzCityLosAngeles.
+  ///
+  /// In en, this message translates to:
+  /// **'Los Angeles'**
+  String get tzCityLosAngeles;
+
+  /// No description provided for @tzCityBuenosAires.
+  ///
+  /// In en, this message translates to:
+  /// **'Buenos Aires'**
+  String get tzCityBuenosAires;
+
+  /// Alert title for flagged video/watch/browse content items such as YouTube (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Concerning content on {app}} other{Concerning content on {app}}}'**
+  String socialAlertContentCountTitle(int count, String app);
+
+  /// Follow-up summary wording for additional flagged video/watch/browse content items (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{More concerning content for {child} on {app}} other{More concerning content for {child} on {app} ({count})}}'**
+  String socialAlertMoreContentPush(int count, String child, String app);
+
+  /// Timestamp label for the latest flagged content item on a content app (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Latest {time}'**
+  String socialAlertLatestContentAt(String time);
+
+  /// Header label inside the alert detail preview box for flagged video/watch content (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged content'**
+  String get socialContextFlaggedContentLabel;
+
+  /// No description provided for @alertCategoryHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help and crisis services'**
+  String get alertCategoryHelplineVisit;
+
+  /// No description provided for @alertTitleHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help or crisis service visited'**
+  String get alertTitleHelplineVisit;
+
+  /// Alert body when a child visits a crisis or support helpline (#1811).
+  ///
+  /// In en, this message translates to:
+  /// **'{service} was visited. This service always stays open.'**
+  String alertBodyHelplineVisit(String service);
+
+  /// No description provided for @alertBodyHelplineVisitNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A help or crisis service was visited. This service always stays open.'**
+  String get alertBodyHelplineVisitNoName;
+
+  /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
+  ///
+  /// In en, this message translates to:
+  /// **'Before time zone update'**
+  String get usageArchiveTailLabel;
 }
 
 class _AppLocalizationsDelegate

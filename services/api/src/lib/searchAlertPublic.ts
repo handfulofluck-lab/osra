@@ -14,7 +14,29 @@
 
 /** Engine keys the child agent sends (apps/child-android), lowercase. Anything else becomes `web`. */
 export const KNOWN_SEARCH_ENGINES: ReadonlySet<string> = new Set([
-  "google", "bing", "youtube", "duckduckgo", "yahoo", "yandex", "ecosia", "brave", "baidu", "tiktok",
+  "google",
+  "bing",
+  "youtube",
+  "duckduckgo",
+  "yahoo",
+  "yandex",
+  "ecosia",
+  "brave",
+  "startpage",
+  "baidu",
+  "google_app",
+  "whatsapp",
+  "instagram",
+  "tiktok",
+  "snapchat",
+  "twitter",
+  "discord",
+  "line",
+  "telegram",
+  "reddit",
+  "messenger",
+  "facebook",
+  "in_app",
 ]);
 
 /** The stored/displayed engine: a known lowercase key, or `web` when the device sent anything else. */

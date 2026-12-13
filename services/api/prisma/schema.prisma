@@ -161,6 +161,10 @@ model PhoneVerificationChallenge {
   usedAt        DateTime?
   invalidatedAt DateTime?
   createdAt     DateTime  @default(now())
+  /// osra-security#151: for a sign-in challenge, the `Parent.sessionVersion` whose password check created it.
+  /// The text-message step issues a session only while the account still has this version. Null on other
+  /// purposes and on rows written before the column (such a sign-in challenge is refused; it lives 10 minutes).
+  parentSessionVersion Int?
   parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId, purpose])
@@ -282,6 +286,7 @@ model ParentPushToken {
   /// ADR-0034 A3: the build a parent's own requests report. A parent's header must never land on the
   /// child's Device row, so it goes here, on the row that belongs to that parent's install.
   clientApp     String?
+  clientVersion String?
   clientBuild   Int?
   clientFlavour String?
   createdAt  DateTime @default(now())
@@ -310,6 +315,13 @@ model Child {
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+  usageLocalDays AppUsageLocalDaily[]
+  usageTelemetryWindows UsageTelemetryWindow[]
+  /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
+  usageLocalStartDay DateTime? @db.Date
+  /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
+  /// persisted atomically with `usageLocalStartDay` so later timezone edits never shift the boundary.
+  usageCutoverAt DateTime? @db.Timestamptz(3)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -413,6 +425,13 @@ model Device {
   clientVersion String?
   clientBuild   Int?
   clientFlavour String?
+  /// ADR-0060 (#1683): server time of the last change to the four client fields above, and the version and
+  /// build the device reported before it. Written in the same statement as the change; an unchanged poll
+  /// writes nothing. Null until the device first changes build after this column existed.
+  clientChangedAt       DateTime? @db.Timestamptz(3)
+  previousClientVersion String?
+  previousClientBuild   Int?
+  clientBuilds DeviceClientBuild[]
   child      Child          @relation(fields: [childId], references: [id])
   locations  LocationPing[]
   alerts     Alert[]
@@ -525,6 +544,7 @@ model ActivityEvent {
   ts        DateTime @default(now())
   type      String
   payload   Json     @default("{}")
+  usageLocalDay DateTime? @db.Date
   @@index([childId, ts])
 }
 
@@ -542,6 +562,40 @@ model AppUsageDaily {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   @@unique([childId, deviceId, day, app])
   @@index([childId, day])
+}
+
+/// Family-local reporting totals (#1712). `day` is the local calendar date, independent of the UTC archive.
+model AppUsageLocalDaily {
+  childId           String
+  deviceId          String   @default("")
+  day               DateTime @db.Date
+  app               String
+  telemetryMinutes  Int      @default(0)
+  activityMinutes   Int      @default(0)
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([childId, deviceId, day, app])
+  @@index([childId, day])
+  @@index([day])
+}
+
+/// #1729: accepted dated telemetry windows per device. Written in the same transaction as the
+/// daily usage rollup increments so retries and overlapping windows never double-count minutes.
+/// Subject to `RETENTION_DAYS` pruning and GDPR `eraseChildData()`.
+model UsageTelemetryWindow {
+  deviceId       String
+  windowId       String
+  childId        String
+  childLocalDate DateTime @db.Date
+  startedAt      DateTime @db.Timestamptz(3)
+  endedAt        DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  child          Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, windowId])
+  @@index([deviceId, startedAt, endedAt])
+  @@index([childId])
+  @@index([createdAt])
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
@@ -580,6 +634,8 @@ model SocialEvent {
   templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
+  /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
+  direction     String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -608,7 +664,6 @@ model SocialEventFeedback {
   socialEventId String
   parentId      String
   verdict       String
-  parentName    String
   firstVotedAt  DateTime    @default(now()) @db.Timestamptz(3)
   lastChangedAt DateTime    @default(now()) @db.Timestamptz(3)
   changeCount   Int         @default(0)
@@ -882,4 +937,24 @@ model ConsentRecord {
   parent            Parent   @relation(fields: [parentId], references: [id])
 
   @@index([childId, revokedAt])
+}
+
+/// ADR-0060 (#1683): one row per build a device has reported, written only when the build changes (in the same
+/// statement as the `Device.client*` update) and at pairing. `firstSeenAt` is SERVER time; nothing here comes
+/// from the device's clock. The newest 50 rows per device are kept. Ids and build facts only: no names.
+model DeviceClientBuild {
+  id          String   @id @default(uuid())
+  deviceId    String
+  app         String
+  version     String
+  build       Int
+  flavour     String
+  osVersion   String?
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Insertion order. Newest-first reads and the prune order by this, never by `firstSeenAt`: two changes in
+  /// the same millisecond share a timestamp, and a random `id` cannot break that tie in order (Codex 7648590920).
+  seq         BigInt   @default(autoincrement())
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, seq])
 }

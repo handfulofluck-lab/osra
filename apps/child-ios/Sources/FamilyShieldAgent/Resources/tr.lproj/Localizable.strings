@@ -1,6 +1,7 @@
 /* #511: iPhone block screen (Turkish Language Bureau, #1148). */
 "block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
 "block_request_access" = "Erişim iste";
+"block_open_osra" = "OSRA Kids'i aç";
 "block_exit_home" = "Uygulamayı kapat";
 /* %1$@ is the window (Uyku Vakti, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";

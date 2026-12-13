@@ -1,6 +1,6 @@
 <resources>
     <!-- NOTE: app_name_ar is the Arabic brand name (أسرة, "family") shown alongside OSRA. -->
-    <string name="app_name">OSRA</string>
+    <string name="app_name">OSRA Kids</string>
     <string name="app_name_ar">أسرة</string>
     <!-- The brand line at the top of the setup and lock/block screens. English shows OSRA only (Karim, 28 Nov 2026);
          the Arabic line in values-ar keeps the Arabic name beside it. -->
@@ -10,9 +10,9 @@
     <string name="brand_domain">osratech.com</string>
     <string name="lock_emergency_note">Emergency calls still work.</string>
     <string name="sos_tile_label">OSRA SOS</string>
-    <string name="accessibility_service_label">OSRA accessibility</string>
+    <string name="accessibility_service_label">OSRA Kids accessibility</string>
     <string name="accessibility_description">OSRA monitors app usage to enforce your parent\'s screen-time rules.</string>
-    <string name="device_admin_label">OSRA parental controls</string>
+    <string name="device_admin_label">OSRA Kids parental controls</string>
     <string name="device_admin_description">Lets OSRA lock the device and prevents the app being removed without the parent PIN.</string>
 
     <!-- ADR-0031 `show_reset_code`. This is the one screen whose copy a child reads calmly and
@@ -176,7 +176,7 @@
     <string name="c05_grant_accessibility_title">Accessibility</string>
     <string name="c05_grant_accessibility_why">Lets OSRA block apps and keep limits. OSRA can\'t work without it.</string>
     <string name="c05_grant_accessibility_button">Allow accessibility</string>
-    <string name="setup_accessibility_settings_unavailable">Accessibility settings could not open. Open Settings → Accessibility → Downloaded apps → OSRA and turn OSRA on.</string>
+    <string name="setup_accessibility_settings_unavailable">Accessibility settings could not open. Open Settings → Accessibility → Downloaded apps → OSRA Kids and turn OSRA Kids on.</string>
     <string name="c05_grant_usage_title">Usage access</string>
     <string name="c05_grant_usage_why">Counts screen time for each app so limits are right.</string>
     <string name="c05_grant_usage_button">Allow usage access</string>
@@ -388,9 +388,9 @@
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups and the lock screen are allowed. Open Other permissions, turn on \"Display pop-up windows while running in the background\" and \"Show on Lock screen\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on both</string>
     <!-- #1568: Xiaomi setup chips, localised (AR by the Arabic Language Bureau, 7451315703). -->
-    <string name="oem_hint_xiaomi_battery">Xiaomi: Settings › Apps › Manage apps › OSRA › Autostart On, and Battery saver → No restrictions.</string>
-    <string name="oem_hint_xiaomi_overlay">Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow.</string>
-    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA.</string>
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Settings › Apps › Manage apps › OSRA Kids › Autostart On, and Battery saver → No restrictions.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Settings › Apps › Manage apps › OSRA Kids › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA Kids.</string>
     <string name="miui_autostart_confirm_button">Done, both are on</string>
     <string name="miui_autostart_confirm_hint">This phone can\'t check \"No restrictions\" automatically. Tap below once Autostart and No restrictions are on.</string>
     <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (pending UI/UX & Arabic Bureau review on #650). -->
@@ -548,6 +548,9 @@
     <string name="c03_reply_granted_line">Your parent gave you more screen time.</string>
     <string name="c03_reply_declined_title">Not today</string>
     <string name="c03_reply_declined_line">Your parent didn\'t add extra time right now.</string>
+    <!-- #1710: child notification when parent answers a "more time" request outside C-03. -->
+    <string name="time_request_notice_approved">Your parent added %1$s.</string>
+    <string name="time_request_notice_declined">Not today. No time was added.</string>
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
@@ -578,7 +581,21 @@
     <string name="repair_confirm_body">This phone will stop being protected and controlled (Lock, Ring and alerts) until you connect it again.</string>
     <string name="repair_confirm_proceed">Disconnect and re-pair</string>
     <string name="repair_confirm_cancel">Cancel</string>
+    <string name="repair_handoff_failed">Couldn\'t finish re-pairing. Try again.</string>
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Battery setting changed</string>
     <string name="battery_drop_notice_body">Your phone stopped letting OSRA run in the background. Tap to set battery to \"No restrictions\" again.</string>
+
+    <!-- #1148 remaining user-visible Android strings -->
+    <string name="pin_error_too_short">PIN must be at least %1$s digits.</string>
+    <string name="pin_error_too_long">PIN must be at most %1$s digits.</string>
+    <string name="pin_error_digits_only">PIN must be digits only.</string>
+    <string name="pin_error_same_digit">Choose a PIN that is not all the same digit.</string>
+    <string name="pin_error_weak">Choose a less predictable PIN.</string>
+    <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits → add \"OSRA Kids\" to the list of apps that are never put to sleep, and turn off \"Put unused apps to sleep\".</string>
+    <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA Kids\" → On. If it switches itself off, add \"OSRA Kids\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
+    <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA Kids\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>
+    <string name="oem_hint_coloros_battery">ColorOS: open battery and app settings for \"OSRA Kids\" and allow background activity and auto-launch.</string>
+    <string name="device_admin_add_explanation">OSRA needs device-admin rights to stop this app being uninstalled and to lock the device when your parent asks.</string>
+    <string name="device_admin_disable_warning">Removing OSRA admin turns off the parental-control protections on this device. Your parent will be notified.</string>
 </resources>

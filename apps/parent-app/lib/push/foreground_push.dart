@@ -4,14 +4,12 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show Listenable, TargetPlatform, ValueNotifier, defaultTargetPlatform, visibleForTesting;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
 import 'alert_notification.dart';
 import 'background_push.dart';
+import 'notification_history.dart';
 import 'notification_tap.dart';
-
-const _shownAlertIdsKey = 'push.shownAlertIds';
 
 final _foregroundAlertWakes = ValueNotifier(0);
 
@@ -156,16 +154,7 @@ class ForegroundPushBridge {
 
   static Future<void> _persistShownAlertId(String alertId) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      try {
-        await prefs.reload();
-      } catch (_) {}
-      final existing = (prefs.getStringList(_shownAlertIdsKey) ?? const []).toSet();
-      existing.add(alertId);
-      final bounded = existing.length <= BackgroundAlertWake.maxRememberedIds
-          ? existing
-          : existing.skip(existing.length - BackgroundAlertWake.maxRememberedIds).toSet();
-      await prefs.setStringList(_shownAlertIdsKey, bounded.toList(growable: false));
+      await NotificationHistory().record({alertId});
     } catch (_) {
       // Best-effort persistence.
     }

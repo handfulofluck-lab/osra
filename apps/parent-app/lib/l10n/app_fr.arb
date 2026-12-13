@@ -353,7 +353,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA et de l’accorder.",
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -364,7 +364,7 @@
       }
     }
   },
-  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA et d’accorder l’accès à la localisation.",
+  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
   "@commandRefusedLocationPermission": {
     "placeholders": {
       "command": {
@@ -375,10 +375,12 @@
       }
     }
   },
-  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.",
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
+  "commandRefusedLockScreenIos": "Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».",
+  "commandRefusedLockScreenUnknownDevice": "Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.",
   "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
-  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA sur cet appareil et réessayez.",
-  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.",
+  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.",
   "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
   "@commandRefusedNotSupported": {
     "placeholders": {
@@ -605,7 +607,7 @@
   "commandConsentRevoked": "Consentement retiré",
   "statusConfirmed": "Confirmé par l’appareil",
   "statusDelivered": "Transmis — en attente de confirmation de l’appareil",
-  "statusFailed": "Échec sur l’appareil",
+  "statusFailed": "Non exécuté sur l’appareil",
   "statusExpired": "Expiré avant transmission",
   "statusPending": "En cours — en attente de l’appareil",
   "alertsTitle": "Alertes",
@@ -780,7 +782,7 @@
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
-  "appPickerIosEmptyBody": "Ouvrez OSRA sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
+  "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
   "installedAppsLoadFailed": "Impossible de charger les applications installées. Vérifiez votre connexion et réessayez.",
   "appNoLongerInstalled": "L’application n’est plus installée",
@@ -1049,7 +1051,7 @@
   },
   "pairClaimDenied": "Refusé. Générez un nouveau code pour associer un téléphone.",
   "pairClaimError": "L’opération a échoué. Réessayez.",
-  "pairClaimDataCleared": "Les données d’OSRA ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.",
+  "pairClaimDataCleared": "Les données d’OSRA Kids ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.",
   "appearanceTitle": "Apparence",
   "themeLabel": "Thème",
   "appearanceDesc": "« Système » suit le réglage de cet appareil. « Clair » ou « Sombre » le remplace uniquement pour OSRA.",
@@ -1239,6 +1241,9 @@
   "mfaReauthCode": "Code d’authentification",
   "mfaReauthRequired": "Entrez votre mot de passe ou un code d’authentification actuel.",
   "mfaReauthFailed": "Ce mot de passe ou code n’a pas été accepté.",
+  "mfaReauthPasswordExplanation": "Saisissez le mot de passe de votre compte pour créer de nouveaux codes de récupération.",
+  "mfaReauthPasswordRequired": "Saisissez votre mot de passe.",
+  "mfaReauthPasswordFailed": "Ce mot de passe n’a pas été accepté.",
   "mfaEnrollTitle": "Configurer la vérification en deux étapes",
   "mfaEnrollIntro": "Scannez ce code avec une application d’authentification, puis entrez le code à six chiffres qu’elle affiche.",
   "mfaEnrollManual": "Impossible de scanner ? Entrez cette clé dans l’application :",
@@ -1316,7 +1321,7 @@
   "onboardingLeaveStay": "Rester",
   "onboardingLeaveConfirm": "Se déconnecter",
   "onboardingPairTitle": "Associer son appareil",
-  "onboardingPairIntro": "Ouvrez OSRA sur le téléphone de {childName} et choisissez Associer avec un code.",
+  "onboardingPairIntro": "Ouvrez OSRA Kids sur le téléphone de {childName} et choisissez Associer avec un code.",
   "@onboardingPairIntro": {
     "placeholders": {
       "childName": {
@@ -1374,7 +1379,7 @@
       }
     }
   },
-  "p06GuideBody": "Ouvrez OSRA sur l’appareil de {childName} et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.",
+  "p06GuideBody": "Ouvrez OSRA Kids sur l’appareil de {childName} et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.",
   "@p06GuideBody": {
     "placeholders": {
       "childName": {
@@ -1382,7 +1387,7 @@
       }
     }
   },
-  "p06BatteryWarning": "Ce téléphone peut arrêter OSRA pour économiser la batterie. Autorisez OSRA à fonctionner en arrière-plan.",
+  "p06BatteryWarning": "Ce téléphone peut arrêter OSRA Kids pour économiser la batterie. Autorisez OSRA Kids à fonctionner en arrière-plan.",
   "p06AdminWarning": "Le compte de {childName} sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.",
   "@p06AdminWarning": {
     "placeholders": {
@@ -1801,6 +1806,11 @@
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
   "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
+  "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
+  "alertActionBlockSite": "Bloquer ce site",
+  "alertActionBlockSiteDone": "Bloqué pour {childName}",
+  "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
   "blockedSiteDomainLine": "Site : {domain}",
   "@blockedSiteDomainLine": {
     "placeholders": {
@@ -1812,6 +1822,7 @@
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
+  "alertTitleTimeRequest": "Demande de temps supplémentaire",
   "alertTitleGeofence": "Alerte de lieu",
   "alertTitleAiConcern": "Contenu préoccupant",
   "alertTitleCyberbullying": "Cyberharcèlement possible",
@@ -1823,8 +1834,8 @@
   "@alertCallBypassNote": {
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
-  "alertTitleDataCleared": "Les données d’OSRA ont été effacées sur un téléphone",
-  "alertTitleAppUninstalled": "OSRA a été désinstallé",
+  "alertTitleDataCleared": "Les données d’OSRA Kids ont été effacées sur un téléphone",
+  "alertTitleAppUninstalled": "OSRA Kids a été désinstallé",
   "alertTitleProtectionRemovedForUninstall": "Protection OSRA désactivée",
   "alertTitleVpnDetected": "VPN détecté",
   "alertTitleInstallRequest": "Demande d’installation d’application",
@@ -1956,10 +1967,11 @@
   "grantPrivateDns": "DNS privé",
   "grantBattery": "Batterie : sans restriction",
   "grantUsbDebugging": "Débogage USB désactivé",
-  "grantInstallUpdates": "Autoriser OSRA à installer ses mises à jour",
-  "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.",
+  "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
+  "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",
+  "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
   "grantFamilyControls": "Temps d’écran (contrôle parental)",
   "grantBackgroundRefresh": "Actualisation en arrière-plan",
   "appGroupsTitle": "Groupes d’applications sur cet iPhone",
@@ -1992,7 +2004,7 @@
   "setupMonitoringIntro": "OSRA vérifie les messages de ces apps pour repérer des signes de harcèlement, de sollicitation à des fins sexuelles ou d’automutilation. OSRA vous avertit si un message est préoccupant. Choisissez les apps à surveiller. Vous pouvez modifier cette sélection dans les règles.",
   "setupMonitoringConsent": "Un extrait de message signalé est conservé pendant 90 jours et une alerte pendant 12 mois. Rien n’est lu à partir d’une application que vous décochez.",
   "setupMonitoringContinue": "Poursuivre",
-  "appRuleHiddenOnIphone": "Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA.",
+  "appRuleHiddenOnIphone": "Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA Kids.",
   "@appRuleHiddenOnIphone": {
     "description": "ADR-0037 decision 3: under a blocked app rule when the child has an iPhone, where a blocked app id is hidden rather than shielded. Arabic is a draft pending Karim's review."
   },
@@ -2011,7 +2023,7 @@
   "alertBodyRingTimedOut": "La sonnerie s’est arrêtée d’elle-même au bout de 5 minutes.",
   "alertBodyRingAfterRestart": "La sonnerie s’est terminée après le redémarrage du téléphone.",
   "commandRefusedRingUnsupportedOs": "Cet iPhone ne peut pas encore sonner. Il a besoin d’iOS 26 ou version ultérieure.",
-  "commandRefusedRingAlarmPermission": "{device} n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA et d’activer la sonnerie dans Réglages.",
+  "commandRefusedRingAlarmPermission": "{device} n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.",
   "@commandRefusedRingAlarmPermission": {
     "placeholders": {
       "device": {
@@ -2253,7 +2265,7 @@
   "iphoneAppDetailsHowItWorks": "Comment ça marche",
   "screenTimeShownOnIphone": "Temps d’écran : affiché sur l’iPhone de {child}",
   "iphoneHowItWorksTitle": "Comment fonctionne le contrôle des applications sur iPhone",
-  "iphoneHowItWorksStep1": "Ouvrez OSRA sur l’iPhone de {child} et regroupez les applications que vous souhaitez gérer.",
+  "iphoneHowItWorksStep1": "Ouvrez OSRA Kids sur l’iPhone de {child} et regroupez les applications que vous souhaitez gérer.",
   "iphoneHowItWorksStep2": "Chaque groupe d’applications apparaît dans OSRA sur votre téléphone afin que vous puissiez le bloquer ou l’autoriser à tout moment.",
   "iphoneHowItWorksStep3": "Pour voir les minutes utilisées par application, ouvrez Réglages > Temps d’écran sur l’iPhone de {child}.",
   "appAboutThisApp": "À propos de cette application",
@@ -2303,7 +2315,7 @@
       }
     }
   },
-  "socialAlertFromContactOnly": "Avec {contact}",
+  "socialAlertFromContactOnly": "De {contact}",
   "@socialAlertFromContactOnly": {
     "placeholders": {
       "contact": {
@@ -2394,7 +2406,7 @@
       }
     }
   },
-  "alertBodyDataCleared": "OSRA a été réinstallé sur {model}. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.",
+  "alertBodyDataCleared": "OSRA Kids a été réinstallé sur {model}. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.",
   "@alertBodyDataCleared": {
     "placeholders": {
       "model": {
@@ -2402,7 +2414,7 @@
       }
     }
   },
-  "alertBodyAppUninstalled": "OSRA a été désinstallé de l’appareil {model} de {childName}.",
+  "alertBodyAppUninstalled": "OSRA Kids a été désinstallé de l’appareil {model} de {childName}.",
   "alertBodyProtectionRemovedForUninstall": "Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -3204,6 +3216,9 @@
   "socialContextAfterLabel": "Messages ultérieurs",
   "socialContextDirectionInbound": "Reçu",
   "socialContextDirectionOutbound": "Envoyé",
+  "socialAlertSentToContact": "Envoyé à {contact}",
+  "socialAlertChatWithContact": "Avec {contact}",
+  "socialContextDirectionUnknown": "Expéditeur non confirmé",
   "chatNameUncertainTitle": "Nom de la conversation incertain",
   "chatNameUncertainBody": "Nous n’avons pas pu déterminer avec certitude de quelle conversation provient ce message. Si le message vous inquiète, parlez-en avec votre enfant et regardez son téléphone ensemble.",
   "chatNameUncertainButton": "Compris",
@@ -3274,6 +3289,8 @@
   "alertBodyLocationDisabled": "Les services de localisation ont été désactivés sur cet appareil. Les autres applications sont bloquées jusqu’à ce que la localisation soit réactivée.",
   "alertTitleLocationRestored": "Localisation réactivée",
   "alertBodyLocationRestored": "La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.",
+  "alertTitleAccessibilityRestored": "Accessibilité réactivée",
+  "alertBodyAccessibilityRestored": "L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.",
   "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres du téléphone et réessayez.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {
@@ -3410,6 +3427,12 @@
       }
     }
   },
+  "alertBodySearchFlaggedInApp": "Une recherche inquiétante a été faite dans une application.",
+  "alertBodySearchFlaggedGoogleApp": "Une recherche inquiétante a été faite dans l’application Google.",
+  "alertBodySearchFlaggedBrowser": "Une recherche inquiétante a été faite dans le navigateur.",
+  "searchSourceGoogleApp": "Application Google",
+  "searchSourceInApp": "Recherche dans l’application",
+  "searchSourceBrowser": "Navigateur",
   "searchAlertSearchedLabel": "Terme recherché",
   "searchAlertMoreSearches": "{count, plural, =1{1 autre recherche pendant cette période} other{{count} autres recherches pendant cette période}}",
   "@searchAlertMoreSearches": {
@@ -3524,7 +3547,7 @@
   "socialMuteSenderMuted": "Les alertes répétées pour les messages écrits de cet expéditeur sont mises en sourdine.",
   "socialMuteTemplateSuppressed": "Les alertes pour les messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.",
   "socialMuteNone": "Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine.",
-  "alertTitleAgentUpdated": "OSRA a été mis à jour sur un téléphone",
+  "alertTitleAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone",
   "alertTitleDeviceSilent": "Un téléphone ne répond plus",
   "alertTitleProtectionOff": "La protection OSRA a été désactivée",
   "alertTitleAdminRemoved": "La protection contre la désinstallation a été désactivée",
@@ -3544,7 +3567,7 @@
   "alertBodySelfHarm": "Un risque potentiel d’automutilation a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyGrooming": "Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyTamper": "La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.",
-  "alertBodyAgentUpdated": "OSRA a été mis à jour sur un téléphone.",
+  "alertBodyAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone.",
   "alertBodyDeviceReplaced": "Un nouvel appareil {newModel} associé a remplacé l’enregistrement précédent de {replacedModel} et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.",
   "alertBodyVpnDetected": "Un VPN susceptible de contourner la protection OSRA a été détecté.",
   "alertBodyAppFirstUsed": "L’application {app} a été ouverte pour la première fois sur le téléphone de {child}.",
@@ -3576,10 +3599,10 @@
   "whatsappErrDisabled": "Les codes WhatsApp sont désactivés pour le moment.",
   "whatsappErrDeliveryFailed": "Impossible d'envoyer un code WhatsApp à ce numéro. Vérifiez-le et réessayez.",
   "whatsappErrWrongCode": "Ce code est incorrect. Vérifiez WhatsApp et réessayez.",
-  "alertCategoryUpdateDeclined": "Mise à jour OSRA",
-  "alertTitleUpdateDeclined": "Mise à jour OSRA non installée",
-  "alertTitleUpdateOverdue": "OSRA utilise une ancienne version",
-  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
+  "alertCategoryUpdateDeclined": "Mise à jour OSRA Kids",
+  "alertTitleUpdateDeclined": "Mise à jour OSRA Kids non installée",
+  "alertTitleUpdateOverdue": "OSRA Kids utilise une ancienne version",
+  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA Kids. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -3588,7 +3611,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La protection reste active entre-temps.",
+  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -3597,8 +3620,21 @@
       }
     }
   },
+  "alertTitleUpdateBlocked": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de {child}",
+  "@alertTitleUpdateBlocked": {
+    "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant",
+  "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.",
+  "alertBodyUpdateNotificationsBlocked": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.",
+  "alertBodyUpdateVerificationRefused": "Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
-  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
+  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
   "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",
   "@playProtectUpdateWaitingTitle": {
     "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
@@ -3608,7 +3644,7 @@
       }
     }
   },
-  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».",
+  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».",
   "playProtectCurrentVersion": "Installée : #{version}",
   "@playProtectCurrentVersion": {
     "description": "Installed build badge on the update-waiting card (#1646).",
@@ -3661,5 +3697,201 @@
   "aboutDeviceRowSystem": "Système",
   "aboutDeviceAppUpdated": "Application mise à jour le {date}",
   "aboutDeviceNotReported": "Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.",
-  "aboutDeviceAppKids": "OSRA Kids"
+  "aboutDeviceAppKids": "OSRA Kids",
+  "screenTimeOpenDesc": "Limites, temps supplémentaire et utilisation du jour",
+  "stAddTimeHeader": "Ajouter du temps · aujourd’hui uniquement",
+  "stEveryWeekHeader": "Chaque semaine",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.",
+  "stLeftToday": "Il reste {left} aujourd’hui",
+  "stLess": "Moins de temps ({label})",
+  "stLoadFailed": "Impossible de charger le temps d’écran.",
+  "stMore": "Plus de temps ({label})",
+  "stNeverCounted": "Toujours autorisées",
+  "stNeverCountedCount": "{count, plural, =1{1 application est toujours autorisée} other{{count} applications sont toujours autorisées}}",
+  "stNeverCountedNone": "Aucune application n’est toujours autorisée pour le moment",
+  "stNoLimit": "Aucune limite",
+  "stNoLimitSet": "Aucune limite quotidienne définie",
+  "stNoUseYet": "Aucune utilisation d’application signalée aujourd’hui",
+  "stOverLimit": "{over} au-delà de la limite du jour",
+  "stRestOfTodayHint": "L’heure du coucher et les applications bloquées continuent de s’appliquer.",
+  "stRestOfTodayHold": "Suppression de la limite pour le reste de la journée",
+  "stRestOfTodayLabel": "Supprimer la limite de temps d’écran pour le reste de la journée",
+  "stSameAsSchoolDays": "Identique aux jours d’école",
+  "stSaveFailed": "Impossible d’enregistrer la limite.",
+  "stSaved": "Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.",
+  "stSchoolDays": "Jours d’école",
+  "stUsedOf": "Temps utilisé : {used} sur {limit}",
+  "stUsedToday": "Temps utilisé aujourd’hui : {used}",
+  "stView": "Afficher",
+  "stWeekend": "Week-end",
+  "stWhereTimeWent": "Répartition du temps aujourd’hui",
+  "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
+  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
+  "childLocationAtPlace": "À {place}",
+  "childLocationNearPlace": "Près de {place}",
+  "changePasswordMenu": "Modifier le mot de passe",
+  "cpIntro": "La modification de votre mot de passe vous déconnecte de tous les autres appareils. Ce téléphone reste connecté.",
+  "cpCurrent": "Mot de passe actuel",
+  "cpNew": "Nouveau mot de passe",
+  "cpNewHint": "Utilisez au moins 12 caractères.",
+  "cpConfirm": "Saisissez à nouveau le nouveau mot de passe",
+  "cpCode": "Code de l’application d’authentification ou code de récupération",
+  "cpCodeHint": "La vérification en deux étapes est activée, un code est donc aussi nécessaire.",
+  "cpBusy": "Modification…",
+  "cpMismatch": "Les deux nouveaux mots de passe ne correspondent pas.",
+  "cpWrongCurrent": "Votre mot de passe actuel est incorrect.",
+  "cpCodeNeeded": "Saisissez un code actuel de votre application d’authentification ou un code de récupération non utilisé.",
+  "cpSame": "Choisissez un mot de passe différent de l’actuel.",
+  "cpRateLimited": "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
+  "cpFailed": "Votre mot de passe n’a pas été modifié. Vérifiez votre connexion et réessayez.",
+  "cpDone": "Mot de passe modifié. Vos autres appareils sont déconnectés.",
+  "cpRecoveryCodeNeeded": "Vos codes de connexion sont envoyés à votre numéro de téléphone, et aucun code n’est envoyé pour une modification du mot de passe. Saisissez l’un de vos codes de récupération. S’il ne vous en reste plus, ouvrez Vérification en deux étapes et créez d’abord de nouveaux codes de récupération.",
+  "coachSectionHeading": "Comment en parler avec votre enfant",
+  "helpEmergencyUnknown": "appelez le numéro d’urgence de votre pays",
+  "helpEmergencyWithNumber": "appelez les secours au {dial}",
+  "helpCrisisUnknown": "appelez la ligne d’écoute de votre pays",
+  "helpCrisisWithNumber": "appelez la ligne d’écoute au {dial}",
+  "helpChildProtectionUnknown": "contactez le service de protection de l’enfance de votre pays",
+  "helpChildProtectionWithNumber": "appelez la ligne de protection de l’enfance au {dial}",
+  "helpStepQaCrisis": "puis choisissez l’option 4",
+  "helpHoursOpen24h": "(ouvert 24h/24)",
+  "helpHoursAeCrisis": "(ouvert tous les jours 08:00–20:00 ; pendant le ramadan 12:00–00:00)",
+  "helpHoursSaChildProtection": "(ouvert tous les jours 07:00–23:00)",
+  "helpHoursSaCrisis": "(ouvert 08:00–20:00 ; samedi 13:00–20:00)",
+  "helpHoursQaCrisis": "(ouvert du samedi au jeudi 08:00–18:00)",
+  "helpHoursJoChildProtection": "(ouvert du dimanche au jeudi 08:00–20:00, vendredi et samedi 09:00–17:00)",
+  "helpHoursGbChildProtection": "(ouvert du lundi au vendredi 10:00–16:00)",
+  "coachSelfHarmTitle": "Si votre enfant risque de se faire du mal",
+  "coachSelfHarmBody": "Prenez chaque signe au sérieux — évoquer l’automutilation sert rarement « juste à attirer l’attention ». Restez calme, choisissez un moment tranquille et demandez directement : « Est-ce que tu penses à te faire du mal ? » Poser la question ouvertement ne fait pas naître l’idée ; cela montre à votre enfant qu’il peut vous parler. Croyez-le, prenez ses émotions au sérieux et faites appel à un professionnel de santé mentale dès que possible. En cas de crise, {crisis}. En cas de danger immédiat, {emergency}.",
+  "coachSelfHarmTip1": "Restez calme et choisissez un moment tranquille, en privé.",
+  "coachSelfHarmTip2": "Posez la question directement — les questions ouvertes encouragent la sincérité.",
+  "coachSelfHarmTip3": "Écoutez sans juger ni minimiser ce qu’il ressent.",
+  "coachSelfHarmTip4": "En cas de danger immédiat, restez avec votre enfant et {emergency}.",
+  "coachSelfHarmTip5": "Consultez un conseiller ou un médecin dans les jours qui suivent, pas dans plusieurs semaines.",
+  "coachGroomingTitle": "Lorsqu’un adulte cherche peut-être à manipuler votre enfant",
+  "coachGroomingBody": "Les prédateurs en ligne gagnent la confiance peu à peu : compliments, cadeaux, « blagues », puis secrets et passage sur des messageries privées. Votre enfant est victime, jamais coupable — ne lui reprochez pas ce contact. Conservez les preuves : faites des captures d’écran et ne supprimez pas la conversation. Signalez et bloquez le compte ; en cas de menaces ou de demandes à caractère sexuel, {childProtection} ou contactez la police. En cas de danger immédiat, {emergency}.",
+  "coachGroomingTip1": "Rassurez votre enfant : « Tu n’as rien fait de mal — je suis content que tu m’en parles. »",
+  "coachGroomingTip2": "Enregistrez des captures d’écran ; ne supprimez pas les échanges et ne bloquez pas avant d’avoir gardé les preuves.",
+  "coachGroomingTip3": "Signalez le compte sur la plateforme puis bloquez-le.",
+  "coachGroomingTip4": "Soyez attentif aux secrets, aux cadeaux et aux demandes de passer sur des applications privées.",
+  "coachGroomingTip5": "En cas de demandes à caractère sexuel ou de menaces, {childProtection} ou contactez la police. En cas de danger immédiat, {emergency}.",
+  "coachCyberbullyingTitle": "Si votre enfant subit du cyberharcèlement",
+  "coachCyberbullyingBody": "Écoutez d’abord. Confisquer le téléphone en première réaction punit l’enfant et ferme le dialogue — le harcèlement n’est pas sa faute. Laissez-le tout raconter, notez les faits avec les dates et les captures d’écran, puis bloquez et signalez l’auteur ensemble. Si des camarades de classe sont impliqués, contactez l’école ; les menaces répétées doivent être signalées à la plateforme et, si elles sont graves, à la police.",
+  "coachCyberbullyingTip1": "Écoutez sans interrompre ; remerciez-le de vous en avoir parlé.",
+  "coachCyberbullyingTip2": "Ne retirez pas son appareil en premier lieu — cela l’isole davantage.",
+  "coachCyberbullyingTip3": "Documentez tout : captures d’écran, dates, noms d’utilisateur.",
+  "coachCyberbullyingTip4": "Bloquez et signalez l’auteur sur la plateforme.",
+  "coachCyberbullyingTip5": "Informez l’école lorsque des camarades de classe sont concernés.",
+  "coachCyberbullyingOutboundTitle": "Si votre enfant a envoyé un message blessant",
+  "coachCyberbullyingOutboundBody": "Commencez par poser des questions, pas par accuser. Hors contexte, un message peut paraître pire qu’il ne l’est : une blague entre amis, une réaction après avoir été blessé, ou une vraie méchanceté. Lisez la conversation ensemble et laissez votre enfant expliquer ce qui s’est passé avant. Si les mots visaient à blesser, dites clairement que ce n’est pas acceptable, aidez-le à comprendre ce que l’autre a pu ressentir et convenez comment réparer : s’excuser, supprimer le message ou prendre du recul par rapport au groupe. Retirer le téléphone en premier lieu apprend à cacher, pas à être bienveillant.",
+  "coachCyberbullyingOutboundTip1": "Choisissez un moment calme et privé ; ne le confrontez pas devant d’autres personnes.",
+  "coachCyberbullyingOutboundTip2": "Demandez ce qui s’est passé avant le message et écoutez toute l’histoire.",
+  "coachCyberbullyingOutboundTip3": "Nommez le comportement, pas l’enfant : « ce message était blessant », pas « tu es un harceleur ».",
+  "coachCyberbullyingOutboundTip4": "Aidez-le à réparer : s’excuser, supprimer le message ou quitter le groupe quelque temps.",
+  "coachCyberbullyingOutboundTip5": "Si cela se répète ou implique des camarades de classe, parlez-en à l’école.",
+  "coachCyberbullyingUnknownTitle": "Un message blessant dans une conversation de votre enfant",
+  "coachCyberbullyingUnknownBody": "OSRA n’a pas pu confirmer qui a écrit ce message : ne faites donc pas de supposition. Ouvrez la conversation avec votre enfant et demandez ce qui s’est passé. Si votre enfant l’a reçu, écoutez d’abord et rappelez-lui que ce n’est pas sa faute ; gardez des captures d’écran, puis bloquez et signalez ensemble. Si votre enfant l’a écrit, demandez ce qui y a mené, dites clairement que les mots blessants ne sont pas acceptables et aidez-le à réparer. Dans tous les cas, restez calme : retirer le téléphone en premier lieu ferme le dialogue.",
+  "coachCyberbullyingUnknownTip1": "Regardez la conversation ensemble avant de décider quoi que ce soit.",
+  "coachCyberbullyingUnknownTip2": "Posez des questions ouvertes : « Qu’est-ce qui se passait ici ? »",
+  "coachCyberbullyingUnknownTip3": "S’il l’a reçu : écoutez, gardez des captures d’écran, puis bloquez et signalez.",
+  "coachCyberbullyingUnknownTip4": "S’il l’a envoyé : nommez le comportement, pas l’enfant, et aidez-le à réparer.",
+  "coachCyberbullyingUnknownTip5": "Informez l’école lorsque des camarades de classe sont concernés.",
+  "coachSexualContentTitle": "Parler des contenus à caractère sexuel",
+  "coachSexualContentBody": "Répondez avec sincérité et de façon adaptée à son âge — les enfants qui trouvent des réponses à la maison interrogent moins Internet. Abordez le sujet sous l’angle de la sécurité, pas de la honte : son corps, son intimité et ne jamais envoyer d’images de soi. S’il a reçu quelque chose d’indésirable, restez calme et concentrez-vous sur l’expéditeur et le blocage, pas sur une punition pour l’avoir vu.",
+  "coachSexualContentTip1": "Utilisez des mots justes et calmes — la honte réduit les enfants au silence.",
+  "coachSexualContentTip2": "Expliquez qu’on ne doit jamais envoyer ni demander d’images intimes.",
+  "coachSexualContentTip3": "Convenez qu’il peut toujours vous montrer un message étrange sans craindre d’être grondé.",
+  "coachSexualContentTip4": "Vérifiez ensemble les réglages de confidentialité et bloquez les inconnus.",
+  "coachViolenceTitle": "Si votre enfant voit ou partage des contenus violents",
+  "coachViolenceBody": "Restez curieux, pas en colère. Demandez ce qu’il a vu et ce qu’il a ressenti ; regarder des contenus violents de façon répétée ou avec excitation est un signal à comprendre, pas seulement à bloquer. Expliquez la différence entre fiction et mal réel, posez des repères clairs et parlez-en à l’école si des camarades ou des bagarres sont concernés.",
+  "coachViolenceTip1": "Demandez ce qu’il a vu avant de réagir.",
+  "coachViolenceTip2": "Mettez des mots sur les émotions — peur, excitation, curiosité.",
+  "coachViolenceTip3": "Fixez des règles claires sur le partage de contenus violents.",
+  "coachViolenceTip4": "Prévenez l’école si d’autres enfants sont impliqués.",
+  "coachHateSpeechTitle": "Lorsque votre enfant rencontre des propos haineux",
+  "coachHateSpeechBody": "Faites des insultes et des mèmes haineux un moment d’échange, quelle que soit la cible. Demandez ce que ces mots signifient selon lui et qui ils blessent, puis expliquez simplement les valeurs de votre famille. Les enfants répètent souvent ce qui fait rire en ligne — félicitez-le lorsqu’il prend du recul et vérifiez les communautés qu’il fréquente.",
+  "coachHateSpeechTip1": "Demandez d’abord ce que ces mots signifient pour lui.",
+  "coachHateSpeechTip2": "Expliquez l’impact : de vraies personnes sont blessées par ces « blagues ».",
+  "coachHateSpeechTip3": "Rappelez les valeurs de votre famille simplement et avec constance.",
+  "coachHateSpeechTip4": "Passez en revue les groupes et les chaînes qu’il suit.",
+  "coachSocialConcernTitle": "Un message inquiétant — comment réagir",
+  "coachSocialConcernBody": "Commencez par la curiosité, pas par l’accusation. Choisissez un moment calme, mentionnez ce qui vous a alerté sans le citer mot pour mot, et posez des questions ouvertes : « Comment connais-tu cette personne ? » Des échanges courts et réguliers fonctionnent mieux qu’une grande confrontation.",
+  "coachSocialConcernTip1": "Choisissez un moment calme, jamais sous le coup de l’émotion.",
+  "coachSocialConcernTip2": "Décrivez ce que vous avez remarqué plutôt que de juger ses amis.",
+  "coachSocialConcernTip3": "Posez des questions ouvertes et laissez-le aller au bout.",
+  "coachSocialConcernTip4": "Prenez des nouvelles régulièrement — plusieurs petits échanges valent mieux qu’un grand discours.",
+  "coachScreenTimeTitle": "Définir ensemble les limites de temps d’écran",
+  "coachScreenTimeBody": "Présentez les limites comme une coopération, pas comme une punition : elles protègent le sommeil, les devoirs et les moments en famille, sans juger les applications que votre enfant aime. Fixez les règles ensemble, notez-les et montrez l’exemple. Lorsque la limite approche, proposez un choix (« devoirs d’abord, puis jeux ? ») plutôt qu’une coupure brutale, et utilisez les minutes bonus comme encouragement, pas comme monnaie d’échange.",
+  "coachScreenTimeTip1": "Fixez les limites avec votre enfant, pas seulement pour lui.",
+  "coachScreenTimeTip2": "Expliquez le pourquoi : sommeil, école, humeur, vie de famille.",
+  "coachScreenTimeTip3": "Prévenez avant la fin du temps — les coupures brusques créent des tensions.",
+  "coachScreenTimeTip4": "Montrez de bonnes habitudes avec votre propre usage des écrans.",
+  "coachScreenTimeTip5": "Revoyez les limites ensemble toutes les quelques semaines.",
+  "coachGamingChatTitle": "Rester en sécurité dans les chats de jeux",
+  "coachGamingChatBody": "Le jeu vidéo est social — les coéquipiers deviennent vite des « amis », et tous ne sont pas des enfants. Rappelez les mêmes règles que partout en ligne : aucune donnée personnelle, pas de passage sur des messageries privées avec des inconnus et méfiance envers quiconque offre des cadeaux ou des codes de triche. Jouez parfois ensemble ; partager une partie maintient le dialogue ouvert.",
+  "coachGamingChatTip1": "Demandez avec qui il joue et comment ils se sont rencontrés.",
+  "coachGamingChatTip2": "Convenez d’une règle : jamais de vrai nom, d’adresse, d’école ni de photo dans le chat.",
+  "coachGamingChatTip3": "Considérez les offres de cadeaux et les liens de triche comme des signaux d’alerte.",
+  "coachGamingChatTip4": "Faites une partie avec lui de temps en temps.",
+  "coachDefaultTitle": "Une première conversation calme",
+  "coachDefaultBody": "Quel que soit l’objet de l’alerte, la première conversation donne le ton. Restez calme, dites franchement que vous veillez sur lui et posez des questions ouvertes sur ce qu’il ressent et ce qui s’est passé. L’objectif est un enfant qui vous parle — pas un enfant qui cache mieux les choses.",
+  "coachDefaultTip1": "Respirez profondément avant de commencer — le calme est contagieux.",
+  "coachDefaultTip2": "Expliquez pourquoi vous tenez à sa sécurité, pas seulement la règle.",
+  "coachDefaultTip3": "Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?",
+  "coachDefaultTip4": "Terminez par un plan sur lequel vous vous mettez d’accord ensemble.",
+  "languageAlwaysOn": "Langue toujours activée : {name}.",
+  "p01PreviewChild1Name": "Layla",
+  "p01PreviewChild1Initial": "L",
+  "p01PreviewChild2Name": "Omar",
+  "p01PreviewChild2Initial": "O",
+  "p01PreviewChild3Name": "Maya",
+  "p01PreviewChild3Initial": "M",
+  "p01PreviewChild4Name": "Zaïd",
+  "p01PreviewChild4Initial": "Z",
+  "notificationChannelAlertsName": "Alertes OSRA",
+  "notificationChannelAlertsDesc": "Alertes de verrouillage, de temps d’écran et de sécurité de votre famille",
+  "notificationChannelQuietName": "Alertes silencieuses OSRA",
+  "notificationChannelQuietDesc": "Alertes que vous avez choisi de recevoir en silence",
+  "privacyCopyEmailSubject": "Demande de copie des données",
+  "tzCityUtc": "UTC",
+  "tzCityDubai": "Dubaï",
+  "tzCityRiyadh": "Riyad",
+  "tzCityKuwait": "Koweït",
+  "tzCityDoha": "Doha",
+  "tzCityManama": "Manama",
+  "tzCityMuscat": "Mascate",
+  "tzCityAmman": "Amman",
+  "tzCityCairo": "Le Caire",
+  "tzCityLondon": "Londres",
+  "tzCityBerlin": "Berlin",
+  "tzCityParis": "Paris",
+  "tzCityIstanbul": "Istanbul",
+  "tzCityKarachi": "Karachi",
+  "tzCityMumbai": "Mumbai",
+  "tzCityJakarta": "Jakarta",
+  "tzCityKualaLumpur": "Kuala Lumpur",
+  "tzCitySingapore": "Singapour",
+  "tzCityTokyo": "Tokyo",
+  "tzCityNewYork": "New York",
+  "tzCityChicago": "Chicago",
+  "tzCityLosAngeles": "Los Angeles",
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Contenu préoccupant sur {app}} other{Contenu préoccupant sur {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Un autre contenu préoccupant pour {child} sur {app}} other{Autres contenus préoccupants pour {child} sur {app} ({count})}}",
+  "socialAlertLatestContentAt": "Dernier à {time}",
+  "socialContextFlaggedContentLabel": "Contenu signalé",
+  "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
+  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
+  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire"
 }

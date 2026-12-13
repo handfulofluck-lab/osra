@@ -28,6 +28,7 @@ import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
+import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
@@ -225,3 +226,5 @@ startTrainingFeedbackBatchScheduler();
 startSosReminderScheduler();
 // Issue #1646: 24-hour old-version alert backstop for Child Full Android devices.
 startOutdatedFullUpdateJob();
+// ADR-0060 (#1683): one `client_version_census` log line a day (counts per build), claimed once across tasks.
+startClientVersionCensusJob();

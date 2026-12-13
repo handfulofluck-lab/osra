@@ -49,7 +49,7 @@ extension ShieldSet {
         #endif
     }
 
-    /// OSRA Kids' own bundle: the one exemption a Lock or Pause cannot do without.
+    /// OSRA Kids' own bundle. Managed Settings exempts the controlling app from its `.all` category policy.
     public static let osraBundleIdentifier = ShieldPolicy.osraApps[0]
 
     /// The apps a Lock or Pause must never shield. OSRA Kids stays openable after a force-quit so the app can
@@ -59,6 +59,10 @@ extension ShieldSet {
         var seen = Set<String>()
         return (ShieldPolicy.osraApps + ShieldPolicy.essentialApps + RuleStore.alwaysAllowedApps())
             .filter { seen.insert($0).inserted }
+    }
+
+    static var explicitExemptionBundleIdentifiers: [String] {
+        alwaysAllowedBundleIdentifiers.filter { $0 != osraBundleIdentifier }
     }
 }
 
@@ -97,15 +101,12 @@ public struct LiveDeviceShield: DeviceShielding {
         guard AuthorizationCenter.shared.authorizationStatus == .approved else {
             return .failed("not_authorized")
         }
-        // OSRA's own exemption is the recovery path, so a token that does not resolve refuses the lock rather
-        // than shield the one app that can receive Unlock. It is resolved once, before anything is written or
-        // scheduled, so a refused lock leaves no safety interval behind (Ahmed and Codex, #1275).
-        guard let osraToken = Application(bundleIdentifier: ShieldSet.osraBundleIdentifier).token else {
-            return .failed("osra_token_unavailable")
-        }
-        var exceptions: Set<ApplicationToken> = [osraToken]
+        // Apple's applicationCategories contract exempts the controlling app from `.all`, so OSRA Kids
+        // stays reachable to receive Unlock even when a lookup by its own bundle ID yields no token (#1089).
+        // https://developer.apple.com/documentation/managedsettings/shieldsettings/applicationcategories-swift.property
+        var exceptions: Set<ApplicationToken> = []
         var phoneMissing = false
-        for bundle in ShieldSet.alwaysAllowedBundleIdentifiers where bundle != ShieldSet.osraBundleIdentifier {
+        for bundle in ShieldSet.explicitExemptionBundleIdentifiers {
             if let token = Application(bundleIdentifier: bundle).token {
                 exceptions.insert(token)
             } else if ShieldPolicy.essentialApps.contains(bundle) {
@@ -122,7 +123,9 @@ public struct LiveDeviceShield: DeviceShielding {
         if set == .internet {
             // The domain-category shield alone leaves uncategorised sites open in Safari. The web filter closes
             // that gap; it filters WebKit traffic, which is the honest meaning of "Pause internet" on iOS.
-            store.webContent.blockedByFilter = .all()
+            // #1811: exempt synced helpline domains (capped within Apple's 50-domain WebContentSettings limit).
+            let helplineDomains = Set(HelplinePolicy.pauseInternetExceptions(HelplineStore.domains()).map { WebDomain(domain: $0) })
+            store.webContent.blockedByFilter = helplineDomains.isEmpty ? .all() : .all(except: helplineDomains)
         }
         // `ManagedSettingsStore` writes do not throw, so the only honest ack is a read-back. A store that did
         // not take the policy reports the failure rather than claiming a lock the child never saw. Both shield

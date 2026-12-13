@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app_messenger.dart';
 import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -32,6 +33,7 @@ import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
+import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
 import '../social/chat_identity_uncertainty.dart';
@@ -46,6 +48,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
+import '../social/social_direction.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -411,8 +414,7 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xxs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.effectiveName),
+                          child: _DeviceDeliverySummary(device: d),
                         ),
                       ),
                       Padding(
@@ -544,6 +546,19 @@ class _OverviewTab extends ConsumerWidget {
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
+            // above moves and main's owner-only remove-child block stays last.
+            Card(
+              child: ListTile(
+                key: const ValueKey('screenTimeScreenTile'),
+                leading: const Icon(Icons.hourglass_bottom),
+                title: Text(l10n.screenTime),
+                subtitle: Text(l10n.screenTimeOpenDesc),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
+                onTap: () => context.push('/child/$childId/screen-time'),
               ),
             ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
@@ -813,14 +828,12 @@ class _DeviceActionsSection extends ConsumerWidget {
 }
 
 class _DeviceDeliverySummary extends ConsumerWidget {
-  final String deviceId;
-  final String deviceModel;
-  const _DeviceDeliverySummary(
-      {required this.deviceId, required this.deviceModel});
+  final Device device;
+  const _DeviceDeliverySummary({required this.device});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(deviceCommandHistoryProvider(deviceId));
+    final history = ref.watch(deviceCommandHistoryProvider(device.id));
     final style = Theme.of(context).textTheme.bodySmall;
     final l10n = context.l10n;
     return history.when(
@@ -847,11 +860,12 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             // place the parent ever sees why the command did not take effect.
             if (reason != null)
               Text(
-                commandRefusalText(l10n, latest.type, deviceModel, reason),
+                commandRefusalText(
+                  l10n, latest.type, device.effectiveName, reason,
+                  devicePlatform: latest.deviceId == device.id ? device.platform : null,
+                ),
                 style:
                     style?.copyWith(color: Theme.of(context).colorScheme.error),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
               ),
           ],
         );
@@ -1107,7 +1121,9 @@ Future<void> _postCommand(
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.effectiveName, e))));
+          content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -1123,7 +1139,9 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.effectiveName, reason);
+    commandRefusalText(
+      l10n, command, device.effectiveName, reason, devicePlatform: device.platform,
+    );
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -1539,24 +1557,182 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
   }
 }
 
-class _AlertsTab extends ConsumerWidget {
+class _AlertsTab extends ConsumerStatefulWidget {
   final String childId;
   const _AlertsTab({required this.childId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AlertsTab> createState() => _AlertsTabState();
+}
+
+class _AlertsTabState extends ConsumerState<_AlertsTab> {
+  final List<Alert> _olderItems = [];
+  final Map<String, ProviderSubscription<AsyncValue<AlertLookupResult>>>
+      _olderDetailSubscriptions = {};
+  int _loadedPage = 1;
+  int? _latestTotal;
+  bool _loadingMore = false;
+  bool _exhausted = false;
+  String? _loadMoreError;
+  int _loadGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshIfAlreadyCached(widget.childId);
+  }
+
+  @override
+  void dispose() {
+    _closeOlderDetailSubscriptions();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlertsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId != widget.childId) {
+      _resetPagination();
+      _refreshIfAlreadyCached(widget.childId);
+    }
+  }
+
+  void _closeOlderDetailSubscriptions() {
+    for (final sub in _olderDetailSubscriptions.values) {
+      sub.close();
+    }
+    _olderDetailSubscriptions.clear();
+  }
+
+  void _resetPagination() {
+    _closeOlderDetailSubscriptions();
+    _olderItems.clear();
+    _loadedPage = 1;
+    _latestTotal = null;
+    _loadingMore = false;
+    _exhausted = false;
+    _loadMoreError = null;
+    _loadGeneration++;
+  }
+
+  /// #1801: `alertsProvider` is non-autoDispose, so reopening a child's Alerts
+  /// tab later in the day would otherwise render an hours-old cached page.
+  /// Refresh automatically when a prior snapshot is already cached while
+  /// keeping cold mounts to a single fetch.
+  void _refreshIfAlreadyCached(String childId) {
+    final provider = alertsProvider(AlertFilter(childId: childId));
+    if (!ref.exists(provider)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(provider);
+    });
+  }
+
+  void _markOlderItemAcknowledged(String alertId) {
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (!mounted) return;
+    setState(() {
+      _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
+    });
+  }
+
+  void _watchOlderDetailReconciliation(String alertId) {
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    final current = ref.read(alertByIdProvider(alertId));
+    if (current.asData?.value.alert?.acknowledged == true) {
+      _markOlderItemAcknowledged(alertId);
+      return;
+    }
+    if (_olderDetailSubscriptions.containsKey(alertId)) return;
+    _olderDetailSubscriptions[alertId] =
+        ref.listenManual<AsyncValue<AlertLookupResult>>(
+      alertByIdProvider(alertId),
+      (previous, next) {
+        if (next.asData?.value.alert?.acknowledged == true) {
+          _markOlderItemAcknowledged(alertId);
+        }
+      },
+    );
+  }
+
+  Future<void> _loadOlderAlerts(AlertFilter filter) async {
+    if (_loadingMore || _exhausted) return;
+    final generation = _loadGeneration;
+    final targetChildId = widget.childId;
+    final nextPage = _loadedPage + 1;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).raw.get(
+        '/v1/alerts',
+        queryParameters: {'page': nextPage, 'limit': 50, ...filter.toQuery()},
+      );
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      final nextData = AlertsPage.fromJson(res.data);
+      final matching = [
+        for (final a in nextData.items)
+          if (a.childId.isEmpty || a.childId == targetChildId) a,
+      ];
+      setState(() {
+        _loadedPage = nextPage;
+        _latestTotal = nextData.total;
+        if (nextData.items.isEmpty) {
+          _exhausted = true;
+        } else {
+          final existingIds = {for (final a in _olderItems) a.id};
+          for (final a in matching) {
+            if (existingIds.add(a.id)) _olderItems.add(a);
+          }
+        }
+      });
+    } on DioException catch (e) {
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      setState(() {
+        _loadMoreError = friendlyErrorText(
+          context.l10n,
+          e,
+          () => context.l10n.alertsLoadFailed,
+        );
+      });
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final alerts = ref.watch(alertsProvider(AlertFilter(childId: childId)));
+    final filter = AlertFilter(childId: widget.childId);
+    final alerts = ref.watch(alertsProvider(filter));
+    ref.listen<({String alertId, int seq})?>(
+      lastAcknowledgedAlertProvider,
+      (_, next) {
+        if (next != null) _markOlderItemAcknowledged(next.alertId);
+      },
+    );
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
         message: friendlyErrorText(l10n, e, () => l10n.alertsLoadFailed),
-        onRetry: () =>
-            ref.invalidate(alertsProvider(AlertFilter(childId: childId))),
+        onRetry: () => ref.invalidate(alertsProvider(filter)),
       ),
       data: (page) {
         Future<void> refreshAlerts() async {
-          final filter = AlertFilter(childId: childId);
+          setState(_resetPagination);
           ref.invalidate(alertsProvider(filter));
           await ref.read(alertsProvider(filter).future);
         }
@@ -1575,34 +1751,113 @@ class _AlertsTab extends ConsumerWidget {
             ),
           );
         }
-        final items = [...page.items]..sort((a, b) {
-            final aPinned = isParentDecisionAlert(a) && !a.acknowledged;
-            final bPinned = isParentDecisionAlert(b) && !b.acknowledged;
+        final mergedById = <String, Alert>{};
+        for (final a in page.items) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById[a.id] = a;
+          }
+        }
+        for (final a in _olderItems) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById.putIfAbsent(a.id, () => a);
+          }
+        }
+        final items = mergedById.values.toList()
+          ..sort((a, b) {
+            final aPinned =
+                isParentDecisionAlert(a) && isPendingParentRequest(a);
+            final bPinned =
+                isParentDecisionAlert(b) && isPendingParentRequest(b);
             if (aPinned != bPinned) return aPinned ? -1 : 1;
             final aTime = a.effectiveTimestamp;
             final bTime = b.effectiveTimestamp;
-            if (aTime == null && bTime == null) return 0;
+            if (aTime == null && bTime == null) return b.id.compareTo(a.id);
             if (aTime == null) return 1;
             if (bTime == null) return -1;
-            return bTime.compareTo(aTime);
+            final byTime = bTime.compareTo(aTime);
+            return byTime != 0 ? byTime : b.id.compareTo(a.id);
           });
+        final effectiveTotal =
+            _loadedPage > 1 && _latestTotal != null ? _latestTotal! : page.total;
+        final hasMore =
+            !_exhausted && page.items.isNotEmpty && items.length < effectiveTotal;
         return RefreshIndicator(
           onRefresh: refreshAlerts,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              for (final a in items.take(10))
+              for (final a in items)
                 AlertTile(
                   alert: a,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AlertDetailScreen(alertId: a.id, initialAlert: a),
-                    ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AlertDetailScreen(alertId: a.id, initialAlert: a),
+                      ),
+                    );
+                    if (!mounted) return;
+                    _watchOlderDetailReconciliation(a.id);
+                  },
+                  onAck: () async {
+                    await acknowledgeAlertOnServer(
+                      ProviderScope.containerOf(context, listen: false),
+                      a.id,
+                    );
+                    _markOlderItemAcknowledged(a.id);
+                  },
+                ),
+              if (_loadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpace.lg),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_loadMoreError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
                   ),
-                  onAck: () => acknowledgeAlertOnServer(
-                    ProviderScope.containerOf(context, listen: false),
-                    a.id,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _loadMoreError!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      TextButton(
+                        key: const ValueKey('child-alerts-load-more'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => _loadOlderAlerts(filter),
+                        child: Text(
+                          l10n.loadMore,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (hasMore)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Center(
+                    child: TextButton(
+                      key: const ValueKey('child-alerts-load-more'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _loadOlderAlerts(filter),
+                      child: Text(
+                        l10n.loadMore,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -1747,9 +2002,15 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        ? l10n.socialAlertFromContactOnly(contactName == null
-            ? l10n.socialAlertUnknownContact
-            : firstStrongIsolate(contactName))
+        ? (alert.isContentSocialAlert
+            ? (contactName == null ? null : firstStrongIsolate(contactName))
+            // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+            : socialContactHeaderLine(
+                l10n,
+                alertFlaggedDirection(alert),
+                contactName == null
+                    ? l10n.socialAlertUnknownContact
+                    : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
@@ -1758,13 +2019,18 @@ class AlertTile extends ConsumerWidget {
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
       final isSecondCopy = alert.metadata['secondCopy'] == true;
       final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
-      titleText =
-          l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
+      titleText = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: appLabel,
+      );
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
           : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
-      socialLatestLine = latestClock.isEmpty ? null : l10n.socialAlertLatestAt(latestClock);
+      socialLatestLine = latestClock.isEmpty
+          ? null
+          : l10n.socialAlertLatestAtFor(alert, latestClock);
       genericSubtitleText = null;
     } else {
       final when = alert.createdAt == null
@@ -1802,15 +2068,23 @@ class AlertTile extends ConsumerWidget {
                   alert.title,
                   isEnglish: context.localeName.startsWith('en'),
                   tamperType: alert.metadata['type']?.toString(),
+                  childName: child?.displayName ??
+                      (alert.metadata['bodyParams'] as Map?)?['childName']
+                          ?.toString(),
                 );
       socialLatestLine = null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
           : l10n.alertCategory(alert.category);
-      final ringLine = alert.category == 'ring' ? alertBodyFor(alert, l10n) : '';
-      genericSubtitleText = ringLine.isEmpty
+      final detail = switch (alert.category) {
+        'ring' => alertBodyFor(alert, l10n),
+        suggestiveSiteCategory =>
+          formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
+        _ => '',
+      };
+      genericSubtitleText = detail.isEmpty
           ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
-          : (when.isEmpty ? ringLine : '$ringLine · $when');
+          : (when.isEmpty ? detail : '$detail · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0
@@ -1835,7 +2109,7 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || newBadge != null) {
+    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1852,7 +2126,8 @@ class AlertTile extends ConsumerWidget {
                     style: mutedStyle,
                   ),
                 ),
-                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+                if (!alert.isContentSocialAlert && alert.contactUncertain)
+                  const ChatIdentityUncertaintyMarker(),
               ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
@@ -1870,7 +2145,7 @@ class AlertTile extends ConsumerWidget {
       );
     } else {
       subtitleContent = Text(
-        genericSubtitleText!,
+        genericSubtitleText ?? '',
         maxLines: alert.category == 'ring' ? 2 : null,
       );
     }
@@ -1919,6 +2194,22 @@ class AlertTile extends ConsumerWidget {
                     buttonKey: ValueKey('alert-ack-${alert.id}'),
                     alert: alert,
                     onAckOverride: onAck,
+                  ),
+                ),
+              ),
+            if (suggestiveSiteDomain(alert) != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpace.lg,
+                  0,
+                  AppSpace.lg,
+                  AppSpace.md,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
                   ),
                 ),
               ),
@@ -2024,36 +2315,34 @@ Future<void> _renameDevice(
     );
     ref.invalidate(familyProvider);
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: kRenameDeviceUndoWindow,
-        content: Text(l10n.renameDeviceSuccess),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            setOverride(previousDisplayName);
-            unawaited(() async {
-              try {
-                await api.patch(
-                  '/v1/devices/${device.id}',
-                  data: {'displayName': previousDisplayName},
-                );
-                ref.invalidate(familyProvider);
-              } catch (e) {
-                setOverride(nextDisplayName);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
-                    ),
-                  ),
-                );
-              }
-            }());
-          },
-        ),
-      ),
+    // #1714: times out after the undo window and leaves with this screen (it used to stay until
+    // dismissed and follow the parent to Home).
+    showUndoSnackBar(
+      messenger,
+      duration: kRenameDeviceUndoWindow,
+      message: l10n.renameDeviceSuccess,
+      undoLabel: l10n.undo,
+      onUndo: () {
+        setOverride(previousDisplayName);
+        unawaited(() async {
+          try {
+            await api.patch(
+              '/v1/devices/${device.id}',
+              data: {'displayName': previousDisplayName},
+            );
+            ref.invalidate(familyProvider);
+          } catch (e) {
+            setOverride(nextDisplayName);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                ),
+              ),
+            );
+          }
+        }());
+      },
     );
   } catch (e) {
     restoreOverride();

@@ -1,5 +1,7 @@
 package com.familyshield.agent
 
+import com.familyshield.agent.security.ParentPin
+import com.familyshield.agent.setup.OnboardingPolicy
 import com.familyshield.agent.ui.home.AdultsNameFormatter
 import com.familyshield.agent.ui.request.AskParentPolicy
 import java.io.File
@@ -35,8 +37,9 @@ class MultiLocaleStringsTest {
     /** BCP-47 tags declared in `res/xml/locales_config.xml` (Android 13+ uses `id` while res dir is `values-in`). */
     private val expectedLocaleConfigTags = setOf("en", "ar", "tr", "ur", "id", "ms", "fr")
 
-    /** Brand names kept only in `values/strings.xml` (`ChildScreenStringsTest` / `ChildSystemStringsTest`). */
-    private val englishOnly = setOf("app_name", "app_name_ar")
+    /** Brand names kept only in `values/strings.xml`; `values-ar` overrides `app_name` to «أسرة للأطفال» (#1697). */
+    private val defaultOnlyNonArabic = setOf("app_name", "app_name_ar")
+    private val defaultOnlyArabic = setOf("app_name_ar")
 
     private class ResTable(
         val strings: Map<String, String>,
@@ -47,10 +50,10 @@ class MultiLocaleStringsTest {
     fun `every shipped locale has exact string, plural, placeholder, and full-updater parity with English`() {
         val enMain = parseRes("src/main/res/values/strings.xml")
         val enFull = parseRes("src/full/res/values/full_update_strings.xml")
-        val expectedMainKeys = enMain.strings.keys - englishOnly
         val nonWesternDigits = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
 
         for (qual in translatedQualifiers) {
+            val expectedMainKeys = enMain.strings.keys - if (qual == "ar") defaultOnlyArabic else defaultOnlyNonArabic
             val main = parseRes("src/main/res/values-$qual/strings.xml")
             assertEquals(
                 "values-$qual/strings.xml string key mismatch vs English (minus englishOnly)",
@@ -212,6 +215,78 @@ class MultiLocaleStringsTest {
             "\u2068امی\u2069، \u2068ابو\u2069 اور \u2068خالہ\u2069",
             AskParentPolicy.formatAdults(listOf("امی", "ابو", "خالہ"), "والدین", urTwo, urThree),
         )
+    }
+
+    // Mutant: re-introducing TextDirection.Content on localized Compose copy flips Latin-leading
+    // Urdu sentences ("OSRA ...") to LTR (Hydrogen #1148 Finding #1) and fails this test.
+    @Test
+    fun `no Compose screen uses TextDirection Content that flips Latin-leading Urdu RTL strings`() {
+        val mainSrc = locateDirOrNull("src/main/java") ?: error("missing src/main/java")
+        val offenders = mainSrc.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { codeOnly(it.readText()).contains("TextDirection.Content") }
+            .map { it.relativeTo(mainSrc).path.replace('\\', '/') }
+            .sorted()
+            .toList()
+        assertTrue(
+            "Found TextDirection.Content (use TextDirection.Unspecified to inherit LocalLayoutDirection; keep TextDirection.Ltr only on codes/domains): $offenders",
+            offenders.isEmpty(),
+        )
+    }
+
+    // Mutant: bypassing oemHintRes or ParentPin.validationReason in PairingActivity, or putting
+    // hardcoded English strings back in DeviceAdminManager / GuardianAdminReceiver, fails here.
+    @Test
+    fun `PIN errors, OEM hints, and device-admin OS notices resolve from localized string resources`() {
+        assertEquals(ParentPin.ValidationReason.TOO_SHORT, ParentPin.validationReason("472"))
+        assertEquals(ParentPin.ValidationReason.TOO_LONG, ParentPin.validationReason("123456789"))
+        assertEquals(ParentPin.ValidationReason.DIGITS_ONLY, ParentPin.validationReason("47a9"))
+        assertEquals(ParentPin.ValidationReason.ALL_SAME_DIGIT, ParentPin.validationReason("7777"))
+        assertEquals(ParentPin.ValidationReason.WEAK_PIN, ParentPin.validationReason("1234"))
+        assertEquals(null, ParentPin.validationReason("4729"))
+        assertEquals(null, ParentPin.validationReason("۴۷۲۹"))
+
+        val manufacturers = listOf("Samsung", "Xiaomi", "Redmi", "POCO", "Huawei", "Honor", "Oppo", "Realme", "OnePlus")
+        for (maker in manufacturers) {
+            for (grant in OnboardingPolicy.Grant.entries) {
+                if (OnboardingPolicy.oemHint(grant, maker) != null) {
+                    assertTrue(
+                        "Missing localized oemHintRes for ($grant, $maker)",
+                        OnboardingPolicy.oemHintRes(grant, maker) != null,
+                    )
+                }
+            }
+        }
+
+        val pairing = codeOnly(locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText())
+        assertFalse("PairingActivity must use ParentPin.validationReason + R.string.pin_error_*", pairing.contains("ParentPin.validationError("))
+        assertFalse("PairingActivity must use OnboardingPolicy.oemHintRes + getString", pairing.contains("OnboardingPolicy.oemHint("))
+        assertTrue(
+            "PairingActivity must format ParentPin.MIN_LENGTH with OnboardingPolicy.formatWesternInt (R9)",
+            pairing.contains("OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH)"),
+        )
+        assertTrue(
+            "PairingActivity must format ParentPin.MAX_LENGTH with OnboardingPolicy.formatWesternInt (R9)",
+            pairing.contains("OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH)"),
+        )
+
+        // Arabic Bureau R9 check (#1767): pin_error_too_short / pin_error_too_long use %1$s and
+        // format with Western digits even under Locale("ar", "EG").
+        val nonWestern = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
+        val arEg = java.util.Locale("ar", "EG")
+        val arRes = parseRes("src/main/res/values-ar/strings.xml")
+        val shortMsg = String.format(arEg, arRes.strings.getValue("pin_error_too_short"), OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH))
+        val longMsg = String.format(arEg, arRes.strings.getValue("pin_error_too_long"), OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH))
+        assertTrue("ar_EG pin_error_too_short must contain Western '4': $shortMsg", shortMsg.contains("4"))
+        assertTrue("ar_EG pin_error_too_long must contain Western '8': $longMsg", longMsg.contains("8"))
+        assertFalse("ar_EG pin_error_too_short must not emit Arabic-Indic digits: $shortMsg", nonWestern.containsMatchIn(shortMsg))
+        assertFalse("ar_EG pin_error_too_long must not emit Arabic-Indic digits: $longMsg", nonWestern.containsMatchIn(longMsg))
+
+        val adminMgr = codeOnly(locate("src/main/java/com/familyshield/agent/security/DeviceAdminManager.kt").readText())
+        assertTrue("DeviceAdminManager must load EXTRA_ADD_EXPLANATION from resources", adminMgr.contains("R.string.device_admin_add_explanation"))
+
+        val receiver = codeOnly(locate("src/main/java/com/familyshield/agent/security/GuardianAdminReceiver.kt").readText())
+        assertTrue("GuardianAdminReceiver.onDisableRequested must load warning from resources", receiver.contains("R.string.device_admin_disable_warning"))
     }
 
     private fun parseRes(relativeToModule: String): ResTable {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- #1704: verified Child Full APK retained in private storage for foreground installer handoff. -->
+    <files-path name="pending_full_update" path="pending-full-update/" />
+</paths>

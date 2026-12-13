@@ -29,12 +29,14 @@ import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
+import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
+import 'features/settings/change_password_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
 import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
@@ -133,6 +135,7 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
+  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
   GoRoute(
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
@@ -165,6 +168,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // #716: change the password while signed in.
+  GoRoute(path: '/settings/password', builder: (_, __) => const ChangePasswordScreen()),
   // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
   GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
@@ -187,6 +192,8 @@ final List<RouteBase> appRoutes = [
 
 final router = GoRouter(
   initialLocation: '/starting',
+  // #1714: an Undo snackbar leaves the screen with the page it belongs to.
+  observers: [UndoSnackBarRouteObserver()],
   refreshListenable: Listenable.merge([
     authRouterListenable,
     onboardingRouterListenable,
@@ -307,12 +314,21 @@ final router = GoRouter(
 /// it would keep polling with nothing on screen.
 final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   void refreshSocial() => ref.invalidate(socialEventsProvider);
+  void refreshOnNotificationTap() {
+    refreshSocial();
+    ref.invalidate(alertsProvider);
+  }
+
   final badge = AlertsBadgeRefresh(
     refresh: () {
       // `alertsBadgeCountProvider` watches this one, so the dashboard's badge
-      // follows without watching the count itself.
+      // follows without watching the count itself. #1801: also invalidate
+      // `alertsProvider` (all cached filters, including per-child tabs) so
+      // push wakes, foreground resumes, and the fallback poll never leave
+      // Child -> Alerts pinned on an hours-old snapshot.
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
+      ref.invalidate(alertsProvider);
     },
   );
 
@@ -337,12 +353,12 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
     },
   );
   foregroundAlertWakes.addListener(onWake);
-  notificationTapController.addListener(refreshSocial);
+  notificationTapController.addListener(refreshOnNotificationTap);
   ref.onDispose(() {
     lifecycle.dispose();
     badge.dispose();
     foregroundAlertWakes.removeListener(onWake);
-    notificationTapController.removeListener(refreshSocial);
+    notificationTapController.removeListener(refreshOnNotificationTap);
   });
   return badge;
 });

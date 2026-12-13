@@ -1,5 +1,5 @@
 <resources>
-    <string name="full_update_channel">Mises à jour d’OSRA</string>
+    <string name="full_update_channel">Mises à jour d’OSRA Kids</string>
     <string name="full_update_install">Une mise à jour d’OSRA est nécessaire. Touchez pour l’installer.</string>
     <string name="full_update_permission">OSRA doit être autorisé à installer ses mises à jour. Touchez pour ouvrir les paramètres.</string>
     <string name="full_update_guide_title">Mettre à jour OSRA</string>
@@ -12,4 +12,8 @@
     <string name="full_update_guide_anim_done_title">Mis à jour</string>
     <string name="full_update_guide_continue">Continuer l’installation</string>
     <string name="full_update_guide_not_now">Plus tard</string>
+    <string name="full_update_blocked_title">OSRA Kids doit être mis à jour</string>
+    <string name="full_update_blocked_body">Touche pour l’installer, ou demande à ton parent.</string>
+    <string name="full_update_ready_body">Une nouvelle version d’OSRA Kids est prête. Sélectionne « Continuer l’installation ».</string>
+    <string name="full_update_verification_refused">Android a bloqué cette mise à jour lors de la vérification. Demande à ton parent de t’aider.</string>
 </resources>

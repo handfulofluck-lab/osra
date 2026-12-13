@@ -69,6 +69,27 @@ export const ALERT_BODY_KEYS = [
   "alertBodyRingPinStopped",
   "alertBodyRingParentStopped",
   "alertBodyRingTimedOut",
+  "alertBodyWebThreat",
+  "alertBodySuggestiveSite",
+  "alertBodyAppBlocked",
+  "alertBodyScreenTimeExceeded",
+  "alertBodyGeofenceGeneric",
+  "alertBodySos",
+  "alertBodyAiConcern",
+  "alertBodyCyberbullying",
+  "alertBodySelfHarm",
+  "alertBodyGrooming",
+  "alertBodyTamper",
+  "alertBodyAgentUpdated",
+  "alertBodyLocationDisabled",
+  "alertBodyLocationRestored",
+  "alertBodyDeviceReplaced",
+  "alertBodyVpnDetected",
+  "alertBodyAccessibilityRestored",
+  "alertBodyBatteryExemptionLost",
+  "alertBodyUnknownContact",
+  "alertBodyRingGeneric",
+  "alertBodyGeneric",
   // #1066 B+E: the two app alerts. The server picks the named or the NoName line from the label it has,
   // so the Parent only needs to render the key it was given.
   "alertBodyAppFirstUsed",
@@ -77,13 +98,17 @@ export const ALERT_BODY_KEYS = [
   "alertBodyInstallNoName",
   "alertBodyUpdateDeclined",
   "alertBodyUpdateOverdue",
+  "alertBodyUpdateBlocked",
+  // #1811: alert-only helpline visit (stays open, never blocked).
+  "alertBodyHelplineVisit",
+  "alertBodyHelplineVisitNoName",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;
 
 export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   severity: "info"|"warning"|"critical";
-  category: "web_threat"|"app_blocked"|"screen_time_exceeded"|"geofence"|"sos"|
+  category: "web_threat"|"suggestive_site"|"app_blocked"|"screen_time_exceeded"|"geofence"|"sos"|
             "ai_concern"|"cyberbullying"|"self_harm"|"grooming"|"device_restarted";
   title: string; body: string; metadata: Record<string, unknown>;
   createdAt: ISODate; acknowledged: boolean; }

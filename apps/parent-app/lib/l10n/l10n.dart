@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/models.dart';
+import '../core/ltr_isolate.dart';
+import '../providers/locale_provider.dart' show isRtlLanguageCode;
 
 import 'app_localizations.dart';
 
@@ -37,11 +39,46 @@ const serverAlertCategories = <String>[
   'update_declined',
   'unknown_contact',
   'ring',
+  'helpline_visit',
 ];
 
 /// Human labels for values that cross the API boundary. Unknown values fall
 /// back to the raw API value rather than disappearing.
 extension AppLocalizationsLabels on AppLocalizations {
+  String blockedUpdateBody(Object? reason) => switch (reason) {
+        'notifications_blocked' => alertBodyUpdateNotificationsBlocked,
+        'verification_refused' => alertBodyUpdateVerificationRefused,
+        _ => alertBodyUpdateBlocked,
+      };
+
+  /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
+  /// and keeps chat-message wording for messaging apps.
+  String socialAlertCountTitleFor(
+    Alert alert, {
+    required int count,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertContentCountTitle(count, appLabel)
+          : socialAlertCountTitle(count, appLabel);
+
+  /// #1798: follow-up summary wording split between content and chat messages.
+  String socialAlertMorePushFor(
+    Alert alert, {
+    required int count,
+    required String child,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertMoreContentPush(count, child, appLabel)
+          : socialAlertMorePush(count, child, appLabel);
+
+  /// #1798: timestamp label split so Arabic content alerts do not say "آخر رسالة".
+  String socialAlertLatestAtFor(Alert alert, String time) =>
+      alert.isContentSocialAlert
+          ? socialAlertLatestContentAt(time)
+          : socialAlertLatestAt(time);
+
   String weekdayShort(int day) => switch (day) {
         1 => weekdayMon,
         2 => weekdayTue,
@@ -65,7 +102,9 @@ extension AppLocalizationsLabels on AppLocalizations {
     ];
     if (ordered.isEmpty || ordered.length == 7) return weekdayAllDays;
     final names = [for (final day in ordered) weekdayShort(day)];
-    return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
+    if (localeName.startsWith('ar')) return names.join(' و');
+    if (isRtlLanguageCode(localeName)) return names.join('، ');
+    return names.join(', ');
   }
 
   String webCategory(String category) => switch (category) {
@@ -95,6 +134,7 @@ extension AppLocalizationsLabels on AppLocalizations {
   /// fails before one ships.
   String alertCategory(String category) => switch (category) {
         'web_threat' => alertCategoryWebThreat,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertCategoryAppBlocked,
         'screen_time_exceeded' => alertCategoryScreenTime,
         'geofence' => alertCategoryGeofence,
@@ -116,6 +156,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
+        'helpline_visit' => alertCategoryHelplineVisit,
         _ => category,
       };
 
@@ -131,8 +172,15 @@ extension AppLocalizationsLabels on AppLocalizations {
    * server's own [serverTitle] (it is already English, and it beats a bare "Alert"), any other locale shows
    * the translated generic, so English never leaks onto an Arabic screen. Hence [isEnglish].
    */
-  String alertTitleFor(String category, String serverTitle, {required bool isEnglish, String? tamperType}) => switch (category) {
+  String alertTitleFor(
+    String category,
+    String serverTitle, {
+    required bool isEnglish,
+    String? tamperType,
+    String? childName,
+  }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
         'geofence' => alertTitleGeofence,
@@ -153,6 +201,9 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            'accessibility_restored' => alertTitleAccessibilityRestored,
+            // #1707: the child phone is not exempt from battery limits (sent once per episode).
+            'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -169,14 +220,19 @@ extension AppLocalizationsLabels on AppLocalizations {
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
         'app_first_used' => alertTitleAppFirstUsed,
-        'update_declined' => tamperType == 'update_overdue'
-            ? alertTitleUpdateOverdue
-            : alertTitleUpdateDeclined,
+        'update_declined' => switch (tamperType) {
+            'update_overdue' => alertTitleUpdateOverdue,
+            'update_blocked' => (childName != null && childName.trim().isNotEmpty)
+                ? alertTitleUpdateBlocked(firstStrongIsolate(childName.trim()))
+                : alertTitleUpdateBlockedGeneric,
+            _ => alertTitleUpdateDeclined,
+          },
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
+        'helpline_visit' => alertTitleHelplineVisit,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

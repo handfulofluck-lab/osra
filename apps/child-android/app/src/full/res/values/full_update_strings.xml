@@ -1,5 +1,5 @@
 <resources>
-    <string name="full_update_channel">OSRA app updates</string>
+    <string name="full_update_channel">OSRA Kids app updates</string>
     <string name="full_update_install">OSRA needs to update. Tap to install.</string>
     <string name="full_update_permission">OSRA needs permission to install its updates. Tap to open Settings.</string>
     <string name="full_update_guide_title">Update OSRA</string>
@@ -12,4 +12,8 @@
     <string name="full_update_guide_anim_done_title">Updated</string>
     <string name="full_update_guide_continue">Continue to install</string>
     <string name="full_update_guide_not_now">Not now</string>
+    <string name="full_update_blocked_title">OSRA Kids needs an update</string>
+    <string name="full_update_blocked_body">Tap to install it, or ask your parent.</string>
+    <string name="full_update_ready_body">A new version of OSRA Kids is ready. Continue to install it.</string>
+    <string name="full_update_verification_refused">Android blocked this update during verification. Ask your parent for help.</string>
 </resources>

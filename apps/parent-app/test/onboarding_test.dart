@@ -834,7 +834,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Finish these steps on'), findsOneWidget);
       expect(
-        find.textContaining('Open OSRA on'),
+        find.textContaining('Open OSRA Kids on'),
         findsOneWidget,
       );
       expect(

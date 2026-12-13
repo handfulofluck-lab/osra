@@ -467,17 +467,25 @@ def test_both_returns_independent_verdicts_for_one_scan(setup_qa, monkeypatch, b
 
 def test_actual_route_deadline_keeps_already_completed_bedrock_result(setup_qa, monkeypatch):
     # Mutant: a timeout around gather() discards the completed positive.
-    import time
+    # osra#1103: the own model is held on an event, not a sleep, so it is certain to be pending at
+    # the deadline, and Bedrock gets a full second (not 50 ms) to hop through a worker thread.
+    import threading
 
-    def delayed(*_):
-        time.sleep(0.12)
+    release = threading.Event()
+
+    def held(*_):
+        release.wait(timeout=10)
         return {"model": "v9", "language": "en", "categories": {}, "flagged_categories": []}
 
     monkeypatch.setenv("OSRA_STAGING_QA_ENGINE", "both")
-    monkeypatch.setattr(staging_qa, "MAX_INFERENCE_SECONDS", 0.05)
-    monkeypatch.setattr(staging_qa, "score_own", delayed)
+    monkeypatch.setattr(staging_qa, "MAX_INFERENCE_SECONDS", 1.0)
+    monkeypatch.setattr(staging_qa, "score_own", held)
     with TestClient(app) as client:
-        result = client.post(PATH, json=payload(include_provider_outcomes=True)).json()
+        try:
+            result = client.post(PATH, json=payload(include_provider_outcomes=True)).json()
+        finally:
+            # Free the worker thread before the client closes its event loop.
+            release.set()
     assert result["outcomes"]["bedrock"]["flagged"] is True
     assert result["outcomes"]["own"] == {"status": "unavailable", "reason": "timeout"}
 

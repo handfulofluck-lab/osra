@@ -295,6 +295,20 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
 
+    /** #1811: persisted alert-only helpline domain -> serviceId map (never blocked). */
+    suspend fun saveHelplineDomainsJson(json: String) {
+        store.edit { it[KEY_HELPLINE_DOMAINS_JSON] = json }
+    }
+
+    suspend fun helplineDomainsJson(): String? = read(KEY_HELPLINE_DOMAINS_JSON)
+
+    /** #1811: persisted alert-only helpline `host/path` -> serviceId map (never blocked). */
+    suspend fun saveHelplinePathsJson(json: String) {
+        store.edit { it[KEY_HELPLINE_PATHS_JSON] = json }
+    }
+
+    suspend fun helplinePathsJson(): String? = read(KEY_HELPLINE_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
@@ -378,6 +392,10 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
+            it.remove(KEY_PENDING_USAGE_BATCH)
+            it.remove(KEY_USAGE_REMAINDER_MS)
+            it.remove(KEY_USAGE_REMAINDER_DAY)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -398,6 +416,32 @@ class AgentSettings @Inject constructor(
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
+        // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
+        // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
+        // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.
+        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
+        TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
+        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
+        // next blocked app reports their count — across enrolments, possibly across families.
+        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
+        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
+        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
+        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
+        // for an hour on the first typo afterwards.
+        pinAttempts.clear()
+        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+        com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
+        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         secure.putString(SECURE_DEVICE_TOKEN, null)
         secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
@@ -425,24 +469,11 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
+            it.remove(KEY_PENDING_USAGE_BATCH)
+            it.remove(KEY_USAGE_REMAINDER_MS)
+            it.remove(KEY_USAGE_REMAINDER_DAY)
         }
-        // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
-        TamperState.clearGuardAttemptWindow(context)
-        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
-        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
-        TamperState.clearProtectionRemovedForRepair(context)
-        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
-// S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
-        // enrolment. Left behind, the next child's first lock reports the previous child's period and the
-        // next blocked app reports their count — across enrolments, possibly across families.
-        com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
-        com.familyshield.agent.enforcement.AttemptCounter.clear(context)
-        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
-        // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
-        // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
-        // for an hour on the first typo afterwards.
-        pinAttempts.clear()
         baseUrlCache = null
         tokenCache = null
         deviceIdCache = null
@@ -452,10 +483,6 @@ class AgentSettings @Inject constructor(
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
         tokenUnreadableAttemptMs = Long.MIN_VALUE
-        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
-        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
-        com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
-        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         pairingGeneration.advance()
     }
 
@@ -581,9 +608,28 @@ class AgentSettings @Inject constructor(
     }
 
     /** Replaces the #276 remainder, written with the upload's watermark so a failed POST keeps it. */
-    suspend fun setUsageRemainderMs(remainders: Map<String, Long>) {
+    suspend fun setUsageRemainderMs(remainders: Map<String, Long>, remainderDay: String? = null) {
         store.edit {
             it[KEY_USAGE_REMAINDER_MS] = remainders.entries.joinToString(";") { (pkg, ms) -> "$pkg=$ms" }
+            if (remainderDay != null) {
+                it[KEY_USAGE_REMAINDER_DAY] = remainderDay
+            } else {
+                it.remove(KEY_USAGE_REMAINDER_DAY)
+            }
+        }
+    }
+
+    /** #1729: child local date (`YYYY-MM-DD`) that owns [usageRemainderMs], or null if legacy/unset. */
+    suspend fun usageRemainderDay(): String? = read(KEY_USAGE_REMAINDER_DAY)
+
+    /** #1729: persisted outgoing sealed telemetry batch waiting for a 2xx acknowledgement. */
+    suspend fun pendingUsageBatchJson(): String? = read(KEY_PENDING_USAGE_BATCH)
+
+    /** #1729: persists or clears the outgoing sealed telemetry batch before/after POST. */
+    suspend fun setPendingUsageBatchJson(json: String?) {
+        store.edit {
+            if (json.isNullOrBlank()) it.remove(KEY_PENDING_USAGE_BATCH)
+            else it[KEY_PENDING_USAGE_BATCH] = json
         }
     }
 
@@ -908,6 +954,8 @@ class AgentSettings @Inject constructor(
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
+        private val KEY_HELPLINE_DOMAINS_JSON = stringPreferencesKey("helpline_domains_json")
+        private val KEY_HELPLINE_PATHS_JSON = stringPreferencesKey("helpline_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")
@@ -915,6 +963,10 @@ class AgentSettings @Inject constructor(
         private val KEY_TODAY_USAGE_UNIT = stringPreferencesKey("today_usage_unit")
         // Issue #276: each package's sub-minute remainder, carried into the next telemetry window.
         private val KEY_USAGE_REMAINDER_MS = stringPreferencesKey("usage_remainder_ms")
+        // #1729: child local date owning KEY_USAGE_REMAINDER_MS so carry resets at local midnight.
+        private val KEY_USAGE_REMAINDER_DAY = stringPreferencesKey("usage_remainder_day")
+        // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
+        private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms
         // watermark restart does not depend on a harvest happening to run at the right moment.

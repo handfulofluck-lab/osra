@@ -8,6 +8,7 @@ import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.sos.SosActivity
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -110,7 +111,7 @@ object LocationOffController {
 
     fun launchBlockScreenIfAllowed(context: Context) {
         val appContext = context.applicationContext
-        if (LockState.isActive(appContext) || Ringer.isRinging) return
+        if (LockState.isActive(appContext) || Ringer.isRinging || SosActivity.isShowing) return
         val keyguardLocked = runCatching {
             appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)

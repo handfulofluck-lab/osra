@@ -1,5 +1,20 @@
 import Foundation
 
+/// A fresh authorization center starts undetermined. A capability upload must wait for a reliable read
+/// so the server can keep the last confirmed report while this process starts.
+struct ScreenTimeReportingState {
+    private var hasConfirmedStatus = false
+
+    mutating func statusForReport(_ status: ScreenTimeStatus, protectedDataAvailable: Bool,
+                                  foregroundActive: Bool) -> ScreenTimeStatus? {
+        guard protectedDataAvailable else { return nil }
+        guard status == .approved || foregroundActive else { return nil }
+        if status == .notDetermined { return hasConfirmedStatus ? status : nil }
+        hasConfirmedStatus = true
+        return status
+    }
+}
+
 /// ADR-0034 A6 and ADR-0037 (5.5 PR B2, #372): the iPhone's capability report, sent in the telemetry upload at
 /// launch, on an authorization change and on each app open. It says which build this is, what the phone has
 /// granted, what it can enforce, and, new here, its app groups as id + label + counts.

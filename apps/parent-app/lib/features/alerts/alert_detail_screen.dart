@@ -11,6 +11,7 @@ import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
@@ -21,7 +22,7 @@ import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
@@ -33,6 +34,7 @@ import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 
 /// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
 /// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
@@ -120,6 +122,9 @@ String formatGeneralAlertBody(
   }
   if (alert.category == 'sos') {
     return '';
+  }
+  if (alert.category == suggestiveSiteCategory) {
+    return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
     final domain = alert.metadata['domain']?.toString().trim() ?? '';
@@ -231,6 +236,15 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
+    // #1707: the child phone sends an English fallback sentence; the parent reads their own language.
+    case 'alertBodyBatteryExemptionLost':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_exemption_lost':
+      return l10n.alertBodyBatteryExemptionLost;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -243,12 +257,31 @@ String formatGeneralAlertBody(
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
+        final normalizedEngine = engine.trim().toLowerCase();
+        if (normalizedEngine == 'in_app') {
+          return l10n.alertBodySearchFlaggedInApp;
+        }
+        if (normalizedEngine == 'google_app') {
+          return l10n.alertBodySearchFlaggedGoogleApp;
+        }
+        if (normalizedEngine == 'web') {
+          return l10n.alertBodySearchFlaggedBrowser;
+        }
         return l10n.alertBodySearchFlagged(
-          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+          firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
     case 'alertBodyWebThreat':
       return l10n.alertBodyWebThreat;
+    case 'alertBodyHelplineVisit':
+      final service = stringParam('service');
+      if (service.isNotEmpty) {
+        return l10n.alertBodyHelplineVisit(firstStrongIsolate(service));
+      }
+      return l10n.alertBodyHelplineVisitNoName;
+    case 'alertBodyHelplineVisitNoName':
+    case null when alert.category == 'helpline_visit':
+      return l10n.alertBodyHelplineVisitNoName;
     case 'alertBodyAppBlocked':
       return l10n.alertBodyAppBlocked;
     case 'alertBodyScreenTimeExceeded':
@@ -311,6 +344,10 @@ String formatGeneralAlertBody(
       if (overdueChild.isNotEmpty) {
         return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
       }
+    case 'alertBodyUpdateBlocked':
+    case null when alert.category == 'update_declined' &&
+        alert.metadata['type'] == 'update_blocked':
+      return l10n.blockedUpdateBody(alert.metadata['reason']);
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -522,7 +559,7 @@ class AlertDetailScreen extends ConsumerWidget {
               message:
                   friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
-                ref.invalidate(alertsProvider(const AlertFilter()));
+                ref.invalidate(alertsProvider);
                 ref.invalidate(alertByIdProvider(alertId));
               },
             ),
@@ -542,7 +579,7 @@ class AlertDetailScreen extends ConsumerWidget {
                 ErrorRetryView(
                   message: l10n.alertsLoadFailed,
                   onRetry: () {
-                    ref.invalidate(alertsProvider(const AlertFilter()));
+                    ref.invalidate(alertsProvider);
                     ref.invalidate(alertByIdProvider(alertId));
                   },
                 ),
@@ -699,8 +736,11 @@ class _SocialAlertDetailBodyState
         appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
-        ? l10n.socialAlertCountTitle(
-            alert.socialMessageCount, ltrIsolate(appLabel))
+        ? l10n.socialAlertCountTitleFor(
+            alert,
+            count: alert.socialMessageCount,
+            appLabel: ltrIsolate(appLabel),
+          )
         : l10n.alertTitleFor(
             alert.category,
             alert.title,
@@ -716,10 +756,9 @@ class _SocialAlertDetailBodyState
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
         : l10n.socialAlertUnknownContact;
-    final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
-            ? l10n.socialAlertLatestAt(latestClock)
+            ? l10n.socialAlertLatestAtFor(alert, latestClock)
             : null;
 
     final sevDot = tokens.severityDot(alert.severity);
@@ -741,8 +780,21 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
+    // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
+    // This screen loads one message. For an alert that groups several it cannot see whether they all
+    // agree, so it uses only what the alert itself carries.
+    final flaggedEvent = concernId == null || alert.socialSourceEventIds.length > 1
+        ? null
+        : eventsAsync.valueOrNull
+            ?.where((event) => event.id == concernId)
+            .firstOrNull;
+    final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderLine = alert.isContentSocialAlert
+        ? (contactName != null ? firstStrongIsolate(contactName) : null)
+        : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard = coachCardForAlert(alert.category, concernTypes);
+    final coachCard =
+        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -809,20 +861,24 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                senderLine,
-                key: const ValueKey('alertDetailCountSub'),
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: tokens.onSurfaceVariant),
-              ),
-            ),
-            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
-          ],
-        ),
+        if (senderLine != null ||
+            (!alert.isContentSocialAlert && alert.contactUncertain))
+          Row(
+            children: [
+              if (senderLine != null)
+                Flexible(
+                  child: Text(
+                    senderLine,
+                    key: const ValueKey('alertDetailCountSub'),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: tokens.onSurfaceVariant),
+                  ),
+                ),
+              if (!alert.isContentSocialAlert && alert.contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
+            ],
+          ),
         if (countLatestLine != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -1129,6 +1185,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 alert.title,
                 isEnglish: isEnglish,
                 tamperType: alert.metadata['type']?.toString(),
+                childName: child?.displayName ??
+                    (alert.metadata['bodyParams'] as Map?)?['childName']
+                        ?.toString(),
               );
     final sevDot = tokens.severityDot(alert.severity);
     final contextParts = isChildDeleted
@@ -1241,6 +1300,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        if (suggestiveSiteDomain(alert) != null) ...[
+          SuggestiveSiteAction(key: ValueKey(alert.id), alert: alert),
+          const SizedBox(height: AppSpace.lg),
+        ],
         if (isFlaggedSearchAlert(alert)) ...[
           SearchAlertWordsSection(
             alert: alert,
@@ -1288,7 +1351,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                   runSpacing: AppSpace.xs,
                   children: sosAlertActions(
                     l10n: l10n,
-                    mapAvailable: mapIsAvailable(theme.platform),
+                    mapAvailable: ref.watch(mapAvailableProvider)(theme.platform),
                     onShowOnMap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

@@ -392,6 +392,22 @@ final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenS
   return notifier;
 });
 
+/// Ephemeral event emitted when `POST /v1/alerts/:id/ack` succeeds (#1824).
+///
+/// Subscribers reconcile only the currently loaded row in place via `ref.listen`
+/// rather than holding a sticky session-wide ID set, so a server-reopened alert
+/// (same ID with newer aggregate activity and `acknowledged: false`) stays
+/// reviewable after refresh or reload.
+final lastAcknowledgedAlertProvider =
+    StateProvider<({String alertId, int seq})?>((ref) {
+  ref.listen(authProvider, (prev, next) {
+    if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
+      ref.controller.state = null;
+    }
+  });
+  return null;
+});
+
 /// #1029: returns how many additional flagged messages have arrived on [alert]
 /// since the parent last opened it. Returns 0 if never opened yet or if no new
 /// messages have arrived since opening.
@@ -568,12 +584,33 @@ final deviceCommandHistoryProvider = FutureProvider.family<List<DeviceCommand>, 
   ];
 });
 
-String? latestAppliedRingId(List<DeviceCommand> commands) =>
-    commands.where((command) => command.type == 'ring' && command.status == 'acked').firstOrNull?.id;
+/// The ring the parent's **Stop** must target: the **newest** ring row that reached `pending`, `delivered` or
+/// `acked`.
+///
+/// Why the newest of those three, and not one state alone. A child acks a ring when it **starts sounding**, not when
+/// it ends (`DeviceCommands.swift:278-286` acks `ok: true` right after `ring.startRing`; Android returns `Applied()`
+/// the same way, `CommandDispatcher.kt:107`), so an actively ringing command is `acked` for the whole five minutes and
+/// `delivered` can be a ring that was superseded. History is newest first, and any row that reached those states
+/// supersedes every older ring behind it; `failed` and `expired` never rang or are dead.
+///
+/// Two defects this settles, both found in review:
+/// - taking only `acked` aimed Stop at an older ring while a newer one was starting with its ack still in flight
+///   (Codex, #760 `7158872749`);
+/// - scanning for a live row *past* a newer `acked` one returned a stale older `delivered` id, which the child
+///   refuses as `invalid_command` while the phone kept ringing (Antigravity, #1125 `7164117097`).
+String? activeRingId(List<DeviceCommand> commands) {
+  for (final command in commands) {
+    if (command.type != 'ring') continue;
+    if (command.status == 'pending' || command.status == 'delivered' || command.status == 'acked') {
+      return command.id;
+    }
+  }
+  return null;
+}
 
 Future<String?> ringStopTarget(WidgetRef ref, String deviceId) async {
   try {
-    return latestAppliedRingId(await ref.read(deviceCommandHistoryProvider(deviceId).future));
+    return activeRingId(await ref.read(deviceCommandHistoryProvider(deviceId).future));
   } catch (_) {
     return null;
   }

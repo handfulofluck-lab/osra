@@ -210,17 +210,28 @@ class SocialScanQueue @Inject constructor(
         occurrenceId: String? = null,
         contactUncertain: Boolean = false,
         userId: Int = 0,
+        direction: Direction? = null,
     ) {
         if (text.isBlank()) return
         scope.launch {
-            enqueueDurable(app, contact, text, nowMs, source, occurrenceId, contactUncertain, userId = userId)
+            enqueueDurable(
+                app,
+                contact,
+                text,
+                nowMs,
+                source,
+                occurrenceId,
+                contactUncertain,
+                userId = userId,
+                direction = direction,
+            )
         }
     }
 
     /**
-     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
-     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
-     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
+     * is durably inserted into Room or its occurrence was already admitted (including after a restart),
+     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
      * hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
@@ -233,9 +244,12 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
+        direction: Direction? = null,
+        isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
+            if (!isValid()) return@withLock false
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
@@ -249,10 +263,11 @@ class SocialScanQueue @Inject constructor(
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
+                direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
+                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)
@@ -323,6 +338,7 @@ class SocialScanQueue @Inject constructor(
                         source = row.source,
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
+                        direction = row.direction,
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
@@ -503,6 +519,13 @@ class SocialScanQueue @Inject constructor(
 
         /** Max in-memory occurrence mappings held between enqueue and batch flush. */
         private const val MAX_PENDING_OCCURRENCES: Int = 128
+
+        /** #1708: wire encoding for `POST /v1/social/scan` (`"inbound"` | `"outbound"` | `null` when unknown). */
+        fun directionToScanWire(direction: Direction?): String? = when (direction) {
+            Direction.INBOUND -> "inbound"
+            Direction.OUTBOUND -> "outbound"
+            Direction.UNKNOWN, null -> null
+        }
 
         /** Content hash used for dedupe (SHA-256, first 16 hex chars — collisions only drop a scan). */
         fun dedupeHash(app: String, contact: String?, text: String, userId: Int = 0): String {

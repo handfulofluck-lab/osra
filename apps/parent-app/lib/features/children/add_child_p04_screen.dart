@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../onboarding/setup_routine_screen.dart';
+import '../pairing/pair_qr_screen.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
@@ -22,10 +23,27 @@ final p04AddChildEnabledProvider = Provider<bool>(
   ),
 );
 
+/// What follows "Add child" on the dashboard (#1713): the "Daily routine" step and then, after Continue
+/// or "Skip for now", pairing for that child in the same route, as in first-run setup. Before this the
+/// step popped back to the dashboard and the parent had to find "Pair a device" on their own. Back on
+/// the step still returns to where the parent came from, with nothing on and nothing paired.
+///
+/// [pairing] is a test seam for the pairing screen.
+Route<void> addChildRoutineThenPairingRoute(String childId, {WidgetBuilder? pairing}) =>
+    MaterialPageRoute<void>(
+      builder: (context) => RoutineBeforePairing(
+        childId: childId,
+        child: pairing?.call(context) ?? PairingQrScreen(childId: childId),
+      ),
+    );
+
 class AddChildP04Screen extends ConsumerWidget {
-  const AddChildP04Screen({super.key, required this.jurisdiction});
+  const AddChildP04Screen({super.key, required this.jurisdiction, this.pairing});
 
   final String jurisdiction;
+
+  /// Test seam for the pairing screen the routine step hands over to.
+  final WidgetBuilder? pairing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,14 +54,12 @@ class AddChildP04Screen extends ConsumerWidget {
         child: AddChildP04Form(
           jurisdiction: jurisdiction,
           // #1290: a child added from the dashboard gets the same "Daily routine" step as the first
-          // one; it replaces this screen and pops back to where the parent came from.
+          // one; it replaces this screen.
           onCreated: (childId) async {
             await setSetupRoutineOwed(childId, true);
             if (!context.mounted) return;
             Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => SetupRoutineScreen(childId: childId, wizard: false),
-              ),
+              addChildRoutineThenPairingRoute(childId, pairing: pairing),
             );
           },
         ),
