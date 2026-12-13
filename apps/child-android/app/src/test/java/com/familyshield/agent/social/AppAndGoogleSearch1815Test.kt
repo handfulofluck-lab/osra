@@ -288,6 +288,48 @@ class AppAndGoogleSearch1815Test {
         }
     }
 
+    private fun awaitPosted(posted: CopyOnWriteArrayList<SearchEventDto>, count: Int) {
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (posted.size < count && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(count, posted.size)
+    }
+
+    @Test
+    fun `google app unchanged results page stays silent on later redraws while a new results page still emits`() {
+        // #1866 re-review (Codex 7678644102), M6: after an abandoned edit the first return is silent, and a later
+        // content redraw of the same unchanged page, past the 60 s dedupe window, must stay silent too (removing
+        // the results-page memory in AppSearchTracker fails this). Controls: a genuine new results page reached
+        // directly still emits once, and its own later redraws stay silent.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted, CountDownLatch(2))
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 71_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx old") }, nowMs = 73_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx old") }, nowMs = 140_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("redraws of the unchanged page after an abandoned edit must not emit", 1, posted.size)
+
+            // Control: a genuine new results page reached directly (widget / Discover) emits once.
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx cold") }, nowMs = 150_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 2)
+            assertEquals("zzqx cold", posted[1].query)
+            assertEquals("google_app", posted[1].engine)
+
+            // Its own redraw after the 60 s dedupe window is the same page, not a new search.
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx cold") }, nowMs = 220_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("a redraw of a reported results page must not emit again", 2, posted.size)
+        }
+    }
+
     @Test
     fun `google app edit over an earlier results page captures when the results bar changes to the submitted query`() {
         Mockito.mockStatic(Log::class.java).use {

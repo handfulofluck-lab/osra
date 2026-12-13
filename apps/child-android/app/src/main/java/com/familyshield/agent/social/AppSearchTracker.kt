@@ -12,6 +12,10 @@ package com.familyshield.agent.social
  *    per-app engine for monitored apps) with a 60-second window.
  * 4. Consent pause, `web_search` switch off, package switch, clear/cancel click, or draft TTL expiry immediately
  *    drops any active draft.
+ * 5. A Google app results page is reported once (#1866 review): a page already reported, already dropped by the
+ *    dedupe, or left on screen under an abandoned edit is remembered for [GOOGLE_RESULTS_MEMORY_MS] after it was
+ *    last seen, so later redraws or returns to that unchanged page never emit. A different results page, an
+ *    explicit submit click, or the same page met again after the child left the Google app still emits.
  *
  * Not thread-safe; owned by the accessibility thread like [YouTubeSearchTracker].
  */
@@ -43,6 +47,7 @@ class AppSearchTracker(
 
     private var activeDraft: Draft? = null
     private val recent = LinkedHashMap<String, Long>()
+    private val googleResultsSeen = LinkedHashMap<String, Long>()
     private var lastWasDeduped = false
 
     /** True once after [onScreenObserved] confirmed a search that the 60-second dedupe then dropped. */
@@ -70,6 +75,9 @@ class AppSearchTracker(
         if (activeDraft != null && activeDraft?.packageId != nextPackage) {
             activeDraft = null
         }
+        // Leaving the Google app ends the "same page" memory: a results page met again after the child came back
+        // can be a genuine repeat search (#1815 Chrome handoff test), and a duplicate is better than a miss.
+        if (nextPackage != AppSearchPolicy.GOOGLE_APP_PACKAGE) googleResultsSeen.clear()
     }
 
     /**
@@ -242,6 +250,10 @@ class AppSearchTracker(
 
             if (confirmedQuery != null) {
                 activeDraft = null
+                if (target is AppSearchPolicy.Target.GoogleApp) {
+                    rememberGoogleResults(confirmedQuery, nowMs)
+                    observation.googleDirectQuery?.let { rememberGoogleResults(it, nowMs) }
+                }
                 val finalSource = if (target is AppSearchPolicy.Target.GoogleApp && !hadSubmitClick && freshGoogleDirect != null && !exactEcho && newExpandedEcho == null) {
                     SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_RESULTS
                 } else {
@@ -254,6 +266,12 @@ class AppSearchTracker(
                     lastWasDeduped = true
                 }
                 return null
+            }
+
+            // Google app: a results page that was already on screen during the edit is the old page, not a new
+            // search. Remember it so its next redraw cannot emit through the no-draft path below (#1866 review).
+            if (target is AppSearchPolicy.Target.GoogleApp && observation.googleDirectQuery != null && freshGoogleDirect == null) {
+                rememberGoogleResults(observation.googleDirectQuery, nowMs)
             }
 
             // If the exact same EditText merely lost focus with unchanged text and NO results/submit signal,
@@ -269,7 +287,13 @@ class AppSearchTracker(
         // (e.g. from the home-screen Google search bar widget or Discover quick search).
         if (target is AppSearchPolicy.Target.GoogleApp && observation.googleDirectQuery != null) {
             val query = observation.googleDirectQuery
+            // The same unchanged results page redrawn or returned to: already accounted for, stay silent.
+            if (googleResultsAlreadySeen(query, nowMs)) {
+                rememberGoogleResults(query, nowMs)
+                return null
+            }
             if (query.length >= MIN_QUERY_CHARS) {
+                rememberGoogleResults(query, nowMs)
                 if (accept(dedupeScope, query, nowMs)) {
                     return CapturedSearch(
                         engine = AppSearchPolicy.GOOGLE_APP_ENGINE,
@@ -298,6 +322,23 @@ class AppSearchTracker(
         return true
     }
 
+    private fun pruneGoogleResults(nowMs: Long) {
+        googleResultsSeen.entries.removeAll { nowMs - it.value >= GOOGLE_RESULTS_MEMORY_MS || nowMs < it.value }
+    }
+
+    private fun googleResultsAlreadySeen(query: String, nowMs: Long): Boolean {
+        pruneGoogleResults(nowMs)
+        return googleResultsSeen.containsKey(query.trim().lowercase())
+    }
+
+    private fun rememberGoogleResults(query: String, nowMs: Long) {
+        pruneGoogleResults(nowMs)
+        val key = query.trim().lowercase()
+        googleResultsSeen.remove(key)
+        googleResultsSeen[key] = nowMs
+        while (googleResultsSeen.size > MAX_GOOGLE_RESULTS) googleResultsSeen.remove(googleResultsSeen.keys.first())
+    }
+
     private fun isExpired(sinceMs: Long, nowMs: Long, ttlMs: Long): Boolean =
         nowMs < sinceMs || nowMs - sinceMs >= ttlMs
 
@@ -307,5 +348,9 @@ class AppSearchTracker(
         const val CLICK_TTL_MS: Long = 3_000L
         const val MIN_QUERY_CHARS: Int = 2
         private const val MAX_RECENT = 128
+
+        /** How long an unchanged Google results page stays "already reported" after it was last seen. */
+        const val GOOGLE_RESULTS_MEMORY_MS: Long = 30 * 60_000L
+        private const val MAX_GOOGLE_RESULTS = 32
     }
 }
