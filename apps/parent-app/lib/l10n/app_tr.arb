@@ -179,6 +179,8 @@
   "commandRefusedBackgroundLocation": "{device} cihazına \"{command}\" gönderilemedi: telefonda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.",
   "commandRefusedLocationPermission": "{device} cihazına \"{command}\" gönderilemedi: telefonda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.",
   "commandRefusedLockScreen": "Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.",
+  "commandRefusedLockScreenIos": "Çocuğunuzun iPhone'unda OSRA Kids'i açın ve Ekran Süresi'ne erişim izni verin.",
+  "commandRefusedLockScreenUnknownDevice": "Çocuğunuzun cihazında OSRA Kids'i açın ve izin adımlarını tamamlayın.",
   "commandRefusedWebFilter": "Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.",
   "commandRefusedWebFilterStart": "Çocuğunuzun telefonunda internet duraklatma başlatılamadı. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.",
   "commandRefusedUnsupportedCommand": "Bu komut için çocuğunuzun telefonunda daha yeni bir OSRA Kids sürümü gerekiyor.",
@@ -289,7 +291,7 @@
   "commandConsentRevoked": "Onay geri alındı",
   "statusConfirmed": "Cihaz tarafından onaylandı",
   "statusDelivered": "İletildi — cihaz onayı bekleniyor",
-  "statusFailed": "Cihazda başarısız oldu",
+  "statusFailed": "Cihazda uygulanamadı",
   "statusExpired": "İletilmeden süresi doldu",
   "statusPending": "Beklemede — cihaz bekleniyor",
   "alertsTitle": "Uyarılar",
@@ -1791,5 +1793,21 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Şikago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} uygulamasında endişe verici içerik} other{{app} uygulamasında endişe verici içerik}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{child} için {app} uygulamasında daha fazla endişe verici içerik} other{{child} için {app} uygulamasında daha fazla endişe verici içerik ({count})}}",
+  "socialAlertLatestContentAt": "Son: {time}",
+  "socialContextFlaggedContentLabel": "İşaretlenen içerik",
+  "alertCategoryHelplineVisit": "Yardım ve kriz hizmetleri",
+  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmeti ziyaret edildi",
+  "alertBodyHelplineVisit": "{service} ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır."
 }

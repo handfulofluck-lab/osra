@@ -179,6 +179,8 @@
   "commandRefusedBackgroundLocation": "{command} کو {device} پر نہیں بھیجا گیا: فون میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔",
   "commandRefusedLocationPermission": "{command} کو {device} پر نہیں بھیجا گیا: فون میں مقام کی اجازت نہیں ہے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر مقام کی اجازت دے۔",
   "commandRefusedLockScreen": "آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔",
+  "commandRefusedLockScreenIos": "اپنے بچے کے iPhone پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی اجازت دیں۔",
+  "commandRefusedLockScreenUnknownDevice": "اپنے بچے کے آلے پر OSRA Kids کھولیں اور اجازت کے مراحل مکمل کریں۔",
   "commandRefusedWebFilter": "آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔",
   "commandRefusedWebFilterStart": "آپ کے بچے کے فون پر انٹرنیٹ روکنے کا عمل شروع نہیں ہو سکا۔ وہاں OSRA Kids کھولیں اور دوبارہ کوشش کریں۔",
   "commandRefusedUnsupportedCommand": "اس کمانڈ کے لیے آپ کے بچے کے فون پر OSRA Kids کا نیا ورژن درکار ہے۔",
@@ -289,7 +291,7 @@
   "commandConsentRevoked": "رضامندی واپس لے لی گئی",
   "statusConfirmed": "ڈیوائس نے تصدیق کر دی",
   "statusDelivered": "پہنچ گیا — ڈیوائس کی تصدیق کا انتظار ہے",
-  "statusFailed": "ڈیوائس پر ناکام رہا",
+  "statusFailed": "ڈیوائس پر عمل نہیں ہو سکا",
   "statusExpired": "پہنچنے سے پہلے میعاد ختم ہو گئی",
   "statusPending": "زیرِ التوا — ڈیوائس کا انتظار ہے",
   "alertsTitle": "الرٹس",
@@ -1791,5 +1793,21 @@
   "tzCityNewYork": "نیویارک",
   "tzCityChicago": "شکاگو",
   "tzCityLosAngeles": "لاس اینجلس",
-  "tzCityBuenosAires": "بیونس آئرس"
+  "tzCityBuenosAires": "بیونس آئرس",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} پر تشویشناک مواد} other{{app} پر تشویشناک مواد}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{app} پر {child} کے لیے مزید تشویشناک مواد} other{{app} پر {child} کے لیے مزید تشویشناک مواد ({count})}}",
+  "socialAlertLatestContentAt": "تازہ ترین {time}",
+  "socialContextFlaggedContentLabel": "نشان زدہ مواد",
+  "alertCategoryHelplineVisit": "مدد اور ہنگامی خدمات",
+  "alertTitleHelplineVisit": "مدد یا ہنگامی خدمت کھولی گئی",
+  "alertBodyHelplineVisit": "{service} کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔"
 }
