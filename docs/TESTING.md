@@ -1544,7 +1544,9 @@ from `apps/parent-app`. The grouping fixture sends the authenticated alert snaps
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs
 differ for the first three deliveries and the summary. Each local tap payload should still be
 the original alert ID. The fixture also covers a critical fourth delivery, a coalesced wake,
-a silent update on an existing card, and a new card with no issued delivery. For #1802, the
+a silent update on an existing card, and a new card with no issued delivery. The #1802 tests
+verify that history keeps at most 512 current delivery keys and that a corrupt or unreadable
+history still allows fresh deliveries. For the old-unread regression, the
 history fixture keeps an unread alert quiet after 51 newer notifications and
 a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.

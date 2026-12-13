@@ -3,13 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MemoryEntries implements SharedPreferencesAsync {
+  MemoryEntries({this.throwOnRead = false});
+
   final entries = <String, Object?>{};
-  bool throwOnRead = false;
+  final bool throwOnRead;
 
   @override
   Future<Set<String>> getKeys({Set<String>? allowList}) async {
     if (throwOnRead) throw StateError('unreadable preferences');
-    return entries.keys.toSet().intersection(allowList ?? entries.keys.toSet());
+    final keys = entries.keys.toSet();
+    return allowList == null ? keys : keys.intersection(allowList);
   }
 
   @override
@@ -103,7 +106,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'push.shownAlertIds': ['legacy']
     });
-    final entries = MemoryEntries()..throwOnRead = true;
+    final entries = MemoryEntries(throwOnRead: true);
     final history = NotificationHistory(storage: entries);
 
     expect(await history.read({'legacy', 'fresh'}), {'legacy'});
