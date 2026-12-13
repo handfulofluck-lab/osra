@@ -25,6 +25,9 @@ Future<void> acknowledgeAlertOnServer(
   String alertId,
 ) async {
   await container.read(apiClientProvider).raw.post('/v1/alerts/$alertId/ack');
+  container.read(lastAcknowledgedAlertProvider.notifier).update(
+        (prev) => (alertId: alertId, seq: (prev?.seq ?? 0) + 1),
+      );
   container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
   container.invalidate(alertByIdProvider(alertId));
   container.invalidate(unacknowledgedAlertsProvider);
