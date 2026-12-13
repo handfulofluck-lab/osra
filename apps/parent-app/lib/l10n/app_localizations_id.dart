@@ -661,6 +661,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Buka OSRA Kids di iPhone anak Anda dan izinkan akses ke Durasi Layar.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah izin.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.';
 

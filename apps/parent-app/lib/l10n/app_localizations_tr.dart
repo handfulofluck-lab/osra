@@ -661,6 +661,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın ve Ekran Süresi\'ne erişim izni verin.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Çocuğunuzun cihazında OSRA Kids\'i açın ve izin adımlarını tamamlayın.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.';
 
