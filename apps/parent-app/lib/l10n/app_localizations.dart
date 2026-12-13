@@ -6487,6 +6487,18 @@ abstract class AppLocalizations {
   /// **'OSRA only flags concerning messages. It never shows you every chat.'**
   String get socialPrivacyLine;
 
+  /// #1856: parent switch title for checking searches in other supported apps (in_app_search).
+  ///
+  /// In en, this message translates to:
+  /// **'Searches in other apps'**
+  String get socialInAppSearchTitle;
+
+  /// #1856: parent switch description for in_app_search naming the four excluded sensitive kinds.
+  ///
+  /// In en, this message translates to:
+  /// **'Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.'**
+  String get socialInAppSearchDesc;
+
   /// No description provided for @selectAll.
   ///
   /// In en, this message translates to:

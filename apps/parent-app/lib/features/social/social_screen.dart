@@ -239,7 +239,8 @@ class _MonitoringTogglesSectionState
     if (_draft != null) return;
     _draft = {
       for (final a in kSocialApps)
-        a.appKey: socialMonitoringEnabled(ruleSet.socialMonitoring, a.appKey)
+        a.appKey: socialMonitoringEnabled(ruleSet.socialMonitoring, a.appKey),
+      kInAppSearchKey: inAppSearchEnabled(ruleSet.socialMonitoring),
     };
   }
 
@@ -459,6 +460,23 @@ class _MonitoringTogglesSectionState
                   uxP17 ? _appTile(app, null, scanState: scanState) : _legacyAppTile(app, null),
               ],
             ),
+          const Divider(height: AppSpace.lg),
+          SwitchListTile.adaptive(
+            key: const ValueKey('socialInAppSearchSwitch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.socialInAppSearchTitle),
+            subtitle: Text(
+              l10n.socialInAppSearchDesc,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+            value: _draft![kInAppSearchKey] ?? kDefaultInAppSearchEnabled,
+            onChanged: _saving
+                ? null
+                : (v) => setState(() => _draft![kInAppSearchKey] = v),
+          ),
         ],
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),

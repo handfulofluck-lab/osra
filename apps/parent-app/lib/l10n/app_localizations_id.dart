@@ -4014,6 +4014,13 @@ class AppLocalizationsId extends AppLocalizations {
       'OSRA hanya menandai pesan yang mengkhawatirkan. OSRA tidak pernah menampilkan semua obrolan.';
 
   @override
+  String get socialInAppSearchTitle => 'Pencarian di aplikasi lain';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Periksa pencarian di aplikasi seperti game, video, dan belanja. Aplikasi peta, perbankan, kesehatan, dan saluran bantuan tidak pernah diperiksa.';
+
+  @override
   String get selectAll => 'Pilih semua';
 
   @override

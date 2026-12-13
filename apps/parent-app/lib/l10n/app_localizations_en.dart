@@ -3985,6 +3985,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA only flags concerning messages. It never shows you every chat.';
 
   @override
+  String get socialInAppSearchTitle => 'Searches in other apps';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.';
+
+  @override
   String get selectAll => 'Select all';
 
   @override

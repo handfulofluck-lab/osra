@@ -402,6 +402,13 @@ class RuleRepository @Inject constructor(
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
 
         /**
+         * #1856: Dedicated switch for generic in-app search capture (`Target.GenericInApp` -> `in_app`).
+         * Single constant so flipping the default for existing/new families is one line across the agent.
+         */
+        const val IN_APP_SEARCH_KEY: String = "in_app_search"
+        const val DEFAULT_IN_APP_SEARCH_ENABLED: Boolean = false
+
+        /**
          * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
          * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
          * over legacy `x`).
@@ -409,9 +416,16 @@ class RuleRepository @Inject constructor(
          * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
          * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
          * or unsynced rules (`flags == null`) returns `false`.
+         *
+         * #1856: `in_app_search` uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent or unsynced so legacy
+         * profiles with only `web_search` never opt in silently.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
             if (appKey == "sms") return flags?.get("sms") == true
+            if (appKey == IN_APP_SEARCH_KEY) {
+                flags ?: return DEFAULT_IN_APP_SEARCH_ENABLED
+                return flags[IN_APP_SEARCH_KEY] ?: DEFAULT_IN_APP_SEARCH_ENABLED
+            }
             flags ?: return true
             flags[appKey]?.let { return it }
             if (appKey == "twitter") flags["x"]?.let { return it }

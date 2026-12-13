@@ -4025,6 +4025,13 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA صرف تشویشناک پیغامات کی نشاندہی کرتا ہے۔ یہ کبھی آپ کو ہر چیٹ نہیں دکھاتا۔';
 
   @override
+  String get socialInAppSearchTitle => 'دوسری ایپس میں تلاش';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'گیمز، ویڈیو اور شاپنگ جیسی ایپس میں تلاش چیک کریں۔ نقشے، بینکنگ، صحت اور ہیلپ لائن ایپس کبھی چیک نہیں کی جاتیں۔';
+
+  @override
   String get selectAll => 'سب منتخب کریں';
 
   @override

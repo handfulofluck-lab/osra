@@ -4007,6 +4007,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA yalnızca endişe verici mesajları işaretler. Hiçbir zaman tüm sohbetleri size göstermez.';
 
   @override
+  String get socialInAppSearchTitle => 'Diğer uygulamalardaki aramalar';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Oyun, video ve alışveriş gibi uygulamalardaki aramaları kontrol et. Harita, bankacılık, sağlık ve yardım hattı uygulamaları asla kontrol edilmez.';
+
+  @override
   String get selectAll => 'Tümünü seç';
 
   @override

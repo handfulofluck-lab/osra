@@ -2412,6 +2412,14 @@
   },
   "socialNewAppsBanner": "You can now choose YouTube, Telegram, Reddit and Messenger too.",
   "socialPrivacyLine": "OSRA only flags concerning messages. It never shows you every chat.",
+  "socialInAppSearchTitle": "Searches in other apps",
+  "@socialInAppSearchTitle": {
+    "description": "#1856: parent switch title for checking searches in other supported apps (in_app_search)."
+  },
+  "socialInAppSearchDesc": "Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.",
+  "@socialInAppSearchDesc": {
+    "description": "#1856: parent switch description for in_app_search naming the four excluded sensitive kinds."
+  },
   "selectAll": "Select all",
   "socialAlertCountTitle": "{count, plural, =1{1 concerning message on {app}} other{{count} concerning messages on {app}}}",
   "@socialAlertCountTitle": {

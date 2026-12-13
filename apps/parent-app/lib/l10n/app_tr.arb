@@ -1058,6 +1058,8 @@
   "socialSearchedRow": "Aranan: “{query}”",
   "socialNewAppsBanner": "Artık YouTube, Telegram, Reddit ve Messenger uygulamalarını da seçebilirsiniz.",
   "socialPrivacyLine": "OSRA yalnızca endişe verici mesajları işaretler. Hiçbir zaman tüm sohbetleri size göstermez.",
+  "socialInAppSearchTitle": "Diğer uygulamalardaki aramalar",
+  "socialInAppSearchDesc": "Oyun, video ve alışveriş gibi uygulamalardaki aramaları kontrol et. Harita, bankacılık, sağlık ve yardım hattı uygulamaları asla kontrol edilmez.",
   "selectAll": "Tümünü seç",
   "socialAlertCountTitle": "{count, plural, =1{{app} uygulamasında 1 endişe verici mesaj} other{{app} uygulamasında {count} endişe verici mesaj}}",
   "socialAlertFromContactOnly": "Gönderen: {contact}",

@@ -1058,6 +1058,8 @@
   "socialSearchedRow": "تلاش کیا: “{query}”",
   "socialNewAppsBanner": "اب آپ YouTube، Telegram، Reddit اور Messenger بھی منتخب کر سکتے ہیں۔",
   "socialPrivacyLine": "OSRA صرف تشویشناک پیغامات کی نشاندہی کرتا ہے۔ یہ کبھی آپ کو ہر چیٹ نہیں دکھاتا۔",
+  "socialInAppSearchTitle": "دوسری ایپس میں تلاش",
+  "socialInAppSearchDesc": "گیمز، ویڈیو اور شاپنگ جیسی ایپس میں تلاش چیک کریں۔ نقشے، بینکنگ، صحت اور ہیلپ لائن ایپس کبھی چیک نہیں کی جاتیں۔",
   "selectAll": "سب منتخب کریں",
   "socialAlertCountTitle": "{count, plural, =1{{app} پر 1 تشویشناک پیغام} other{{app} پر {count} تشویشناک پیغامات}}",
   "socialAlertFromContactOnly": "{contact} کی طرف سے",

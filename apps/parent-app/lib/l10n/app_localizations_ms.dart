@@ -4012,6 +4012,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA hanya membenderakan mesej yang membimbangkan. Ia tidak pernah menunjukkan setiap sembang kepada anda.';
 
   @override
+  String get socialInAppSearchTitle => 'Carian dalam apl lain';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Semak carian dalam apl seperti permainan, video, dan beli-belah. Apl peta, perbankan, kesihatan, dan talian bantuan tidak pernah disemak.';
+
+  @override
   String get selectAll => 'Pilih semua';
 
   @override

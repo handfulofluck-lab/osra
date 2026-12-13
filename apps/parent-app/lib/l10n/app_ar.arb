@@ -1323,6 +1323,8 @@
   "socialSearchedRow": "بحث عن: «{query}»",
   "socialNewAppsBanner": "يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.",
   "socialPrivacyLine": "لا ينبّهك تطبيق أسرة للأطفال إلا إلى الرسائل التي تستدعي المراجعة، ولا يعرض لك كل المحادثات أبدًا.",
+  "socialInAppSearchTitle": "البحث في التطبيقات الأخرى",
+  "socialInAppSearchDesc": "فحص عمليات البحث في تطبيقات مثل الألعاب والفيديو والتسوّق. لا تُفحص أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.",
   "selectAll": "تحديد الكل",
   "socialAlertCountTitle": "{count, plural, =0{لا رسائل تستدعي المراجعة في {app}} =1{رسالة واحدة تستدعي المراجعة في {app}} =2{رسالتان تستدعيان المراجعة في {app}} few{{count} رسائل تستدعي المراجعة في {app}} many{{count} رسالة تستدعي المراجعة في {app}} other{{count} رسالة تستدعي المراجعة في {app}}}",
   "socialAlertFromContactOnly": "من {contact}",
