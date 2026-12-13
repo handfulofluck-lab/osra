@@ -107,7 +107,7 @@ class BedtimeEscapeInstrumentedTest {
     /**
      * #741 row AT01 (bedtime start + escape): when a synced bedtime window becomes active while a
      * non-essential app is open, AccessibilityMonitorService raises LockActivity (MODE_BEDTIME)
-     * immediately and keeps it on top against Home and app-switch attempts.
+     * immediately and keeps it on top against Home escape attempts.
      *
      * Mutant that breaks this test: omitting syncBedtimeLock() in the rulesChanged listener, or
      * failing to treat BedtimeLockPolicy.MODE_BEDTIME as a locking mode in LockEnforcementPolicy.
