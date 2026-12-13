@@ -1,0 +1,371 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
+import 'test_app.dart';
+
+/// #1824: Child -> Alerts pagination beyond the first 50 rows.
+///
+/// Mutants:
+/// - Omit the `Load more` row when `page.total > items.length` -> fails 51-row boundary test.
+/// - Show `Load more` unconditionally when `page.total == 50` -> fails 50-row boundary test.
+/// - Drop `childId` from page-2 `query` or leak another child's alert -> fails isolation test.
+/// - Overflow or clip the footer button at 320x568 @ 2.0x in EN/AR -> fails layout test.
+Future<void> _loadFontsWithArabicFallback() async {
+  await loadFrameFonts();
+  final sdk = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final sdkArabic = File(
+    '$sdk/engine/src/flutter/txt/third_party/fonts/NotoNaskhArabic-Regular.ttf',
+  );
+  if (sdkArabic.existsSync()) return;
+  for (final candidate in const [
+    r'C:\Windows\Fonts\tahoma.ttf',
+    r'C:\Windows\Fonts\arial.ttf',
+    '/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  ]) {
+    final file = File(candidate);
+    if (file.existsSync()) {
+      final loader = FontLoader('NotoNaskhArabic');
+      loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+      await loader.load();
+      return;
+    }
+  }
+}
+
+Finder _tileById(String id) =>
+    find.byWidgetPredicate((w) => w is AlertTile && w.alert.id == id);
+
+Finder _alertsListScrollable() => find.descendant(
+      of: find.byType(ListView).first,
+      matching: find.byType(Scrollable),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(_loadFontsWithArabicFallback);
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Map<String, dynamic> alertRow(
+    int index, {
+    String childId = 'child-1',
+    String? title,
+  }) {
+    final ts = DateTime.utc(2026, 12, 13, 12, 0)
+        .subtract(Duration(minutes: index))
+        .toIso8601String();
+    return {
+      'id': 'a-$childId-$index',
+      'childId': childId,
+      'severity': 'info',
+      'category': 'web_threat',
+      'title': title ?? 'Blocked site #$index',
+      'body': 'Alert detail $index',
+      'acknowledged': false,
+      'createdAt': ts,
+      'lastActivityAt': ts,
+    };
+  }
+
+  Future<void> openAlertsTab(
+    WidgetTester tester,
+    FakeApiClient api, {
+    String childId = 'child-1',
+    Locale locale = const Locale('en'),
+    Size size = const Size(800, 1600),
+    double textScale = 1.0,
+    bool withFrameRoot = false,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    if (textScale != 1.0) {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    }
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    final screen = ChildDetailScreen(childId: childId, initialTab: 4);
+    final app = withFrameRoot
+        ? RepaintBoundary(
+            key: const ValueKey('frameRoot'),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: withFrameFonts(AppTheme.light),
+              themeMode: ThemeMode.light,
+              home: screen,
+            ),
+          )
+        : localizedTestApp(screen, locale: locale);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: app,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('50-row complete page shows no Load more button (#1824)', (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (_) => {
+            'items': page1,
+            'total': 50,
+            'page': 1,
+            'limit': 50,
+          },
+    });
+
+    await openAlertsTab(tester, api);
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-50'),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_tileById('a-child-1-50'), findsOneWidget);
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsNothing);
+    expect(find.text('Load more'), findsNothing);
+  });
+
+  testWidgets('51-row boundary shows Load more, fetches page 2 with childId, and hides button once complete (#1824)', (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51)];
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (req) {
+        final page = int.tryParse('${req.query['page'] ?? 1}') ?? 1;
+        return {
+          'items': page == 1 ? page1 : page2,
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+    });
+
+    await openAlertsTab(tester, api);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsOneWidget);
+    expect(find.text('Load more'), findsOneWidget);
+    expect(_tileById('a-child-1-51'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+
+    final alertCalls = api.calls('GET', '/v1/alerts');
+    expect(alertCalls.length, 2);
+    expect(alertCalls[1].query['page'], 2);
+    expect(alertCalls[1].query['limit'], 50);
+    expect(alertCalls[1].query['childId'], 'child-1');
+
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_tileById('a-child-1-51'), findsOneWidget);
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsNothing);
+  });
+
+  testWidgets('child isolation: preserves childId on page 2, drops foreign rows, and resets when childId changes (#1824)', (tester) async {
+    final child1Page1 = [for (var i = 1; i <= 50; i++) alertRow(i, childId: 'child-1')];
+    final child1Page2 = [
+      alertRow(51, childId: 'child-1', title: 'Child-1 older alert #51'),
+      // Synthetic foreign-child leak that client-side guard must drop.
+      alertRow(99, childId: 'child-2', title: 'Foreign Child-2 alert #99'),
+    ];
+    final child2Page1 = [alertRow(1, childId: 'child-2', title: 'Child-2 alert #1')];
+
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family': (_) => {
+            'family': {'id': 'fam-1', 'name': 'Sample Family'},
+            'children': [
+              {'id': 'child-1', 'displayName': 'Alex', 'devices': []},
+              {'id': 'child-2', 'displayName': 'Sam', 'devices': []},
+            ],
+          },
+      'GET /v1/alerts': (req) {
+        final cid = '${req.query['childId'] ?? ''}';
+        final page = int.tryParse('${req.query['page'] ?? 1}') ?? 1;
+        if (cid == 'child-2') {
+          return {'items': child2Page1, 'total': 1, 'page': 1, 'limit': 50};
+        }
+        return {
+          'items': page == 1 ? child1Page1 : child1Page2,
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+    });
+
+    await openAlertsTab(tester, api, childId: 'child-1');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(_tileById('a-child-1-51'), findsOneWidget);
+    expect(_tileById('a-child-2-99'), findsNothing);
+
+    // Switch to child-2 in the same ProviderScope: older child-1 rows must not leak.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: localizedTestApp(const ChildDetailScreen(childId: 'child-2', initialTab: 4)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_tileById('a-child-2-1'), findsOneWidget);
+    expect(_tileById('a-child-1-51'), findsNothing);
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsNothing);
+  });
+
+  testWidgets('page-2 error keeps page 1 intact and retry succeeds (#1824)', (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51, title: 'Recovered alert #51')];
+    var page2Attempts = 0;
+
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (req) {
+        final page = int.tryParse('${req.query['page'] ?? 1}') ?? 1;
+        if (page == 2) {
+          page2Attempts++;
+          if (page2Attempts == 1) {
+            throw DioException(
+              requestOptions: RequestOptions(path: '/v1/alerts'),
+              type: DioExceptionType.connectionTimeout,
+            );
+          }
+          return {'items': page2, 'total': 51, 'page': 2, 'limit': 50};
+        }
+        return {'items': page1, 'total': 51, 'page': 1, 'limit': 50};
+      },
+    });
+
+    await openAlertsTab(tester, api);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+
+    // Page 1 remains visible and Load more can be retried.
+    expect(_tileById('a-child-1-50'), findsOneWidget);
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      500,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(_tileById('a-child-1-51'), findsOneWidget);
+    expect(find.byKey(const ValueKey('child-alerts-load-more')), findsNothing);
+  });
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    final lang = locale.languageCode;
+    testWidgets('320px / 200% text in $lang renders Load more with no overflow and >=48dp target (#1824)', (tester) async {
+      // Short list (3 rows on page 1) with total: 51 exercises the exact
+      // `items.length < total` footer in 320x568 @ 2.0x text scale.
+      final page1 = [for (var i = 1; i <= 3; i++) alertRow(i)];
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/family': (_) => {
+              'family': {'id': 'fam-1', 'name': 'Sample Family'},
+              'children': [
+                {'id': 'child-1', 'displayName': 'Alex', 'devices': []},
+              ],
+            },
+        'GET /v1/alerts': (_) => {
+              'items': page1,
+              'total': 51,
+              'page': 1,
+              'limit': 50,
+            },
+      });
+
+      await openAlertsTab(
+        tester,
+        api,
+        locale: locale,
+        size: const Size(320, 568),
+        textScale: 2.0,
+        withFrameRoot: true,
+      );
+
+      final btnFinder = find.byKey(const ValueKey('child-alerts-load-more'));
+      await tester.scrollUntilVisible(
+        btnFinder,
+        200,
+        scrollable: _alertsListScrollable(),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = lookupAppLocalizations(locale);
+      expect(btnFinder, findsOneWidget);
+      expect(find.text(l10n.loadMore), findsOneWidget);
+      expect(tester.getSize(btnFinder).height, greaterThanOrEqualTo(48.0));
+
+      await maybeCaptureFrame(tester, '1824-child-alerts-load-more-$lang-320-200.png');
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
