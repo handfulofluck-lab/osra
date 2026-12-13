@@ -105,6 +105,7 @@ extension AppLocalizationsLabels on AppLocalizations {
   /// fails before one ships.
   String alertCategory(String category) => switch (category) {
         'web_threat' => alertCategoryWebThreat,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertCategoryAppBlocked,
         'screen_time_exceeded' => alertCategoryScreenTime,
         'geofence' => alertCategoryGeofence,
@@ -149,6 +150,7 @@ extension AppLocalizationsLabels on AppLocalizations {
     String? childName,
   }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
         'geofence' => alertTitleGeofence,

@@ -29,6 +29,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/sos_fix_text.dart';
@@ -351,7 +352,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
-    if (alert.category == 'app_blocked' || alert.category == 'child_deleted') {
+    if (alert.category == 'app_blocked' ||
+        alert.category == 'child_deleted' ||
+        alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
         router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);

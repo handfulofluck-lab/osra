@@ -70,6 +70,7 @@ import com.familyshield.agent.social.SocialCapture
 import com.familyshield.agent.telemetry.FOREGROUND_HEARTBEAT_MS
 import com.familyshield.agent.telemetry.UsageReporter
 import com.familyshield.agent.vpn.FilterVpnService
+import com.familyshield.agent.vpn.SuggestiveSiteVisitReporter
 import com.familyshield.agent.vpn.VpnState
 import com.familyshield.agent.update.ChildUpdateSchedule
 import dagger.hilt.android.AndroidEntryPoint
@@ -182,6 +183,9 @@ class AccessibilityMonitorService : AccessibilityService() {
      * lifecycle scope, and those writes must outlive the immediate unbind, so it gets its own.
      */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val siteVisits by lazy {
+        SuggestiveSiteVisitReporter(api, settings, rules, consentState, serviceScope)
+    }
 
     /**
      * Antigravity's R2 on #813: whether we held a location grant when the current PermissionController window was
@@ -516,6 +520,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 }
             }
         }
+        searches.onForegroundPageRead = { address -> siteVisits.observe(address) }
         // Issue #231 review: this callback is the system telling us it has bound the service, so it
         // is the authoritative "accessibility is running" for EnforceabilityPolicy — not the
         // ENABLED_ACCESSIBILITY_SERVICES setting, which stays true while the service is not alive.
@@ -718,7 +723,10 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        if (activeInstance === this) activeInstance = null
+        if (activeInstance === this) {
+            activeInstance = null
+            searches.onForegroundPageRead = null
+        }
         TamperState.withAccessibilityRecoveryLock { isRunning = false }
         serviceScope.cancel()
         // #802 V2: no re-check outlives the service; a pending one would try to raise a screen from a dead
