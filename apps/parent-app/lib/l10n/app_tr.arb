@@ -1787,9 +1787,9 @@
   "tzCityChicago": "Şikago",
   "tzCityLosAngeles": "Los Angeles",
   "tzCityBuenosAires": "Buenos Aires",
-  "alertCategoryHelplineVisit": "Yardım ve kriz hatları",
-  "alertTitleHelplineVisit": "Bir yardım veya kriz hattı ziyaret edildi",
-  "alertBodyHelplineVisit": "{service} ziyaret edildi. Yardım ve kriz hatları hiçbir zaman engellenmez.",
+  "alertCategoryHelplineVisit": "Yardım ve kriz hizmetleri",
+  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmeti ziyaret edildi",
+  "alertBodyHelplineVisit": "{service} ziyaret edildi. Bu hizmet her zaman açık kalır.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1798,5 +1798,5 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hattı ziyaret edildi. Yardım ve kriz hatları hiçbir zaman engellenmez."
+  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır."
 }

@@ -6705,10 +6705,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'تمت زيارة $service. لا تُحظر خدمات المساعدة والطوارئ أبدًا.';
+    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'تمت زيارة خدمة مساعدة أو طوارئ. لا تُحظر خدمات المساعدة والطوارئ أبدًا.';
+      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
 }

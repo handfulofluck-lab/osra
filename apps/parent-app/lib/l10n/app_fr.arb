@@ -3866,7 +3866,7 @@
   "tzCityBuenosAires": "Buenos Aires",
   "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
   "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
-  "alertBodyHelplineVisit": "Consultation de {service}. Les services d’aide et d’urgence ne sont jamais bloqués.",
+  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -3875,5 +3875,5 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Les services d’aide et d’urgence ne sont jamais bloqués."
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible."
 }

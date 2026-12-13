@@ -58,7 +58,7 @@ export function resolveHelplineAlert(
         topic: entry.topic,
       },
       title: "Help or crisis service visited",
-      body: `Visited ${entry.name}. Help and crisis services are never blocked.`,
+      body: `${entry.name} was visited. This service always stays open.`,
       bodyKey: "alertBodyHelplineVisit",
       params: { service: entry.name },
       dedupeKey: `helpline:${entry.id}:${day}`,
@@ -67,7 +67,7 @@ export function resolveHelplineAlert(
   return {
     metadata: {},
     title: "Help or crisis service visited",
-    body: "A help or crisis service was visited. Help and crisis services are never blocked.",
+    body: "A help or crisis service was visited. This service always stays open.",
     bodyKey: "alertBodyHelplineVisitNoName",
     params: {},
     dedupeKey: `helpline:unknown:${day}`,

@@ -6431,10 +6431,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service telah dilawati. Perkhidmatan bantuan dan krisis tidak pernah disekat.';
+    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan bantuan dan krisis tidak pernah disekat.';
+      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
 }

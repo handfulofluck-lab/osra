@@ -2353,7 +2353,7 @@
   "tzCityBuenosAires": "بوينس آيرس",
   "alertCategoryHelplineVisit": "خدمات المساعدة والطوارئ",
   "alertTitleHelplineVisit": "تمت زيارة خدمة مساعدة أو طوارئ",
-  "alertBodyHelplineVisit": "تمت زيارة {service}. لا تُحظر خدمات المساعدة والطوارئ أبدًا.",
+  "alertBodyHelplineVisit": "تمت زيارة {service}. تبقى هذه الخدمة متاحة دائمًا.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -2362,5 +2362,5 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. لا تُحظر خدمات المساعدة والطوارئ أبدًا."
+  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا."
 }

@@ -34,7 +34,7 @@ void main() {
       severity: 'warning',
       category: 'helpline_visit',
       title: 'Help or crisis service visited',
-      body: 'Visited Childline. Help and crisis services are never blocked.',
+      body: 'Childline was visited. This service always stays open.',
       metadata: const {
         'serviceId': 'childline_uk',
         'serviceName': 'Childline',
@@ -51,7 +51,7 @@ void main() {
       severity: 'warning',
       category: 'helpline_visit',
       title: 'Help or crisis service visited',
-      body: 'A help or crisis service was visited. Help and crisis services are never blocked.',
+      body: 'A help or crisis service was visited. This service always stays open.',
       metadata: const {'bodyKey': 'alertBodyHelplineVisitNoName'},
       acknowledged: false,
       createdAt: DateTime.utc(2026, 12, 13, 1, 5),
@@ -77,5 +77,17 @@ void main() {
         expect(noNameBody, isNot(en.alertBodyHelplineVisitNoName), reason: '$code fallback translated');
       }
     }
+
+    // Verify exact Bureau-approved second sentence (only about the visited service, #1825).
+    expect(en.alertBodyHelplineVisit('Childline'), 'Childline was visited. This service always stays open.');
+    expect(en.alertBodyHelplineVisitNoName, 'A help or crisis service was visited. This service always stays open.');
+    expect(lookupAppLocalizations(const Locale('ar')).alertBodyHelplineVisitNoName, contains('تبقى هذه الخدمة متاحة دائمًا.'));
+    expect(lookupAppLocalizations(const Locale('fr')).alertBodyHelplineVisitNoName, contains('Ce service reste toujours accessible.'));
+    expect(lookupAppLocalizations(const Locale('id')).alertBodyHelplineVisitNoName, contains('Layanan ini selalu dapat diakses.'));
+    expect(lookupAppLocalizations(const Locale('ms')).alertBodyHelplineVisitNoName, contains('Perkhidmatan ini sentiasa boleh diakses.'));
+    expect(lookupAppLocalizations(const Locale('tr')).alertCategoryHelplineVisit, 'Yardım ve kriz hizmetleri');
+    expect(lookupAppLocalizations(const Locale('tr')).alertBodyHelplineVisitNoName, contains('Bu hizmet her zaman açık kalır.'));
+    expect(lookupAppLocalizations(const Locale('ur')).alertTitleHelplineVisit, 'مدد یا ہنگامی خدمت کھولی گئی');
+    expect(lookupAppLocalizations(const Locale('ur')).alertBodyHelplineVisitNoName, contains('یہ خدمت ہمیشہ کھلی رہتی ہے۔'));
   });
 }

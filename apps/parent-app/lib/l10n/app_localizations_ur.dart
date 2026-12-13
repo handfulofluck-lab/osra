@@ -6430,14 +6430,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
 
   @override
-  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کا دورہ کیا گیا';
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کھولی گئی';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔';
+    return '$service کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'کسی مدد یا ہنگامی خدمت کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔';
+      'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
 }

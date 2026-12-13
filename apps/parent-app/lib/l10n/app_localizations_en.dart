@@ -6373,10 +6373,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Visited $service. Help and crisis services are never blocked.';
+    return '$service was visited. This service always stays open.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'A help or crisis service was visited. Help and crisis services are never blocked.';
+      'A help or crisis service was visited. This service always stays open.';
 }

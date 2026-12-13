@@ -1788,8 +1788,8 @@
   "tzCityLosAngeles": "لاس اینجلس",
   "tzCityBuenosAires": "بیونس آئرس",
   "alertCategoryHelplineVisit": "مدد اور ہنگامی خدمات",
-  "alertTitleHelplineVisit": "مدد یا ہنگامی خدمت کا دورہ کیا گیا",
-  "alertBodyHelplineVisit": "{service} کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔",
+  "alertTitleHelplineVisit": "مدد یا ہنگامی خدمت کھولی گئی",
+  "alertBodyHelplineVisit": "{service} کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1798,5 +1798,5 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "کسی مدد یا ہنگامی خدمت کا دورہ کیا گیا۔ مدد اور ہنگامی خدمات کبھی بلاک نہیں کی جاتیں۔"
+  "alertBodyHelplineVisitNoName": "کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔"
 }

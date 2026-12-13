@@ -79,6 +79,7 @@ describe("helpline_visit alerts (#1811)", () => {
       serviceName: "988 Suicide & Crisis Lifeline",
       topic: "crisis",
     });
+    expect(resolved.body).toBe("988 Suicide & Crisis Lifeline was visited. This service always stays open.");
     expect(resolved.bodyKey).toBe("alertBodyHelplineVisit");
     expect(resolved.params).toEqual({ service: "988 Suicide & Crisis Lifeline" });
     expect(resolved.dedupeKey).toBe("helpline:988lifeline:2026-12-13");
@@ -91,6 +92,7 @@ describe("helpline_visit alerts (#1811)", () => {
       fixed,
     );
     expect(resolved.metadata).toEqual({});
+    expect(resolved.body).toBe("A help or crisis service was visited. This service always stays open.");
     expect(resolved.bodyKey).toBe("alertBodyHelplineVisitNoName");
     expect(resolved.params).toEqual({});
     expect(resolved.dedupeKey).toBe("helpline:unknown:2026-12-13");
@@ -126,7 +128,7 @@ describe("helpline_visit alerts (#1811)", () => {
       severity: "warning",
       category: "helpline_visit",
       title: "Help or crisis service visited",
-      body: "Visited Childline. Help and crisis services are never blocked.",
+      body: "Childline was visited. This service always stays open.",
       metadata: {
         serviceId: "childline_uk",
         serviceName: "Childline",

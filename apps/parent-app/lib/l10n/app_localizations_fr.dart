@@ -6492,10 +6492,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Consultation de $service. Les services d’aide et d’urgence ne sont jamais bloqués.';
+    return 'Consultation de $service. Ce service reste toujours accessible.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Un service d’aide ou d’urgence a été consulté. Les services d’aide et d’urgence ne sont jamais bloqués.';
+      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
 }

@@ -4280,7 +4280,7 @@
   "tzCityBuenosAires": "Buenos Aires",
   "alertCategoryHelplineVisit": "Help and crisis services",
   "alertTitleHelplineVisit": "Help or crisis service visited",
-  "alertBodyHelplineVisit": "Visited {service}. Help and crisis services are never blocked.",
+  "alertBodyHelplineVisit": "{service} was visited. This service always stays open.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -4289,5 +4289,5 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. Help and crisis services are never blocked."
+  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open."
 }

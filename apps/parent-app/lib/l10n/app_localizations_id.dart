@@ -6434,10 +6434,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service dikunjungi. Layanan bantuan dan krisis tidak pernah diblokir.';
+    return '$service dikunjungi. Layanan ini selalu dapat diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Layanan bantuan atau krisis telah dikunjungi. Layanan bantuan dan krisis tidak pernah diblokir.';
+      'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
 }

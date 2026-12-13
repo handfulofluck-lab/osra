@@ -6410,18 +6410,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String get tzCityBuenosAires => 'Buenos Aires';
 
   @override
-  String get alertCategoryHelplineVisit => 'Yardım ve kriz hatları';
+  String get alertCategoryHelplineVisit => 'Yardım ve kriz hizmetleri';
 
   @override
   String get alertTitleHelplineVisit =>
-      'Bir yardım veya kriz hattı ziyaret edildi';
+      'Bir yardım veya kriz hizmeti ziyaret edildi';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service ziyaret edildi. Yardım ve kriz hatları hiçbir zaman engellenmez.';
+    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Bir yardım veya kriz hattı ziyaret edildi. Yardım ve kriz hatları hiçbir zaman engellenmez.';
+      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
 }
