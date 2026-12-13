@@ -911,12 +911,13 @@ swift test list
 swift test
 ```
 
-The discovery step requires 469 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
-localisation, the school-week regressions from #1694, the six native shield tests from #1320 and the four
-Screen Time capability reporting cases from #1805. Removing a named test fails discovery even if another
-test restores the total. Five authorization tests use `#if os(iOS)` because
-`CLAuthorizationStatus.authorizedWhenInUse` is only available on iOS. The remaining location and client tests
-still run on macOS. The expected count changes only when the package deliberately adds or removes tests.
+The discovery step requires 479 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
+helpline sync tests from #1828 and the four Screen Time capability reporting tests from #1805. Removing
+a named test fails discovery even if another test restores the total.
+Five authorization tests use `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is only
+available on iOS. The other location and client tests still run on macOS. The expected count changes only
+when the package deliberately adds or removes tests.
 
 ### The Mac agent daemon (roadmap 5.9 step ii, #775)
 
