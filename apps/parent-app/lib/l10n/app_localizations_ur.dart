@@ -6454,4 +6454,49 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بیونس آئرس';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر تشویشناک مواد',
+      one: '$app پر تشویشناک مواد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر $child کے لیے مزید تشویشناک مواد ($count)',
+      one: '$app پر $child کے لیے مزید تشویشناک مواد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'تازہ ترین $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'نشان زدہ مواد';
+
+  @override
+  String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
+
+  @override
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کھولی گئی';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
 }

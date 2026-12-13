@@ -6393,4 +6393,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Concerning content on $app',
+      one: 'Concerning content on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'More concerning content for $child on $app ($count)',
+      one: 'More concerning content for $child on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Latest $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Flagged content';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Help and crisis services';
+
+  @override
+  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service was visited. This service always stays open.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'A help or crisis service was visited. This service always stays open.';
 }

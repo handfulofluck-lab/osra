@@ -1,0 +1,114 @@
+import 'package:familyshield_parent/push/notification_history.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MemoryEntries implements SharedPreferencesAsync {
+  MemoryEntries({this.throwOnRead = false});
+
+  final entries = <String, Object?>{};
+  final bool throwOnRead;
+
+  @override
+  Future<Set<String>> getKeys({Set<String>? allowList}) async {
+    if (throwOnRead) throw StateError('unreadable preferences');
+    final keys = entries.keys.toSet();
+    return allowList == null ? keys : keys.intersection(allowList);
+  }
+
+  @override
+  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
+        for (final key in await getKeys(allowList: allowList))
+          key: entries[key],
+      };
+
+  @override
+  Future<void> setBool(String key, bool value) async => entries[key] = value;
+
+  @override
+  Future<void> setInt(String key, int value) async => entries[key] = value;
+
+  @override
+  Future<void> clear({Set<String>? allowList}) async {
+    expect(allowList, isNotNull);
+    entries.removeWhere((key, _) => allowList!.contains(key));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('history keeps old entries and only reads current candidates', () async {
+    SharedPreferences.setMockInitialValues({});
+    final entries = MemoryEntries();
+    final foreground = NotificationHistory(storage: entries);
+    await foreground.record({'old-unread'});
+    final background = NotificationHistory(storage: entries);
+    await Future.wait([
+      background.record({for (var i = 0; i < 51; i++) 'new-$i'}),
+      foreground.record({'native-after-old'}),
+    ]);
+
+    final restarted = NotificationHistory(storage: entries);
+    expect(await restarted.read({'old-unread', 'native-after-old', 'fresh'}),
+        {'old-unread', 'native-after-old'});
+    expect(entries.entries, hasLength(53));
+  });
+
+  test('history reads delivery progress persisted by older app versions',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'push.shownAlertIds': ['legacy-alert', 'delivery-seq:4,2:group'],
+    });
+    final history = NotificationHistory(storage: MemoryEntries());
+    await history.record({'delivery-seq:5:group'});
+
+    expect(await history.read({'legacy-alert', 'delivery-seq:5:group'}),
+        {'legacy-alert', 'delivery-seq:4,2:group', 'delivery-seq:5:group'});
+  });
+
+  test('history prunes old delivery keys and leaves other preferences intact',
+      () async {
+    // Mutant: omit pruning, which leaves 514 history keys after this write.
+    SharedPreferences.setMockInitialValues({});
+    final entries = MemoryEntries();
+    entries.entries['unrelated'] = 'keep';
+    for (var i = 0; i <= 512; i++) {
+      entries.entries['push.presented.old-$i'] = i + 1;
+    }
+    final history = NotificationHistory(storage: entries);
+    await history.record({'new'});
+
+    expect(
+        entries.entries.keys.where((key) => key.startsWith('push.presented.')),
+        hasLength(512));
+    expect(await history.read({'old-0', 'old-1', 'old-2', 'new'}),
+        {'old-2', 'new'});
+    expect(entries.entries['unrelated'], 'keep');
+  });
+
+  test('corrupt legacy and current values do not hide undelivered alerts',
+      () async {
+    // Mutants: trust the presence of any current key or let a legacy type error escape.
+    SharedPreferences.setMockInitialValues({'push.shownAlertIds': 7});
+    final entries = MemoryEntries();
+    entries.entries['push.presented.bad'] = 'wrong type';
+    entries.entries['push.presented.old-valid'] = true;
+    final history = NotificationHistory(storage: entries);
+
+    expect(await history.read({'bad', 'old-valid', 'fresh'}), {'old-valid'});
+  });
+
+  test('a current-store read failure preserves readable legacy history',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'push.shownAlertIds': ['legacy']
+    });
+    final entries = MemoryEntries(throwOnRead: true);
+    final history = NotificationHistory(storage: entries);
+
+    expect(await history.read({'legacy', 'fresh'}), {'legacy'});
+  });
+}

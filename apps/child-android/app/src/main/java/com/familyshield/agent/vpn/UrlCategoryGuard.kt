@@ -33,6 +33,7 @@ class UrlCategoryGuard @Inject constructor(
     private val settings: AgentSettings,
     private val api: ApiService,
     private val consent: ConsentState,
+    private val helplineReporter: HelplineAlertReporter,
 ) {
     enum class Action { NONE, BACK, HOME }
 
@@ -45,6 +46,12 @@ class UrlCategoryGuard @Inject constructor(
     fun check(address: String?, nowMs: Long = System.currentTimeMillis()): Action {
         // ADR-0008 §3: enforcement and collection pause together.
         if (consent.isPaused()) return Action.NONE
+        // #1811: Precedence 0 — alert-only helplines (domain or host/path) are never blocked;
+        // report once per service per UTC day (zero path uploaded) and leave the page open.
+        HelplinePolicy.matchAddress(address, blocklist.helplineDomains(), blocklist.helplinePaths())?.let { serviceId ->
+            helplineReporter.report(serviceId)
+            return Action.NONE
+        }
         val allowed = rules.cachedRules()?.webFilter?.allowedDomains.orEmpty()
         val match = UrlCategoryPolicy.match(address, blocklist.paths(), allowed) ?: return Action.NONE
         report(match, nowMs)

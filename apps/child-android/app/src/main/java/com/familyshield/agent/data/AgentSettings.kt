@@ -295,6 +295,20 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
 
+    /** #1811: persisted alert-only helpline domain -> serviceId map (never blocked). */
+    suspend fun saveHelplineDomainsJson(json: String) {
+        store.edit { it[KEY_HELPLINE_DOMAINS_JSON] = json }
+    }
+
+    suspend fun helplineDomainsJson(): String? = read(KEY_HELPLINE_DOMAINS_JSON)
+
+    /** #1811: persisted alert-only helpline `host/path` -> serviceId map (never blocked). */
+    suspend fun saveHelplinePathsJson(json: String) {
+        store.edit { it[KEY_HELPLINE_PATHS_JSON] = json }
+    }
+
+    suspend fun helplinePathsJson(): String? = read(KEY_HELPLINE_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
@@ -912,6 +926,8 @@ class AgentSettings @Inject constructor(
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
+        private val KEY_HELPLINE_DOMAINS_JSON = stringPreferencesKey("helpline_domains_json")
+        private val KEY_HELPLINE_PATHS_JSON = stringPreferencesKey("helpline_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")
