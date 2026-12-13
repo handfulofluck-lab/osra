@@ -41,6 +41,7 @@ public sealed class LocalRuleStore : IDisposable
             process TEXT NOT NULL,
             minutes INTEGER NOT NULL,
             uploaded INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT,
             PRIMARY KEY (day, process)
         );
         CREATE TABLE IF NOT EXISTS url_log (
@@ -154,6 +155,7 @@ public sealed class LocalRuleStore : IDisposable
             _db = new SqliteConnection($"Data Source={_dbPath}");
             _db.Open();
             Exec(SchemaSql);
+            EnsureAppUsageStartedAtColumn();
             using (var stateCmd = _db.CreateCommand())
             {
                 stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
@@ -553,6 +555,7 @@ public sealed class LocalRuleStore : IDisposable
         if (endUtc <= startUtc) endUtc = startUtc.AddSeconds(1);
         var startMs = new DateTimeOffset(startUtc).ToUnixTimeMilliseconds();
         var endMs = new DateTimeOffset(endUtc).ToUnixTimeMilliseconds();
+        var startedAtIso = startUtc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
 
         EnsureOpen();
         lock (_gate)
@@ -564,14 +567,24 @@ public sealed class LocalRuleStore : IDisposable
                 // NOTE: uploaded is reset to 0 on every accrual. The server keeps only the latest
                 // telemetry batch (Redis snapshot), so the cumulative row must be re-uploaded after
                 // each upload or all minutes counted afterwards would be lost permanently.
+                // started_at keeps the earliest inclusive UTC start strictly inside localDay so
+                // /activity retries and >14-day backlog drains preserve day attribution (#1729).
                 cmd.CommandText = """
-                    INSERT INTO app_usage (day, process, minutes, uploaded)
-                    VALUES ($day, $proc, $mins, 0)
-                    ON CONFLICT(day, process) DO UPDATE SET minutes = minutes + excluded.minutes, uploaded = 0
+                    INSERT INTO app_usage (day, process, minutes, uploaded, started_at)
+                    VALUES ($day, $proc, $mins, 0, $startedAt)
+                    ON CONFLICT(day, process) DO UPDATE SET
+                        minutes = minutes + excluded.minutes,
+                        uploaded = 0,
+                        started_at = CASE
+                            WHEN app_usage.started_at IS NULL OR excluded.started_at < app_usage.started_at
+                            THEN excluded.started_at
+                            ELSE app_usage.started_at
+                        END
                     """;
                 cmd.Parameters.AddWithValue("$day", localDay);
                 cmd.Parameters.AddWithValue("$proc", process);
                 cmd.Parameters.AddWithValue("$mins", minutes);
+                cmd.Parameters.AddWithValue("$startedAt", startedAtIso);
                 cmd.ExecuteNonQuery();
             }
             using (var cmd = _db.CreateCommand())
@@ -874,7 +887,7 @@ public sealed class LocalRuleStore : IDisposable
             }
             using (var cmd = _db.CreateCommand())
             {
-                cmd.CommandText = "SELECT day, process, minutes FROM app_usage WHERE uploaded = 0 ORDER BY day, process";
+                cmd.CommandText = "SELECT day, process, minutes, started_at FROM app_usage WHERE uploaded = 0 ORDER BY day, process";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
@@ -883,6 +896,7 @@ public sealed class LocalRuleStore : IDisposable
                         Day = reader.GetString(0),
                         Process = reader.GetString(1),
                         Minutes = reader.GetInt32(2),
+                        StartedAt = reader.IsDBNull(3) ? null : reader.GetString(3),
                     });
                 }
             }
@@ -954,6 +968,28 @@ public sealed class LocalRuleStore : IDisposable
         var raw = cmd.ExecuteScalar() as string;
         return int.TryParse(raw, System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : 0;
+    }
+
+    private void EnsureAppUsageStartedAtColumn()
+    {
+        var hasStartedAt = false;
+        using (var cmd = _db!.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info(app_usage)";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "started_at", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasStartedAt = true;
+                    break;
+                }
+            }
+        }
+        if (!hasStartedAt)
+        {
+            Exec("ALTER TABLE app_usage ADD COLUMN started_at TEXT");
+        }
     }
 
     private void Exec(string sql)

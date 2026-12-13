@@ -78,6 +78,7 @@ public sealed class TelemetryUploader : BackgroundService
 
         var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
         AttachUsageWindows(batch, sealedWindows);
+        var allSentWindows = new List<UsageWindowDto>(sealedWindows);
 
         // Always POST: even with no buffered rows the battery field is the
         // device heartbeat that keeps lastSeen/battery fresh server-side.
@@ -116,6 +117,7 @@ public sealed class TelemetryUploader : BackgroundService
                 break;
             }
             _store.ClearPendingUsageBatch();
+            allSentWindows.AddRange(nextWindows);
             drainCount++;
         }
 
@@ -123,7 +125,7 @@ public sealed class TelemetryUploader : BackgroundService
         // NOTE ordering: url_log rows are marked uploaded only after BOTH posts succeed, so
         // the events derived from them are durably stored first; on an activity failure the
         // rows stay buffered and are re-derived (idempotent createMany) next cycle.
-        var events = ActivityEventMapper.FromBatch(batch);
+        var events = ActivityEventMapper.FromBatch(batch, allSentWindows);
         if (events.Count > 0 && !await _api.PostActivityEvents(deviceId, new ActivityEventBatchDto { Events = events }, ct))
         {
             _log.LogWarning("Activity POST not accepted; url_log/app_usage rows stay buffered for the next cycle");
@@ -166,8 +168,10 @@ public sealed class TelemetryUploader : BackgroundService
 /// <summary>Maps buffered url_log/app_usage rows to persisted ActivityEvents (Feature #4).</summary>
 public static class ActivityEventMapper
 {
-    /// <summary>Builds the activity batch from a telemetry batch: url events carry {domain, blocked}, app_usage events {app, minutes}.</summary>
-    public static List<ActivityEventDto> FromBatch(TelemetryBatchDto batch)
+    /// <summary>Builds the activity batch from a telemetry batch: url events carry {domain, blocked}, app_usage events {app, minutes, localDate}.</summary>
+    public static List<ActivityEventDto> FromBatch(
+        TelemetryBatchDto batch,
+        IReadOnlyList<UsageWindowDto>? allWindows = null)
     {
         var events = new List<ActivityEventDto>();
         foreach (var url in batch.Urls)
@@ -179,25 +183,35 @@ public static class ActivityEventMapper
                 Payload = new Dictionary<string, object> { ["domain"] = url.Host, ["blocked"] = url.Blocked },
             });
         }
+        var windows = allWindows is { Count: > 0 } ? allWindows : batch.UsageWindows;
         foreach (var app in batch.AppUsage)
         {
-            string? ts = null;
-            // #1729: when a prior local day's buffered app_usage row is uploaded after midnight,
-            // stamp it with that day's window end timestamp so /activity does not attribute
-            // yesterday's minutes into today's bucket. Same-day/legacy rows keep ts = null.
-            if (!string.IsNullOrEmpty(batch.ChildLocalDate) &&
-                !string.Equals(app.Day, batch.ChildLocalDate, StringComparison.Ordinal) &&
-                batch.UsageWindows is { Count: > 0 })
+            // #1729 / Claude #1838 ruling 7670635692: stamp /activity app_usage events with the
+            // inclusive window start strictly inside app.Day (never the exclusive window end) and
+            // include explicit localDate. Prefer the persisted app_usage.started_at so /activity
+            // retries after /telemetry 2xx and >14-day backlog drains keep day identity; fall back
+            // to matching window StartedAt across all drained batches for pre-upgrade DB rows.
+            var ts = !string.IsNullOrEmpty(app.StartedAt) ? app.StartedAt : null;
+            if (ts is null && windows is { Count: > 0 })
             {
-                var matchingWindow = batch.UsageWindows.LastOrDefault(
+                var matchingWindow = windows.FirstOrDefault(
                     w => string.Equals(w.ChildLocalDate, app.Day, StringComparison.Ordinal));
-                ts = matchingWindow?.EndedAt;
+                ts = matchingWindow?.StartedAt;
+            }
+            var payload = new Dictionary<string, object>
+            {
+                ["app"] = app.Process,
+                ["minutes"] = app.Minutes,
+            };
+            if (!string.IsNullOrEmpty(app.Day))
+            {
+                payload["localDate"] = app.Day;
             }
             events.Add(new ActivityEventDto
             {
                 Ts = ts,
                 Type = "app_usage",
-                Payload = new Dictionary<string, object> { ["app"] = app.Process, ["minutes"] = app.Minutes },
+                Payload = payload,
             });
         }
         return events;

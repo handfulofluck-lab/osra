@@ -18,6 +18,9 @@ namespace FamilyShield.Agent.Tests;
 /// - Clear pending_usage_batch before 2xx -> failed telemetry POST loses the sealed batch.
 /// - Omit >30d expired batch pruning -> stale offline batch wedges newer eligible windows.
 /// - Serialize raw UrlLogEntryDto / AppUsageEntryDto on /telemetry -> breaks API TelemetrySchema check.
+/// - Stamp /activity app_usage with window EndedAt instead of inclusive StartedAt -> Dubai 23:57-00:02 buckets 5m into Dec 14 instead of 3/2.
+/// - Drop started_at from app_usage SQLite row -> /activity retry after /telemetry 2xx loses prior-day timestamp and localDate.
+/// - Look up /activity timestamps only in first batch.UsageWindows -> >14-day backlog prior day drained in batch 2 falls back to receipt time.
 /// </summary>
 public sealed class UsageMidnightSplit1729Tests : IDisposable
 {
@@ -108,11 +111,177 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
         Assert.Equal("minecraft", Assert.Single(day2.AppUsage).PackageId);
         Assert.Equal(2, Assert.Single(day2.AppUsage).Minutes);
 
-        // Prior-day /activity app_usage event must carry Day 1's window end timestamp so it never
-        // lands in Day 2's activityMinutes bucket.
+        // Claude #1838 7670635692 + Codex 7670623592: /activity app_usage events must carry the
+        // window's inclusive StartedAt (never exclusive EndedAt) plus explicit localDate so the
+        // merged API's bucketEvents assigns Dec 13 = 3m and Dec 14 = 2m (never Dec 14 = 5m).
         var actBatch = Assert.Single(api.ActivityBatches);
         var day1Event = actBatch.Events.Single(e => e.Type == "app_usage" && (int)e.Payload["minutes"] == 3);
-        Assert.Equal("2026-12-13T20:00:00.000Z", day1Event.Ts);
+        Assert.Equal("2026-12-13T19:57:00.000Z", day1Event.Ts);
+        Assert.Equal("2026-12-13", day1Event.Payload["localDate"]);
+        Assert.Equal("2026-12-13", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(day1Event.Ts!).UtcDateTime, uae));
+
+        var day2Event = actBatch.Events.Single(e => e.Type == "app_usage" && (int)e.Payload["minutes"] == 2);
+        Assert.Equal("2026-12-13T20:00:00.000Z", day2Event.Ts);
+        Assert.Equal("2026-12-14", day2Event.Payload["localDate"]);
+        Assert.Equal("2026-12-14", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(day2Event.Ts!).UtcDateTime, uae));
+    }
+
+    [Fact]
+    public async Task ActivityRetryAfterTelemetryAckPreservesInclusiveStartAndLocalDateAcrossMidnight()
+    {
+        // Codex #1838 7670623592 + Claude 7670635692: /telemetry 2xx clears pending_usage_batch,
+        // while a failed /activity POST leaves app_usage buffered. On the next cycle (with
+        // batch.UsageWindows == null and clock past midnight), /activity MUST still carry each
+        // window's inclusive StartedAt and explicit localDate (Dec 13 = 3m, Dec 14 = 2m).
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var nowUtc = new DateTime(2026, 12, 13, 20, 2, 0, DateTimeKind.Utc); // 00:02 Dec 14 UAE
+        using var store = CreateStore(() => nowUtc, uae);
+        var acc = new ForegroundActivityAccumulator(store, uae);
+
+        var startUtc = new DateTime(2026, 12, 13, 19, 57, 0, DateTimeKind.Utc);
+        for (var sec = 0; sec <= 300; sec += 5)
+        {
+            acc.AddSample(1, "minecraft", startUtc.AddSeconds(sec));
+        }
+
+        var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = false };
+        var uploader = new TelemetryUploader(
+            NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-win-1" },
+            utcClock: () => nowUtc, timeZone: uae);
+
+        // Attempt 1: /telemetry acks and clears sealed windows; /activity fails.
+        await uploader.UploadOnce(CancellationToken.None);
+        Assert.Equal(2, Assert.Single(api.TelemetryBatches).UsageWindows!.Count);
+        Assert.Single(api.ActivityBatches);
+
+        // Clock advances 5 minutes further into Dec 14; retry /activity with no pending UsageWindows.
+        nowUtc = new DateTime(2026, 12, 13, 20, 7, 0, DateTimeKind.Utc);
+        api.ActivityOk = true;
+        await uploader.UploadOnce(CancellationToken.None);
+
+        Assert.Equal(2, api.TelemetryBatches.Count);
+        Assert.Null(api.TelemetryBatches[1].UsageWindows);
+        Assert.Equal(2, api.ActivityBatches.Count);
+
+        var retryBatch = api.ActivityBatches[1];
+        var day1Event = retryBatch.Events.Single(e => e.Type == "app_usage" && (int)e.Payload["minutes"] == 3);
+        Assert.Equal("2026-12-13T19:57:00.000Z", day1Event.Ts);
+        Assert.Equal("2026-12-13", day1Event.Payload["localDate"]);
+        Assert.Equal("2026-12-13", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(day1Event.Ts!).UtcDateTime, uae));
+
+        var day2Event = retryBatch.Events.Single(e => e.Type == "app_usage" && (int)e.Payload["minutes"] == 2);
+        Assert.Equal("2026-12-13T20:00:00.000Z", day2Event.Ts);
+        Assert.Equal("2026-12-14", day2Event.Payload["localDate"]);
+        Assert.Equal("2026-12-14", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(day2Event.Ts!).UtcDateTime, uae));
+    }
+
+    [Fact]
+    public async Task OfflineBacklogExceeding14WindowsCrossingMidnightPreservesPriorDayIdentityOnActivity()
+    {
+        // Codex #1838 7670623592 + Claude 7670635692: 14 older days fill telemetry batch 1;
+        // Dec 13 (3m before Dubai midnight) and Dec 14 (2m after midnight) drain in batch 2.
+        // /activity MUST preserve inclusive StartedAt and localDate for batch 2's prior day too.
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var nowUtc = new DateTime(2026, 12, 13, 20, 2, 0, DateTimeKind.Utc); // 00:02 Dec 14 UAE
+        using var store = CreateStore(() => nowUtc, uae);
+
+        // 14 older Dubai days: 2026-11-29..2026-12-12 (10:00 UAE = 06:00Z each day).
+        for (var d = 14; d >= 1; d--)
+        {
+            var localDate = new DateTime(2026, 12, 13, 0, 0, 0, DateTimeKind.Unspecified).AddDays(-d);
+            var dayStartUtc = new DateTime(localDate.Year, localDate.Month, localDate.Day, 6, 0, 0, DateTimeKind.Utc);
+            store.AddAppMinutes("code", d, localDate.ToString("yyyy-MM-dd"), dayStartUtc, dayStartUtc.AddMinutes(d));
+        }
+
+        // Cross-midnight Dubai session (23:57 Dec 13 -> 00:02 Dec 14) -> days 15 and 16.
+        var acc = new ForegroundActivityAccumulator(store, uae);
+        var startUtc = new DateTime(2026, 12, 13, 19, 57, 0, DateTimeKind.Utc);
+        for (var sec = 0; sec <= 300; sec += 5)
+        {
+            acc.AddSample(1, "minecraft", startUtc.AddSeconds(sec));
+        }
+
+        var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = true };
+        var uploader = new TelemetryUploader(
+            NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-win-1" },
+            utcClock: () => nowUtc, timeZone: uae);
+
+        await uploader.UploadOnce(CancellationToken.None);
+
+        Assert.Equal(2, api.TelemetryBatches.Count);
+        Assert.Equal(14, api.TelemetryBatches[0].UsageWindows!.Count);
+        Assert.Equal(2, api.TelemetryBatches[1].UsageWindows!.Count);
+        Assert.Equal("2026-12-13", api.TelemetryBatches[1].UsageWindows![0].ChildLocalDate);
+        Assert.Equal("2026-12-14", api.TelemetryBatches[1].UsageWindows![1].ChildLocalDate);
+
+        var actBatch = Assert.Single(api.ActivityBatches);
+        Assert.Equal(16, actBatch.Events.Count);
+
+        var dec13Event = actBatch.Events.Single(e => e.Type == "app_usage" && (string)e.Payload["app"] == "minecraft" && (int)e.Payload["minutes"] == 3);
+        Assert.Equal("2026-12-13T19:57:00.000Z", dec13Event.Ts);
+        Assert.Equal("2026-12-13", dec13Event.Payload["localDate"]);
+        Assert.Equal("2026-12-13", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(dec13Event.Ts!).UtcDateTime, uae));
+
+        var dec14Event = actBatch.Events.Single(e => e.Type == "app_usage" && (string)e.Payload["app"] == "minecraft" && (int)e.Payload["minutes"] == 2);
+        Assert.Equal("2026-12-13T20:00:00.000Z", dec14Event.Ts);
+        Assert.Equal("2026-12-14", dec14Event.Payload["localDate"]);
+        Assert.Equal("2026-12-14", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(dec14Event.Ts!).UtcDateTime, uae));
+    }
+
+    [Fact]
+    public async Task LegacyAppUsageTableWithoutStartedAtColumnUpgradesCleanlyAndUsesDrainedWindowStart()
+    {
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var nowUtc = new DateTime(2026, 12, 13, 20, 2, 0, DateTimeKind.Utc);
+        var dbPath = Path.Combine(_dir, "legacy-upgrade.db");
+        var statusPath = Path.Combine(_dir, "status-legacy.json");
+
+        // Pre-seed a legacy SQLite database whose app_usage table has no started_at column.
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE app_usage (
+                    day TEXT NOT NULL,
+                    process TEXT NOT NULL,
+                    minutes INTEGER NOT NULL,
+                    uploaded INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, process)
+                );
+                CREATE TABLE usage_window_accrual (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    day TEXT NOT NULL,
+                    started_at_ms INTEGER NOT NULL,
+                    ended_at_ms INTEGER NOT NULL,
+                    process TEXT NOT NULL,
+                    minutes INTEGER NOT NULL
+                );
+                INSERT INTO app_usage (day, process, minutes, uploaded) VALUES ('2026-12-13', 'minecraft', 3, 0);
+                INSERT INTO usage_window_accrual (day, started_at_ms, ended_at_ms, process, minutes)
+                VALUES ('2026-12-13', 1797191820000, 1797192000000, 'minecraft', 3);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath, () => nowUtc, uae);
+        store.Initialize();
+
+        var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = true };
+        var uploader = new TelemetryUploader(
+            NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-win-1" },
+            utcClock: () => nowUtc, timeZone: uae);
+
+        await uploader.UploadOnce(CancellationToken.None);
+
+        var actBatch = Assert.Single(api.ActivityBatches);
+        var ev = Assert.Single(actBatch.Events);
+        Assert.Equal("2026-12-13T19:57:00.000Z", ev.Ts);
+        Assert.Equal("2026-12-13", ev.Payload["localDate"]);
+        Assert.Equal("2026-12-13", UsageWindowSplitter.FormatLocalDate(DateTimeOffset.Parse(ev.Ts!).UtcDateTime, uae));
     }
 
     [Fact]
