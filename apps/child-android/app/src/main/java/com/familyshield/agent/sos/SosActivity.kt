@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
@@ -75,6 +76,7 @@ class SosActivity : ComponentActivity() {
     private var cycle by mutableStateOf(0)
     private var progress = SosDeliveryProgress()
     private var retry: (() -> Unit)? = null
+    private var markedVisible = false
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -105,6 +107,32 @@ class SosActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
+        // and Location-off overlays never re-raise over SOS during task-switch transitions.
+        if (!markedVisible) {
+            markedVisible = true
+            onStartedVisible()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+    }
+
+    override fun onDestroy() {
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -269,6 +297,17 @@ class SosActivity : ComponentActivity() {
 
         /** #672: how long the alert waits for the platform's last fix before going without one. */
         internal const val LAST_FIX_WAIT_MS: Long = 1_500L
+
+        /** #1852: tracks started SOS instances matching [com.familyshield.agent.commands.LockActivity.isShowing]. */
+        private val visible = VisibleScreens()
+
+        /** True while at least one instance of [SosActivity] is visible on screen. */
+        val isShowing: Boolean
+            get() = visible.isShowing
+
+        internal fun onStartedVisible() = visible.started()
+
+        internal fun onStoppedVisible() = visible.stopped()
     }
 }
 
