@@ -103,8 +103,12 @@ class BlockEscapeInstrumentedTest {
         val appRulesJson = packages.joinToString(",") { pkg ->
             """{"packageId":"$pkg","appName":"$pkg","action":"block","dailyLimitMinutes":0}"""
         }
+        // #1868: name a bedtime window that never opens (start == end). Without `screenTime` the DTO's default
+        // 21:00-07:00 bedtime applies in the emulator's clock, so every run from 21:00 blocked the "allowed"
+        // app too: AB01 then failed with reason BEDTIME after the unblock, and E03 could not open its clock app.
         server.rulesJsonBody =
-            """{"id":"rules-741","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$appRulesJson]}"""
+            """{"id":"rules-741","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID",""" +
+            """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[$appRulesJson]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertTrue("RuleRepository.refresh() must load rules from LocalRulesServer", refreshed != null)
         // #1868: refresh() hands back the cached set when the fetch fails, so a non-null result alone cannot
