@@ -134,4 +134,81 @@ class PersistentCaptureStateTest {
         assertEquals("c-1", restored.first().key)
         assertEquals("c-32", restored.last().key)
     }
+
+    private fun conversation(contact: String, messages: List<String>) = ConversationCapturePolicy.Conversation(
+        contact = contact,
+        messages = messages,
+        windowId = 7,
+    )
+
+    private fun tracker(store: ConversationCaptureStateStore, hmac: CaptureHmac, now: () -> Long) =
+        ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign, clock = now)
+
+    @Test
+    fun `restart redraw emits zero but appended identical text receives a new sequence`() {
+        val (_, store) = store()
+        val hmac = signer("test-key-a")
+        var now = 10_000_000L
+        val firstId = tracker(store, hmac, { now }).newCaptures("whatsapp", conversation("Mum", listOf("same words"))).single().occurrenceId
+        val restarted = tracker(store, hmac, { now })
+
+        assertEquals(0, restarted.newCaptures("whatsapp", conversation("Mum", listOf("same words"))).size)
+        val appended = restarted.newCaptures("whatsapp", conversation("Mum", listOf("same words", "same words")))
+        assertEquals(1, appended.size)
+        assertFalse(appended.single().occurrenceId == firstId)
+        now += 1000L
+    }
+
+    @Test
+    fun `same text from another contact or appended next day still alerts`() {
+        val (_, store) = store()
+        val hmac = signer("test-key-a")
+        var now = 10_000_000L
+        val first = tracker(store, hmac, { now })
+        first.newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+
+        assertEquals(1, first.newCaptures("whatsapp", conversation("Dad", listOf("same words"))).size)
+        val restarted = tracker(store, hmac, { now })
+        now += 24 * 60 * 60 * 1000L
+        assertEquals(1, restarted.newCaptures("whatsapp", conversation("Mum", listOf("same words", "same words"))).size)
+    }
+
+    @Test
+    fun `corrupt state or replacement key starts empty and alerts`() {
+        val (file, store) = store()
+        val hmac = signer("test-key-a")
+        tracker(store, hmac, { 10_000_000L }).newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        assertEquals(1, tracker(store, hmac, { 10_000_000L }).newCaptures("whatsapp", conversation("Mum", listOf("same words"))).size)
+
+        store.clear()
+        tracker(store, hmac, { 10_000_000L }).newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+        assertEquals(1, tracker(store, signer("test-key-b"), { 10_000_000L }).newCaptures("whatsapp", conversation("Mum", listOf("same words"))).size)
+    }
+
+    @Test
+    fun `clear retain and forget invalidate persisted state`() {
+        val (_, store) = store()
+        val hmac = signer("test-key-a")
+        val tracker = tracker(store, hmac, { 10_000_000L })
+        tracker.newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+
+        tracker.clear()
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+        tracker.newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+        tracker.retainOnly { false }
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+        tracker.newCaptures("whatsapp", conversation("Mum", listOf("same words")))
+        tracker.forgetApp("whatsapp")
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+    }
+
+    @Test
+    fun `persistent tracker refuses an unkeyed default signature`() {
+        val (_, store) = store()
+        assertThrows(IllegalArgumentException::class.java) {
+            ConversationCapturePolicy.SeenTracker(store = store)
+        }
+    }
 }

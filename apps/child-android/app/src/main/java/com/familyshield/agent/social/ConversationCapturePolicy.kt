@@ -4,7 +4,7 @@ package com.familyshield.agent.social
 internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
-    private const val MAX_HISTORY_ENTRIES: Int = 256
+    private const val MAX_HISTORY_ENTRIES: Int = ConversationCaptureRetention.MAX_HISTORY_PER_CONVERSATION
 
     data class VisibleNode(
         val text: String?,
@@ -248,11 +248,13 @@ internal object ConversationCapturePolicy {
     }
 
     class SeenTracker(
-        private val maxConversations: Int = 32,
-        private val ttlMs: Long = 30 * 60 * 1000L,
+        private val maxConversations: Int = ConversationCaptureRetention.MAX_CONVERSATIONS,
+        private val ttlMs: Long = ConversationCaptureRetention.TTL_MS,
         private val headerLossBridgeMs: Long = HEADER_LOSS_BRIDGE_MS,
         private val clock: () -> Long = System::currentTimeMillis,
         private val monotonicClock: () -> Long = ::defaultMonotonicMs,
+        private val store: ConversationCaptureStateStore? = null,
+        private val signature: ((String) -> String)? = null,
     ) {
         private data class ActiveWindowLink(
             val namedKey: String,
@@ -279,6 +281,32 @@ internal object ConversationCapturePolicy {
         /** #1721: maps `(packageId, appKey, userId, windowId)` to the active-visit named conversation link. */
         private val activeNamedByWindow = HashMap<String, ActiveWindowLink>()
         val trackedConversations: Int get() = seen.size
+
+        init {
+            require(store == null || signature != null) { "Persistent capture state requires a keyed signature" }
+            if (store != null) {
+                val restored = runCatching { store!!.load() }.getOrElse { emptyList() }
+                for (state in restored) {
+                    seen[state.key] = Seen(
+                        state.signatures,
+                        state.nextOccurrenceId,
+                        state.touchedAtMs,
+                        state.lastVisible,
+                        state.history,
+                        state.tailItemCount,
+                    )
+                }
+                prune()
+                persist()
+            }
+        }
+
+        private val fallbackSignature = if (store == null) null else CaptureHmac.ephemeral()
+
+        private fun sign(raw: String): String {
+            if (signature == null) return occurrenceSignature(raw)
+            return runCatching { signature!!.invoke(raw) }.getOrElse { fallbackSignature!!.sign(raw) }
+        }
 
         fun newCaptures(
             appKey: String,
@@ -345,6 +373,7 @@ internal object ConversationCapturePolicy {
             val captures = mutableListOf<Capture>()
             val lastTail = previous?.lastVisible.orEmpty()
             val history = previous?.history.orEmpty()
+            val messageSignatures = conversation.messages.map { sign("M\u0000$it") }
             // #1453: If the current viewport is a contiguous slice of any already-seen run in
             // this conversation (static redraw, scrolling back to an earlier viewport even when
             // its first line matches the current tail's last line, or scrolling back down to the
@@ -365,7 +394,7 @@ internal object ConversationCapturePolicy {
             } else {
                 emptyList()
             }
-            if (previous != null && (containsSublist(lastTail, conversation.messages) || containsSublist(history, conversation.messages))) {
+            if (previous != null && (containsSublist(lastTail, messageSignatures) || containsSublist(history, messageSignatures))) {
                 if (appendedIndexes.isEmpty()) {
                     remember(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount))
                     return emptyList()
@@ -381,23 +410,23 @@ internal object ConversationCapturePolicy {
                         direction = conversation.directions.getOrNull(index),
                     )
                 }
-                val grownHistory = (history + appendedIndexes.map { conversation.messages[it] })
+                val grownHistory = (history + appendedIndexes.map { messageSignatures[it] })
                     .let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
                 remember(
                     key,
-                    Seen(signatures, nextId, clock(), conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT), grownHistory, nextTailCount),
+                    Seen(signatures, nextId, clock(), messageSignatures.takeLast(MAX_MESSAGES_PER_EVENT), grownHistory, nextTailCount),
                 )
                 return appendedCaptures
             }
             // Longest suffix of the live tail matching a prefix of the current viewport.
             // Indices before `overlap` are already on screen; indices at/after `overlap` capture
             // newly appended lines (including 3+ consecutive repeats and alternating repeats).
-            val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, conversation.messages)
+            val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, messageSignatures)
             conversation.messages.forEachIndexed { index, text ->
                 val previousText = conversation.messages.getOrNull(index - 1)
                 val nextText = conversation.messages.getOrNull(index + 1)
-                val predecessor = occurrenceSignature("P\u0000$previousText\u0000$text")
-                val successor = occurrenceSignature("S\u0000$text\u0000$nextText")
+                val predecessor = sign("P\u0000$previousText\u0000$text")
+                val successor = sign("S\u0000$text\u0000$nextText")
                 val isNew = when {
                     previous == null -> true
                     overlap > 0 -> index >= overlap
@@ -422,20 +451,20 @@ internal object ConversationCapturePolicy {
             // Preserve the live tail when scrolling back into already-seen history (overlap == 0 and
             // nothing new), so scrolling back down to the tail later never re-emits seen lines.
             val nextTail = if (previous == null || overlap > 0 || captures.isNotEmpty()) {
-                conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT)
+                messageSignatures.takeLast(MAX_MESSAGES_PER_EVENT)
             } else {
                 lastTail
             }
             val nextHistory = buildList<String?> {
                 addAll(history)
                 when {
-                    previous == null -> addAll(conversation.messages)
+                    previous == null -> addAll(messageSignatures)
                     overlap > 0 -> {
-                        for (i in overlap until conversation.messages.size) add(conversation.messages[i])
+                        for (i in overlap until messageSignatures.size) add(messageSignatures[i])
                     }
                     captures.isNotEmpty() -> {
                         if (isNotEmpty()) add(null)
-                        addAll(conversation.messages)
+                        addAll(messageSignatures)
                     }
                 }
             }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
@@ -473,11 +502,13 @@ internal object ConversationCapturePolicy {
         fun forgetApp(appKey: String) {
             seen.keys.removeAll { key -> key.split('\u0000').getOrNull(1) == appKey }
             pruneWindowLinks()
+            persist()
         }
 
         fun retainOnly(keepApp: (String) -> Boolean) {
             seen.keys.removeAll { key -> !keepApp(key.split('\u0000').getOrNull(1).orEmpty()) }
             pruneWindowLinks()
+            persist()
         }
 
         fun invalidateWindowLinks(packageId: String, userId: Int = 0) {
@@ -489,6 +520,7 @@ internal object ConversationCapturePolicy {
         fun clear() {
             seen.clear()
             activeNamedByWindow.clear()
+            if (store != null) runCatching { store!!.clear() }
         }
 
         private fun windowKey(packageId: String, appKey: String, userId: Int, windowId: Int): String =
@@ -504,11 +536,11 @@ internal object ConversationCapturePolicy {
             // Key distinct anonymous windows by their windowId so two separately identified
             // headerless windows never collapse into one shared anonymous bucket.
             val identityPart = if (!contact.isNullOrBlank()) {
-                occurrenceSignature(contact)
+                sign("C\u0000$contact")
             } else if (windowId != null) {
-                "anon\u0000win:$windowId"
+                sign("W\u0000$windowId")
             } else {
-                occurrenceSignature("")
+                sign("W\u0000")
             }
             return if (userId == 0) {
                 "$packageId\u0000$appKey\u0000$identityPart"
@@ -539,6 +571,35 @@ internal object ConversationCapturePolicy {
                 seen.remove(oldest)
             }
             pruneWindowLinks()
+            persist()
+        }
+
+        private fun persist() {
+            if (store == null) return
+            val snapshots = seen.map { (key, value) ->
+                CaptureConversationState(
+                    key = key,
+                    signatures = value.signatures,
+                    nextOccurrenceId = value.nextOccurrenceId,
+                    touchedAtMs = value.touchedAtMs,
+                    lastVisible = value.lastVisible,
+                    history = value.history,
+                    tailItemCount = value.tailItemCount,
+                )
+            }
+            val retained = ConversationCaptureRetention.prune(snapshots, clock())
+            seen.clear()
+            for (state in retained) {
+                seen[state.key] = Seen(
+                    state.signatures,
+                    state.nextOccurrenceId,
+                    state.touchedAtMs,
+                    state.lastVisible,
+                    state.history,
+                    state.tailItemCount,
+                )
+            }
+            runCatching { store!!.save(retained) }
         }
 
         companion object {

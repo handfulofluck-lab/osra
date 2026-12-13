@@ -3,12 +3,25 @@ package com.familyshield.agent.social
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 
 internal fun interface CaptureHmac {
     fun sign(value: String): String
+
+    companion object {
+        fun ephemeral(): CaptureHmac {
+            val key = ByteArray(32).also(SecureRandom()::nextBytes)
+            return CaptureHmac { value ->
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(key, "HmacSHA256"))
+                mac.doFinal(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            }
+        }
+    }
 }
 
 internal class AndroidCaptureHmac : CaptureHmac {
