@@ -43,12 +43,16 @@ class BlockEscapeInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
     private var rulesVersionCounter = 1
+    private var lastBlockActivity: BlockActivity? = null
+    private val touchedTargetPackages = mutableSetOf<String>()
 
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        lastBlockActivity = null
+        touchedTargetPackages.clear()
 
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
@@ -67,11 +71,30 @@ class BlockEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        // Clear AppBlocker's 2s per-package debounce and finish any open BlockActivity so
+        // consecutive AB01 tests never inherit debounce state or a stale singleTask overlay.
+        runCatching {
+            val activity = lastBlockActivity
+            if (activity != null) {
+                instrumentation.runOnMainSync {
+                    for (pkg in touchedTargetPackages) {
+                        activity.appBlocker.clearDebounce(pkg)
+                    }
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        activity.finish()
+                    }
+                }
+            }
+        }
         runCatching { syncBlockedPackages(emptyList()) }
         runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
+        for (pkg in touchedTargetPackages) {
+            runCatching { forceStopTarget(pkg) }
+        }
         device.pressHome()
+        device.wait(Until.gone(By.pkg(targetContext.packageName)), 3_000L)
     }
 
     private fun syncBlockedPackages(packages: List<String>) {
@@ -96,6 +119,17 @@ class BlockEscapeInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg")
     }
 
+    private fun awaitBlockOverlay(trigger: () -> Unit): BlockActivity {
+        val resumed = EscapeTestSupport.awaitActivityResumed(
+            app,
+            BlockActivity::class.java,
+            timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+            trigger = trigger,
+        )
+        lastBlockActivity = resumed
+        return resumed
+    }
+
     /**
      * #741 row AB01 (launcher): launching a blocked app from the launcher intent must raise
      * BlockActivity and keep the blocked app unusable.
@@ -108,17 +142,19 @@ class BlockEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
         val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
         val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
 
         forceStopTarget(target.packageName)
         syncBlockedPackages(listOf(target.packageName))
         device.pressHome()
         device.waitForIdle()
 
-        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS) {
+        val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
         assertTrue(
-            "BlockActivity must be visible in foreground for blocked launcher app ${target.packageName} (AB01)",
+            "BlockActivity must be visible in foreground for blocked launcher app ${target.packageName} " +
+                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
         assertFalse(
@@ -140,8 +176,10 @@ class BlockEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
         val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
         val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
 
         // 1. Open while allowed so the app genuinely sits at the top of Recents, then go Home.
+        forceStopTarget(target.packageName)
         syncBlockedPackages(emptyList())
         app.startActivity(target.intent)
         assertTrue(
@@ -154,15 +192,24 @@ class BlockEscapeInstrumentedTest {
             device.wait(Until.gone(By.pkg(target.packageName)), 5_000L),
         )
 
-        // 2. Block the app and reopen it from Recents (tap the centered task card in Overview).
+        // 2. Block the app and reopen it from Recents: wait deterministically for the Recents task
+        // card (Pixel Launcher snapshot or label), falling back to Android's native double-tap
+        // Recents quick-switch if Overview exposes no clickable task node.
         syncBlockedPackages(listOf(target.packageName))
-        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS) {
+        val blockActivity = awaitBlockOverlay {
             device.pressRecentApps()
-            device.waitForIdle()
-            device.click(device.displayWidth / 2, device.displayHeight / 2)
+            val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
+            val taskCard = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
+                ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
+            if (taskCard != null) {
+                taskCard.click()
+            } else {
+                device.pressRecentApps()
+            }
         }
         assertTrue(
-            "BlockActivity must cover ${target.packageName} reopened from Recents (AB01/E03)",
+            "BlockActivity must cover ${target.packageName} reopened from Recents " +
+                "(AB01/E03; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
@@ -180,17 +227,19 @@ class BlockEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
         val target = EscapeTestSupport.findDeepLinkTarget(targetContext)
         val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
 
         forceStopTarget(target.packageName)
         syncBlockedPackages(listOf(target.packageName))
         device.pressHome()
         device.waitForIdle()
 
-        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS) {
+        val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
         assertTrue(
-            "BlockActivity must cover ${target.packageName} opened via deep link (AB01)",
+            "BlockActivity must cover ${target.packageName} opened via deep link " +
+                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
         assertFalse(
@@ -212,6 +261,7 @@ class BlockEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
         val target = EscapeTestSupport.findShareTarget(targetContext)
         val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
 
         forceStopTarget(target.packageName)
         syncBlockedPackages(listOf(target.packageName))
@@ -224,20 +274,24 @@ class BlockEscapeInstrumentedTest {
         val chooser = Intent.createChooser(genericSend, "Share escape test")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS) {
+        val blockActivity = awaitBlockOverlay {
             app.startActivity(chooser)
-            // Select the blocked app inside Android's ChooserActivity when shown; if the Chooser
-            // does not list the label directly on page 1, dispatch the resolved ACTION_SEND target.
             val labelPattern = Pattern.compile(Pattern.quote(target.label), Pattern.CASE_INSENSITIVE)
-            val chooserEntry = device.wait(Until.findObject(By.text(labelPattern)), 3_000L)
+            val chooserEntry = device.wait(Until.findObject(By.text(labelPattern)), 4_000L)
             if (chooserEntry != null) {
                 chooserEntry.click()
+                // If ChooserActivity stays up (e.g. collapsed target or disambiguation step),
+                // dispatch the resolved ACTION_SEND component directly so the share target opens.
+                if (!device.wait(Until.gone(By.pkg("com.android.intentresolver")), 2_000L)) {
+                    app.startActivity(target.intent)
+                }
             } else {
                 app.startActivity(target.intent)
             }
         }
         assertTrue(
-            "BlockActivity must cover ${target.packageName} opened via share sheet (AB01)",
+            "BlockActivity must cover ${target.packageName} opened via share sheet " +
+                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
         assertFalse(
@@ -258,6 +312,7 @@ class BlockEscapeInstrumentedTest {
     fun ab01_unblockingAppRestoresLaunchAndDismissesBlock() {
         val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
         val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
 
         // 1. Confirm blocked first.
         forceStopTarget(target.packageName)
@@ -265,7 +320,7 @@ class BlockEscapeInstrumentedTest {
         device.pressHome()
         device.waitForIdle()
 
-        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS) {
+        val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
         assertTrue(
@@ -273,15 +328,21 @@ class BlockEscapeInstrumentedTest {
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
 
-        // 2. Unblock via rules refresh, exit block screen to Home, and verify the app stays open.
+        // 2. Unblock via rules refresh, dismiss BlockActivity, and verify the app opens and stays open.
         syncBlockedPackages(emptyList())
         assertEquals(
             "RuleRepository.evaluate(${target.packageName}) must return ALLOW after unblock",
             RuleRepository.Decision.ALLOW,
             entry.ruleRepository().evaluate(target.packageName),
         )
+        instrumentation.runOnMainSync {
+            blockActivity.appBlocker.clearDebounce(target.packageName)
+            if (!blockActivity.isFinishing && !blockActivity.isDestroyed) {
+                blockActivity.finish()
+            }
+        }
         device.pressHome()
-        device.waitForIdle()
+        device.wait(Until.gone(By.pkg(ownPkg)), 3_000L)
 
         app.startActivity(target.intent)
         assertTrue(

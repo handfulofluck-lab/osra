@@ -154,14 +154,14 @@ internal object EscapeTestSupport {
     fun findNonEssentialLaunchableApp(context: Context): TargetAppIntent {
         val pm = context.packageManager
         val preferred = listOf(
-            "com.google.android.apps.messaging",
             "com.android.chrome",
-            "com.google.android.calendar",
             "com.google.android.deskclock",
+            "com.google.android.calendar",
             "com.google.android.calculator",
             "com.android.calculator2",
             "com.google.android.contacts",
             "com.android.contacts",
+            "com.google.android.apps.messaging",
         )
         for (pkg in preferred) {
             if (!isEligibleNonEssentialApp(context, pkg)) continue
@@ -209,17 +209,27 @@ internal object EscapeTestSupport {
         val pm = context.packageManager
         val probe = Intent(Intent.ACTION_SEND).setType("text/plain")
         val resolved = pm.queryIntentActivities(probe, 0)
-        for (ri in resolved) {
-            val pkg = ri.activityInfo?.packageName ?: continue
-            if (!isEligibleNonEssentialApp(context, pkg)) continue
-            val shareIntent = Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "osra-escape-share-test")
-                .setComponent(ComponentName(pkg, ri.activityInfo.name))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return TargetAppIntent(pkg, appLabelOf(pm, pkg), shareIntent)
+            .filter { it.activityInfo?.packageName?.let { pkg -> isEligibleNonEssentialApp(context, pkg) } == true }
+        val preferredOrder = listOf(
+            "com.google.android.gm",
+            "com.google.android.apps.docs",
+            "com.android.chrome",
+            "com.google.android.keep",
+            "com.google.android.apps.messaging",
+        )
+        val sorted = resolved.sortedBy { ri ->
+            val idx = preferredOrder.indexOf(ri.activityInfo.packageName)
+            if (idx >= 0) idx else preferredOrder.size
         }
-        throw AssertionError("No eligible non-essential ACTION_SEND share target found on emulator")
+        val chosen = sorted.firstOrNull()
+            ?: throw AssertionError("No eligible non-essential ACTION_SEND share target found on emulator")
+        val pkg = chosen.activityInfo.packageName
+        val shareIntent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "osra-escape-share-test")
+            .setComponent(ComponentName(pkg, chosen.activityInfo.name))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return TargetAppIntent(pkg, appLabelOf(pm, pkg), shareIntent)
     }
 
     /**
