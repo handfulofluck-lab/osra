@@ -4,13 +4,22 @@ import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
 import android.app.UiAutomation
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
+import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.AndroidPackageFacts
+import com.familyshield.agent.enforcement.EssentialPackages
+import com.familyshield.agent.enforcement.LockEnforcementPolicy
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
 import dagger.hilt.android.EntryPointAccessors
@@ -18,9 +27,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.BufferedReader
+import java.io.Closeable
 import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -63,13 +77,15 @@ internal object EscapeTestSupport {
     }
 
     /**
-     * Grants SYSTEM_ALERT_WINDOW, enables AccessibilityMonitorService, wakes/unlocks the emulator
-     * screen, and waits on AccessibilityMonitorService.runningState until onServiceConnected runs.
+     * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
+     * enables AccessibilityMonitorService, wakes/unlocks the emulator screen, and waits on
+     * AccessibilityMonitorService.runningState until onServiceConnected runs.
      */
     fun ensureAccessibilityMonitorBound(instrumentation: Instrumentation, targetContext: Context) {
         val pkg = targetContext.packageName
         val serviceComponent = "$pkg/${AccessibilityMonitorService::class.java.name}"
         runShell(instrumentation, "appops set $pkg SYSTEM_ALERT_WINDOW allow")
+        runShell(instrumentation, "settings put secure location_mode 3")
         runShell(instrumentation, "wm dismiss-keyguard")
         runShell(instrumentation, "input keyevent KEYCODE_WAKEUP")
         runShell(instrumentation, "settings put secure enabled_accessibility_services $serviceComponent")
@@ -96,6 +112,114 @@ internal object EscapeTestSupport {
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.clear()
         TamperState.grantGrace(app, 0L)
+    }
+
+    /** Clears LockState and dismisses LockActivity if it is currently showing. */
+    fun clearLockAndDismiss(targetContext: Context) {
+        val app = targetContext.applicationContext
+        LockState.clear(app)
+        if (LockActivity.isShowing) {
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+        }
+    }
+
+    data class TargetAppIntent(
+        val packageName: String,
+        val label: String,
+        val intent: Intent,
+    )
+
+    private fun isEligibleNonEssentialApp(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank() || packageName == context.packageName) return false
+        val facts = AndroidPackageFacts(context)
+        if (EssentialPackages.isEssential(packageName, facts)) return false
+        if (LockEnforcementPolicy.isExemptPackage(packageName, facts)) return false
+        if (LockEnforcementPolicy.isLockAllowlistDenied(packageName, facts.homePackages())) return false
+        return true
+    }
+
+    private fun appLabelOf(pm: PackageManager, packageName: String): String =
+        runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
+
+    /**
+     * Resolves a real installed non-essential launchable app on the emulator for Lock/Block
+     * escape rows, preferring standard preinstalled AOSP/Google apps.
+     */
+    fun findNonEssentialLaunchableApp(context: Context): TargetAppIntent {
+        val pm = context.packageManager
+        val preferred = listOf(
+            "com.google.android.apps.messaging",
+            "com.android.chrome",
+            "com.google.android.calendar",
+            "com.google.android.deskclock",
+            "com.google.android.calculator",
+            "com.android.calculator2",
+            "com.google.android.contacts",
+            "com.android.contacts",
+        )
+        for (pkg in preferred) {
+            if (!isEligibleNonEssentialApp(context, pkg)) continue
+            val launch = pm.getLaunchIntentForPackage(pkg) ?: continue
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            return TargetAppIntent(pkg, appLabelOf(pm, pkg), launch)
+        }
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = pm.queryIntentActivities(query, 0)
+        for (ri in candidates) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (!isEligibleNonEssentialApp(context, pkg)) continue
+            val launch = pm.getLaunchIntentForPackage(pkg) ?: continue
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            return TargetAppIntent(pkg, appLabelOf(pm, pkg), launch)
+        }
+        throw AssertionError("No eligible non-essential launchable app found on emulator")
+    }
+
+    /** Resolves a real installed non-essential app that handles an ACTION_VIEW deep link. */
+    fun findDeepLinkTarget(context: Context): TargetAppIntent {
+        val pm = context.packageManager
+        val probes = listOf(
+            Uri.parse("https://example.com"),
+            Uri.parse("sms:5550100"),
+            Uri.parse("mailto:parent@example.com"),
+        )
+        for (uri in probes) {
+            val viewIntent = Intent(Intent.ACTION_VIEW, uri)
+            val resolved = pm.queryIntentActivities(viewIntent, 0)
+            for (ri in resolved) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (!isEligibleNonEssentialApp(context, pkg)) continue
+                val explicit = Intent(Intent.ACTION_VIEW, uri)
+                    .setComponent(ComponentName(pkg, ri.activityInfo.name))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                return TargetAppIntent(pkg, appLabelOf(pm, pkg), explicit)
+            }
+        }
+        throw AssertionError("No eligible non-essential ACTION_VIEW deep-link app found on emulator")
+    }
+
+    /** Resolves a real installed non-essential app that accepts ACTION_SEND text/plain shares. */
+    fun findShareTarget(context: Context): TargetAppIntent {
+        val pm = context.packageManager
+        val probe = Intent(Intent.ACTION_SEND).setType("text/plain")
+        val resolved = pm.queryIntentActivities(probe, 0)
+        for (ri in resolved) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (!isEligibleNonEssentialApp(context, pkg)) continue
+            val shareIntent = Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "osra-escape-share-test")
+                .setComponent(ComponentName(pkg, ri.activityInfo.name))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return TargetAppIntent(pkg, appLabelOf(pm, pkg), shareIntent)
+        }
+        throw AssertionError("No eligible non-essential ACTION_SEND share target found on emulator")
     }
 
     /**
@@ -176,6 +300,74 @@ internal object EscapeTestSupport {
         }
         walk(root)
         return out
+    }
+}
+
+/**
+ * Minimal loopback HTTP server on 127.0.0.1 for feeding real RuleSetDto JSON into
+ * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
+ * test seams and zero external test dependencies).
+ */
+internal class LocalRulesServer : Closeable {
+    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+    private val running = AtomicBoolean(true)
+
+    @Volatile
+    var rulesJsonBody: String = """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741","appRules":[]}"""
+
+    val baseUrl: String
+        get() = "http://127.0.0.1:${socket.localPort}/"
+
+    private val thread = Thread {
+        while (running.get()) {
+            val client = runCatching { socket.accept() }.getOrNull() ?: break
+            runCatching {
+                client.use { conn ->
+                    conn.soTimeout = 5_000
+                    val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
+                    val requestLine = reader.readLine() ?: return@use
+                    var contentLength = 0
+                    while (true) {
+                        val header = reader.readLine() ?: break
+                        if (header.isEmpty()) break
+                        if (header.startsWith("Content-Length:", ignoreCase = true)) {
+                            contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
+                        }
+                    }
+                    if (contentLength > 0) {
+                        val buf = CharArray(contentLength)
+                        var read = 0
+                        while (read < contentLength) {
+                            val n = reader.read(buf, read, contentLength - read)
+                            if (n <= 0) break
+                            read += n
+                        }
+                    }
+                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
+                    val response = buildString {
+                        append("HTTP/1.1 200 OK\r\n")
+                        append("Content-Type: application/json\r\n")
+                        append("Content-Length: ${bodyBytes.size}\r\n")
+                        append("Connection: close\r\n\r\n")
+                    }
+                    val out = conn.getOutputStream()
+                    out.write(response.toByteArray(StandardCharsets.UTF_8))
+                    out.write(bodyBytes)
+                    out.flush()
+                }
+            }
+        }
+    }.apply {
+        name = "LocalRulesServer-741"
+        isDaemon = true
+        start()
+    }
+
+    override fun close() {
+        running.set(false)
+        runCatching { socket.close() }
+        runCatching { thread.join(2_000L) }
     }
 }
 
