@@ -4,10 +4,13 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import {
+  formatSocialAlertBody,
   holdSocialPushBudget,
   nextPushDelivery,
   parseSocialWindowMetadata,
   SOCIAL_PENDING_RELEASE_SCRIPT,
+  socialAlertContentKind,
+  socialAlertDisplayApp,
   socialAlertWindowMs,
   socialAlertWindowSeconds,
   replayDeferredSocialObservations,
@@ -144,8 +147,24 @@ export async function runSocialAlertSummarySweep(
     const groupPush = pushedByGroup.get(groupKey);
     const willPush = !groupPush;
     const nextWindowEndsAt = new Date(nowMs + windowMs).toISOString();
+    const contentKind = socialAlertContentKind({
+      appName: meta.app,
+      source: typeof rawMeta?.source === "string" ? rawMeta.source : undefined,
+      contentKind: rawMeta?.contentKind,
+      videoId: rawMeta?.videoId,
+    });
+    const nextBody =
+      contentKind === "content"
+        ? formatSocialAlertBody({
+            count: meta.flaggedCount,
+            displayApp: socialAlertDisplayApp(meta.app, meta.secondCopy === true),
+            contentKind,
+            isInitial: false,
+          })
+        : undefined;
     const nextMetadata: Record<string, unknown> = {
       ...(rawMeta ?? {}),
+      contentKind,
       pushedCount: meta.flaggedCount,
       summaryPending: false,
       summaryPushed: true,
@@ -167,13 +186,16 @@ export async function runSocialAlertSummarySweep(
         attemptCount: row.attemptCount,
         metadata: { equals: rawMeta as Prisma.InputJsonValue },
       },
-      data: { metadata: nextMetadata as Prisma.InputJsonValue },
+      data: {
+        ...(nextBody !== undefined ? { body: nextBody } : {}),
+        metadata: nextMetadata as Prisma.InputJsonValue,
+      },
     });
     if (updated.count !== 1) {
       await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, claimKey, nowIso).catch(() => undefined);
       continue;
     }
-    const updatedAlert = { ...row, metadata: nextMetadata };
+    const updatedAlert = { ...row, ...(nextBody !== undefined ? { body: nextBody } : {}), metadata: nextMetadata };
 
     // Atomically start the next 10-minute window at this summary push ONLY if no newer window has
     // already claimed this contact's throttle key (Codex #1033 review). If a delayed sweep runs

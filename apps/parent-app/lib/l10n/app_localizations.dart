@@ -10231,6 +10231,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Buenos Aires'**
   String get tzCityBuenosAires;
+
+  /// Alert title for flagged video/watch/browse content items such as YouTube (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Concerning content on {app}} other{Concerning content on {app}}}'**
+  String socialAlertContentCountTitle(int count, String app);
+
+  /// Follow-up summary wording for additional flagged video/watch/browse content items (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{More concerning content for {child} on {app}} other{More concerning content for {child} on {app} ({count})}}'**
+  String socialAlertMoreContentPush(int count, String child, String app);
+
+  /// Timestamp label for the latest flagged content item on a content app (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Latest {time}'**
+  String socialAlertLatestContentAt(String time);
+
+  /// Header label inside the alert detail preview box for flagged video/watch content (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged content'**
+  String get socialContextFlaggedContentLabel;
 }
 
 class _AppLocalizationsDelegate

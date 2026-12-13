@@ -1804,6 +1804,25 @@ class Alert {
             null;
   }
 
+  /// #1798: true when this social alert describes video/content activity
+  /// (YouTube, YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`)
+  /// rather than chat messages. Falls back to known content app keys so legacy
+  /// alerts written without `source` or `contentKind` metadata stay accurate.
+  bool get isContentSocialAlert {
+    final explicit =
+        metadata['contentKind']?.toString().trim().toLowerCase() ?? '';
+    if (explicit == 'content') return true;
+    if (explicit == 'message') return false;
+    final videoId = metadata['videoId']?.toString().trim() ?? '';
+    if (videoId.isNotEmpty) return true;
+    final app = metadata['app']?.toString().trim().toLowerCase() ?? '';
+    return app == 'youtube' ||
+        app == 'youtube_kids' ||
+        app == 'com.google.android.youtube' ||
+        app == 'com.google.android.apps.youtube.kids' ||
+        app.startsWith('search:');
+  }
+
   /// Issue #672: the fix an SOS carried, or null. Every other category has none — this reads metadata
   /// only, so the getter is safe on any alert.
   AlertFix? get location => AlertFix.fromMetadata(metadata);

@@ -3868,5 +3868,9 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Contenu préoccupant sur {app}} other{Contenu préoccupant sur {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Un autre contenu préoccupant pour {child} sur {app}} other{Autres contenus préoccupants pour {child} sur {app} ({count})}}",
+  "socialAlertLatestContentAt": "Dernier à {time}",
+  "socialContextFlaggedContentLabel": "Contenu signalé"
 }

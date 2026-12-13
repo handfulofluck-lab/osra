@@ -1742,5 +1742,9 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Kandungan membimbangkan di {app}} other{Kandungan membimbangkan di {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Lagi kandungan membimbangkan untuk {child} di {app}} other{Lagi kandungan membimbangkan untuk {child} di {app} ({count})}}",
+  "socialAlertLatestContentAt": "Terkini {time}",
+  "socialContextFlaggedContentLabel": "Kandungan dibenderakan"
 }

@@ -1791,5 +1791,9 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Şikago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} uygulamasında endişe verici içerik} other{{app} uygulamasında endişe verici içerik}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{child} için {app} uygulamasında daha fazla endişe verici içerik} other{{child} için {app} uygulamasında daha fazla endişe verici içerik ({count})}}",
+  "socialAlertLatestContentAt": "Son: {time}",
+  "socialContextFlaggedContentLabel": "İşaretlenen içerik"
 }

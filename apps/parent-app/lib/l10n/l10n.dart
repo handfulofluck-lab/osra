@@ -50,6 +50,34 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => alertBodyUpdateBlocked,
       };
 
+  /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
+  /// and keeps chat-message wording for messaging apps.
+  String socialAlertCountTitleFor(
+    Alert alert, {
+    required int count,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertContentCountTitle(count, appLabel)
+          : socialAlertCountTitle(count, appLabel);
+
+  /// #1798: follow-up summary wording split between content and chat messages.
+  String socialAlertMorePushFor(
+    Alert alert, {
+    required int count,
+    required String child,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertMoreContentPush(count, child, appLabel)
+          : socialAlertMorePush(count, child, appLabel);
+
+  /// #1798: timestamp label split so Arabic content alerts do not say "آخر رسالة".
+  String socialAlertLatestAtFor(Alert alert, String time) =>
+      alert.isContentSocialAlert
+          ? socialAlertLatestContentAt(time)
+          : socialAlertLatestAt(time);
+
   String weekdayShort(int day) => switch (day) {
         1 => weekdayMon,
         2 => weekdayTue,
