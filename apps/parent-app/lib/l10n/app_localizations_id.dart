@@ -661,6 +661,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Buka OSRA Kids di iPhone anak Anda dan izinkan akses ke Durasi Layar.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah izin.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.';
 
@@ -1040,7 +1048,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get statusDelivered => 'Terkirim — menunggu konfirmasi perangkat';
 
   @override
-  String get statusFailed => 'Gagal di perangkat';
+  String get statusFailed => 'Tidak dapat dijalankan di perangkat';
 
   @override
   String get statusExpired => 'Kedaluwarsa sebelum terkirim';
@@ -3230,6 +3238,27 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleBlockedSite => 'Percobaan buka situs diblokir';
+
+  @override
+  String get alertTitleSuggestiveSite =>
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName membuka $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Blokir situs ini';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Diblokir untuk $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Tidak dapat memblokir situs ini. Coba lagi.';
 
   @override
   String blockedSiteDomainLine(String domain) {
@@ -6424,4 +6453,50 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Konten mengkhawatirkan di $app',
+      one: 'Konten mengkhawatirkan di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Konten mengkhawatirkan lainnya untuk $child di $app ($count)',
+      one: 'Konten mengkhawatirkan lainnya untuk $child di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Terbaru $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Konten ditandai';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Layanan bantuan dan krisis';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Layanan bantuan atau krisis dikunjungi';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service dikunjungi. Layanan ini selalu dapat diakses.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
 }

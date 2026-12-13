@@ -28,6 +28,14 @@ public sealed class LocalRuleStore : IDisposable
             name TEXT PRIMARY KEY,
             category TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS helpline_domains (
+            domain TEXT PRIMARY KEY,
+            service_id TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS helpline_paths (
+            rule TEXT PRIMARY KEY,
+            service_id TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS app_usage (
             day TEXT NOT NULL,
             process TEXT NOT NULL,
@@ -233,6 +241,8 @@ public sealed class LocalRuleStore : IDisposable
             using var tx = _db!.BeginTransaction();
             Exec("DELETE FROM blocklist_domains WHERE category <> 'custom'");
             Exec("DELETE FROM blocklist_apps");
+            Exec("DELETE FROM helpline_domains");
+            Exec("DELETE FROM helpline_paths");
             foreach (var entry in pack.Categories ?? [])
             {
                 var category = (entry.Category ?? "").Trim().ToLowerInvariant();
@@ -257,6 +267,31 @@ public sealed class LocalRuleStore : IDisposable
                     cmd.CommandText = "INSERT OR IGNORE INTO blocklist_apps (name, category) VALUES ($n, $c)";
                     cmd.Parameters.AddWithValue("$n", name);
                     cmd.Parameters.AddWithValue("$c", category);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            foreach (var hl in pack.Helplines ?? [])
+            {
+                var serviceId = (hl.Id ?? "").Trim().ToLowerInvariant();
+                if (serviceId.Length == 0) continue;
+                foreach (var domain in hl.Domains ?? [])
+                {
+                    var normalized = HelplinePolicy.NormalizeDomain(domain);
+                    if (normalized.Length == 0) continue;
+                    using var cmd = _db.CreateCommand();
+                    cmd.CommandText = "INSERT OR IGNORE INTO helpline_domains (domain, service_id) VALUES ($d, $s)";
+                    cmd.Parameters.AddWithValue("$d", normalized);
+                    cmd.Parameters.AddWithValue("$s", serviceId);
+                    cmd.ExecuteNonQuery();
+                }
+                foreach (var path in hl.Paths ?? [])
+                {
+                    var rule = HelplinePolicy.NormalizePathRule(path);
+                    if (rule is null) continue;
+                    using var cmd = _db.CreateCommand();
+                    cmd.CommandText = "INSERT OR IGNORE INTO helpline_paths (rule, service_id) VALUES ($r, $s)";
+                    cmd.Parameters.AddWithValue("$r", rule);
+                    cmd.Parameters.AddWithValue("$s", serviceId);
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -287,6 +322,8 @@ public sealed class LocalRuleStore : IDisposable
     {
         var rs = Current;
         if (rs is null || string.IsNullOrWhiteSpace(host)) return false;
+        // #1811: alert-only helplines are never blocked, even if listed in blockedDomains or a category.
+        if (MatchHelpline(host, url) is not null) return false;
         if (rs.AllowedDomains.Any(d => DomainMatches(host, d))) return false;
         // NOTE: blocked domains are matched exactly and by suffix (parent-domain match covers subdomains);
         // category blocking is evaluated via LookupCategory against the synced blockedCategories list.
@@ -294,6 +331,33 @@ public sealed class LocalRuleStore : IDisposable
         var category = LookupCategory(host);
         return category is not null &&
                rs.BlockedCategories.Contains(category, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>#1811: returns the matched helpline serviceId for a host/URL, or null when not a helpline.</summary>
+    public string? MatchHelpline(string? host, string? url)
+    {
+        if (string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(url)) return null;
+        EnsureOpen();
+        Dictionary<string, string> domains;
+        Dictionary<string, string> paths;
+        lock (_gate)
+        {
+            domains = new Dictionary<string, string>(StringComparer.Ordinal);
+            using (var cmd = _db!.CreateCommand())
+            {
+                cmd.CommandText = "SELECT domain, service_id FROM helpline_domains";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read()) domains[reader.GetString(0)] = reader.GetString(1);
+            }
+            paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            using (var cmd = _db!.CreateCommand())
+            {
+                cmd.CommandText = "SELECT rule, service_id FROM helpline_paths";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read()) paths[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+        return HelplinePolicy.MatchRequest(host, url, domains, paths);
     }
 
     /// <summary>Returns the blocklist category for a host (exact or suffix match), or null when unknown.</summary>

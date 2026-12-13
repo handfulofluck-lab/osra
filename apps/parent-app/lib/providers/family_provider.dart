@@ -392,6 +392,22 @@ final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenS
   return notifier;
 });
 
+/// Ephemeral event emitted when `POST /v1/alerts/:id/ack` succeeds (#1824).
+///
+/// Subscribers reconcile only the currently loaded row in place via `ref.listen`
+/// rather than holding a sticky session-wide ID set, so a server-reopened alert
+/// (same ID with newer aggregate activity and `acknowledged: false`) stays
+/// reviewable after refresh or reload.
+final lastAcknowledgedAlertProvider =
+    StateProvider<({String alertId, int seq})?>((ref) {
+  ref.listen(authProvider, (prev, next) {
+    if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
+      ref.controller.state = null;
+    }
+  });
+  return null;
+});
+
 /// #1029: returns how many additional flagged messages have arrived on [alert]
 /// since the parent last opened it. Returns 0 if never opened yet or if no new
 /// messages have arrived since opening.

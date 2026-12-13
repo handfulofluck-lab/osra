@@ -22,7 +22,7 @@ import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
@@ -34,6 +34,7 @@ import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 
 /// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
 /// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
@@ -121,6 +122,9 @@ String formatGeneralAlertBody(
   }
   if (alert.category == 'sos') {
     return '';
+  }
+  if (alert.category == suggestiveSiteCategory) {
+    return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
     final domain = alert.metadata['domain']?.toString().trim() ?? '';
@@ -259,6 +263,15 @@ String formatGeneralAlertBody(
       }
     case 'alertBodyWebThreat':
       return l10n.alertBodyWebThreat;
+    case 'alertBodyHelplineVisit':
+      final service = stringParam('service');
+      if (service.isNotEmpty) {
+        return l10n.alertBodyHelplineVisit(firstStrongIsolate(service));
+      }
+      return l10n.alertBodyHelplineVisitNoName;
+    case 'alertBodyHelplineVisitNoName':
+    case null when alert.category == 'helpline_visit':
+      return l10n.alertBodyHelplineVisitNoName;
     case 'alertBodyAppBlocked':
       return l10n.alertBodyAppBlocked;
     case 'alertBodyScreenTimeExceeded':
@@ -536,7 +549,7 @@ class AlertDetailScreen extends ConsumerWidget {
               message:
                   friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
-                ref.invalidate(alertsProvider(const AlertFilter()));
+                ref.invalidate(alertsProvider);
                 ref.invalidate(alertByIdProvider(alertId));
               },
             ),
@@ -556,7 +569,7 @@ class AlertDetailScreen extends ConsumerWidget {
                 ErrorRetryView(
                   message: l10n.alertsLoadFailed,
                   onRetry: () {
-                    ref.invalidate(alertsProvider(const AlertFilter()));
+                    ref.invalidate(alertsProvider);
                     ref.invalidate(alertByIdProvider(alertId));
                   },
                 ),
@@ -713,8 +726,11 @@ class _SocialAlertDetailBodyState
         appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
-        ? l10n.socialAlertCountTitle(
-            alert.socialMessageCount, ltrIsolate(appLabel))
+        ? l10n.socialAlertCountTitleFor(
+            alert,
+            count: alert.socialMessageCount,
+            appLabel: ltrIsolate(appLabel),
+          )
         : l10n.alertTitleFor(
             alert.category,
             alert.title,
@@ -732,7 +748,7 @@ class _SocialAlertDetailBodyState
         : l10n.socialAlertUnknownContact;
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
-            ? l10n.socialAlertLatestAt(latestClock)
+            ? l10n.socialAlertLatestAtFor(alert, latestClock)
             : null;
 
     final sevDot = tokens.severityDot(alert.severity);
@@ -763,7 +779,9 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
-    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
+    final senderLine = alert.isContentSocialAlert
+        ? (contactName != null ? firstStrongIsolate(contactName) : null)
+        : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
     final coachCard =
         coachCardForAlert(alert.category, concernTypes, flaggedDirection);
@@ -833,20 +851,24 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                senderLine,
-                key: const ValueKey('alertDetailCountSub'),
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: tokens.onSurfaceVariant),
-              ),
-            ),
-            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
-          ],
-        ),
+        if (senderLine != null ||
+            (!alert.isContentSocialAlert && alert.contactUncertain))
+          Row(
+            children: [
+              if (senderLine != null)
+                Flexible(
+                  child: Text(
+                    senderLine,
+                    key: const ValueKey('alertDetailCountSub'),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: tokens.onSurfaceVariant),
+                  ),
+                ),
+              if (!alert.isContentSocialAlert && alert.contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
+            ],
+          ),
         if (countLatestLine != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -1268,6 +1290,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        if (suggestiveSiteDomain(alert) != null) ...[
+          SuggestiveSiteAction(key: ValueKey(alert.id), alert: alert),
+          const SizedBox(height: AppSpace.lg),
+        ],
         if (isFlaggedSearchAlert(alert)) ...[
           SearchAlertWordsSection(
             alert: alert,
@@ -1315,7 +1341,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                   runSpacing: AppSpace.xs,
                   children: sosAlertActions(
                     l10n: l10n,
-                    mapAvailable: mapIsAvailable(theme.platform),
+                    mapAvailable: ref.watch(mapAvailableProvider)(theme.platform),
                     onShowOnMap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

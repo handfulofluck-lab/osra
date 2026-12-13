@@ -5,7 +5,7 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
+import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -37,6 +37,8 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { resolveHelplineAlert } from "../lib/helplines.js";
+import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -81,6 +83,7 @@ const InternalAlertSchema = z.object({
     "update_declined",
     "unknown_contact",
     "ring",
+    "helpline_visit",
   ]),
   title: z.string().min(1),
   body: z.string().min(1),
@@ -88,8 +91,9 @@ const InternalAlertSchema = z.object({
   /**
    * Issue #225: producer idempotency key. `<deviceId>|<type>|<event timestamp>` makes a retry of a
    * device-admin-removed alert return the existing row instead of paging the parent twice.
+   * Accepts `null` as absent (`#1825` safety net for older Windows agents serializing null fields).
    */
-  dedupeKey: z.string().min(1).max(200).optional(),
+  dedupeKey: z.string().min(1).max(200).nullish(),
   /**
    * Issue #227: attempts aggregated into one window alert. A repeat key with a higher count
    * updates the existing row instead of inserting or dropping the information.
@@ -131,6 +135,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       heldDuringSetup: false,
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(suggestiveSiteAlertsEnabled() ? {} : { NOT: { category: SUGGESTIVE_SITE_CATEGORY } }),
       ...(query.ack !== undefined ? { acknowledged: query.ack === "true" } : {}),
     };
     const total = await prisma.alert.count({ where });
@@ -247,6 +252,23 @@ export async function alertsRoutes(app: FastifyInstance) {
       return { alertId: alert.id, childId: alert.childId, engine, items };
     },
   );
+
+  /** Add a server-classified site's domain to the alerted child's rules for every enrolled device. */
+  app.post("/:id/block-site", {
+    preHandler: [requireParent, requirePermission("alerts"), requirePermission("rules"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    if (!emptyBlockSiteSchema.safeParse(req.body === undefined ? {} : req.body).success) {
+      return reply.code(400).send({ error: "invalid_request" });
+    }
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert) return reply.code(404).send({ error: "not_found" });
+    const outcome = await blockSiteFromAlert(alert);
+    if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+    if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+    if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
+    if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
+    return { blocked: true };
+  });
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
@@ -419,7 +441,8 @@ export async function alertsRoutes(app: FastifyInstance) {
     }
     const parsed = InternalAlertSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { childId, deviceId, severity, category, title, body, dedupeKey, attemptCount } = parsed.data;
+    const { childId, deviceId, severity, category, title, body, dedupeKey: rawDedupeKey, attemptCount } = parsed.data;
+    const dedupeKey = rawDedupeKey ?? undefined;
     // Provider attribution and delivery identity are assigned by the server.
     const {
       providerOutcomes: _providerOutcomes,
@@ -622,17 +645,28 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "info";
     }
 
+    // #1811: helpline visits are alert-only (never blocked), severity warning, server-authoritative
+    // service name lookup from pack.json (zero URL/path stored), deduped once per service per UTC day.
+    const resolvedHelpline = category === "helpline_visit" ? resolveHelplineAlert(acceptedMetadata) : null;
+    if (resolvedHelpline) {
+      acceptedMetadata = resolvedHelpline.metadata;
+      effectiveTitle = resolvedHelpline.title;
+      effectiveBody = resolvedHelpline.body;
+      effectiveSeverity = "warning";
+    }
+
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
     // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
     const redactSite = category === "web_threat" && !siteNamesEnabled();
     const safeMetadata = redactSite ? redactBlockedSiteHost(metadata) : acceptedMetadata;
     // ADR-0047: held retries share a separate namespace so a real post-setup event with the
     // producer's original key creates a new visible row instead of deduplicating the held one.
+    const baseDedupeKey = resolvedHelpline ? resolvedHelpline.dedupeKey : effectiveDedupeKey;
     const safeDedupeKey = redactSite
       ? redactedBlockedSiteKey()
-      : heldDuringSetup && effectiveDedupeKey
-        ? `held|${effectiveDedupeKey}`
-        : effectiveDedupeKey;
+      : heldDuringSetup && baseDedupeKey
+        ? `held|${baseDedupeKey}`
+        : baseDedupeKey;
 
     // #1222 (Karim, 26 Nov): blocked sites and apps follow the #1139 grouped-alert rule. The first attempts
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
@@ -680,13 +714,15 @@ export async function alertsRoutes(app: FastifyInstance) {
           : redactSite
             ? "Your child tried to open a blocked site."
             : effectiveBody,
-      ...(isUpdateBlocked
-        ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
-        : isUpdateDeclined
-          ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
-          : isUnpairedByParentPin
-            ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-            : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+      ...(resolvedHelpline
+        ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }
+        : isUpdateBlocked
+          ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
+          : isUpdateDeclined
+            ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
+            : isUnpairedByParentPin
+              ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
+              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

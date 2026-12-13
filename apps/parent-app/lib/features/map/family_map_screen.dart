@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -8,6 +8,7 @@ import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
 import '../../core/command_in_flight.dart';
@@ -39,14 +40,52 @@ double _statusHue(String status) => switch (status) {
 ///
 /// The key is compiled in (`--dart-define=MAPS_API_KEY=…`, which CI supplies from a secret and which the iOS
 /// `AppDelegate` reads from the same value via `Info.plist`). When it is absent there is nothing to draw, so
-/// the screen says so instead of constructing a `GoogleMap` and aborting.
+/// the screen falls back instead of constructing a `GoogleMap` and aborting (iOS) or rendering blank (Android).
 const String kMapsApiKey = String.fromEnvironment('MAPS_API_KEY');
 
-/// True when this build can draw a map on [platform]. Android gets its key from the Gradle manifest, which
-/// the Dart side cannot see, so it is assumed present there; iOS is the platform with the crash, and the
-/// platform whose key has to be compiled in.
-bool mapIsAvailable(TargetPlatform platform, {String key = kMapsApiKey}) =>
-    platform != TargetPlatform.iOS || key.isNotEmpty;
+/// Non-secret compile-time flag set by Android builds when `MAPS_API_KEY` is injected into `AndroidManifest.xml`,
+/// so Dart knows a real Maps key is present without embedding the secret in Dart code (#1812).
+const bool kMapsApiKeyConfigured = bool.fromEnvironment('MAPS_API_KEY_CONFIGURED');
+
+/// True when this build has a Google Maps key configured for [platform].
+///
+/// #598: iOS aborts if `GoogleMap` is constructed without a key.
+/// #1812: Android renders a blank grey map with no pin when no key is configured, so Android also requires a
+/// non-empty key (or explicit [configured] flag from the Android build).
+bool mapIsAvailable(
+  TargetPlatform platform, {
+  String key = kMapsApiKey,
+  bool configured = kMapsApiKeyConfigured,
+}) {
+  if (platform == TargetPlatform.iOS) return key.trim().isNotEmpty;
+  if (platform == TargetPlatform.android) {
+    return key.trim().isNotEmpty || configured;
+  }
+  return true;
+}
+
+/// Flipped to `true` when `GoogleMap` fails to initialize on this device (e.g. missing Play Services or a
+/// rejected key). Once set, map taps open the system map app and in-app map screens render OpenStreetMap (#1812).
+final mapLoadFailedProvider = StateProvider<bool>((ref) => false);
+
+/// Runtime availability check combining build-time key presence with runtime load health (#1812).
+final mapAvailableProvider = Provider<bool Function(TargetPlatform)>((ref) {
+  final failed = ref.watch(mapLoadFailedProvider);
+  return (platform) => !failed && mapIsAvailable(platform);
+});
+
+/// Test seam for opening a pin in the device's system map app (`geo:` on Android, Apple Maps on iOS).
+typedef ExternalMapLauncher = Future<bool> Function(Uri uri);
+
+final externalMapLauncherProvider = Provider<ExternalMapLauncher>(
+  (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Watchdog timeout before treating a `GoogleMap` that never invokes `onMapCreated` as a map load error (#1812).
+/// Tests that intentionally mount `GoogleMap` without a native platform view can override this to `null`.
+final googleMapLoadTimeoutProvider = Provider<Duration?>(
+  (ref) => const Duration(seconds: 6),
+);
 
 /// Open the system map at an explicit point when the family map cannot render.
 Uri platformMapPinUri(TargetPlatform platform, {required double lat, required double lng, required String label}) {
@@ -257,7 +296,9 @@ class ChildMapSheet extends ConsumerWidget {
       final label = device.effectiveName;
       if (body is Map && body['status'] == 'failed') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandRefusalText(l10n, command, label, body['reason']))),
+          SnackBar(content: Text(commandRefusalText(
+            l10n, command, label, body['reason'], devicePlatform: device.platform,
+          ))),
         );
         return;
       }
@@ -273,7 +314,9 @@ class ChildMapSheet extends ConsumerWidget {
         // #434: the keys are the shapes the routes actually send — a `permission_required` 403,
         // a Fastify 429, an agent reason, or a code nobody knows (kept verbatim).
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, command, device.effectiveName, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     }
@@ -293,12 +336,65 @@ class _MapBody extends ConsumerStatefulWidget {
 
 class _MapBodyState extends ConsumerState<_MapBody> {
   GoogleMapController? _controller;
+  Timer? _loadWatchdog;
+  bool _googleMapReady = false;
+  bool _fallbackLaunched = false;
 
   /// Child marker positions from the last build; fed to [fitCameraToChildren].
   List<LatLng> _points = const [];
 
   /// The bounds fit runs once per screen visit (locations stream in async).
   bool _fitDone = false;
+
+  @override
+  void dispose() {
+    _loadWatchdog?.cancel();
+    super.dispose();
+  }
+
+  void _armLoadWatchdog(TargetPlatform platform) {
+    if (_googleMapReady || _loadWatchdog != null) return;
+    final timeout = ref.read(googleMapLoadTimeoutProvider);
+    if (timeout == null) return;
+    _loadWatchdog = Timer(timeout, () {
+      if (!mounted || _googleMapReady) return;
+      _handleGoogleMapLoadFailure(platform);
+    });
+  }
+
+  void _handleGoogleMapLoadFailure(TargetPlatform platform) {
+    _loadWatchdog?.cancel();
+    _loadWatchdog = null;
+    ref.read(mapLoadFailedProvider.notifier).state = true;
+    final focus = widget.focus;
+    // #1812 (Ahmed R3 review 7666379910): never launch an external map app automatically
+    // if the parent has already navigated away from the map route.
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    if (focus == null || _fallbackLaunched || !isCurrentRoute) return;
+    _fallbackLaunched = true;
+    unawaited(_openExternalOrFallback(platform, focus.position));
+  }
+
+  Future<void> _openExternalOrFallback(
+    TargetPlatform platform,
+    LatLng target,
+  ) async {
+    final uri = platformMapPinUri(
+      platform,
+      lat: target.latitude,
+      lng: target.longitude,
+      label: context.l10n.mapPreview,
+    );
+    var opened = false;
+    try {
+      opened = await ref.read(externalMapLauncherProvider)(uri);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ref.read(mapLoadFailedProvider.notifier).state = true;
+    }
+  }
 
   /// Feature #21: fit the camera so every child marker is visible. Runs once,
   /// only when there is more than one child with a ping.
@@ -397,18 +493,46 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       ],
     ]);
 
-    // #598: an iPhone build without a Google Maps key must not construct a GoogleMap (it aborts). Karim 22 Nov:
-    // it used to say "unavailable" instead; it now draws the same pins and fences on OpenStreetMap tiles.
-    final useGoogle = mapIsAvailable(Theme.of(context).platform);
+    // #598 / #1812: without a configured key (or after a map load error), never leave a blank GoogleMap.
+    // OpenStreetMap draws the same pins and fences in-app while location taps open the system map app.
+    final platform = Theme.of(context).platform;
+    final useGoogle = ref.watch(mapAvailableProvider)(platform);
+    if (useGoogle) {
+      _armLoadWatchdog(platform);
+    } else {
+      _loadWatchdog?.cancel();
+      _loadWatchdog = null;
+    }
 
+    // #1812 (Ahmed R3 review 7666379910): never launch an arbitrary first child's pin from an
+    // unfocused multi-child map. Only expose "Open in Maps" when a child/alert is focused or
+    // the family has a single child.
+    final LatLng? externalTarget = focus?.position ??
+        (widget.overview.children.length == 1 ? firstPing : null);
+    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
+    // "Open in Maps" button so the Google logo and attribution never sit under it.
+    final openInMapsButtonHeight = math.max(
+      kMinInteractiveDimension,
+      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
+    );
+    final googleMapBottomPadding = externalTarget != null
+        ? MediaQuery.paddingOf(context).bottom +
+            AppSpace.xl +
+            openInMapsButtonHeight +
+            AppSpace.sm
+        : 0.0;
     return Stack(
       children: [
         if (useGoogle)
           GoogleMap(
             initialCameraPosition: CameraPosition(target: camera.target, zoom: camera.zoom),
+            padding: EdgeInsets.only(bottom: googleMapBottomPadding),
             markers: markers,
             circles: circles,
             onMapCreated: (c) {
+              _googleMapReady = true;
+              _loadWatchdog?.cancel();
+              _loadWatchdog = null;
               _controller = c;
               _maybeFit();
             },
@@ -420,6 +544,36 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       children: widget.overview.children,
                       initialCenter: latLng,
                     ),
+          ),
+        // #1812 (Codex review 7660706040): on Android, GoogleMap's `onMapReady` (`onMapCreated`) can fire
+        // even when tiles never render (e.g. unauthorized/SHA-1-mismatched key). Keep an explicit >= 48 dp
+        // "Open in Maps" action reachable while GoogleMap is mounted so the parent is never stranded on a
+        // blank canvas; if no external map handler exists, tapping it switches the in-app map to OpenStreetMap.
+        if (useGoogle && externalTarget != null)
+          Positioned.directional(
+            textDirection: Directionality.of(context),
+            start: AppSpace.md,
+            end: AppSpace.md,
+            bottom: AppSpace.xl,
+            child: SafeArea(
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('family-map-open-external'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
+                  ),
+                  onPressed: () => _openExternalOrFallback(platform, externalTarget),
+                ),
+              ),
+            ),
           ),
         if (!useGoogle)
           fm.FlutterMap(

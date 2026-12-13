@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
@@ -113,7 +112,7 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
   Future<void> _openMap(BuildContext context, LocationPing location) async {
     final platform = Theme.of(context).platform;
     final childName = widget.child.displayName;
-    if (!mapIsAvailable(platform)) {
+    if (!ref.read(mapAvailableProvider)(platform)) {
       final uri = platformMapPinUri(
         platform,
         lat: location.lat,
@@ -121,9 +120,9 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
         label: context.l10n.mapPreview,
       );
       try {
-        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+        if (await ref.read(externalMapLauncherProvider)(uri)) return;
       } catch (_) {
-        // The family map shows its existing unavailable state if there is no native handler.
+        // Fall through to the in-app OpenStreetMap view if no native handler is installed.
       }
       if (!context.mounted) return;
     }
@@ -138,6 +137,7 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
     final latest = widget.fix;
     final refused = widget.refused;
     final now = ref.watch(clockProvider)();
@@ -158,40 +158,127 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
           ? l10n.readPermissionRequired
           : location == null
               ? l10n.noLocationYet
-              : l10n.alertShowOnMap,
+              : l10n.locationAddressUnavailable,
     };
-    final style = Theme.of(context).textTheme.bodySmall;
-    final contents = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.location_on_outlined, size: 14),
-        const SizedBox(width: AppSpace.xs),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (location != null && place == null)
-                PlaceNameText(ping: location, style: style, unavailableText: label)
-              else
-                Text(label, style: style),
-              if (location != null)
-                FreshnessLine(timestamp: location.timestamp, style: style),
-            ],
+    final style = theme.textTheme.bodySmall;
+    if (location == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.location_on_outlined,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ),
-        if (location != null) const Icon(Icons.open_in_new, size: 16),
+          const SizedBox(width: AppSpace.xs),
+          Expanded(child: Text(label, style: style)),
+        ],
+      );
+    }
+
+    final placeAndFreshness = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (place == null)
+          PlaceNameText(ping: location, style: style, unavailableText: label)
+        else
+          Text(label, style: style),
+        FreshnessLine(timestamp: location.timestamp, style: style),
       ],
     );
-    if (location == null) return contents;
+
+    Widget buildShowOnMapAffordance({required bool allowFlexText}) => Row(
+          key: ValueKey('child-location-show-on-map-${widget.child.id}'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (allowFlexText)
+              Flexible(
+                child: Text(
+                  l10n.alertShowOnMap,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            else
+              Text(
+                l10n.alertShowOnMap,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            const SizedBox(width: AppSpace.xxs),
+            Icon(
+              Icons.open_in_new,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+          ],
+        );
+
+    final stackAffordance = MediaQuery.sizeOf(context).width < 420 ||
+        MediaQuery.textScalerOf(context).scale(14) > 20;
+
     return Semantics(
       button: true,
       child: InkWell(
         key: ValueKey('child-location-map-${widget.child.id}'),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         onTap: () => _openMap(context, location),
         child: ConstrainedBox(
-          constraints:
-              const BoxConstraints(minHeight: kMinInteractiveDimension),
-          child: contents,
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimension,
+            minWidth: double.infinity,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+            child: stackAffordance
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            placeAndFreshness,
+                            const SizedBox(height: AppSpace.xxs),
+                            buildShowOnMapAffordance(allowFlexText: true),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(child: placeAndFreshness),
+                      const SizedBox(width: AppSpace.sm),
+                      buildShowOnMapAffordance(allowFlexText: false),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

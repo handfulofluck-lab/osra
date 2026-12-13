@@ -179,6 +179,8 @@
   "commandRefusedBackgroundLocation": "{command} tidak terkirim ke {device}: ponsel belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.",
   "commandRefusedLocationPermission": "{command} tidak terkirim ke {device}: ponsel tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.",
   "commandRefusedLockScreen": "Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.",
+  "commandRefusedLockScreenIos": "Buka OSRA Kids di iPhone anak Anda dan izinkan akses ke Durasi Layar.",
+  "commandRefusedLockScreenUnknownDevice": "Buka OSRA Kids di perangkat anak Anda dan selesaikan langkah izin.",
   "commandRefusedWebFilter": "Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.",
   "commandRefusedWebFilterStart": "Jeda internet tidak dapat dimulai di ponsel anak Anda. Buka OSRA Kids di sana dan coba lagi.",
   "commandRefusedUnsupportedCommand": "Perintah ini memerlukan versi OSRA Kids yang lebih baru di ponsel anak Anda.",
@@ -289,7 +291,7 @@
   "commandConsentRevoked": "Persetujuan dicabut",
   "statusConfirmed": "Dikonfirmasi oleh perangkat",
   "statusDelivered": "Terkirim — menunggu konfirmasi perangkat",
-  "statusFailed": "Gagal di perangkat",
+  "statusFailed": "Tidak dapat dijalankan di perangkat",
   "statusExpired": "Kedaluwarsa sebelum terkirim",
   "statusPending": "Tertunda — menunggu perangkat",
   "alertsTitle": "Peringatan",
@@ -867,6 +869,11 @@
   "digestPrefsSendHourLabel": "Jam kirim",
   "alertTitleSos": "SOS ditekan",
   "alertTitleBlockedSite": "Percobaan buka situs diblokir",
+  "alertTitleSuggestiveSite": "Mengunjungi situs web yang mungkin tidak sesuai usianya",
+  "alertBodySuggestiveSite": "{childName} membuka {site}.",
+  "alertActionBlockSite": "Blokir situs ini",
+  "alertActionBlockSiteDone": "Diblokir untuk {childName}",
+  "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
   "blockedSiteDomainLine": "Situs: {domain}",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",
   "alertTitleDailyLimit": "Batas harian tercapai",
@@ -1737,5 +1744,21 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Konten mengkhawatirkan di {app}} other{Konten mengkhawatirkan di {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Konten mengkhawatirkan lainnya untuk {child} di {app}} other{Konten mengkhawatirkan lainnya untuk {child} di {app} ({count})}}",
+  "socialAlertLatestContentAt": "Terbaru {time}",
+  "socialContextFlaggedContentLabel": "Konten ditandai",
+  "alertCategoryHelplineVisit": "Layanan bantuan dan krisis",
+  "alertTitleHelplineVisit": "Layanan bantuan atau krisis dikunjungi",
+  "alertBodyHelplineVisit": "{service} dikunjungi. Layanan ini selalu dapat diakses.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses."
 }

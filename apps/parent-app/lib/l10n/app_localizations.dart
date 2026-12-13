@@ -1194,6 +1194,18 @@ abstract class AppLocalizations {
   /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
 
+  /// No description provided for @commandRefusedLockScreenIos.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.'**
+  String get commandRefusedLockScreenIos;
+
+  /// No description provided for @commandRefusedLockScreenUnknownDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s device and finish the permission steps.'**
+  String get commandRefusedLockScreenUnknownDevice;
+
   /// No description provided for @commandRefusedWebFilter.
   ///
   /// In en, this message translates to:
@@ -1857,7 +1869,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed on device'**
+  /// **'Couldn\'t run on device'**
   String get statusFailed;
 
   /// No description provided for @statusExpired.
@@ -5339,6 +5351,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Blocked site attempted'**
   String get alertTitleBlockedSite;
+
+  /// No description provided for @alertTitleSuggestiveSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited a website that may not suit their age'**
+  String get alertTitleSuggestiveSite;
+
+  /// In-app alert body for an age-inappropriate site visit. The site is a hostname.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened {site}.'**
+  String alertBodySuggestiveSite(String childName, String site);
+
+  /// No description provided for @alertActionBlockSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Block this site'**
+  String get alertActionBlockSite;
+
+  /// Disabled action after the site is present in the child blocked-site rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked for {childName}'**
+  String alertActionBlockSiteDone(String childName);
+
+  /// No description provided for @alertActionBlockSiteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t block this site. Try again.'**
+  String get alertActionBlockSiteFailed;
 
   /// No description provided for @blockedSiteDomainLine.
   ///
@@ -10201,6 +10243,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Buenos Aires'**
   String get tzCityBuenosAires;
+
+  /// Alert title for flagged video/watch/browse content items such as YouTube (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Concerning content on {app}} other{Concerning content on {app}}}'**
+  String socialAlertContentCountTitle(int count, String app);
+
+  /// Follow-up summary wording for additional flagged video/watch/browse content items (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{More concerning content for {child} on {app}} other{More concerning content for {child} on {app} ({count})}}'**
+  String socialAlertMoreContentPush(int count, String child, String app);
+
+  /// Timestamp label for the latest flagged content item on a content app (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Latest {time}'**
+  String socialAlertLatestContentAt(String time);
+
+  /// Header label inside the alert detail preview box for flagged video/watch content (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged content'**
+  String get socialContextFlaggedContentLabel;
+
+  /// No description provided for @alertCategoryHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help and crisis services'**
+  String get alertCategoryHelplineVisit;
+
+  /// No description provided for @alertTitleHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help or crisis service visited'**
+  String get alertTitleHelplineVisit;
+
+  /// Alert body when a child visits a crisis or support helpline (#1811).
+  ///
+  /// In en, this message translates to:
+  /// **'{service} was visited. This service always stays open.'**
+  String alertBodyHelplineVisit(String service);
+
+  /// No description provided for @alertBodyHelplineVisitNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A help or crisis service was visited. This service always stays open.'**
+  String get alertBodyHelplineVisitNoName;
 }
 
 class _AppLocalizationsDelegate
