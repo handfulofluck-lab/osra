@@ -136,7 +136,7 @@
     <string name="c05_pair_connect">ربط</string>
     <string name="c05_pair_scan_qr">مسح رمز QR</string>
     <string name="c05_pair_scan_qr_required">امسح رمز QR من هاتف أهلك للربط.</string>
-    <string name="c05_checks_title">ما الذي يتابعه تطبيق أسرة</string>
+    <string name="c05_checks_title">ما الذي يتابعه تطبيق أسرة للأطفال</string>
     <string name="c05_checks_badge">لا شيء مخفي</string>
     <string name="c05_checks_screen_time_title">وقت شاشتك وروتينك اليومي</string>
     <string name="c05_checks_screen_time_subtitle">مثل الحد اليومي ووقت النوم</string>
@@ -192,7 +192,7 @@
     <string name="c05_cat_chat">الدردشة</string>
     <!-- C-05 (#1208 B7): Arabic Bureau finals for child-facing per-step permission copy (7209156693). -->
     <string name="c05_grant_accessibility_title">خدمة إمكانية الوصول</string>
-    <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة حظر التطبيقات وتطبيق الحدود. لا يعمل تطبيق أسرة بدونها.</string>
+    <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة للأطفال حظر التطبيقات وتطبيق الحدود. لا يعمل التطبيق بدونها.</string>
     <string name="c05_grant_accessibility_button">السماح بخدمة إمكانية الوصول</string>
     <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم «أسرة للأطفال» (قد يظهر باسم «OSRA Kids»)، وفعّل الخدمة.</string>
     <string name="c05_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
@@ -202,24 +202,24 @@
     <string name="c05_grant_overlay_why">يعرض شاشتَي القفل والإيقاف المؤقت فوق التطبيقات الأخرى.</string>
     <string name="c05_grant_overlay_button">السماح بالعرض فوق التطبيقات</string>
     <string name="c05_grant_device_admin_title">مسؤول الجهاز</string>
-    <string name="c05_grant_device_admin_why">يمنع إزالة تطبيق أسرة دون موافقة أهلك.</string>
+    <string name="c05_grant_device_admin_why">يمنع إزالة تطبيق أسرة للأطفال دون موافقة أهلك.</string>
     <string name="c05_grant_device_admin_button">تفعيل مسؤول الجهاز</string>
     <string name="c05_grant_web_filter_title">تصفية المواقع</string>
     <string name="c05_grant_web_filter_why">تحظر المواقع غير الآمنة وتُبقي البحث آمنًا.</string>
     <string name="c05_grant_web_filter_button">السماح بتصفية المواقع</string>
     <string name="c05_grant_location_title">الموقع</string>
-    <string name="c05_grant_location_why">يتيح لأهلك معرفة مكان هذا الهاتف، حتى عندما يكون تطبيق أسرة مغلقًا.</string>
+    <string name="c05_grant_location_why">يتيح لأهلك معرفة مكان هذا الهاتف، حتى عندما يكون تطبيق أسرة للأطفال مغلقًا.</string>
     <string name="c05_grant_location_button">السماح بالموقع طوال الوقت</string>
     <string name="c05_grant_private_dns_title">إعداد DNS الخاص</string>
     <string name="c05_grant_private_dns_why">إذا ضُبط DNS الخاص على مزوّد محدد، يمكن تجاوز تصفية المواقع. لذا يلزم ضبطه على «تلقائي» أو «إيقاف».</string>
     <string name="c05_grant_private_dns_button">فتح إعدادات DNS الخاص</string>
     <string name="c05_grant_battery_title">البطارية</string>
-    <string name="c05_grant_battery_why">تُبقي تطبيق أسرة يعمل في الخلفية، فتصل التغييرات التي يجريها أهلك في وقتها.</string>
+    <string name="c05_grant_battery_why">تُبقي تطبيق أسرة للأطفال يعمل في الخلفية، فتصل التغييرات التي يجريها أهلك في وقتها.</string>
     <string name="c05_grant_battery_button">السماح بالعمل في الخلفية</string>
     <string name="c05_grant_usb_title">تصحيح USB</string>
     <string name="c05_grant_usb_button">فتح خيارات المطوّرين</string>
     <string name="c05_grant_notification_title">الوصول إلى الإشعارات</string>
-    <string name="c05_grant_notification_why">يتيح لتطبيق أسرة فحص الرسائل الواردة من تطبيقات الدردشة حفاظًا على سلامتك.</string>
+    <string name="c05_grant_notification_why">يتيح لتطبيق أسرة للأطفال فحص الرسائل الواردة من تطبيقات الدردشة حفاظًا على سلامتك.</string>
     <string name="c05_grant_notification_button">السماح بالوصول إلى الإشعارات</string>
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
@@ -405,7 +405,7 @@
     <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (proposed Arabic pending Arabic Bureau review on #650). -->
     <string name="miui_battery_part2_badge">الجزء 2 من 2</string>
     <string name="miui_battery_saver_title">البطارية: بدون قيود</string>
-    <string name="miui_battery_saver_why">تم تفعيل التشغيل التلقائي. اختر الآن «بدون قيود» ليبقى تطبيق أسرة يعمل.</string>
+    <string name="miui_battery_saver_why">تم تفعيل التشغيل التلقائي. اختر الآن «بدون قيود» ليبقى تطبيق أسرة للأطفال يعمل.</string>
     <string name="miui_battery_saver_button">فتح إعدادات البطارية</string>
     <string name="miui_battery_confirm_why">تأكّد من تفعيل التشغيل التلقائي واختيار «بدون قيود»، ثم اضغط أدناه لإنهاء هذه الخطوة.</string>
     <string name="miui_battery_reopen_button">فتح إعدادات البطارية مرة أخرى</string>
@@ -575,7 +575,7 @@
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
-    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة بتثبيت تحديثاته</string>
+    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة للأطفال بتثبيت تحديثاته</string>
     <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
     <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
     <!-- #1304: Remove protection reachable in the final UX -->
@@ -604,7 +604,7 @@
     <string name="repair_confirm_cancel">إلغاء</string>
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
-    <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
+    <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة للأطفال بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">يجب أن يتكوّن رمز PIN من %1$s أرقام على الأقل.</string>
