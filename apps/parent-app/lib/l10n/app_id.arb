@@ -1763,5 +1763,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses."
+  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.",
+  "usageArchiveTailLabel": "Sebelum pembaruan zona waktu"
 }

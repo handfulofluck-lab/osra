@@ -6788,4 +6788,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
+
+  @override
+  String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';
 }

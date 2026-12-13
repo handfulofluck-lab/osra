@@ -6448,4 +6448,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'A help or crisis service was visited. This service always stays open.';
+
+  @override
+  String get usageArchiveTailLabel => 'Before time zone update';
 }

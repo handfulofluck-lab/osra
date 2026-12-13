@@ -31,7 +31,20 @@ import {
 } from "../lib/pollCadence.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
-import { activityUsageDay, gateActivityEvents, readFamilyUsageCalendar, recordActivityUsage, recordUsageTelemetry } from "../lib/usageModel.js";
+import {
+  activityUsageDay,
+  gateActivityEvents,
+  readFamilyUsageCalendar,
+  recordActivityUsage,
+  recordUsageTelemetry,
+  recordUsageTelemetryWindows,
+  resolveUsageCutoverInTx,
+} from "../lib/usageModel.js";
+import {
+  ISO_LOCAL_DATE_RE,
+  MAX_USAGE_WINDOWS_PER_BATCH,
+  validateUsageWindows,
+} from "../lib/usageWindows.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { authenticateInternalRequest, HEADER_SIGNATURE, registerRawBodyParser } from "../lib/internalAuth.js";
 import { recordSuggestiveSiteVisit, suggestiveSiteVisitSchema } from "../lib/suggestiveSite.js";
@@ -190,6 +203,30 @@ const TelemetrySchema = z
     // at its pairing value after an OS update. Cleaned like the claim's (`cleanDeviceText`); typed `unknown`
     // like `capabilities` so a bad value is dropped and never rejects the upload beside it.
     osVersion: z.unknown().optional(),
+    // #1729: child's local calendar date at upload time (informational/diagnostic only; Family.timezone remains
+    // the single reporting calendar per ADR-0061) and optional midnight-split usage windows.
+    childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD").optional(),
+    usageWindows: z
+      .array(
+        z.object({
+          windowId: z.string().min(1).max(120),
+          startedAt: z.string().datetime(),
+          endedAt: z.string().datetime(),
+          childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD"),
+          totalMinutes: z.number().int().min(0).max(1440),
+          appUsage: z
+            .array(
+              z.object({
+                packageId: z.string().min(1).max(200),
+                minutes: z.number().int().min(0).max(1440),
+              }),
+            )
+            .max(300)
+            .default([]),
+        }),
+      )
+      .max(MAX_USAGE_WINDOWS_PER_BATCH)
+      .optional(),
   })
   .passthrough();
 
@@ -1239,36 +1276,82 @@ export async function deviceRoutes(app: FastifyInstance) {
       }
     }
 
+    // #1729: validate dated usage windows before caching or mutating rollups.
+    let validatedUsageWindows = null;
+    if (parsed.data.usageWindows && parsed.data.usageWindows.length > 0) {
+      const checked = validateUsageWindows(parsed.data.usageWindows, now);
+      if (!checked.ok) {
+        return reply.status(400).send({ error: "invalid_usage_window", reason: checked.reason });
+      }
+      validatedUsageWindows = checked.windows;
+    }
+
     // `bootedAt`/`bootCount` are device state, not the latest payload: they live on `Device.lastBootAt` /
     // `Device.lastBootCount` (written below) and are read back there, so copying them into the cached blob
     // would be a second source of truth — and a clock-ahead report that was dropped would keep reappearing.
-    const { capabilities: rawCapabilities, bootedAt: _bootedAt, bootCount: _bootCount, osVersion: rawOsVersion, ...telemetryFields } = parsed.data;
+    // `usageWindows` is stripped from the Redis snapshot so multi-day offline batches never bloat the cache.
+    const {
+      capabilities: rawCapabilities,
+      bootedAt: _bootedAt,
+      bootCount: _bootCount,
+      osVersion: rawOsVersion,
+      usageWindows: _usageWindows,
+      ...telemetryFields
+    } = parsed.data;
     const osVersion = reportedOsVersion(rawOsVersion);
     await setJson(`device:${id}:telemetry`, { ...telemetryFields, receivedAt: new Date().toISOString() }, 86400);
 
-    // Issue #830/S1: the per-app split the same uploads already carry. Without this the parent's usage
-    // report has a total and no breakdown on every device, because the only other per-app writer is fed
-    // by persistent activity events and the agent's are all `live` (filtered above by BUG-002).
-    // Precedence, not addition: a transitional client that ever sends both shapes must not have its minutes
-    // written twice. `appUsage` is the array shape this PR first targeted; `perAppMinutes` is what the
-    // Android agent has always sent, and it is the one that reaches a real phone.
-    const appUsageEntries =
-      parsed.data.appUsage && parsed.data.appUsage.length > 0
-        ? parsed.data.appUsage
-        : Object.entries(parsed.data.perAppMinutes ?? {}).map(([packageId, minutes]) => ({ packageId, minutes }));
-    const totalMinutes = parsed.data.totalMinutes ?? 0;
-    if (device?.childId && (totalMinutes > 0 || appUsageEntries.length > 0)) {
+    // Issue #830/S1 & #1729: when `usageWindows` is present and non-empty, ingest usage exclusively from
+    // `usageWindows` (ignoring top-level `totalMinutes`/`appUsage`/`perAppMinutes` so dual-sending clients
+    // never double-count). If persistence fails before commit, return retryable 503 so the child device
+    // retains its sealed pending batch instead of advancing its watermark on a false 2xx (Codex #1837).
+    // Legacy clients omitting `usageWindows` keep the existing best-effort receipt-date path unchanged.
+    if (device?.childId && validatedUsageWindows) {
+      let calendar;
+      let result;
       try {
-        const calendar = await readFamilyUsageCalendar(device.childId);
-        if (!calendar && totalMinutes > 0) {
+        calendar = await readFamilyUsageCalendar(device.childId);
+        result = await recordUsageTelemetryWindows(device.childId, id, validatedUsageWindows, now, calendar);
+      } catch (err) {
+        req.log.warn({ err }, "usage window rollup write failed (telemetry)");
+        return reply.code(503).send({ error: "usage_window_persistence_failed" });
+      }
+      if (result.overlapRejected > 0) {
+        // Claude #1729 ruling: counter-only observability (zero content).
+        req.log.warn(
+          { metric: "telemetry_usage_window_overlap_rejected", count: result.overlapRejected },
+          "telemetry usage window overlap rejected",
+        );
+      }
+      if (!calendar && result.acceptedTodayUtcMinutes > 0) {
+        try {
           const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
           const redis = getRedis();
-          await redis.incrby(childUsageKey, totalMinutes);
+          await redis.incrby(childUsageKey, result.acceptedTodayUtcMinutes);
           await redis.expire(childUsageKey, 86400 * 2);
+        } catch (err) {
+          req.log.warn({ err }, "usage redis cache increment failed after durable window commit");
         }
-        await recordUsageTelemetry(device.childId, id, totalMinutes, appUsageEntries, now, calendar);
-      } catch (err) {
-        req.log.warn({ err }, "usage rollup write failed (telemetry)");
+      }
+    } else {
+      const appUsageEntries =
+        parsed.data.appUsage && parsed.data.appUsage.length > 0
+          ? parsed.data.appUsage
+          : Object.entries(parsed.data.perAppMinutes ?? {}).map(([packageId, minutes]) => ({ packageId, minutes }));
+      const totalMinutes = parsed.data.totalMinutes ?? 0;
+      if (device?.childId && (totalMinutes > 0 || appUsageEntries.length > 0)) {
+        try {
+          const calendar = await readFamilyUsageCalendar(device.childId);
+          if (!calendar && totalMinutes > 0) {
+            const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
+            const redis = getRedis();
+            await redis.incrby(childUsageKey, totalMinutes);
+            await redis.expire(childUsageKey, 86400 * 2);
+          }
+          await recordUsageTelemetry(device.childId, id, totalMinutes, appUsageEntries, now, calendar);
+        } catch (err) {
+          req.log.warn({ err }, "usage rollup write failed (telemetry)");
+        }
       }
     }
 
@@ -1501,25 +1584,44 @@ export async function deviceRoutes(app: FastifyInstance) {
       const datedEvents = persistentEvents.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
       }));
-      const rawRows = datedEvents.map((e) => {
-        const ts = new Date(e.ts);
-        const usageLocalDay = calendar && e.type === "app_usage" ? activityUsageDay(ts, calendar, at) : null;
-        return {
-          childId: device.childId,
-          deviceId: id,
-          ts,
-          type: e.type,
-          payload: e.payload as Prisma.InputJsonValue,
-          ...(usageLocalDay ? { usageLocalDay } : {}),
-        };
-      });
       if (calendar) {
         // Retain the assigned calendar date alongside each raw event and commit both writes together.
+        // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
+        // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
         await prisma.$transaction(async (tx) => {
+          const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
+          const resolvedCalendar = resolvedCutover.startDay
+            ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
+            : calendar;
+          const rawRows = datedEvents.map((e) => {
+            const ts = new Date(e.ts);
+            const usageLocalDay = e.type === "app_usage" ? activityUsageDay(ts, resolvedCalendar, at) : null;
+            return {
+              childId: device.childId,
+              deviceId: id,
+              ts,
+              type: e.type,
+              payload: e.payload as Prisma.InputJsonValue,
+              ...(usageLocalDay ? { usageLocalDay } : {}),
+            };
+          });
           await tx.activityEvent.createMany({ data: rawRows });
-          await recordActivityUsage(device.childId, id, datedEvents, { siteNames, calendar, at, tx });
+          await recordActivityUsage(device.childId, id, datedEvents, {
+            siteNames,
+            calendar: resolvedCalendar,
+            at,
+            tx,
+            cutoverResolved: true,
+          });
         });
       } else {
+        const rawRows = datedEvents.map((e) => ({
+          childId: device.childId,
+          deviceId: id,
+          ts: new Date(e.ts),
+          type: e.type,
+          payload: e.payload as Prisma.InputJsonValue,
+        }));
         await prisma.activityEvent.createMany({ data: rawRows });
         try {
           await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });

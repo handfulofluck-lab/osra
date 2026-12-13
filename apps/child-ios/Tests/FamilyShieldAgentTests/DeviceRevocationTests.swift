@@ -168,7 +168,7 @@ final class DeviceRevocationTests: XCTestCase {
     }
 
     @MainActor
-    func testRevocationRehydratesPersistedRingBeforeClearing() async {
+    func testRevocationRehydratesPersistedRingBeforeClearing() async throws {
         let id = UUID()
         let backend = FakeRingBackend()
         let controller = RingController(backend: backend, store: UserDefaultsRingStore(),
@@ -182,11 +182,13 @@ final class DeviceRevocationTests: XCTestCase {
         UserDefaultsRingStore().save(state)
         await controller.resume()
         XCTAssertNotNil(controller.state)
+        var stopTask: Task<Void, Never>?
         DeviceRevocation.stopRing = {
-            Task { await controller.stopForUnpair() }
+            stopTask = Task { @MainActor in await controller.stopForUnpair() }
         }
         DeviceRevocation.unpair()
-        for _ in 0..<8 { await Task.yield() }
+        let completedStop = try XCTUnwrap(stopTask, "DeviceRevocation.stopRing was never invoked")
+        await completedStop.value
         XCTAssertNil(controller.state)
         XCTAssertNil(UserDefaultsRingStore().load())
     }

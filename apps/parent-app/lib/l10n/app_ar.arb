@@ -2376,5 +2376,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا."
+  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.",
+  "usageArchiveTailLabel": "قبل تحديث المنطقة الزمنية"
 }

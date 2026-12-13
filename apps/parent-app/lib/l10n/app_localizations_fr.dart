@@ -6567,4 +6567,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+
+  @override
+  String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
 }

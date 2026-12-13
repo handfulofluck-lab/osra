@@ -6509,4 +6509,7 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+
+  @override
+  String get usageArchiveTailLabel => 'ٹائم زون اپ ڈیٹ سے پہلے';
 }

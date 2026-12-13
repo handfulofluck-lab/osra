@@ -10309,6 +10309,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A help or crisis service was visited. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
+
+  /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
+  ///
+  /// In en, this message translates to:
+  /// **'Before time zone update'**
+  String get usageArchiveTailLabel;
 }
 
 class _AppLocalizationsDelegate
