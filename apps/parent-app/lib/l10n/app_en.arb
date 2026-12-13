@@ -4355,5 +4355,9 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open."
+  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open.",
+  "usageArchiveTailLabel": "Before time zone update",
+  "@usageArchiveTailLabel": {
+    "description": "Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842)."
+  }
 }

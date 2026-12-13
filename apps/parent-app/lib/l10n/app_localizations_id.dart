@@ -6499,4 +6499,7 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
+
+  @override
+  String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
 }

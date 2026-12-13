@@ -33,6 +33,17 @@ object ScanQueuePolicy {
     const val SOURCE_NOTIFICATION = "notification"
     const val SOURCE_SMS = "sms"
 
+    /** Only provider-unique message IDs may suppress a queued scan permanently. */
+    fun hasDurableOccurrenceIdentity(source: String, occurrenceId: String?): Boolean = when (source) {
+        SOURCE_SMS -> !occurrenceId.isNullOrBlank()
+        SOURCE_NOTIFICATION -> occurrenceId != null &&
+            !occurrenceId.contains(":fallback:") &&
+            NOTIFICATION_TIMESTAMP.find(occurrenceId)?.groupValues?.get(1)?.toLongOrNull()?.let { it > 0L } == true
+        else -> false
+    }
+
+    private val NOTIFICATION_TIMESTAMP = Regex(":(\\d+)(?::\\d+:[0-9a-fA-F]{64})?$")
+
     /**
      * Builds the capture from a notification's fields: [title] is the sender (or the group), the
      * message is the newest of [messages] (MessagingStyle) when present, else [bigText]/[text].
