@@ -109,6 +109,52 @@ public sealed class HelplineFollowUp1827Tests
     }
 
     [Fact]
+    public async Task CompletionInterleavingAcrossConcurrentCallersNeverDoublePosts()
+    {
+        // #1827 / Codex 7666757082: hammer the exact completion boundary where caller A succeeds
+        // and transitions in-flight -> sent while concurrent callers race TrySendOnceAsync for
+        // the same service+day. With a single atomic state map, exactly one POST fires per key.
+        var tracker = new HelplineAlertTracker();
+        var day = new DateTime(2026, 12, 13, 13, 0, 0, DateTimeKind.Utc);
+
+        for (var round = 0; round < 50; round++)
+        {
+            var serviceId = $"childline_round_{round}";
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+
+            var first = Task.Run(() => tracker.TrySendOnceAsync(serviceId, day, async _ =>
+            {
+                Interlocked.Increment(ref calls);
+                entered.TrySetResult(true);
+                return await release.Task;
+            }));
+            await entered.Task;
+
+            var startBarrier = new ManualResetEventSlim(false);
+            var racers = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+            {
+                startBarrier.Wait();
+                return await tracker.TrySendOnceAsync(serviceId, day, _ =>
+                {
+                    Interlocked.Increment(ref calls);
+                    return Task.FromResult(true);
+                });
+            })).ToArray();
+
+            startBarrier.Set();
+            release.SetResult(true);
+
+            var firstResult = await first;
+            var racerResults = await Task.WhenAll(racers);
+            Assert.True(firstResult);
+            Assert.All(racerResults, r => Assert.False(r));
+            Assert.Equal(1, calls);
+        }
+    }
+
+    [Fact]
     public void WebFilterProxyWiresRaiseHelplineAlertThroughHelplineAlertTracker()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

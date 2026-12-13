@@ -105,14 +105,17 @@ public static class HelplinePolicy
 }
 
 /// <summary>
-/// #1827: Per-service per-UTC-day helpline alert tracker for Windows. Marks a day's dedupe key as
-/// sent ONLY after the API POST succeeds (`true`), so a transient network failure retries on the
-/// next visit while concurrent requests for the same service coalesce via `_inFlight`.
+/// #1827: Per-service per-UTC-day helpline alert tracker for Windows. Uses a single atomic
+/// per-key state machine (`StateInFlight` → `StateSent` in place on success; removed only if
+/// still `StateInFlight` on failure/exception) so concurrent requests cannot race between a
+/// sent-map check and an in-flight claim while transient failures still retry on the next visit.
 /// </summary>
 public sealed class HelplineAlertTracker
 {
-    private readonly ConcurrentDictionary<string, byte> _sentByDay = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, byte> _inFlight = new(StringComparer.Ordinal);
+    private const byte StateInFlight = 0;
+    private const byte StateSent = 1;
+
+    private readonly ConcurrentDictionary<string, byte> _stateByDay = new(StringComparer.Ordinal);
 
     public async Task<bool> TrySendOnceAsync(
         string serviceId,
@@ -122,17 +125,14 @@ public sealed class HelplineAlertTracker
         var normalized = serviceId.Trim().ToLowerInvariant();
         if (normalized.Length == 0) return false;
         var key = HelplinePolicy.DedupeKey(normalized, utcNow);
-        if (_sentByDay.ContainsKey(key)) return false;
-        if (!_inFlight.TryAdd(key, 0)) return false;
+        // Single atomic claim: rejects both already-in-flight and already-sent keys with zero
+        // check-then-act window (Codex #1832 7666757082).
+        if (!_stateByDay.TryAdd(key, StateInFlight)) return false;
 
+        var ok = false;
         try
         {
-            var ok = await postAsync(key).ConfigureAwait(false);
-            if (ok)
-            {
-                _sentByDay.TryAdd(key, 0);
-                PruneOldDays(utcNow);
-            }
+            ok = await postAsync(key).ConfigureAwait(false);
             return ok;
         }
         catch
@@ -141,19 +141,27 @@ public sealed class HelplineAlertTracker
         }
         finally
         {
-            _inFlight.TryRemove(key, out _);
+            if (ok)
+            {
+                _stateByDay[key] = StateSent;
+                PruneOldDays(utcNow);
+            }
+            else
+            {
+                _stateByDay.TryRemove(new KeyValuePair<string, byte>(key, StateInFlight));
+            }
         }
     }
 
     private void PruneOldDays(DateTime utcNow)
     {
-        if (_sentByDay.Count <= 256) return;
+        if (_stateByDay.Count <= 256) return;
         var suffix = $":{utcNow:yyyy-MM-dd}";
-        foreach (var existing in _sentByDay.Keys)
+        foreach (var kvp in _stateByDay)
         {
-            if (!existing.EndsWith(suffix, StringComparison.Ordinal))
+            if (kvp.Value == StateSent && !kvp.Key.EndsWith(suffix, StringComparison.Ordinal))
             {
-                _sentByDay.TryRemove(existing, out _);
+                _stateByDay.TryRemove(kvp);
             }
         }
     }
