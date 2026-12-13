@@ -51,9 +51,11 @@ class SearchCapture internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val tracker = YouTubeSearchTracker()
+    private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
     private var lastBrowserReadAt = 0L
+    private var lastAppReadAt = 0L
 
     /**
      * Flip4, 11 Dec: the page address each read finds in a browser's unfocused address bar, offered before the
@@ -66,7 +68,39 @@ class SearchCapture internal constructor(
     @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
 
     init {
-        consent.addListener { paused -> if (paused) tracker.clear() }
+        consent.addListener { paused ->
+            if (paused) {
+                tracker.clear()
+                appTracker.clearDraft()
+            }
+        }
+    }
+
+    /**
+     * #1815: lightweight click signal for submit buttons and search suggestion taps while an in-app
+     * or Google-app search draft is active. Zero tree walk; immediate no-op when no draft is held.
+     */
+    fun onViewClicked(
+        event: AccessibilityEvent,
+        nowMs: Long = System.currentTimeMillis(),
+        foregroundPackage: String? = null,
+    ) {
+        if (consent.isPaused() || !rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
+            appTracker.clearDraft()
+            return
+        }
+        if (!appTracker.hasDraft()) return
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val draftQuery = appTracker.activeDraftQueryFor(pkg) ?: return
+        val source = event.source ?: return
+        try {
+            val signal = AppSearchPolicy.classifyClick(snapshotNode(source), draftQuery)
+            appTracker.onClickSignal(pkg, signal, nowMs)
+        } catch (_: RuntimeException) {
+            // Stale node; never interrupt foreground UI.
+        } finally {
+            runCatching { source.recycle() }
+        }
     }
 
     fun onAccessibilityEvent(
@@ -75,27 +109,50 @@ class SearchCapture internal constructor(
         nowMs: Long = System.currentTimeMillis(),
         foregroundPackage: String? = null,
     ) {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            onViewClicked(event, nowMs = nowMs, foregroundPackage = foregroundPackage)
+            return
+        }
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val target = AppSearchPolicy.classifyPackage(pkg)
         if (consent.isPaused()) {
             tracker.clear()
+            appTracker.clearDraft()
             lastPackage = pkg
-            if (SearchQueryPolicy.isBrowser(pkg) || SearchQueryPolicy.isYoutubeApp(pkg)) {
+            if (target is AppSearchPolicy.Target.Browser ||
+                target is AppSearchPolicy.Target.YoutubeApp ||
+                target is AppSearchPolicy.Target.GoogleApp ||
+                target is AppSearchPolicy.Target.MonitoredApp
+            ) {
                 logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED, nowMs)
             }
             return
         }
         val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
+        val webSearchOn = rules.socialMonitoringEnabled(WEB_SEARCH_KEY)
         if (!youtubeOn) tracker.clear()
+        if (!webSearchOn) appTracker.clearDraft()
         if (pkg != lastPackage) {
-            // Leaving YouTube with a draft still in the field: it was never submitted, so it is dropped (osra#1331).
+            // Leaving YouTube or an app with an uncommitted draft: it was never submitted, so it is dropped (osra#1331).
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
+            appTracker.onPackageChanged(pkg)
             lastPackage = pkg
         }
-        val isYoutube = SearchQueryPolicy.isYoutubeApp(pkg)
-        val isBrowser = !isYoutube && SearchQueryPolicy.isBrowser(pkg)
-        if (!isYoutube && !isBrowser) return
-        if (isYoutube && !youtubeOn) {
+        if (target is AppSearchPolicy.Target.Excluded || target is AppSearchPolicy.Target.Unsupported) return
+        if (target is AppSearchPolicy.Target.YoutubeApp && !youtubeOn) {
             logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            return
+        }
+        if ((target is AppSearchPolicy.Target.GoogleApp ||
+                target is AppSearchPolicy.Target.MonitoredApp ||
+                target is AppSearchPolicy.Target.GenericInApp) && !webSearchOn
+        ) {
+            val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
+                AppSearchPolicy.GENERIC_IN_APP_ENGINE
+            } else {
+                pkg
+            }
+            logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
             return
         }
         val fgOverride = foregroundPackage != null && foregroundPackage != event.packageName?.toString()
@@ -107,14 +164,26 @@ class SearchCapture internal constructor(
             onTier = { rootTier = it },
         )
         try {
-            when {
-                isYoutube -> onYoutube(event, pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
-                isBrowser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+            when (target) {
+                AppSearchPolicy.Target.YoutubeApp -> onYoutube(event, pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                AppSearchPolicy.Target.Browser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                AppSearchPolicy.Target.GoogleApp,
+                is AppSearchPolicy.Target.MonitoredApp,
+                AppSearchPolicy.Target.GenericInApp,
+                -> onAppSearch(event, pkg, target, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                is AppSearchPolicy.Target.Unsupported,
+                AppSearchPolicy.Target.Excluded,
+                -> Unit
             }
         } catch (e: RuntimeException) {
             // A node can go stale between the event and the read; rate-limit and log only fixed exception class name.
             val errType = e.javaClass.simpleName
-            val decision = skipLogThrottle.evaluate("$pkg:read_error:$errType", nowMs)
+            val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
+                AppSearchPolicy.GENERIC_IN_APP_ENGINE
+            } else {
+                pkg
+            }
+            val decision = skipLogThrottle.evaluate("$diagPkg:read_error:$errType", nowMs)
             if (decision.emit) {
                 Log.w(TAG, SearchCaptureDiagPolicy.formatReadError(errType))
             }
@@ -460,6 +529,141 @@ class SearchCapture internal constructor(
     }
 
     /**
+     * #1815: committed search capture for the Google app, supported monitored apps, and scoped generic
+     * third-party apps. Never emits raw keystrokes, never exposes generic package names on wire or logs.
+     */
+    private fun onAppSearch(
+        event: AccessibilityEvent,
+        pkg: String,
+        target: AppSearchPolicy.Target,
+        root: () -> AccessibilityNodeInfo?,
+        rootTier: () -> AccessibilityRootHelper.RootTier,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ) {
+        val isStateChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val diagPkg = if (target is AppSearchPolicy.Target.GenericInApp) {
+            AppSearchPolicy.GENERIC_IN_APP_ENGINE
+        } else {
+            pkg
+        }
+
+        // Fast path: when event.source is itself a focused search field, update the draft without walking the whole tree.
+        val source = event.source
+        if (source != null) {
+            try {
+                val snap = snapshotNode(source)
+                if (snap.isFocused && AppSearchPolicy.isSearchInputField(snap, target)) {
+                    val obs = AppSearchPolicy.ScreenObservation(
+                        focusedSearchField = snap,
+                        focusedSearchQuery = AppSearchPolicy.extractFieldQuery(snap, target),
+                        unfocusedSearchEchoes = emptyList(),
+                        sameEditableStillPresent = false,
+                        hasResultsIndicator = false,
+                        googleDirectQuery = null,
+                    )
+                    appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                    return
+                }
+            } finally {
+                runCatching { source.recycle() }
+            }
+        }
+
+        // Throttle idle content ticks in generic apps when no draft is active.
+        if (target is AppSearchPolicy.Target.GenericInApp &&
+            !appTracker.hasDraftFor(pkg) &&
+            !isStateChange &&
+            SearchCaptureDiagPolicy.shouldThrottleBrowserRead(lastAppReadAt, nowMs, APP_IDLE_READ_INTERVAL_MS)
+        ) {
+            return
+        }
+
+        val r = root() ?: run {
+            if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
+                logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+            }
+            return
+        }
+        try {
+            val rootPkg = r.packageName?.toString()
+            if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, rootPkg)) {
+                if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
+                    logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs, foreignPkg = rootPkg)
+                }
+                return
+            }
+            lastAppReadAt = nowMs
+            val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
+            collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
+            val observation = AppSearchPolicy.observeScreen(
+                target = target,
+                nodes = snapshots,
+                activeDraftViewId = appTracker.activeDraftViewIdFor(pkg),
+            )
+            val captured = appTracker.onScreenObserved(
+                packageId = pkg,
+                target = target,
+                observation = observation,
+                isWindowStateChanged = isStateChange,
+                nowMs = nowMs,
+            ) ?: return
+            Log.i(
+                TAG,
+                SearchCaptureDiagPolicy.formatCaptured(
+                    engine = captured.engine,
+                    source = captured.source,
+                    rootTier = rootTier().wire,
+                    fgOverride = fgOverride,
+                ),
+            )
+            send(captured.query, captured.engine)
+        } finally {
+            runCatching { r.recycle() }
+        }
+    }
+
+    private fun collectAppSnapshots(
+        node: AccessibilityNodeInfo,
+        out: MutableList<AppSearchPolicy.NodeSnapshot>,
+        depth: Int,
+        visited: IntArray,
+    ) {
+        if (depth > MAX_APP_DEPTH || visited[0] >= MAX_APP_NODES) return
+        visited[0] += 1
+        if (!node.isVisibleToUser) return
+        out.add(snapshotNode(node))
+        for (i in 0 until node.childCount) {
+            if (visited[0] >= MAX_APP_NODES) return
+            val child = node.getChild(i) ?: continue
+            collectAppSnapshots(child, out, depth + 1, visited)
+        }
+    }
+
+    private fun snapshotNode(node: AccessibilityNodeInfo): AppSearchPolicy.NodeSnapshot {
+        val roleDesc = runCatching {
+            node.extras?.getCharSequence(ROLE_DESCRIPTION_KEY)?.toString()
+        }.getOrNull()
+        val multiLine = runCatching { node.isMultiLine }.getOrDefault(false)
+        val inputType = runCatching { node.inputType }.getOrDefault(0)
+        return AppSearchPolicy.NodeSnapshot(
+            viewId = node.viewIdResourceName,
+            className = node.className?.toString(),
+            text = node.text?.toString(),
+            hintText = node.hintText?.toString(),
+            contentDescription = node.contentDescription?.toString(),
+            roleDescription = roleDesc,
+            isEditable = node.isEditable,
+            isFocused = node.isFocused,
+            isPassword = node.isPassword,
+            isVisibleToUser = node.isVisibleToUser,
+            isMultiLine = multiLine,
+            inputType = inputType,
+            isClickable = node.isClickable,
+        )
+    }
+
+    /**
      * A YouTube results page stays under the parent's YouTube switch; a web engine's results page goes under the
      * web-search switch (#1436, absent means on, like every social switch). Same dedupe for both.
      */
@@ -477,8 +681,15 @@ class SearchCapture internal constructor(
             return
         }
         // YouTube keeps the bare query as its dedupe key, so the app field and a browser results page share it.
+        // #1815: browser Google searches also share a 60 s cross-surface dedupe scope with the Google app.
         val dedupeKey = if (search.engine == YOUTUBE_ENGINE) search.query else "${search.engine}:${search.query}"
-        if (tracker.accept(dedupeKey, nowMs)) {
+        val accepted = if (search.engine == GOOGLE_ENGINE) {
+            appTracker.accept(AppSearchPolicy.GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE, search.query, nowMs) &&
+                tracker.accept(dedupeKey, nowMs)
+        } else {
+            tracker.accept(dedupeKey, nowMs)
+        }
+        if (accepted) {
             Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
             send(search.query, search.engine)
         } else {
@@ -583,12 +794,16 @@ class SearchCapture internal constructor(
     private companion object {
         const val TAG = "SearchCapture"
         const val YOUTUBE_ENGINE = "youtube"
+        const val GOOGLE_ENGINE = "google"
         const val YOUTUBE_APP_KEY = "youtube"
         /** #1436: the parent's switch for web search engines (Google, Bing, …); absent means on. */
         const val WEB_SEARCH_KEY = "web_search"
         const val BROWSER_READ_INTERVAL_MS = 750L
+        const val APP_IDLE_READ_INTERVAL_MS = 200L
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
+        const val MAX_APP_DEPTH = 18
+        const val MAX_APP_NODES = 160
         const val MAX_CANDIDATES = 40
         const val MAX_PAGE_DEPTH = 20
         const val MAX_PAGE_NODES = 250

@@ -5373,6 +5373,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Une recherche inquiétante a été faite dans une application.';
+
+  @override
+  String get searchSourceGoogleApp => 'Application Google';
+
+  @override
+  String get searchSourceInApp => 'Recherche dans l’application';
+
+  @override
   String get searchAlertSearchedLabel => 'Terme recherché';
 
   @override

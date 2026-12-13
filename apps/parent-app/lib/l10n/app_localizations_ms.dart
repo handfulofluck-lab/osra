@@ -5326,6 +5326,16 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Carian yang membimbangkan telah dibuat dalam apl.';
+
+  @override
+  String get searchSourceGoogleApp => 'Apl Google';
+
+  @override
+  String get searchSourceInApp => 'Carian dalam apl';
+
+  @override
   String get searchAlertSearchedLabel => 'Dicari';
 
   @override

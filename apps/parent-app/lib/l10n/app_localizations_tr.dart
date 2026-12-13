@@ -5319,6 +5319,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Bir uygulamanın içinde endişe verici bir arama yapıldı.';
+
+  @override
+  String get searchSourceGoogleApp => 'Google uygulaması';
+
+  @override
+  String get searchSourceInApp => 'Uygulama içi arama';
+
+  @override
   String get searchAlertSearchedLabel => 'Aranan';
 
   @override

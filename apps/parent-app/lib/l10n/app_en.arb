@@ -3606,6 +3606,18 @@
       }
     }
   },
+  "alertBodySearchFlaggedInApp": "A concerning search was made inside an app.",
+  "@alertBodySearchFlaggedInApp": {
+    "description": "#1815: flagged-search alert body when the source is generic in-app search (never exposes a raw package name)."
+  },
+  "searchSourceGoogleApp": "Google app",
+  "@searchSourceGoogleApp": {
+    "description": "#1815: label for searches made in the Google Android app or home-screen Google search bar."
+  },
+  "searchSourceInApp": "In-app search",
+  "@searchSourceInApp": {
+    "description": "#1815: label for searches made inside a third-party app without a dedicated named source key."
+  },
   "searchAlertSearchedLabel": "Searched",
   "searchAlertMoreSearches": "{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}",
   "@searchAlertMoreSearches": {

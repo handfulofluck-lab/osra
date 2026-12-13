@@ -257,8 +257,11 @@ String formatGeneralAlertBody(
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
+        if (engine.trim().toLowerCase() == 'in_app') {
+          return l10n.alertBodySearchFlaggedInApp;
+        }
         return l10n.alertBodySearchFlagged(
-          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+          firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
     case 'alertBodyWebThreat':

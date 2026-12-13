@@ -1,0 +1,728 @@
+package com.familyshield.agent.social
+
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.SearchEventDto
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito
+
+class AppAndGoogleSearch1815Test {
+
+    private fun buildCapture(
+        posted: CopyOnWriteArrayList<SearchEventDto>,
+        latch: CountDownLatch = CountDownLatch(1),
+        webSearchEnabled: () -> Boolean = { true },
+        youtubeEnabled: () -> Boolean = { true },
+        consentPaused: () -> Boolean = { false },
+    ): SearchCapture {
+        val api = java.lang.reflect.Proxy.newProxyInstance(
+            ApiService::class.java.classLoader,
+            arrayOf(ApiService::class.java),
+        ) { _, method, args ->
+            if (method.name == "postSearchEvent") {
+                posted.add(args[0] as SearchEventDto)
+                latch.countDown()
+                retrofit2.Response.success(201, """{"flagged":false,"severity":"info"}""".toResponseBody())
+            } else {
+                throw UnsupportedOperationException("Unexpected ApiService call: ${method.name}")
+            }
+        } as ApiService
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val consent = Mockito.mock(ConsentState::class.java)
+        Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused() }
+        Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenAnswer { webSearchEnabled() }
+        Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenAnswer { youtubeEnabled() }
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.childId()).thenReturn("child-1")
+            Mockito.`when`(settings.deviceId()).thenReturn("device-1")
+        }
+        return SearchCapture(api, settings, rules, consent, Dispatchers.Unconfined)
+    }
+
+    private fun mockNode(
+        pkg: String,
+        viewId: String? = null,
+        className: String = "android.widget.TextView",
+        text: String? = null,
+        contentDescription: String? = null,
+        hintText: String? = null,
+        focused: Boolean = false,
+        editable: Boolean = false,
+        password: Boolean = false,
+        visible: Boolean = true,
+        multiLine: Boolean = false,
+        inputType: Int = 0,
+        clickable: Boolean = false,
+        children: List<AccessibilityNodeInfo> = emptyList(),
+        byViewId: Map<String, List<AccessibilityNodeInfo>> = emptyMap(),
+    ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
+        Mockito.`when`(packageName).thenReturn(pkg)
+        Mockito.`when`(viewIdResourceName).thenReturn(viewId)
+        Mockito.`when`(this.className).thenReturn(className)
+        Mockito.`when`(this.text).thenReturn(text)
+        Mockito.`when`(this.contentDescription).thenReturn(contentDescription)
+        Mockito.`when`(this.hintText).thenReturn(hintText)
+        Mockito.`when`(isFocused).thenReturn(focused)
+        Mockito.`when`(isEditable).thenReturn(editable)
+        Mockito.`when`(isPassword).thenReturn(password)
+        Mockito.`when`(isVisibleToUser).thenReturn(visible)
+        Mockito.`when`(isMultiLine).thenReturn(multiLine)
+        Mockito.`when`(this.inputType).thenReturn(inputType)
+        Mockito.`when`(isClickable).thenReturn(clickable)
+        Mockito.`when`(childCount).thenReturn(children.size)
+        children.forEachIndexed { index, child -> Mockito.`when`(getChild(index)).thenReturn(child) }
+        Mockito.`when`(findAccessibilityNodeInfosByViewId(anyString())).thenAnswer { inv ->
+            val id = inv.getArgument<String>(0)
+            byViewId[id] ?: emptyList<AccessibilityNodeInfo>()
+        }
+    }
+
+    private fun mockEvent(
+        pkg: String,
+        eventType: Int = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+        source: AccessibilityNodeInfo? = null,
+    ): AccessibilityEvent = Mockito.mock(AccessibilityEvent::class.java).apply {
+        Mockito.`when`(packageName).thenReturn(pkg)
+        Mockito.`when`(this.eventType).thenReturn(eventType)
+        Mockito.`when`(this.source).thenReturn(source)
+    }
+
+    @Test
+    fun `google app direct results screen captures committed query as google_app`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val pill = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_search_box",
+                className = "android.widget.TextView",
+                text = "vape",
+                focused = false,
+            )
+            val webView = mockNode(
+                pkg = pkg,
+                className = "android.webkit.WebView",
+                text = "vape - Google Search",
+            )
+            val root = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(pill, webView))
+
+            capture.onAccessibilityEvent(mockEvent(pkg), { root }, nowMs = 10_000L, foregroundPackage = pkg)
+
+            assertTrue("expected Google app direct results capture", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("vape", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `google app discover homepage without loaded results WebView stays silent`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val pill = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_search_box",
+                className = "android.widget.TextView",
+                text = "Search",
+                focused = false,
+            )
+            val headline = mockNode(
+                pkg = pkg,
+                className = "android.widget.TextView",
+                text = "Breaking news headline",
+            )
+            val root = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(pill, headline))
+
+            capture.onAccessibilityEvent(mockEvent(pkg), { root }, nowMs = 10_000L, foregroundPackage = pkg)
+            assertEquals(0, posted.size)
+        }
+    }
+
+    @Test
+    fun `google app draft submitted then handed off to Chrome Custom Tab within 60s dedupes to one search`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val googlePkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val chromePkg = "com.android.chrome"
+
+            // Step 0: home-screen launcher is excluded (widget tap transitions to Google app SearchActivity).
+            assertEquals(AppSearchPolicy.Target.Excluded, AppSearchPolicy.classifyPackage("com.sec.android.app.launcher"))
+
+            // Step 1: typing in Google app search box (draft only -> 0 posted).
+            val focusedBox = mockNode(
+                pkg = googlePkg,
+                viewId = "$googlePkg:id/search_box",
+                className = "android.widget.EditText",
+                text = "vape pen",
+                hintText = "Search",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(googlePkg, source = focusedBox),
+                { mockNode(googlePkg, children = listOf(focusedBox)) },
+                nowMs = 1_000L,
+                foregroundPackage = googlePkg,
+            )
+            assertEquals(0, posted.size)
+
+            // Step 2: submit in Google app -> results WebView -> emits google_app once.
+            val resultsPill = mockNode(
+                pkg = googlePkg,
+                viewId = "$googlePkg:id/googleapp_search_box",
+                className = "android.widget.TextView",
+                text = "vape pen",
+                focused = false,
+            )
+            val webView = mockNode(
+                pkg = googlePkg,
+                className = "android.webkit.WebView",
+                text = "vape pen - Google Search",
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(googlePkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(googlePkg, children = listOf(resultsPill, webView)) },
+                nowMs = 2_000L,
+                foregroundPackage = googlePkg,
+            )
+            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("vape pen", posted[0].query)
+
+            // Step 3: handoff to Chrome Custom Tab 3 seconds later with same query -> deduped across google surfaces!
+            val urlBar = mockNode(
+                pkg = chromePkg,
+                viewId = "$chromePkg:id/url_bar",
+                className = "android.widget.EditText",
+                text = "https://www.google.com/search?q=vape+pen",
+                focused = false,
+            )
+            val chromeRoot = mockNode(
+                pkg = chromePkg,
+                byViewId = mapOf("$chromePkg:id/url_bar" to listOf(urlBar)),
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(chromePkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { chromeRoot },
+                nowMs = 5_000L,
+                foregroundPackage = chromePkg,
+            )
+            assertEquals("Chrome handoff within 60s must dedupe against Google app", 1, posted.size)
+
+            // Step 4: after 61 seconds, a fresh Google app search for the same query is accepted again.
+            capture.onAccessibilityEvent(
+                mockEvent(googlePkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(googlePkg, children = listOf(resultsPill, webView)) },
+                nowMs = 66_000L,
+                foregroundPackage = googlePkg,
+            )
+            assertEquals(2, posted.size)
+            assertEquals("google_app", posted[1].engine)
+        }
+    }
+
+    @Test
+    fun `google images host URL and elided Custom Tab parse as google search while homepage stays null`() {
+        val parsedHost = SearchQueryPolicy.searchResultsQuery("https://images.google.com/search?q=vape+pen&udm=2")
+        assertNotNull("images.google.com/search?q=... should parse as google", parsedHost)
+        assertEquals("google", parsedHost!!.engine)
+        assertEquals("vape pen", parsedHost.query)
+
+        val parsedTbm = SearchQueryPolicy.searchResultsQuery("https://www.google.com/search?q=vape+pen&tbm=isch")
+        assertNotNull(parsedTbm)
+        assertEquals("google", parsedTbm!!.engine)
+        assertEquals("vape pen", parsedTbm.query)
+
+        assertNull("images.google.com homepage must not parse as a search", SearchQueryPolicy.searchResultsQuery("https://images.google.com/"))
+
+        val elidedEn = SearchQueryPolicy.hostOnlyBrowserSearch(
+            packageId = "com.android.chrome",
+            viewId = "com.android.chrome:id/url_bar",
+            addressBarText = "images.google.com",
+            signals = SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("vape pen - Google Images")),
+        )
+        assertNotNull(elidedEn)
+        assertEquals("google", elidedEn!!.engine)
+        assertEquals("vape pen", elidedEn.query)
+
+        val elidedAr = SearchQueryPolicy.hostOnlyBrowserSearch(
+            packageId = "com.android.chrome",
+            viewId = "com.android.chrome:id/url_bar",
+            addressBarText = "images.google.ae",
+            signals = SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf("فيب - صور Google")),
+        )
+        assertNotNull(elidedAr)
+        assertEquals("google", elidedAr!!.engine)
+        assertEquals("فيب", elidedAr.query)
+
+        assertNull(
+            "bare Google Images title must stay silent",
+            SearchQueryPolicy.resultsTitleSearch("Google Images", expectedEngine = "google"),
+        )
+    }
+
+    @Test
+    fun `instagram committed search captures as instagram`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = "com.instagram.android"
+
+            val focusedField = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/action_bar_search_edit_text",
+                className = "android.widget.EditText",
+                text = "smoking",
+                hintText = "Search",
+                focused = true,
+                editable = true,
+            )
+            val typingRoot = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(focusedField))
+            capture.onAccessibilityEvent(mockEvent(pkg, source = focusedField), { typingRoot }, nowMs = 1_000L, foregroundPackage = pkg)
+            assertEquals(0, posted.size)
+
+            val unfocusedBar = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/action_bar_search_edit_text",
+                className = "android.widget.EditText",
+                text = "smoking",
+                hintText = "Search",
+                focused = false,
+                editable = true,
+            )
+            val tabs = mockNode(pkg = pkg, className = "com.google.android.material.tabs.TabLayout")
+            val resultsRoot = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(unfocusedBar, tabs))
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { resultsRoot },
+                nowMs = 2_000L,
+                foregroundPackage = pkg,
+            )
+
+            assertTrue("expected Instagram search capture", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("instagram", posted[0].engine)
+            assertEquals("smoking", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `all 14 MonitoredApps keys are explicitly classified and roblox plus facebook_lite fail closed`() {
+        val samplePackagesByKey = mapOf(
+            "youtube" to "com.google.android.youtube",
+            "whatsapp" to "com.whatsapp",
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "line" to "jp.naver.line.android",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "roblox" to "com.roblox.client",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS, samplePackagesByKey.keys)
+
+        assertEquals(AppSearchPolicy.Target.YoutubeApp, AppSearchPolicy.classifyPackage("com.google.android.youtube"))
+        assertEquals(AppSearchPolicy.Target.Unsupported("roblox"), AppSearchPolicy.classifyPackage("com.roblox.client"))
+        assertEquals(AppSearchPolicy.Target.Unsupported("facebook_lite"), AppSearchPolicy.classifyPackage("com.facebook.lite"))
+
+        val supportedNonYoutube = samplePackagesByKey.filterKeys { it !in setOf("youtube", "roblox", "facebook_lite") }
+        assertEquals(11, supportedNonYoutube.size)
+
+        Mockito.mockStatic(Log::class.java).use {
+            // Unsupported apps (Roblox, Facebook Lite) never emit even with a search-looking EditText.
+            for (unsupportedPkg in listOf("com.roblox.client", "com.facebook.lite")) {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val field = mockNode(
+                    pkg = unsupportedPkg,
+                    viewId = "$unsupportedPkg:id/search_input",
+                    className = "android.widget.EditText",
+                    text = "free robux",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(mockEvent(unsupportedPkg, source = field), { mockNode(unsupportedPkg, children = listOf(field)) }, nowMs = 1_000L, foregroundPackage = unsupportedPkg)
+                val submitBtn = mockNode(pkg = unsupportedPkg, viewId = "$unsupportedPkg:id/search_go_btn", contentDescription = "Search", clickable = true)
+                capture.onAccessibilityEvent(mockEvent(unsupportedPkg, eventType = AccessibilityEvent.TYPE_VIEW_CLICKED, source = submitBtn), { null }, nowMs = 1_500L, foregroundPackage = unsupportedPkg)
+                val resultsBar = mockNode(pkg = unsupportedPkg, viewId = "$unsupportedPkg:id/search_input", className = "android.widget.TextView", text = "free robux", focused = false)
+                capture.onAccessibilityEvent(mockEvent(unsupportedPkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED), { mockNode(unsupportedPkg, children = listOf(resultsBar)) }, nowMs = 2_000L, foregroundPackage = unsupportedPkg)
+                assertEquals("$unsupportedPkg must fail closed as unsupported", 0, posted.size)
+            }
+
+            // All 11 non-YouTube supported monitored apps capture committed searches under their exact engine key.
+            for ((expectedKey, pkg) in supportedNonYoutube) {
+                val target = AppSearchPolicy.classifyPackage(pkg)
+                assertTrue("$pkg should classify as MonitoredApp", target is AppSearchPolicy.Target.MonitoredApp)
+                assertEquals(expectedKey, (target as AppSearchPolicy.Target.MonitoredApp).config.engine)
+
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val latch = CountDownLatch(1)
+                val capture = buildCapture(posted, latch)
+
+                val searchField = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_input",
+                    className = "android.widget.EditText",
+                    text = "study tips",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(mockEvent(pkg, source = searchField), { mockNode(pkg, children = listOf(searchField)) }, nowMs = 1_000L, foregroundPackage = pkg)
+                assertEquals(0, posted.size)
+
+                // Explicit suggestion tap (works on both conservative chat apps and standard apps).
+                val suggestion = mockNode(
+                    pkg = pkg,
+                    className = "android.widget.TextView",
+                    text = "study tips math",
+                    clickable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_VIEW_CLICKED, source = suggestion),
+                    { null },
+                    nowMs = 1_500L,
+                    foregroundPackage = pkg,
+                )
+                val resultsText = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_input",
+                    className = "android.widget.TextView",
+                    text = "study tips math",
+                    focused = false,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(resultsText)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                assertTrue("expected capture for $expectedKey", latch.await(2, TimeUnit.SECONDS))
+                assertEquals(1, posted.size)
+                assertEquals(expectedKey, posted[0].engine)
+                assertEquals("study tips math", posted[0].query)
+            }
+        }
+    }
+
+    @Test
+    fun `codex case 1 - abandoned search with unchanged unfocused echo stays silent while genuine submit captures`() {
+        Mockito.mockStatic(Log::class.java).use {
+            for (pair in listOf(
+                "com.instagram.android" to "instagram",
+                "com.amazon.mShop.android.shopping" to "in_app",
+            )) {
+                val (pkg, expectedEngine) = pair
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+
+                // User types a draft in the search EditText.
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "vape pen",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals(0, posted.size)
+
+                // User dismisses keyboard / taps outside: exact same EditText stays visible with isFocused=false
+                // and unchanged text, with NO submit click and NO results container/tabs/WebView.
+                val unfocusedSameEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "vape pen",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedSameEdit)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedSameEdit)) },
+                    nowMs = 2_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("abandoned blur with unchanged echo in $pkg must NOT emit", 0, posted.size)
+
+                // Now the user genuinely submits the exact same text with an explicit submit button click.
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit)) },
+                    nowMs = 4_000L,
+                    foregroundPackage = pkg,
+                )
+                val submitBtn = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_go_btn",
+                    className = "android.widget.ImageButton",
+                    contentDescription = "Search",
+                    clickable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_VIEW_CLICKED, source = submitBtn),
+                    { null },
+                    nowMs = 4_300L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedSameEdit)) },
+                    nowMs = 4_600L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("genuine submit with same text in $pkg must capture once", 1, posted.size)
+                assertEquals(expectedEngine, posted[0].engine)
+                assertEquals("vape pen", posted[0].query)
+            }
+        }
+    }
+
+    @Test
+    fun `codex case 2 - generic in_app dedupes per package before collapsing wire engine to in_app`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted, latch = CountDownLatch(2))
+            val appOne = "com.amazon.mShop.android.shopping"
+            val appTwo = "com.pinterest"
+
+            fun runSearch(pkg: String, query: String, baseMs: Long) {
+                val field = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = query,
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(mockEvent(pkg, source = field), { mockNode(pkg, children = listOf(field)) }, nowMs = baseMs, foregroundPackage = pkg)
+                val resultsBar = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_bar_text",
+                    className = "android.widget.TextView",
+                    text = query,
+                    focused = false,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(resultsBar)) },
+                    nowMs = baseMs + 500L,
+                    foregroundPackage = pkg,
+                )
+            }
+
+            // 1. Committed query in appOne -> captured as in_app.
+            runSearch(appOne, "vape", 1_000L)
+            assertEquals(1, posted.size)
+            assertEquals("in_app", posted[0].engine)
+            assertEquals("vape", posted[0].query)
+
+            // 2. Repeated same query in appOne within 60 s -> deduped!
+            runSearch(appOne, "vape", 10_000L)
+            assertEquals("same query in same generic app within 60s must dedupe", 1, posted.size)
+
+            // 3. Identical query in appTwo within 60 s -> accepted as a second in_app search!
+            runSearch(appTwo, "vape", 20_000L)
+            assertEquals("same query in a different generic app must NOT be suppressed", 2, posted.size)
+            assertEquals("in_app", posted[1].engine)
+            assertEquals("vape", posted[1].query)
+        }
+    }
+
+    @Test
+    fun `hard exclusions block password fields, chat composers, multiline boxes, and excluded system packages`() {
+        val excludedPackages = listOf(
+            "com.familyshield.agent",
+            "com.familyshield.agent.debug",
+            "android",
+            "com.android.settings",
+            "com.android.systemui",
+            "com.google.android.gms",
+            "com.google.android.inputmethod.latin",
+            "com.sec.android.app.launcher",
+            "com.miui.home",
+            "com.google.android.apps.nexuslauncher",
+            "com.google.android.dialer",
+            "com.google.android.contacts",
+            "com.google.android.apps.messaging",
+            "com.google.android.gm",
+            "com.x8bit.bitwarden",
+            "com.agilebits.onepassword",
+            "com.google.android.packageinstaller",
+            "com.google.android.apps.youtube.kids",
+        )
+        for (pkg in excludedPackages) {
+            assertEquals("$pkg must be excluded", AppSearchPolicy.Target.Excluded, AppSearchPolicy.classifyPackage(pkg))
+        }
+
+        val target = AppSearchPolicy.Target.GenericInApp
+        // Password flag
+        assertFalse(
+            AppSearchPolicy.isSearchInputField(
+                AppSearchPolicy.NodeSnapshot(viewId = "app:id/search_input", isEditable = true, isPassword = true, hintText = "Search"),
+                target,
+            ),
+        )
+        // Password inputType (TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_PASSWORD = 0x81)
+        assertFalse(
+            AppSearchPolicy.isSearchInputField(
+                AppSearchPolicy.NodeSnapshot(viewId = "app:id/search_input", isEditable = true, inputType = 0x81, hintText = "Search"),
+                target,
+            ),
+        )
+        // Multi-line composer
+        assertFalse(
+            AppSearchPolicy.isSearchInputField(
+                AppSearchPolicy.NodeSnapshot(viewId = "app:id/search_input", isEditable = true, isMultiLine = true, hintText = "Search"),
+                target,
+            ),
+        )
+        // Chat composer in WhatsApp
+        val whatsapp = AppSearchPolicy.classifyPackage("com.whatsapp")
+        assertFalse(
+            AppSearchPolicy.isSearchInputField(
+                AppSearchPolicy.NodeSnapshot(viewId = "com.whatsapp:id/entry", isEditable = true, hintText = "Message"),
+                whatsapp,
+            ),
+        )
+        // Bare EditText without search signal
+        assertFalse(
+            AppSearchPolicy.isSearchInputField(
+                AppSearchPolicy.NodeSnapshot(viewId = "com.example.shop:id/coupon_code", isEditable = true, hintText = "Promo code"),
+                target,
+            ),
+        )
+    }
+
+    @Test
+    fun `redaction, web_search opt-out, consent pause, and zero-leak logcat hold for generic in_app`() {
+        val logLines = CopyOnWriteArrayList<String>()
+        Mockito.mockStatic(Log::class.java).use { mockedLog ->
+            mockedLog.`when`<Int> { Log.i(anyString(), anyString()) }.thenAnswer { inv ->
+                logLines.add(inv.getArgument<String>(1))
+                0
+            }
+            mockedLog.`when`<Int> { Log.w(anyString(), anyString()) }.thenAnswer { inv ->
+                logLines.add(inv.getArgument<String>(1))
+                0
+            }
+
+            var webSearchOn = true
+            var paused = false
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(
+                posted = posted,
+                webSearchEnabled = { webSearchOn },
+                consentPaused = { paused },
+            )
+            val pkg = "com.secret.shopping.app"
+            val rawQuery = "call +971501234567 canary-1815-secret"
+
+            // 1. Redaction + zero-leak logcat on committed generic search.
+            val field = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/search_edit_text",
+                className = "android.widget.EditText",
+                text = rawQuery,
+                hintText = "Search",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(mockEvent(pkg, source = field), { mockNode(pkg, children = listOf(field)) }, nowMs = 1_000L, foregroundPackage = pkg)
+            val resultsBar = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/search_bar_text",
+                className = "android.widget.TextView",
+                text = rawQuery,
+                focused = false,
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(pkg, children = listOf(resultsBar)) },
+                nowMs = 2_000L,
+                foregroundPackage = pkg,
+            )
+            assertEquals(1, posted.size)
+            assertEquals("in_app", posted[0].engine)
+            assertFalse("phone number must be redacted before upload", posted[0].query.contains("971501234567"))
+            assertTrue("expected redaction token", posted[0].query.contains("[phone]"))
+
+            assertTrue("expected diagnostic log lines", logLines.isNotEmpty())
+            for (line in logLines) {
+                assertFalse("raw query must never appear in logcat: $line", line.contains("canary-1815-secret"))
+                assertFalse("generic package name must never appear in logcat: $line", line.contains(pkg))
+            }
+
+            // 2. web_search=false blocks capture and drops any active draft.
+            webSearchOn = false
+            val field2 = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/search_edit_text",
+                className = "android.widget.EditText",
+                text = "blocked query",
+                hintText = "Search",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(mockEvent(pkg, source = field2), { mockNode(pkg, children = listOf(field2)) }, nowMs = 5_000L, foregroundPackage = pkg)
+            val results2 = mockNode(pkg = pkg, viewId = "$pkg:id/search_bar_text", className = "android.widget.TextView", text = "blocked query", focused = false)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED), { mockNode(pkg, children = listOf(results2)) }, nowMs = 6_000L, foregroundPackage = pkg)
+            assertEquals("web_search=false must block in_app capture", 1, posted.size)
+
+            // 3. Consent paused clears an active draft so resuming never sends the abandoned draft.
+            webSearchOn = true
+            capture.onAccessibilityEvent(mockEvent(pkg, source = field2), { mockNode(pkg, children = listOf(field2)) }, nowMs = 8_000L, foregroundPackage = pkg)
+            paused = true
+            capture.onAccessibilityEvent(mockEvent(pkg), { mockNode(pkg, children = listOf(results2)) }, nowMs = 9_000L, foregroundPackage = pkg)
+            paused = false
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED), { mockNode(pkg, children = listOf(results2)) }, nowMs = 10_000L, foregroundPackage = pkg)
+            assertEquals("draft cleared during consent pause must never send after resume", 1, posted.size)
+        }
+    }
+}

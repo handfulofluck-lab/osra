@@ -1,0 +1,1 @@
+- Captured committed searches across the Google Android app, home-screen Google search bar widget, Google Images, 12 supported monitored apps (with Roblox and Facebook Lite explicitly fail-closed and tracked in #1849), and scoped third-party in-app search under fixed source keys and localized parent labels (#1815).
