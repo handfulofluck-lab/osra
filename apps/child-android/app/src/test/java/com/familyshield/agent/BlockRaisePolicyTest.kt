@@ -234,4 +234,74 @@ class BlockRaisePolicyTest {
             policy.launcherFront(launcherFront = false, nowMs = 1_000L + 10 * BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS))
         assertEquals(null, policy.pendingRaise())
     }
+
+    /**
+     * #741 AB01 (hosted emulator, 13 Dec; Antigravity's trace, board 7677951354). The block screen started
+     * before our Home had landed and Home buried it behind the launcher. The fallback now waits, in
+     * bounded ticks, while the blocked app still has a full-screen window.
+     */
+    @Test
+    fun `H6 - the fallback waits while the blocked app is still on screen, then raises once it has left`() {
+        val policy = BlockRaisePolicy()
+        policy.noteHomeSent(youtube, blocked = true, nowMs = 1_000L)
+
+        // Mutant A: ignore pendingPkgStillVisible and raise at the first tick, before Home has landed.
+        assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
+        assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
+        val raised = policy.fallbackTick(pendingPkgStillVisible = false)
+        assertEquals(BlockRaisePolicy.FallbackStep.Raise(BlockRaisePolicy.PendingRaise(youtube, blocked = true, sinceMs = 1_000L)), raised)
+        assertEquals("raised once, not again", BlockRaisePolicy.FallbackStep.Idle, policy.fallbackTick(pendingPkgStillVisible = false))
+        assertEquals(null, policy.pendingRaise())
+    }
+
+    @Test
+    fun `H7 - a Home that never lands still raises after the bounded wait`() {
+        val policy = BlockRaisePolicy()
+        policy.noteHomeSent(youtube, blocked = false, nowMs = 1_000L)
+        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS) {
+            assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
+        }
+        // Mutant B: no bound, and an app Home cannot move (a stuck launcher) stays unblocked forever.
+        val raised = policy.fallbackTick(pendingPkgStillVisible = true)
+        assertTrue(raised is BlockRaisePolicy.FallbackStep.Raise)
+        assertTrue("the whole wait stays under two seconds past the first fallback",
+            BlockRaisePolicy.MAX_FALLBACK_WAITS * BlockRaisePolicy.HOME_RECHECK_MS <= 2_000L)
+    }
+
+    @Test
+    fun `H8 - a new Home or a cleared raise starts the wait budget afresh`() {
+        val policy = BlockRaisePolicy()
+        policy.noteHomeSent(youtube, blocked = true, nowMs = 1_000L)
+        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS) { policy.fallbackTick(pendingPkgStillVisible = true) }
+        // Mutant C: keep the spent budget, and the next episode raises before its own Home lands.
+        policy.noteHomeSent(meet, blocked = true, nowMs = 5_000L)
+        assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
+        policy.clearPendingRaise()
+        assertEquals(BlockRaisePolicy.FallbackStep.Idle, policy.fallbackTick(pendingPkgStillVisible = false))
+    }
+
+    @Test
+    fun `H9 - the service never advances a raise in the event that sent Home, nor on a stale launcher event`() {
+        val source = serviceSource()
+        // Mutant D: advance right after noteHomeSent in the same event (the original AB01 race).
+        assertTrue(source.contains("val homeSentNow = enforceVisibleBlocks(snapshot, foreground)"))
+        assertTrue(source.contains("if (!homeSentNow) advanceDeferredRaise(foreground, snapshot)"))
+        // Mutant E: fall back to the event's package, so a queued launcher event counts as Home landed.
+        assertFalse(source.contains("advanceDeferredRaise(foreground ?: eventPkg)"))
+        // Mutant F: raise on a launcher event while the blocked app still has a full-screen window.
+        assertTrue(source.contains("if (fullScreenWindowOf(snapshot, pendingPkg)) return"))
+        assertTrue(source.contains("when (val step = blockRaisePolicy.fallbackTick(pendingPkgStillVisible = stillVisible))"))
+        assertTrue(source.contains("main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)"))
+    }
+
+    private fun serviceSource(): String {
+        val relative = "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt"
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            val candidate = java.io.File(dir, relative)
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        throw AssertionError("not found from ${System.getProperty("user.dir")}: $relative")
+    }
 }

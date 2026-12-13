@@ -323,7 +323,9 @@ internal class LocalRulesServer : Closeable {
     private val running = AtomicBoolean(true)
 
     @Volatile
-    var rulesJsonBody: String = """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741","appRules":[]}"""
+    var rulesJsonBody: String =
+        """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
+            """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
