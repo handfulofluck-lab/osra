@@ -219,12 +219,6 @@ public sealed class AppUsageEntryDto
 
     /// <summary>Minutes used that day.</summary>
     [JsonPropertyName("minutes")] public int Minutes { get; set; }
-
-    /// <summary>
-    /// Inclusive ISO-8601 UTC window start strictly inside <see cref="Day"/> (persisted locally for
-    /// /activity attribution across midnight, retries, and &gt;14-day backlogs; #1729).
-    /// </summary>
-    [JsonIgnore] public string? StartedAt { get; set; }
 }
 
 /// <summary>Wire shape of one per-app usage entry inside POST /v1/devices/:id/telemetry (#1729).</summary>

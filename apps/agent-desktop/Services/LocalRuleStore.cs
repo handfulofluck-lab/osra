@@ -41,7 +41,6 @@ public sealed class LocalRuleStore : IDisposable
             process TEXT NOT NULL,
             minutes INTEGER NOT NULL,
             uploaded INTEGER NOT NULL DEFAULT 0,
-            started_at TEXT,
             PRIMARY KEY (day, process)
         );
         CREATE TABLE IF NOT EXISTS url_log (
@@ -155,7 +154,6 @@ public sealed class LocalRuleStore : IDisposable
             _db = new SqliteConnection($"Data Source={_dbPath}");
             _db.Open();
             Exec(SchemaSql);
-            EnsureAppUsageStartedAtColumn();
             using (var stateCmd = _db.CreateCommand())
             {
                 stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
@@ -555,7 +553,6 @@ public sealed class LocalRuleStore : IDisposable
         if (endUtc <= startUtc) endUtc = startUtc.AddSeconds(1);
         var startMs = new DateTimeOffset(startUtc).ToUnixTimeMilliseconds();
         var endMs = new DateTimeOffset(endUtc).ToUnixTimeMilliseconds();
-        var startedAtIso = startUtc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
 
         EnsureOpen();
         lock (_gate)
@@ -564,27 +561,17 @@ public sealed class LocalRuleStore : IDisposable
             using (var cmd = _db.CreateCommand())
             {
                 cmd.Transaction = tx;
-                // NOTE: uploaded is reset to 0 on every accrual. The server keeps only the latest
-                // telemetry batch (Redis snapshot), so the cumulative row must be re-uploaded after
-                // each upload or all minutes counted afterwards would be lost permanently.
-                // started_at keeps the earliest inclusive UTC start strictly inside localDay so
-                // /activity retries and >14-day backlog drains preserve day attribution (#1729).
+                // NOTE: uploaded is reset to 0 on every accrual. Local daily totals stay in
+                // app_usage for enforcement, while server usage minutes travel exclusively via
+                // dated usageWindows on /telemetry (#1729, Claude #1838 7670910202).
                 cmd.CommandText = """
-                    INSERT INTO app_usage (day, process, minutes, uploaded, started_at)
-                    VALUES ($day, $proc, $mins, 0, $startedAt)
-                    ON CONFLICT(day, process) DO UPDATE SET
-                        minutes = minutes + excluded.minutes,
-                        uploaded = 0,
-                        started_at = CASE
-                            WHEN app_usage.started_at IS NULL OR excluded.started_at < app_usage.started_at
-                            THEN excluded.started_at
-                            ELSE app_usage.started_at
-                        END
+                    INSERT INTO app_usage (day, process, minutes, uploaded)
+                    VALUES ($day, $proc, $mins, 0)
+                    ON CONFLICT(day, process) DO UPDATE SET minutes = minutes + excluded.minutes, uploaded = 0
                     """;
                 cmd.Parameters.AddWithValue("$day", localDay);
                 cmd.Parameters.AddWithValue("$proc", process);
                 cmd.Parameters.AddWithValue("$mins", minutes);
-                cmd.Parameters.AddWithValue("$startedAt", startedAtIso);
                 cmd.ExecuteNonQuery();
             }
             using (var cmd = _db.CreateCommand())
@@ -638,9 +625,17 @@ public sealed class LocalRuleStore : IDisposable
                     if (existing is { Count: > 0 })
                     {
                         var eligible = UsageWindowSplitter.PruneExpiredWindows(existing, now);
+                        var droppedSealed = existing.Count - eligible.Count;
+                        if (droppedSealed > 0)
+                        {
+                            // Claude #1838 7670910202: counted, content-free drop log (no app/URL/PII).
+                            _log.LogWarning(
+                                "usage_window_expired_dropped count={DroppedCount} source=sealed_batch",
+                                droppedSealed);
+                        }
                         if (eligible.Count > 0)
                         {
-                            if (eligible.Count != existing.Count)
+                            if (droppedSealed > 0)
                             {
                                 WriteAgentState(
                                     PendingUsageBatchStateKey,
@@ -665,7 +660,13 @@ public sealed class LocalRuleStore : IDisposable
                 pruneCmd.Transaction = tx;
                 pruneCmd.CommandText = "DELETE FROM usage_window_accrual WHERE started_at_ms < $cutoff";
                 pruneCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
-                pruneCmd.ExecuteNonQuery();
+                var droppedAccruals = pruneCmd.ExecuteNonQuery();
+                if (droppedAccruals > 0)
+                {
+                    _log.LogWarning(
+                        "usage_window_expired_dropped count={DroppedCount} source=accrual_queue",
+                        droppedAccruals);
+                }
             }
 
             // 3. Read remaining accruals ordered oldest-day first, sealing at most 14 distinct local days.
@@ -887,7 +888,7 @@ public sealed class LocalRuleStore : IDisposable
             }
             using (var cmd = _db.CreateCommand())
             {
-                cmd.CommandText = "SELECT day, process, minutes, started_at FROM app_usage WHERE uploaded = 0 ORDER BY day, process";
+                cmd.CommandText = "SELECT day, process, minutes FROM app_usage WHERE uploaded = 0 ORDER BY day, process";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
@@ -896,11 +897,20 @@ public sealed class LocalRuleStore : IDisposable
                         Day = reader.GetString(0),
                         Process = reader.GetString(1),
                         Minutes = reader.GetInt32(2),
-                        StartedAt = reader.IsDBNull(3) ? null : reader.GetString(3),
                     });
                 }
             }
             return batch;
+        }
+    }
+
+    /// <summary>Marks buffered local app_usage rows as uploaded once /telemetry 2xx has committed their usageWindows.</summary>
+    public void MarkAppUsageUploaded()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            Exec("UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0");
         }
     }
 
@@ -968,28 +978,6 @@ public sealed class LocalRuleStore : IDisposable
         var raw = cmd.ExecuteScalar() as string;
         return int.TryParse(raw, System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : 0;
-    }
-
-    private void EnsureAppUsageStartedAtColumn()
-    {
-        var hasStartedAt = false;
-        using (var cmd = _db!.CreateCommand())
-        {
-            cmd.CommandText = "PRAGMA table_info(app_usage)";
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                if (string.Equals(reader.GetString(1), "started_at", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasStartedAt = true;
-                    break;
-                }
-            }
-        }
-        if (!hasStartedAt)
-        {
-            Exec("ALTER TABLE app_usage ADD COLUMN started_at TEXT");
-        }
     }
 
     private void Exec(string sql)
