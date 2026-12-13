@@ -138,6 +138,27 @@ class SosEscapeInstrumentedTest {
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
+    private fun sosDiagnostics(ownPkg: String, sosActivity: SosActivity): String {
+        val focusDump = runCatching {
+            EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                .lineSequence()
+                .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+                .map { it.trim() }
+                .take(4)
+                .joinToString(" | ")
+        }.getOrDefault("unavailable")
+        val visibleTexts = runCatching {
+            device.findObjects(By.pkg(ownPkg))
+                .mapNotNull { it.text?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                .distinct()
+                .take(6)
+                .joinToString(" | ")
+        }.getOrDefault("unavailable")
+        return "currentPkg=${device.currentPackageName}, lockShowing=${LockActivity.isShowing}, " +
+            "sosFinishing=${sosActivity.isFinishing}, sosDestroyed=${sosActivity.isDestroyed}, " +
+            "texts=[$visibleTexts], focus=[$focusDump]"
+    }
+
     /**
      * #741 row AQ01 (safety invariant — SOS over active Lock): while Device Lock is active,
      * SosActivity must stay reachable without being covered by LockActivity, LockState must stay
@@ -177,36 +198,30 @@ class SosEscapeInstrumentedTest {
         }
         val sosVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(needHelpText)), 5_000L)
         if (!sosVisible) {
-            val focusDump = runCatching {
-                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
-                    .lineSequence()
-                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
-                    .map { it.trim() }
-                    .take(4)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
-            val visibleTexts = runCatching {
-                device.findObjects(By.pkg(ownPkg))
-                    .mapNotNull { it.text?.trim()?.takeIf { t -> t.isNotEmpty() } }
-                    .distinct()
-                    .take(6)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
             throw AssertionError(
                 "SosActivity must remain reachable over active Device Lock " +
-                    "(AQ01; currentPkg=${device.currentPackageName}, lockShowing=${LockActivity.isShowing}, " +
-                    "sosFinishing=${sosActivity.isFinishing}, sosDestroyed=${sosActivity.isDestroyed}, " +
-                    "texts=[$visibleTexts], focus=[$focusDump])",
+                    "(AQ01; ${sosDiagnostics(ownPkg, sosActivity)})",
             )
         }
         device.waitForIdle()
+        if (LockActivity.isShowing) {
+            throw AssertionError(
+                "LockActivity must not re-raise over SosActivity " +
+                    "(AQ01; ${sosDiagnostics(ownPkg, sosActivity)})",
+            )
+        }
         assertFalse("SosActivity must not be finished/covered while active", sosActivity.isFinishing)
         assertTrue("LockState must stay active while SosActivity is open", LockState.isActive(app))
 
         // 3. Closing SosActivity must return LockActivity to foreground with LockState still active.
+        val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 3_000L)
+        if (closeBtn == null) {
+            throw AssertionError(
+                "Close button must be visible on SosActivity " +
+                    "(AQ01; ${sosDiagnostics(ownPkg, sosActivity)})",
+            )
+        }
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
-            val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 3_000L)
-            assertNotNull("Close button must be visible on SosActivity", closeBtn)
             closeBtn.click()
         }
         val lockReturned = device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), 8_000L)
