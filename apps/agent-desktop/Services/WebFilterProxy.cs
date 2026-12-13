@@ -157,7 +157,7 @@ public sealed class WebFilterProxy : BackgroundService
             var url = request.RequestUri?.AbsoluteUri ?? request.Url;
             if (string.IsNullOrWhiteSpace(host)) return;
 
-            var gateOutcome = await EvaluateHelplineOrPauseAsync(host, url, DateTime.UtcNow);
+            var (gateOutcome, _) = EvaluateHelplineOrPause(host, url, DateTime.UtcNow);
             if (gateOutcome == HelplineOrPauseOutcome.AllowHelpline)
             {
                 return;
@@ -233,33 +233,35 @@ public sealed class WebFilterProxy : BackgroundService
     /// <summary>
     /// #1811: Precedence 0 helpline check followed by PauseGate (#11). Exposed `internal` so direct
     /// proxy unit tests can exercise real PauseGate + helpline alerting/dedupe + zero-URL-log behavior.
+    /// The helpline alert POST is fired in the background (returned in <c>AlertTask</c> for tests) and
+    /// NEVER awaited on the request path so a slow or hung API can never delay loading a helpline page.
     /// </summary>
-    internal async Task<HelplineOrPauseOutcome> EvaluateHelplineOrPauseAsync(string host, string url, DateTime utcNow)
+    internal (HelplineOrPauseOutcome Outcome, Task AlertTask) EvaluateHelplineOrPause(string host, string url, DateTime utcNow)
     {
         var helplineServiceId = _store.MatchHelpline(host, url);
         if (helplineServiceId is not null)
         {
-            await RaiseHelplineAlertAsync(helplineServiceId, utcNow);
-            return HelplineOrPauseOutcome.AllowHelpline;
+            var alertTask = RaiseHelplineAlertAsync(helplineServiceId, utcNow);
+            return (HelplineOrPauseOutcome.AllowHelpline, alertTask);
         }
 
         if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
         {
             _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
             _store.LogUrl(host, url, null, true);
-            return HelplineOrPauseOutcome.BlockPaused;
+            return (HelplineOrPauseOutcome.BlockPaused, Task.CompletedTask);
         }
 
-        return HelplineOrPauseOutcome.ContinueToWebFilter;
+        return (HelplineOrPauseOutcome.ContinueToWebFilter, Task.CompletedTask);
     }
 
     /// <summary>#1811: Raises at most one deduped helpline_visit warning alert per service per UTC day (zero URL/path).</summary>
-    private async Task RaiseHelplineAlertAsync(string serviceId, DateTime utcNow)
+    private Task RaiseHelplineAlertAsync(string serviceId, DateTime utcNow)
     {
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Task.CompletedTask;
         var key = HelplinePolicy.DedupeKey(serviceId, utcNow);
-        if (!_sentHelplinesByDay.TryAdd(key, 0)) return;
-        await _api.PostAlert(new AlertDto
+        if (!_sentHelplinesByDay.TryAdd(key, 0)) return Task.CompletedTask;
+        return _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,

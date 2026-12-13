@@ -196,35 +196,39 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         var day2 = new DateTime(2026, 12, 14, 0, 5, 0, DateTimeKind.Utc);
 
         // 1. Helpline under PauseGate: allowed, zero URL log, 1 alert with serviceId only.
-        var r1 = await proxy.EvaluateHelplineOrPauseAsync(
+        var (r1, t1) = proxy.EvaluateHelplineOrPause(
             "chat.988lifeline.org",
             "https://chat.988lifeline.org/private-room?session=secret",
             day1);
+        await t1;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r1);
         Assert.Empty(store.GetUnuploadedTelemetry().Urls);
         Assert.Single(fakeApi.PostedAlerts);
 
         // 2. Repeat same service on same UTC day: allowed, still 1 alert total.
-        var r2 = await proxy.EvaluateHelplineOrPauseAsync(
+        var (r2, t2) = proxy.EvaluateHelplineOrPause(
             "988lifeline.org",
             "https://988lifeline.org/chat",
             day1.AddMinutes(5));
+        await t2;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r2);
         Assert.Single(fakeApi.PostedAlerts);
 
         // 3. Different service on same UTC day: allowed, raises a second distinct alert.
-        var r3 = await proxy.EvaluateHelplineOrPauseAsync(
+        var (r3, t3) = proxy.EvaluateHelplineOrPause(
             "www.childline.org.uk",
             "https://www.childline.org.uk/get-support/1-2-1-counsellor-chat",
             day1.AddMinutes(10));
+        await t3;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r3);
         Assert.Equal(2, fakeApi.PostedAlerts.Count);
 
         // 4. First service on next UTC day: allowed, raises a fresh alert for day 2.
-        var r4 = await proxy.EvaluateHelplineOrPauseAsync(
+        var (r4, t4) = proxy.EvaluateHelplineOrPause(
             "988lifeline.org",
             "https://988lifeline.org/help",
             day2);
+        await t4;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r4);
         Assert.Equal(3, fakeApi.PostedAlerts.Count);
 
@@ -246,11 +250,75 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         }
 
         // Control: ordinary site under PauseGate IS blocked and logged.
-        var rBlocked = await proxy.EvaluateHelplineOrPauseAsync(
+        var (rBlocked, tBlocked) = proxy.EvaluateHelplineOrPause(
             "example.com",
             "https://example.com/page",
             day2);
+        await tBlocked;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rBlocked);
         Assert.Single(store.GetUnuploadedTelemetry().Urls);
+    }
+
+    private sealed class HangingApiClient : ApiClient
+    {
+        public TaskCompletionSource<bool> Pending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls { get; private set; }
+
+        public HangingApiClient(AgentConfig config)
+            : base(new HttpClient { BaseAddress = new Uri("https://api.test.invalid") }, config)
+        {
+        }
+
+        public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
+        {
+            Calls += 1;
+            return Pending.Task;
+        }
+    }
+
+    // Mutant (Ahmed #1825 R3 review 7665186721): awaiting `_api.PostAlert` inside the proxy request
+    // path blocks the helpline request indefinitely (up to HttpClient's 100 s timeout) on a hung API.
+    [Fact]
+    public void WebFilterProxyReturnsAllowHelplinePromptlyWhenPostAlertNeverCompletes()
+    {
+        var dbPath = Path.Combine(_tempDir, "proxy-hanging.db");
+        var statusPath = Path.Combine(_tempDir, "proxy-hanging-status.json");
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
+        store.SetPaused(true);
+        store.SyncBlocklists(new BlocklistPackDto
+        {
+            Version = 2,
+            UpdatedAt = "2026-12-13T00:00:00.000Z",
+            Categories = [],
+            Helplines =
+            [
+                new HelplineEntryDto
+                {
+                    Id = "988lifeline",
+                    Name = "988 Suicide & Crisis Lifeline",
+                    Topic = "crisis",
+                    Domains = ["988lifeline.org"],
+                },
+            ],
+        });
+
+        var config = new AgentConfig
+        {
+            ChildId = "child-1",
+            DeviceId = "dev-1",
+            DeviceJwt = "test-token",
+        };
+        var hangingApi = new HangingApiClient(config);
+        var proxy = new WebFilterProxy(NullLogger<WebFilterProxy>.Instance, store, hangingApi, config);
+
+        var (outcome, alertTask) = proxy.EvaluateHelplineOrPause(
+            "988lifeline.org",
+            "https://988lifeline.org/help",
+            new DateTime(2026, 12, 13, 15, 0, 0, DateTimeKind.Utc));
+
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, outcome);
+        Assert.Equal(1, hangingApi.Calls);
+        Assert.False(alertTask.IsCompleted);
+        Assert.Empty(store.GetUnuploadedTelemetry().Urls);
     }
 }
