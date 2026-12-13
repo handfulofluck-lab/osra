@@ -156,10 +156,17 @@ public sealed class HelplineAlertTracker
     private void PruneOldDays(DateTime utcNow)
     {
         if (_stateByDay.Count <= 256) return;
-        var suffix = $":{utcNow:yyyy-MM-dd}";
+        // Prune ONLY completed (`StateSent`) keys whose UTC date (`yyyy-MM-dd`) is strictly
+        // older than `utcNow`, so an older request finishing after UTC midnight can never
+        // clear a newer day's completed keys and in-flight keys are never evicted (Codex #1832 7667138035).
+        var cutoffDate = utcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var kvp in _stateByDay)
         {
-            if (kvp.Value == StateSent && !kvp.Key.EndsWith(suffix, StringComparison.Ordinal))
+            if (kvp.Value != StateSent) continue;
+            var sep = kvp.Key.LastIndexOf(':');
+            if (sep < 0 || sep + 1 >= kvp.Key.Length) continue;
+            var keyDate = kvp.Key.AsSpan(sep + 1);
+            if (keyDate.CompareTo(cutoffDate.AsSpan(), StringComparison.Ordinal) < 0)
             {
                 _stateByDay.TryRemove(kvp);
             }

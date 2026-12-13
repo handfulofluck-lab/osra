@@ -155,6 +155,77 @@ public sealed class HelplineFollowUp1827Tests
     }
 
     [Fact]
+    public async Task PruneOldDaysOnlyDropsStrictlyOlderDatesAndPreservesNewerCompletedDay()
+    {
+        // #1827 / Codex 7667138035: an older request (Day A) completing after UTC midnight when
+        // the map exceeds 256 entries must NEVER prune completed keys from a newer UTC day (Day B).
+        // Mutant: pruning any key whose date differs from `utcNow` (instead of strictly older)
+        // removes Day B's completed key when Day A finishes, causing the Day B retry to POST twice.
+        var tracker = new HelplineAlertTracker();
+        var priorDay = new DateTime(2026, 12, 11, 10, 0, 0, DateTimeKind.Utc);
+        var dayA = new DateTime(2026, 12, 12, 23, 59, 50, DateTimeKind.Utc);
+        var dayB = new DateTime(2026, 12, 13, 0, 0, 10, DateTimeKind.Utc);
+
+        // Seed 254 distinct completed keys on a prior UTC day.
+        for (var i = 0; i < 254; i++)
+        {
+            var ok = await tracker.TrySendOnceAsync($"prior_svc_{i}", priorDay, _ => Task.FromResult(true));
+            Assert.True(ok);
+        }
+
+        // Hold the last Day A request open (count = 255).
+        var dayAEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dayARelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dayATask = tracker.TrySendOnceAsync("day_a_late", dayA, async _ =>
+        {
+            dayAEntered.TrySetResult(true);
+            return await dayARelease.Task;
+        });
+        await dayAEntered.Task;
+
+        // Complete a key on Day B (count = 256).
+        var dayBCompletedCalls = 0;
+        var dayBFirst = await tracker.TrySendOnceAsync("day_b_completed", dayB, _ =>
+        {
+            Interlocked.Increment(ref dayBCompletedCalls);
+            return Task.FromResult(true);
+        });
+        Assert.True(dayBFirst);
+        Assert.Equal(1, dayBCompletedCalls);
+
+        // Hold one more Day B request open so total entries = 257 (> 256 pruning threshold).
+        var dayBInFlightEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dayBInFlightRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dayBInFlightTask = tracker.TrySendOnceAsync("day_b_inflight", dayB, async _ =>
+        {
+            dayBInFlightEntered.TrySetResult(true);
+            return await dayBInFlightRelease.Task;
+        });
+        await dayBInFlightEntered.Task;
+
+        // Release Day A -> triggers PruneOldDays(dayA); must prune priorDay (2026-12-11) only,
+        // NOT dayB (2026-12-13) and NOT day_b_inflight.
+        dayARelease.SetResult(true);
+        Assert.True(await dayATask);
+
+        // Retry the already-completed Day B key -> MUST be deduped (still 1 total POST).
+        var dayBRetry = await tracker.TrySendOnceAsync("day_b_completed", dayB.AddMinutes(1), _ =>
+        {
+            Interlocked.Increment(ref dayBCompletedCalls);
+            return Task.FromResult(true);
+        });
+        Assert.False(dayBRetry);
+        Assert.Equal(1, dayBCompletedCalls);
+
+        // Also confirm the in-flight Day B key was not pruned while still open.
+        var dayBConcurrent = await tracker.TrySendOnceAsync("day_b_inflight", dayB.AddMinutes(1), _ => Task.FromResult(true));
+        Assert.False(dayBConcurrent);
+
+        dayBInFlightRelease.SetResult(true);
+        Assert.True(await dayBInFlightTask);
+    }
+
+    [Fact]
     public void WebFilterProxyWiresRaiseHelplineAlertThroughHelplineAlertTracker()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
