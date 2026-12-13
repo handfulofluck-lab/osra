@@ -1,0 +1,1 @@
+- iPhone Kids loads the latest helpline exclusions during rule sync so saved web rules and Pause Internet can use them. A temporary download error keeps the previously saved list. Consent withdrawal and device removal clear the list. (#1828)
