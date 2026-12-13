@@ -329,16 +329,7 @@ class SocialCapture @Inject constructor(
                             contactUncertain = assessment.contactUncertain,
                         )
                         val redacted = TextRedaction.redact(assessed.text)
-                        val admitted = queue.enqueueDurable(
-                            appKey,
-                            assessed.contact,
-                            redacted,
-                            occurrenceId = assessed.occurrenceId,
-                            contactUncertain = assessed.contactUncertain,
-                            userId = profileUserId,
-                            direction = assessed.direction,
-                        )
-                        if (admitted && !assessed.verifiedChatKey.isNullOrBlank() && assessed.direction != null) {
+                        if (!assessed.verifiedChatKey.isNullOrBlank() && assessed.direction != null) {
                             staged.onCapture(
                                 appPackage = pkg,
                                 verifiedChatKey = assessed.verifiedChatKey,
@@ -348,7 +339,15 @@ class SocialCapture @Inject constructor(
                                 profileUserId = profileUserId,
                             )
                         }
-                        admitted
+                        queue.enqueueDurable(
+                            appKey,
+                            assessed.contact,
+                            redacted,
+                            occurrenceId = assessed.occurrenceId,
+                            contactUncertain = assessed.contactUncertain,
+                            userId = profileUserId,
+                            direction = assessed.direction,
+                        )
                     }
                 }
                 return

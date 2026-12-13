@@ -87,38 +87,57 @@ class PersistentCaptureAdmissionTest {
     }
 
     @Test
-    fun `concurrent occurrences in one app commit in admission order`() = runBlocking {
-        // Mutant: without the per-app Mutex both occurrences derive sequence 1 while the first admission is suspended.
+    fun `concurrent occurrences commit in admission order across all 14 app keys`() = runBlocking {
+        // Mutant: a missing or incorrect per-app Mutex drops or reorders one app's two occurrences.
+        for (appKey in MonitoredApps.APP_KEYS) {
+            val store = store()
+            val hmac = signer("concurrency-key")
+            val tracker = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
+            val firstEntered = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            var firstId = ""
+            var secondId = ""
+
+            val first = launch {
+                firstId = tracker.newCapturesDurable(appKey, conversation("first")) {
+                    firstEntered.complete(Unit)
+                    releaseFirst.await()
+                    true
+                }.single().occurrenceId
+            }
+            firstEntered.await()
+            val second = launch {
+                secondId = tracker.newCapturesDurable(appKey, conversation("second")) { true }.single().occurrenceId
+            }
+            yield()
+            releaseFirst.complete(Unit)
+            first.join()
+            second.join()
+
+            assertTrue("$appKey first occurrence", firstId.endsWith("\u00001"))
+            assertTrue("$appKey second occurrence", secondId.endsWith("\u00002"))
+            assertEquals(
+                "$appKey ordered history",
+                listOf(hmac.sign("M\u0000first"), hmac.sign("M\u0000second")),
+                store.load().single().history.filterNotNull(),
+            )
+        }
+    }
+
+    @Test
+    fun `anonymous window state is not restored into a new process visit`() {
+        // Mutant: restoring the anonymous window/generation key makes the fresh-process visit emit zero.
         val store = store()
-        val hmac = signer("concurrency-key")
-        val tracker = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
-        val firstEntered = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
-        var firstId = ""
-        var secondId = ""
-
-        val first = launch {
-            firstId = tracker.newCapturesDurable("whatsapp", conversation("first")) {
-                firstEntered.complete(Unit)
-                releaseFirst.await()
-                true
-            }.single().occurrenceId
-        }
-        firstEntered.await()
-        val second = launch {
-            secondId = tracker.newCapturesDurable("whatsapp", conversation("second")) { true }.single().occurrenceId
-        }
-        yield()
-        releaseFirst.complete(Unit)
-        first.join()
-        second.join()
-
-        assertTrue(firstId.endsWith("\u00001"))
-        assertTrue(secondId.endsWith("\u00002"))
-        assertEquals(
-            listOf(hmac.sign("M\u0000first"), hmac.sign("M\u0000second")),
-            store.load().single().history.filterNotNull(),
+        val hmac = signer("anonymous-restart-key")
+        val anonymous = ConversationCapturePolicy.Conversation(contact = null, messages = listOf("same"), windowId = 42)
+        ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign).newCaptures(
+            "whatsapp",
+            anonymous,
+            windowGeneration = 1,
         )
+
+        val nextProcess = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
+        assertEquals(1, nextProcess.newCaptures("whatsapp", anonymous, windowGeneration = 1).size)
     }
 
     @Test
@@ -148,6 +167,22 @@ class PersistentCaptureAdmissionTest {
 
         val restarted = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
         assertEquals(1, restarted.newCaptures("whatsapp", conversation("repeat")).size)
+    }
+
+    @Test
+    fun `failed global tombstone and blanking stay untrusted and log only scope all`() {
+        // Mutant: omitting allUntrusted suppresses the second identical scrape after global clear.
+        val initial = state("com.whatsapp\u0000whatsapp\u0000conversation")
+        val store = FakeStore(listOf(initial), failInvalidation = true, failSave = true)
+        val health = mutableListOf<String>()
+        val hmac = signer("global-untrusted-key")
+        val tracker = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign, health = health::add)
+
+        tracker.clear()
+        assertEquals(1, tracker.newCaptures("whatsapp", conversation("sensitive global message")).size)
+        assertEquals(1, tracker.newCaptures("whatsapp", conversation("sensitive global message")).size)
+        assertTrue(health.any { it.contains("scope=all") })
+        assertFalse(health.any { it.contains("sensitive global message") })
     }
 
     @Test

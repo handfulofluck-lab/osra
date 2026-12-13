@@ -14,7 +14,7 @@
 
 - Never persist plaintext message, contact, or raw window identity; persisted text and identity signatures are keyed HMAC-SHA256.
 - Keep at most 200 occurrence-history entries per conversation, 5,000 history entries globally, and 32 conversations; expire entries after 7 days and prune at write time.
-- Restore synchronously during `SocialCapture` construction, before the first accessibility capture.
+- Restore synchronously during `SocialCapture` construction, before the first accessibility capture. Only explicitly named conversations restore; anonymous-window records deliberately re-admit because window IDs and process-local generations are not durable visit identities.
 - Durable `insertOnce` markers are limited to SMS and positive-timestamp notification IDs. Screen and `:fallback:` notification IDs use ordinary queue inserts.
 - Corrupt state, unavailable storage, and lost keys start empty; no failure may suppress a capture.
 - Consent pause, re-pair, app opt-out, and rule retention clear or prune both memory and persisted state.

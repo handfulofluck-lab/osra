@@ -86,8 +86,9 @@ data class PendingScanEntity(
 /**
  * #1435: durable crash-consistent occurrence ledger stored in the same Room database as
  * [CommsEventEntity] and [PendingScanEntity]. Written atomically inside the same SQLite
- * transaction as the row insert so a crash or restart before watermark advancement can never
- * duplicate an Insights row or a queued social scan (even after the scan has been flushed).
+ * transaction as the row insert, preventing duplicate Insights rows and permanent suppression of
+ * unique SMS/timestamped-notification occurrences after flush. Screen/fallback redraw suppression
+ * is tracker-owned; death between durable admission and state commitment may deliberately re-admit.
  * Stores only opaque stage/occurrence keys (never message text or phone numbers).
  */
 @Entity(tableName = "sms_harvest_occurrences", primaryKeys = ["stage", "occurrenceId"])

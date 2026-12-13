@@ -10,16 +10,16 @@ class SocialCaptureStagedWiringTest {
 
     @Test
     fun `producer runs before scan enqueue with the same capture occurrence ID`() {
-        val loop = source.substringAfter("val captures = conversationSeen.newCaptures").substringBefore("return")
+        val loop = source.substringAfter("conversationSeen.newCapturesDurable").substringBefore("return")
         val staged = loop.indexOf("staged.onCapture(")
-        val enqueue = loop.indexOf("queue.enqueue(")
+        val enqueue = loop.indexOf("queue.enqueueDurable(")
 
         assertTrue("staged producer must run in the capture loop", staged >= 0)
-        assertTrue("staged producer must run before queue.enqueue", staged in 0 until enqueue)
+        assertTrue("staged producer must run before queue.enqueueDurable", staged in 0 until enqueue)
         val stagedCall = loop.substring(staged, enqueue)
         val queueCall = loop.substring(enqueue)
-        assertTrue(stagedCall.contains("occurrenceId = capture.occurrenceId"))
-        assertTrue(queueCall.contains("occurrenceId = capture.occurrenceId"))
+        assertTrue(stagedCall.contains("occurrenceId = assessed.occurrenceId"))
+        assertTrue(queueCall.contains("occurrenceId = assessed.occurrenceId"))
     }
 
     @Test

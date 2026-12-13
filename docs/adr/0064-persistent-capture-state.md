@@ -10,7 +10,7 @@ The design must suppress a redraw without suppressing a genuine later occurrence
 
 ## Decision
 
-1. Restore the existing conversation occurrence/overlap tracker synchronously before the first accessibility capture. WhatsApp and non-WhatsApp visible capture share one tracker and one store.
+1. Restore the existing conversation occurrence/overlap tracker synchronously before the first accessibility capture. WhatsApp and non-WhatsApp visible capture share one tracker and one store. Restore only explicitly named conversations: Android window IDs and process-local generations are not durable visit identities, so anonymous-window records deliberately re-admit after restart.
 2. Persist only keyed HMAC-SHA256 identities for message text, predecessor/successor signatures, contact identity, and anonymous-window identity. The key is held in Android Keystore under `osra-visible-capture-v1`; plaintext messages, contact names, and raw window identities are never written to this store.
 3. Keep at most 200 occurrence-history entries per conversation, 5,000 history entries globally, and 32 conversations. Expire state after seven days and prune at write time, oldest first. Preserve occurrence sequence and overlap history so an appended identical message receives a fresh occurrence ID.
 4. Serialize durable admission and state commitment per app. Admit each occurrence to the durable queue first and commit its seen state only after every admission succeeds. A refusal or process death before commitment therefore re-admits on a later natural scrape, with no inner retry loop (Claude ruling 7665406215).

@@ -300,6 +300,9 @@ internal object ConversationCapturePolicy {
             if (store != null) {
                 val restored = runCatching { store!!.load() }.getOrElse { emptyList() }
                 for (state in restored) {
+                    // Android window IDs and process-local generations are not durable visit identities.
+                    // Only explicitly named conversations restore; anonymous/legacy keys fail open.
+                    if (state.key.split('\u0000').getOrNull(2)?.startsWith("N") != true) continue
                     seen[state.key] = Seen(
                         state.signatures,
                         state.nextOccurrenceId,
@@ -639,10 +642,11 @@ internal object ConversationCapturePolicy {
             } else {
                 sign("W\u0000")
             }
+            val identityKind = if (contact.isNullOrBlank()) "A" else "N"
             return if (userId == 0) {
-                "$packageId\u0000$appKey\u0000$identityPart"
+                "$packageId\u0000$appKey\u0000$identityKind$identityPart"
             } else {
-                "$packageId\u0000$appKey\u0000u$userId\u0000$identityPart"
+                "$packageId\u0000$appKey\u0000${identityKind}u$userId\u0000$identityPart"
             }
         }
 
