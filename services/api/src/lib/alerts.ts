@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
+import { SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 
 /**
  * The one way an alert is raised (Phase 2a). Every producer — agent-signed `/alerts/internal`,
@@ -82,6 +83,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyRingParentStopped: ["ringId"],
   alertBodyRingTimedOut: ["ringId"],
   alertBodyWebThreat: [],
+  alertBodySuggestiveSite: ["childName", "site"],
   alertBodyAppBlocked: [],
   alertBodyScreenTimeExceeded: [],
   alertBodyGeofenceGeneric: [],
@@ -111,6 +113,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUpdateDeclined: ["childName"],
   alertBodyUpdateOverdue: ["childName"],
   alertBodyUpdateBlocked: ["childName"],
+  alertBodyHelplineVisit: ["service"],
+  alertBodyHelplineVisitNoName: [],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -127,6 +131,7 @@ const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
   vpn_detected: "alertBodyVpnDetected",
   unknown_contact: "alertBodyUnknownContact",
   ring: "alertBodyRingGeneric",
+  helpline_visit: "alertBodyHelplineVisitNoName",
 };
 
 function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey; params: AlertBodyParams } {
@@ -164,7 +169,7 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
  * `metadata.bodyKey` keeps it on every path that drops the validated key — so the app would render an
  * untrusted key and params as if they had been validated.
  */
-const RESERVED_ALERT_BODY_FIELDS = ["bodyKey", "bodyParams"] as const;
+const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as const;
 
 function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
@@ -212,7 +217,12 @@ function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> 
       return withoutReservedAlertBodyFields(input.metadata);
     }
   }
-  return { ...withoutReservedAlertBodyFields(input.metadata), bodyKey, bodyParams: params };
+  return {
+    ...withoutReservedAlertBodyFields(input.metadata),
+    ...(input.category === SUGGESTIVE_SITE_CATEGORY ? { titleKey: "alertTitleSuggestiveSite" } : {}),
+    bodyKey,
+    bodyParams: params,
+  };
 }
 
 /** A unique-constraint violation from Prisma (`P2002`), without importing the client's error class. */

@@ -32,7 +32,9 @@ import {
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
 import { activityUsageDay, gateActivityEvents, readFamilyUsageCalendar, recordActivityUsage, recordUsageTelemetry } from "../lib/usageModel.js";
-import { siteNamesEnabled } from "../lib/siteNames.js";
+import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import { authenticateInternalRequest, HEADER_SIGNATURE, registerRawBodyParser } from "../lib/internalAuth.js";
+import { recordSuggestiveSiteVisit, suggestiveSiteVisitSchema } from "../lib/suggestiveSite.js";
 import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEADER } from "../lib/stagingUpdateChannel.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
@@ -1442,6 +1444,36 @@ export async function deviceRoutes(app: FastifyInstance) {
       });
     }
     return reply.code(202).send({ accepted: true });
+  });
+
+  // Keep the raw-body parser local. The site report is a device request that can page the
+  // parent, so it requires both the own-device JWT and the same device's v2 HMAC signer.
+  app.register(async (siteReports) => {
+    registerRawBodyParser(siteReports);
+    siteReports.post("/:id/suggestive-site-visit", {
+      bodyLimit: 1024,
+      preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()],
+    }, async (req, reply) => {
+      const device = (req as unknown as {
+        device?: { id: string; childId: string; platform: string; pairedAt: Date | null; protectionRemovedAt: Date | null };
+      }).device;
+      if (!suggestiveSiteAlertsEnabled() || !device || device.platform !== "android" || !device.pairedAt || device.protectionRemovedAt) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      const parsed = suggestiveSiteVisitSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_site_domain" });
+      const signature = await authenticateInternalRequest(
+        (req as { rawBody?: string }).rawBody, req.headers[HEADER_SIGNATURE], req.headers,
+      );
+      if (!signature.valid || signature.version !== 2 ||
+          signature.device?.id !== device.id || signature.device.childId !== device.childId) {
+        return reply.code(401).send({ error: "invalid_signature" });
+      }
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
+      if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+      if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+      return reply.code(202).send({ accepted: true });
+    });
   });
 
   /** Ingest a batch of activity events (urls, app usage, calls, SMS) from a device agent (#4). */

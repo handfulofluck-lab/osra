@@ -13,6 +13,13 @@ export function siteNamesEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
   return String(env.SITE_NAMES_ENABLED ?? "").trim().toLowerCase() === "true";
 }
 
+export const SUGGESTIVE_SITE_CATEGORY = "suggestive_site";
+
+/** A second default-off gate for collecting names for suggestive-site alerts (#1817). */
+export function suggestiveSiteAlertsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return siteNamesEnabled(env) && env.SUGGESTIVE_SITE_ALERTS_ENABLED === "true";
+}
+
 /**
  * One list, because three different owners would drift: our own API, the search-enforcement hosts the
  * DNS filter forces (they are the filter talking to itself), and the names Android and the OS resolve

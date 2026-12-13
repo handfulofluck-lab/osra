@@ -100,7 +100,7 @@
 ### Task 5: Documentation and complete gates
 
 **Files:**
-- Create: `docs/adr/0063-persistent-capture-state.md`
+- Create: `docs/adr/0064-persistent-capture-state.md`
 - Create: `CHANGELOG.d/2026-12-13-persistent-capture-state-1800.md`
 - Modify: `docs/adr/README.md`
 - Modify: `docs/TESTING.md`

@@ -91,7 +91,7 @@ class UrlCategoryPolicyTest {
     fun `the accessibility service and search capture are wired to the guard`() {
         // Mutant: dropping either hook leaves the policy tested and the phone unprotected.
         val capture = File("src/main/java/com/familyshield/agent/social/SearchCapture.kt").readText()
-        assertEquals(2, Regex("""onAddressRead\?\.invoke\(pkg, node\.text\?\.toString\(\)\) == true\) return""").findAll(capture).count())
+        assertEquals(2, Regex("""val address = node\.text\?\.toString\(\)\s+if \(onAddressRead\?\.invoke\(pkg, address\) == true\) return""").findAll(capture).count())
         val service = File("src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
         assertTrue(service.contains("searches.onAddressRead = { _, address ->"))
         assertTrue(service.contains("urlGuard.check(address)"))

@@ -1,4 +1,4 @@
-# ADR-0063: Persistent keyed state for visible-chat occurrence continuity
+# ADR-0064: Persistent keyed state for visible-chat occurrence continuity
 
 Status: accepted (Claude's route-1 ruling on #1804, comments 7662094468 and 7662094654, 2026-12-13)
 
