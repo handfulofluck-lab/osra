@@ -9,6 +9,7 @@ internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
     private const val MAX_HISTORY_ENTRIES: Int = ConversationCaptureRetention.MAX_HISTORY_PER_CONVERSATION
+    private const val VISIT_HEURISTIC_TTL_MS: Long = 30L * 60L * 1000L
 
     data class VisibleNode(
         val text: String?,
@@ -283,6 +284,7 @@ internal object ConversationCapturePolicy {
             // #1476: list item count the last time the live tail was on screen (null when the list
             // exposes no positions). Growth since then is real append evidence.
             val tailItemCount: Int? = null,
+            val restored: Boolean = false,
         )
 
         private val seen = LinkedHashMap<String, Seen>()
@@ -310,6 +312,7 @@ internal object ConversationCapturePolicy {
                         state.lastVisible,
                         state.history,
                         state.tailItemCount,
+                        restored = true,
                     )
                 }
                 prune()
@@ -409,9 +412,13 @@ internal object ConversationCapturePolicy {
             // this conversation (static redraw, scrolling back to an earlier viewport even when
             // its first line matches the current tail's last line, or scrolling back down to the
             // live tail), nothing is new and we preserve `lastTail` and `history` unchanged.
-            // Equal occurrence counts also identify candidate reordering; overlap alone would
-            // otherwise misread the last reordered line as an append.
-            val reorderedVisibleOccurrences = messageSignatures.size == lastTail.size &&
+            // Equal occurrence counts may identify candidate reordering only with adapter evidence
+            // in the current visit. Without it, a scroll-by-one must fail open.
+            val currentVisit = previous != null && !previous.restored &&
+                clock() - previous.touchedAtMs <= VISIT_HEURISTIC_TTL_MS
+            val adapterEvidence = conversation.listItemCount != null && conversation.itemIndexes.isNotEmpty()
+            val reorderedVisibleOccurrences = currentVisit && adapterEvidence &&
+                messageSignatures.size == lastTail.size &&
                 messageSignatures.groupingBy { it }.eachCount() == lastTail.groupingBy { it }.eachCount()
             val tailVisible = conversation.liveTailVisible
             // #1476 (Kimi Code): list item count from the previous event, kept only while the live tail stays
@@ -457,7 +464,7 @@ internal object ConversationCapturePolicy {
             // Indices before `overlap` are already on screen; indices at/after `overlap` capture
             // newly appended lines (including 3+ consecutive repeats and alternating repeats).
             val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, messageSignatures)
-            val trailingOverlap = if (previous == null || overlap > 0) 0 else longestSuffixSuffixOverlap(lastTail, messageSignatures)
+            val trailingOverlap = if (previous == null || !currentVisit || overlap > 0) 0 else longestSuffixSuffixOverlap(lastTail, messageSignatures)
             val trailingOldStart = messageSignatures.size - trailingOverlap
             conversation.messages.forEachIndexed { index, text ->
                 val previousText = conversation.messages.getOrNull(index - 1)
@@ -468,8 +475,8 @@ internal object ConversationCapturePolicy {
                     previous == null -> true
                     index >= trailingOldStart -> false
                     overlap > 0 -> index >= overlap
-                    else -> predecessor !in signatures &&
-                        (index == conversation.messages.lastIndex || successor !in signatures)
+                    else -> !currentVisit || (predecessor !in signatures &&
+                        (index == conversation.messages.lastIndex || successor !in signatures))
                 }
                 if (isNew) {
                     captures += Capture(
@@ -517,13 +524,15 @@ internal object ConversationCapturePolicy {
             userId: Int = 0,
             windowGeneration: Long? = null,
             allowWindowLink: Boolean = true,
+            expectedVersion: Long? = null,
             admit: suspend (Capture) -> Boolean,
         ): List<Capture> = admissionMutexes.getOrPut(appKey) { Mutex() }.withLock {
             var version = 0L
             var commitKey: String? = null
             var commitValue: Seen? = null
             val captures = synchronized(stateLock) {
-                version = invalidationVersion
+                if (expectedVersion != null && invalidationVersion != expectedVersion) return@withLock emptyList()
+                version = expectedVersion ?: invalidationVersion
                 newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value ->
                     commitKey = key
                     commitValue = value
@@ -543,6 +552,8 @@ internal object ConversationCapturePolicy {
                 }
             }
         }
+
+        fun captureVersion(): Long = synchronized(stateLock) { invalidationVersion }
 
         private fun containsSublist(haystack: List<String?>, needle: List<String>): Boolean {
             if (needle.isEmpty() || needle.size > haystack.size) return false
@@ -692,6 +703,7 @@ internal object ConversationCapturePolicy {
                 )
             }
             val retained = ConversationCaptureRetention.prune(snapshots, clock())
+            val restoredKeys = seen.filterValues { it.restored }.keys
             seen.clear()
             for (state in retained) {
                 seen[state.key] = Seen(
@@ -701,6 +713,7 @@ internal object ConversationCapturePolicy {
                     state.lastVisible,
                     state.history,
                     state.tailItemCount,
+                    restored = state.key in restoredKeys,
                 )
             }
             return runCatching { store!!.save(retained) }.isSuccess

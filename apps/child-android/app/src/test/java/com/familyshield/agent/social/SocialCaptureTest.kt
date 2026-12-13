@@ -2012,8 +2012,8 @@ class SocialCaptureTest {
     }
 
     @Test
-    fun `non whatsapp candidate reorder does not re-alert old lines`() {
-        // Mutant: treating every index after a suffix/prefix overlap as new re-alerts alpha on reversal.
+    fun `non whatsapp scroll by one with a repeated line captures the new line`() {
+        // Mutant: a blanket same-size/same-counts drop suppresses the repeated A after A scrolls off.
         val queue = mockQueue()
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
@@ -2044,10 +2044,11 @@ class SocialCaptureTest {
         assertEquals(listOf("alpha", "bravo"), firstCalls.map { it.arguments[2] })
         fire(capture, packageId, reorderedRoot, nowMs = 3_000L)
         val reorderedCalls = enqueueInvocations(queue).drop(firstCalls.size)
-        assertTrue(reorderedCalls.isEmpty())
+        assertEquals(listOf("alpha"), reorderedCalls.map { it.arguments[2] })
 
         val firstIds = firstCalls.associate { it.arguments[2] to it.arguments[5] }
         assertEquals(2, firstIds.values.filterNotNull().toSet().size)
+        assertTrue(reorderedCalls.single().arguments[5] != firstIds["alpha"])
     }
 
     @Test
@@ -2368,6 +2369,36 @@ class SocialCaptureTest {
         assertEquals(1, store.load().size)
     }
 
+    @Test
+    fun `a scrape queued before pause admits nothing after the clear`() {
+        // Mutant: reading the tracker/generation at coroutine execution time admits the pre-pause scrape.
+        val directory = Files.createTempDirectory("social-pause-race").toFile()
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val dispatcher = HeldDispatcher()
+        val capture = persistentCapture(rules, queue, store, persistentHmac(), admissionDispatcher = dispatcher)
+
+        fire(capture, "com.whatsapp", chatTree("pre pause message"))
+        assertTrue(enqueueInvocations(queue).isEmpty())
+        capture.onMonitoringPaused()
+        dispatcher.runNext()
+
+        assertTrue(enqueueInvocations(queue).isEmpty())
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+    }
+
+    private class HeldDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            tasks += block
+        }
+        fun runNext() {
+            tasks.removeFirst().run()
+        }
+    }
+
     private fun persistentHmac() = CaptureHmac { value ->
         val mac = javax.crypto.Mac.getInstance("HmacSHA256")
         mac.init(javax.crypto.spec.SecretKeySpec("persistent-test-key".toByteArray(), "HmacSHA256"))
@@ -2380,10 +2411,11 @@ class SocialCaptureTest {
         store: ConversationCaptureStateStore,
         hmac: CaptureHmac,
         settings: com.familyshield.agent.data.AgentSettings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        admissionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
     ): SocialCapture {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        return SocialCapture(rules, queue, realConsent(), context, settings, store, hmac)
+        return SocialCapture(rules, queue, realConsent(), context, settings, store, hmac, admissionDispatcher)
     }
 
     @Test

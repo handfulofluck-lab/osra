@@ -48,6 +48,7 @@ internal class GenericWindowContinuity(
         messages: List<String>,
         windowGeneration: Long?,
         allowWindowLink: Boolean,
+        expectedVersion: Long? = null,
         admit: suspend (ConversationCapturePolicy.Capture) -> Boolean,
     ): List<ConversationCapturePolicy.Capture> {
         if (messages.isEmpty()) return emptyList()
@@ -64,6 +65,7 @@ internal class GenericWindowContinuity(
             userId = userId,
             windowGeneration = windowGeneration,
             allowWindowLink = allowWindowLink,
+            expectedVersion = expectedVersion,
             admit = admit,
         )
     }

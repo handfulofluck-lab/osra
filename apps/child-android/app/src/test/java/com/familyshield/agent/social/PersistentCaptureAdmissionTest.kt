@@ -125,6 +125,19 @@ class PersistentCaptureAdmissionTest {
     }
 
     @Test
+    fun `a new last line equal to the old last line is admitted after restart`() {
+        // Mutant: restored trailing-suffix and neighbour heuristics suppress the repeated new last line.
+        val store = store()
+        val hmac = signer("restart-last-line-key")
+        val first = ConversationCapturePolicy.Conversation(contact = "Mum", messages = listOf("old last"), windowId = 7)
+        ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign).newCaptures("whatsapp", first)
+
+        val nextProcess = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
+        val later = ConversationCapturePolicy.Conversation(contact = "Mum", messages = listOf("different", "old last"), windowId = 7)
+        assertEquals(listOf("different", "old last"), nextProcess.newCaptures("whatsapp", later).map { it.text })
+    }
+
+    @Test
     fun `anonymous window state is not restored into a new process visit`() {
         // Mutant: restoring the anonymous window/generation key makes the fresh-process visit emit zero.
         val store = store()

@@ -315,14 +315,17 @@ class SocialCapture @Inject constructor(
                 if (!stableVisit) {
                     conversationSeen.invalidateWindowLinks(pkg, userId = profileUserId)
                 }
+                val trackerAtCapture = conversationSeen
+                val versionAtCapture = trackerAtCapture.captureVersion()
                 admissionScope.launch {
-                    conversationSeen.newCapturesDurable(
+                    trackerAtCapture.newCapturesDurable(
                         appKey,
                         conversation,
                         packageId = pkg,
                         userId = profileUserId,
                         windowGeneration = generationAfter,
                         allowWindowLink = stableVisit,
+                        expectedVersion = versionAtCapture,
                     ) { capture ->
                         val assessed = capture.copy(
                             verifiedChatKey = assessment.verifiedChatKey,
@@ -365,8 +368,10 @@ class SocialCapture @Inject constructor(
                 genericContinuity.invalidateWindowLinks(pkg, userId = profileUserId)
             }
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
+            val continuityAtCapture = genericContinuity
+            val versionAtCapture = conversationSeen.captureVersion()
             admissionScope.launch {
-                genericContinuity.newCapturesDurable(
+                continuityAtCapture.newCapturesDurable(
                     appKey = appKey,
                     packageId = pkg,
                     userId = profileUserId,
@@ -375,6 +380,7 @@ class SocialCapture @Inject constructor(
                     messages = messages,
                     windowGeneration = generationAfter,
                     allowWindowLink = stableVisit,
+                    expectedVersion = versionAtCapture,
                 ) { capture ->
                     queue.enqueueDurable(
                         appKey,
