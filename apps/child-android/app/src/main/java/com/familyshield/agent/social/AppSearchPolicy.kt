@@ -81,6 +81,11 @@ object AppSearchPolicy {
         val googleDirectTitle: String? = null,
     )
 
+    /** Native query bar on the Google app's loaded results page (SRP). */
+    private val googleAppResultsQueryIds = setOf("googleapp_srp_search_box_text")
+
+    private const val GOOGLE_SRP_TITLE_PREFIX = "google_srp:"
+
     private val googleAppSearchBoxIds = setOf(
         "googleapp_search_box",
         "open_search_bar_text_view",
@@ -508,6 +513,16 @@ object AppSearchPolicy {
                     return parsed.query to normalizedTitle
                 }
             }
+        }
+        // The current Google app results page has an untitled WebView; its query sits in the native
+        // results-page bar `googleapp_srp_search_box_text` (osra-security#78 7677967955). That id only
+        // exists on a loaded results page, never on the input screen or the Discover feed.
+        for (node in nodes) {
+            if (!node.isVisibleToUser || isEditableNode(node)) continue
+            if (node.isPassword || isPasswordInputType(node.inputType)) continue
+            if (localViewId(node.viewId) !in googleAppResultsQueryIds) continue
+            val query = validAppQuery(node.text) ?: continue
+            return query to "$GOOGLE_SRP_TITLE_PREFIX${query.lowercase()}"
         }
         return null
     }

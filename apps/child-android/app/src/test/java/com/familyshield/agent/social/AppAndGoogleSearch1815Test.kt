@@ -134,6 +134,136 @@ class AppAndGoogleSearch1815Test {
         }
     }
 
+    /** Wraps [leaf] in [levels] plain FrameLayouts so it sits at depth [levels] below the root. */
+    private fun nestedAt(pkg: String, levels: Int, vararg leaves: AccessibilityNodeInfo): AccessibilityNodeInfo {
+        var node = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = leaves.toList())
+        repeat(levels - 1) {
+            node = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(node))
+        }
+        return node
+    }
+
+    @Test
+    fun `google app 2026 results page at Redmi depth captures typed search through the native results bar`() {
+        // Mirrors the Redmi dumps on osra-security#78 (7677967955): the focused input box sits at depth 17,
+        // the results-page query bar at depth 19 and an untitled WebView at depth 22. MAX_APP_DEPTH = 18 cut
+        // the results page off and the search was dropped silently (M1: depth back to 18 fails this test).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+
+            val inputBox = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_search_box",
+                className = "android.widget.EditText",
+                text = "zzqx test",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, source = inputBox),
+                { nestedAt(pkg, 17, inputBox) },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            assertEquals("typing alone never posts", 0, posted.size)
+
+            val srpText = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = "zzqx test",
+            )
+            val untitledWebView = mockNode(pkg = pkg, className = "android.webkit.WebView")
+            val resultsRoot = mockNode(
+                pkg = pkg,
+                className = "android.widget.FrameLayout",
+                children = listOf(
+                    nestedAt(pkg, 18, srpText),
+                    nestedAt(pkg, 21, untitledWebView),
+                ),
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { resultsRoot },
+                nowMs = 2_500L,
+                foregroundPackage = pkg,
+            )
+            assertTrue("expected the Google app results page to commit the search", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("zzqx test", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `google app results page reached without a draft captures from the native results bar, untitled WebView`() {
+        // Widget / Discover path: no typed draft was seen. The WebView carries no title, so only the
+        // results-page bar identifies the search (M2: dropping the googleapp_srp_search_box_text rule fails this).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val srpText = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = "zzqx widget",
+            )
+            val untitledWebView = mockNode(pkg = pkg, className = "android.webkit.WebView")
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(srpText, untitledWebView)) },
+                nowMs = 5_000L,
+                foregroundPackage = pkg,
+            )
+            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("zzqx widget", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `google app results bar rule ignores placeholders, editable boxes and other ids`() {
+        val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+        fun direct(vararg nodes: AppSearchPolicy.NodeSnapshot) = AppSearchPolicy.googleAppDirectSearch(nodes.toList())
+        assertEquals(
+            "zzqx",
+            direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_srp_search_box_text", className = "android.widget.TextView", text = "zzqx")),
+        )
+        // Placeholder text on an empty bar.
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_srp_search_box_text", className = "android.widget.TextView", text = "Search")))
+        // An editable box is the input screen, never a results page.
+        assertNull(
+            direct(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.EditText",
+                    text = "zzqx",
+                    isEditable = true,
+                ),
+            ),
+        )
+        // The Discover pill and suggestion rows are not the results bar.
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_search_box", className = "android.widget.TextView", text = "zzqx")))
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "android:id/text1", className = "android.widget.TextView", text = "zzqx")))
+        // Hidden nodes never count.
+        assertNull(
+            direct(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.TextView",
+                    text = "zzqx",
+                    isVisibleToUser = false,
+                ),
+            ),
+        )
+    }
+
     @Test
     fun `google app discover homepage without loaded results WebView stays silent`() {
         Mockito.mockStatic(Log::class.java).use {

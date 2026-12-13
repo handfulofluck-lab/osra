@@ -1,0 +1,1 @@
+- Fixed Google Android app searches being dropped without an alert: the current results page sat deeper than the app-capture depth limit and its WebView has no title, so capture now reads deeper (still node-bounded) and recognises the native results-page query bar; a draft that vanishes without a capture is logged (no query text).

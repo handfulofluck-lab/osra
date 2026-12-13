@@ -586,13 +586,22 @@ class SearchCapture internal constructor(
             } else {
                 rawObservation
             }
+            val hadDraft = appTracker.hasDraftFor(pkg)
             val captured = appTracker.onScreenObserved(
                 packageId = pkg,
                 target = target,
                 observation = observation,
                 isWindowStateChanged = isStateChange,
                 nowMs = nowMs,
-            ) ?: return
+            )
+            if (captured == null) {
+                // A draft that disappears without a capture means the results screen wasn't
+                // recognised: log it (rate-limited, no query text) so a miss is visible on device.
+                if (hadDraft && !appTracker.hasDraftFor(pkg)) {
+                    logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NOT_CONFIRMED, nowMs)
+                }
+                return
+            }
             Log.i(
                 TAG,
                 SearchCaptureDiagPolicy.formatCaptured(
@@ -786,7 +795,12 @@ class SearchCapture internal constructor(
         const val BROWSER_READ_INTERVAL_MS = 750L
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
-        const val MAX_APP_DEPTH = 18
+        /**
+         * Google app 2026 results page (Redmi, osra-security#78 7677967955) puts the native query bar
+         * `googleapp_srp_search_box_text` at depth 19 and the results WebView at 22, so 18 cut both off
+         * and every Google app search was dropped silently. Node count stays bounded by [MAX_APP_NODES].
+         */
+        const val MAX_APP_DEPTH = 32
         const val MAX_APP_NODES = 160
         const val MAX_CANDIDATES = 40
         const val MAX_PAGE_DEPTH = 20
