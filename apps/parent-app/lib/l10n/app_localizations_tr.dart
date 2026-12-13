@@ -648,17 +648,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA uygulamasını açıp izin vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: telefonda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: telefonda konum izni yok. Çocuğunuzdan OSRA uygulamasını açıp konum izni vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi: telefonda konum izni yok. Çocuğunuzdan OSRA Kids uygulamasını açıp konum izni vermesini isteyin.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA erişilebilirlik hizmetini açın.';
+      'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -666,11 +666,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Çocuğunuzun telefonunda internet duraklatma başlatılamadı. O telefonda OSRA uygulamasını açıp tekrar deneyin.';
+      'Çocuğunuzun telefonunda internet duraklatma başlatılamadı. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Bu komut için çocuğunuzun telefonunda daha yeni bir OSRA sürümü gerekiyor.';
+      'Bu komut için çocuğunuzun telefonunda daha yeni bir OSRA Kids sürümü gerekiyor.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1379,7 +1379,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları seçin. Burada görünecekler.';
+    return '$child adlı çocuğun iPhone\'unda OSRA Kids\'i açın ve yönetmek istediğiniz uygulamaları seçin. Burada görünecekler.';
   }
 
   @override
@@ -1673,7 +1673,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get scanQr => 'Bu QR kodu OSRA çocuk uygulamasıyla tarayın.';
+  String get scanQr => 'Bu QR kodu OSRA Kids uygulamasıyla tarayın.';
 
   @override
   String get typeSixDigit =>
@@ -1758,7 +1758,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'Bu telefonda OSRA verileri temizlendiği için koruma devre dışı kaldı. Yalnızca bunu bekliyorsanız izin verin.';
+      'Bu telefonda OSRA Kids verileri temizlendiği için koruma devre dışı kaldı. Yalnızca bunu bekliyorsanız izin verin.';
 
   @override
   String get appearanceTitle => 'Görünüm';
@@ -2369,7 +2369,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return '$childName adlı çocuğunuzun telefonunda OSRA\'yı açın ve Kodla eşleştir seçeneğini seçin.';
+    return '$childName adlı çocuğunuzun telefonunda OSRA Kids\'i açın ve Kodla eşleştir seçeneğini seçin.';
   }
 
   @override
@@ -2445,12 +2445,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return '$childName adlı çocuğunuzun cihazında OSRA\'yı açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.';
+    return '$childName adlı çocuğunuzun cihazında OSRA Kids\'i açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'Bu telefon pil tasarrufu için OSRA\'yı durdurabilir. OSRA\'nın arka planda çalışmasına izin verin.';
+      'Bu telefon pil tasarrufu için OSRA Kids\'i durdurabilir. OSRA Kids\'in arka planda çalışmasına izin verin.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3225,6 +3225,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName, $site sitesini açtı.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bu siteyi engelle';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return '$childName için engellendi';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site: $domain';
   }
@@ -3268,10 +3288,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Arama uygulaması engellendi ancak araması engel ekranının altında devam etti. OSRA başka bir uygulamanın aramasını sonlandıramaz; bu nedenle arama bitene kadar ekran engelli kalır.';
 
   @override
-  String get alertTitleDataCleared => 'Bir telefonda OSRA verileri temizlendi';
+  String get alertTitleDataCleared =>
+      'Bir telefonda OSRA Kids verileri temizlendi';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA kaldırıldı';
+  String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3505,11 +3526,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get grantInstallUpdates =>
-      'OSRA\'nın kendi güncellemelerini yüklemesine izin ver';
+      'OSRA Kids\'in kendi güncellemelerini yüklemesine izin ver';
 
   @override
   String get phoneSetupUpdateStale =>
-      'Bu telefon en son OSRA güncellemesini denetleyemedi.';
+      'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 
   @override
   String get grantNotificationListener => 'Bildirim erişimi';
@@ -3574,7 +3595,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'iPhone\'da bu uygulama, OSRA ekranını göstermek yerine gizlenir.';
+      'iPhone\'da bu uygulama, OSRA Kids ekranını göstermek yerine gizlenir.';
 
   @override
   String get alertTitleRing => 'Telefon çaldırma';
@@ -3617,7 +3638,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device çalmadı: Bu cihazda çaldırma kapalı. Çocuğunuzdan o cihazda OSRA\'yı açıp Ayarlar\'dan çaldırmayı açmasını isteyin.';
+    return '$device çalmadı: Bu cihazda çaldırma kapalı. Çocuğunuzdan o cihazda OSRA Kids\'i açıp Ayarlar\'dan çaldırmayı açmasını isteyin.';
   }
 
   @override
@@ -3926,7 +3947,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+    return '$child adlı çocuğun iPhone\'unda OSRA Kids\'i açın ve yönetmek istediğiniz uygulamaları gruplayın.';
   }
 
   @override
@@ -4075,12 +4096,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return '$model cihazına OSRA yeniden yüklendi. Tekrar eşleştirilene kadar koruması kapalıydı.';
+    return '$model cihazına OSRA Kids yeniden yüklendi. Tekrar eşleştirilene kadar koruması kapalıydı.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return '$childName için kullanılan $model cihazından OSRA kaldırıldı.';
+    return '$childName için kullanılan $model cihazından OSRA Kids kaldırıldı.';
   }
 
   @override
@@ -5393,7 +5414,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir.';
 
   @override
-  String get alertTitleAgentUpdated => 'OSRA bir telefonda güncellendi';
+  String get alertTitleAgentUpdated => 'OSRA Kids bir telefonda güncellendi';
 
   @override
   String get alertTitleDeviceSilent =>
@@ -5466,7 +5487,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA\'yı açın.';
 
   @override
-  String get alertBodyAgentUpdated => 'OSRA bir telefonda güncellendi.';
+  String get alertBodyAgentUpdated => 'OSRA Kids bir telefonda güncellendi.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5595,43 +5616,51 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'OSRA güncellemesi';
+  String get alertCategoryUpdateDeclined => 'OSRA Kids güncellemesi';
 
   @override
-  String get alertTitleUpdateDeclined => 'OSRA güncellemesi yüklenmedi';
+  String get alertTitleUpdateDeclined => 'OSRA Kids güncellemesi yüklenmedi';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA eski sürümde';
+  String get alertTitleUpdateOverdue => 'OSRA Kids eski sürümde';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.';
+    return '$childName OSRA Kids güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return '$childName telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
+    return '$childName telefonu eski bir OSRA Kids sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
   }
 
   @override
   String alertTitleUpdateBlocked(String child) {
-    return '$child adlı çocuğun telefonunda OSRA güncellemesi gerekli';
+    return '$child adlı çocuğun telefonunda OSRA Kids güncellemesi gerekli';
   }
 
   @override
   String get alertTitleUpdateBlockedGeneric =>
-      'Çocuğunuzun telefonunda OSRA güncellemesi gerekli';
+      'Çocuğunuzun telefonunda OSRA Kids güncellemesi gerekli';
 
   @override
   String get alertBodyUpdateBlocked =>
-      'Telefon OSRA\'yı kendiliğinden güncelleyemedi. O telefonda OSRA\'yı açın ve yüklemek için güncelleme bildirimine dokunun.';
+      'Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android, doğrulama sırasında OSRA Kids güncellemesini engelledi. Güncellemeyi kontrol etmek için o telefonda OSRA Kids uygulamasını açın.';
 
   @override
   String get playProtectPairingCardTitle => 'Google Play Protect sorarsa';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.';
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA Kids güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5640,7 +5669,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.';
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA Kids güvenlidir; Yine de yükle seçeneğine dokunun.';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5860,7 +5889,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'Bu telefon OSRA\'nın arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA\'yı açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
+      'Bu telefon OSRA Kids\'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids\'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
 
   @override
   String get changePasswordMenu => 'Şifreyi değiştir';
@@ -6399,4 +6428,35 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app uygulamasında endişe verici içerik',
+      one: '$app uygulamasında endişe verici içerik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$child için $app uygulamasında daha fazla endişe verici içerik ($count)',
+      one: '$child için $app uygulamasında daha fazla endişe verici içerik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Son: $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'İşaretlenen içerik';
 }

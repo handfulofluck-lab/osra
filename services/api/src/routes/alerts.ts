@@ -5,7 +5,7 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
+import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -37,6 +37,7 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -99,6 +100,17 @@ const InternalAlertSchema = z.object({
 
 type AuthedUser = { familyId: string };
 
+function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
+  switch (reason) {
+    case "notifications_blocked":
+      return "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.";
+    case "verification_refused":
+      return "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.";
+    default:
+      return "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.";
+  }
+}
+
 export async function alertsRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -120,6 +132,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       heldDuringSetup: false,
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(suggestiveSiteAlertsEnabled() ? {} : { NOT: { category: SUGGESTIVE_SITE_CATEGORY } }),
       ...(query.ack !== undefined ? { acknowledged: query.ack === "true" } : {}),
     };
     const total = await prisma.alert.count({ where });
@@ -236,6 +249,23 @@ export async function alertsRoutes(app: FastifyInstance) {
       return { alertId: alert.id, childId: alert.childId, engine, items };
     },
   );
+
+  /** Add a server-classified site's domain to the alerted child's rules for every enrolled device. */
+  app.post("/:id/block-site", {
+    preHandler: [requireParent, requirePermission("alerts"), requirePermission("rules"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    if (!emptyBlockSiteSchema.safeParse(req.body === undefined ? {} : req.body).success) {
+      return reply.code(400).send({ error: "invalid_request" });
+    }
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert) return reply.code(404).send({ error: "not_found" });
+    const outcome = await blockSiteFromAlert(alert);
+    if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+    if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+    if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
+    if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
+    return { blocked: true };
+  });
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
@@ -522,11 +552,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       isUpdateDeclined && !isUpdateBlocked && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
         ? acceptedMetadata.reason
         : "aborted";
+    const updateBlockedReason = acceptedMetadata.reason === "notifications_blocked" ||
+      acceptedMetadata.reason === "verification_refused" ? acceptedMetadata.reason : "system_blocked";
     if (isUpdateBlocked) {
       acceptedMetadata = {
         type: "update_blocked",
         ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
-        reason: "system_blocked",
+        reason: updateBlockedReason,
       };
       if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
         effectiveDedupeKey = updateBlockedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
@@ -661,7 +693,7 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? "Blocked site opened"
             : effectiveTitle,
       body: isUpdateBlocked
-        ? "The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it."
+        ? updateBlockedAlertBody(updateBlockedReason)
         : isUpdateDeclined
           ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
           : redactSite

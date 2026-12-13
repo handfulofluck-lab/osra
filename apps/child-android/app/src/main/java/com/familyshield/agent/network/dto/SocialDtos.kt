@@ -112,6 +112,8 @@ data class SmsActivityPayload(
 )
 
 /** #1305 item 4: one redacted search for POST /v1/content/search-event (`engine` is "youtube" or a web engine id such as "google", #1436). */
+data class SuggestiveSiteVisitDto(val domain: String)
+
 data class SearchEventDto(
     val childId: String,
     val deviceId: String,

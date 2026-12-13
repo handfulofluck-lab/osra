@@ -314,12 +314,21 @@ final router = GoRouter(
 /// it would keep polling with nothing on screen.
 final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   void refreshSocial() => ref.invalidate(socialEventsProvider);
+  void refreshOnNotificationTap() {
+    refreshSocial();
+    ref.invalidate(alertsProvider);
+  }
+
   final badge = AlertsBadgeRefresh(
     refresh: () {
       // `alertsBadgeCountProvider` watches this one, so the dashboard's badge
-      // follows without watching the count itself.
+      // follows without watching the count itself. #1801: also invalidate
+      // `alertsProvider` (all cached filters, including per-child tabs) so
+      // push wakes, foreground resumes, and the fallback poll never leave
+      // Child -> Alerts pinned on an hours-old snapshot.
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
+      ref.invalidate(alertsProvider);
     },
   );
 
@@ -344,12 +353,12 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
     },
   );
   foregroundAlertWakes.addListener(onWake);
-  notificationTapController.addListener(refreshSocial);
+  notificationTapController.addListener(refreshOnNotificationTap);
   ref.onDispose(() {
     lifecycle.dispose();
     badge.dispose();
     foregroundAlertWakes.removeListener(onWake);
-    notificationTapController.removeListener(refreshSocial);
+    notificationTapController.removeListener(refreshOnNotificationTap);
   });
   return badge;
 });

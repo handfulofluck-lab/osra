@@ -1,6 +1,7 @@
 /* #511: iPhone block screen (Urdu Language Bureau, #1148). */
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
 "block_request_access" = "رسائی کی درخواست کریں";
+"block_open_osra" = "OSRA Kids کھولیں";
 "block_exit_home" = "ایپ بند کریں";
 /* %1$@ is the window (سونے کا وقت, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";

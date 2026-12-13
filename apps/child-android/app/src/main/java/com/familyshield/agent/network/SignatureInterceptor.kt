@@ -20,6 +20,7 @@ import okhttp3.Response
  *  - `POST /v1/social/context` (#1479: was missing, so every context upload got 401 `missing_signature`)
  *  - `POST /v1/content/search-event`
  *  - `POST /v1/content/youtube-watch`
+ *  - `POST /v1/devices/:id/suggestive-site-visit` (#1817)
  *
  * The server rejects a request whose timestamp is more than 5 minutes off its clock, and a nonce it
  * has already seen for this device — so a captured request cannot be replayed. [secretProvider]
@@ -36,6 +37,7 @@ class SignatureInterceptor(
         SOCIAL_CONTEXT("social_context"),
         CONTENT_SEARCH_EVENT("content_search_event"),
         CONTENT_YOUTUBE_WATCH("content_youtube_watch"),
+        SUGGESTIVE_SITE_VISIT("suggestive_site_visit"),
         DEVICES_COMMANDS_UPDATE_PROOF("devices_commands_update_proof"),
         INTERNAL_OTHER("internal_other"),
     }
@@ -74,13 +76,15 @@ class SignatureInterceptor(
         val timestamp = clock().toString()
         val nonce = nonceProvider()
         val signature = hmacSha256Hex(secret, signingBytes(timestamp, nonce, signedContent))
-        return chain.proceed(
-            request.newBuilder()
-                .header(HEADER, signature)
-                .header(HEADER_TIMESTAMP, timestamp)
-                .header(HEADER_NONCE, nonce)
-                .build(),
-        )
+        val signed = request.newBuilder()
+            .header(HEADER, signature)
+            .header(HEADER_TIMESTAMP, timestamp)
+            .header(HEADER_NONCE, nonce)
+        if (signedRoute == SignedRouteCode.SUGGESTIVE_SITE_VISIT) {
+            val path = segments.filter { it.isNotEmpty() }
+            signed.header(HEADER_DEVICE_ID, path[path.lastIndex - 1])
+        }
+        return chain.proceed(signed.build())
     }
 
     private fun shouldEmitMissingLog(route: SignedRouteCode, nowSec: Long): Boolean = synchronized(missingLogLock) {
@@ -97,6 +101,7 @@ class SignatureInterceptor(
         const val HEADER: String = "X-FamilyShield-Signature"
         const val HEADER_TIMESTAMP: String = "X-FamilyShield-Timestamp"
         const val HEADER_NONCE: String = "X-FamilyShield-Nonce"
+        const val HEADER_DEVICE_ID: String = "X-Device-Id"
 
         private val random = SecureRandom()
 
@@ -119,6 +124,10 @@ class SignatureInterceptor(
                     listOf("v1", "content", "youtube-watch") -> return SignedRouteCode.CONTENT_YOUTUBE_WATCH
                 }
             }
+            val deviceVisit = clean.takeLast(4)
+            if (deviceVisit.size == 4 && deviceVisit[0] == "v1" &&
+                deviceVisit[1] == "devices" && deviceVisit[3] == "suggestive-site-visit"
+            ) return SignedRouteCode.SUGGESTIVE_SITE_VISIT
             if ("internal" in clean) return SignedRouteCode.INTERNAL_OTHER
             return null
         }

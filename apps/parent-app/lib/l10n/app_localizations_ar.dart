@@ -1336,7 +1336,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
 
   @override
-  String get categoryLgbt => 'مجتمع الميم';
+  String get categoryLgbt => 'الشذوذ الجنسي';
 
   @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
@@ -3399,6 +3399,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
+
+  @override
+  String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return 'فُتح الموقع $site على جهاز $childName.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'حظر هذا الموقع';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'تم حظر الموقع على $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
 
   @override
   String blockedSiteDomainLine(String domain) {
@@ -5915,19 +5935,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryUpdateDeclined => 'تحديث أسرة';
 
   @override
-  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
 
   @override
-  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+  String get alertTitleUpdateOverdue =>
+      'هاتف الطفل على إصدار قديم من تطبيق أسرة للأطفال';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+    return 'لم يُثبَّت تحديث تطبيق أسرة للأطفال على هاتف $childName. يبقى الهاتف على الإصدار القديم حتى يُثبَّت التحديث.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+    return 'هاتف $childName يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.';
   }
 
   @override
@@ -5941,7 +5962,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyUpdateBlocked =>
-      'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.';
+      'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.';
 
   @override
   String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
@@ -6178,7 +6207,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
+      'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
 
   @override
   String get changePasswordMenu => 'تغيير كلمة المرور';
@@ -6688,4 +6717,42 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بوينس آيرس';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'محتوى يستدعي المراجعة في $app',
+      many: 'محتوى يستدعي المراجعة في $app',
+      few: 'محتوى يستدعي المراجعة في $app',
+      two: 'محتوى يستدعي المراجعة في $app',
+      one: 'محتوى يستدعي المراجعة في $app',
+      zero: 'محتوى يستدعي المراجعة في $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      many: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      few: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      two: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      one: 'محتوى آخر يستدعي المراجعة لدى $child في $app',
+      zero: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'آخر محتوى $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'المحتوى الذي أثار التنبيه';
 }

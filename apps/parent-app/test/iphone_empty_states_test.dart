@@ -279,7 +279,7 @@ void main() {
         expect(find.text('2.'), findsOneWidget);
         expect(find.text('3.'), findsOneWidget);
         expect(
-          find.text('Open OSRA on \u2068Omar\u2069\'s iPhone and group the apps you want to manage.'),
+          find.text('Open OSRA Kids on \u2068Omar\u2069\'s iPhone and group the apps you want to manage.'),
           findsOneWidget,
         );
         expect(

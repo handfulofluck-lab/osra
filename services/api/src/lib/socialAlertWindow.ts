@@ -237,11 +237,72 @@ export interface SocialWindowRedisState {
   pushedSeverity: SocialSeverity;
 }
 
+export type SocialAlertContentKind = "content" | "message";
+
+const CONTENT_APP_KEYS = new Set([
+  "youtube",
+  "youtube_kids",
+  "com.google.android.youtube",
+  "com.google.android.apps.youtube.kids",
+]);
+
+/**
+ * #1798: Classify whether a social alert describes video/content activity (YouTube,
+ * YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`) vs chat messages.
+ * Falls back to known content app keys so legacy alerts written without `source` or
+ * `contentKind` metadata still render accurate content wording.
+ */
+export function socialAlertContentKind(input: {
+  appName?: string | null;
+  source?: string | null;
+  contentKind?: unknown;
+  videoId?: unknown;
+}): SocialAlertContentKind {
+  const explicit = typeof input.contentKind === "string" ? input.contentKind.trim().toLowerCase() : "";
+  if (explicit === "content") return "content";
+  if (explicit === "message") return "message";
+  if (typeof input.videoId === "string" && input.videoId.trim().length > 0) return "content";
+  const app = typeof input.appName === "string" ? input.appName.trim().toLowerCase() : "";
+  if (CONTENT_APP_KEYS.has(app) || app.startsWith("search:")) return "content";
+  return "message";
+}
+
+/** Human-readable display label for server-side English fallback alert bodies (#1798). */
+export function socialAlertDisplayApp(appName: string, secondCopy = false): string {
+  const key = appName.trim().toLowerCase();
+  const base =
+    key === "youtube" || key === "com.google.android.youtube"
+      ? "YouTube"
+      : key === "youtube_kids" || key === "com.google.android.apps.youtube.kids"
+        ? "YouTube Kids"
+        : appName;
+  return secondCopy ? `${base} (second copy)` : base;
+}
+
+/** Server-side English compatibility-floor body for initial and grouped social alerts (#1798). */
+export function formatSocialAlertBody(input: {
+  count: number;
+  displayApp: string;
+  contact?: string;
+  contentKind: SocialAlertContentKind;
+  isInitial?: boolean;
+}): string {
+  if (input.contentKind === "content") {
+    return `Concerning content on ${input.displayApp}`;
+  }
+  if (input.isInitial) {
+    return `${input.contact || "A contact"} sent a flagged message on ${input.displayApp}`;
+  }
+  return `${input.count} concerning messages on ${input.displayApp}`;
+}
+
 export interface SocialWindowMetadata {
   app: string;
   contact: string;
   contactKey: string;
   secondCopy?: boolean;
+  source?: string;
+  contentKind?: SocialAlertContentKind;
   windowClaimId?: string;
   concernTypes: string[];
   flaggedCount: number;
@@ -274,6 +335,8 @@ export function parseSocialWindowMetadata(raw: unknown): SocialWindowMetadata | 
     contact: typeof m.contact === "string" ? m.contact : "",
     contactKey: typeof m.contactKey === "string" ? m.contactKey : "",
     ...(m.secondCopy === true ? { secondCopy: true } : {}),
+    ...(typeof m.source === "string" && m.source.length > 0 ? { source: m.source } : {}),
+    ...(m.contentKind === "content" || m.contentKind === "message" ? { contentKind: m.contentKind } : {}),
     ...(typeof m.windowClaimId === "string" && m.windowClaimId.length > 0 ? { windowClaimId: m.windowClaimId } : {}),
     concernTypes: Array.isArray(m.concernTypes) ? m.concernTypes.filter((x): x is string => typeof x === "string") : [],
     flaggedCount,
@@ -477,6 +540,10 @@ export interface RecordFlaggedSocialAlertInput {
   contactUncertain?: boolean;
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy?: boolean;
+  /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
+  source?: string;
+  /** #1798: explicit override for content vs chat message wording. */
+  contentKind?: SocialAlertContentKind;
   attribution?: Record<string, unknown>;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
@@ -502,6 +569,8 @@ interface ApplyContext {
   contact: string;
   contactKey: string;
   secondCopy?: boolean;
+  source?: string;
+  contentKind?: SocialAlertContentKind;
   throttleKey: string;
   nowMs: number;
   nowIso: string;
@@ -622,11 +691,21 @@ async function applyObservationsToAlert(
     const parsedActivityMs = Date.parse(effectiveLatestAt);
     const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
+    const resolvedSource = ctx.source ?? (typeof existingMetaObj.source === "string" ? existingMetaObj.source : undefined);
+    const contentKind = socialAlertContentKind({
+      appName: ctx.appName,
+      source: resolvedSource,
+      contentKind: existingMetaObj.contentKind ?? ctx.contentKind,
+      videoId: existingMetaObj.videoId,
+    });
+
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
       app: ctx.appName,
       contact: ctx.contact,
       contactKey: ctx.contactKey,
+      contentKind,
+      ...(resolvedSource ? { source: resolvedSource } : {}),
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
       flaggedDirection,
@@ -652,8 +731,14 @@ async function applyObservationsToAlert(
       ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
     };
 
-    const displayApp = ctx.secondCopy ? `${ctx.appName} (second copy)` : ctx.appName;
-    const nextBody = `${nextCount} concerning messages on ${displayApp}`;
+    const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
+    const nextBody = formatSocialAlertBody({
+      count: nextCount,
+      displayApp,
+      contact: ctx.contact,
+      contentKind,
+      isInitial: false,
+    });
     const casData = {
       severity: nextSeverity,
       attemptCount: nextCount,
@@ -778,6 +863,8 @@ export async function replayDeferredSocialObservations(
     contact: meta.contact,
     contactKey: meta.contactKey,
     secondCopy: meta.secondCopy === true,
+    ...(meta.source ? { source: meta.source } : {}),
+    ...(meta.contentKind ? { contentKind: meta.contentKind } : {}),
     throttleKey,
     nowMs: now.getTime(),
     nowIso: now.toISOString(),
@@ -837,6 +924,11 @@ export async function recordFlaggedSocialAlert(
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     };
+    const contentKind = socialAlertContentKind({
+      appName,
+      source: input.source,
+      contentKind: input.contentKind,
+    });
     const applyCtx: ApplyContext = {
       familyId,
       childName,
@@ -844,6 +936,8 @@ export async function recordFlaggedSocialAlert(
       contact,
       contactKey,
       secondCopy,
+      ...(input.source ? { source: input.source } : {}),
+      contentKind,
       throttleKey,
       nowMs,
       nowIso,
@@ -868,7 +962,7 @@ export async function recordFlaggedSocialAlert(
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
           // #1029 per-contact window counters. Push payloads never carry text or contact names (#410, #1029).
-          const displayApp = secondCopy ? `${appName} (second copy)` : appName;
+          const displayApp = socialAlertDisplayApp(appName, secondCopy);
           alert = await raiseAlert({
             childId,
             familyId,
@@ -876,7 +970,7 @@ export async function recordFlaggedSocialAlert(
             severity,
             category,
             title: `Social concern in ${displayApp}`,
-            body: `${contact || "A contact"} sent a flagged message on ${displayApp}`,
+            body: formatSocialAlertBody({ count: 1, displayApp, contact, contentKind, isInitial: true }),
             bodyKey: "alertBodySocialConcern",
             params: { app: appName, ...(contact ? { contact } : {}), ...(secondCopy ? { secondCopy: true } : {}) },
             attemptCount: 1,
@@ -884,6 +978,8 @@ export async function recordFlaggedSocialAlert(
               app: appName,
               contact,
               contactKey,
+              contentKind,
+              ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
               ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,

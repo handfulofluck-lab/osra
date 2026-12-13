@@ -26,6 +26,7 @@ object NotificationCapturePolicy {
         val key: String,
         val isGroupSummary: Boolean = false,
         val groupKey: String? = null,
+        val category: String? = null,
         val title: String? = null,
         val text: String? = null,
         val bigText: String? = null,
@@ -170,6 +171,7 @@ object NotificationCapturePolicy {
         // A group summary repeats its children's text — enqueuing it too is how a parent gets two
         // alerts for one message, which is the failure mode this whole class exists to prevent.
         if (snapshot.isGroupSummary) return null
+        if (isKnownNonMessage(snapshot, appKey)) return null
         val (contact, body) = ScanQueuePolicy.fromNotification(
             snapshot.title,
             snapshot.text,
@@ -216,6 +218,7 @@ object NotificationCapturePolicy {
             tracker.forget(snapshot.key, snapshot.userId)
             return emptyList()
         }
+        if (isKnownNonMessage(snapshot, appKey)) return emptyList()
         if (snapshot.isGroupSummary) return emptyList()
         if (ScanQueuePolicy.isPresenceTitle(snapshot.title) && !hasChatIdentity(snapshot)) return emptyList()
         // Issue #1035: a parent's per-app OFF stops the scan *and* releases what this notification left behind,
@@ -227,6 +230,19 @@ object NotificationCapturePolicy {
         val authorized = authorizedSnapshot(snapshot, appKey, eligible) ?: return emptyList()
         return tracker.newCaptures(authorized)
     }
+
+    private fun isKnownNonMessage(snapshot: Snapshot, appKey: String): Boolean =
+        appKey == "whatsapp" && snapshot.category in WHATSAPP_NON_MESSAGE_CATEGORIES
+
+    private val WHATSAPP_NON_MESSAGE_CATEGORIES = setOf(
+        Notification.CATEGORY_CALL,
+        Notification.CATEGORY_MISSED_CALL,
+        Notification.CATEGORY_PROGRESS,
+        Notification.CATEGORY_SERVICE,
+        Notification.CATEGORY_STATUS,
+        Notification.CATEGORY_SYSTEM,
+        Notification.CATEGORY_TRANSPORT,
+    )
 
     private fun authorizedSnapshot(
         snapshot: Snapshot,
@@ -330,6 +346,13 @@ object NotificationCapturePolicy {
             val occurrenceId: String,
             val atMs: Long? = null,
             val textSignature: String? = null,
+            val identity: LineIdentity? = null,
+        )
+
+        private data class LineIdentity(
+            val contact: String?,
+            val senderId: String?,
+            val direction: Direction,
         )
 
         /** Insertion order is touch order: the least recently touched key is the first one. */
@@ -412,9 +435,7 @@ object NotificationCapturePolicy {
             val text: String,
             val atMs: Long,
             val textSignature: String,
-            val sender: String?,
-            val senderId: String? = null,
-            val isExplicitSelf: Boolean = false,
+            val identity: LineIdentity,
         )
 
         private fun newTimestampedCaptures(
@@ -430,9 +451,11 @@ object NotificationCapturePolicy {
                     text = line.text,
                     atMs = atMs,
                     textSignature = ConversationCapturePolicy.occurrenceSignature(line.text),
-                    sender = line.sender,
-                    senderId = line.senderId,
-                    isExplicitSelf = line.isExplicitSelf,
+                    identity = LineIdentity(
+                        contact = contactFor(snapshot, line.sender),
+                        senderId = line.senderId?.trim()?.takeIf { it.isNotEmpty() },
+                        direction = directionFor(snapshot, line.senderId, line.isExplicitSelf),
+                    ),
                 )
             }
             val previous = state?.occurrences?.filter { it.atMs != null }.orEmpty()
@@ -447,6 +470,7 @@ object NotificationCapturePolicy {
                         occurrenceId = timestampedOccurrenceId(snapshot, line, nextSequence),
                         atMs = line.atMs,
                         textSignature = line.textSignature,
+                        identity = line.identity,
                     )
                     nextSequence += 1
                     occurrence
@@ -481,13 +505,13 @@ object NotificationCapturePolicy {
             return fresh.map { (occurrence, line) ->
                 Capture(
                     appKey = appKey,
-                    contact = contactFor(snapshot, line.sender),
+                    contact = line.identity.contact,
                     text = line.text,
                     key = snapshot.key,
                     postedAtMs = line.atMs,
                     occurrenceId = occurrence.occurrenceId,
                     userId = snapshot.userId,
-                    direction = directionFor(snapshot, line.senderId, line.isExplicitSelf),
+                    direction = line.identity.direction,
                 )
             }
         }
@@ -499,14 +523,25 @@ object NotificationCapturePolicy {
             for (size in minOf(previous.size, current.size) downTo 1) {
                 val previousOffset = previous.size - size
                 if ((0 until size).all { index ->
-                        previous[previousOffset + index].atMs == current[index].atMs &&
-                            previous[previousOffset + index].textSignature == current[index].textSignature
+                        val old = previous[previousOffset + index]
+                        val new = current[index]
+                        old.atMs == new.atMs &&
+                            old.textSignature == new.textSignature &&
+                            identitiesMatch(old.identity, new.identity)
                     }
                 ) {
                     return size
                 }
             }
             return 0
+        }
+
+        private fun identitiesMatch(previous: LineIdentity?, current: LineIdentity): Boolean {
+            if (previous == null) return true
+            if (previous.contact != current.contact) return false
+            if (previous.senderId != null && current.senderId != null && previous.senderId != current.senderId) return false
+            return previous.direction == Direction.UNKNOWN || current.direction == Direction.UNKNOWN ||
+                previous.direction == current.direction
         }
 
         private fun occurrenceId(snapshot: Snapshot, index: Int): String {

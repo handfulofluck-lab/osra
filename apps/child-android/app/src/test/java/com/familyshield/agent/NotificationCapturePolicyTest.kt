@@ -24,6 +24,7 @@ class NotificationCapturePolicyTest {
         pkg: String = "com.whatsapp",
         key: String = "0|com.whatsapp|1|null|10123",
         summary: Boolean = false,
+        category: String? = null,
         title: String? = "Mum",
         text: String? = "where are you?",
         bigText: String? = null,
@@ -38,7 +39,7 @@ class NotificationCapturePolicyTest {
         removed: Boolean = false,
         postedAtMs: Long = 1000L,
     ) = NotificationCapturePolicy.Snapshot(
-        packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1",
+        packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1", category = category,
         title = title, text = text, bigText = bigText, messages = messages,
         messageTimesMs = messageTimesMs, messageSenders = messageSenders,
         conversationTitle = conversationTitle, selfPersonId = selfPersonId,
@@ -55,6 +56,54 @@ class NotificationCapturePolicyTest {
         assertEquals("where are you?", c.text)
         assertEquals("0|com.whatsapp|1|null|10123", c.key)
         assertEquals(1000L, c.postedAtMs)
+    }
+
+    @Test
+    fun `whatsapp known non-message categories capture nothing and leave no tracker state`() {
+        // Mutant: omitting the category rejection turns status, progress and call notices into message scans.
+        val categories = listOf(
+            Notification.CATEGORY_CALL,
+            Notification.CATEGORY_MISSED_CALL,
+            Notification.CATEGORY_PROGRESS,
+            Notification.CATEGORY_SERVICE,
+            Notification.CATEGORY_STATUS,
+            Notification.CATEGORY_SYSTEM,
+            Notification.CATEGORY_TRANSPORT,
+        )
+        categories.forEach { category ->
+            val tracker = NotificationCapturePolicy.BurstTracker()
+            val captures = NotificationCapturePolicy.capturesFor(
+                snap(category = category),
+                tracker,
+            ) { _, _ -> true }
+            assertTrue("$category captured", captures.isEmpty())
+            assertEquals("$category retained tracker state", 0, tracker.trackedKeys)
+            assertNull("$category reached decide", NotificationCapturePolicy.decide(snap(category = category)))
+        }
+    }
+
+    @Test
+    fun `whatsapp message and missing categories still capture`() {
+        // Mutant: rejecting every categorized notice, rather than known non-message ones, drops real messages.
+        listOf(Notification.CATEGORY_MESSAGE, null).forEach { category ->
+            val captures = NotificationCapturePolicy.capturesFor(
+                snap(category = category),
+                NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }
+            assertEquals("category $category", listOf("where are you?"), captures.map { it.text })
+            assertEquals("category $category", listOf("Mum"), captures.map { it.contact })
+        }
+    }
+
+    @Test
+    fun `non-whatsapp status notification still captures`() {
+        // Mutant: applying WhatsApp's category rejection globally drops Discord's status-classified chat.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(pkg = "com.discord", key = "0|com.discord|1|null|1", category = Notification.CATEGORY_STATUS),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, _ -> true }
+        assertEquals(listOf("discord"), captures.map { it.appKey })
+        assertEquals(listOf("where are you?"), captures.map { it.text })
     }
 
     @Test
@@ -78,6 +127,55 @@ class NotificationCapturePolicyTest {
         ) { _, _ -> true }
         assertEquals(listOf("Actual chat"), captures.map { it.contact })
         assertEquals(listOf("Actual message"), captures.map { it.text })
+    }
+
+    @Test
+    fun `seven locale presence labels are rejected without chat identity`() {
+        // Mutant: matching only English online, or dropping the prefix rules, leaves non-English presence rows.
+        val labelsByLocale = mapOf(
+            "en" to listOf("online", "typing…", "recording audio…"),
+            "ar" to listOf("متصل", "يكتب…", "يسجل مقطعًا صوتيًا…"),
+            "tr" to listOf("çevrimiçi", "yazıyor…", "ses kaydediyor…"),
+            "id" to listOf("online", "mengetik…", "merekam audio…"),
+            "ms" to listOf("dalam talian", "menaip…", "merakam audio…"),
+            "fr" to listOf("en ligne", "écrit…", "enregistre un audio…"),
+            "ur" to listOf("آن لائن", "لکھ رہا ہے…", "آڈیو ریکارڈ کر رہا ہے…"),
+        )
+        labelsByLocale.forEach { (locale, labels) ->
+            labels.forEach { label ->
+                val tracker = NotificationCapturePolicy.BurstTracker()
+                val captures = NotificationCapturePolicy.capturesFor(
+                    snap(title = label, text = "Sender name"),
+                    tracker,
+                ) { _, _ -> true }
+                assertTrue("$locale presence label captured: $label", captures.isEmpty())
+                assertEquals("$locale presence retained tracker state: $label", 0, tracker.trackedKeys)
+            }
+        }
+    }
+
+    @Test
+    fun `a real chat following localized presence captures once with its sender`() {
+        // Mutant: rejecting presence without the chat-identity guard drops the actual MessagingStyle line.
+        val onlineLabels = listOf("online", "متصل", "çevrimiçi", "online", "dalam talian", "en ligne", "آن لائن")
+        onlineLabels.forEach { label ->
+            val tracker = NotificationCapturePolicy.BurstTracker()
+            assertTrue(NotificationCapturePolicy.capturesFor(
+                snap(title = label, text = "Alice"),
+                tracker,
+            ) { _, _ -> true }.isEmpty())
+            val chat = snap(
+                title = label,
+                text = null,
+                messages = listOf("Actual message"),
+                messageTimesMs = listOf(1_000L),
+                messageSenders = listOf("Alice"),
+            )
+            val captures = NotificationCapturePolicy.capturesFor(chat, tracker) { _, _ -> true }
+            assertEquals("chat after $label", listOf("Actual message"), captures.map { it.text })
+            assertEquals("sender after $label", listOf("Alice"), captures.map { it.contact })
+            assertTrue("redelivery after $label", NotificationCapturePolicy.capturesFor(chat, tracker) { _, _ -> true }.isEmpty())
+        }
     }
 
     @Test
@@ -697,6 +795,117 @@ class NotificationCapturePolicyTest {
         assertEquals(listOf("repeat"), appended.map { it.text })
         assertNotEquals(first.single().occurrenceId, appended.single().occurrenceId)
         assertEquals(0, tracker.newCaptures(grown).size)
+    }
+
+    @Test
+    fun `same text and timestamp from a replacement sender captures Bob`() {
+        // Mutant: sender-blind suffix/prefix overlap treats Bob's replacement as Alice's redelivery.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val alice = snap(
+            text = null,
+            messages = listOf("same"),
+            messageTimesMs = listOf(1_000L),
+            messageSenders = listOf("Alice"),
+        )
+        val bob = alice.copy(messageSenders = listOf("Bob"))
+
+        val first = tracker.newCaptures(alice)
+        assertEquals(listOf("Alice"), first.map { it.contact })
+        val replacement = tracker.newCaptures(bob)
+        assertEquals(listOf("same"), replacement.map { it.text })
+        assertEquals(listOf("Bob"), replacement.map { it.contact })
+    }
+
+    @Test
+    fun `same sender redelivery adds zero after an appended different sender captures once`() {
+        // Mutant: identity-only occurrence matching loses stable IDs on repeated delivery; text-only matching drops Bob.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val alice = snap(
+            text = null,
+            messages = listOf("same"),
+            messageTimesMs = listOf(1_000L),
+            messageSenders = listOf("Alice"),
+        )
+        val grown = alice.copy(
+            messages = listOf("same", "same"),
+            messageTimesMs = listOf(1_000L, 1_000L),
+            messageSenders = listOf("Alice", "Bob"),
+        )
+
+        val first = tracker.newCaptures(alice)
+        assertEquals(0, tracker.newCaptures(alice).size)
+        val appended = tracker.newCaptures(grown)
+        assertEquals(listOf("Bob"), appended.map { it.contact })
+        assertNotEquals(first.single().occurrenceId, appended.single().occurrenceId)
+        assertEquals(0, tracker.newCaptures(grown).size)
+    }
+
+    @Test
+    fun `rolled same-text window distinguishes a replacement sender`() {
+        // Mutant: matching only time and text suppresses Bob when Alice's line leaves the rolling window replaced.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val initial = snap(
+            text = null,
+            messages = listOf("old", "same"),
+            messageTimesMs = listOf(900L, 1_000L),
+            messageSenders = listOf("Alice", "Alice"),
+        )
+        val rolled = snap(
+            text = null,
+            messages = listOf("same"),
+            messageTimesMs = listOf(1_000L),
+            messageSenders = listOf("Bob"),
+        )
+
+        assertEquals(listOf("Alice", "Alice"), tracker.newCaptures(initial).map { it.contact })
+        assertEquals(listOf("Bob"), tracker.newCaptures(rolled).map { it.contact })
+    }
+
+    @Test
+    fun `stable sender identity distinguishes equal display names without display-name comparison`() {
+        // Mutant: resolved contact alone cannot distinguish two people whose display labels are equal.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val first = snap(
+            text = null,
+            messages = listOf("same"),
+            messageTimesMs = listOf(1_000L),
+            messageSenders = listOf("Same Name"),
+            selfPersonId = "key:child",
+            messageSenderIds = listOf("key:alice"),
+            hasMessagingSelf = true,
+        )
+        val replacement = first.copy(messageSenderIds = listOf("key:bob"))
+
+        assertEquals(listOf(Direction.INBOUND), tracker.newCaptures(first).map { it.direction })
+        val captures = tracker.newCaptures(replacement)
+        assertEquals(listOf("Same Name"), captures.map { it.contact })
+        assertEquals(listOf(Direction.INBOUND), captures.map { it.direction })
+    }
+
+    @Test
+    fun `explicit-self direction distinguishes a same-contact replacement`() {
+        // Mutant: dropping direction evidence conflates an inbound line with the child's explicit-self reply.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val inbound = snap(
+            text = null,
+            conversationTitle = "Mum",
+            messages = listOf("same"),
+            messageTimesMs = listOf(1_000L),
+            messageSenders = listOf("Mum"),
+            selfPersonId = "key:child",
+            messageSenderIds = listOf("key:mum"),
+            hasMessagingSelf = true,
+        )
+        val outbound = inbound.copy(
+            messageSenders = listOf(null),
+            messageSenderIds = listOf(null),
+            messageExplicitSelf = listOf(true),
+        )
+
+        assertEquals(listOf(Direction.INBOUND), tracker.newCaptures(inbound).map { it.direction })
+        val captures = tracker.newCaptures(outbound)
+        assertEquals(listOf("Mum"), captures.map { it.contact })
+        assertEquals(listOf(Direction.OUTBOUND), captures.map { it.direction })
     }
 
     @Test

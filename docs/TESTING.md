@@ -915,7 +915,10 @@ The discovery step requires 450 macOS tests and checks named cases for pairing, 
 rule interpretation, localisation and other shared behavior. It requires all three school-week
 limit regressions added by #1694. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
-and client tests still run. Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
+and client tests still run. The iOS CI discovery check expects 465 macOS tests and names the six native
+shield action, copy, and lock-precedence tests from #1320. Removing one fails discovery even if another test
+restores the total.
+Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
 turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
 changes only when the package deliberately adds or removes tests.
 
@@ -1355,6 +1358,17 @@ when it exists. Before a rollback, reconcile Redis for children with durable ope
 other children's legacy state. Before rolling forward again, retire the pre-rollback snapshots for
 those children and preserve the command history so the latest legacy action remains visible until
 the next durable request. Confirm the cutover and rollback steps on staging before wider rollout.
+
+
+### Suggestive website alert and block action (#1817)
+
+Use an isolated API with synthetic domains and model responses. Keep the environment flags off in non-local builds until the rollout review. In the local fixture, enable both `SITE_NAMES_ENABLED=true` and `SUGGESTIVE_SITE_ALERTS_ENABLED=true` only for the rows that need collection.
+
+- Show that each disabled flag, consent withdrawal, an ordinary hostname, and a missing or unrelated device credential produces no alert. Verify that a valid Android fixture sends only a normalized hostname. Focused or unlisted address controls and background DNS must produce no candidate. Browser UI that supplies only a site label is tracked separately from a readable address.
+- Submit a catalog match and a high-confidence web-model match, plus a model failure and a low-confidence result. Verify one warning per child, hostname and family-local day on repeated or concurrent visits, including visits from two paired devices.
+- From the warning card and detail, use a caregiver with rule-write access and press **Block this site**. Confirm the child's blocked list and rule revision, then read rule delivery on each supported paired device. Another child must stay unaffected. A repeated tap should return the current block without adding duplicates. Check an existing allow rule, recovery after a failed save, and undo in the web filter.
+- Review the warning text and labels in all seven locales. Check Arabic directionality and a long hostname. Record the response, actual policy application and app versions separately in signed device evidence.
+
 
 ## 5d. Guided onboarding on hardware (plan 1.6)
 
@@ -2234,6 +2248,14 @@ approved second signed manifest. Record whether Android shows its confirmation, 
 increases, and that pairing, protection and command delivery survive the restart. With install
 permission off, verify that the child is asked to open system Settings and the Parent Phone setup
 screen reports the missing grant. The local tests do not cover device timing or the rolling release.
+
+### Retained update recovery and blocked notifications (#1809)
+
+Begin on a signed, paired Full staging build that contains the retry code and select a strictly newer signed target. Keep Android package verification and OEM security enabled. Record the installed version, target and channel at the first callback, plus the post-upgrade build and pairing result. An ADB install establishes a new baseline only.
+
+- Exercise boot, unlock with the accessibility service active, foreground, and a normal periodic check. For the same currently signed manifest, the next eligible attempt re-verifies and reuses the private retained APK. Expect one outstanding installer session per package and a 15-minute same-target retry floor. A changed target or a restored install permission does not inherit that floor. On Android 12 or newer, confirm an inactive, uncommitted OSRA session older than five minutes can be discarded while an active or committed session survives. Wait through an eligible retry and ensure the worker makes no second APK transfer. With no reachable signed manifest, the automatic retry waits for the feed.
+- Run with app notifications enabled, disabled at the app level, and blocked only for the `full_update` channel. On the paired Child Home, verify the installer action is available without the notification when Android requests confirmation. Parent distinguishes unavailable notices, definite verifier rejection and a generic refusal. After an explicit rejection, verify the explanation remains visible and Continue re-verifies the retained APK before opening Android’s ordinary installer. Android still decides whether installation can continue. Install notices reuse the six-hour same-target throttle. The Parent feed keeps the first blocked reason once per enrollment and target version.
+- Keep the automatic-install, system-confirmed install, and OS-refusal results separate. On each device check that the same pairing survives and the device reports the newer installed version before accepting OTA. Record the installer/initiator and exact callback on the private test trace. Run the same rows on Samsung and MIUI without assuming the refusals have the same cause.
 
 ### One-phone staging update test (#1534)
 

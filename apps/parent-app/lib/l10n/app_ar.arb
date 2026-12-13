@@ -377,7 +377,7 @@
   "categoryProxiesVpn": "الخوادم الوكيلة وشبكات VPN",
   "categoryWarez": "القرصنة",
   "categoryAiChatbots": "روبوتات الدردشة بالذكاء الاصطناعي",
-  "categoryLgbt": "مجتمع الميم",
+  "categoryLgbt": "الشذوذ الجنسي",
   "categorySocialMedia": "وسائل التواصل الاجتماعي",
   "categoryChat": "الدردشة",
   "allowedDomainsLabel": "المواقع المسموح بها (مفصولة بفواصل)",
@@ -1063,6 +1063,11 @@
   "digestPrefsSendHourLabel": "ساعة الإرسال",
   "alertTitleSos": "تم الضغط على زر الاستغاثة",
   "alertTitleBlockedSite": "تمت محاولة زيارة موقع محظور",
+  "alertTitleSuggestiveSite": "تمت زيارة موقع قد لا يناسب عمر طفلك",
+  "alertBodySuggestiveSite": "فُتح الموقع {site} على جهاز {childName}.",
+  "alertActionBlockSite": "حظر هذا الموقع",
+  "alertActionBlockSiteDone": "تم حظر الموقع على {childName}",
+  "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
   "blockedSiteDomainLine": "الموقع: {domain}",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
@@ -2014,9 +2019,9 @@
   "whatsappErrDeliveryFailed": "تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
   "whatsappErrWrongCode": "هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.",
   "alertCategoryUpdateDeclined": "تحديث أسرة",
-  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث أسرة",
-  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من أسرة",
-  "alertBodyUpdateDeclined": "لم يثبّت {childName} تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.",
+  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال",
+  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من تطبيق أسرة للأطفال",
+  "alertBodyUpdateDeclined": "لم يُثبَّت تحديث تطبيق أسرة للأطفال على هاتف {childName}. يبقى الهاتف على الإصدار القديم حتى يُثبَّت التحديث.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -2025,7 +2030,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.",
+  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -2044,7 +2049,9 @@
     }
   },
   "alertTitleUpdateBlockedGeneric": "مطلوب تحديث تطبيق أسرة للأطفال على هاتف طفلك",
-  "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط على إشعار التحديث لتثبيته.",
+  "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.",
+  "alertBodyUpdateNotificationsBlocked": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.",
+  "alertBodyUpdateVerificationRefused": "منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.",
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
   "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
   "playProtectUpdateWaitingTitle": "يحتاج تحديث إلى ضغطة واحدة على هاتف {childName}",
@@ -2201,7 +2208,7 @@
     }
   },
   "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
-  "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».",
+  "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
   "changePasswordMenu": "تغيير كلمة المرور",
   "cpIntro": "يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الأجهزة الأخرى. لن يُسجَّل خروجك من هذا الهاتف.",
   "cpCurrent": "كلمة المرور الحالية",
@@ -2348,5 +2355,9 @@
   "tzCityNewYork": "نيويورك",
   "tzCityChicago": "شيكاغو",
   "tzCityLosAngeles": "لوس أنجلوس",
-  "tzCityBuenosAires": "بوينس آيرس"
+  "tzCityBuenosAires": "بوينس آيرس",
+  "socialAlertContentCountTitle": "{count, plural, =0{محتوى يستدعي المراجعة في {app}} =1{محتوى يستدعي المراجعة في {app}} =2{محتوى يستدعي المراجعة في {app}} few{محتوى يستدعي المراجعة في {app}} many{محتوى يستدعي المراجعة في {app}} other{محتوى يستدعي المراجعة في {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =0{محتوى آخر يستدعي المراجعة لدى {child} في {app} ({count})} =1{محتوى آخر يستدعي المراجعة لدى {child} في {app}} =2{محتوى آخر يستدعي المراجعة لدى {child} في {app} ({count})} few{محتوى آخر يستدعي المراجعة لدى {child} في {app} ({count})} many{محتوى آخر يستدعي المراجعة لدى {child} في {app} ({count})} other{محتوى آخر يستدعي المراجعة لدى {child} في {app} ({count})}}",
+  "socialAlertLatestContentAt": "آخر محتوى {time}",
+  "socialContextFlaggedContentLabel": "المحتوى الذي أثار التنبيه"
 }
