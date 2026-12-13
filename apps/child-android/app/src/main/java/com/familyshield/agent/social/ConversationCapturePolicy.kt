@@ -539,6 +539,7 @@ internal object ConversationCapturePolicy {
                 }
             }
             for (capture in captures) {
+                if (expectedVersion != null && captureVersion() != expectedVersion) return@withLock emptyList()
                 if (!admit(capture)) return@withLock emptyList()
             }
             synchronized(stateLock) {

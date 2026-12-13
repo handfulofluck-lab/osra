@@ -83,6 +83,28 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
+    fun `an invalidated caller is refused after waiting for the queue lock`() = runBlocking {
+        // Mutant: omitting isValid inside the queue mutex lets the second caller insert after invalidation.
+        val dao = FakePendingScanDao(gateInsert = true)
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val first = launch {
+            queue.enqueueDurable("whatsapp", "Alex", "first", source = "notification", occurrenceId = "n-1")
+        }
+        dao.insertStarted.await()
+        var secondResult: Boolean? = null
+        val second = launch {
+            secondResult = queue.enqueueDurable("whatsapp", "Alex", "second", source = "notification", occurrenceId = "n-2", isValid = { false })
+        }
+        yield()
+        dao.releaseInsert.complete(Unit)
+        first.join()
+        second.join()
+
+        assertTrue(secondResult == false)
+        assertEquals(listOf("first"), dao.rows().map { it.text })
+    }
+
+    @Test
     fun `caller cancellation leaves the row queued instead of looking empty`() = runBlocking {
         val dao = FakePendingScanDao(
             initialRows = listOf(scan()),
@@ -362,11 +384,14 @@ class SocialScanQueueFlushTest {
         private val suspendOldest: Boolean = false,
         private val cancelOldest: Boolean = false,
         private val failInserts: Int = 0,
+        private val gateInsert: Boolean = false,
     ) : PendingScanDao {
         private var insertAttempts = 0
         val inserted = CompletableDeferred<Unit>()
         val deleted = CompletableDeferred<Unit>()
         val oldestEntered = CompletableDeferred<Unit>()
+        val insertStarted = CompletableDeferred<Unit>()
+        val releaseInsert = CompletableDeferred<Unit>()
         private val data = Collections.synchronizedList(initialRows.toMutableList())
         private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
         private var nextId = initialRows.maxOfOrNull { it.id }?.plus(1) ?: 1
@@ -377,6 +402,10 @@ class SocialScanQueueFlushTest {
 
         override suspend fun insert(scan: PendingScanEntity): Long {
             if (insertAttempts++ < failInserts) throw IllegalStateException("synthetic insert failure")
+            if (gateInsert) {
+                insertStarted.complete(Unit)
+                releaseInsert.await()
+            }
             yield()
             val id = synchronized(data) {
                 val id = nextId++

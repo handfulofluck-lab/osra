@@ -245,9 +245,11 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
+            if (!isValid()) return@withLock false
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.

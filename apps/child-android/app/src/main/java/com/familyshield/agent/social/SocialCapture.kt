@@ -350,6 +350,7 @@ class SocialCapture @Inject constructor(
                             contactUncertain = assessed.contactUncertain,
                             userId = profileUserId,
                             direction = assessed.direction,
+                            isValid = { trackerAtCapture.captureVersion() == versionAtCapture },
                         )
                     }
                 }
@@ -390,6 +391,7 @@ class SocialCapture @Inject constructor(
                         contactUncertain = capture.contactUncertain,
                         userId = profileUserId,
                         direction = capture.direction ?: Direction.UNKNOWN,
+                        isValid = { conversationSeen.captureVersion() == versionAtCapture },
                     )
                 }
             }

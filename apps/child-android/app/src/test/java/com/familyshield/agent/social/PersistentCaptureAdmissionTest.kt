@@ -125,6 +125,39 @@ class PersistentCaptureAdmissionTest {
     }
 
     @Test
+    fun `pause during an active batch stops the remaining admissions`() = runBlocking {
+        // Mutant: checking generation only at batch start and commit lets the second admission run after clear.
+        val store = store()
+        val hmac = signer("batch-pause-key")
+        val tracker = ConversationCapturePolicy.SeenTracker(store = store, signature = hmac::sign)
+        val version = tracker.captureVersion()
+        val firstEntered = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val conversation = ConversationCapturePolicy.Conversation(
+            contact = "Peer",
+            messages = listOf("first", "second"),
+            windowId = 7,
+        )
+        var admissions = 0
+
+        val job = launch {
+            tracker.newCapturesDurable("whatsapp", conversation, expectedVersion = version) {
+                admissions += 1
+                firstEntered.complete(Unit)
+                releaseFirst.await()
+                true
+            }
+        }
+        firstEntered.await()
+        tracker.clear()
+        releaseFirst.complete(Unit)
+        job.join()
+
+        assertEquals(1, admissions)
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+    }
+
+    @Test
     fun `a new last line equal to the old last line is admitted after restart`() {
         // Mutant: restored trailing-suffix and neighbour heuristics suppress the repeated new last line.
         val store = store()
