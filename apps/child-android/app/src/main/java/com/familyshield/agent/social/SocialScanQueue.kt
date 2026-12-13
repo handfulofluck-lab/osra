@@ -229,9 +229,9 @@ class SocialScanQueue @Inject constructor(
     }
 
     /**
-     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
-     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
-     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
+     * is durably inserted into Room or its occurrence was already admitted (including after a restart),
+     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
      * hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
@@ -245,9 +245,11 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
+            if (!isValid()) return@withLock false
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
@@ -264,8 +266,8 @@ class SocialScanQueue @Inject constructor(
                 direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
+                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)

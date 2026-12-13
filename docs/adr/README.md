@@ -70,6 +70,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0061](0061-family-local-usage-days.md) | Report usage by the family calendar while preserving existing UTC rollups | accepted |
 | [0062](0062-feedback-export-consent-and-name-source.md) | Feedback aggregation reuses active consent, including jurisdiction, at export time; parent names come only from the Parent relation and migration 0067 drops the copied column | accepted |
 | [0063](0063-foreground-website-alert-and-rule-action.md) | Classify consented Android foreground hostnames and apply an alert action through the existing per-child web rules | proposed |
+| [0064](0064-persistent-capture-state.md) | Visible-chat redraw suppression restores bounded keyed occurrence state before capture; permanent queue markers remain limited to unique SMS and timestamped-notification IDs | accepted |
 
 ## Writing a new ADR
 

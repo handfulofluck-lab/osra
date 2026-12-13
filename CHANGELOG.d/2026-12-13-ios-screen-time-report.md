@@ -1,0 +1,1 @@
+- iPhone Kids waits for a reliable Screen Time authorization reading before updating the parent's controls status. Location telemetry continues while the authorization reading is deferred. The signed reboot check is pending. (#1805)
