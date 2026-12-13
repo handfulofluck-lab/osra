@@ -2068,6 +2068,9 @@ class PairingActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        onInstallUpdate = {
+                            ChildUpdateSchedule.launchReadyUpdate(this@PairingActivity)
+                        },
                         requestSendState = childHomeSendState.value,
                     )
                     if (callParentChoices.isNotEmpty()) {
@@ -2773,6 +2776,7 @@ class PairingActivity : ComponentActivity() {
             finalPagePending = SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync()),
             requiredGrantsComplete = OnboardingPolicy.canComplete(currentOnboardingRows()),
         )
+        val updateCard = ChildUpdateSchedule.readyUpdateCard(this)
 
         return com.familyshield.agent.ui.home.ChildHomeCopy(
             avatarInitial = avatarInitial,
@@ -2826,6 +2830,9 @@ class PairingActivity : ComponentActivity() {
             parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
             finishSetupTitle = if (showFinishSetup) getString(R.string.c01_finish_setup_title) else "",
             finishSetupSubtitle = if (showFinishSetup) getString(R.string.c01_finish_setup_subtitle) else "",
+            updateReadyTitle = updateCard?.title.orEmpty(),
+            updateReadyBody = updateCard?.body.orEmpty(),
+            updateReadyButtonLabel = updateCard?.buttonLabel.orEmpty(),
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
