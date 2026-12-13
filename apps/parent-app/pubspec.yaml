@@ -17,7 +17,7 @@ dependencies:
   # #742: the phone's own biometric or device credential before an irreversible action.
   local_auth: ^3.0.2
   intl: ^0.20.3
-  shared_preferences: ^2.2.3
+  shared_preferences: ^2.3.0
   qr_flutter: ^4.1.0
   firebase_messaging: ^15.1.0
   flutter_local_notifications: ^21.0.0

@@ -99,6 +99,9 @@ export const ALERT_BODY_KEYS = [
   "alertBodyUpdateDeclined",
   "alertBodyUpdateOverdue",
   "alertBodyUpdateBlocked",
+  // #1811: alert-only helpline visit (stays open, never blocked).
+  "alertBodyHelplineVisit",
+  "alertBodyHelplineVisitNoName",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;

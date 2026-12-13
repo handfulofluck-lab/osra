@@ -911,16 +911,12 @@ swift test list
 swift test
 ```
 
-The discovery step requires 450 macOS tests and checks named cases for pairing, HMAC signing,
-rule interpretation, localisation and other shared behavior. It requires all three school-week
-limit regressions added by #1694. Five iOS-only authorization tests remain behind
-`#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
-and client tests still run. The iOS CI discovery check expects 465 macOS tests and names the six native
-shield action, copy, and lock-precedence tests from #1320. Removing one fails discovery even if another test
-restores the total.
-Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
-turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
-changes only when the package deliberately adds or removes tests.
+The discovery step requires 475 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+localisation, the school-week regressions from #1694, the six native shield tests from #1320 and the seven
+helpline sync tests from #1828. Removing a named test fails discovery even if another test restores the total.
+Five authorization tests use `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is only
+available on iOS. The other location and client tests still run on macOS. The expected count changes only
+when the package deliberately adds or removes tests.
 
 ### The Mac agent daemon (roadmap 5.9 step ii, #775)
 
@@ -1553,12 +1549,17 @@ In both Parent apps, use **Mark all as read** on a child with ordinary safety al
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
-Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart`
+Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart test/notification_history_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs
 differ for the first three deliveries and the summary. Each local tap payload should still be
 the original alert ID. The fixture also covers a critical fourth delivery, a coalesced wake,
-a silent update on an existing card, and a new card with no issued delivery.
+a silent update on an existing card, and a new card with no issued delivery. The #1802 tests
+verify that history keeps at most 512 current delivery keys and that a corrupt or unreadable
+history still allows fresh deliveries. For the old-unread regression, the
+history fixture keeps an unread alert quiet after 51 newer notifications and
+a fresh history reader. It also checks that history written by earlier Parent
+builds still suppresses previously handled deliveries.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one

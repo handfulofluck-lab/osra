@@ -20,6 +20,10 @@ class SocialContextThread extends StatelessWidget {
   final List<SocialContextLine> after;
   final bool selectable;
 
+  /// #1798: true for video/watch/browse content alerts (e.g. YouTube) so the box
+  /// header says "Flagged content" instead of "Flagged message · Sender not confirmed".
+  final bool isContent;
+
   const SocialContextThread({
     super.key,
     required this.flaggedText,
@@ -28,6 +32,7 @@ class SocialContextThread extends StatelessWidget {
     this.before = const [],
     this.after = const [],
     this.selectable = false,
+    this.isContent = false,
   });
 
   @override
@@ -39,13 +44,15 @@ class SocialContextThread extends StatelessWidget {
     final sevDot = tokens.severityDot(severity);
     final sevText = tokens.severityText(severity);
 
-    final isFlaggedOutbound = flaggedDirection == 'outbound';
-    final isFlaggedInbound = flaggedDirection == 'inbound';
-    final flaggedHeading = isFlaggedOutbound
-        ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionOutbound}'
-        : isFlaggedInbound
-            ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionInbound}'
-            : '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionUnknown}';
+    final isFlaggedOutbound = !isContent && flaggedDirection == 'outbound';
+    final isFlaggedInbound = !isContent && flaggedDirection == 'inbound';
+    final flaggedHeading = isContent
+        ? l10n.socialContextFlaggedContentLabel
+        : isFlaggedOutbound
+            ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionOutbound}'
+            : isFlaggedInbound
+                ? '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionInbound}'
+                : '${l10n.socialContextFlaggedLabel} · ${l10n.socialContextDirectionUnknown}';
     final isFlaggedUnknown = !isFlaggedOutbound && !isFlaggedInbound;
     final flaggedBaseColor =
         isFlaggedOutbound ? scheme.primaryContainer : tokens.surfaceVariant;

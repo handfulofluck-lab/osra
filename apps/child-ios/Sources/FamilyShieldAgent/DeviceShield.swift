@@ -123,7 +123,9 @@ public struct LiveDeviceShield: DeviceShielding {
         if set == .internet {
             // The domain-category shield alone leaves uncategorised sites open in Safari. The web filter closes
             // that gap; it filters WebKit traffic, which is the honest meaning of "Pause internet" on iOS.
-            store.webContent.blockedByFilter = .all()
+            // #1811: exempt synced helpline domains (capped within Apple's 50-domain WebContentSettings limit).
+            let helplineDomains = Set(HelplinePolicy.pauseInternetExceptions(HelplineStore.domains()).map { WebDomain(domain: $0) })
+            store.webContent.blockedByFilter = helplineDomains.isEmpty ? .all() : .all(except: helplineDomains)
         }
         // `ManagedSettingsStore` writes do not throw, so the only honest ack is a read-back. A store that did
         // not take the policy reports the failure rather than claiming a lock the child never saw. Both shield

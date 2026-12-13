@@ -376,6 +376,8 @@
     }
   },
   "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
+  "commandRefusedLockScreenIos": "Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».",
+  "commandRefusedLockScreenUnknownDevice": "Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.",
   "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
   "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
   "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.",
@@ -3868,5 +3870,21 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Contenu préoccupant sur {app}} other{Contenu préoccupant sur {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Un autre contenu préoccupant pour {child} sur {app}} other{Autres contenus préoccupants pour {child} sur {app} ({count})}}",
+  "socialAlertLatestContentAt": "Dernier à {time}",
+  "socialContextFlaggedContentLabel": "Contenu signalé",
+  "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
+  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
+  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible."
 }

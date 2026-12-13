@@ -7,6 +7,7 @@ final class RuleSyncTests: XCTestCase {
 
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private let base = URL(string: "https://api.example.invalid")!
+    private let helplinesJSON = Data(#"{"helplines":[{"id":"support","domains":["Help.Example."]}]}"#.utf8)
 
     /// The shape `GET /v1/rules/:childId` returns (`toApiRuleSet`), including fields the agent ignores.
     private let rulesJSON = """
@@ -299,9 +300,139 @@ final class RuleSyncTests: XCTestCase {
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false)
         guard case .synced(let rules) = outcome else { return XCTFail("got \(outcome)") }
         XCTAssertEqual(rules.blockedBundleIdentifiers, ["com.example.blocked"])
-        XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/rules/child-1")
-        XCTAssertEqual(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
+        let rulesRequest = StubProtocol.requests.first?.request
+        XCTAssertEqual(rulesRequest?.url?.path, "/v1/rules/child-1")
+        XCTAssertEqual(rulesRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
         XCTAssertEqual(defaults.stringArray(forKey: "apps.blockedBundleIdentifiers"), ["com.example.blocked"])
+    }
+
+    // Mutants: save after apply, omit the fetch, or cap the stored list to the pause policy limit.
+    func testFetchesHelplineExclusionsBeforeApplyingRules() async throws {
+        pair()
+        let packDomains = (1...51).map { "help-\($0).example" }
+        let pack = ["helplines": [["id": "synthetic", "domains": packDomains + [" HELP-1.EXAMPLE. "]]]]
+        let blocklist = try JSONSerialization.data(withJSONObject: pack)
+        StubProtocol.responder = { request in
+            if request.url?.path == "/v1/blocklists" { return (200, blocklist) }
+            return (200, Data(self.rulesJSON.utf8))
+        }
+        var applied = false
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
+            applied = true
+            let domains = HelplineStore.domains()
+            XCTAssertEqual(domains, packDomains)
+            XCTAssertEqual(
+                HelplinePolicy.excludingHelplines(["chat.help-51.example", "blocked.example"], helplines: domains),
+                ["blocked.example"]
+            )
+            XCTAssertEqual(HelplinePolicy.pauseInternetExceptions(domains), Array(packDomains.prefix(50)))
+        }, reportApplied: { _, _ in 202 })
+        guard case .synced = outcome else { return XCTFail("got \(outcome)") }
+        XCTAssertTrue(applied)
+        XCTAssertEqual(StubProtocol.requests.map { $0.request.url?.path }, ["/v1/rules/child-1", "/v1/blocklists"])
+        XCTAssertEqual(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
+    }
+
+    // Mutant: treat a transient blocklist error as a rule-sync failure or replace the stored list with [].
+    func testBlocklistFailureKeepsLastHelplinesAndStillAppliesRules() async {
+        pair()
+        HelplineStore.save(["previous.example"])
+        StubProtocol.responder = { request in
+            if request.url?.path == "/v1/blocklists" { return (503, Data()) }
+            return (200, Data(self.rulesJSON.utf8))
+        }
+        var applied = false
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
+            applied = true
+            XCTAssertEqual(HelplineStore.domains(), ["previous.example"])
+        }, reportApplied: { _, _ in 202 })
+        guard case .synced = outcome else { return XCTFail("got \(outcome)") }
+        XCTAssertTrue(applied)
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/blocklists")
+    }
+
+    // Mutant: save an empty parsed list and erase the last known exclusions.
+    func testEmptyOrMissingListKeepsPreviousExclusions() async {
+        pair()
+        HelplineStore.save(["previous.example"])
+
+        for data in [
+            Data(#"{"helplines":[]}"#.utf8),
+            Data("{}".utf8),
+            Data(#"{"helplines":[{"id":"empty","domains":["*","."]}]}"#.utf8),
+        ] {
+            StubProtocol.responder = { request in
+                if request.url?.path == "/v1/blocklists" { return (200, data) }
+                return (200, Data(self.rulesJSON.utf8))
+            }
+            var applied = false
+            let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
+                applied = true
+                XCTAssertEqual(HelplineStore.domains(), ["previous.example"])
+            }, reportApplied: { _, _ in 202 })
+            guard case .synced = outcome else { return XCTFail("got \(outcome)") }
+            XCTAssertTrue(applied)
+        }
+    }
+
+    func testOptingOutOfHelplineRefreshOnlyFetchesRules() async {
+        pair()
+        StubProtocol.response = (200, Data(rulesJSON.utf8))
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false, refreshHelplines: false)
+        guard case .synced = outcome else { return XCTFail("got \(outcome)") }
+        XCTAssertEqual(StubProtocol.requests.map { $0.request.url?.path }, ["/v1/rules/child-1"])
+    }
+
+    // Mutant: swallow consent and revocation responses as ordinary blocklist failures.
+    func testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply() async {
+        pair()
+        HelplineStore.save(["previous.example"])
+        StubProtocol.responder = { request in
+            if request.url?.path == "/v1/blocklists" { return (428, Data()) }
+            return (200, Data(self.rulesJSON.utf8))
+        }
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false, apply: { _ in
+            XCTFail("Rules must not be applied after consent is withdrawn")
+        }, reportApplied: { _, _ in 202 })
+        XCTAssertEqual(outcome, .consentWithdrawn)
+        XCTAssertTrue(HelplineStore.domains().isEmpty)
+    }
+
+    func testBlocklistRevocationUnpairsAndClearsHelplines() async {
+        pair()
+        HelplineStore.save(["previous.example"])
+        StubProtocol.responder = { request in
+            if request.url?.path == "/v1/blocklists" {
+                return (401, Data(#"{"error":"device_revoked"}"#.utf8))
+            }
+            return (200, Data(self.rulesJSON.utf8))
+        }
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false)
+        XCTAssertEqual(outcome, .notPaired)
+        XCTAssertNil(AgentIdentityStore.load())
+        XCTAssertTrue(HelplineStore.domains().isEmpty)
+    }
+
+    // Mutant: check identity only after fetching rules and before the blocklist request.
+    func testOldPairingCannotWriteHelplinesAfterRePair() async {
+        pair()
+        StubProtocol.responder = { request in
+            if request.url?.path == "/v1/blocklists" {
+                XCTAssertTrue(AgentIdentityStore.saveNewPairing(AgentIdentity(
+                    apiBaseURL: self.base, deviceToken: "new-device-jwt", deviceId: "dev-2",
+                    childId: "child-2", familyId: "fam-2", hmacSecret: nil)))
+                HelplineStore.save(["new-pairing.example"])
+                return (200, self.helplinesJSON)
+            }
+            return (200, Data(self.rulesJSON.utf8))
+        }
+        let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
+            XCTFail("Rules fetched for the previous pairing must never be applied")
+        }, reportApplied: { _, _ in 202 })
+        XCTAssertEqual(outcome, .notPaired)
+        XCTAssertEqual(AgentIdentityStore.load()?.deviceId, "dev-2")
+        XCTAssertEqual(HelplineStore.domains(), ["new-pairing.example"])
+        XCTAssertNil(RuleStore.syncedAt())
     }
 
     func testAResponseForAnOldPairingDoesNotApplyToTheNewDevice() async {
