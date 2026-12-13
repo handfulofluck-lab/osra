@@ -145,7 +145,8 @@ describe("#830 site names — the activity route while the flag is off", () => {
 
   it("stores an app_usage event untouched, so the gate only covers url events", async () => {
     const res = await postActivity({
-      events: [{ ts: "2026-10-15T10:00:00Z", type: "app_usage", payload: { app: "YouTube", minutes: 3 } }],
+      // Relative to now so #1853's 7-day app_usage freshness bound treats this fixture as in-bound.
+      events: [{ ts: new Date().toISOString(), type: "app_usage", payload: { app: "YouTube", minutes: 3 } }],
     });
     expect(res.statusCode).toBe(202);
     const raw = prismaMock.activityEvent.createMany.mock.calls[0][0].data as Array<{ payload: Record<string, unknown> }>;
