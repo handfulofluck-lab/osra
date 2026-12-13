@@ -1302,26 +1302,35 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // Issue #830/S1 & #1729: when `usageWindows` is present and non-empty, ingest usage exclusively from
     // `usageWindows` (ignoring top-level `totalMinutes`/`appUsage`/`perAppMinutes` so dual-sending clients
-    // never double-count). Legacy clients omitting `usageWindows` keep the existing receipt-date path.
+    // never double-count). If persistence fails before commit, return retryable 503 so the child device
+    // retains its sealed pending batch instead of advancing its watermark on a false 2xx (Codex #1837).
+    // Legacy clients omitting `usageWindows` keep the existing best-effort receipt-date path unchanged.
     if (device?.childId && validatedUsageWindows) {
+      let calendar;
+      let result;
       try {
-        const calendar = await readFamilyUsageCalendar(device.childId);
-        const result = await recordUsageTelemetryWindows(device.childId, id, validatedUsageWindows, now, calendar);
-        if (result.overlapRejected > 0) {
-          // Claude #1729 ruling: counter-only observability (zero content).
-          req.log.warn(
-            { metric: "telemetry_usage_window_overlap_rejected", count: result.overlapRejected },
-            "telemetry usage window overlap rejected",
-          );
-        }
-        if (!calendar && result.acceptedTodayUtcMinutes > 0) {
+        calendar = await readFamilyUsageCalendar(device.childId);
+        result = await recordUsageTelemetryWindows(device.childId, id, validatedUsageWindows, now, calendar);
+      } catch (err) {
+        req.log.warn({ err }, "usage window rollup write failed (telemetry)");
+        return reply.code(503).send({ error: "usage_window_persistence_failed" });
+      }
+      if (result.overlapRejected > 0) {
+        // Claude #1729 ruling: counter-only observability (zero content).
+        req.log.warn(
+          { metric: "telemetry_usage_window_overlap_rejected", count: result.overlapRejected },
+          "telemetry usage window overlap rejected",
+        );
+      }
+      if (!calendar && result.acceptedTodayUtcMinutes > 0) {
+        try {
           const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
           const redis = getRedis();
           await redis.incrby(childUsageKey, result.acceptedTodayUtcMinutes);
           await redis.expire(childUsageKey, 86400 * 2);
+        } catch (err) {
+          req.log.warn({ err }, "usage redis cache increment failed after durable window commit");
         }
-      } catch (err) {
-        req.log.warn({ err }, "usage window rollup write failed (telemetry)");
       }
     } else {
       const appUsageEntries =

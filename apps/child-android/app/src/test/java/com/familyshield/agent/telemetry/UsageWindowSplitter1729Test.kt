@@ -335,6 +335,68 @@ class UsageWindowSplitter1729Test {
     }
 
     @Test
+    fun `expired sealed batch older than 30 days is pruned without blocking newer eligible usage (Codex #1837)`() = runBlocking {
+        // Day 0 sealed batch (32 days ago) fails on network drop; phone reconnects 32 days later with fresh usage.
+        val oldStart = ms(dubai, 2026, 11, 10, 10, 0)
+        val oldEnd = ms(dubai, 2026, 11, 10, 10, 10)
+        val freshStart = ms(dubai, 2026, 12, 12, 14, 0)
+        val freshEnd = ms(dubai, 2026, 12, 12, 14, 8)
+
+        val expiredBatch = splitUsageAcrossMidnight(
+            events = listOf(ev("com.app.old", oldStart), ev("com.app.old", oldStart + 4 * 60_000L), ev("com.app.old", oldStart + 8 * 60_000L)),
+            windowStartMs = oldStart,
+            windowEndMs = oldEnd,
+            zoneId = dubai,
+            ownPackage = own,
+        )
+        assertEquals(1, expiredBatch.windows.size)
+
+        val roomEvents = mutableListOf(
+            ev("com.app.old", oldStart),
+            ev("com.app.fresh", freshStart),
+            ev("com.app.fresh", freshStart + 4 * 60_000L),
+        )
+        var watermark = oldStart
+        var pendingJson: String? = SealedUsageBatchCodec.encode(expiredBatch)
+        var remainders: Map<String, Long> = emptyMap()
+        var remainderDay: String? = null
+        val postedWindowIds = mutableListOf<List<String>>()
+
+        val coordinator = UsageTelemetryBatchCoordinator(
+            zoneIdProvider = { dubai },
+            ownPackage = own,
+            readEvents = { fromMs, endMs -> roomEvents.filter { it.timestamp in fromMs until endMs } },
+            readPendingBatchJson = { pendingJson },
+            writePendingBatchJson = { pendingJson = it },
+            postBatch = { batch, _ ->
+                postedWindowIds.add(batch.windows.map { it.windowId })
+            },
+            onBatchCommitted = { batch ->
+                watermark = batch.batchEndMs
+                roomEvents.removeAll { it.timestamp < batch.batchEndMs }
+                remainders = batch.finalRemainderMap
+                remainderDay = batch.finalRemainderDay
+            },
+        )
+
+        // Mutant: retrying the expired batch forever sends oldStart..oldEnd and never reaches freshStart..freshEnd.
+        coordinator.flush(watermark, freshEnd, remainders, remainderDay)
+
+        assertNull(pendingJson)
+        assertEquals(freshEnd, watermark)
+        assertEquals(1, postedWindowIds.size)
+        assertEquals(1, postedWindowIds.single().size)
+        assertFalse(
+            "expired 32-day-old window must not be posted",
+            postedWindowIds.single().single().contains(oldStart.toString()),
+        )
+        assertTrue(
+            "newer eligible window must advance and upload",
+            postedWindowIds.single().single().endsWith("-$freshEnd"),
+        )
+    }
+
+    @Test
     fun `OsraScreenTime diagnostic includes childDay with zero PII`() {
         val line = ScreenTimeDiagnosticFormatter.format(
             limitMinutes = 60,

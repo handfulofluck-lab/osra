@@ -437,6 +437,78 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
     }
   });
 
+  it("returns retryable 503 when dated-window DB persistence fails before commit, and counts once when the exact sealed payload is retried after recovery (Codex #1837)", async () => {
+    const stored = wireInMemoryWindowStore();
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T10:15:00.000Z"));
+    try {
+      const sealedPayload = {
+        childLocalDate: "2026-12-12",
+        totalMinutes: 15,
+        appUsage: [{ packageId: "com.example.study", minutes: 15 }],
+        usageWindows: [
+          {
+            windowId: "android:1765533600000-1765534500000",
+            startedAt: "2026-12-12T10:00:00.000Z",
+            endedAt: "2026-12-12T10:15:00.000Z",
+            childLocalDate: "2026-12-12",
+            totalMinutes: 15,
+            appUsage: [{ packageId: "com.example.study", minutes: 15 }],
+          },
+        ],
+      };
+
+      // Synthetic DB failure inside the dated-window transaction before commit.
+      prismaMock.$transaction.mockRejectedValueOnce(new Error("simulated postgres transient outage"));
+      const failed = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: sealedPayload,
+      });
+      // Mutant: swallowing the error and returning 202 causes Android to clear its sealed batch and lose 15m.
+      expect(failed.statusCode).toBe(503);
+      expect(stored).toHaveLength(0);
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+
+      // Store recovers; Android replays the exact same sealed payload -> 202 and adds 15m ONCE.
+      const recovered = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: sealedPayload,
+      });
+      expect(recovered.statusCode).toBe(202);
+      expect(stored).toHaveLength(1);
+      expect(prismaMock.appUsageLocalDaily.upsert).toHaveBeenCalledTimes(2);
+
+      // A further replay after recovery adds 0 minutes.
+      prismaMock.appUsageLocalDaily.upsert.mockClear();
+      const duplicate = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: sealedPayload,
+      });
+      expect(duplicate.statusCode).toBe(202);
+      expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+
+      // Legacy path (without usageWindows) stays best-effort and still returns 202 on rollup error.
+      prismaMock.$transaction.mockRejectedValueOnce(new Error("simulated legacy rollup error"));
+      const legacy = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: { totalMinutes: 5, appUsage: [{ packageId: "com.example.legacy", minutes: 5 }] },
+      });
+      expect(legacy.statusCode).toBe(202);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
+
   it("rejects out-of-bounds usageWindows (>14 windows, reversed bounds, future, stale, invalid calendar date)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     vi.useFakeTimers({ toFake: ["Date"] });

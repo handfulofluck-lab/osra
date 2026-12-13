@@ -13,6 +13,13 @@ import java.time.ZoneId
 /** Maximum number of dated usage windows carried in one telemetry POST (#1729). */
 internal const val MAX_USAGE_WINDOWS_PER_BATCH: Int = 14
 
+/**
+ * Client-side eligibility horizon matching the server's 30-day window age limit (`MAX_WINDOW_AGE_MS`),
+ * minus a 60-second clock-skew safety margin so an expired sealed batch never wedges newer usage
+ * behind repeated `400 stale_window_timestamp` rejections (Codex #1837 7665058132).
+ */
+internal const val MAX_CLIENT_USAGE_WINDOW_AGE_MS: Long = 30L * 86_400_000L - 60_000L
+
 /** Maximum batches drained in one flush cycle to keep a single wake bounded. */
 private const val MAX_DRAIN_BATCHES_PER_FLUSH: Int = 8
 
@@ -348,11 +355,53 @@ internal class UsageTelemetryBatchCoordinator(
         var batchesSent = 0
 
         while (batchesSent < MAX_DRAIN_BATCHES_PER_FLUSH) {
-            val pending = SealedUsageBatchCodec.decode(readPendingBatchJson())
+            val minEligibleMs = nowMs - MAX_CLIENT_USAGE_WINDOW_AGE_MS
+            val rawPending = SealedUsageBatchCodec.decode(readPendingBatchJson())
+            // Codex #1837 (7665058132): drop windows that have aged past the server's 30-day retention
+            // horizon so an expired sealed batch can never wedge newer eligible usage forever.
+            val pending = if (rawPending != null) {
+                val eligibleWindows = rawPending.windows.filter { w ->
+                    val startMs = runCatching { Instant.parse(w.startedAt).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
+                    startMs >= minEligibleMs
+                }
+                when {
+                    eligibleWindows.size == rawPending.windows.size -> rawPending
+                    eligibleWindows.isEmpty() -> {
+                        // Entire persisted batch expired outside 30-day retention: advance past it cleanly
+                        // without posting expired data, then continue to any newer eligible events.
+                        onBatchCommitted(rawPending.copy(windows = emptyList(), legacyTotalMinutes = 0, legacyAppUsage = emptyList()))
+                        writePendingBatchJson(null)
+                        cursorStartMs = maxOf(cursorStartMs, rawPending.batchEndMs)
+                        cursorRemainders = emptyMap()
+                        cursorRemainderDay = currentChildLocalDate
+                        continue
+                    }
+                    else -> {
+                        val pruned = rawPending.copy(
+                            windows = eligibleWindows,
+                            legacyTotalMinutes = eligibleWindows.sumOf { it.totalMinutes }.coerceAtMost(1440),
+                            legacyAppUsage = eligibleWindows
+                                .flatMap { it.appUsage }
+                                .groupBy { it.packageId }
+                                .map { (pkg, list) -> AppUsageDto(pkg, list.sumOf { it.minutes }.coerceAtMost(1440)) }
+                                .sortedBy { it.packageId },
+                        )
+                        writePendingBatchJson(SealedUsageBatchCodec.encode(pruned))
+                        pruned
+                    }
+                }
+            } else {
+                null
+            }
             val wasPendingReplay = pending != null
             val batch = if (pending != null) {
                 pending
             } else {
+                if (cursorStartMs < minEligibleMs) {
+                    cursorStartMs = minEligibleMs
+                    cursorRemainders = emptyMap()
+                    cursorRemainderDay = currentChildLocalDate
+                }
                 val events = readEvents(cursorStartMs, nowMs)
                 val built = buildBatchOverride?.invoke(
                     events,
