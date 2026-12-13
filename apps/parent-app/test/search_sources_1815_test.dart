@@ -78,7 +78,8 @@ void main() {
         );
         expect(formatSearchEngineLabel('google_app', l10n), entry.value.googleApp);
         expect(formatSearchEngineLabel('in_app', l10n), entry.value.inApp);
-        expect(formatSearchEngineLabel('web', l10n), l10n.searchSafetyEngineFallback);
+        expect(formatSearchEngineLabel('web', l10n), l10n.searchSourceBrowser);
+        expect(formatSearchEngineLabel('', l10n), l10n.searchSafetyEngineFallback);
       }
     });
 
@@ -126,8 +127,9 @@ void main() {
       final arGoogle = formatGeneralAlertBody(makeAlert('google'), l10n: ar, localeName: 'ar');
       expect(arGoogle, 'تم إجراء بحث مثير للقلق على \u2068Google\u2069.');
       expect(arGoogle.contains('\u2066'), isFalse);
+      // #1858: unknown-engine browser searches (`web`) use the dedicated browser body.
       final arWeb = formatGeneralAlertBody(makeAlert('web'), l10n: ar, localeName: 'ar');
-      expect(arWeb, 'تم إجراء بحث مثير للقلق على \u2068${ar.searchSafetyEngineFallback}\u2069.');
+      expect(arWeb, 'تم إجراء بحث مثير للقلق في المتصفح.');
       expect(arWeb.contains('\u2066'), isFalse);
 
       // google_app uses dedicated body copy (no engine placeholder / isolate needed)

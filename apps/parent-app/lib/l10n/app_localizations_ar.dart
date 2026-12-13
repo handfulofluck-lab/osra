@@ -5647,10 +5647,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم إجراء بحث مثير للقلق في تطبيق Google.';
 
   @override
+  String get alertBodySearchFlaggedBrowser =>
+      'تم إجراء بحث مثير للقلق في المتصفح.';
+
+  @override
   String get searchSourceGoogleApp => 'تطبيق Google';
 
   @override
   String get searchSourceInApp => 'البحث داخل التطبيق';
+
+  @override
+  String get searchSourceBrowser => 'المتصفح';
 
   @override
   String get searchAlertSearchedLabel => 'عبارة البحث';
