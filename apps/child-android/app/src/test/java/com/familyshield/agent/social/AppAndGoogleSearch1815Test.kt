@@ -366,6 +366,50 @@ class AppAndGoogleSearch1815Test {
     }
 
     @Test
+    fun `a pause that lands mid-scan drops the result and leaves no search text behind`() {
+        // #1866 (Codex osra-security#157 7679225027), M8: consent is withdrawn on another thread after the scan
+        // passed its early pause check. The scan must not post, and must not leave the query in the tracker:
+        // after resume the same page emits again inside the 60 s dedupe window. Removing the post-scan
+        // dropIfMonitoringStopped() call fails the resume assertion (the send-side check alone still blocks the post).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var paused = false
+            val capture = buildCapture(posted, CountDownLatch(1), consentPaused = { paused })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = stateChange),
+                { paused = true; srpScreen(pkg, "zzqx midscan") },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            Thread.sleep(50)
+            assertEquals("a scan that crossed a pause must not post", 0, posted.size)
+
+            paused = false
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx midscan") }, nowMs = 3_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            assertEquals("zzqx midscan", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `every AppSearchTracker entry point is serialized against the consent listener reset`() {
+        // #1866 (Codex 7679225027): clearAll() runs on the thread that withdrew consent while the accessibility
+        // thread may be inside onScreenObserved, so each public call holds the tracker's monitor.
+        val names = setOf(
+            "consumeDeduped", "hasDraft", "hasDraftFor", "activeDraftQueryFor", "activeDraftViewIdFor",
+            "clearDraft", "clearAll", "onPackageChanged", "onClickSignal", "onScreenObserved", "accept",
+        )
+        val methods = AppSearchTracker::class.java.declaredMethods.filter { it.name in names }
+        assertEquals(names, methods.map { it.name }.toSet())
+        methods.forEach {
+            assertTrue("${it.name} must be @Synchronized", java.lang.reflect.Modifier.isSynchronized(it.modifiers))
+        }
+    }
+
+    @Test
     fun `google app edit over an earlier results page captures when the results bar changes to the submitted query`() {
         Mockito.mockStatic(Log::class.java).use {
             val posted = CopyOnWriteArrayList<SearchEventDto>()

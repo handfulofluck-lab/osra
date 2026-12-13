@@ -17,7 +17,8 @@ package com.familyshield.agent.social
  *    last seen, so later redraws or returns to that unchanged page never emit. A different results page, an
  *    explicit submit click, or the same page met again after the child left the Google app still emits.
  *
- * Not thread-safe; owned by the accessibility thread like [YouTubeSearchTracker].
+ * Used from the accessibility thread, but the consent listener calls [clearAll] from whichever thread withdrew
+ * consent, so every public call is serialized (`@Synchronized`) and a reset never interleaves with a scan (#1866).
  */
 class AppSearchTracker(
     private val dedupeWindowMs: Long = DEDUPE_WINDOW_MS,
@@ -51,22 +52,28 @@ class AppSearchTracker(
     private var lastWasDeduped = false
 
     /** True once after [onScreenObserved] confirmed a search that the 60-second dedupe then dropped. */
+    @Synchronized
     fun consumeDeduped(): Boolean {
         val deduped = lastWasDeduped
         lastWasDeduped = false
         return deduped
     }
 
+    @Synchronized
     fun hasDraft(): Boolean = activeDraft != null
 
+    @Synchronized
     fun hasDraftFor(packageId: String): Boolean = activeDraft?.packageId == packageId
 
+    @Synchronized
     fun activeDraftQueryFor(packageId: String): String? =
         activeDraft?.takeIf { it.packageId == packageId }?.query
 
+    @Synchronized
     fun activeDraftViewIdFor(packageId: String): String? =
         activeDraft?.takeIf { it.packageId == packageId }?.viewId
 
+    @Synchronized
     fun clearDraft() {
         activeDraft = null
     }
@@ -76,6 +83,7 @@ class AppSearchTracker(
      * 60-second dedupe keys and the Google results-page memory), so no search text stays in memory while
      * monitoring is paused or off. A duplicate after resume is accepted.
      */
+    @Synchronized
     fun clearAll() {
         activeDraft = null
         recent.clear()
@@ -83,6 +91,7 @@ class AppSearchTracker(
         lastWasDeduped = false
     }
 
+    @Synchronized
     fun onPackageChanged(nextPackage: String) {
         if (activeDraft != null && activeDraft?.packageId != nextPackage) {
             activeDraft = null
@@ -95,6 +104,7 @@ class AppSearchTracker(
     /**
      * Records an explicit submit button or suggestion item click for [packageId] while a draft is active.
      */
+    @Synchronized
     fun onClickSignal(packageId: String, signal: AppSearchPolicy.ClickSignal, nowMs: Long) {
         val draft = activeDraft ?: return
         if (draft.packageId != packageId) return
@@ -119,6 +129,7 @@ class AppSearchTracker(
      * Processes one observed screen snapshot for [packageId] and returns a [CapturedSearch] only when
      * a committed search is confirmed and passes the 60-second per-`dedupeScope` dedupe check.
      */
+    @Synchronized
     fun onScreenObserved(
         packageId: String,
         target: AppSearchPolicy.Target,
@@ -325,6 +336,7 @@ class AppSearchTracker(
      * Shared with browser Google searches via `dedupeScope = "google"` so a Google app -> Chrome Custom Tab
      * handoff within 60 seconds produces only one search event.
      */
+    @Synchronized
     fun accept(dedupeScope: String, query: String, nowMs: Long): Boolean {
         val key = "${dedupeScope.trim().lowercase()}:${query.trim().lowercase()}"
         recent.entries.removeAll { nowMs - it.value >= dedupeWindowMs || nowMs < it.value }

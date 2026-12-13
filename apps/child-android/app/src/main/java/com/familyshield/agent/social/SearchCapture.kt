@@ -66,6 +66,16 @@ class SearchCapture internal constructor(
     /** Only a listed, visible foreground browser control can supply a visit for #1817. */
     @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
 
+    /**
+     * #1866: true (after clearing every remembered search text) when consent is paused or `web_search` is off.
+     * Called after a scan wrote to [appTracker], so a pause that landed mid-scan leaves no text behind.
+     */
+    private fun dropIfMonitoringStopped(): Boolean {
+        if (!consent.isPaused() && rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) return false
+        appTracker.clearAll()
+        return true
+    }
+
     init {
         consent.addListener { paused ->
             if (paused) {
@@ -556,6 +566,7 @@ class SearchCapture internal constructor(
                     googleDirectQuery = null,
                 )
                 appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                dropIfMonitoringStopped()
                 return
             }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
@@ -594,6 +605,9 @@ class SearchCapture internal constructor(
                 isWindowStateChanged = isStateChange,
                 nowMs = nowMs,
             )
+            // Consent withdrawn or web_search turned off while this scan ran: the listener's reset may have run
+            // before the scan wrote to the tracker, so clear again and drop the result (#1866 review).
+            if (dropIfMonitoringStopped()) return
             if (captured == null) {
                 // A draft that disappears without a capture means the results screen wasn't
                 // recognised: log it (rate-limited, no query text) so a miss is visible on device.
@@ -685,6 +699,7 @@ class SearchCapture internal constructor(
         } else {
             tracker.accept(dedupeKey, nowMs)
         }
+        if (search.engine == GOOGLE_ENGINE && dropIfMonitoringStopped()) return
         if (accepted) {
             Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
             send(search.query, search.engine)
