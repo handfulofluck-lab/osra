@@ -54,6 +54,9 @@ class BlockRaisePolicy(
     /** Issue #460: a raise waiting for the launcher after `GLOBAL_ACTION_HOME`, or null. */
     private var pending: PendingRaise? = null
 
+    /** #741 AB01: how many fallback ticks the pending raise has already waited for Home to land. */
+    private var fallbackWaits = 0
+
     fun decide(pkg: String, layout: WindowLayout, blockedIsActive: Boolean, nowMs: Long): BlockRaise {
         val key = "$pkg|$layout"
         if (key != episode) {
@@ -106,6 +109,7 @@ class BlockRaisePolicy(
      */
     fun noteHomeSent(pkg: String, blocked: Boolean, nowMs: Long, window: WindowReason? = null) {
         pending = PendingRaise(pkg, blocked, nowMs, window)
+        fallbackWaits = 0
     }
 
     /**
@@ -130,9 +134,38 @@ class BlockRaisePolicy(
     /** The raise that is waiting for the launcher, or null. For the service's fallback scheduling. */
     fun pendingRaise(): PendingRaise? = pending
 
+    /**
+     * #741 AB01 (hosted emulator, 13 Dec): the fallback tick.
+     *
+     * The block screen used to start before our Home had landed (a stale launcher event, or the 500 ms
+     * fallback under load), and Home then buried it behind the launcher with no blocked window left to
+     * trigger another raise. Raise when the blocked app has left the screen; while it is still
+     * there, Home has not landed yet, so wait one more tick, at most [MAX_FALLBACK_WAITS] times. After
+     * that the raise goes ahead anyway, so a Home that never lands cannot leave the app unblocked.
+     * Counted in ticks, not read from the clock, for the reason given on the service's fallback (#460).
+     */
+    fun fallbackTick(pendingPkgStillVisible: Boolean): FallbackStep {
+        val waiting = pending ?: return FallbackStep.Idle
+        if (pendingPkgStillVisible && fallbackWaits < MAX_FALLBACK_WAITS) {
+            fallbackWaits++
+            return FallbackStep.Wait
+        }
+        pending = null
+        fallbackWaits = 0
+        return FallbackStep.Raise(waiting)
+    }
+
+    /** What the fallback tick does: raise this, wait one more tick, or idle (no raise is pending). */
+    sealed interface FallbackStep {
+        data class Raise(val raise: PendingRaise) : FallbackStep
+        object Wait : FallbackStep
+        object Idle : FallbackStep
+    }
+
     /** Forget a deferred raise without raising it (consent paused, a new episode, the service stopping). */
     fun clearPendingRaise() {
         pending = null
+        fallbackWaits = 0
     }
 
     /** A deferred raise: which package, whether the block or the time-limit screen, and since when. */
@@ -160,5 +193,11 @@ class BlockRaisePolicy(
 
         /** Issue #460: how long to wait for the launcher before raising anyway. */
         const val DEFAULT_HOME_FALLBACK_MS: Long = 500L
+
+        /** #741 AB01: the spacing of the extra fallback ticks while the blocked app is still on screen. */
+        const val HOME_RECHECK_MS: Long = 250L
+
+        /** #741 AB01: at most six extra ticks (1.5 s past the first fallback), then the raise goes ahead. */
+        const val MAX_FALLBACK_WAITS: Int = 6
     }
 }
