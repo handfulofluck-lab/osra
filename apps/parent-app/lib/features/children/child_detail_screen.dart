@@ -414,8 +414,7 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xxs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.effectiveName),
+                          child: _DeviceDeliverySummary(device: d),
                         ),
                       ),
                       Padding(
@@ -829,14 +828,12 @@ class _DeviceActionsSection extends ConsumerWidget {
 }
 
 class _DeviceDeliverySummary extends ConsumerWidget {
-  final String deviceId;
-  final String deviceModel;
-  const _DeviceDeliverySummary(
-      {required this.deviceId, required this.deviceModel});
+  final Device device;
+  const _DeviceDeliverySummary({required this.device});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(deviceCommandHistoryProvider(deviceId));
+    final history = ref.watch(deviceCommandHistoryProvider(device.id));
     final style = Theme.of(context).textTheme.bodySmall;
     final l10n = context.l10n;
     return history.when(
@@ -863,11 +860,12 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             // place the parent ever sees why the command did not take effect.
             if (reason != null)
               Text(
-                commandRefusalText(l10n, latest.type, deviceModel, reason),
+                commandRefusalText(
+                  l10n, latest.type, device.effectiveName, reason,
+                  devicePlatform: latest.deviceId == device.id ? device.platform : null,
+                ),
                 style:
                     style?.copyWith(color: Theme.of(context).colorScheme.error),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
               ),
           ],
         );
@@ -1123,7 +1121,9 @@ Future<void> _postCommand(
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.effectiveName, e))));
+          content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -1139,7 +1139,9 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.effectiveName, reason);
+    commandRefusalText(
+      l10n, command, device.effectiveName, reason, devicePlatform: device.platform,
+    );
 
 class _AppsTab extends ConsumerWidget {
   final String childId;

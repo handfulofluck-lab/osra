@@ -64,7 +64,7 @@ Alert _groupedDelivery(
 class _WakeHarness {
   final notifier = FlutterLocalNotifier();
   final claimer = AlertPresentationClaimer();
-  Set<String> _shown = {};
+  final Set<String> _shown = {};
 
   // Each call constructs the same pipeline used by background/foreground
   // workers. The stored notification IDs outlive individual wakes.
@@ -77,8 +77,8 @@ class _WakeHarness {
         readJwt: () async => 'synthetic-session',
         fetchAlerts: (_) async => AlertFetchOk(alerts),
         notifier: notifier,
-        readShown: () async => {..._shown},
-        writeShown: (ids) async => _shown = {...ids},
+        readShown: (_) async => {..._shown},
+        writeShown: (ids) async => _shown.addAll(ids),
         toVisible: (alert) =>
             VisibleAlert.from(alert, l10n: _english, isEnglish: true),
         claimer: claimer,

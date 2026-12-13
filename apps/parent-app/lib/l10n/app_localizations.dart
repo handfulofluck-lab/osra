@@ -1194,6 +1194,18 @@ abstract class AppLocalizations {
   /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
 
+  /// No description provided for @commandRefusedLockScreenIos.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.'**
+  String get commandRefusedLockScreenIos;
+
+  /// No description provided for @commandRefusedLockScreenUnknownDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s device and finish the permission steps.'**
+  String get commandRefusedLockScreenUnknownDevice;
+
   /// No description provided for @commandRefusedWebFilter.
   ///
   /// In en, this message translates to:
@@ -10255,6 +10267,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flagged content'**
   String get socialContextFlaggedContentLabel;
+
+  /// No description provided for @alertCategoryHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help and crisis services'**
+  String get alertCategoryHelplineVisit;
+
+  /// No description provided for @alertTitleHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help or crisis service visited'**
+  String get alertTitleHelplineVisit;
+
+  /// Alert body when a child visits a crisis or support helpline (#1811).
+  ///
+  /// In en, this message translates to:
+  /// **'{service} was visited. This service always stays open.'**
+  String alertBodyHelplineVisit(String service);
+
+  /// No description provided for @alertBodyHelplineVisitNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A help or crisis service was visited. This service always stays open.'**
+  String get alertBodyHelplineVisitNoName;
 }
 
 class _AppLocalizationsDelegate

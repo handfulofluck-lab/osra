@@ -661,6 +661,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Çocuğunuzun telefonunda kilit etkin tutulamıyor: o telefonda OSRA Kids erişilebilirlik hizmetini açın.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Çocuğunuzun iPhone\'unda OSRA Kids\'i açın ve Ekran Süresi\'ne erişim izni verin.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Çocuğunuzun cihazında OSRA Kids\'i açın ve izin adımlarını tamamlayın.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Çocuğunuzun telefonunda web filtresi kurulu olmadığından internet duraklatılmadı.';
 
@@ -6459,4 +6467,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'İşaretlenen içerik';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Yardım ve kriz hizmetleri';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
 }

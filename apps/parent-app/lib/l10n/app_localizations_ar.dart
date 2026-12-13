@@ -684,6 +684,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'افتح تطبيق أسرة للأطفال على آيفون طفلك، واسمح له بالوصول إلى «مدة استخدام الجهاز».';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'افتح تطبيق أسرة للأطفال على جهاز طفلك، وأكمل خطوات الأذونات.';
+
+  @override
   String get commandRefusedWebFilter =>
       'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.';
 
@@ -6755,4 +6763,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'المحتوى الذي أثار التنبيه';
+
+  @override
+  String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
+
+  @override
+  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
 }

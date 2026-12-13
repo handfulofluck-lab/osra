@@ -661,6 +661,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kunci tidak dapat dikekalkan pada telefon anak anda: hidupkan perkhidmatan kebolehcapaian OSRA Kids di sana.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Buka OSRA Kids pada iPhone anak anda dan benarkan akses kepada Masa Skrin.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Buka OSRA Kids pada peranti anak anda dan lengkapkan langkah kebenaran.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Penapis web belum disediakan pada telefon anak anda, jadi internet tidak dihentikan sementara.';
 
@@ -6472,4 +6480,20 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'Kandungan dibenderakan';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Perkhidmatan bantuan dan krisis';
+
+  @override
+  String get alertTitleHelplineVisit =>
+      'Perkhidmatan bantuan atau krisis dilawati';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
 }

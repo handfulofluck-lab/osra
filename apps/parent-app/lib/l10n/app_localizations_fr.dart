@@ -667,6 +667,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
 
@@ -6534,4 +6542,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get socialContextFlaggedContentLabel => 'Contenu signalé';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
+
+  @override
+  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return 'Consultation de $service. Ce service reste toujours accessible.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
 }
