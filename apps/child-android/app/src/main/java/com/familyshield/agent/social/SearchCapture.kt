@@ -54,6 +54,13 @@ class SearchCapture internal constructor(
     private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
+
+    /**
+     * #1866 (Codex osra-security#157): the consent pause epoch read at the start of the event being processed.
+     * A withdrawal during the scan moves it even if consent is granted again before the scan ends, so the
+     * scan and its queued upload are dropped. Accessibility thread only.
+     */
+    private var scanEpoch: Long = 0L
     private var lastBrowserReadAt = 0L
 
     /**
@@ -67,11 +74,14 @@ class SearchCapture internal constructor(
     @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
 
     /**
-     * #1866: true (after clearing every remembered search text) when consent is paused or `web_search` is off.
+     * #1866: true (after clearing every remembered search text) when consent is paused, was withdrawn at any point
+     * since this event started (epoch moved, even if granted again), or `web_search` is off.
      * Called after a scan wrote to [appTracker], so a pause that landed mid-scan leaves no text behind.
      */
     private fun dropIfMonitoringStopped(): Boolean {
-        if (!consent.isPaused() && rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) return false
+        if (consent.pauseEpoch() == scanEpoch && !consent.isPaused() && rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
+            return false
+        }
         appTracker.clearAll()
         return true
     }
@@ -122,6 +132,8 @@ class SearchCapture internal constructor(
             onViewClicked(event, nowMs = nowMs, foregroundPackage = foregroundPackage)
             return
         }
+        // Read before the pause check, so a withdrawal after this point is seen by the post-scan check.
+        scanEpoch = consent.pauseEpoch()
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val target = AppSearchPolicy.classifyPackage(pkg)
         if (consent.isPaused()) {
@@ -708,7 +720,7 @@ class SearchCapture internal constructor(
         }
     }
 
-    private fun send(query: String?, engine: String = YOUTUBE_ENGINE) {
+    private fun send(query: String?, engine: String = YOUTUBE_ENGINE, consentEpoch: Long = scanEpoch) {
         query ?: return
         scope.launch {
             val childId = settings.childId()
@@ -722,8 +734,8 @@ class SearchCapture internal constructor(
                 if (wait > 0) delay(wait)
                 // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
                 // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed(engine)) {
-                    val reason = if (consent.isPaused()) {
+                if (!collectionAllowed(engine) || consent.pauseEpoch() != consentEpoch) {
+                    val reason = if (consent.isPaused() || consent.pauseEpoch() != consentEpoch) {
                         SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED
                     } else {
                         SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF

@@ -2,3 +2,4 @@
 - A Google app results page is reported once: redraws of the same page, or returning to it after an abandoned edit, no longer send the same search again (#1866 review). The same page met again after leaving the Google app still reports.
 - Pausing monitoring or turning off web search now also clears every search text the app keeps in memory for duplicate checks.
 - A pause that arrives while the app is reading a screen now drops that read and its remembered search text.
+- A pause and resume that both happen while the app is reading a screen also drop that read and its upload.

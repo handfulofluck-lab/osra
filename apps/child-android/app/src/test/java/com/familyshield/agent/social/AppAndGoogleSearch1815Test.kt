@@ -30,6 +30,7 @@ class AppAndGoogleSearch1815Test {
         webSearchEnabled: () -> Boolean = { true },
         youtubeEnabled: () -> Boolean = { true },
         consentPaused: () -> Boolean = { false },
+        pauseEpoch: () -> Long = { 0L },
     ): SearchCapture {
         val api = java.lang.reflect.Proxy.newProxyInstance(
             ApiService::class.java.classLoader,
@@ -47,6 +48,7 @@ class AppAndGoogleSearch1815Test {
         val rules = Mockito.mock(RuleRepository::class.java)
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused() }
+        Mockito.`when`(consent.pauseEpoch()).thenAnswer { pauseEpoch() }
         Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenAnswer { webSearchEnabled() }
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenAnswer { youtubeEnabled() }
         kotlinx.coroutines.runBlocking {
@@ -391,6 +393,35 @@ class AppAndGoogleSearch1815Test {
             capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx midscan") }, nowMs = 3_000L, foregroundPackage = pkg)
             awaitPosted(posted, 1)
             assertEquals("zzqx midscan", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `a withdrawal and re-grant inside one scan drops the result and leaves no search text`() {
+        // #1866 (Codex osra-security#157 7679304331), M9: consent is withdrawn and granted again while the scan
+        // runs, so the final pause flag is false but the pause epoch moved. The scan must not post or keep the
+        // query: the same page emits on the next event inside the 60 s dedupe window. Dropping the epoch
+        // comparison from dropIfMonitoringStopped() fails the resume assertion; dropping it from send() as well
+        // also fails the first.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var epoch = 4L
+            val capture = buildCapture(posted, CountDownLatch(1), pauseEpoch = { epoch })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = stateChange),
+                { epoch += 1; srpScreen(pkg, "zzqx epoch") },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            Thread.sleep(50)
+            assertEquals("a scan that crossed a withdrawal must not post", 0, posted.size)
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx epoch") }, nowMs = 3_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            assertEquals("zzqx epoch", posted[0].query)
         }
     }
 
