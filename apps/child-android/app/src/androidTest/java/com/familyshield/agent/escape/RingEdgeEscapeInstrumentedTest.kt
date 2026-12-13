@@ -1,6 +1,8 @@
 package com.familyshield.agent.escape
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,10 +18,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 
 /**
@@ -68,13 +74,46 @@ class RingEdgeEscapeInstrumentedTest {
         return activity
     }
 
+    private fun awaitSpecificInstanceDestroyed(
+        target: Activity,
+        timeoutMs: Long = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+        trigger: () -> Unit,
+    ) {
+        val latch = CountDownLatch(1)
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity === target) {
+                    latch.countDown()
+                }
+            }
+        }
+        app.registerActivityLifecycleCallbacks(callbacks)
+        try {
+            trigger()
+            if (target.isDestroyed) return
+            assertTrue(
+                "Timed out after ${timeoutMs}ms waiting for exact ${target.javaClass.simpleName} instance to be destroyed",
+                latch.await(timeoutMs, TimeUnit.MILLISECONDS),
+            )
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(callbacks)
+        }
+    }
+
     /**
-     * #741 row AR06 (duplicate ring): delivering a second `ring` while already ringing keeps a
-     * single RingActivity on top with the alarm active, and one parent `stop_ring` dismisses it
-     * completely with nothing left stranded.
+     * #741 row AR06 (duplicate ring): delivering a second `ring` while already ringing re-delivers
+     * to the exact same RingActivity instance (zero newly created RingActivity instances) with the
+     * alarm active, and one parent `stop_ring` destroys that exact instance with nothing left on screen.
      *
-     * Mutant that breaks this test: stacking two RingActivity instances (removing singleTask) or
-     * stopping Ringer permanently when Ringer.start() is called while already ringing.
+     * Mutant that breaks this test: stacking a second RingActivity instance (e.g., removing singleTask
+     * and FLAG_ACTIVITY_SINGLE_TOP so a second RingActivity is created/resumed) or stopping Ringer
+     * permanently when Ringer.start() is called while already ringing.
      */
     @Test
     fun ar06_secondRingWhileRingingStaysSingleInstanceAndKeepsAlarm() {
@@ -85,10 +124,40 @@ class RingEdgeEscapeInstrumentedTest {
         val firstRing = startRingAndAwaitActivity()
         assertTrue("Ringer must be ringing after first start", Ringer.isRinging)
 
-        // Deliver a second ring while already ringing — singleTask re-delivers to the same instance.
-        instrumentation.runOnMainSync { Ringer.start(targetContext) }
+        // Deliver a second ring while already ringing — singleTask + SINGLE_TOP must re-deliver to
+        // the exact same instance without creating a second RingActivity.
+        val createdOnSecondRing = AtomicInteger(0)
+        val creationCounter = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity is RingActivity) createdOnSecondRing.incrementAndGet()
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(creationCounter)
+        val secondRing = try {
+            EscapeTestSupport.awaitActivityResumed(app, RingActivity::class.java) {
+                instrumentation.runOnMainSync { Ringer.start(targetContext) }
+            }
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(creationCounter)
+        }
         device.waitForIdle()
 
+        assertEquals(
+            "Duplicate ring must not create a second RingActivity instance (AR06)",
+            0,
+            createdOnSecondRing.get(),
+        )
+        assertSame(
+            "Duplicate ring must resume the exact same RingActivity instance (AR06)",
+            firstRing,
+            secondRing,
+        )
         assertTrue("Ringer must remain ringing after second start (AR06)", Ringer.isRinging)
         assertFalse("Existing RingActivity must stay alive on duplicate ring", firstRing.isFinishing)
         assertFalse("Existing RingActivity must not be destroyed on duplicate ring", firstRing.isDestroyed)
@@ -98,12 +167,13 @@ class RingEdgeEscapeInstrumentedTest {
             visible,
         )
 
-        // A single parent stop must stop the alarm and dismiss the sole RingActivity instance.
-        EscapeTestSupport.awaitActivityDestroyed(app, RingActivity::class.java) {
+        // A single parent stop must stop the alarm and destroy the exact original RingActivity instance.
+        awaitSpecificInstanceDestroyed(firstRing) {
             instrumentation.runOnMainSync {
                 Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND)
             }
         }
+        assertTrue("Original RingActivity instance must be destroyed after single stop", firstRing.isDestroyed)
         assertFalse("Ringer must stop after single PARENT_COMMAND", Ringer.isRinging)
         assertTrue(
             "RingActivity must be completely gone after stop (no stacked duplicate)",
@@ -115,10 +185,11 @@ class RingEdgeEscapeInstrumentedTest {
     /**
      * #741 row AR06 (`stop_ring` while PIN gate is open): tapping Stop opens TamperGuardActivity
      * over RingActivity; if the parent sends `stop_ring` while the PIN gate is up, the alarm stops
-     * immediately and RingActivity finishes cleanly without staying stuck on screen.
+     * immediately and that exact RingActivity instance finishes cleanly without staying stuck on screen.
      *
-     * Mutant that breaks this test: ignoring EXTRA_DISMISS or skipping RingActivity.onResume's
-     * `!Ringer.isRinging` finish guard when `stop_ring` arrives while TamperGuardActivity is open.
+     * Mutant that breaks this test: ignoring both EXTRA_DISMISS in RingActivity.onNewIntent and
+     * the `!Ringer.isRinging` guard in RingActivity.onResume when `stop_ring` arrives while
+     * TamperGuardActivity is open, or failing to stop Ringer on PARENT_COMMAND.
      */
     @Test
     fun ar06_parentStopRingWhilePinGateIsOpenDismissesRing() {
@@ -129,7 +200,7 @@ class RingEdgeEscapeInstrumentedTest {
         val stopLabel = targetContext.getString(R.string.ring_stop)
         val stopPattern = Pattern.compile(Pattern.quote(stopLabel), Pattern.CASE_INSENSITIVE)
 
-        startRingAndAwaitActivity()
+        val ringActivity = startRingAndAwaitActivity()
 
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
             val stopBtn = device.wait(Until.findObject(By.pkg(pkg).text(stopPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
@@ -144,12 +215,13 @@ class RingEdgeEscapeInstrumentedTest {
         )
 
         // Parent sends stop_ring while TamperGuardActivity is in front.
-        EscapeTestSupport.awaitActivityDestroyed(app, RingActivity::class.java) {
+        awaitSpecificInstanceDestroyed(ringActivity) {
             instrumentation.runOnMainSync {
                 val stopped = Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND)
                 assertTrue("PARENT_COMMAND stop must succeed while PIN gate is open", stopped)
             }
         }
+        assertTrue("Original RingActivity instance must be destroyed on PARENT_COMMAND (AR06)", ringActivity.isDestroyed)
         assertFalse("Ringer must stop immediately on PARENT_COMMAND (AR06)", Ringer.isRinging)
 
         // Dismiss the PIN gate if it remained open in its own task; RingActivity must never return.
