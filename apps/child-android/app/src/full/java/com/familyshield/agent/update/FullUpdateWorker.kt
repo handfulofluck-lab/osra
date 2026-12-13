@@ -81,14 +81,61 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
 
         val updater = FullUpdater(applicationContext, policy)
         if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store, now))) return
+        val pairingKey = runCatching {
+            EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().enrollmentKeySync()
+        }.getOrNull()
+        val activeRefusal = store.activeBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT)
         val retained = updater.findVerifiedRetained(manifest)
         val refusal = if (retained != null) {
-            Log.i(TAG, "update_retry_retained")
-            updater.writeSession(retained, manifest)
+            if (!BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
+                    activeRefusal = activeRefusal,
+                    targetVersion = manifest.versionCode,
+                    hasVerifiedRetained = true,
+                )
+            ) {
+                surfaceAlreadyRefusedUpdate(store, manifest.versionCode, now)
+                null
+            } else {
+                Log.i(TAG, "update_retry_retained")
+                updater.writeSession(retained, manifest)
+            }
         } else {
             transport.read(manifest.url, manifest.size) { body -> updater.stage(body, manifest) }
         }
         if (refusal != null) refuse(refusal)
+    }
+
+    /**
+     * #1799: when the exact same build already hit a pre-prompt OEM refusal on this pairing and
+     * ROM fingerprint and its verified APK is already retained on disk, keep the Child Home
+     * "Update ready" card live and post the notice if eligible without spamming repeated commits
+     * or sending duplicate parent alerts.
+     */
+    private fun surfaceAlreadyRefusedUpdate(store: FullUpdateState, targetVersion: Long, now: Long) {
+        val noticeTarget = RetainedUpdatePolicy.effectiveNoticeTargetVersion(
+            callbackTargetVersion = targetVersion,
+            currentRetained = store.retainedUpdate(),
+        )
+        store.recordForegroundUpdate(noticeTarget, FullUpdateState.FOREGROUND_RETRY, -1)
+        val install = FullUpdateInstallActivity.createIntent(applicationContext, noticeTarget)
+        val noticeAvailable = FullUpdateNotice.isAvailable(applicationContext)
+        if (noticeAvailable && store.mayShowInstallNotice(noticeTarget, now) &&
+            FullUpdateNotice.show(
+                context = applicationContext,
+                action = install,
+                text = R.string.full_update_blocked_body,
+                titleRes = R.string.full_update_blocked_title,
+            )
+        ) {
+            store.installNoticePosted(noticeTarget, now)
+        }
+        UpdateBlockedNotifier.reportBlocked(
+            context = applicationContext,
+            targetVersion = noticeTarget,
+            reason = if (noticeAvailable) FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
+                else FullUpdateResultPolicy.REASON_NOTIFICATIONS_BLOCKED,
+        )
     }
 
     private fun refuse(reason: UpdateRefusal) {
@@ -329,6 +376,50 @@ internal class FullUpdateState(context: Context) {
             .putLong("last_install_notice_at", at).apply()
     }
 
+    /**
+     * #1799: atomically persists a pre-prompt background-install refusal record scoped to
+     * `(pairingKey, Build.FINGERPRINT, build, recordedAtMs)`.
+     */
+    fun recordBackgroundInstallRefusal(
+        pairingKey: String?,
+        fingerprint: String?,
+        build: Long,
+        recordedAtMs: Long,
+    ): Boolean = synchronized(refusalLock) {
+        val key = pairingKey?.trim().orEmpty()
+        val fp = fingerprint?.trim().orEmpty()
+        val encoded = BackgroundInstallRefusalPolicy.encode(
+            BackgroundInstallRefusal(
+                pairingKey = key,
+                fingerprint = fp,
+                build = build,
+                recordedAtMs = recordedAtMs,
+            ),
+        ) ?: return false
+        prefs.edit().putString("bg_install_refusal", encoded).commit()
+    }
+
+    /**
+     * #1799: reads the active refusal record for `(currentPairingKey, currentFingerprint)`,
+     * automatically clearing any stale record from an earlier pairing or older ROM fingerprint.
+     */
+    fun activeBackgroundInstallRefusal(
+        currentPairingKey: String?,
+        currentFingerprint: String?,
+    ): BackgroundInstallRefusal? = synchronized(refusalLock) {
+        val stored = BackgroundInstallRefusalPolicy.decode(prefs.getString("bg_install_refusal", null))
+        val eval = BackgroundInstallRefusalPolicy.evaluate(stored, currentPairingKey, currentFingerprint)
+        if (eval.state == BackgroundInstallRefusalPolicy.ActiveState.STALE_CLEAR) {
+            prefs.edit().remove("bg_install_refusal").commit()
+        }
+        eval.active
+    }
+
+    /** #1799: clears refusal memory on successful background install or unpair/re-pair. */
+    fun clearBackgroundInstallRefusal() = synchronized(refusalLock) {
+        prefs.edit().remove("bg_install_refusal").commit()
+    }
+
     companion object {
         const val FOREGROUND_CONFIRM = "confirm"
         const val FOREGROUND_RETRY = "retry"
@@ -336,5 +427,6 @@ internal class FullUpdateState(context: Context) {
         private val declinedLock = Any()
         private val blockedLock = Any()
         private val retainedLock = Any()
+        private val refusalLock = Any()
     }
 }

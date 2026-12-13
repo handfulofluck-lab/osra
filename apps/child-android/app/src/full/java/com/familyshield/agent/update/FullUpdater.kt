@@ -11,6 +11,8 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.IntentCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -220,6 +222,9 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     if (!newerPending) {
                         FullUpdateNotice.cancel(context)
                     }
+                    if (BackgroundInstallRefusalPolicy.shouldClearOnOutcome(classification)) {
+                        state.clearBackgroundInstallRefusal()
+                    }
                     if (sessionId == latestSession || latestSession < 0) state.clearConfirmationPrompted()
                     state.clearPending(targetVersion)
                     cleanupRetainedUpToVersion(context, targetVersion)
@@ -246,6 +251,13 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                         return
                     }
                     Log.w(TAG, "update_install_failed")
+                    if (BackgroundInstallRefusalPolicy.shouldRecordRefusal(classification)) {
+                        val pairingKey = runCatching {
+                            EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+                                .agentSettings().enrollmentKeySync()
+                        }.getOrNull()
+                        state.recordBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT, targetVersion, now)
+                    }
                     state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_RETRY, sessionId)
                     // #1704: MIUI/OEM blocked background installation before any prompt. Show a
                     // child install notification pointing at the retained verified APK (no

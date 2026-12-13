@@ -3,12 +3,16 @@ package com.familyshield.agent.update
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.os.Build
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
 
 internal object ChildUpdateSchedule {
@@ -107,6 +111,64 @@ internal object ChildUpdateSchedule {
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<FullUpdateWorker>().build(),
         )
+    }
+
+    /** #1799: returns the Child Home "Update ready" card state using existing #1813 strings only. */
+    fun readyUpdateCard(context: Context): ReadyUpdateCard? {
+        if (FullUpdateConfig.forBuild() == null) return null
+        val state = FullUpdateState(context)
+        val installedVersion = BuildConfig.VERSION_CODE.toLong()
+        val pendingVersion = state.pendingVersion(installedVersion)
+        val retained = state.retainedUpdate()
+        val retainedExists = retained != null && FullUpdater.retainedApkFile(context, retained).isFile
+        val foregroundAction = state.foregroundUpdate()?.action
+        val pairingKey = runCatching {
+            EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().enrollmentKeySync()
+        }.getOrNull()
+        val hasActiveRefusal = state.activeBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT) != null
+        if (!BackgroundInstallRefusalPolicy.shouldShowChildHomeUpdateCard(
+                pendingVersion = pendingVersion,
+                installedVersion = installedVersion,
+                retained = retained,
+                retainedFileExists = retainedExists,
+                foregroundAction = foregroundAction,
+                hasActiveRefusal = hasActiveRefusal,
+            )
+        ) {
+            return null
+        }
+        val activeRetained = requireNotNull(retained)
+        return ReadyUpdateCard(
+            targetVersion = activeRetained.versionCode,
+            title = context.getString(R.string.full_update_blocked_title),
+            body = context.getString(R.string.full_update_ready_body),
+            buttonLabel = context.getString(R.string.full_update_guide_continue),
+        )
+    }
+
+    /** #1799: launches the system installer handoff from the Child Home "Update ready" card. */
+    fun launchReadyUpdate(activity: Activity) {
+        if (FullUpdateConfig.forBuild() == null) return
+        val state = FullUpdateState(activity)
+        val action = state.foregroundUpdate()
+        if (action?.action == FullUpdateState.FOREGROUND_CONFIRM) {
+            val confirmation = FullUpdateInstallActivity.pendingConfirmation(activity, action.sessionId)
+            if (confirmation != null) {
+                runCatching { confirmation.send() }
+                return
+            }
+        }
+        val retained = state.retainedUpdate() ?: return
+        if (retained.versionCode <= BuildConfig.VERSION_CODE.toLong()) return
+        runCatching {
+            activity.startActivity(FullUpdateInstallActivity.createIntent(activity, retained.versionCode))
+        }
+    }
+
+    /** #1799: clears per-pairing refusal memory when the phone unpairs or re-pairs. */
+    fun onPairingCleared(context: Context) {
+        FullUpdateState(context).clearBackgroundInstallRefusal()
     }
 
     /** #1704: triggers an immediate update check when a retained APK is missing or fails re-verification on tap. */
