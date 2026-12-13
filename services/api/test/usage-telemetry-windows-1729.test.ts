@@ -620,4 +620,309 @@ describe("#1729 POST /v1/devices/:id/telemetry dated usageWindows", () => {
     expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { childId: "child-1" } });
     expect(erased.rows.usageTelemetryWindow).toBe(1);
   });
+
+  describe("ADR-0061 cutover edge cases (Claude ruling 7666042652 / Codex 7665066068)", () => {
+    it("(a) Los Angeles pre-cutover window Dec 13 01:00–01:15 UTC lands in archive Dec 13 UTC only (never Dec 12 and never AppUsageLocalDaily)", async () => {
+      wireInMemoryWindowStore();
+      // Family in America/Los_Angeles (UTC-8), usageLocalStartDay = 2026-12-13 -> cutoverAt = 2026-12-13T08:00:00.000Z.
+      prismaMock.child.findUnique.mockResolvedValue({
+        usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+        family: { timezone: "America/Los_Angeles", timezoneSource: "parent" },
+      });
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-13T09:00:00.000Z"));
+      try {
+        const res = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-13",
+            usageWindows: [
+              {
+                windowId: "android:la-pre-cutover",
+                startedAt: "2026-12-13T01:00:00.000Z",
+                endedAt: "2026-12-13T01:15:00.000Z",
+                childLocalDate: "2026-12-12",
+                totalMinutes: 15,
+                appUsage: [{ packageId: "com.example.late", minutes: 15 }],
+              },
+            ],
+          },
+        });
+        expect(res.statusCode).toBe(202);
+        // Mutant: keying archive by family date writes 2026-12-12 instead of 2026-12-13 UTC.
+        expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.minutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 15],
+          ["2026-12-13", "com.example.late", 15],
+        ]);
+
+        // Also verify a pre-cutover window spanning UTC midnight splits at UTC midnight (Dec 12 UTC + Dec 13 UTC).
+        prismaMock.appUsageDaily.upsert.mockClear();
+        const resUtcSpan = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-12",
+            usageWindows: [
+              {
+                windowId: "android:la-pre-cutover-utc-midnight",
+                startedAt: "2026-12-12T23:30:00.000Z",
+                endedAt: "2026-12-13T00:30:00.000Z",
+                childLocalDate: "2026-12-12",
+                totalMinutes: 60,
+                appUsage: [{ packageId: "com.example.late", minutes: 60 }],
+              },
+            ],
+          },
+        });
+        expect(resUtcSpan.statusCode).toBe(202);
+        expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.minutes,
+        ])).toEqual([
+          ["2026-12-12", DEVICE_TOTAL_APP, 30],
+          ["2026-12-13", DEVICE_TOTAL_APP, 30],
+          ["2026-12-12", "com.example.late", 30],
+          ["2026-12-13", "com.example.late", 30],
+        ]);
+      } finally {
+        vi.useRealTimers();
+        await app.close();
+      }
+    });
+
+    it("(b) + (e) window spanning Los Angeles cutoverAt splits archive UTC + local family day (exact minute sum) and overlapping/exact replays add 0 minutes", async () => {
+      wireInMemoryWindowStore();
+      prismaMock.child.findUnique.mockResolvedValue({
+        usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+        family: { timezone: "America/Los_Angeles", timezoneSource: "parent" },
+      });
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-13T09:00:00.000Z"));
+      try {
+        // [07:30Z, 08:30Z) spans LA cutoverAt (08:00Z): 30m before -> archive Dec 13 UTC, 30m at/after -> local Dec 13 LA.
+        const payload = {
+          childLocalDate: "2026-12-13",
+          usageWindows: [
+            {
+              windowId: "android:la-span-cutover",
+              startedAt: "2026-12-13T07:30:00.000Z",
+              endedAt: "2026-12-13T08:30:00.000Z",
+              childLocalDate: "2026-12-13",
+              totalMinutes: 60,
+              appUsage: [{ packageId: "com.example.span", minutes: 60 }],
+            },
+          ],
+        };
+        const first = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload,
+        });
+        expect(first.statusCode).toBe(202);
+        expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.minutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 30],
+          ["2026-12-13", "com.example.span", 30],
+        ]);
+        expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.telemetryMinutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 30],
+          ["2026-12-13", "com.example.span", 30],
+        ]);
+
+        // (e1) Exact windowId replay adds 0 minutes to both stores.
+        prismaMock.appUsageDaily.upsert.mockClear();
+        prismaMock.appUsageLocalDaily.upsert.mockClear();
+        const exactReplay = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload,
+        });
+        expect(exactReplay.statusCode).toBe(202);
+        expect(prismaMock.appUsageDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+
+        // (e2) Overlapping replay with a different windowId is refused as overlap and adds 0 minutes to both stores.
+        const overlapBefore = getUsageWindowOverlapRejectedCount();
+        const overlapReplay = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-13",
+            usageWindows: [
+              {
+                windowId: "android:la-span-cutover-recomputed",
+                startedAt: "2026-12-13T07:30:00.000Z",
+                endedAt: "2026-12-13T08:30:00.000Z",
+                childLocalDate: "2026-12-13",
+                totalMinutes: 60,
+                appUsage: [{ packageId: "com.example.span", minutes: 60 }],
+              },
+            ],
+          },
+        });
+        expect(overlapReplay.statusCode).toBe(202);
+        expect(getUsageWindowOverlapRejectedCount()).toBe(overlapBefore + 1);
+        expect(prismaMock.appUsageDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageLocalDaily.upsert).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        await app.close();
+      }
+    });
+
+    it("(c) east-of-UTC (Dubai, cutoverAt = Dec 12 20:00Z) mirror cases: pre-cutover -> archive Dec 12 UTC, post-cutover Dec 12 21:00Z -> local Dec 13 Dubai, spanning -> exact split", async () => {
+      wireInMemoryWindowStore();
+      prismaMock.child.findUnique.mockResolvedValue({
+        usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+        family: { timezone: "Asia/Dubai", timezoneSource: "parent" },
+      });
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-13T01:00:00.000Z"));
+      try {
+        // 1. Spanning window [19:45Z, 20:15Z) (30m) across Dubai cutoverAt (20:00Z) -> 15m archive Dec 12 UTC + 15m local Dec 13 Dubai.
+        const rSpan = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-13",
+            usageWindows: [
+              {
+                windowId: "android:dubai-span-cutover",
+                startedAt: "2026-12-12T19:45:00.000Z",
+                endedAt: "2026-12-12T20:15:00.000Z",
+                childLocalDate: "2026-12-13",
+                totalMinutes: 30,
+                appUsage: [{ packageId: "com.example.dubai", minutes: 30 }],
+              },
+            ],
+          },
+        });
+        expect(rSpan.statusCode).toBe(202);
+        expect(prismaMock.appUsageDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.minutes,
+        ])).toEqual([
+          ["2026-12-12", DEVICE_TOTAL_APP, 15],
+          ["2026-12-12", "com.example.dubai", 15],
+        ]);
+        expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.telemetryMinutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 15],
+          ["2026-12-13", "com.example.dubai", 15],
+        ]);
+
+        // 2. Post-cutover window still on Dec 12 UTC (21:00–21:15Z = Dec 13 01:00–01:15 Dubai) -> local Dec 13 Dubai only, 0 archive writes.
+        prismaMock.appUsageDaily.upsert.mockClear();
+        prismaMock.appUsageLocalDaily.upsert.mockClear();
+        const rPost = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-13",
+            usageWindows: [
+              {
+                windowId: "android:dubai-post-cutover-utc-prev",
+                startedAt: "2026-12-12T21:00:00.000Z",
+                endedAt: "2026-12-12T21:15:00.000Z",
+                childLocalDate: "2026-12-13",
+                totalMinutes: 15,
+                appUsage: [{ packageId: "com.example.dubai", minutes: 15 }],
+              },
+            ],
+          },
+        });
+        expect(rPost.statusCode).toBe(202);
+        expect(prismaMock.appUsageDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.telemetryMinutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 15],
+          ["2026-12-13", "com.example.dubai", 15],
+        ]);
+      } finally {
+        vi.useRealTimers();
+        await app.close();
+      }
+    });
+
+    it("(d) post-cutover window spanning both UTC midnight and family midnight splits ONLY at family midnight", async () => {
+      wireInMemoryWindowStore();
+      // Dubai (UTC+4), cutoverAt = Dec 12 20:00Z.
+      // Window Dec 13 19:00Z .. Dec 14 01:00Z (6h = 60m active) crosses Dubai midnight (Dec 13 20:00Z: 1h/5h -> 10m/50m)
+      // AND UTC midnight (Dec 14 00:00Z: 5h/1h). Must split ONLY at Dubai midnight (10m Dec 13, 50m Dec 14).
+      prismaMock.child.findUnique.mockResolvedValue({
+        usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+        family: { timezone: "Asia/Dubai", timezoneSource: "parent" },
+      });
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-14T02:00:00.000Z"));
+      try {
+        const res = await app.inject({
+          method: "POST",
+          url: "/v1/devices/dev-1/telemetry",
+          headers: deviceHeader(app),
+          payload: {
+            childLocalDate: "2026-12-14",
+            usageWindows: [
+              {
+                windowId: "android:dubai-both-midnights",
+                startedAt: "2026-12-13T19:00:00.000Z",
+                endedAt: "2026-12-14T01:00:00.000Z",
+                childLocalDate: "2026-12-14",
+                totalMinutes: 60,
+                appUsage: [{ packageId: "com.example.night", minutes: 60 }],
+              },
+            ],
+          },
+        });
+        expect(res.statusCode).toBe(202);
+        expect(prismaMock.appUsageDaily.upsert).not.toHaveBeenCalled();
+        expect(prismaMock.appUsageLocalDaily.upsert.mock.calls.map(([arg]) => [
+          arg.create.day.toISOString().slice(0, 10),
+          arg.create.app,
+          arg.create.telemetryMinutes,
+        ])).toEqual([
+          ["2026-12-13", DEVICE_TOTAL_APP, 10],
+          ["2026-12-14", DEVICE_TOTAL_APP, 50],
+          ["2026-12-13", "com.example.night", 10],
+          ["2026-12-14", "com.example.night", 50],
+        ]);
+      } finally {
+        vi.useRealTimers();
+        await app.close();
+      }
+    });
+  });
 });

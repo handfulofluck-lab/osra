@@ -9,7 +9,9 @@ import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CAT
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
   allocateMinutesProportionally,
+  localMidnightUtc,
   splitIntervalAcrossLocalDays,
+  splitWindowAtCutover,
   type ValidatedUsageWindow,
 } from "./usageWindows.js";
 
@@ -369,6 +371,7 @@ export async function recordUsageTelemetryWindows(
     let duplicate = 0;
     let overlapRejected = 0;
     let acceptedTodayUtcMinutes = 0;
+    let activeStartDay = calendar?.startDay ?? null;
 
     for (const w of windows) {
       const existingById = await tx.usageTelemetryWindow.findUnique({
@@ -406,28 +409,39 @@ export async function recordUsageTelemetryWindows(
       });
       accepted += 1;
 
-      const rows = buildWindowDailyRows(w, calendar?.timeZone);
-      if (rows.length === 0) continue;
-
       if (calendar) {
-        const startDay = calendar.startDay;
-        if (startDay) {
-          const localRows = rows.filter((r) => r.day >= startDay);
-          const preLocalRows = rows.filter((r) => r.day < startDay);
-          if (localRows.length > 0) {
-            await addLocalMinutes(tx, childId, deviceId, startDay, localRows, "telemetryMinutes");
+        if (activeStartDay) {
+          // Claude ADR-0061 cutover ruling (7666042652): split at the single UTC cutover
+          // instant first. Pre-cutover goes to legacy `AppUsageDaily` split at UTC midnight
+          // (keyed by UTC date, never family date); at/after cutover goes to `AppUsageLocalDaily`
+          // split at family midnight (keyed by family date).
+          const cutoverAt = localMidnightUtc(activeStartDay, calendar.timeZone);
+          const { archive, local } = splitWindowAtCutover(w, cutoverAt);
+          if (archive) {
+            const archiveRows = buildWindowDailyRows(archive, "UTC");
+            for (const row of archiveRows) {
+              await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+            }
           }
-          for (const row of preLocalRows) {
-            await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+          if (local) {
+            const localRows = buildWindowDailyRows(local, calendar.timeZone);
+            if (localRows.length > 0) {
+              await addLocalMinutes(tx, childId, deviceId, activeStartDay, localRows, "telemetryMinutes");
+            }
           }
         } else {
-          let earliestDay = rows[0].day;
-          for (const row of rows) {
-            if (row.day < earliestDay) earliestDay = row.day;
+          const localRows = buildWindowDailyRows(w, calendar.timeZone);
+          if (localRows.length > 0) {
+            let earliestDay = localRows[0].day;
+            for (const row of localRows) {
+              if (row.day < earliestDay) earliestDay = row.day;
+            }
+            await addLocalMinutes(tx, childId, deviceId, earliestDay, localRows, "telemetryMinutes");
+            activeStartDay = earliestDay;
           }
-          await addLocalMinutes(tx, childId, deviceId, earliestDay, rows, "telemetryMinutes");
         }
       } else {
+        const rows = buildWindowDailyRows(w, "UTC");
         for (const row of rows) {
           await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
           if (row.app === DEVICE_TOTAL_APP && dayKey(row.day) === todayUtcKey) {

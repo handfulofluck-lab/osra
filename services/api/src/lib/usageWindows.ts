@@ -90,6 +90,97 @@ function nextLocalMidnightMs(atMs: number, timeZone: string): number {
 }
 
 /**
+ * Exact UTC instant of local midnight (`00:00:00.000`, or the first local instant on a
+ * midnight spring-forward day) at the start of calendar date `day` in `timeZone` (#1729,
+ * Claude ADR-0061 cutover ruling 7666042652).
+ *
+ * Examples:
+ * - `2026-12-13` in `America/Los_Angeles` (UTC-8) → `2026-12-13T08:00:00.000Z`
+ * - `2026-12-13` in `Asia/Dubai` (UTC+4) → `2026-12-12T20:00:00.000Z`
+ */
+export function localMidnightUtc(day: Date, timeZone?: string | null): Date {
+  const tz = timeZone && timeZone !== "UTC" && isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const targetKey = day.toISOString().slice(0, 10);
+  if (tz === "UTC") {
+    return utcDateFromKey(targetKey);
+  }
+  const HOUR_MS = 3_600_000;
+  // Start 18h before UTC midnight so even UTC+14 is strictly before `targetKey`.
+  let lo = utcDateFromKey(targetKey).getTime() - 18 * HOUR_MS;
+  let hi = lo + HOUR_MS;
+  let steps = 0;
+  while (localDateKey(hi, tz) < targetKey && steps < 48) {
+    lo = hi;
+    hi += HOUR_MS;
+    steps += 1;
+  }
+  while (lo + 1 < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (localDateKey(mid, tz) < targetKey) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return new Date(hi);
+}
+
+/**
+ * Splits a validated usage window at the single UTC cutover instant `cutoverAt` BEFORE
+ * any midnight splitting (Claude ADR-0061 cutover ruling 7666042652):
+ *
+ * - Entirely before `cutoverAt` (`endedAt <= cutoverAt`, or zero-length `< cutoverAt`) → `{ archive: window, local: null }`
+ * - Entirely at or after `cutoverAt` (`startedAt >= cutoverAt`) → `{ archive: null, local: window }`
+ * - Strictly spanning `cutoverAt` → proportional millisecond split with largest-remainder rounding
+ *   so `archive.totalMinutes + local.totalMinutes === window.totalMinutes` and per-app totals match.
+ */
+export function splitWindowAtCutover(
+  window: ValidatedUsageWindow,
+  cutoverAt: Date,
+): { archive: ValidatedUsageWindow | null; local: ValidatedUsageWindow | null } {
+  const startMs = window.startedAt.getTime();
+  const endMs = window.endedAt.getTime();
+  const cutMs = cutoverAt.getTime();
+
+  if (endMs <= cutMs && (startMs < cutMs || endMs < cutMs)) {
+    return { archive: window, local: null };
+  }
+  if (startMs >= cutMs) {
+    return { archive: null, local: window };
+  }
+
+  const segments: LocalDaySegment[] = [
+    { day: new Date(0), durationMs: cutMs - startMs },
+    { day: new Date(0), durationMs: endMs - cutMs },
+  ];
+  const [archiveTotal, localTotal] = allocateMinutesProportionally(window.totalMinutes, segments);
+  const archiveApps: Array<{ packageId: string; minutes: number }> = [];
+  const localApps: Array<{ packageId: string; minutes: number }> = [];
+  for (const app of window.appUsage) {
+    const [archMin, locMin] = allocateMinutesProportionally(app.minutes, segments);
+    if (archMin > 0) archiveApps.push({ packageId: app.packageId, minutes: archMin });
+    if (locMin > 0) localApps.push({ packageId: app.packageId, minutes: locMin });
+  }
+
+  return {
+    archive: {
+      ...window,
+      startedAt: window.startedAt,
+      endedAt: cutoverAt,
+      totalMinutes: archiveTotal,
+      appUsage: archiveApps,
+    },
+    local: {
+      ...window,
+      startedAt: cutoverAt,
+      endedAt: window.endedAt,
+      totalMinutes: localTotal,
+      appUsage: localApps,
+    },
+  };
+}
+
+/**
  * Splits half-open interval `[startedAt, endedAt)` across local calendar midnight boundaries in
  * `timeZone` (default `"UTC"`).
  *
