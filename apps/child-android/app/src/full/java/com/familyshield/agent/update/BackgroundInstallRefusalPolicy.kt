@@ -1,8 +1,10 @@
 package com.familyshield.agent.update
 
+import android.content.pm.PackageInstaller
+
 /**
  * #1799: Per-pairing, per-ROM-fingerprint record that this device refused background
- * `PackageInstaller.Session.commit()` with a pre-prompt `SYSTEM_FAILURE` (e.g. MIUI
+ * `PackageInstaller.Session.commit()` with a pre-prompt OEM refusal (e.g. MIUI
  * `PKMSImpl: assertCallerAndPackage: Permission denied` aborting in ~0.4 s).
  */
 internal data class BackgroundInstallRefusal(
@@ -13,21 +15,23 @@ internal data class BackgroundInstallRefusal(
 )
 
 /**
- * #1799 (Claude Option A ruling, 7671802066): pure-JVM policy for Child Full background-install
- * refusal memory.
+ * #1799 (Claude Option A ruling 7671802066 + Codex review 7673055373): pure-JVM policy for Child
+ * Full background-install refusal memory.
  *
  * Key invariants:
- * 1. Recorded ONLY on pre-prompt `Outcome.SYSTEM_FAILURE` (never on child `DECLINED`, Play Protect
- *    `REASON_VERIFICATION_REFUSED`, download/network errors, or archive/manifest verification failures).
- * 2. Every NEW build (`targetVersion > activeRefusal.build`) STILL attempts background `commit`,
- *    because a 0.4 s pre-prompt abort is invisible to the child and is how we detect when MIUI,
- *    an OS update, or a setting starts allowing background self-updates again.
- * 3. For an already-refused build whose verified APK is already retained, repeated worker ticks do
- *    not spam `commit` or re-alert the parent; the tap-to-install notice and Child Home "Update
- *    ready" card stay available right away.
+ * 1. Recorded ONLY on genuine pre-prompt OEM refusal (`confirmationShown == false`,
+ *    `verificationRefused == false`, status `STATUS_FAILURE_ABORTED` or `STATUS_FAILURE_BLOCKED`).
+ *    Never set on child `DECLINED`, post-prompt failures, Play Protect `REASON_VERIFICATION_REFUSED`,
+ *    recoverable storage/generic/conflict/invalid/incompatible failures, download/network errors,
+ *    or archive/manifest verification failures.
+ * 2. Refusal memory NEVER skips `PackageInstaller.Session.commit()`: every eligible scheduled retry
+ *    and every new build still probes background install (100% of existing manifest/APK verification
+ *    checks unchanged).
+ * 3. Preserves an active `FOREGROUND_VERIFICATION_REFUSED` state for the same build across later
+ *    periodic refreshes so a routine reminder or Child Home card never replaces an explicit
+ *    verification refusal.
  * 4. Cleared on successful background install (`Outcome.INSTALLED`), re-pair (`pairingKey` change),
  *    or OS/ROM update (`Build.FINGERPRINT` change).
- * 5. Never skips or weakens any manifest or APK verification check.
  */
 internal object BackgroundInstallRefusalPolicy {
 
@@ -81,12 +85,20 @@ internal object BackgroundInstallRefusalPolicy {
     }
 
     /**
-     * Record refusal memory ONLY on pre-prompt OS/OEM `SYSTEM_FAILURE` (never on child decline,
-     * Play Protect / verifier refusal, installed success, or pending confirmation).
+     * Record persistent OEM refusal memory ONLY on genuine pre-prompt refusal (`ABORTED` or
+     * `BLOCKED` before any confirmation prompt and not a Play Protect / package verifier refusal).
+     * Post-prompt failures and recoverable generic/storage/device failures stay on the ordinary
+     * retry path without creating persistent OEM refusal memory.
      */
-    fun shouldRecordRefusal(classification: FullUpdateResultPolicy.Classification): Boolean =
-        classification.outcome == FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE &&
-            classification.reason != FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED
+    fun shouldRecordRefusal(
+        status: Int,
+        confirmationShown: Boolean,
+        verificationRefused: Boolean,
+    ): Boolean {
+        if (confirmationShown || verificationRefused) return false
+        return status == PackageInstaller.STATUS_FAILURE_ABORTED ||
+            status == PackageInstaller.STATUS_FAILURE_BLOCKED
+    }
 
     /**
      * Clear refusal memory on a successful background install (`Outcome.INSTALLED`).
@@ -118,37 +130,37 @@ internal object BackgroundInstallRefusalPolicy {
     }
 
     /**
-     * Whether `FullUpdateWorker` should call `PackageInstaller.Session.commit()` for [targetVersion]:
-     * - Always `true` when no refusal is active.
-     * - Always `true` for every NEW build (`targetVersion > activeRefusal.build`) — every build is a probe.
-     * - Always `true` if no verified retained APK is on disk yet (fresh download + full verification + commit).
-     * - `false` only when the exact same (or older) build was already refused on this pairing+fingerprint
-     *   AND its verified APK is already retained on disk.
+     * Returns true when an explicit `FOREGROUND_VERIFICATION_REFUSED` state is already recorded
+     * for [targetVersion] and must be preserved across later periodic refreshes (never replaced
+     * with `FOREGROUND_RETRY`, an Update ready card, or a routine install reminder).
      */
-    fun shouldAttemptBackgroundCommit(
-        activeRefusal: BackgroundInstallRefusal?,
+    fun shouldPreserveVerificationRefused(
+        currentForegroundVersion: Long?,
+        currentForegroundAction: String?,
         targetVersion: Long,
-        hasVerifiedRetained: Boolean,
-    ): Boolean {
-        if (targetVersion <= 0L) return false
-        if (activeRefusal == null) return true
-        if (targetVersion > activeRefusal.build) return true
-        return !hasVerifiedRetained
-    }
+    ): Boolean =
+        targetVersion > 0L &&
+            currentForegroundVersion == targetVersion &&
+            currentForegroundAction == FullUpdateState.FOREGROUND_VERIFICATION_REFUSED
 
     /**
      * Whether Child Home should show the persistent in-app "Update ready" card handing straight to
      * `FullUpdateInstallActivity` (or pending confirmation) using existing localized strings.
+     * Never shows when [foregroundAction] is `FOREGROUND_VERIFICATION_REFUSED` for [pendingVersion].
      */
     fun shouldShowChildHomeUpdateCard(
         pendingVersion: Long,
         installedVersion: Long,
         retained: RetainedUpdateMetadata?,
         retainedFileExists: Boolean,
+        foregroundVersion: Long?,
         foregroundAction: String?,
         hasActiveRefusal: Boolean,
     ): Boolean {
         if (pendingVersion <= installedVersion) return false
+        if (shouldPreserveVerificationRefused(foregroundVersion, foregroundAction, pendingVersion)) {
+            return false
+        }
         if (foregroundAction == FullUpdateState.FOREGROUND_VERIFICATION_REFUSED) return false
         if (!RetainedUpdatePolicy.isWellFormed(retained) || !retainedFileExists) return false
         val activeRetained = requireNotNull(retained)

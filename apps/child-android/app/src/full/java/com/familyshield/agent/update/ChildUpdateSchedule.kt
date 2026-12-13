@@ -121,7 +121,7 @@ internal object ChildUpdateSchedule {
         val pendingVersion = state.pendingVersion(installedVersion)
         val retained = state.retainedUpdate()
         val retainedExists = retained != null && FullUpdater.retainedApkFile(context, retained).isFile
-        val foregroundAction = state.foregroundUpdate()?.action
+        val foreground = state.foregroundUpdate()
         val pairingKey = runCatching {
             EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
                 .agentSettings().enrollmentKeySync()
@@ -132,7 +132,8 @@ internal object ChildUpdateSchedule {
                 installedVersion = installedVersion,
                 retained = retained,
                 retainedFileExists = retainedExists,
-                foregroundAction = foregroundAction,
+                foregroundVersion = foreground?.version,
+                foregroundAction = foreground?.action,
                 hasActiveRefusal = hasActiveRefusal,
             )
         ) {

@@ -85,57 +85,25 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .agentSettings().enrollmentKeySync()
         }.getOrNull()
-        val activeRefusal = store.activeBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT)
+        // #1799: auto-clear stale refusal memory if pairing or ROM fingerprint changed; never skip commit.
+        store.activeBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT)
+        val currentForeground = store.foregroundUpdate()
+        if (BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                currentForegroundVersion = currentForeground?.version,
+                currentForegroundAction = currentForeground?.action,
+                targetVersion = manifest.versionCode,
+            )
+        ) {
+            return
+        }
         val retained = updater.findVerifiedRetained(manifest)
         val refusal = if (retained != null) {
-            if (!BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                    activeRefusal = activeRefusal,
-                    targetVersion = manifest.versionCode,
-                    hasVerifiedRetained = true,
-                )
-            ) {
-                surfaceAlreadyRefusedUpdate(store, manifest.versionCode, now)
-                null
-            } else {
-                Log.i(TAG, "update_retry_retained")
-                updater.writeSession(retained, manifest)
-            }
+            Log.i(TAG, "update_retry_retained")
+            updater.writeSession(retained, manifest)
         } else {
             transport.read(manifest.url, manifest.size) { body -> updater.stage(body, manifest) }
         }
         if (refusal != null) refuse(refusal)
-    }
-
-    /**
-     * #1799: when the exact same build already hit a pre-prompt OEM refusal on this pairing and
-     * ROM fingerprint and its verified APK is already retained on disk, keep the Child Home
-     * "Update ready" card live and post the notice if eligible without spamming repeated commits
-     * or sending duplicate parent alerts.
-     */
-    private fun surfaceAlreadyRefusedUpdate(store: FullUpdateState, targetVersion: Long, now: Long) {
-        val noticeTarget = RetainedUpdatePolicy.effectiveNoticeTargetVersion(
-            callbackTargetVersion = targetVersion,
-            currentRetained = store.retainedUpdate(),
-        )
-        store.recordForegroundUpdate(noticeTarget, FullUpdateState.FOREGROUND_RETRY, -1)
-        val install = FullUpdateInstallActivity.createIntent(applicationContext, noticeTarget)
-        val noticeAvailable = FullUpdateNotice.isAvailable(applicationContext)
-        if (noticeAvailable && store.mayShowInstallNotice(noticeTarget, now) &&
-            FullUpdateNotice.show(
-                context = applicationContext,
-                action = install,
-                text = R.string.full_update_blocked_body,
-                titleRes = R.string.full_update_blocked_title,
-            )
-        ) {
-            store.installNoticePosted(noticeTarget, now)
-        }
-        UpdateBlockedNotifier.reportBlocked(
-            context = applicationContext,
-            targetVersion = noticeTarget,
-            reason = if (noticeAvailable) FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-                else FullUpdateResultPolicy.REASON_NOTIFICATIONS_BLOCKED,
-        )
     }
 
     private fun refuse(reason: UpdateRefusal) {

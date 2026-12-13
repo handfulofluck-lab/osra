@@ -11,19 +11,23 @@ import org.junit.Test
 
 /**
  * #1799 (PR 1, Android): unit tests for per-pairing, per-fingerprint MIUI background-install
- * refusal memory, every-build probe invariant, Child Home "Update ready" card gating, one-alert-
- * per-build dedupe, and clear triggers (successful background install, re-pair, fingerprint change).
+ * refusal memory, strict pre-prompt evidence gating, verification-refused state preservation,
+ * Child Home "Update ready" card gating, one-alert-per-build dedupe, 7-locale card title parity,
+ * and clear triggers (successful background install, re-pair, fingerprint change).
  *
  * Fail-first mutants:
- * - M1: Record refusal memory on `DECLINED` or `REASON_VERIFICATION_REFUSED` ->
- *   `only pre-prompt SYSTEM_FAILURE sets refusal memory; decline and verifier refusal do not` fails.
- * - M2: Skip `commit` on a newer build (`targetVersion > activeRefusal.build`) ->
- *   `next build still probes background commit and notifies immediately while same refused build avoids commit spam` fails.
+ * - M1: Record refusal memory on post-prompt failure, recoverable storage/generic/device failure,
+ *   `DECLINED`, or `REASON_VERIFICATION_REFUSED` ->
+ *   `only genuine pre-prompt ABORTED or BLOCKED sets refusal memory; post-prompt, storage, and verifier failures do not` fails.
+ * - M2: Overwrite `FOREGROUND_VERIFICATION_REFUSED` on a later periodic refresh or show the Child Home
+ *   card for a verifier-refused build ->
+ *   `verification-refused state survives periodic refresh and keeps Child Home card hidden even with prior OEM refusal` fails.
  * - M3: Keep stale refusal active across re-pair (`pairingKey` change) or ROM update (`fingerprint` change) ->
  *   `re-pair, fingerprint change, and successful background install clear refusal memory` fails.
  * - M4: Drop `recordBackgroundInstallRefusal` or `clearBackgroundInstallRefusal` from `FullUpdater`,
- *   drop `onPairingCleared` from `AgentSettings.clearPairing`, or drop the Child Home update card wiring ->
- *   `source wiring records refusal on pre-prompt abort, clears on install or repair, and renders Child Home card with existing strings` fails.
+ *   skip `writeSession` on refusal memory, drop `onPairingCleared` from `AgentSettings.clearPairing`,
+ *   or drop the Child Home update card wiring ->
+ *   `source wiring records pre-prompt refusal, preserves scheduled commit and verification refusal, and renders Child Home card` fails.
  */
 class FullUpdateRefusalMemory1799Test {
 
@@ -51,98 +55,146 @@ class FullUpdateRefusalMemory1799Test {
     }
 
     @Test
-    fun `only pre-prompt SYSTEM_FAILURE sets refusal memory while decline and verifier refusal do not`() {
-        val prePromptAborted = FullUpdateResultPolicy.classify(
-            PackageInstaller.STATUS_FAILURE_ABORTED,
-            confirmationShown = false,
+    fun `only genuine pre-prompt ABORTED or BLOCKED sets refusal memory while post-prompt, storage, and verifier failures do not`() {
+        // Genuine pre-prompt OEM refusals -> record memory.
+        assertTrue(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE_ABORTED,
+                confirmationShown = false,
+                verificationRefused = false,
+            ),
         )
-        assertTrue(BackgroundInstallRefusalPolicy.shouldRecordRefusal(prePromptAborted))
-
-        val prePromptBlocked = FullUpdateResultPolicy.classify(
-            PackageInstaller.STATUS_FAILURE_BLOCKED,
-            confirmationShown = false,
+        assertTrue(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE_BLOCKED,
+                confirmationShown = false,
+                verificationRefused = false,
+            ),
         )
-        assertTrue(BackgroundInstallRefusalPolicy.shouldRecordRefusal(prePromptBlocked))
 
-        // Child declined after seeing confirmation prompt -> must NOT set refusal memory.
-        val childDeclined = FullUpdateResultPolicy.classify(
-            PackageInstaller.STATUS_FAILURE_ABORTED,
-            confirmationShown = true,
-        )
-        assertEquals(FullUpdateResultPolicy.Outcome.DECLINED, childDeclined.outcome)
-        assertFalse(BackgroundInstallRefusalPolicy.shouldRecordRefusal(childDeclined))
-
-        // Play Protect / package verifier refusal -> must NOT set refusal memory.
-        val verifierRefused = FullUpdateResultPolicy.classify(
-            PackageInstaller.STATUS_FAILURE_BLOCKED,
-            confirmationShown = false,
-            verificationRefused = true,
-        )
-        assertEquals(FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED, verifierRefused.reason)
-        assertFalse(BackgroundInstallRefusalPolicy.shouldRecordRefusal(verifierRefused))
-
-        // Pending user action and success never set refusal memory.
+        // Post-prompt child decline -> must NOT record refusal memory.
         assertFalse(
             BackgroundInstallRefusalPolicy.shouldRecordRefusal(
-                FullUpdateResultPolicy.classify(PackageInstaller.STATUS_PENDING_USER_ACTION),
+                status = PackageInstaller.STATUS_FAILURE_ABORTED,
+                confirmationShown = true,
+                verificationRefused = false,
             ),
         )
         assertFalse(
             BackgroundInstallRefusalPolicy.shouldRecordRefusal(
-                FullUpdateResultPolicy.classify(PackageInstaller.STATUS_SUCCESS),
+                status = PackageInstaller.STATUS_FAILURE_BLOCKED,
+                confirmationShown = true,
+                verificationRefused = false,
+            ),
+        )
+
+        // Post-prompt generic/storage system failures -> must NOT record refusal memory (Codex review 7673055373).
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE,
+                confirmationShown = true,
+                verificationRefused = false,
+            ),
+        )
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE_STORAGE,
+                confirmationShown = true,
+                verificationRefused = false,
+            ),
+        )
+
+        // Pre-prompt recoverable storage / generic / conflict / invalid / incompatible failures -> must NOT record OEM refusal memory.
+        for (recoverableStatus in listOf(
+            PackageInstaller.STATUS_FAILURE,
+            PackageInstaller.STATUS_FAILURE_STORAGE,
+            PackageInstaller.STATUS_FAILURE_CONFLICT,
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+            PackageInstaller.STATUS_FAILURE_INVALID,
+        )) {
+            assertFalse(
+                "status $recoverableStatus must stay on ordinary retry path",
+                BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                    status = recoverableStatus,
+                    confirmationShown = false,
+                    verificationRefused = false,
+                ),
+            )
+        }
+
+        // Play Protect / explicit package verifier refusal -> must NOT record OEM refusal memory.
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE_BLOCKED,
+                confirmationShown = false,
+                verificationRefused = true,
+            ),
+        )
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_FAILURE_ABORTED,
+                confirmationShown = false,
+                verificationRefused = true,
+            ),
+        )
+
+        // Pending user action and success never set refusal memory.
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_PENDING_USER_ACTION,
+                confirmationShown = false,
+                verificationRefused = false,
+            ),
+        )
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                status = PackageInstaller.STATUS_SUCCESS,
+                confirmationShown = false,
+                verificationRefused = false,
             ),
         )
     }
 
     @Test
-    fun `next build still probes background commit and notifies immediately while same refused build avoids commit spam`() {
-        val refused1963 = BackgroundInstallRefusal(
-            pairingKey = pairingA,
-            fingerprint = fp1,
-            build = 1963L,
-            recordedAtMs = 1_000_000L,
-        )
+    fun `verification-refused state survives periodic refresh and keeps Child Home card hidden even with prior OEM refusal`() {
+        val retained2033 = RetainedUpdateMetadata(versionCode = 2033L, sha256 = hash, size = 40_000_000L)
 
-        // Next build (2033 > 1963): MUST still attempt background commit (every new build is a probe).
+        // Earlier OEM refusal on record (hasActiveRefusal = true), followed by an explicit
+        // FOREGROUND_VERIFICATION_REFUSED for build 2033: periodic refresh must preserve it
+        // and the Child Home "Update ready" card MUST stay hidden for 2033.
         assertTrue(
-            BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                activeRefusal = refused1963,
+            BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = FullUpdateState.FOREGROUND_VERIFICATION_REFUSED,
                 targetVersion = 2033L,
-                hasVerifiedRetained = false,
             ),
         )
-        assertTrue(
-            BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                activeRefusal = refused1963,
-                targetVersion = 2033L,
-                hasVerifiedRetained = true,
-            ),
-        )
-        // Next build also passes the notice gate immediately (even 1 s after prior build's notice).
-        assertTrue(FullUpdateRetryPolicy.mayNotify(version = 2033L, now = 1_001_000L, lastVersion = 1963L, lastAt = 1_000_000L))
-
-        // Same already-refused build with verified retained APK: do not spam repeated background commits.
         assertFalse(
-            BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                activeRefusal = refused1963,
-                targetVersion = 1963L,
-                hasVerifiedRetained = true,
+            BackgroundInstallRefusalPolicy.shouldShowChildHomeUpdateCard(
+                pendingVersion = 2033L,
+                installedVersion = 1945L,
+                retained = retained2033,
+                retainedFileExists = true,
+                foregroundVersion = 2033L,
+                foregroundAction = FullUpdateState.FOREGROUND_VERIFICATION_REFUSED,
+                hasActiveRefusal = true,
             ),
         )
-        // Same build without a verified retained APK: must still re-download, verify, and probe.
-        assertTrue(
-            BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                activeRefusal = refused1963,
-                targetVersion = 1963L,
-                hasVerifiedRetained = false,
+
+        // A newer build (2042) is NOT blocked by 2033's verification refusal and can probe cleanly.
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = FullUpdateState.FOREGROUND_VERIFICATION_REFUSED,
+                targetVersion = 2042L,
             ),
         )
-        // No refusal recorded: always attempt commit.
-        assertTrue(
-            BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit(
-                activeRefusal = null,
-                targetVersion = 1963L,
-                hasVerifiedRetained = true,
+        // Normal FOREGROUND_RETRY does not trigger verification-refused preservation.
+        assertFalse(
+            BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                currentForegroundVersion = 2033L,
+                currentForegroundAction = FullUpdateState.FOREGROUND_RETRY,
+                targetVersion = 2033L,
             ),
         )
     }
@@ -196,29 +248,30 @@ class FullUpdateRefusalMemory1799Test {
     }
 
     @Test
-    fun `one parent alert per build holds across repeated ticks while allowing next build and re-pair`() {
+    fun `one parent alert per build holds across repeated ticks while next build notifies immediately`() {
         val claim2033 = FullUpdateResultPolicy.blockedClaimKey(pairingA, 2033L)
         assertNotNull(claim2033)
         // First time for build 2033 -> sends once.
         assertTrue(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(pairingA, 2033L, previousClaimKey = null))
         // Repeated worker tick for same build 2033 -> suppressed (0 duplicate parent alerts).
         assertFalse(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(pairingA, 2033L, previousClaimKey = claim2033))
-        // Next build 2042 -> sends once for 2042.
+        // Next build 2042 -> sends once for 2042 AND notifies immediately even 1 s after prior notice.
         assertTrue(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(pairingA, 2042L, previousClaimKey = claim2033))
+        assertTrue(FullUpdateRetryPolicy.mayNotify(version = 2042L, now = 1_001_000L, lastVersion = 2033L, lastAt = 1_000_000L))
         // Re-paired enrollment for same build 2033 -> allowed once for new enrollment.
         assertTrue(FullUpdateResultPolicy.shouldClaimBlockedForEnrollment(pairingB, 2033L, previousClaimKey = claim2033))
     }
 
     @Test
-    fun `Child Home Update ready card shows immediately for verified retained update and hides once installed or verifier-refused`() {
+    fun `Child Home Update ready card shows immediately for verified retained update and hides once installed`() {
         val retained = RetainedUpdateMetadata(versionCode = 2033L, sha256 = hash, size = 40_000_000L)
-        // Active refusal + verified retained APK -> card shows immediately.
         assertTrue(
             BackgroundInstallRefusalPolicy.shouldShowChildHomeUpdateCard(
                 pendingVersion = 2033L,
                 installedVersion = 1945L,
                 retained = retained,
                 retainedFileExists = true,
+                foregroundVersion = 2033L,
                 foregroundAction = FullUpdateState.FOREGROUND_RETRY,
                 hasActiveRefusal = true,
             ),
@@ -230,6 +283,7 @@ class FullUpdateRefusalMemory1799Test {
                 installedVersion = 2033L,
                 retained = retained,
                 retainedFileExists = true,
+                foregroundVersion = 2033L,
                 foregroundAction = FullUpdateState.FOREGROUND_RETRY,
                 hasActiveRefusal = true,
             ),
@@ -241,25 +295,35 @@ class FullUpdateRefusalMemory1799Test {
                 installedVersion = 1945L,
                 retained = retained,
                 retainedFileExists = false,
+                foregroundVersion = 2033L,
                 foregroundAction = FullUpdateState.FOREGROUND_RETRY,
                 hasActiveRefusal = true,
-            ),
-        )
-        // Play Protect / verifier refusal -> card hides (dialog handles verification refusal).
-        assertFalse(
-            BackgroundInstallRefusalPolicy.shouldShowChildHomeUpdateCard(
-                pendingVersion = 2033L,
-                installedVersion = 1945L,
-                retained = retained,
-                retainedFileExists = true,
-                foregroundAction = FullUpdateState.FOREGROUND_VERIFICATION_REFUSED,
-                hasActiveRefusal = false,
             ),
         )
     }
 
     @Test
-    fun `source wiring records refusal on pre-prompt abort, clears on install or repair, and renders Child Home card with existing strings`() {
+    fun `all 7 locales name OSRA Kids in full_update_blocked_title verbatim`() {
+        val expectedByValuesDir = mapOf(
+            "values" to "OSRA Kids needs an update",
+            "values-ar" to "يحتاج تطبيق أسرة للأطفال إلى تحديث",
+            "values-fr" to "OSRA Kids doit être mis à jour",
+            "values-tr" to "OSRA Kids’in güncellenmesi gerekiyor",
+            "values-ur" to "OSRA Kids کو اپ ڈیٹ کی ضرورت ہے",
+            "values-in" to "OSRA Kids perlu diperbarui",
+            "values-ms" to "OSRA Kids perlu dikemas kini",
+        )
+        for ((dir, expected) in expectedByValuesDir) {
+            val xml = sourceFile("app/src/full/res/$dir/full_update_strings.xml")
+            assertTrue(
+                "$dir full_update_blocked_title must match locked copy '$expected'",
+                xml.contains("<string name=\"full_update_blocked_title\">$expected</string>"),
+            )
+        }
+    }
+
+    @Test
+    fun `source wiring records pre-prompt refusal, preserves scheduled commit and verification refusal, and renders Child Home card`() {
         val updater = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdater.kt")
         val worker = sourceFile("app/src/full/java/com/familyshield/agent/update/FullUpdateWorker.kt")
         val schedule = sourceFile("app/src/full/java/com/familyshield/agent/update/ChildUpdateSchedule.kt")
@@ -267,7 +331,7 @@ class FullUpdateRefusalMemory1799Test {
         val homeScreen = sourceFile("app/src/main/java/com/familyshield/agent/ui/home/ChildHomeScreen.kt")
         val pairingActivity = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
 
-        // 1. FullUpdater clears on INSTALLED and records ONLY on non-verifier SYSTEM_FAILURE.
+        // 1. FullUpdater clears on INSTALLED and records ONLY on pre-prompt ABORTED/BLOCKED after verifierRefused return.
         val installedBranch = updater.substringAfter("FullUpdateResultPolicy.Outcome.INSTALLED -> {")
             .substringBefore("FullUpdateResultPolicy.Outcome.DECLINED -> {")
         assertTrue(installedBranch.contains("clearBackgroundInstallRefusal()"))
@@ -283,10 +347,16 @@ class FullUpdateRefusalMemory1799Test {
             "pre-prompt SYSTEM_FAILURE must record refusal memory AFTER verifierRefused early return",
             verifierReturn in 0 until recordCall,
         )
+        assertTrue(sysFailBranch.contains("BackgroundInstallRefusalPolicy.shouldRecordRefusal("))
+        assertTrue(sysFailBranch.contains("BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused("))
 
-        // 2. FullUpdateWorker keeps verifying every manifest/APK and uses BackgroundInstallRefusalPolicy.
-        assertTrue(worker.contains("activeBackgroundInstallRefusal("))
-        assertTrue(worker.contains("BackgroundInstallRefusalPolicy.shouldAttemptBackgroundCommit("))
+        // 2. FullUpdateWorker auto-clears stale refusal memory, preserves FOREGROUND_VERIFICATION_REFUSED, and NEVER skips commit on refusal memory.
+        val checkFn = worker.substringAfter("private fun checkAndUpdate(")
+            .substringBefore("private fun refuse(")
+        assertTrue(checkFn.contains("activeBackgroundInstallRefusal("))
+        assertTrue(checkFn.contains("BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused("))
+        assertTrue(checkFn.contains("updater.writeSession(retained, manifest)"))
+        assertFalse(checkFn.contains("surfaceAlreadyRefusedUpdate"))
 
         // 3. AgentSettings.clearPairing clears refusal memory before credentials vanish.
         val clearPairingFn = settings.substringAfter("suspend fun clearPairing()")

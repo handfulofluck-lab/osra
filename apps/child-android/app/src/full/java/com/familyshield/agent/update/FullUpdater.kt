@@ -190,12 +190,13 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             }
             val now = System.currentTimeMillis()
             val confirmationShown = state.wasConfirmationPrompted(sessionId, targetVersion)
+            val verificationRefused = FullUpdateResultPolicy.verifierRefused(
+                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+            )
             val classification = FullUpdateResultPolicy.classify(
                 status,
                 confirmationShown = confirmationShown,
-                verificationRefused = FullUpdateResultPolicy.verifierRefused(
-                    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
-                ),
+                verificationRefused = verificationRefused,
             )
             if (classification.outcome != FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION) {
                 FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
@@ -251,12 +252,26 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                         return
                     }
                     Log.w(TAG, "update_install_failed")
-                    if (BackgroundInstallRefusalPolicy.shouldRecordRefusal(classification)) {
+                    if (BackgroundInstallRefusalPolicy.shouldRecordRefusal(
+                            status = status,
+                            confirmationShown = confirmationShown,
+                            verificationRefused = verificationRefused,
+                        )
+                    ) {
                         val pairingKey = runCatching {
                             EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
                                 .agentSettings().enrollmentKeySync()
                         }.getOrNull()
                         state.recordBackgroundInstallRefusal(pairingKey, Build.FINGERPRINT, targetVersion, now)
+                    }
+                    val existingFg = state.foregroundUpdate()
+                    if (BackgroundInstallRefusalPolicy.shouldPreserveVerificationRefused(
+                            currentForegroundVersion = existingFg?.version,
+                            currentForegroundAction = existingFg?.action,
+                            targetVersion = targetVersion,
+                        )
+                    ) {
+                        return
                     }
                     state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_RETRY, sessionId)
                     // #1704: MIUI/OEM blocked background installation before any prompt. Show a
