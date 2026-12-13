@@ -667,6 +667,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.';
+
+  @override
   String get commandRefusedWebFilter =>
       'Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
 
@@ -1051,7 +1059,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Transmis — en attente de confirmation de l’appareil';
 
   @override
-  String get statusFailed => 'Échec sur l’appareil';
+  String get statusFailed => 'Non exécuté sur l’appareil';
 
   @override
   String get statusExpired => 'Expiré avant transmission';

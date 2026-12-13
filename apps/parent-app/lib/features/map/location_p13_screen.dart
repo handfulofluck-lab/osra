@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +20,12 @@ import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
 import 'family_map_screen.dart'
-    show fitCameraToChildren, mapIsAvailable, showGeofenceCreateDialog;
+    show
+        fitCameraToChildren,
+        googleMapLoadTimeoutProvider,
+        mapAvailableProvider,
+        mapLoadFailedProvider,
+        showGeofenceCreateDialog;
 
 /// Feature switch for UX Final Decisions P-13 Location (#1179).
 ///
@@ -98,7 +103,10 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  commandRefusalText(l10n, 'locate_now', device.effectiveName, body['reason']),
+                  commandRefusalText(
+                    l10n, 'locate_now', device.effectiveName, body['reason'],
+                    devicePlatform: device.platform,
+                  ),
                 ),
               ),
             );
@@ -107,7 +115,9 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           if (mounted) {
             showErrorSnackBar(
               context,
-              commandErrorText(l10n, 'locate_now', device.effectiveName, e),
+              commandErrorText(
+                l10n, 'locate_now', device.effectiveName, e, devicePlatform: device.platform,
+              ),
               onRetry: () => _refreshLocation(child, device),
             );
           }
@@ -141,7 +151,9 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              commandRefusalText(l10n, cmd, device.effectiveName, body['reason']),
+              commandRefusalText(
+                l10n, cmd, device.effectiveName, body['reason'], devicePlatform: device.platform,
+              ),
             ),
           ),
         );
@@ -161,7 +173,9 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
     } on DioException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, cmd, device.effectiveName, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, cmd, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     } finally {
@@ -617,7 +631,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   }
 }
 
-class _AllChildrenP13Map extends StatefulWidget {
+class _AllChildrenP13Map extends ConsumerStatefulWidget {
   final List<({Child child, LocationPing ping, Device? device})> pins;
   final List<Geofence> geofences;
 
@@ -627,12 +641,31 @@ class _AllChildrenP13Map extends StatefulWidget {
   });
 
   @override
-  State<_AllChildrenP13Map> createState() => _AllChildrenP13MapState();
+  ConsumerState<_AllChildrenP13Map> createState() => _AllChildrenP13MapState();
 }
 
-class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
+class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
   GoogleMapController? _controller;
+  Timer? _loadWatchdog;
+  bool _googleMapReady = false;
   bool _fitDone = false;
+
+  @override
+  void dispose() {
+    _loadWatchdog?.cancel();
+    super.dispose();
+  }
+
+  void _armLoadWatchdog() {
+    if (_googleMapReady || _loadWatchdog != null) return;
+    final timeout = ref.read(googleMapLoadTimeoutProvider);
+    if (timeout == null) return;
+    _loadWatchdog = Timer(timeout, () {
+      if (!mounted || _googleMapReady) return;
+      _loadWatchdog = null;
+      ref.read(mapLoadFailedProvider.notifier).state = true;
+    });
+  }
 
   void _maybeFit() {
     if (_fitDone || widget.pins.length < 2) return;
@@ -647,8 +680,11 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
   Widget build(BuildContext context) {
     final first = widget.pins.first;
     final tokens = context.tokens;
-    final useGoogle = mapIsAvailable(Theme.of(context).platform);
+    final platform = Theme.of(context).platform;
+    final useGoogle = ref.watch(mapAvailableProvider)(platform);
     if (!useGoogle) {
+      _loadWatchdog?.cancel();
+      _loadWatchdog = null;
       final osmCoords = [
         for (final item in widget.pins) ll.LatLng(item.ping.lat, item.ping.lng),
       ];
@@ -751,6 +787,11 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
           strokeWidth: 1,
         ),
     };
+    _armLoadWatchdog();
+    // #1812 (Ahmed R3 review 7666379910): this widget only renders in unfocused multi-child
+    // "All" mode, so do not expose an unlabelled "Open in Maps" pin for `first.ping`. Picking
+    // any child chip switches to the OpenStreetMap single-child view with that child's
+    // Directions action, and a load timeout falls back to the multi-child OpenStreetMap above.
     return GoogleMap(
       key: const ValueKey('p13AllChildrenMap'),
       initialCameraPosition: CameraPosition(
@@ -760,6 +801,9 @@ class _AllChildrenP13MapState extends State<_AllChildrenP13Map> {
       markers: markers,
       circles: circles,
       onMapCreated: (c) {
+        _googleMapReady = true;
+        _loadWatchdog?.cancel();
+        _loadWatchdog = null;
         _controller = c;
         _maybeFit();
       },

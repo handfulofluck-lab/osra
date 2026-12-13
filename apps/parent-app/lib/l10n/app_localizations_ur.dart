@@ -662,6 +662,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔';
 
   @override
+  String get commandRefusedLockScreenIos =>
+      'اپنے بچے کے iPhone پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی اجازت دیں۔';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'اپنے بچے کے آلے پر OSRA Kids کھولیں اور اجازت کے مراحل مکمل کریں۔';
+
+  @override
   String get commandRefusedWebFilter =>
       'آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔';
 
@@ -1040,7 +1048,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get statusDelivered => 'پہنچ گیا — ڈیوائس کی تصدیق کا انتظار ہے';
 
   @override
-  String get statusFailed => 'ڈیوائس پر ناکام رہا';
+  String get statusFailed => 'ڈیوائس پر عمل نہیں ہو سکا';
 
   @override
   String get statusExpired => 'پہنچنے سے پہلے میعاد ختم ہو گئی';

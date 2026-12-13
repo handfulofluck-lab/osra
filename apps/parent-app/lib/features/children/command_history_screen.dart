@@ -168,7 +168,7 @@ class _DeviceCommandSection extends ConsumerWidget {
                   : Column(
                       children: [
                         for (final command in commands)
-                          _CommandTile(command: command, deviceModel: device.effectiveName),
+                          _CommandTile(command: command, device: device),
                       ],
                     ),
             ),
@@ -181,8 +181,8 @@ class _DeviceCommandSection extends ConsumerWidget {
 
 class _CommandTile extends StatelessWidget {
   final DeviceCommand command;
-  final String deviceModel;
-  const _CommandTile({required this.command, required this.deviceModel});
+  final Device device;
+  const _CommandTile({required this.command, required this.device});
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +212,9 @@ class _CommandTile extends StatelessWidget {
           if (command.refusalReason != null)
             Text(
               commandRefusalText(
-                  l10n, command.type, deviceModel, command.refusalReason),
+                l10n, command.type, device.effectiveName, command.refusalReason,
+                devicePlatform: command.deviceId == device.id ? device.platform : null,
+              ),
               style: Theme.of(context)
                   .textTheme
                   .bodySmall

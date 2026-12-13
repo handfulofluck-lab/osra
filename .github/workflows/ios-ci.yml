@@ -202,6 +202,16 @@ jobs:
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
+              # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
+              "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistFailureKeepsLastHelplinesAndStillAppliesRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testEmptyOrMissingListKeepsPreviousExclusions",
+              "FamilyShieldAgentTests.RuleSyncTests/testOptingOutOfHelplineRefreshOnlyFetchesRules",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationUnpairsAndClearsHelplines",
+              "FamilyShieldAgentTests.RuleSyncTests/testOldPairingCannotWriteHelplinesAfterRePair",
+              "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationStopsWithoutAlert",
+              "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationWaitsForDelayedStopWithoutAlert",
           }
           missing = sorted(required - tests)
           if missing:
@@ -212,10 +222,12 @@ jobs:
           # #1089 adds one command-shield exemption case (458 -> 459).
           # #1320 adds six native shield action, localized-copy, and lock-precedence cases (459 -> 465).
           # #1811 adds three helpline exclusion and 50-domain-cap cases (465 -> 468).
+          # #1828 adds seven helpline rule-sync cases (468 -> 475).
+          # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 468:
-              print(f"macOS test count changed: expected 468, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 468:
+          if len(tests) != 476:
+              print(f"macOS test count changed: expected 476, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 476:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

@@ -316,8 +316,12 @@ model Child {
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
   usageLocalDays AppUsageLocalDaily[]
+  usageTelemetryWindows UsageTelemetryWindow[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
+  /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
+  /// persisted atomically with `usageLocalStartDay` so later timezone edits never shift the boundary.
+  usageCutoverAt DateTime? @db.Timestamptz(3)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -573,6 +577,25 @@ model AppUsageLocalDaily {
   @@id([childId, deviceId, day, app])
   @@index([childId, day])
   @@index([day])
+}
+
+/// #1729: accepted dated telemetry windows per device. Written in the same transaction as the
+/// daily usage rollup increments so retries and overlapping windows never double-count minutes.
+/// Subject to `RETENTION_DAYS` pruning and GDPR `eraseChildData()`.
+model UsageTelemetryWindow {
+  deviceId       String
+  windowId       String
+  childId        String
+  childLocalDate DateTime @db.Date
+  startedAt      DateTime @db.Timestamptz(3)
+  endedAt        DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  child          Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, windowId])
+  @@index([deviceId, startedAt, endedAt])
+  @@index([childId])
+  @@index([createdAt])
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
