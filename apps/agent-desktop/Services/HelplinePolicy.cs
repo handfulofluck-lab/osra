@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace FamilyShield.Agent.Services;
 
@@ -78,8 +79,11 @@ public static class HelplinePolicy
         return null;
     }
 
+    internal static string FormatUtcDay(DateTime utcNow) =>
+        utcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     public static string DedupeKey(string serviceId, DateTime utcNow) =>
-        $"helpline:{serviceId.Trim().ToLowerInvariant()}:{utcNow:yyyy-MM-dd}";
+        $"helpline:{serviceId.Trim().ToLowerInvariant()}:{FormatUtcDay(utcNow)}";
 
     private static (string Host, string Path)? SplitUrl(string? raw)
     {
@@ -159,7 +163,7 @@ public sealed class HelplineAlertTracker
         // Prune ONLY completed (`StateSent`) keys whose UTC date (`yyyy-MM-dd`) is strictly
         // older than `utcNow`, so an older request finishing after UTC midnight can never
         // clear a newer day's completed keys and in-flight keys are never evicted (Codex #1832 7667138035).
-        var cutoffDate = utcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var cutoffDate = HelplinePolicy.FormatUtcDay(utcNow);
         foreach (var kvp in _stateByDay)
         {
             if (kvp.Value != StateSent) continue;

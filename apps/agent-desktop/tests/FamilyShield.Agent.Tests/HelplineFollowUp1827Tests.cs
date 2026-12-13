@@ -1,3 +1,4 @@
+using System.Globalization;
 using FamilyShield.Agent.Services;
 using Xunit;
 
@@ -223,6 +224,53 @@ public sealed class HelplineFollowUp1827Tests
 
         dayBInFlightRelease.SetResult(true);
         Assert.True(await dayBInFlightTask);
+    }
+
+    [Fact]
+    public async Task DedupeKeyAndPruningStayInvariantUnderArSaCulture()
+    {
+        // #1827 / Codex 7667266832: under non-Gregorian Windows locales such as ar-SA (UmAlQuraCalendar),
+        // DedupeKey and PruneOldDays must both use InvariantCulture Gregorian yyyy-MM-dd so a same-day key
+        // formats as "2026-12-13" (never "1448-...") and is never pruned as older than today.
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            var arSa = new CultureInfo("ar-SA");
+            CultureInfo.CurrentCulture = arSa;
+            CultureInfo.CurrentUICulture = arSa;
+
+            var day = new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc);
+            Assert.Equal("helpline:childline_uk:2026-12-13", HelplinePolicy.DedupeKey("childline_uk", day));
+
+            var tracker = new HelplineAlertTracker();
+            var priorDay = new DateTime(2026, 12, 11, 10, 0, 0, DateTimeKind.Utc);
+            for (var i = 0; i < 256; i++)
+            {
+                Assert.True(await tracker.TrySendOnceAsync($"prior_{i}", priorDay, _ => Task.FromResult(true)));
+            }
+
+            var todayCalls = 0;
+            Assert.True(await tracker.TrySendOnceAsync("childline_uk", day, key =>
+            {
+                Assert.Equal("helpline:childline_uk:2026-12-13", key);
+                todayCalls++;
+                return Task.FromResult(true);
+            }));
+            // Completing another same-day key triggers PruneOldDays under ar-SA; childline_uk must survive.
+            Assert.True(await tracker.TrySendOnceAsync("988lifeline", day, _ => Task.FromResult(true)));
+            Assert.False(await tracker.TrySendOnceAsync("childline_uk", day.AddMinutes(5), _ =>
+            {
+                todayCalls++;
+                return Task.FromResult(true);
+            }));
+            Assert.Equal(1, todayCalls);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
     }
 
     [Fact]
