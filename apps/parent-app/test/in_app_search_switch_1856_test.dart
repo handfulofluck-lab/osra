@@ -1,15 +1,19 @@
-// #1856: Parent "Searches in other apps" (`in_app_search`) switch in MonitoringTogglesSection,
-// single default constant, all 7 locked locale strings, and PUT /v1/rules/:childId round-trip.
+// #1856 / osra-security#157: Parent "Searches in other apps" (`in_app_search`) switch in
+// MonitoringTogglesSection, single default constant, all 7 locked locale strings, PUT round-trip,
+// and multi-client consent-state preservation when another guardian opts out.
 //
 // Mutants:
-// - M1: Remove `kInAppSearchKey` from `_draft` or `MonitoringTogglesSection` -> fails switch
-//   visibility and PUT payload assertions (`socialMonitoring['in_app_search']`).
+// - M1: Remove `kInAppSearchKey` from `MonitoringTogglesSection` -> fails switch visibility and
+//   PUT payload assertions (`socialMonitoring['in_app_search']`).
 // - M2: Change `kDefaultInAppSearchEnabled` without keeping legacy missing-key behavior aligned ->
 //   fails the single-constant and legacy-ruleset OFF assertions.
+// - M3: Copy `in_app_search` into a sticky `_draft` on first load that survives provider refreshes
+//   or skips re-fetching latest rules on Save -> fails the multi-client opt-out preservation tests.
 import 'package:familyshield_parent/features/social/social_app_catalog.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,7 +90,7 @@ void main() {
               'routines': <dynamic>[],
               'socialMonitoring': {'whatsapp': true, 'web_search': true},
             },
-        'GET /v1/children/child-1/installed-apps': (_) => {
+        'GET /v1/devices/dev-1/apps': (_) => {
               'reportedAt': '2026-12-13T10:00:00Z',
               'apps': [
                 {'packageId': 'com.whatsapp', 'label': 'WhatsApp', 'isSystem': false},
@@ -137,6 +141,187 @@ void main() {
       expect(sm['in_app_search'], isTrue);
       expect(sm['web_search'], isTrue);
       expect(sm['whatsapp'], isTrue);
+    });
+
+    testWidgets('stale screen saving another toggle preserves a co-guardian opt-out (osra-security#157)', (tester) async {
+      var serverRulesVersion = 1;
+      var serverSocial = <String, bool>{'whatsapp': true, 'in_app_search': true};
+      final savedBodies = <Map<String, dynamic>>[];
+
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => {
+              'id': 'rs-1',
+              'childId': 'child-1',
+              'rulesVersion': serverRulesVersion,
+              'screenTime': {'dailyLimitMinutes': 120},
+              'webFilter': {'safeSearchEnforced': true, 'youtubeRestrictedMode': 'strict'},
+              'appRules': <dynamic>[],
+              'routines': <dynamic>[],
+              'socialMonitoring': Map<String, bool>.from(serverSocial),
+            },
+        'GET /v1/devices/dev-1/apps': (_) => {
+              'reportedAt': '2026-12-13T10:00:00Z',
+              'apps': [
+                {'packageId': 'com.whatsapp', 'label': 'WhatsApp', 'isSystem': false},
+              ],
+            },
+        'PUT /v1/rules/child-1': (req) {
+          final body = Map<String, dynamic>.from(req.data as Map);
+          savedBodies.add(body);
+          serverRulesVersion += 1;
+          serverSocial = Map<String, bool>.from(
+            (body['socialMonitoring'] as Map).map((k, v) => MapEntry(k.toString(), v == true)),
+          );
+          return {...body, 'rulesVersion': serverRulesVersion};
+        },
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.all(16),
+                child: MonitoringTogglesSection(childId: 'child-1'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Guardian A loaded when in_app_search was ON.
+      final switchFinder = find.byKey(const ValueKey('socialInAppSearchSwitch'));
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+
+      // Guardian B turns in_app_search OFF on the server while Guardian A stays on the old screen.
+      serverRulesVersion = 2;
+      serverSocial = {'whatsapp': true, 'in_app_search': false};
+
+      // Guardian A toggles ONLY WhatsApp off (never touches in_app_search) and taps Save.
+      final waFinder = find.byKey(const ValueKey('socialAppRow-whatsapp'));
+      await tester.ensureVisible(waFinder);
+      await tester.tap(waFinder);
+      await tester.pumpAndSettle();
+
+      final saveFinder = find.byKey(const ValueKey('socialSaveMonitoring'));
+      await tester.ensureVisible(saveFinder);
+      await tester.tap(saveFinder);
+      await tester.pumpAndSettle();
+
+      expect(savedBodies, hasLength(1));
+      final sm = Map<String, dynamic>.from(savedBodies.single['socialMonitoring'] as Map);
+      expect(sm['whatsapp'], isFalse);
+      expect(sm['in_app_search'], isFalse, reason: 'Stale screen must never re-enable a saved opt-out');
+      expect(savedBodies.single['expectedRulesVersion'], 2);
+      // After save invalidates rulesProvider, the switch reflects the opt-out.
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    });
+
+    testWidgets('provider refresh updates untouched in_app_search switch and 409 conflict retries without clobbering opt-out', (tester) async {
+      var serverRulesVersion = 1;
+      var serverSocial = <String, bool>{'whatsapp': true, 'in_app_search': true};
+      var putAttempts = 0;
+      final savedBodies = <Map<String, dynamic>>[];
+
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => {
+              'id': 'rs-1',
+              'childId': 'child-1',
+              'rulesVersion': serverRulesVersion,
+              'screenTime': {'dailyLimitMinutes': 120},
+              'webFilter': {'safeSearchEnforced': true, 'youtubeRestrictedMode': 'strict'},
+              'appRules': <dynamic>[],
+              'routines': <dynamic>[],
+              'socialMonitoring': Map<String, bool>.from(serverSocial),
+            },
+        'GET /v1/devices/dev-1/apps': (_) => {
+              'reportedAt': '2026-12-13T10:00:00Z',
+              'apps': [
+                {'packageId': 'com.whatsapp', 'label': 'WhatsApp', 'isSystem': false},
+              ],
+            },
+        'PUT /v1/rules/child-1': (req) {
+          putAttempts += 1;
+          final body = Map<String, dynamic>.from(req.data as Map);
+          if (putAttempts == 1) {
+            // Simulate Guardian B racing in between GET and PUT to disable in_app_search.
+            serverRulesVersion = 3;
+            serverSocial = {'whatsapp': true, 'in_app_search': false};
+            return const FakeHttpError(409, {'error': 'rules_version_conflict', 'currentRulesVersion': 3});
+          }
+          savedBodies.add(body);
+          serverRulesVersion += 1;
+          serverSocial = Map<String, bool>.from(
+            (body['socialMonitoring'] as Map).map((k, v) => MapEntry(k.toString(), v == true)),
+          );
+          return {...body, 'rulesVersion': serverRulesVersion};
+        },
+      });
+
+      final container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.all(16),
+                child: MonitoringTogglesSection(childId: 'child-1'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final switchFinder = find.byKey(const ValueKey('socialInAppSearchSwitch'));
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+
+      // 1. Provider refresh updates untouched switch immediately (no sticky draft).
+      serverRulesVersion = 2;
+      serverSocial = {'whatsapp': true, 'in_app_search': false};
+      container.invalidate(rulesProvider('child-1'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+
+      // 2. Even if server had it ON before save and a co-guardian races with a 409 conflict to turn it OFF,
+      //    retry re-fetches and preserves in_app_search=false while applying WhatsApp=false.
+      serverSocial = {'whatsapp': true, 'in_app_search': true};
+      final waFinder = find.byKey(const ValueKey('socialAppRow-whatsapp'));
+      await tester.ensureVisible(waFinder);
+      await tester.tap(waFinder);
+      await tester.pumpAndSettle();
+
+      final saveFinder = find.byKey(const ValueKey('socialSaveMonitoring'));
+      await tester.ensureVisible(saveFinder);
+      await tester.tap(saveFinder);
+      await tester.pumpAndSettle();
+
+      expect(putAttempts, 2);
+      expect(savedBodies, hasLength(1));
+      final sm = Map<String, dynamic>.from(savedBodies.single['socialMonitoring'] as Map);
+      expect(sm['whatsapp'], isFalse);
+      expect(sm['in_app_search'], isFalse);
+      expect(savedBodies.single['expectedRulesVersion'], 3);
     });
   });
 }

@@ -67,6 +67,13 @@ object AppSearchPolicy {
         val knownSearchFieldIds: Set<String>,
     )
 
+    data class ReviewedInAppEntry(
+        val packageId: String,
+        val expectedCategory: Int,
+        val expectedCategoryName: String,
+        val reason: String,
+    )
+
     sealed interface Target {
         data object YoutubeApp : Target
         data object Browser : Target
@@ -287,44 +294,78 @@ object AppSearchPolicy {
     )
 
     /**
-     * #1856 (Claude 7673930535): Safe Android Play categories eligible for [Target.GenericInApp]
-     * after hard sensitive exclusions. Maps (`CATEGORY_MAPS`), productivity (`CATEGORY_PRODUCTIVITY`),
-     * accessibility (`CATEGORY_ACCESSIBILITY`), unknown/null, and non-reviewed `CATEGORY_UNDEFINED`
-     * packages NEVER enter this set.
+     * #1856 (Claude 7674387782): Safe Android Play category tokens permitted in
+     * `reviewed-in-app-search-packages.tsv`. Excluded categories (`MAPS`, `PRODUCTIVITY`,
+     * `ACCESSIBILITY`) are rejected at parse time and can never be listed.
      */
-    internal val allowedGenericInAppCategories: Set<Int> = setOf(
-        CATEGORY_GAME,
-        CATEGORY_AUDIO,
-        CATEGORY_VIDEO,
-        CATEGORY_IMAGE,
-        CATEGORY_SOCIAL,
-        CATEGORY_NEWS,
+    internal const val REVIEWED_IN_APP_PACKAGES_RESOURCE =
+        "com/familyshield/agent/social/reviewed-in-app-search-packages.tsv"
+
+    private val reviewedCategoryByToken: Map<String, Int> = mapOf(
+        "GAME" to CATEGORY_GAME,
+        "AUDIO" to CATEGORY_AUDIO,
+        "VIDEO" to CATEGORY_VIDEO,
+        "IMAGE" to CATEGORY_IMAGE,
+        "SOCIAL" to CATEGORY_SOCIAL,
+        "NEWS" to CATEGORY_NEWS,
+        "UNDEFINED" to CATEGORY_UNDEFINED,
     )
 
+    private val packageIdRegex = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
     /**
-     * #1856 (Claude 7673930535): Reviewed packages permitted when Android reports [CATEGORY_UNDEFINED]
-     * (`-1`), because Android's `ApplicationInfo.category` defines no dedicated education, shopping,
-     * or reference constant. Any non-listed package with [CATEGORY_UNDEFINED] stays [Target.Excluded].
+     * #1856 (Claude 7674387782): Parse reviewed package rows (`package\texpectedCategory\treason`).
+     * Throws [IllegalArgumentException] on duplicate packages, malformed package IDs, excluded/unknown
+     * category tokens, or missing reasons so bad data fails unit tests immediately.
      */
-    internal val curatedUndefinedCategoryPackages: Set<String> = setOf(
-        // Reference & reading
-        "org.wikipedia",
-        "com.goodreads",
-        "wp.wattpad",
-        // App store discovery
-        "com.android.vending",
-        // Retail shopping (explicitly reviewed; password/PIN/card/checkout fields stay hard-excluded)
-        "com.amazon.mShop.android.shopping",
-        "com.ebay.mobile",
-        "com.alibaba.aliexpresshd",
-        "com.einnovation.temu",
-        "com.zzkko",
-        "com.noon.buyerapp",
-        // Education
-        "com.duolingo",
-        "org.khanacademy.android",
-        "com.quizlet.quizletandroid",
-    )
+    internal fun parseReviewedInAppPackages(rawTsv: String): Map<String, ReviewedInAppEntry> {
+        val out = LinkedHashMap<String, ReviewedInAppEntry>()
+        rawTsv.lineSequence().forEachIndexed { zeroIndex, rawLine ->
+            val lineNumber = zeroIndex + 1
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachIndexed
+            val parts = rawLine.split('\t')
+            require(parts.size == 3) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber must have 3 tab-separated columns (package, expectedCategory, reason)"
+            }
+            val pkg = parts[0].trim()
+            val catToken = parts[1].trim()
+            val reason = parts[2].trim()
+            require(packageIdRegex.matches(pkg)) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber has invalid package id '$pkg'"
+            }
+            require(pkg !in out) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber duplicates package '$pkg'"
+            }
+            val expectedCategory = reviewedCategoryByToken[catToken]
+                ?: throw IllegalArgumentException(
+                    "reviewed-in-app-search-packages.tsv:$lineNumber has disallowed expectedCategory '$catToken' for '$pkg'",
+                )
+            require(reason.isNotEmpty()) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber has empty reason for '$pkg'"
+            }
+            out[pkg] = ReviewedInAppEntry(
+                packageId = pkg,
+                expectedCategory = expectedCategory,
+                expectedCategoryName = catToken,
+                reason = reason,
+            )
+        }
+        return out
+    }
+
+    /**
+     * #1856 (Claude 7674387782): Data-driven reviewed package allow-list loaded from classpath
+     * resource [REVIEWED_IN_APP_PACKAGES_RESOURCE]. Fails closed (empty map) if the resource is
+     * missing at runtime rather than widening capture.
+     */
+    internal val reviewedInAppPackages: Map<String, ReviewedInAppEntry> by lazy {
+        val stream = AppSearchPolicy::class.java.classLoader
+            ?.getResourceAsStream(REVIEWED_IN_APP_PACKAGES_RESOURCE)
+            ?: return@lazy emptyMap()
+        val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        parseReviewedInAppPackages(raw)
+    }
 
     private val negativeFieldIdTokens = setOf(
         "message",
@@ -502,14 +543,15 @@ object AppSearchPolicy {
         if (pkg == GOOGLE_APP_PACKAGE) return Target.GoogleApp
         unsupportedMonitoredPackages[pkg]?.let { return Target.Unsupported(it) }
         monitoredConfigsByPackage[pkg]?.let { return Target.MonitoredApp(it) }
-        // #1856 (Claude 7673930535): Category allow-list after hard sensitive exclusions (zero name-segment matching).
+        // #1856 (Claude 7674387782): Reviewed package AND matching safe Play category after hard exclusions.
         // 1. Hard-excluded sensitive packages, null/unavailable category, or excluded Play categories ALWAYS stay Excluded.
         if (pkg in sensitiveExcludedPackages) return Target.Excluded
         if (appCategory == null || appCategory in excludedAppCategories) return Target.Excluded
-        // 2. Any non-excluded package with a safe Play category (AUDIO, VIDEO, IMAGE, SOCIAL, NEWS, GAME) is GenericInApp.
-        if (appCategory in allowedGenericInAppCategories) return Target.GenericInApp
-        // 3. CATEGORY_UNDEFINED counts ONLY for reviewed education/shopping/reference packages.
-        if (appCategory == CATEGORY_UNDEFINED && pkg in curatedUndefinedCategoryPackages) {
+        // 2. Only packages explicitly reviewed in reviewed-in-app-search-packages.tsv whose reported
+        //    ApplicationInfo.category matches their reviewed expectedCategory qualify for GenericInApp.
+        //    Unlisted packages (even declaring SOCIAL, AUDIO, VIDEO, or GAME) ALWAYS stay Excluded.
+        val reviewed = reviewedInAppPackages[pkg] ?: return Target.Excluded
+        if (appCategory == reviewed.expectedCategory) {
             return Target.GenericInApp
         }
         return Target.Excluded

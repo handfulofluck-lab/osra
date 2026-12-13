@@ -143,8 +143,27 @@ class GenericInAppSearch1856Test {
     }
 
     @Test
-    fun `category allow-list plus reviewed undefined packages gates GenericInApp while excluding sensitive and unknown undefined apps`() {
-        // Any non-excluded package with safe Play categories (GAME, AUDIO, VIDEO, IMAGE, SOCIAL, NEWS) -> GenericInApp
+    fun `reviewed data file plus matching safe category gates GenericInApp while unlisted SOCIAL or AUDIO and mismatched categories stay Excluded`() {
+        // Reviewed data file must load non-empty and satisfy strict invariants (zero overlap with
+        // sensitive exclusions, browsers, YouTube, Google app, or monitored/unsupported social apps).
+        val reviewed = AppSearchPolicy.reviewedInAppPackages
+        assertTrue("Expected reviewed package data file to load", reviewed.size >= 40)
+        for ((pkg, entry) in reviewed) {
+            assertEquals(pkg, entry.packageId)
+            assertTrue("Reason must be non-empty for $pkg", entry.reason.isNotBlank())
+            assertFalse("Reviewed package $pkg must never overlap sensitiveExcludedPackages", pkg in AppSearchPolicy.sensitiveExcludedPackages)
+            assertFalse("Reviewed package $pkg must not be a browser", SearchQueryPolicy.isBrowser(pkg))
+            assertFalse("Reviewed package $pkg must not be YouTube", SearchQueryPolicy.isYoutubeApp(pkg))
+            assertFalse("Reviewed package $pkg must not be YouTube Kids", pkg == AppSearchPolicy.YOUTUBE_KIDS_PACKAGE)
+            assertFalse("Reviewed package $pkg must not be Google app", pkg == AppSearchPolicy.GOOGLE_APP_PACKAGE)
+            assertEquals(
+                "Reviewed package $pkg with matching expectedCategory must classify as GenericInApp",
+                AppSearchPolicy.Target.GenericInApp,
+                AppSearchPolicy.classifyPackage(pkg, appCategory = entry.expectedCategory),
+            )
+        }
+
+        // Spot-check reviewed apps across games, video, music, visual, shopping, and education (all 7 launch markets)
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
             AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = AppSearchPolicy.CATEGORY_AUDIO),
@@ -155,21 +174,28 @@ class GenericInAppSearch1856Test {
         )
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
+            AppSearchPolicy.classifyPackage("com.mojang.minecraftpe", appCategory = AppSearchPolicy.CATEGORY_GAME),
+        )
+        assertEquals(
+            AppSearchPolicy.Target.GenericInApp,
             AppSearchPolicy.classifyPackage("com.pinterest", appCategory = AppSearchPolicy.CATEGORY_IMAGE),
         )
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
-            AppSearchPolicy.classifyPackage("com.anynew.videostreamer", appCategory = AppSearchPolicy.CATEGORY_VIDEO),
+            AppSearchPolicy.classifyPackage("net.mbc.shahid", appCategory = AppSearchPolicy.CATEGORY_VIDEO),
         )
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
-            AppSearchPolicy.classifyPackage("com.anynew.gamehub", appCategory = AppSearchPolicy.CATEGORY_GAME),
+            AppSearchPolicy.classifyPackage("com.shopee.id", appCategory = AppSearchPolicy.CATEGORY_UNDEFINED),
         )
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
-            AppSearchPolicy.classifyPackage("com.anynew.newsreader", appCategory = AppSearchPolicy.CATEGORY_NEWS),
+            AppSearchPolicy.classifyPackage("trendyol.com", appCategory = AppSearchPolicy.CATEGORY_UNDEFINED),
         )
-        // Reviewed education, shopping, and reference packages qualify under CATEGORY_UNDEFINED
+        assertEquals(
+            AppSearchPolicy.Target.GenericInApp,
+            AppSearchPolicy.classifyPackage("com.daraz.android", appCategory = AppSearchPolicy.CATEGORY_UNDEFINED),
+        )
         assertEquals(
             AppSearchPolicy.Target.GenericInApp,
             AppSearchPolicy.classifyPackage("org.wikipedia", appCategory = AppSearchPolicy.CATEGORY_UNDEFINED),
@@ -184,41 +210,48 @@ class GenericInAppSearch1856Test {
         )
         assertEquals("in_app", AppSearchPolicy.wireEngineFor(AppSearchPolicy.Target.GenericInApp))
 
-        // Null/unavailable category or excluded Play categories ALWAYS stay Excluded (even for reviewed packages)
-        assertEquals(
-            AppSearchPolicy.Target.Excluded,
-            AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = null),
-        )
-        assertEquals(
-            AppSearchPolicy.Target.Excluded,
-            AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = AppSearchPolicy.CATEGORY_MAPS),
-        )
-        assertEquals(
-            AppSearchPolicy.Target.Excluded,
-            AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = AppSearchPolicy.CATEGORY_PRODUCTIVITY),
-        )
-        assertEquals(
-            AppSearchPolicy.Target.Excluded,
-            AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = AppSearchPolicy.CATEGORY_ACCESSIBILITY),
-        )
-        assertEquals(
-            AppSearchPolicy.Target.Excluded,
-            AppSearchPolicy.classifyPackage("org.wikipedia", appCategory = AppSearchPolicy.CATEGORY_MAPS),
-        )
+        // Unlisted packages — EVEN when declaring SOCIAL, AUDIO (e.g. therapy/meditation), VIDEO, GAME, IMAGE, or NEWS —
+        // MUST stay Excluded (Claude 7674387782).
+        for ((pkg, cat) in listOf(
+            "com.unlisted.therapy.audio" to AppSearchPolicy.CATEGORY_AUDIO,
+            "com.unlisted.helpline.community" to AppSearchPolicy.CATEGORY_SOCIAL,
+            "com.unlisted.localbank.app" to AppSearchPolicy.CATEGORY_SOCIAL,
+            "com.unlisted.videostreamer" to AppSearchPolicy.CATEGORY_VIDEO,
+            "com.unlisted.gamehub" to AppSearchPolicy.CATEGORY_GAME,
+            "com.unlisted.photoviewer" to AppSearchPolicy.CATEGORY_IMAGE,
+            "com.unlisted.newsreader" to AppSearchPolicy.CATEGORY_NEWS,
+            "com.unfamiliar.randomapp" to AppSearchPolicy.CATEGORY_UNDEFINED,
+            "com.unfamiliar.randomapp" to AppSearchPolicy.CATEGORY_MAPS,
+            "com.unfamiliar.randomapp" to AppSearchPolicy.CATEGORY_PRODUCTIVITY,
+            "com.unfamiliar.randomapp" to AppSearchPolicy.CATEGORY_ACCESSIBILITY,
+            "com.unfamiliar.randomapp" to null,
+        )) {
+            assertEquals(
+                "Unlisted package $pkg (cat=$cat) must stay Excluded",
+                AppSearchPolicy.Target.Excluded,
+                AppSearchPolicy.classifyPackage(pkg, appCategory = cat),
+            )
+        }
 
-        // Unknown / unfamiliar apps with CATEGORY_UNDEFINED, null, or excluded categories MUST stay Excluded
+        // Reviewed package with mismatched, null, or excluded Play category MUST fail closed as Excluded
         for (cat in listOf(
+            null,
+            AppSearchPolicy.CATEGORY_VIDEO,
             AppSearchPolicy.CATEGORY_UNDEFINED,
             AppSearchPolicy.CATEGORY_MAPS,
             AppSearchPolicy.CATEGORY_PRODUCTIVITY,
             AppSearchPolicy.CATEGORY_ACCESSIBILITY,
-            null,
         )) {
             assertEquals(
+                "com.spotify.music must fail closed when reported category=$cat != AUDIO",
                 AppSearchPolicy.Target.Excluded,
-                AppSearchPolicy.classifyPackage("com.unfamiliar.randomapp", appCategory = cat),
+                AppSearchPolicy.classifyPackage("com.spotify.music", appCategory = cat),
             )
         }
+        assertEquals(
+            AppSearchPolicy.Target.Excluded,
+            AppSearchPolicy.classifyPackage("org.wikipedia", appCategory = AppSearchPolicy.CATEGORY_MAPS),
+        )
 
         // Sensitive packages (maps, banking, health, helplines, password managers) ALWAYS Excluded even with safe category
         val sensitiveSamples = listOf(
@@ -242,12 +275,17 @@ class GenericInAppSearch1856Test {
             )
         }
 
-        // No sensitive package may ever overlap with the reviewed undefined-category set
-        assertTrue(
-            AppSearchPolicy.sensitiveExcludedPackages
-                .intersect(AppSearchPolicy.curatedUndefinedCategoryPackages)
-                .isEmpty(),
-        )
+        // Parser strictness: disallowed categories, duplicates, and missing reasons are rejected immediately
+        for (badTsv in listOf(
+            "com.example.maps\tMAPS\tDisallowed maps category",
+            "com.example.prod\tPRODUCTIVITY\tDisallowed productivity category",
+            "com.example.a11y\tACCESSIBILITY\tDisallowed accessibility category",
+            "com.example.dup\tGAME\tFirst\ncom.example.dup\tGAME\tDuplicate",
+            "com.example.noreason\tAUDIO\t   ",
+        )) {
+            val threw = runCatching { AppSearchPolicy.parseReviewedInAppPackages(badTsv) }.isFailure
+            assertTrue("Expected parser to reject invalid TSV: $badTsv", threw)
+        }
 
         // Existing #1851 named sources stay independent and unaffected
         assertEquals(AppSearchPolicy.Target.GoogleApp, AppSearchPolicy.classifyPackage(AppSearchPolicy.GOOGLE_APP_PACKAGE))
@@ -349,6 +387,8 @@ class GenericInAppSearch1856Test {
                 "com.chase.sig.android" to AppSearchPolicy.CATEGORY_PRODUCTIVITY,
                 "org.crisistextline.app" to AppSearchPolicy.CATEGORY_SOCIAL,
                 "epic.mychart.android" to AppSearchPolicy.CATEGORY_UNDEFINED,
+                "com.unlisted.therapy.audio" to AppSearchPolicy.CATEGORY_AUDIO,
+                "com.unlisted.helpline.social" to AppSearchPolicy.CATEGORY_SOCIAL,
             ),
         )
 
@@ -356,12 +396,15 @@ class GenericInAppSearch1856Test {
             mockedLog.`when`<Int> { Log.i(anyString(), anyString()) }.thenReturn(0)
             mockedLog.`when`<Int> { Log.w(anyString(), anyString()) }.thenReturn(0)
 
-            // 1. Sensitive apps (maps, bank, crisis helpline, medical) MUST emit 0 even with in_app_search=true
+            // 1. Sensitive apps (maps, bank, crisis helpline, medical) AND unlisted SOCIAL/AUDIO apps
+            //    MUST emit 0 even with in_app_search=true (Claude 7674387782).
             for ((index, pkg) in listOf(
                 "com.google.android.apps.maps",
                 "com.chase.sig.android",
                 "org.crisistextline.app",
                 "epic.mychart.android",
+                "com.unlisted.therapy.audio",
+                "com.unlisted.helpline.social",
             ).withIndex()) {
                 val baseMs = 1_000L + index * 2_000L
                 val field = mockNode(
@@ -387,7 +430,7 @@ class GenericInAppSearch1856Test {
                     nowMs = baseMs + 500L,
                 )
             }
-            assertEquals("Sensitive-category apps must emit 0", 0, posted.size)
+            assertEquals("Sensitive and unlisted SOCIAL/AUDIO apps must emit 0", 0, posted.size)
 
             // 2. Password, PIN, multi-line, and chat composer fields in a curated app MUST emit 0
             val excludedFields = listOf(
@@ -397,7 +440,7 @@ class GenericInAppSearch1856Test {
                 mockNode(pkg = "com.spotify.music", viewId = "com.spotify.music:id/message_composer", className = "android.widget.EditText", text = "hello friend", focused = true, editable = true),
             )
             for ((index, field) in excludedFields.withIndex()) {
-                val baseMs = 10_000L + index * 1_000L
+                val baseMs = 20_000L + index * 1_000L
                 capture.onAccessibilityEvent(
                     mockEvent("com.spotify.music", source = field),
                     { mockNode("com.spotify.music", children = listOf(field)) },
@@ -431,7 +474,7 @@ class GenericInAppSearch1856Test {
             capture.onAccessibilityEvent(
                 mockEvent("com.spotify.music", source = draftField),
                 { mockNode("com.spotify.music", children = listOf(draftField)) },
-                nowMs = 20_000L,
+                nowMs = 30_000L,
             )
             val committedEcho = mockNode(
                 pkg = "com.spotify.music",
@@ -444,7 +487,7 @@ class GenericInAppSearch1856Test {
             capture.onAccessibilityEvent(
                 mockEvent("com.spotify.music", AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
                 { mockNode("com.spotify.music", children = listOf(committedEcho)) },
-                nowMs = 20_400L,
+                nowMs = 30_400L,
             )
             assertTrue(latch.await(2, TimeUnit.SECONDS))
             assertEquals(1, posted.size)

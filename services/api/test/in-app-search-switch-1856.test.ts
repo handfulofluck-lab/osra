@@ -9,11 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { DEFAULT_IN_APP_SEARCH_ENABLED, DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import { contentRoutes, inAppSearchCollectionEnabled } from "../src/routes/content.js";
+import { rulesRoutes } from "../src/routes/rules.js";
 import { stagingQaContentModel } from "../src/lib/stagingQaModel.js";
 import { getRedis } from "../src/redis.js";
 import { setPushProviders } from "../src/lib/push/notify.js";
 import type { PushProvider } from "../src/lib/push/types.js";
-import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MockRedis, authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -25,7 +26,7 @@ vi.mock("ioredis", async () => {
 });
 
 const TEST_HMAC = "test-internal-hmac-1856";
-const CHILD = { id: "child-1856", familyId: "fam-1856", birthYear: 2012, displayName: "Omar" };
+const CHILD = { id: "child-1856", familyId: "fam-1", birthYear: 2012, displayName: "Omar" };
 
 function postSearchEvent(app: Awaited<ReturnType<typeof buildApp>>, body: Record<string, unknown>) {
   const raw = JSON.stringify(body);
@@ -67,6 +68,7 @@ describe("#1856: dedicated in_app_search switch", () => {
     setPushProviders([{ platform: "android", send: vi.fn(async () => ({ ok: true })) } as PushProvider]);
     app = await buildApp(async (instance) => {
       await instance.register(contentRoutes, { prefix: "/v1/content" });
+      await instance.register(rulesRoutes, { prefix: "/v1/rules" });
     }, "");
   });
 
@@ -205,5 +207,106 @@ describe("#1856: dedicated in_app_search switch", () => {
       env,
     );
     expect(onModel).not.toBeNull();
+  });
+
+  it("PUT /v1/rules/:childId rejects a stale expectedRulesVersion with 409 so a co-guardian opt-out cannot be clobbered", async () => {
+    // Mutant: remove expectedRulesVersion check in PUT /v1/rules/:childId -> stale PUT returns 200 and overwrites in_app_search=false.
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, consentRecord: { id: "c-1", withdrawnAt: null } });
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      id: "rs-1",
+      childId: CHILD.id,
+      dailyLimitMinutes: 120,
+      weekendLimitMinutes: 180,
+      bedtimeStart: "21:00",
+      bedtimeEnd: "07:00",
+      bedtimeEnabled: true,
+      schoolHoursStart: "08:00",
+      schoolHoursEnd: "15:00",
+      schoolHoursEnabled: false,
+      schoolDays: [1, 2, 3, 4, 5],
+      blockedCategories: [],
+      allowedDomains: [],
+      blockedDomains: [],
+      safeSearchEnforced: true,
+      youtubeRestrictedMode: "strict",
+      appRules: [],
+      routines: [],
+      appGroupRules: [],
+      alwaysAllowedApps: [],
+      bonusMinutesToday: 0,
+      socialMonitoring: { whatsapp: true, in_app_search: false },
+      contactAllowlist: [],
+      rulesVersion: 2,
+      updatedAt: new Date("2026-12-13T10:00:00Z"),
+    });
+    prismaMock.device.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "PUT",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+      payload: {
+        ...DEFAULT_RULESET,
+        socialMonitoring: { whatsapp: false, in_app_search: true },
+        expectedRulesVersion: 1,
+      },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "rules_version_conflict", currentRulesVersion: 2 });
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+  });
+
+  it("PATCH /v1/rules/:childId merges socialMonitoring onto the stored row so an unrelated toggle preserves in_app_search=false", async () => {
+    // Mutant: replace socialMonitoring wholesale on PATCH -> whatsapp=false drops stored in_app_search=false.
+    const storedRow = {
+      id: "rs-1",
+      childId: CHILD.id,
+      dailyLimitMinutes: 120,
+      weekendLimitMinutes: 180,
+      bedtimeStart: "21:00",
+      bedtimeEnd: "07:00",
+      bedtimeEnabled: true,
+      schoolHoursStart: "08:00",
+      schoolHoursEnd: "15:00",
+      schoolHoursEnabled: false,
+      schoolDays: [1, 2, 3, 4, 5],
+      blockedCategories: [],
+      allowedDomains: [],
+      blockedDomains: [],
+      safeSearchEnforced: true,
+      youtubeRestrictedMode: "strict",
+      appRules: [],
+      routines: [],
+      appGroupRules: [],
+      alwaysAllowedApps: [],
+      bonusMinutesToday: 0,
+      socialMonitoring: { whatsapp: true, in_app_search: false },
+      contactAllowlist: [],
+      rulesVersion: 2,
+      updatedAt: new Date("2026-12-13T10:00:00Z"),
+    };
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, consentRecord: { id: "c-1", withdrawnAt: null } });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(storedRow);
+    prismaMock.ruleSet.upsert.mockImplementation(async ({ update }: { update: Record<string, unknown> }) => ({
+      ...storedRow,
+      ...update,
+      rulesVersion: 3,
+    }));
+    prismaMock.device.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+      payload: { socialMonitoring: { whatsapp: false } },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          socialMonitoring: { whatsapp: false, in_app_search: false },
+        }),
+      }),
+    );
   });
 });
