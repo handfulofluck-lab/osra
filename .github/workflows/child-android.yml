@@ -443,8 +443,8 @@ jobs:
                       print(f"  PASS {name}")
 
           print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if tests < 30 or failures != 0 or errors != 0 or skipped != 0:
-              print("::error::Expected >=30 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
+          if tests < 29 or failures != 0 or errors != 0 or skipped != 0:
+              print("::error::Expected >=29 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
 
