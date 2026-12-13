@@ -545,7 +545,7 @@ class AlertDetailScreen extends ConsumerWidget {
               message:
                   friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
-                ref.invalidate(alertsProvider(const AlertFilter()));
+                ref.invalidate(alertsProvider);
                 ref.invalidate(alertByIdProvider(alertId));
               },
             ),
@@ -565,7 +565,7 @@ class AlertDetailScreen extends ConsumerWidget {
                 ErrorRetryView(
                   message: l10n.alertsLoadFailed,
                   onRetry: () {
-                    ref.invalidate(alertsProvider(const AlertFilter()));
+                    ref.invalidate(alertsProvider);
                     ref.invalidate(alertByIdProvider(alertId));
                   },
                 ),
