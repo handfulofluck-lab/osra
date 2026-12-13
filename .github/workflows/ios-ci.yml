@@ -147,6 +147,11 @@ jobs:
               "FamilyShieldAgentTests.PairingTests/testNormalizeAddsSchemeAndTrimsSlashes",
               "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
+              # A different replacement test must not hide a missing startup capability case.
+              "FamilyShieldAgentTests.CapabilityReportTests/testColdUndeterminedScreenTimeLeavesTheLastReportInPlace",
+              "FamilyShieldAgentTests.CapabilityReportTests/testLockedScreenTimeReadDoesNotBecomeAConfirmedReport",
+              "FamilyShieldAgentTests.CapabilityReportTests/testOnlyTrustedForegroundReadCanDowngradeAnApproval",
+              "FamilyShieldAgentTests.CapabilityReportTests/testTrustedFirstDenialCanBeReported",
               "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
               "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitFollowsExplicitSchoolWeekWithSchoolHoursOff",
               "FamilyShieldAgentTests.DailyScreenTimeTests/testDailyLimitUsesLegacySchoolHoursDaysWhenExplicitDaysAreMissingOrInvalid",
@@ -224,10 +229,11 @@ jobs:
           # #1811 adds three helpline exclusion and 50-domain-cap cases (465 -> 468).
           # #1828 adds seven helpline rule-sync cases (468 -> 475).
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
+          # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 476:
-              print(f"macOS test count changed: expected 476, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 476:
+          if len(tests) != 480:
+              print(f"macOS test count changed: expected 480, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 480:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
