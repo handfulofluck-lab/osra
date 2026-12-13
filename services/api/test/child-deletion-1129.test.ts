@@ -394,6 +394,7 @@ describe("GET /v1/alerts family-level alerts (#1129)", () => {
         where: {
           familyId: "fam-1",
           heldDuringSetup: false,
+          NOT: { category: "suggestive_site" },
         },
       }),
     );

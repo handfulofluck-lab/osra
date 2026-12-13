@@ -867,6 +867,11 @@
   "digestPrefsSendHourLabel": "بھیجنے کا وقت",
   "alertTitleSos": "SOS دبایا گیا",
   "alertTitleBlockedSite": "بلاک شدہ سائٹ کھولنے کی کوشش",
+  "alertTitleSuggestiveSite": "ایسی ویب سائٹ کھولی جو شاید ان کی عمر کے لیے مناسب نہ ہو",
+  "alertBodySuggestiveSite": "{childName} نے {site} کھولی۔",
+  "alertActionBlockSite": "یہ سائٹ بلاک کریں",
+  "alertActionBlockSiteDone": "{childName} کے لیے بلاک کر دی گئی",
+  "alertActionBlockSiteFailed": "سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
   "blockedSiteDomainLine": "سائٹ: {domain}",
   "blockedSiteNamesNotCollected": "سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔",
   "alertTitleDailyLimit": "روزانہ حد مکمل ہو گئی",
@@ -1786,5 +1791,9 @@
   "tzCityNewYork": "نیویارک",
   "tzCityChicago": "شکاگو",
   "tzCityLosAngeles": "لاس اینجلس",
-  "tzCityBuenosAires": "بیونس آئرس"
+  "tzCityBuenosAires": "بیونس آئرس",
+  "socialAlertContentCountTitle": "{count, plural, =1{{app} پر تشویشناک مواد} other{{app} پر تشویشناک مواد}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{{app} پر {child} کے لیے مزید تشویشناک مواد} other{{app} پر {child} کے لیے مزید تشویشناک مواد ({count})}}",
+  "socialAlertLatestContentAt": "تازہ ترین {time}",
+  "socialContextFlaggedContentLabel": "نشان زدہ مواد"
 }

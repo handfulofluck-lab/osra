@@ -867,6 +867,11 @@
   "digestPrefsSendHourLabel": "Jam kirim",
   "alertTitleSos": "SOS ditekan",
   "alertTitleBlockedSite": "Percobaan buka situs diblokir",
+  "alertTitleSuggestiveSite": "Mengunjungi situs web yang mungkin tidak sesuai usianya",
+  "alertBodySuggestiveSite": "{childName} membuka {site}.",
+  "alertActionBlockSite": "Blokir situs ini",
+  "alertActionBlockSiteDone": "Diblokir untuk {childName}",
+  "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
   "blockedSiteDomainLine": "Situs: {domain}",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",
   "alertTitleDailyLimit": "Batas harian tercapai",
@@ -1737,5 +1742,9 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Konten mengkhawatirkan di {app}} other{Konten mengkhawatirkan di {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Konten mengkhawatirkan lainnya untuk {child} di {app}} other{Konten mengkhawatirkan lainnya untuk {child} di {app} ({count})}}",
+  "socialAlertLatestContentAt": "Terbaru {time}",
+  "socialContextFlaggedContentLabel": "Konten ditandai"
 }

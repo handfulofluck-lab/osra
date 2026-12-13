@@ -11,7 +11,15 @@ object SearchCaptureDiagPolicy {
     enum class CaptureSource(val wire: String) {
         BROWSER_LISTED("browser_listed"),
         BROWSER_LOOKALIKE("browser_lookalike"),
+        BROWSER_HOST_ONLY("browser_host_only"),
+        BROWSER_OMNIBOX_TERMS("browser_omnibox_terms"),
         YOUTUBE_APP("youtube_app"),
+    }
+
+    enum class ElidedShape(val wire: String) {
+        HOST_ONLY("host_only"),
+        OMNIBOX("omnibox"),
+        NONE("none"),
     }
 
     enum class SkipReason(val wire: String) {
@@ -93,6 +101,18 @@ object SearchCaptureDiagPolicy {
 
     fun formatReadError(errorType: String): String =
         "search_stage=read_error error=${sanitizeToken(errorType)}"
+
+    /**
+     * #1819: counts-only diagnostic for elided address-bar attempts (`titles=N fields=M shape=host_only|omnibox|none`).
+     * Never accepts or emits query text, titles, URLs, or IDs.
+     */
+    fun formatElidedProbe(
+        pkg: String,
+        shape: ElidedShape,
+        titles: Int,
+        fields: Int,
+    ): String =
+        "search_stage=elided_probe pkg=${sanitizeToken(pkg)} titles=${titles.coerceAtLeast(0)} fields=${fields.coerceAtLeast(0)} shape=${shape.wire}"
 
     fun formatUploadFailed(
         engine: String,

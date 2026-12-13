@@ -3401,6 +3401,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
 
   @override
+  String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return 'فُتح الموقع $site على جهاز $childName.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'حظر هذا الموقع';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'تم حظر الموقع على $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'الموقع: $domain';
   }
@@ -6697,4 +6717,42 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'بوينس آيرس';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'محتوى يستدعي المراجعة في $app',
+      many: 'محتوى يستدعي المراجعة في $app',
+      few: 'محتوى يستدعي المراجعة في $app',
+      two: 'محتوى يستدعي المراجعة في $app',
+      one: 'محتوى يستدعي المراجعة في $app',
+      zero: 'محتوى يستدعي المراجعة في $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      many: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      few: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      two: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+      one: 'محتوى آخر يستدعي المراجعة لدى $child في $app',
+      zero: 'محتوى آخر يستدعي المراجعة لدى $child في $app ($count)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'آخر محتوى $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'المحتوى الذي أثار التنبيه';
 }

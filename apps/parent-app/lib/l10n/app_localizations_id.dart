@@ -3232,6 +3232,27 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleBlockedSite => 'Percobaan buka situs diblokir';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName membuka $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Blokir situs ini';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Diblokir untuk $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Tidak dapat memblokir situs ini. Coba lagi.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Situs: $domain';
   }
@@ -6424,4 +6445,34 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Konten mengkhawatirkan di $app',
+      one: 'Konten mengkhawatirkan di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Konten mengkhawatirkan lainnya untuk $child di $app ($count)',
+      one: 'Konten mengkhawatirkan lainnya untuk $child di $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Terbaru $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Konten ditandai';
 }

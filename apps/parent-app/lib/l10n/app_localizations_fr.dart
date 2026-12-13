@@ -3260,6 +3260,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'A consulté un site qui pourrait ne pas convenir à son âge';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName a ouvert $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Bloquer ce site';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Bloqué pour $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Impossible de bloquer ce site. Réessayez.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site : $domain';
   }
@@ -6483,4 +6504,34 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Contenu préoccupant sur $app',
+      one: 'Contenu préoccupant sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Autres contenus préoccupants pour $child sur $app ($count)',
+      one: 'Un autre contenu préoccupant pour $child sur $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Dernier à $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Contenu signalé';
 }
