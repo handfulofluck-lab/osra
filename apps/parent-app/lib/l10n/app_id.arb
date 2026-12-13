@@ -1742,5 +1742,21 @@
   "tzCityNewYork": "New York",
   "tzCityChicago": "Chicago",
   "tzCityLosAngeles": "Los Angeles",
-  "tzCityBuenosAires": "Buenos Aires"
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Konten mengkhawatirkan di {app}} other{Konten mengkhawatirkan di {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Konten mengkhawatirkan lainnya untuk {child} di {app}} other{Konten mengkhawatirkan lainnya untuk {child} di {app} ({count})}}",
+  "socialAlertLatestContentAt": "Terbaru {time}",
+  "socialContextFlaggedContentLabel": "Konten ditandai",
+  "alertCategoryHelplineVisit": "Layanan bantuan dan krisis",
+  "alertTitleHelplineVisit": "Layanan bantuan atau krisis dikunjungi",
+  "alertBodyHelplineVisit": "{service} dikunjungi. Layanan ini selalu dapat diakses.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses."
 }

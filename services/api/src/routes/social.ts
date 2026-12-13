@@ -494,6 +494,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contact,
     contactUncertain,
     secondCopy,
+    source,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
