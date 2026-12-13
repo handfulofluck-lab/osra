@@ -291,7 +291,7 @@
   "commandConsentRevoked": "رضامندی واپس لے لی گئی",
   "statusConfirmed": "ڈیوائس نے تصدیق کر دی",
   "statusDelivered": "پہنچ گیا — ڈیوائس کی تصدیق کا انتظار ہے",
-  "statusFailed": "ڈیوائس پر ناکام رہا",
+  "statusFailed": "ڈیوائس پر عمل نہیں ہو سکا",
   "statusExpired": "پہنچنے سے پہلے میعاد ختم ہو گئی",
   "statusPending": "زیرِ التوا — ڈیوائس کا انتظار ہے",
   "alertsTitle": "الرٹس",

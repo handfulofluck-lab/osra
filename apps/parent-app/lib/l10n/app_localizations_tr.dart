@@ -1047,7 +1047,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get statusDelivered => 'İletildi — cihaz onayı bekleniyor';
 
   @override
-  String get statusFailed => 'Cihazda başarısız oldu';
+  String get statusFailed => 'Cihazda uygulanamadı';
 
   @override
   String get statusExpired => 'İletilmeden süresi doldu';
