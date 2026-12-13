@@ -546,6 +546,7 @@ class ChromeSearchElision1819Test {
             "vape - Bing Maps",
             "vape - Yandex Music",
             "vape - DuckDuckGo Privacy",
+            "vape - 百度搜索帮助",
         )) {
             assertNull(
                 "spoofed brand suffix must never match omnibox terms: $spoofTitle",
@@ -555,6 +556,19 @@ class ChromeSearchElision1819Test {
                     addressBarText = "vape",
                     addressBarHint = null,
                     signals = SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf(spoofTitle)),
+                ),
+            )
+        }
+        // Exact Baidu suffix and explicit English Baidu search tokens remain accepted.
+        for (validBaiduTitle in listOf("vape_百度搜索", "vape - 百度搜索", "vape - Baidu Search")) {
+            assertEquals(
+                SearchQueryPolicy.BrowserSearch("baidu", "vape"),
+                SearchQueryPolicy.omniboxTermsBrowserSearch(
+                    packageId = "com.android.chrome",
+                    viewId = "com.android.chrome:id/url_bar",
+                    addressBarText = "vape",
+                    addressBarHint = null,
+                    signals = SearchQueryPolicy.BrowserPageSignals(pageTitles = listOf(validBaiduTitle)),
                 ),
             )
         }

@@ -534,7 +534,7 @@ object SearchQueryPolicy {
             "startpage" in tokens -> {
                 if (tokens.any { it in startpageNonSearchProductWords }) null else "startpage"
             }
-            "百度搜索" in suffix || ("baidu" in tokens && tokens.any { it in explicitSearchTokens }) -> "baidu"
+            "baidu" in tokens && tokens.any { it in explicitSearchTokens } -> "baidu"
             else -> null
         }
     }
