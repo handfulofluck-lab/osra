@@ -1740,7 +1740,7 @@
   "tzCityBuenosAires": "Buenos Aires",
   "alertCategoryHelplineVisit": "Perkhidmatan bantuan dan krisis",
   "alertTitleHelplineVisit": "Perkhidmatan bantuan atau krisis dilawati",
-  "alertBodyHelplineVisit": "Melawati {service}. Perkhidmatan bantuan dan krisis tidak pernah disekat.",
+  "alertBodyHelplineVisit": "{service} telah dilawati. Perkhidmatan bantuan dan krisis tidak pernah disekat.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
