@@ -263,6 +263,15 @@ String formatGeneralAlertBody(
       }
     case 'alertBodyWebThreat':
       return l10n.alertBodyWebThreat;
+    case 'alertBodyHelplineVisit':
+      final service = stringParam('service');
+      if (service.isNotEmpty) {
+        return l10n.alertBodyHelplineVisit(firstStrongIsolate(service));
+      }
+      return l10n.alertBodyHelplineVisitNoName;
+    case 'alertBodyHelplineVisitNoName':
+    case null when alert.category == 'helpline_visit':
+      return l10n.alertBodyHelplineVisitNoName;
     case 'alertBodyAppBlocked':
       return l10n.alertBodyAppBlocked;
     case 'alertBodyScreenTimeExceeded':
@@ -717,8 +726,11 @@ class _SocialAlertDetailBodyState
         appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
-        ? l10n.socialAlertCountTitle(
-            alert.socialMessageCount, ltrIsolate(appLabel))
+        ? l10n.socialAlertCountTitleFor(
+            alert,
+            count: alert.socialMessageCount,
+            appLabel: ltrIsolate(appLabel),
+          )
         : l10n.alertTitleFor(
             alert.category,
             alert.title,
@@ -736,7 +748,7 @@ class _SocialAlertDetailBodyState
         : l10n.socialAlertUnknownContact;
     final countLatestLine =
         alert.hasSocialCountSummary && latestClock.isNotEmpty
-            ? l10n.socialAlertLatestAt(latestClock)
+            ? l10n.socialAlertLatestAtFor(alert, latestClock)
             : null;
 
     final sevDot = tokens.severityDot(alert.severity);
@@ -767,7 +779,9 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
-    final senderLine = socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
+    final senderLine = alert.isContentSocialAlert
+        ? (contactName != null ? firstStrongIsolate(contactName) : null)
+        : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
     // #1297: a card only where the category has a dedicated one; routine alerts get none.
     final coachCard =
         coachCardForAlert(alert.category, concernTypes, flaggedDirection);
@@ -837,20 +851,24 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                senderLine,
-                key: const ValueKey('alertDetailCountSub'),
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: tokens.onSurfaceVariant),
-              ),
-            ),
-            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
-          ],
-        ),
+        if (senderLine != null ||
+            (!alert.isContentSocialAlert && alert.contactUncertain))
+          Row(
+            children: [
+              if (senderLine != null)
+                Flexible(
+                  child: Text(
+                    senderLine,
+                    key: const ValueKey('alertDetailCountSub'),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: tokens.onSurfaceVariant),
+                  ),
+                ),
+              if (!alert.isContentSocialAlert && alert.contactUncertain)
+                const ChatIdentityUncertaintyMarker(),
+            ],
+          ),
         if (countLatestLine != null) ...[
           const SizedBox(height: 2),
           Text(

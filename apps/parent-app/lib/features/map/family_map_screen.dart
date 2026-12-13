@@ -296,7 +296,9 @@ class ChildMapSheet extends ConsumerWidget {
       final label = device.effectiveName;
       if (body is Map && body['status'] == 'failed') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandRefusalText(l10n, command, label, body['reason']))),
+          SnackBar(content: Text(commandRefusalText(
+            l10n, command, label, body['reason'], devicePlatform: device.platform,
+          ))),
         );
         return;
       }
@@ -312,7 +314,9 @@ class ChildMapSheet extends ConsumerWidget {
         // #434: the keys are the shapes the routes actually send — a `permission_required` 403,
         // a Fastify 429, an agent reason, or a code nobody knows (kept verbatim).
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, command, device.effectiveName, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     }
