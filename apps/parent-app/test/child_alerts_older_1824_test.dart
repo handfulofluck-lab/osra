@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/features/alerts/alert_acknowledge_button.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -318,6 +319,167 @@ void main() {
     await tester.pumpAndSettle();
     expect(_tileById('a-child-1-51'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-alerts-load-more')), findsNothing);
+  });
+
+  testWidgets('acknowledging a page-2 row persists across offscreen disposal and rebuild (Codex #1826)', (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51)];
+    final ackedIds = <String>[];
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (req) {
+        final page = int.tryParse('${req.query['page'] ?? 1}') ?? 1;
+        return {
+          'items': page == 1 ? page1 : page2,
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+      'POST /v1/alerts/a-child-1-51/ack': (_) {
+        ackedIds.add('a-child-1-51');
+        return {'ok': true};
+      },
+    });
+
+    await openAlertsTab(tester, api, size: const Size(800, 600));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    final row51Before = tester.widget<AlertTile>(_tileById('a-child-1-51'));
+    expect(row51Before.alert.acknowledged, isFalse);
+    await tester.runAsync(() async => await row51Before.onAck!.call());
+    await tester.pumpAndSettle();
+    expect(ackedIds, ['a-child-1-51']);
+
+    // Scroll back to row 1 so row 51 is disposed offscreen.
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-1'),
+      -600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(_tileById('a-child-1-51'), findsNothing);
+
+    // Scroll back down to row 51: rebuilt tile must stay acknowledged (no enabled Mark as reviewed).
+    // Mutant: leaving _olderItems un-reconciled rebuilds row 51 with acknowledged=false.
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    final row51After = tester.widget<AlertTile>(_tileById('a-child-1-51'));
+    expect(row51After.alert.acknowledged, isTrue);
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Reviewed'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Mark as reviewed'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('page-2 acknowledgment preserves Undo and failed-ack rollback (Codex #1826)', (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final page2 = [alertRow(51)];
+    var ackCalls = 0;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (req) {
+        final page = int.tryParse('${req.query['page'] ?? 1}') ?? 1;
+        return {
+          'items': page == 1 ? page1 : page2,
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+      'POST /v1/alerts/a-child-1-51/ack': (_) {
+        ackCalls += 1;
+        throw DioException(
+          requestOptions: RequestOptions(path: '/v1/alerts/a-child-1-51/ack'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/v1/alerts/a-child-1-51/ack'),
+            statusCode: 500,
+          ),
+          type: DioExceptionType.badResponse,
+        );
+      },
+    });
+
+    await openAlertsTab(tester, api, size: const Size(800, 600));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Tap Mark as reviewed then tap Undo before kAckUndoWindow elapses -> zero server POSTs.
+    final ackBtn = find.descendant(
+      of: _tileById('a-child-1-51'),
+      matching: find.byType(AlertAcknowledgeButton),
+    );
+    await tester.tap(ackBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(ackCalls, 0);
+    expect(tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged, isFalse);
+
+    // 2. Tap Mark as reviewed and let Undo window expire -> server returns 500 -> stays unacknowledged.
+    await tester.tap(ackBtn);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(kAckUndoWindow + const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(ackCalls, 1);
+    expect(tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged, isFalse);
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Mark as reviewed'),
+      ),
+      findsOneWidget,
+    );
   });
 
   for (final locale in const [Locale('en'), Locale('ar')]) {

@@ -1608,6 +1608,15 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
+  void _markOlderItemAcknowledged(String alertId) {
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (!mounted) return;
+    setState(() {
+      _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
+    });
+  }
+
   Future<void> _loadOlderAlerts(AlertFilter filter) async {
     if (_loadingMore || _exhausted) return;
     final generation = _loadGeneration;
@@ -1734,16 +1743,31 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
               for (final a in items)
                 AlertTile(
                   alert: a,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AlertDetailScreen(alertId: a.id, initialAlert: a),
-                    ),
-                  ),
-                  onAck: () => acknowledgeAlertOnServer(
-                    ProviderScope.containerOf(context, listen: false),
-                    a.id,
-                  ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AlertDetailScreen(alertId: a.id, initialAlert: a),
+                      ),
+                    );
+                    if (!mounted) return;
+                    final idx =
+                        _olderItems.indexWhere((item) => item.id == a.id);
+                    if (idx >= 0 && !_olderItems[idx].acknowledged) {
+                      final latest =
+                          ref.read(alertByIdProvider(a.id)).valueOrNull;
+                      if (latest?.alert?.acknowledged == true) {
+                        _markOlderItemAcknowledged(a.id);
+                      }
+                    }
+                  },
+                  onAck: () async {
+                    await acknowledgeAlertOnServer(
+                      ProviderScope.containerOf(context, listen: false),
+                      a.id,
+                    );
+                    _markOlderItemAcknowledged(a.id);
+                  },
                 ),
               if (_loadingMore)
                 const Padding(
