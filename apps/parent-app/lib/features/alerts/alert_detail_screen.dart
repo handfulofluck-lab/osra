@@ -257,8 +257,18 @@ String formatGeneralAlertBody(
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
+        final normalizedEngine = engine.trim().toLowerCase();
+        if (normalizedEngine == 'in_app') {
+          return l10n.alertBodySearchFlaggedInApp;
+        }
+        if (normalizedEngine == 'google_app') {
+          return l10n.alertBodySearchFlaggedGoogleApp;
+        }
+        if (normalizedEngine == 'web') {
+          return l10n.alertBodySearchFlaggedBrowser;
+        }
         return l10n.alertBodySearchFlagged(
-          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+          firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
     case 'alertBodyWebThreat':

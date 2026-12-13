@@ -191,19 +191,24 @@ class RingEscapeInstrumentedTest {
             assertNotNull("Stop ringing button must be present after returning to RingActivity", stopBtn)
             stopBtn.click()
         }
-        instrumentation.runOnMainSync {
-            val input = EscapeTestSupport.findViews(guardForStop.window.decorView, EditText::class.java).single()
-            val continueBtn = EscapeTestSupport.findViews(guardForStop.window.decorView, Button::class.java)
-                .first { it.text.toString() == continueText }
-            input.setText(EscapeTestSupport.validTestCode())
-            continueBtn.performClick()
+        // Wait deterministically for RingActivity.onActivityResult -> Ringer.stop() -> finish() ->
+        // onActivityDestroyed (checking Until.gone(ringTitle) alone can pass immediately while
+        // TamperGuardActivity is still covering RingActivity before onActivityResult runs).
+        EscapeTestSupport.awaitActivityDestroyed(app, RingActivity::class.java) {
+            instrumentation.runOnMainSync {
+                val input = EscapeTestSupport.findViews(guardForStop.window.decorView, EditText::class.java).single()
+                val continueBtn = EscapeTestSupport.findViews(guardForStop.window.decorView, Button::class.java)
+                    .first { it.text.toString() == continueText }
+                input.setText(EscapeTestSupport.validTestCode())
+                continueBtn.performClick()
+            }
         }
 
+        assertFalse("Ringer.isRinging must be false after valid parent code", Ringer.isRinging)
         assertTrue(
             "RingActivity must be dismissed after valid parent code",
             device.wait(Until.gone(By.pkg(pkg).text(ringTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
         )
-        assertFalse("Ringer.isRinging must be false after valid parent code", Ringer.isRinging)
     }
 
     /**

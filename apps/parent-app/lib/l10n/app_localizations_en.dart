@@ -5293,6 +5293,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'A concerning search was made inside an app.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'A concerning search was made in the Google app.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'A concerning search was made in the browser.';
+
+  @override
+  String get searchSourceGoogleApp => 'Google app';
+
+  @override
+  String get searchSourceInApp => 'In-app search';
+
+  @override
+  String get searchSourceBrowser => 'Browser';
+
+  @override
   String get searchAlertSearchedLabel => 'Searched';
 
   @override

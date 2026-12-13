@@ -189,8 +189,8 @@ object SearchQueryPolicy {
     )
 
     private val engines = listOf(
-        // google.com, google.ae, google.co.uk, google.com.tr … ; www. and m. too.
-        Engine("google", Regex("^(?:www\\.|m\\.)?google\\.(?:[a-z]{2,3}|com?\\.[a-z]{2})$"), setOf("/search"), listOf("q")),
+        // google.com, google.ae, google.co.uk, google.com.tr, images.google.com … ; www., m., and images. too.
+        Engine("google", Regex("^(?:www\\.|m\\.|images\\.)?google\\.(?:[a-z]{2,3}|com?\\.[a-z]{2})$"), setOf("/search"), listOf("q")),
         Engine("bing", Regex("^(?:www\\.|m\\.|cn\\.)?bing\\.com$"), setOf("/search"), listOf("q")),
         Engine("duckduckgo", Regex("^(?:www\\.|html\\.|lite\\.|start\\.)?duckduckgo\\.com$"), setOf("", "/", "/html", "/lite"), listOf("q")),
         Engine("yahoo", Regex("^(?:[a-z]{2}\\.)?(?:search\\.yahoo\\.com|search\\.yahoo\\.co\\.jp)$"), setOf("/search", "/mobile/s"), listOf("p", "q")),
@@ -281,7 +281,7 @@ object SearchQueryPolicy {
     )
 
     private val bareEngineNames = setOf(
-        "google", "google search", "bing", "duckduckgo", "yahoo", "yandex", "яндекс",
+        "google", "google search", "google images", "bing", "duckduckgo", "yahoo", "yandex", "яндекс",
         "brave", "brave search", "ecosia", "startpage", "baidu", "百度", "youtube",
         "new tab", "home", "search",
     )
@@ -346,23 +346,39 @@ object SearchQueryPolicy {
 
     private val googleResultsSuffixes = setOf(
         "google search",
+        "google images",
         "بحث google",
+        "صور google",
+        "google صور",
         "recherche google",
+        "images google",
         "google'da ara",
         "google’da ara",
+        "google görseller",
         "penelusuran google",
+        "gambar google",
         "carian google",
+        "imej google",
         "google تلاش",
         "تلاش google",
+        "گوگل تصاویر",
         "google suche",
+        "google bilder",
         "buscar con google",
+        "google imágenes",
         "cerca con google",
+        "google immagini",
         "pesquisa google",
+        "google imagens",
         "поиск в google",
         "google 検索",
+        "google 画像",
         "google 搜索",
+        "google 图片",
         "google 搜尋",
+        "google 圖片",
         "google 검색",
+        "google 이미지",
     )
 
     private val yahooResultsSuffixes = setOf(
