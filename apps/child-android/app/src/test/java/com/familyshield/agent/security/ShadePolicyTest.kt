@@ -23,6 +23,8 @@ import java.io.File
  *   non-essential calls/media are allowed during lock/pause (osra-security#33).
  * - M5: drop `if (!TamperScreenPolicy.mayHostProtectionScreen(pkg)) return` -> synchronous binder stall
  *   during shade teardown can ANR the service.
+ * - M6 (#741 AL01): drop the TAIL / FINAL pulses -> on a loaded device the shade that finishes settling
+ *   after 700 ms stays over LockActivity (hosted emulator, 13 Dec, four runs).
  */
 class ShadePolicyTest {
 
@@ -153,6 +155,26 @@ class ShadePolicyTest {
         assertTrue(callBlock.contains("LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW"))
         val mediaBlock = source.substringAfter("MediaEnforcer(").substringBefore("private var loggedStartDecision")
         assertTrue(mediaBlock.contains("LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW"))
+    }
+
+    @Test
+    fun `AL01 - a locked shade gets two bounded tail pulses after the late one, on both trigger paths`() {
+        // #741 AL01 (Antigravity's trace, board 7677951354): the shade was collapsed at 0, 250 and 700 ms
+        // and then left alone; NotificationShade still had focus over LockActivity 8 s later. M6.
+        val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val tail = "scheduleShadeRecheck(delayMs = SHADE_TAIL_RECHECK_MS, slot = ShadePulse.TAIL)"
+        val final = "scheduleShadeRecheck(delayMs = SHADE_FINAL_RECHECK_MS, slot = ShadePulse.FINAL)"
+        assertEquals("the shade-open event and the ring-ended path both schedule the tail", 2, source.split(tail).size - 1)
+        assertEquals(2, source.split(final).size - 1)
+        // Bounded and ordered: no loop, the last pulse at 2 s.
+        assertTrue(source.contains("internal const val SHADE_TAIL_RECHECK_MS = 1_200L"))
+        assertTrue(source.contains("internal const val SHADE_FINAL_RECHECK_MS = 2_000L"))
+        // Cancelled with the service like the other pulses, and gated by the same lock check when they fire.
+        assertTrue(source.contains("shadeTailRecheck?.let { ringRecheckHandler.removeCallbacks(it) }"))
+        assertTrue(source.contains("shadeFinalRecheck?.let { ringRecheckHandler.removeCallbacks(it) }"))
+        assertTrue(source.contains("if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable"))
+        assertFalse("a pulse never schedules another pulse", source.substringAfter("private fun scheduleShadeRecheck(")
+            .substringBefore("private fun shadePulse(").contains("scheduleShadeRecheck("))
     }
 
     private fun source(relative: String): String {
