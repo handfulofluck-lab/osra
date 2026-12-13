@@ -264,6 +264,9 @@ String formatGeneralAlertBody(
         if (normalizedEngine == 'google_app') {
           return l10n.alertBodySearchFlaggedGoogleApp;
         }
+        if (normalizedEngine == 'web') {
+          return l10n.alertBodySearchFlaggedBrowser;
+        }
         return l10n.alertBodySearchFlagged(
           firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),
         );
