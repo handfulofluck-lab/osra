@@ -42,9 +42,11 @@ class SuggestiveSiteVisitReporter1817Test {
         val capture = source("social/SearchCapture.kt")
         val listed = capture.substringAfter("var sawListedBar").substringBefore("if (sawListedBar)")
         val lookalike = capture.substringAfter("if (sawListedBar)")
-        assertTrue(listed.indexOf("if (node.isFocused) continue") in 0 until listed.indexOf("onForegroundPageRead?.invoke("))
+        val foregroundCallback = listed.indexOf("onForegroundPageRead?.invoke(")
+        val focusedBar = Regex("""if \(node\.isFocused\)\s*\{\s*sawFocusedListedBar = true\s*continue\s*\}""").find(listed)
+        assertTrue((focusedBar?.range?.first ?: -1) in 0 until foregroundCallback)
         assertTrue(listed.indexOf("onAddressRead?.invoke(") in 0 until listed.indexOf("onForegroundPageRead?.invoke("))
-        assertTrue(listed.contains("node.isVisibleToUser && !node.isPassword"))
+        assertTrue(listed.indexOf("if (!node.isVisibleToUser || node.isPassword) continue") in 0 until foregroundCallback)
         assertFalse(lookalike.contains("onForegroundPageRead?.invoke("))
     }
 

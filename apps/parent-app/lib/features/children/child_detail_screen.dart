@@ -1555,24 +1555,54 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
   }
 }
 
-class _AlertsTab extends ConsumerWidget {
+class _AlertsTab extends ConsumerStatefulWidget {
   final String childId;
   const _AlertsTab({required this.childId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AlertsTab> createState() => _AlertsTabState();
+}
+
+class _AlertsTabState extends ConsumerState<_AlertsTab> {
+  @override
+  void initState() {
+    super.initState();
+    _refreshIfAlreadyCached(widget.childId);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlertsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId != widget.childId) {
+      _refreshIfAlreadyCached(widget.childId);
+    }
+  }
+
+  /// #1801: `alertsProvider` is non-autoDispose, so reopening a child's Alerts
+  /// tab later in the day would otherwise render an hours-old cached page.
+  /// Refresh automatically when a prior snapshot is already cached while
+  /// keeping cold mounts to a single fetch.
+  void _refreshIfAlreadyCached(String childId) {
+    final provider = alertsProvider(AlertFilter(childId: childId));
+    if (!ref.exists(provider)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(provider);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final alerts = ref.watch(alertsProvider(AlertFilter(childId: childId)));
+    final filter = AlertFilter(childId: widget.childId);
+    final alerts = ref.watch(alertsProvider(filter));
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
         message: friendlyErrorText(l10n, e, () => l10n.alertsLoadFailed),
-        onRetry: () =>
-            ref.invalidate(alertsProvider(AlertFilter(childId: childId))),
+        onRetry: () => ref.invalidate(alertsProvider(filter)),
       ),
       data: (page) {
         Future<void> refreshAlerts() async {
-          final filter = AlertFilter(childId: childId);
           ref.invalidate(alertsProvider(filter));
           await ref.read(alertsProvider(filter).future);
         }
@@ -1592,22 +1622,25 @@ class _AlertsTab extends ConsumerWidget {
           );
         }
         final items = [...page.items]..sort((a, b) {
-            final aPinned = isParentDecisionAlert(a) && !a.acknowledged;
-            final bPinned = isParentDecisionAlert(b) && !b.acknowledged;
+            final aPinned =
+                isParentDecisionAlert(a) && isPendingParentRequest(a);
+            final bPinned =
+                isParentDecisionAlert(b) && isPendingParentRequest(b);
             if (aPinned != bPinned) return aPinned ? -1 : 1;
             final aTime = a.effectiveTimestamp;
             final bTime = b.effectiveTimestamp;
-            if (aTime == null && bTime == null) return 0;
+            if (aTime == null && bTime == null) return b.id.compareTo(a.id);
             if (aTime == null) return 1;
             if (bTime == null) return -1;
-            return bTime.compareTo(aTime);
+            final byTime = bTime.compareTo(aTime);
+            return byTime != 0 ? byTime : b.id.compareTo(a.id);
           });
         return RefreshIndicator(
           onRefresh: refreshAlerts,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              for (final a in items.take(10))
+              for (final a in items)
                 AlertTile(
                   alert: a,
                   onTap: () => Navigator.of(context).push(

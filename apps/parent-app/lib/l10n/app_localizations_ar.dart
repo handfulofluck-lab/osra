@@ -1336,7 +1336,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
 
   @override
-  String get categoryLgbt => 'مجتمع الميم';
+  String get categoryLgbt => 'الشذوذ الجنسي';
 
   @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
@@ -5935,19 +5935,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryUpdateDeclined => 'تحديث أسرة';
 
   @override
-  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
 
   @override
-  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+  String get alertTitleUpdateOverdue =>
+      'هاتف الطفل على إصدار قديم من تطبيق أسرة للأطفال';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+    return 'لم يُثبَّت تحديث تطبيق أسرة للأطفال على هاتف $childName. يبقى الهاتف على الإصدار القديم حتى يُثبَّت التحديث.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+    return 'هاتف $childName يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.';
   }
 
   @override
@@ -6206,7 +6207,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'هذا الهاتف لا يسمح لتطبيق أسرة بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح أسرة واضبط البطارية على «بلا قيود».';
+      'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
 
   @override
   String get changePasswordMenu => 'تغيير كلمة المرور';
