@@ -1063,4 +1063,22 @@ class NotificationCapturePolicyTest {
             assertEquals(appKey, listOf(Direction.UNKNOWN), plain.map { it.direction })
         }
     }
+
+    @Test
+    fun `durable identity accepts timestamped notifications but not fallback or screen ids`() {
+        // Mutant: accepting every nonblank occurrence ID permanently suppresses position/text fallbacks.
+        val timestamped = NotificationCapturePolicy.BurstTracker().newCaptures(
+            snap(messages = listOf("repeat"), messageTimesMs = listOf(1_000L)),
+        ).single().occurrenceId
+        val fallback = NotificationCapturePolicy.BurstTracker().newCaptures(
+            snap(messages = listOf("repeat")),
+        ).single().occurrenceId
+
+        assertTrue(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, timestamped))
+        assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, fallback))
+        assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, "key:0:0:${"a".repeat(64)}"))
+        assertTrue(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SMS, "sms:1"))
+        assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SMS, " "))
+        assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SCREEN, timestamped))
+    }
 }

@@ -264,8 +264,8 @@ class SocialScanQueue @Inject constructor(
                 direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (!occurrenceId.isNullOrBlank()) {
-                    val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
+                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)

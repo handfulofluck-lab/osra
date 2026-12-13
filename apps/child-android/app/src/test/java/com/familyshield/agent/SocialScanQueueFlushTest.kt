@@ -281,8 +281,9 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
-    fun `chat occurrence stays deduped after a successful flush and queue restart`() = runBlocking {
-        // Mutant (#1800): bypassing insertOnce for chat sources re-admits an old visible line after update.
+    fun `screen occurrence uses ordinary inserts and no permanent marker after restart`() = runBlocking {
+        // Mutant: routing screen IDs to insertOnce suppresses this direct queue replay permanently.
+        // SeenTracker owns actual viewport redraw suppression; this control isolates the queue boundary.
         val dao = FakePendingScanDao()
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
         val now = System.currentTimeMillis()
@@ -295,8 +296,29 @@ class SocialScanQueueFlushTest {
         val restartedQueue = queue(dao, posts)
         assertTrue(restartedQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now + 1_000L, source = "screen", occurrenceId = "chat:one"))
         restartedQueue.flush()
-        assertEquals("durable occurrence marker prevents a duplicate after restart", 0, dao.rows().size)
-        assertEquals("no second alert-producing scan for the same chat occurrence", 1, posts.size)
+        assertEquals(0, dao.rows().size)
+        assertEquals("screen ID never becomes a permanent queue marker", 2, posts.size)
+        assertEquals(emptySet<String>(), dao.markerIds())
+    }
+
+    @Test
+    fun `permanent markers require unique SMS or positive timestamp notification identity`() = runBlocking {
+        // Mutant: the old nonblank-ID branch marks all five rows instead of only SMS and the timestamped notification.
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val signature = "a".repeat(64)
+        val timestamped = "0|com.whatsapp|1|null|10123:1000:0:$signature"
+        val fallback = "0|com.whatsapp|1|null|10123:fallback:0:$signature"
+        val zeroTimestamp = "0|com.whatsapp|1|null|10123:0:0:$signature"
+
+        assertTrue(queue.enqueueDurable("sms", "Alex", "sms", source = "sms", occurrenceId = "sms:1"))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "timestamped", source = "notification", occurrenceId = timestamped))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "fallback", source = "notification", occurrenceId = fallback))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "zero", source = "notification", occurrenceId = zeroTimestamp))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "screen", source = "screen", occurrenceId = "chat:1"))
+
+        assertEquals(5, dao.rows().size)
+        assertEquals(setOf("sms:1", timestamped), dao.markerIds())
     }
 
     @Test
@@ -348,6 +370,10 @@ class SocialScanQueueFlushTest {
         private val data = Collections.synchronizedList(initialRows.toMutableList())
         private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
         private var nextId = initialRows.maxOfOrNull { it.id }?.plus(1) ?: 1
+
+        fun markerIds(): Set<String> = synchronized(markers) {
+            markers.mapTo(mutableSetOf()) { it.second }
+        }
 
         override suspend fun insert(scan: PendingScanEntity): Long {
             if (insertAttempts++ < failInserts) throw IllegalStateException("synthetic insert failure")
