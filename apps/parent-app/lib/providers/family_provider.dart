@@ -392,16 +392,20 @@ final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenS
   return notifier;
 });
 
-/// Alert IDs whose `POST /v1/alerts/:id/ack` has succeeded in this session (#1824),
-/// so older paginated rows reconcile immediately even if a detail reload is still
-/// in flight when the parent navigates back. Cleared on sign-out alongside [alertsSeenProvider].
-final acknowledgedAlertIdsProvider = StateProvider<Set<String>>((ref) {
+/// Ephemeral event emitted when `POST /v1/alerts/:id/ack` succeeds (#1824).
+///
+/// Subscribers reconcile only the currently loaded row in place via `ref.listen`
+/// rather than holding a sticky session-wide ID set, so a server-reopened alert
+/// (same ID with newer aggregate activity and `acknowledged: false`) stays
+/// reviewable after refresh or reload.
+final lastAcknowledgedAlertProvider =
+    StateProvider<({String alertId, int seq})?>((ref) {
   ref.listen(authProvider, (prev, next) {
     if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
-      ref.controller.state = const {};
+      ref.controller.state = null;
     }
   });
-  return const {};
+  return null;
 });
 
 /// #1029: returns how many additional flagged messages have arrived on [alert]

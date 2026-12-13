@@ -719,6 +719,147 @@ void main() {
     );
   });
 
+  testWidgets(
+      'reopened page-2 alert with same ID, newer activity, and acknowledged=false is reviewable again after refresh (#1824)',
+      (tester) async {
+    final page1 = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    var reopened = false;
+    var ackCalls = 0;
+
+    Map<String, dynamic> row51Payload() {
+      if (!reopened) {
+        return {
+          ...alertRow(51),
+          'category': 'screen_time_exceeded',
+          'title': 'Screen time limit reached',
+          'body': 'Attempt 1 on device',
+          'acknowledged': ackCalls > 0,
+        };
+      }
+      // 30s newer than row 51 (11:09:00) while still older than row 50 (11:10:00),
+      // so the reopened row stays on page 2 with fresher activity and new copy.
+      final newerTs = DateTime.utc(2026, 12, 13, 11, 9, 30).toIso8601String();
+      return {
+        ...alertRow(51),
+        'category': 'screen_time_exceeded',
+        'title': 'Screen time limit reached (2nd notice)',
+        'body': 'Attempt 2 — newer aggregate activity',
+        'acknowledged': false,
+        'lastActivityAt': newerTs,
+      };
+    }
+
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family': (_) => {
+            'family': {'id': 'fam-1', 'name': 'Sample Family'},
+            'children': [
+              {'id': 'child-1', 'displayName': 'Alex', 'devices': []},
+            ],
+          },
+      'GET /v1/alerts': (req) {
+        final page = (req.query['page'] as num?)?.toInt() ?? 1;
+        return {
+          'items': page == 1 ? page1 : [row51Payload()],
+          'total': 51,
+          'page': page,
+          'limit': 50,
+        };
+      },
+      'POST /v1/alerts/a-child-1-51/ack': (_) {
+        ackCalls += 1;
+        return {'ok': true};
+      },
+    });
+
+    await openAlertsTab(tester, api, size: const Size(800, 600));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Acknowledge row 51 on page 2.
+    final ackBtn = find.descendant(
+      of: _tileById('a-child-1-51'),
+      matching: find.byType(AlertAcknowledgeButton),
+    );
+    await tester.tap(ackBtn);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(kAckUndoWindow + const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(ackCalls, 1);
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isTrue,
+    );
+
+    // 2. Server reopens the SAME alert ID with newer aggregate activity and acknowledged: false.
+    reopened = true;
+
+    // 3. Scroll to top, pull to refresh Child Alerts, then load page 2 again.
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-1'),
+      -600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.fling(_tileById('a-child-1-1'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('child-alerts-load-more')),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('child-alerts-load-more')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _tileById('a-child-1-51'),
+      600,
+      maxScrolls: 100,
+      scrollable: _alertsListScrollable(),
+    );
+    await tester.pumpAndSettle();
+
+    // 4. Fresh row rendered AND is reviewable again (Mark as reviewed enabled, acknowledged == false).
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.body,
+      'Attempt 2 — newer aggregate activity',
+    );
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.title,
+      'Screen time limit reached (2nd notice)',
+    );
+    expect(
+      tester.widget<AlertTile>(_tileById('a-child-1-51')).alert.acknowledged,
+      isFalse,
+    );
+    expect(
+      find.descendant(
+        of: _tileById('a-child-1-51'),
+        matching: find.text('Mark as reviewed'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   for (final locale in const [Locale('en'), Locale('ar')]) {
     final lang = locale.languageCode;
     testWidgets('320px / 200% text in $lang renders Load more with no overflow and >=48dp target (#1824)', (tester) async {

@@ -1716,7 +1716,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
-    final ackedIds = ref.watch(acknowledgedAlertIdsProvider);
+    ref.listen<({String alertId, int seq})?>(
+      lastAcknowledgedAlertProvider,
+      (_, next) {
+        if (next != null) _markOlderItemAcknowledged(next.alertId);
+      },
+    );
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
@@ -1752,10 +1757,7 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            final reconciled = !a.acknowledged && ackedIds.contains(a.id)
-                ? a.copyWith(acknowledged: true)
-                : a;
-            mergedById.putIfAbsent(a.id, () => reconciled);
+            mergedById.putIfAbsent(a.id, () => a);
           }
         }
         final items = mergedById.values.toList()
