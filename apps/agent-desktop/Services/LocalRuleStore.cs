@@ -63,9 +63,20 @@ public sealed class LocalRuleStore : IDisposable
             applied INTEGER NOT NULL,
             pending INTEGER NOT NULL DEFAULT 1
         );
+        CREATE TABLE IF NOT EXISTS usage_window_accrual (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            day TEXT NOT NULL,
+            started_at_ms INTEGER NOT NULL,
+            ended_at_ms INTEGER NOT NULL,
+            process TEXT NOT NULL,
+            minutes INTEGER NOT NULL
+        );
         """;
 
-    private static string Today => DateTime.Now.ToString("yyyy-MM-dd");
+    private readonly Func<DateTime> _utcClock;
+    private readonly TimeZoneInfo _timeZone;
+
+    private string Today => UsageWindowSplitter.FormatLocalDate(_utcClock(), _timeZone);
 
     private readonly ILogger<LocalRuleStore> _log;
     private readonly string _statusPath;
@@ -109,9 +120,16 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>Opens the database, creates tables and reloads the last synced rule set.</summary>
-    public LocalRuleStore(ILogger<LocalRuleStore> log, string? dbPath = null, string? statusPath = null)
+    public LocalRuleStore(
+        ILogger<LocalRuleStore> log,
+        string? dbPath = null,
+        string? statusPath = null,
+        Func<DateTime>? utcClock = null,
+        TimeZoneInfo? timeZone = null)
     {
         _log = log;
+        _utcClock = utcClock ?? (() => DateTime.UtcNow);
+        _timeZone = timeZone ?? TimeZoneInfo.Local;
         // NOTE: dbPath/statusPath overrides exist so tests can isolate the store; production
         // uses the default %LOCALAPPDATA%\OSRA\agent.db and status.json locations.
         _dbPath = string.IsNullOrWhiteSpace(dbPath) ? DefaultDbPath : dbPath;
@@ -503,23 +521,331 @@ public sealed class LocalRuleStore : IDisposable
     public void AddAppMinutes(string process, int minutes)
     {
         if (minutes <= 0) return;
+        var endUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
+        var day = UsageWindowSplitter.FormatLocalDate(endUtc, _timeZone);
+        var startUtc = endUtc - TimeSpan.FromMinutes(minutes);
+        if (UsageWindowSplitter.FormatLocalDate(startUtc, _timeZone) != day)
+        {
+            // Keep the synthetic start strictly inside the same local day when minutes straddle midnight.
+            var startSlices = UsageWindowSplitter.SplitAcrossLocalMidnights(startUtc, endUtc, _timeZone);
+            startUtc = startSlices.Count > 0 ? startSlices[^1].StartUtc : endUtc.AddSeconds(-1);
+        }
+        if (startUtc >= endUtc) startUtc = endUtc.AddSeconds(-1);
+        AddAppMinutes(process, minutes, day, startUtc, endUtc);
+    }
+
+    /// <summary>
+    /// Atomically accrues <paramref name="minutes"/> for <paramref name="process"/> on local calendar
+    /// day <paramref name="localDay"/> over UTC window `[startedAtUtc, endedAtUtc)` into both the
+    /// local daily enforcement counter (`app_usage`) and the incremental `#1729` usage-window queue
+    /// (`usage_window_accrual`).
+    /// </summary>
+    public void AddAppMinutes(
+        string process,
+        int minutes,
+        string localDay,
+        DateTime startedAtUtc,
+        DateTime endedAtUtc)
+    {
+        if (minutes <= 0 || string.IsNullOrWhiteSpace(process)) return;
+        var startUtc = UsageWindowSplitter.EnsureUtc(startedAtUtc);
+        var endUtc = UsageWindowSplitter.EnsureUtc(endedAtUtc);
+        if (endUtc <= startUtc) endUtc = startUtc.AddSeconds(1);
+        var startMs = new DateTimeOffset(startUtc).ToUnixTimeMilliseconds();
+        var endMs = new DateTimeOffset(endUtc).ToUnixTimeMilliseconds();
+
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            using (var cmd = _db.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                // NOTE: uploaded is reset to 0 on every accrual. The server keeps only the latest
+                // telemetry batch (Redis snapshot), so the cumulative row must be re-uploaded after
+                // each upload or all minutes counted afterwards would be lost permanently.
+                cmd.CommandText = """
+                    INSERT INTO app_usage (day, process, minutes, uploaded)
+                    VALUES ($day, $proc, $mins, 0)
+                    ON CONFLICT(day, process) DO UPDATE SET minutes = minutes + excluded.minutes, uploaded = 0
+                    """;
+                cmd.Parameters.AddWithValue("$day", localDay);
+                cmd.Parameters.AddWithValue("$proc", process);
+                cmd.Parameters.AddWithValue("$mins", minutes);
+                cmd.ExecuteNonQuery();
+            }
+            using (var cmd = _db.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO usage_window_accrual (day, started_at_ms, ended_at_ms, process, minutes)
+                    VALUES ($day, $startMs, $endMs, $proc, $mins)
+                    """;
+                cmd.Parameters.AddWithValue("$day", localDay);
+                cmd.Parameters.AddWithValue("$startMs", startMs);
+                cmd.Parameters.AddWithValue("$endMs", endMs);
+                cmd.Parameters.AddWithValue("$proc", process);
+                cmd.Parameters.AddWithValue("$mins", minutes);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    private const string PendingUsageBatchStateKey = "pending_usage_batch";
+    private const string LastSealedUsageEndMsStateKey = "last_sealed_usage_end_ms";
+
+    /// <summary>
+    /// Returns the immutable sealed usage-window batch awaiting HTTP 2xx acknowledgement, or atomically
+    /// seals up to <see cref="UsageWindowSplitter.MaxUsageWindowsPerBatch"/> oldest local days from
+    /// `usage_window_accrual` into `agent_state['pending_usage_batch']` before the first send (#1729).
+    ///
+    /// Expired windows older than <see cref="UsageWindowSplitter.MaxClientUsageWindowAge"/> are pruned
+    /// so an offline batch past the server's 30-day horizon never wedges newer usage.
+    /// </summary>
+    public List<UsageWindowDto> SealOrGetPendingUsageBatch(DateTime nowUtc)
+    {
+        var now = UsageWindowSplitter.EnsureUtc(nowUtc);
+        var nowMs = new DateTimeOffset(now).ToUnixTimeMilliseconds();
+        var cutoffMs = new DateTimeOffset(now - UsageWindowSplitter.MaxClientUsageWindowAge)
+            .ToUnixTimeMilliseconds();
+
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+
+            // 1. Reuse existing sealed batch verbatim (same windowIds, timestamps, minutes) on retry.
+            var existingJson = ReadAgentState(PendingUsageBatchStateKey, tx);
+            if (!string.IsNullOrEmpty(existingJson))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<List<UsageWindowDto>>(existingJson, JsonOptions);
+                    if (existing is { Count: > 0 })
+                    {
+                        var eligible = UsageWindowSplitter.PruneExpiredWindows(existing, now);
+                        if (eligible.Count > 0)
+                        {
+                            if (eligible.Count != existing.Count)
+                            {
+                                WriteAgentState(
+                                    PendingUsageBatchStateKey,
+                                    JsonSerializer.Serialize(eligible, JsonOptions),
+                                    tx);
+                                tx.Commit();
+                            }
+                            return eligible;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Stored pending_usage_batch is corrupt; clearing");
+                }
+                DeleteAgentState(PendingUsageBatchStateKey, tx);
+            }
+
+            // 2. Drop accrual rows older than the 30-day eligibility horizon so they never block fresh rows.
+            using (var pruneCmd = _db.CreateCommand())
+            {
+                pruneCmd.Transaction = tx;
+                pruneCmd.CommandText = "DELETE FROM usage_window_accrual WHERE started_at_ms < $cutoff";
+                pruneCmd.Parameters.AddWithValue("$cutoff", cutoffMs);
+                pruneCmd.ExecuteNonQuery();
+            }
+
+            // 3. Read remaining accruals ordered oldest-day first, sealing at most 14 distinct local days.
+            var rows = new List<(long Id, string Day, long StartMs, long EndMs, string Process, int Minutes)>();
+            using (var readCmd = _db.CreateCommand())
+            {
+                readCmd.Transaction = tx;
+                readCmd.CommandText = """
+                    SELECT id, day, started_at_ms, ended_at_ms, process, minutes
+                    FROM usage_window_accrual
+                    ORDER BY day ASC, id ASC
+                    """;
+                using var reader = readCmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    rows.Add((
+                        reader.GetInt64(0),
+                        reader.GetString(1),
+                        reader.GetInt64(2),
+                        reader.GetInt64(3),
+                        reader.GetString(4),
+                        reader.GetInt32(5)));
+                }
+            }
+
+            if (rows.Count == 0)
+            {
+                tx.Commit();
+                return [];
+            }
+
+            long lastSealedEndMs = 0;
+            var rawLastEnd = ReadAgentState(LastSealedUsageEndMsStateKey, tx);
+            if (long.TryParse(rawLastEnd, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsedLastEnd))
+            {
+                lastSealedEndMs = parsedLastEnd;
+            }
+
+            var selectedDays = new List<string>();
+            var daySet = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var r in rows)
+            {
+                if (daySet.Contains(r.Day)) continue;
+                if (selectedDays.Count >= UsageWindowSplitter.MaxUsageWindowsPerBatch) break;
+                daySet.Add(r.Day);
+                selectedDays.Add(r.Day);
+            }
+
+            var consumedIds = new List<long>();
+            var windows = new List<UsageWindowDto>(selectedDays.Count);
+            var runningPrevEndMs = lastSealedEndMs;
+
+            foreach (var day in selectedDays)
+            {
+                long minStart = long.MaxValue;
+                long maxEnd = long.MinValue;
+                var perApp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var r in rows)
+                {
+                    if (!string.Equals(r.Day, day, StringComparison.Ordinal)) continue;
+                    consumedIds.Add(r.Id);
+                    if (r.StartMs < minStart) minStart = r.StartMs;
+                    if (r.EndMs > maxEnd) maxEnd = r.EndMs;
+                    if (r.Minutes > 0 && !string.Equals(r.Process, "idle", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var cur = perApp.GetValueOrDefault(r.Process);
+                        perApp[r.Process] = Math.Min(UsageWindowSplitter.MaxMinutesPerDay, cur + r.Minutes);
+                    }
+                }
+
+                if (perApp.Count == 0) continue;
+
+                // Keep consecutive sealed windows strictly non-overlapping (adjacent allowed) without
+                // pushing timestamps into the future on a backward wall-clock jump.
+                var startMs = minStart;
+                if (runningPrevEndMs > startMs && runningPrevEndMs < nowMs)
+                {
+                    startMs = runningPrevEndMs;
+                }
+                var endMs = maxEnd > startMs ? maxEnd : startMs + 1000L;
+                var nextMidnightMs = new DateTimeOffset(
+                    UsageWindowSplitter.NextLocalMidnightUtc(
+                        DateTimeOffset.FromUnixTimeMilliseconds(startMs).UtcDateTime,
+                        _timeZone)).ToUnixTimeMilliseconds();
+                if (endMs > nextMidnightMs && nextMidnightMs > startMs)
+                {
+                    endMs = nextMidnightMs;
+                }
+                if (endMs <= startMs) endMs = startMs + 1000L;
+
+                var appDtos = perApp
+                    .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => new TelemetryAppUsageDto { PackageId = kv.Key, Minutes = kv.Value })
+                    .ToList();
+                var totalMinutes = Math.Min(
+                    UsageWindowSplitter.MaxMinutesPerDay,
+                    appDtos.Sum(a => a.Minutes));
+
+                windows.Add(new UsageWindowDto
+                {
+                    WindowId = UsageWindowSplitter.BuildWindowId(startMs, endMs),
+                    StartedAt = DateTimeOffset.FromUnixTimeMilliseconds(startMs).UtcDateTime
+                        .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
+                    EndedAt = DateTimeOffset.FromUnixTimeMilliseconds(endMs).UtcDateTime
+                        .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
+                    ChildLocalDate = day,
+                    TotalMinutes = totalMinutes,
+                    AppUsage = appDtos,
+                });
+                if (endMs > runningPrevEndMs) runningPrevEndMs = endMs;
+            }
+
+            foreach (var id in consumedIds)
+            {
+                using var delCmd = _db.CreateCommand();
+                delCmd.Transaction = tx;
+                delCmd.CommandText = "DELETE FROM usage_window_accrual WHERE id = $id";
+                delCmd.Parameters.AddWithValue("$id", id);
+                delCmd.ExecuteNonQuery();
+            }
+
+            if (windows.Count > 0)
+            {
+                WriteAgentState(
+                    PendingUsageBatchStateKey,
+                    JsonSerializer.Serialize(windows, JsonOptions),
+                    tx);
+                WriteAgentState(
+                    LastSealedUsageEndMsStateKey,
+                    runningPrevEndMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    tx);
+            }
+
+            tx.Commit();
+            return windows;
+        }
+    }
+
+    /// <summary>Clears the sealed usage-window batch after `POST /v1/devices/:id/telemetry` returns 2xx.</summary>
+    public void ClearPendingUsageBatch()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            DeleteAgentState(PendingUsageBatchStateKey, tx);
+            tx.Commit();
+        }
+    }
+
+    /// <summary>True when additional unsealed usage-window accrual rows remain (e.g. >14-day backlog).</summary>
+    public bool HasPendingUsageAccruals()
+    {
         EnsureOpen();
         lock (_gate)
         {
             using var cmd = _db!.CreateCommand();
-            // NOTE: uploaded is reset to 0 on every accrual. The server keeps only the latest
-            // telemetry batch (Redis snapshot), so the cumulative row must be re-uploaded after
-            // each upload or all minutes counted afterwards would be lost permanently.
-            cmd.CommandText = """
-                INSERT INTO app_usage (day, process, minutes, uploaded)
-                VALUES ($day, $proc, $mins, 0)
-                ON CONFLICT(day, process) DO UPDATE SET minutes = minutes + excluded.minutes, uploaded = 0
-                """;
-            cmd.Parameters.AddWithValue("$day", Today);
-            cmd.Parameters.AddWithValue("$proc", process);
-            cmd.Parameters.AddWithValue("$mins", minutes);
-            cmd.ExecuteNonQuery();
+            cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM usage_window_accrual LIMIT 1)";
+            return Convert.ToInt32(cmd.ExecuteScalar()) != 0;
         }
+    }
+
+    private string? ReadAgentState(string key, SqliteTransaction? tx = null)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    private void WriteAgentState(string key, string value, SqliteTransaction? tx = null)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    private void DeleteAgentState(string key, SqliteTransaction? tx = null)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "DELETE FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>Returns all buffered (not yet uploaded) URL log and app usage rows.</summary>

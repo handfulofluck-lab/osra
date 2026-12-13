@@ -4,22 +4,33 @@ namespace FamilyShield.Agent.Services;
 public sealed class TelemetryUploader : BackgroundService
 {
     private static readonly TimeSpan UploadInterval = TimeSpan.FromMinutes(5);
+    private const int MaxDrainBatchesPerFlush = 8;
 
     private readonly ILogger<TelemetryUploader> _log;
     private readonly LocalRuleStore _store;
     private readonly ApiClient _api;
     private readonly AgentConfig _config;
     private readonly DesktopCapabilitiesStore? _capabilities;
+    private readonly Func<DateTime> _utcClock;
+    private readonly TimeZoneInfo _timeZone;
 
     /// <summary>Creates the uploader.</summary>
-    public TelemetryUploader(ILogger<TelemetryUploader> log, LocalRuleStore store, ApiClient api, AgentConfig config,
-        DesktopCapabilitiesStore? capabilities = null)
+    public TelemetryUploader(
+        ILogger<TelemetryUploader> log,
+        LocalRuleStore store,
+        ApiClient api,
+        AgentConfig config,
+        DesktopCapabilitiesStore? capabilities = null,
+        Func<DateTime>? utcClock = null,
+        TimeZoneInfo? timeZone = null)
     {
         _log = log;
         _store = store;
         _api = api;
         _config = config;
         _capabilities = capabilities;
+        _utcClock = utcClock ?? (() => DateTime.UtcNow);
+        _timeZone = timeZone ?? TimeZoneInfo.Local;
     }
 
     /// <summary>Uploads batches until the worker stops; failures are logged and retried next cycle.</summary>
@@ -55,15 +66,57 @@ public sealed class TelemetryUploader : BackgroundService
             return;
         }
 
+        var nowUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
+        var childLocalDate = UsageWindowSplitter.FormatLocalDate(nowUtc, _timeZone);
+        var batteryPct = BatteryStatus.GetBatteryPercent();
+        var capabilities = _capabilities?.Current();
+
         var batch = _store.GetUnuploadedTelemetry();
-        batch.BatteryPct = BatteryStatus.GetBatteryPercent();
-        batch.Capabilities = _capabilities?.Current();
+        batch.BatteryPct = batteryPct;
+        batch.Capabilities = capabilities;
+        batch.ChildLocalDate = childLocalDate;
+
+        var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
+        AttachUsageWindows(batch, sealedWindows);
+
         // Always POST: even with no buffered rows the battery field is the
         // device heartbeat that keeps lastSeen/battery fresh server-side.
         if (!await _api.PostTelemetry(deviceId, batch, ct))
         {
-            _log.LogWarning("Telemetry POST not accepted; rows stay buffered for the next cycle");
+            _log.LogWarning("Telemetry POST not accepted; sealed usage batch and rows stay buffered for the next cycle");
             return;
+        }
+
+        // Clear the sealed usage batch immediately after /telemetry 2xx so an /activity failure
+        // never re-posts already-committed usage windows; url_log/app_usage stay buffered until
+        // /activity also succeeds.
+        if (sealedWindows.Count > 0)
+        {
+            _store.ClearPendingUsageBatch();
+        }
+
+        // Drain any remaining >14-window backlog (bounded to MaxDrainBatchesPerFlush total POSTs).
+        var drainCount = 1;
+        while (drainCount < MaxDrainBatchesPerFlush && _store.HasPendingUsageAccruals())
+        {
+            var nextWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
+            if (nextWindows.Count == 0) break;
+
+            var drainBatch = new TelemetryBatchDto
+            {
+                BatteryPct = batteryPct,
+                Capabilities = capabilities,
+                ChildLocalDate = childLocalDate,
+            };
+            AttachUsageWindows(drainBatch, nextWindows);
+
+            if (!await _api.PostTelemetry(deviceId, drainBatch, ct))
+            {
+                _log.LogWarning("Telemetry backlog drain POST not accepted; remaining sealed batch stays buffered");
+                break;
+            }
+            _store.ClearPendingUsageBatch();
+            drainCount++;
         }
 
         // Feature #4: the same buffered rows are persisted as ActivityEvents for reports.
@@ -78,8 +131,35 @@ public sealed class TelemetryUploader : BackgroundService
         }
 
         _store.MarkTelemetryUploaded(batch.UrlLogCursor);
-        _log.LogInformation("Uploaded telemetry: {Urls} urls, {Apps} app-usage rows, {Events} activity events, battery {Battery}%",
-            batch.Urls.Count, batch.AppUsage.Count, events.Count, batch.BatteryPct);
+        _log.LogInformation("Uploaded telemetry: {Urls} urls, {Apps} app-usage rows, {Windows} usage windows, {Events} activity events, battery {Battery}%",
+            batch.Urls.Count, batch.AppUsage.Count, sealedWindows.Count, events.Count, batch.BatteryPct);
+    }
+
+    private static void AttachUsageWindows(TelemetryBatchDto batch, List<UsageWindowDto> windows)
+    {
+        if (windows.Count == 0) return;
+
+        batch.UsageWindows = windows;
+        // Claude #1729 Q3 ruling: dual-send legacy fields matching API TelemetrySchema;
+        // #1729-aware APIs ignore legacy fields whenever `usageWindows` is non-empty.
+        var total = 0;
+        var perApp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var w in windows)
+        {
+            total = Math.Min(UsageWindowSplitter.MaxMinutesPerDay, total + Math.Max(0, w.TotalMinutes));
+            foreach (var app in w.AppUsage)
+            {
+                if (app.Minutes <= 0 || string.IsNullOrWhiteSpace(app.PackageId)) continue;
+                perApp[app.PackageId] = Math.Min(
+                    UsageWindowSplitter.MaxMinutesPerDay,
+                    perApp.GetValueOrDefault(app.PackageId) + app.Minutes);
+            }
+        }
+        batch.TotalMinutes = total;
+        batch.WireAppUsage = perApp
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => new TelemetryAppUsageDto { PackageId = kv.Key, Minutes = kv.Value })
+            .ToList();
     }
 }
 
@@ -101,8 +181,21 @@ public static class ActivityEventMapper
         }
         foreach (var app in batch.AppUsage)
         {
+            string? ts = null;
+            // #1729: when a prior local day's buffered app_usage row is uploaded after midnight,
+            // stamp it with that day's window end timestamp so /activity does not attribute
+            // yesterday's minutes into today's bucket. Same-day/legacy rows keep ts = null.
+            if (!string.IsNullOrEmpty(batch.ChildLocalDate) &&
+                !string.Equals(app.Day, batch.ChildLocalDate, StringComparison.Ordinal) &&
+                batch.UsageWindows is { Count: > 0 })
+            {
+                var matchingWindow = batch.UsageWindows.LastOrDefault(
+                    w => string.Equals(w.ChildLocalDate, app.Day, StringComparison.Ordinal));
+                ts = matchingWindow?.EndedAt;
+            }
             events.Add(new ActivityEventDto
             {
+                Ts = ts,
                 Type = "app_usage",
                 Payload = new Dictionary<string, object> { ["app"] = app.Process, ["minutes"] = app.Minutes },
             });
