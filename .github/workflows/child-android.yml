@@ -375,6 +375,78 @@ jobs:
           source ../../scripts/ci-test-signing.sh
           bash ../../scripts/build-child-staging-apk.sh
 
+  child-android-emulator:
+    # Issue #741: on-emulator child-escape instrumentation tests (PIN gate + Ring).
+    # Runs in parallel with `child-android` so emulator boot never delays `publish-staging`,
+    # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Enable KVM for Android emulator
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not available on this runner"
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run child-escape instrumentation tests on API 34 emulator
+        uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          force-avd-creation: false
+          emulator-boot-timeout: 300
+          working-directory: apps/child-android
+          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+      - name: Verify non-zero instrumentation test execution
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+
+          root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
+          xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
+          if not xml_files:
+              print(f"::error::No instrumentation XML reports found under {root}")
+              sys.exit(1)
+
+          tests = failures = errors = skipped = 0
+          for f in xml_files:
+              tree = ET.parse(f)
+              suite = tree.getroot()
+              tests += int(suite.attrib.get("tests", "0"))
+              failures += int(suite.attrib.get("failures", "0"))
+              errors += int(suite.attrib.get("errors", "0"))
+              skipped += int(suite.attrib.get("skipped", "0"))
+              for tc in suite.findall("testcase"):
+                  name = f"{tc.attrib.get('classname', '?')}#{tc.attrib.get('name', '?')}"
+                  fail = tc.find("failure")
+                  err = tc.find("error")
+                  if fail is not None:
+                      print(f"  FAIL {name}: {(fail.text or '').strip()}")
+                  elif err is not None:
+                      print(f"  ERROR {name}: {(err.text or '').strip()}")
+                  else:
+                      print(f"  PASS {name}")
+
+          print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
+          if tests < 9 or failures != 0 or errors != 0 or skipped != 0:
+              print("::error::Expected >=9 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
+              sys.exit(1)
+          PY
+
   publish-staging:
     needs: child-android
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
