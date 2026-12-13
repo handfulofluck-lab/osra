@@ -35,18 +35,24 @@ class LockEscapeInstrumentedTest {
         get() = targetContext.applicationContext as Application
 
     private lateinit var device: UiDevice
+    private val touchedTargetPackages = mutableSetOf<String>()
 
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
+        runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        touchedTargetPackages.clear()
     }
 
     @After
     fun tearDown() {
         runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        for (pkg in touchedTargetPackages) {
+            runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg") }
+        }
         device.pressHome()
     }
 
@@ -149,11 +155,39 @@ class LockEscapeInstrumentedTest {
         // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
         // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
         device.openNotification()
-        assertTrue(
-            "LockActivity must remain visible / return after notification shade expansion " +
-                "(AL01/E06; currentPkg=${device.currentPackageName}, isShowing=${LockActivity.isShowing})",
-            device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L),
-        )
+        device.waitForIdle()
+        val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
+        if (!lockVisibleAfterShade) {
+            val postPkg = device.currentPackageName
+            val focusDump = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                    .lineSequence()
+                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+                    .map { it.trim() }
+                    .take(4)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
+            val shadeDump = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys statusbar")
+                    .lineSequence()
+                    .filter {
+                        it.contains("mExpandedVisible", ignoreCase = true) ||
+                            it.contains("mPanelExpanded", ignoreCase = true) ||
+                            it.contains("mExpanded=", ignoreCase = true) ||
+                            it.contains("NotificationShade", ignoreCase = true)
+                    }
+                    .map { it.trim() }
+                    .take(5)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
+            throw AssertionError(
+                "LockActivity must remain visible / return after notification shade expansion " +
+                    "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
+                    "lockActive=${LockState.isActive(app)}, " +
+                    "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
+                    "focus=[$focusDump], shade=[$shadeDump])",
+            )
+        }
         assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
         assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
@@ -201,6 +235,7 @@ class LockEscapeInstrumentedTest {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
         val otherApp = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += otherApp.packageName
 
         lockDeviceAndAwaitOverlay()
 
@@ -231,6 +266,7 @@ class LockEscapeInstrumentedTest {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
         val otherApp = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += otherApp.packageName
 
         lockDeviceAndAwaitOverlay()
         assertTrue(LockState.isActive(app))
