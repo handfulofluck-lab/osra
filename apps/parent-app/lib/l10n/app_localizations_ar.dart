@@ -1069,7 +1069,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get statusDelivered => 'تم التسليم — بانتظار تأكيد الجهاز';
 
   @override
-  String get statusFailed => 'فشل على الجهاز';
+  String get statusFailed => 'تعذّر التنفيذ على الجهاز';
 
   @override
   String get statusExpired => 'انتهت صلاحيته قبل التسليم';

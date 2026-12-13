@@ -607,7 +607,7 @@
   "commandConsentRevoked": "Consentement retiré",
   "statusConfirmed": "Confirmé par l’appareil",
   "statusDelivered": "Transmis — en attente de confirmation de l’appareil",
-  "statusFailed": "Échec sur l’appareil",
+  "statusFailed": "Non exécuté sur l’appareil",
   "statusExpired": "Expiré avant transmission",
   "statusPending": "En cours — en attente de l’appareil",
   "alertsTitle": "Alertes",

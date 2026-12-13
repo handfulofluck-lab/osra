@@ -176,8 +176,13 @@ jobs:
           # workflow's own run number only ever increases, and each app is published by one workflow.
           # OSRA_UX_FINAL turns on every merged UX-final screen (P-07, P-09, P-12, P-14, P-15, P-17, P-20, ...): each
           # per-screen OSRA_UX_Pxx switch falls back to it, so a test build shows the screens the team signed off.
-          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true
-          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true
+          # #1812: tell Dart whether Gradle received a non-empty Android Maps key without passing the secret on argv.
+          MAPS_DEFINE=""
+          if [ -n "$(printf '%s' "${MAPS_API_KEY:-}" | tr -d '[:space:]')" ]; then
+            MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
+          fi
+          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
       - name: Debug APK has the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}

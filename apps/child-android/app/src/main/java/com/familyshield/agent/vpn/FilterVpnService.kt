@@ -447,16 +447,25 @@ class FilterVpnService : VpnService() {
             val d = DnsFilterPolicy.decide(q.name, config)
             when (d.action) {
                 DnsFilterPolicy.Action.FORWARD -> {
-                    // #1811: alert-only helpline visits always stay open and raise one deduped warning per service/day.
-                    if (d.reason == "helpline") {
+                    // #1811 / #1827: helpline visits stay open and raise one deduped warning per
+                    // service/day, never write to browsing history (matching Windows), and do not
+                    // fire from a DNS lookup alone while Pause Internet / sinkhole-all drops traffic.
+                    val outcome = HelplinePolicy.vpnForwardOutcome(
+                        decision = d,
+                        pausedInternet = config.pausedInternet,
+                        sinkholeAll = mode == MODE_SINKHOLE_ALL,
+                    )
+                    if (outcome.reportHelplineAlert) {
                         HelplinePolicy.matchDomain(q.name, blocklist.helplineDomains())?.let { serviceId ->
                             helplineReporter.report(serviceId)
                         }
                     }
-                    // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
-                    // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
-                    // later merge cannot drop the feature and leave the tests green.
-                    recordSiteVisit(q.name, blocked = false)
+                    if (outcome.recordSiteVisit) {
+                        // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
+                        // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
+                        // later merge cannot drop the feature and leave the tests green.
+                        recordSiteVisit(q.name, blocked = false)
+                    }
                     forward(query)
                 }
                 DnsFilterPolicy.Action.SINK -> {
