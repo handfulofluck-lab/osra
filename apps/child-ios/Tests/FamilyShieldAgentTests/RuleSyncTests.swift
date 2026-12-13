@@ -306,23 +306,26 @@ final class RuleSyncTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: "apps.blockedBundleIdentifiers"), ["com.example.blocked"])
     }
 
-    // Mutant: save the new helpline list after apply, or omit the fetch.
-    func testFetchesHelplineExclusionsBeforeApplyingRules() async {
+    // Mutants: save after apply, omit the fetch, or cap the stored list to the pause policy limit.
+    func testFetchesHelplineExclusionsBeforeApplyingRules() async throws {
         pair()
+        let packDomains = (1...51).map { "help-\($0).example" }
+        let pack = ["helplines": [["id": "synthetic", "domains": packDomains + [" HELP-1.EXAMPLE. "]]]]
+        let blocklist = try JSONSerialization.data(withJSONObject: pack)
         StubProtocol.responder = { request in
-            if request.url?.path == "/v1/blocklists" { return (200, self.helplinesJSON) }
+            if request.url?.path == "/v1/blocklists" { return (200, blocklist) }
             return (200, Data(self.rulesJSON.utf8))
         }
         var applied = false
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, apply: { _ in
             applied = true
             let domains = HelplineStore.domains()
-            XCTAssertEqual(domains, ["help.example"])
+            XCTAssertEqual(domains, packDomains)
             XCTAssertEqual(
-                HelplinePolicy.excludingHelplines(["chat.help.example", "blocked.example"], helplines: domains),
+                HelplinePolicy.excludingHelplines(["chat.help-51.example", "blocked.example"], helplines: domains),
                 ["blocked.example"]
             )
-            XCTAssertEqual(HelplinePolicy.pauseInternetExceptions(domains), ["help.example"])
+            XCTAssertEqual(HelplinePolicy.pauseInternetExceptions(domains), Array(packDomains.prefix(50)))
         }, reportApplied: { _, _ in 202 })
         guard case .synced = outcome else { return XCTFail("got \(outcome)") }
         XCTAssertTrue(applied)

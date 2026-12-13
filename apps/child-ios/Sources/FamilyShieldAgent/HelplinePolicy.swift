@@ -35,15 +35,12 @@ public enum HelplinePolicy {
 
     /// Unique, normalized helpline domains capped to Apple's 50-domain `WebContentSettings` limit.
     public static func pauseInternetExceptions(_ helplines: [String]) -> [String] {
+        Array(uniqueDomains(helplines).prefix(maxManagedSettingsWebDomains))
+    }
+
+    fileprivate static func uniqueDomains(_ domains: [String]) -> [String] {
         var seen = Set<String>()
-        var out: [String] = []
-        for raw in helplines {
-            let d = normalizeDomain(raw)
-            guard !d.isEmpty, seen.insert(d).inserted else { continue }
-            out.append(d)
-            if out.count >= maxManagedSettingsWebDomains { break }
-        }
-        return out
+        return domains.map(normalizeDomain).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }
 
@@ -65,7 +62,7 @@ public enum HelplineStore {
     private static let domainsKey = "rules.helplineDomains"
 
     public static func save(_ domains: [String]) {
-        let cleaned = HelplinePolicy.pauseInternetExceptions(domains)
+        let cleaned = HelplinePolicy.uniqueDomains(domains)
         // An empty response cannot replace the last usable list. Pairing and consent cleanup call clear().
         guard !cleaned.isEmpty else { return }
         UserDefaults(suiteName: AgentIdentityStore.suiteName)?.set(cleaned, forKey: domainsKey)
