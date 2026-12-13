@@ -151,28 +151,40 @@ public sealed class LocalRuleStore : IDisposable
         {
             if (_db is not null) return;
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
-            _db = new SqliteConnection($"Data Source={_dbPath}");
-            _db.Open();
-            Exec(SchemaSql);
-            RetireLegacyPendingAppUsageOnce();
-            using (var stateCmd = _db.CreateCommand())
+            var conn = new SqliteConnection($"Data Source={_dbPath}");
+            try
             {
-                stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
-                _paused = stateCmd.ExecuteScalar() as string == "1";
+                conn.Open();
+                _db = conn;
+                Exec(SchemaSql);
+                RetireLegacyPendingAppUsageOnce();
+                using (var stateCmd = _db.CreateCommand())
+                {
+                    stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
+                    _paused = stateCmd.ExecuteScalar() as string == "1";
+                }
+                using var cmd = _db.CreateCommand();
+                cmd.CommandText = "SELECT json FROM ruleset WHERE id = 1";
+                var json = cmd.ExecuteScalar() as string;
+                if (!string.IsNullOrEmpty(json))
+                {
+                    try
+                    {
+                        _current = RuleSetMapper.FromJson(json);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogWarning(ex, "Stored rule set is corrupt; ignoring");
+                    }
+                }
             }
-            using var cmd = _db.CreateCommand();
-            cmd.CommandText = "SELECT json FROM ruleset WHERE id = 1";
-            var json = cmd.ExecuteScalar() as string;
-            if (!string.IsNullOrEmpty(json))
+            catch
             {
-                try
-                {
-                    _current = RuleSetMapper.FromJson(json);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning(ex, "Stored rule set is corrupt; ignoring");
-                }
+                // Codex #1838 7672010912: dispose and clear a partially initialized connection so
+                // EnsureOpen() retries Initialize() cleanly on the same LocalRuleStore instance.
+                _db = null;
+                conn.Dispose();
+                throw;
             }
         }
     }

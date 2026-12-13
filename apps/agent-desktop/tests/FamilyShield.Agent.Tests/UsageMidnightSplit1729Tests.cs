@@ -23,6 +23,8 @@ namespace FamilyShield.Agent.Tests;
 /// - Drop expired >30d rows silently without a counted, content-free log line -> breaks expired-backlog observability.
 /// - Forward >7d buffered URLs to /activity -> server clamps 8-day-old URL onto day 7 instead of client dropping with counted log.
 /// - Re-upload legacy pre-#1729 app_usage rows on in-place upgrade -> double-counts 10m-acked+2m-new history instead of retiring once while preserving local enforcement.
+/// - Reuse pre-drain nowUtc when filtering /activity URLs -> URL aging past 7d during long telemetry drain slips through and gets redated by server.
+/// - Leave partial _db assigned when Initialize() throws -> same LocalRuleStore instance skips retrying RetireLegacyPendingAppUsageOnce on next access.
 /// </summary>
 public sealed class UsageMidnightSplit1729Tests : IDisposable
 {
@@ -520,6 +522,128 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
     }
 
     [Fact]
+    public async Task UrlAgingPastBoundDuringTelemetryDrainIsDroppedWithFreshDispatchClock()
+    {
+        // Codex #1838 7672010912 finding 1: a URL 61s inside the server's 7-day bound at tick start
+        // ages past the bound if telemetry + backlog drain takes 75s. Sampling _utcClock() right
+        // before /activity dispatch drops the aged URL, preserves the fresh URL's exact timestamp,
+        // and advances the URL cursor once /activity returns 2xx.
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var tickStartUtc = new DateTime(2026, 12, 13, 20, 2, 0, DateTimeKind.Utc);
+        var nowUtc = tickStartUtc;
+        using var store = CreateStore(() => nowUtc, uae);
+
+        // 15 days of usage so UploadOnce performs 2 telemetry POSTs (initial + 1 backlog drain).
+        for (var d = 15; d >= 1; d--)
+        {
+            var localDate = new DateTime(2026, 12, 13, 0, 0, 0, DateTimeKind.Unspecified).AddDays(-d);
+            var dayStartUtc = new DateTime(localDate.Year, localDate.Month, localDate.Day, 6, 0, 0, DateTimeKind.Utc);
+            store.AddAppMinutes("code", d, localDate.ToString("yyyy-MM-dd"), dayStartUtc, dayStartUtc.AddMinutes(d));
+        }
+
+        // URL 1: 61 seconds inside the 7-day server window (and 1s inside MaxActivityUrlAge = 7d-60s)
+        // at tick start -> will be 14s outside the server window after a 75s telemetry drain.
+        nowUtc = tickStartUtc - TimeSpan.FromDays(7) + TimeSpan.FromSeconds(61);
+        store.LogUrl("agingout.example", "https://agingout.example/edge", null, false);
+
+        // URL 2: fresh URL 1 minute before tick start.
+        nowUtc = tickStartUtc.AddMinutes(-1);
+        store.LogUrl("fresh.example", "https://fresh.example/ok", null, false);
+
+        nowUtc = tickStartUtc;
+        var uploaderLog = new CapturingLogger<TelemetryUploader>();
+        var api = new RecordingFakeApi
+        {
+            TelemetryOk = true,
+            ActivityOk = true,
+            OnPostTelemetry = () => nowUtc = nowUtc.AddSeconds(40), // 2 POSTs = +80s total drain
+        };
+        var uploader = new TelemetryUploader(
+            uploaderLog, store, api,
+            new AgentConfig { DeviceId = "dev-win-1" },
+            utcClock: () => nowUtc, timeZone: uae);
+
+        await uploader.UploadOnce(CancellationToken.None);
+
+        Assert.Equal(2, api.TelemetryBatches.Count);
+        var actBatch = Assert.Single(api.ActivityBatches);
+        var urlEvent = Assert.Single(actBatch.Events);
+        Assert.Equal("url", urlEvent.Type);
+        Assert.Equal("fresh.example", urlEvent.Payload["domain"]);
+        Assert.Equal("2026-12-13T20:01:00.0000000Z", urlEvent.Ts);
+        Assert.Contains(uploaderLog.Messages, m => m.Contains("activity_url_expired_dropped") && m.Contains("count=1"));
+        Assert.All(uploaderLog.Messages, m => Assert.DoesNotContain("agingout.example", m, StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(store.GetUnuploadedTelemetry().Urls);
+    }
+
+    [Fact]
+    public async Task FailedLegacyMigrationDisposesConnectionAndRetriesCleanlyOnSameStoreInstance()
+    {
+        // Codex #1838 7672010912 finding 2: if RetireLegacyPendingAppUsageOnce() throws during
+        // constructor Initialize(), _db must be disposed and cleared so the next access on the
+        // SAME LocalRuleStore instance retries Initialize(), preserves local minutes, and records
+        // retirement exactly once.
+        var uae = CreateFixedOffsetZone("UAE", TimeSpan.FromHours(4));
+        var nowUtc = new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc);
+        var dbPath = Path.Combine(_dir, "legacy-fail-once.db");
+        var statusPath = Path.Combine(_dir, "status-fail-once.json");
+
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE app_usage (
+                    day TEXT NOT NULL,
+                    process TEXT NOT NULL,
+                    minutes INTEGER NOT NULL,
+                    uploaded INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (day, process)
+                );
+                CREATE TABLE agent_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                INSERT INTO app_usage (day, process, minutes, uploaded) VALUES ('2026-12-13', 'minecraft', 12, 0);
+                CREATE TRIGGER fail_once_retire BEFORE UPDATE ON app_usage
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated_migration_failure');
+                END;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // Constructor catches the simulated migration failure and promises lazy retry on first use.
+        var storeLog = new CapturingLogger<LocalRuleStore>();
+        using var store = new LocalRuleStore(storeLog, dbPath, statusPath, () => nowUtc, uae);
+        Assert.DoesNotContain(storeLog.Messages, m => m.Contains("legacy_app_usage_upload_retired"));
+
+        // Clear the transient failure condition, then access the EXACT SAME store instance.
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DROP TRIGGER fail_once_retire;";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Equal(12, store.MinutesUsedToday("minecraft"));
+        Assert.Single(storeLog.Messages, m => m.Contains("legacy_app_usage_upload_retired") && m.Contains("count=1"));
+        Assert.All(storeLog.Messages, m => Assert.DoesNotContain("minecraft", m, StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(store.GetUnuploadedTelemetry().AppUsage);
+
+        // First upload on the recovered instance sends heartbeat only (no historical usage).
+        var api = new RecordingFakeApi { TelemetryOk = true, ActivityOk = true };
+        var uploader = new TelemetryUploader(
+            NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-win-1" },
+            utcClock: () => nowUtc, timeZone: uae);
+        await uploader.UploadOnce(CancellationToken.None);
+        Assert.Null(Assert.Single(api.TelemetryBatches).UsageWindows);
+        Assert.Empty(api.ActivityBatches);
+    }
+
+    [Fact]
     public async Task PostTelemetrySerializesApiSchemaConformantJsonWithoutRawUrlsOrLegacyProcessShape()
     {
         var handler = new RecordingHttpHandler();
@@ -601,6 +725,7 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
     {
         public bool TelemetryOk { get; set; } = true;
         public bool ActivityOk { get; set; } = true;
+        public Action? OnPostTelemetry { get; set; }
         public List<TelemetryBatchDto> TelemetryBatches { get; } = [];
         public List<ActivityEventBatchDto> ActivityBatches { get; } = [];
 
@@ -609,6 +734,7 @@ public sealed class UsageMidnightSplit1729Tests : IDisposable
         internal override Task<bool> PostTelemetry(string deviceId, TelemetryBatchDto payload, CancellationToken ct = default)
         {
             TelemetryBatches.Add(payload);
+            OnPostTelemetry?.Invoke();
             return Task.FromResult(TelemetryOk);
         }
 

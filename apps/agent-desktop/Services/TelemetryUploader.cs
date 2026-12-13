@@ -124,11 +124,13 @@ public sealed class TelemetryUploader : BackgroundService
             _store.MarkAppUsageUploaded();
         }
 
-        // Feature #4 + Claude #1838 ruling 7670910202: usage minutes live exclusively in dated
-        // usageWindows on /telemetry; /activity carries buffered URL events within the 7-day bound
-        // (and live foreground heartbeats from ProcessMonitor) only. Expired >7d URLs are dropped
-        // with a counted, content-free log line rather than silently redated by the server.
-        var events = ActivityEventMapper.FromBatch(batch, nowUtc, out var droppedExpiredUrls);
+        // Feature #4 + Claude #1838 ruling 7670910202 + Codex 7672010912: usage minutes live
+        // exclusively in dated usageWindows on /telemetry; /activity carries buffered URL events
+        // within the 7-day bound (and live foreground heartbeats from ProcessMonitor) only. Sample
+        // a fresh clock right before /activity dispatch so a URL that aged past the server bound
+        // during a multi-batch telemetry drain is dropped rather than silently redated.
+        var activityNowUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
+        var events = ActivityEventMapper.FromBatch(batch, activityNowUtc, out var droppedExpiredUrls);
         if (droppedExpiredUrls > 0)
         {
             _log.LogWarning("activity_url_expired_dropped count={DroppedCount}", droppedExpiredUrls);
