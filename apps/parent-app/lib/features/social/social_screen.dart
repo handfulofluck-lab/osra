@@ -1055,7 +1055,7 @@ class CallsSmsSection extends ConsumerWidget {
 }
 
 /// Section (c): trusted-contact allowlist chip editor; numbers are
-/// normalized to digits before saving via PUT rules contactAllowlist.
+/// normalized to digits before saving via narrow PATCH rules contactAllowlist.
 class AllowlistSection extends ConsumerStatefulWidget {
   final String childId;
   const AllowlistSection({super.key, required this.childId});
@@ -1095,14 +1095,14 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
     if (items == null) return;
     setState(() => _saving = true);
     try {
-      final ruleSet = ref.read(rulesProvider(widget.childId)).valueOrNull ??
-          const RuleSet();
-      final body = ruleSet.toJson();
-      body['contactAllowlist'] = List.of(items);
+      // Narrow PATCH of contactAllowlist only (#1856 / osra-security#157): never send a stale
+      // full-ruleset snapshot that could overwrite another guardian's socialMonitoring or opt-out.
       await ref
           .read(apiClientProvider)
           .raw
-          .put('/v1/rules/${widget.childId}', data: body);
+          .patch('/v1/rules/${widget.childId}', data: {
+        'contactAllowlist': List.of(items),
+      });
       ref.invalidate(rulesProvider(widget.childId));
       // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
       ref.invalidate(familyProvider);

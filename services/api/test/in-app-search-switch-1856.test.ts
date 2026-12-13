@@ -309,4 +309,58 @@ describe("#1856: dedicated in_app_search switch", () => {
       }),
     );
   });
+
+  it("PATCH /v1/rules/:childId for contactAllowlist or appRules preserves stored in_app_search=false untouched", async () => {
+    const storedRow = {
+      id: "rs-1",
+      childId: CHILD.id,
+      dailyLimitMinutes: 120,
+      weekendLimitMinutes: 180,
+      bedtimeStart: "21:00",
+      bedtimeEnd: "07:00",
+      bedtimeEnabled: true,
+      schoolHoursStart: "08:00",
+      schoolHoursEnd: "15:00",
+      schoolHoursEnabled: false,
+      schoolDays: [1, 2, 3, 4, 5],
+      blockedCategories: [],
+      allowedDomains: [],
+      blockedDomains: [],
+      safeSearchEnforced: true,
+      youtubeRestrictedMode: "strict",
+      appRules: [],
+      routines: [],
+      appGroupRules: [],
+      alwaysAllowedApps: [],
+      bonusMinutesToday: 0,
+      socialMonitoring: { whatsapp: true, in_app_search: false },
+      contactAllowlist: [],
+      rulesVersion: 2,
+      updatedAt: new Date("2026-12-13T10:00:00Z"),
+    };
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, consentRecord: { id: "c-1", withdrawnAt: null } });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(storedRow);
+    prismaMock.ruleSet.upsert.mockImplementation(async ({ update }: { update: Record<string, unknown> }) => ({
+      ...storedRow,
+      ...update,
+      rulesVersion: 3,
+    }));
+    prismaMock.device.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+      payload: { contactAllowlist: ["15551234567"] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          contactAllowlist: ["15551234567"],
+          socialMonitoring: { whatsapp: true, in_app_search: false },
+        }),
+      }),
+    );
+  });
 });

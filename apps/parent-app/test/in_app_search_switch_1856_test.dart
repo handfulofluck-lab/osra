@@ -9,6 +9,7 @@
 //   fails the single-constant and legacy-ruleset OFF assertions.
 // - M3: Copy `in_app_search` into a sticky `_draft` on first load that survives provider refreshes
 //   or skips re-fetching latest rules on Save -> fails the multi-client opt-out preservation tests.
+import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/social/social_app_catalog.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -322,6 +323,148 @@ void main() {
       expect(sm['whatsapp'], isFalse);
       expect(sm['in_app_search'], isFalse);
       expect(savedBodies.single['expectedRulesVersion'], 3);
+    });
+
+    testWidgets('stale ContactAllowlistSection save PATCHes only contactAllowlist and preserves co-guardian opt-out (osra-security#157)', (tester) async {
+      // Mutant: send full-ruleset PUT from stale provider snapshot in ContactAllowlistSection._save ->
+      // fails PUT-isEmpty check and overwrites serverSocial['in_app_search'] back to true.
+      var serverSocial = <String, bool>{'whatsapp': true, 'in_app_search': true};
+      var serverAllowlist = <String>[];
+
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => {
+              'id': 'rs-1',
+              'childId': 'child-1',
+              'rulesVersion': 2,
+              'screenTime': {'dailyLimitMinutes': 120},
+              'webFilter': {'safeSearchEnforced': true, 'youtubeRestrictedMode': 'strict'},
+              'appRules': <dynamic>[],
+              'routines': <dynamic>[],
+              'socialMonitoring': Map<String, bool>.from(serverSocial),
+              'contactAllowlist': List<String>.from(serverAllowlist),
+            },
+        'PATCH /v1/rules/child-1': (req) {
+          final body = Map<String, dynamic>.from(req.data as Map);
+          if (body.containsKey('contactAllowlist')) {
+            serverAllowlist = List<String>.from(body['contactAllowlist'] as List);
+          }
+          if (body.containsKey('socialMonitoring')) {
+            serverSocial = {
+              ...serverSocial,
+              ...Map<String, bool>.from(
+                (body['socialMonitoring'] as Map).map((k, v) => MapEntry(k.toString(), v == true)),
+              ),
+            };
+          }
+          return {'ok': true};
+        },
+        'PUT /v1/rules/child-1': (req) {
+          final body = Map<String, dynamic>.from(req.data as Map);
+          serverSocial = Map<String, bool>.from(
+            (body['socialMonitoring'] as Map).map((k, v) => MapEntry(k.toString(), v == true)),
+          );
+          return {'ok': true};
+        },
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.all(16),
+                child: AllowlistSection(childId: 'child-1'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Co-guardian turns in_app_search OFF on the server while Guardian A stays on the old screen.
+      serverSocial = {'whatsapp': true, 'in_app_search': false};
+
+      await tester.enterText(find.byType(TextField), '+1 555 123 4567');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save allowlist'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      expect(serverAllowlist, ['15551234567']);
+      expect(serverSocial['in_app_search'], isFalse);
+    });
+
+    testWidgets('install-request Block in AlertsScreen PATCHes only appRules and preserves co-guardian opt-out (osra-security#157)', (tester) async {
+      // Mutant: send full-ruleset PUT in AlertsScreen._blockRequestedApp -> fails PUT-isEmpty check
+      // and can clobber a concurrent co-guardian opt-out.
+      var serverSocial = <String, bool>{'whatsapp': true, 'in_app_search': false};
+      final api = FakeApiClient({
+        ...standardRoutes(alerts: [
+          {
+            ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+            'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
+          },
+        ]),
+        'GET /v1/rules/child-1': (_) => {
+              ...ruleSetPayload('child-1'),
+              // Simulate a stale GET returning true before the co-guardian's opt-out landed.
+              'socialMonitoring': {'whatsapp': true, 'in_app_search': true},
+            },
+        'PATCH /v1/rules/child-1': (req) {
+          final body = Map<String, dynamic>.from(req.data as Map);
+          if (body.containsKey('socialMonitoring')) {
+            serverSocial = {
+              ...serverSocial,
+              ...Map<String, bool>.from(
+                (body['socialMonitoring'] as Map).map((k, v) => MapEntry(k.toString(), v == true)),
+              ),
+            };
+          }
+          return {'ok': true};
+        },
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light,
+            home: const AlertsScreen(),
+          ),
+        ),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('App install request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block this app'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body.keys, ['appRules']);
+      expect(serverSocial['in_app_search'], isFalse);
     });
   });
 }
