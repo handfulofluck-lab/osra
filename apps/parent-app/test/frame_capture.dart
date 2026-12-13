@@ -6,7 +6,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:familyshield_parent/core/date_formatting.dart';
+
 Future<void> loadFrameFonts() async {
+  // #1840 / #1842 (Arabic Bureau): align frame tests with the app's Western-digit
+  // date formatting so Arabic and Urdu review frames show 0-9 like production.
+  await configureDateFormatting();
   Future<void> load(String family, List<String> paths) async {
     final loader = FontLoader(family);
     for (final path in paths) {

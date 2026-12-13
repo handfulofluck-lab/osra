@@ -6496,4 +6496,7 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+
+  @override
+  String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
 }

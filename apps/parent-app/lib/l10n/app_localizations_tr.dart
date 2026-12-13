@@ -6483,4 +6483,7 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
+
+  @override
+  String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
 }
