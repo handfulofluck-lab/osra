@@ -1,0 +1,1 @@
+- **Parent app (`#1824`):** Added pagination beyond page 1 (50 rows) to `Child → Alerts` using the same localized `Load more` affordance as the global Alerts feed, preserving `childId` isolation and keeping page 1 intact on transient load errors; no extra row appears when page 1 is complete.
