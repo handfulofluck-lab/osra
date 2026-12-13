@@ -31,7 +31,8 @@ String searchAlertRevision(Alert alert) {
 }
 
 /// Human-friendly display label for a search engine or source key
-/// (`google` -> `Google`, `google_app` -> localized "Google app", `in_app` -> localized "In-app search").
+/// (`google` -> `Google`, `google_app` -> localized "Google app", `in_app` -> localized "In-app search",
+/// `web` -> localized "Browser").
 String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return l10n.searchSafetyEngineFallback;
@@ -59,7 +60,7 @@ String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
     'messenger' => 'Messenger',
     'facebook' => 'Facebook',
     'in_app' => l10n.searchSourceInApp,
-    'web' => l10n.searchSafetyEngineFallback,
+    'web' => l10n.searchSourceBrowser,
     _ => trimmed[0].toUpperCase() + trimmed.substring(1),
   };
 }

@@ -5381,10 +5381,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Une recherche inquiétante a été faite dans l’application Google.';
 
   @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Une recherche inquiétante a été faite dans le navigateur.';
+
+  @override
   String get searchSourceGoogleApp => 'Application Google';
 
   @override
   String get searchSourceInApp => 'Recherche dans l’application';
+
+  @override
+  String get searchSourceBrowser => 'Navigateur';
 
   @override
   String get searchAlertSearchedLabel => 'Terme recherché';
