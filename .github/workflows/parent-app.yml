@@ -178,7 +178,7 @@ jobs:
           # per-screen OSRA_UX_Pxx switch falls back to it, so a test build shows the screens the team signed off.
           # #1812: tell Dart whether Gradle received a non-empty Android Maps key without passing the secret on argv.
           MAPS_DEFINE=""
-          if [ -n "${MAPS_API_KEY:-}" ]; then
+          if [ -n "$(printf '%s' "${MAPS_API_KEY:-}" | tr -d '[:space:]')" ]; then
             MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
           fi
           flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE

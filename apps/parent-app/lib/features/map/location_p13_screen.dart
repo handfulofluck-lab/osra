@@ -1,5 +1,4 @@
 import 'dart:async' show Timer, unawaited;
-import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -22,12 +21,10 @@ import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
 import 'family_map_screen.dart'
     show
-        externalMapLauncherProvider,
         fitCameraToChildren,
         googleMapLoadTimeoutProvider,
         mapAvailableProvider,
         mapLoadFailedProvider,
-        platformMapPinUri,
         showGeofenceCreateDialog;
 
 /// Feature switch for UX Final Decisions P-13 Location (#1179).
@@ -679,24 +676,6 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
     ));
   }
 
-  Future<void> _openExternalOrFallback(TargetPlatform platform, LocationPing ping) async {
-    final uri = platformMapPinUri(
-      platform,
-      lat: ping.lat,
-      lng: ping.lng,
-      label: context.l10n.mapPreview,
-    );
-    var opened = false;
-    try {
-      opened = await ref.read(externalMapLauncherProvider)(uri);
-    } catch (_) {
-      opened = false;
-    }
-    if (!opened && mounted) {
-      ref.read(mapLoadFailedProvider.notifier).state = true;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final first = widget.pins.first;
@@ -809,60 +788,27 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
         ),
     };
     _armLoadWatchdog();
-    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
-    // "Open in Maps" button so the Google logo and attribution stay visible.
-    final openInMapsButtonHeight = math.max(
-      kMinInteractiveDimension,
-      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
-    );
-    final googleMapBottomPadding = AppSpace.sm + openInMapsButtonHeight + AppSpace.sm;
-    return Stack(
-      children: [
-        GoogleMap(
-          key: const ValueKey('p13AllChildrenMap'),
-          initialCameraPosition: CameraPosition(
-            target: LatLng(first.ping.lat, first.ping.lng),
-            zoom: 13,
-          ),
-          padding: EdgeInsets.only(bottom: googleMapBottomPadding),
-          markers: markers,
-          circles: circles,
-          onMapCreated: (c) {
-            _googleMapReady = true;
-            _loadWatchdog?.cancel();
-            _loadWatchdog = null;
-            _controller = c;
-            _maybeFit();
-          },
-          myLocationButtonEnabled: false,
-          zoomControlsEnabled: false,
-        ),
-        // #1812 (Codex review 7660706040): keep an explicit >= 48 dp "Open in Maps" action
-        // reachable even after `onMapCreated` (`onMapReady`) fires with blank tiles.
-        Positioned.directional(
-          textDirection: Directionality.of(context),
-          start: AppSpace.sm,
-          end: AppSpace.sm,
-          bottom: AppSpace.sm,
-          child: Align(
-            alignment: AlignmentDirectional.bottomStart,
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('p13-map-open-external'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-              ),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
-              ),
-              onPressed: () => _openExternalOrFallback(platform, first.ping),
-            ),
-          ),
-        ),
-      ],
+    // #1812 (Ahmed R3 review 7666379910): this widget only renders in unfocused multi-child
+    // "All" mode, so do not expose an unlabelled "Open in Maps" pin for `first.ping`. Picking
+    // any child chip switches to the OpenStreetMap single-child view with that child's
+    // Directions action, and a load timeout falls back to the multi-child OpenStreetMap above.
+    return GoogleMap(
+      key: const ValueKey('p13AllChildrenMap'),
+      initialCameraPosition: CameraPosition(
+        target: LatLng(first.ping.lat, first.ping.lng),
+        zoom: 13,
+      ),
+      markers: markers,
+      circles: circles,
+      onMapCreated: (c) {
+        _googleMapReady = true;
+        _loadWatchdog?.cancel();
+        _loadWatchdog = null;
+        _controller = c;
+        _maybeFit();
+      },
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
     );
   }
 }

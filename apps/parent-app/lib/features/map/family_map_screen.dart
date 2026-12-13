@@ -367,7 +367,10 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     _loadWatchdog = null;
     ref.read(mapLoadFailedProvider.notifier).state = true;
     final focus = widget.focus;
-    if (focus == null || _fallbackLaunched) return;
+    // #1812 (Ahmed R3 review 7666379910): never launch an external map app automatically
+    // if the parent has already navigated away from the map route.
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    if (focus == null || _fallbackLaunched || !isCurrentRoute) return;
     _fallbackLaunched = true;
     unawaited(_openExternalOrFallback(platform, focus.position));
   }
@@ -501,7 +504,11 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       _loadWatchdog = null;
     }
 
-    final externalTarget = focus?.position ?? firstPing;
+    // #1812 (Ahmed R3 review 7666379910): never launch an arbitrary first child's pin from an
+    // unfocused multi-child map. Only expose "Open in Maps" when a child/alert is focused or
+    // the family has a single child.
+    final LatLng? externalTarget = focus?.position ??
+        (widget.overview.children.length == 1 ? firstPing : null);
     // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
     // "Open in Maps" button so the Google logo and attribution never sit under it.
     final openInMapsButtonHeight = math.max(

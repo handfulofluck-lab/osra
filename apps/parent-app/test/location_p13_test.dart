@@ -379,12 +379,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  /// #1812 (Codex review 7660706040): even after P-13 GoogleMap fires `onMapCreated` (`onMapReady`)
-  /// while tiles stay blank, `p13-map-open-external` remains reachable (>= 48 dp) and opens `geo:` or OSM.
-  /// Mutant: remove `p13-map-open-external` from `_AllChildrenP13MapState` -> finder returns 0 widgets.
-  testWidgets('#1812: P-13 Location keeps Open in Maps reachable after onMapCreated when tiles stay blank', (tester) async {
+  /// #1812 (Ahmed R3 review 7666379910): in unfocused multi-child P-13 "All" mode, withhold
+  /// any unlabelled "Open in Maps" button for `first.ping`; picking a specific child switches
+  /// to the OpenStreetMap single-child view with that child's own Directions action.
+  /// Mutant: showing `p13-map-open-external` in `_AllChildrenP13MapState` fails the findsNothing check.
+  testWidgets('#1812: P-13 All mode withholds unlabelled Open in Maps; picking a child shows that child view', (tester) async {
     final launched = <Uri>[];
-    var launcherResult = true;
     final api = buildApi();
     await tester.pumpWidget(
       ProviderScope(
@@ -399,7 +399,7 @@ void main() {
           googleMapLoadTimeoutProvider.overrideWithValue(const Duration(seconds: 2)),
           externalMapLauncherProvider.overrideWithValue((uri) async {
             launched.add(uri);
-            return launcherResult;
+            return true;
           }),
         ],
         child: MaterialApp(
@@ -418,31 +418,17 @@ void main() {
     mapWidget.onMapCreated?.call(_FakeP13GoogleMapController());
     await tester.pump(const Duration(seconds: 3));
 
-    final mapFinder = find.byKey(const ValueKey('p13AllChildrenMap'));
-    final mapRect = tester.getRect(mapFinder);
-    final action = find.byKey(const ValueKey('p13-map-open-external'));
-    expect(action, findsOneWidget);
-    final actionRect = tester.getRect(action);
-    expect(actionRect.height, greaterThanOrEqualTo(48));
-    expect(actionRect.left, greaterThanOrEqualTo(mapRect.left));
-    expect(actionRect.right, lessThanOrEqualTo(mapRect.right));
-    // UI/UX Bureau #1812 (7662502463): GoogleMap bottom padding keeps Google logo above the button.
-    // Mutant: dropping `padding:` on GoogleMap (default EdgeInsets.zero) fails this assertion.
-    expect(
-      mapWidget.padding.bottom,
-      greaterThanOrEqualTo((mapRect.bottom - actionRect.top) + 4),
-    );
+    expect(find.byKey(const ValueKey('p13-map-open-external')), findsNothing);
+    expect(mapWidget.padding, EdgeInsets.zero);
+    expect(launched, isEmpty);
 
-    await tester.tap(action);
-    await tester.pump();
-    expect(launched, hasLength(1));
-    expect(launched.single.scheme, 'geo');
-
-    launcherResult = false;
-    await tester.tap(action);
-    await tester.pump();
+    // Picking child-2 switches to the OpenStreetMap single-child view for child-2 (Sam).
+    await tester.tap(find.byKey(const ValueKey('p13Chip-child-2')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('p13AllChildrenMap')), findsNothing);
-    expect(find.byKey(const ValueKey('p13AllChildrenOsmMap')), findsOneWidget);
+    expect(find.byType(ChildLocationMap), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('p13PlaceCard')), matching: find.textContaining('Sam')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p13DirectionsButton')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

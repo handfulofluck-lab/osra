@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
 import 'package:familyshield_parent/features/map/location_p13_screen.dart';
@@ -166,7 +167,8 @@ void main() {
       expect(find.byType(fm.FlutterMap), findsOneWidget);
       expect(launched, hasLength(1));
       expect(launched.single.scheme, 'geo');
-      expect(launched.single.queryParameters['q'], contains('25.1121357,55.1921357'));
+      // Ahmed R3 review #1822 (non-blocking #3): exact `q` check catches any child-name leak.
+      expect(launched.single.queryParameters['q'], '25.1121357,55.1921357(Map preview)');
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -237,7 +239,7 @@ void main() {
       await tester.pump();
       expect(launched, hasLength(1));
       expect(launched.single.scheme, 'geo');
-      expect(launched.single.queryParameters['q'], contains('25.1121357,55.1921357'));
+      expect(launched.single.queryParameters['q'], '25.1121357,55.1921357(Map preview)');
 
       // If no external map app handles `geo:`, tapping falls back in-app to OpenStreetMap.
       launcherResult = false;
@@ -245,6 +247,170 @@ void main() {
       await tester.pump();
       expect(find.byType(GoogleMap), findsNothing);
       expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  /// #1812 (Ahmed R3 review 7666379910): in an unfocused multi-child Family map, withhold
+  /// "Open in Maps" so the parent can never be sent to an unlabelled arbitrary first child's pin;
+  /// when focused on the second child, open that exact child's coordinates (never the first child's).
+  /// Mutant: reverting `externalTarget` to `focus?.position ?? firstPing` fails the unfocused check.
+  testWidgets('#1812: unfocused 2-child Family map withholds Open in Maps; focused 2nd child opens 2nd child coords', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final launched = <Uri>[];
+    final ping1 = LocationPing(
+      deviceId: 'dev-1',
+      lat: 10.1111,
+      lng: 20.2222,
+      accuracyM: 15,
+      timestamp: DateTime.utc(2026, 12, 13, 8, 0),
+    );
+    final ping2 = LocationPing(
+      deviceId: 'dev-2',
+      lat: 30.1234,
+      lng: 40.5678,
+      accuracyM: 20,
+      timestamp: DateTime.utc(2026, 12, 13, 8, 5),
+    );
+    try {
+      // 1. Unfocused 2-child FamilyMapScreen: button withheld, zero GoogleMap padding, watchdog does not launch.
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+          p13LocationEnabledProvider.overrideWithValue(false),
+          locationProvider('child-1').overrideWith((_) async => ping1),
+          geofencesProvider('child-1').overrideWith((_) async => const []),
+          locationProvider('child-2').overrideWith((_) async => ping2),
+          geofencesProvider('child-2').overrideWith((_) async => const []),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(milliseconds: 50)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: localizedTestApp(const FamilyMapScreen()),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      final unfocusedMap = tester.widget<GoogleMap>(find.byType(GoogleMap));
+      expect(find.byKey(const ValueKey('family-map-open-external')), findsNothing);
+      expect(unfocusedMap.padding, EdgeInsets.zero);
+
+      // Watchdog timeout falls back to OSM showing all children without opening an external app.
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump();
+      expect(find.byType(fm.FlutterMap), findsOneWidget);
+      expect(launched, isEmpty);
+
+      // 2. Focused on child-2 in the same 2-child family: opens child-2's exact coords, never child-1's.
+      const focusChild2 = MapFocus(
+        position: LatLng(30.1234, 40.5678),
+        label: 'Sam',
+        accuracyM: 20,
+        isAlert: false,
+        childId: 'child-2',
+      );
+      await tester.pumpWidget(ProviderScope(
+        key: const ValueKey('focused-child-2'),
+        overrides: [
+          apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+          p13LocationEnabledProvider.overrideWithValue(false),
+          locationProvider('child-1').overrideWith((_) async => ping1),
+          geofencesProvider('child-1').overrideWith((_) async => const []),
+          locationProvider('child-2').overrideWith((_) async => ping2),
+          geofencesProvider('child-2').overrideWith((_) async => const []),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(milliseconds: 50)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: localizedTestApp(const FamilyMapScreen(focus: focusChild2)),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      final focusedMap = tester.widget<GoogleMap>(find.byType(GoogleMap));
+      focusedMap.onMapCreated?.call(_FakeGoogleMapController());
+      await tester.pump(const Duration(milliseconds: 80));
+
+      final action = find.byKey(const ValueKey('family-map-open-external'));
+      expect(action, findsOneWidget);
+      await tester.tap(action);
+      await tester.pump();
+      expect(launched, hasLength(1));
+      expect(launched.single.scheme, 'geo');
+      expect(launched.single.queryParameters['q'], '30.1234,40.5678(Map preview)');
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  /// #1812 (Ahmed R3 review 7666379910, should-fix): if the parent navigates away before the
+  /// 6-second watchdog fires, do not auto-launch an external map app in the background.
+  /// Mutant: removing `ModalRoute.of(context)?.isCurrent` check causes `launched` to be non-empty.
+  testWidgets('#1812: watchdog does not auto-launch external Maps after parent leaves the map route', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final launched = <Uri>[];
+    final navKey = GlobalKey<NavigatorState>();
+    try {
+      const focus = MapFocus(
+        position: LatLng(25.1121357, 55.1921357),
+        label: 'Alex',
+        accuracyM: 12,
+        isAlert: false,
+        childId: 'child-1',
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
+          p13LocationEnabledProvider.overrideWithValue(false),
+          locationProvider('child-1').overrideWith((_) async => null),
+          geofencesProvider('child-1').overrideWith((_) async => const []),
+          locationProvider('child-2').overrideWith((_) async => null),
+          geofencesProvider('child-2').overrideWith((_) async => const []),
+          mapAvailableProvider.overrideWith((ref) {
+            final failed = ref.watch(mapLoadFailedProvider);
+            return (_) => !failed;
+          }),
+          googleMapLoadTimeoutProvider.overrideWithValue(const Duration(milliseconds: 50)),
+          externalMapLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: MaterialApp(
+          navigatorKey: navKey,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(focus: focus),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byType(GoogleMap), findsOneWidget);
+
+      // Push another screen on top of the map before the watchdog expires.
+      navKey.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Other screen'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+
+      expect(find.text('Other screen'), findsOneWidget);
+      expect(launched, isEmpty);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
