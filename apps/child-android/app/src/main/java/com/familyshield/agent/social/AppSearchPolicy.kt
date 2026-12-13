@@ -80,6 +80,7 @@ object AppSearchPolicy {
         val hasResultsIndicator: Boolean,
         val resultsTitleCandidates: List<String> = emptyList(),
         val googleDirectQuery: String?,
+        val googleDirectTitle: String? = null,
     )
 
     private val googleAppSearchBoxIds = setOf(
@@ -616,37 +617,24 @@ object AppSearchPolicy {
     /**
      * Path B for the Google app (`com.google.android.googlequicksearchbox`):
      * When the child is viewing loaded Google results directly inside the Google app (no focused search input),
-     * read either a corroborated Google results `WebView` title or an unfocused Google search pill paired with
-     * a loaded `WebView` results view. Never fires on the Discover home feed or bare Google homepage.
+     * require a visible `WebView` carrying a corroborated Google results title (`SearchQueryPolicy.resultsTitleSearch`
+     * with `expectedEngine = "google"`). Never accepts an editable search box paired with an unrelated `WebView`
+     * or bare Discover homepage.
      */
-    fun googleAppDirectSearch(nodes: List<NodeSnapshot>): String? {
-        var hasVisibleWebView = false
+    fun googleAppDirectSearch(nodes: List<NodeSnapshot>): String? =
+        googleAppDirectSearchWithTitle(nodes)?.first
+
+    private fun googleAppDirectSearchWithTitle(nodes: List<NodeSnapshot>): Pair<String, String>? {
         for (node in nodes) {
             if (!node.isVisibleToUser) continue
             val cls = node.className.orEmpty()
             if (cls == "android.webkit.WebView" || cls.endsWith(".WebView")) {
-                hasVisibleWebView = true
                 for (title in listOfNotNull(node.text, node.contentDescription)) {
-                    SearchQueryPolicy.resultsTitleSearch(title, expectedEngine = "google")?.let { return it.query }
+                    val parsed = SearchQueryPolicy.resultsTitleSearch(title, expectedEngine = "google") ?: continue
+                    val normalizedTitle = normalizeResultsTitleCandidate(title) ?: continue
+                    return parsed.query to normalizedTitle
                 }
             }
-        }
-        if (!hasVisibleWebView) return null
-
-        for (node in nodes) {
-            if (!node.isVisibleToUser || node.isFocused || node.isPassword || isPasswordInputType(node.inputType)) continue
-            val localId = localViewId(node.viewId)
-            val isGooglePill = localId in googleAppSearchBoxIds ||
-                SearchQueryPolicy.isWebSearchBoxRole(
-                    viewId = node.viewId,
-                    roleDescription = node.roleDescription,
-                    hint = node.hintText,
-                    contentDescription = node.contentDescription,
-                )
-            if (!isGooglePill) continue
-            val raw = node.text?.trim().orEmpty()
-            if (raw.isEmpty() || "://" in raw) continue
-            validAppQuery(raw, node.hintText)?.let { return it }
         }
         return null
     }
@@ -816,8 +804,8 @@ object AppSearchPolicy {
             }
         }
 
-        val googleDirect = if (target is Target.GoogleApp && focusedField == null) {
-            googleAppDirectSearch(nodes)
+        val googleDirectMatch = if (target is Target.GoogleApp && focusedField == null) {
+            googleAppDirectSearchWithTitle(nodes)
         } else {
             null
         }
@@ -829,7 +817,8 @@ object AppSearchPolicy {
             sameEditableStillPresent = sameEditableStillPresent,
             hasResultsIndicator = hasResultsIndicator,
             resultsTitleCandidates = resultsTitles,
-            googleDirectQuery = googleDirect,
+            googleDirectQuery = googleDirectMatch?.first,
+            googleDirectTitle = googleDirectMatch?.second,
         )
     }
 

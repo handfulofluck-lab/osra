@@ -1049,4 +1049,127 @@ class AppAndGoogleSearch1815Test {
             }
         }
     }
+
+    @Test
+    fun `google editable draft with unrelated WebView and generic pre-existing suggestion preview stay silent on blur`() {
+        Mockito.mockStatic(Log::class.java).use {
+            // Case 1: Google app editable search field + pre-existing unrelated WebView unchanged before & after blur -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+                val unrelatedWebView = mockNode(
+                    pkg = pkg,
+                    className = "android.webkit.WebView",
+                    text = "Discover News",
+                )
+                val focusedBox = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_box",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedBox),
+                    { mockNode(pkg, children = listOf(focusedBox, unrelatedWebView)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedBox = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_box",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedBox, unrelatedWebView)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedBox, unrelatedWebView)) },
+                    nowMs = 2_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("Google editable draft + unrelated WebView must NOT emit on blur", 0, posted.size)
+            }
+
+            // Case 2: generic app showing a suggestion preview while typing; blurring without click/results -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = "com.example.previewapp"
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                val suggestionPreview = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_suggestion_preview",
+                    className = "android.widget.TextView",
+                    text = "winter coats sale",
+                    focused = false,
+                    editable = false,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, suggestionPreview)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "winter coats",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, suggestionPreview)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("unchanged pre-existing suggestion preview must NOT emit on blur", 0, posted.size)
+
+                // Positive control: explicit click on that suggestion then blur captures the selected suggestion once.
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, suggestionPreview)) },
+                    nowMs = 4_000L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_VIEW_CLICKED, source = suggestionPreview),
+                    { null },
+                    nowMs = 4_200L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, suggestionPreview)) },
+                    nowMs = 4_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("explicit suggestion click must capture selected suggestion once", 1, posted.size)
+                assertEquals("in_app", posted[0].engine)
+                assertEquals("winter coats sale", posted[0].query)
+            }
+        }
+    }
 }

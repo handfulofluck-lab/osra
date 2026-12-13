@@ -36,6 +36,7 @@ class AppSearchTracker(
         var viewId: String?,
         var updatedAtMs: Long,
         val visibleResultsTitlesWhileFocused: MutableSet<String> = HashSet(),
+        val visibleEchoesWhileFocused: MutableSet<String> = HashSet(),
         var submitClickAtMs: Long? = null,
         var clickedQuery: String? = null,
     )
@@ -122,6 +123,7 @@ class AppSearchTracker(
             } else {
                 val visibleTitlesNow = observation.resultsTitleCandidates
                     .mapNotNull(AppSearchPolicy::normalizeResultsTitleCandidate)
+                val visibleEchoesNow = observation.unfocusedSearchEchoes.map { it.lowercase() }
                 val existing = activeDraft
                 if (existing != null && existing.packageId == packageId) {
                     val queryChanged = existing.query != q
@@ -130,6 +132,7 @@ class AppSearchTracker(
                     existing.viewId = observation.focusedSearchField.viewId
                     existing.updatedAtMs = nowMs
                     existing.visibleResultsTitlesWhileFocused.addAll(visibleTitlesNow)
+                    existing.visibleEchoesWhileFocused.addAll(visibleEchoesNow)
                     // Only clear a pending submit/suggestion click when the query or field actually changed;
                     // an identical focused redraw before blur preserves the click and its original expiry.
                     if (queryChanged || fieldChanged) {
@@ -147,6 +150,7 @@ class AppSearchTracker(
                         viewId = observation.focusedSearchField.viewId,
                         updatedAtMs = nowMs,
                         visibleResultsTitlesWhileFocused = visibleTitlesNow.toMutableSet(),
+                        visibleEchoesWhileFocused = visibleEchoesNow.toMutableSet(),
                     )
                 }
             }
@@ -160,33 +164,49 @@ class AppSearchTracker(
             val echoes = observation.unfocusedSearchEchoes
                 .filter { it.startsWith(draft.query, ignoreCase = true) }
             val expandedEcho = echoes.filter { it.length > draft.query.length }.minByOrNull { it.length }
+            val newExpandedEcho = echoes
+                .filter { it.length > draft.query.length && it.lowercase() !in draft.visibleEchoesWhileFocused }
+                .minByOrNull { it.length }
             val exactEcho = echoes.any { it.length == draft.query.length }
             val queryCorrelatedResults = AppSearchPolicy.hasQueryCorrelatedResults(
                 draftQuery = draft.query,
                 resultsTitleCandidates = observation.resultsTitleCandidates,
                 previouslyVisibleTitles = draft.visibleResultsTitlesWhileFocused,
             )
+            val freshGoogleDirect = observation.googleDirectQuery?.takeIf {
+                observation.googleDirectTitle == null ||
+                    observation.googleDirectTitle !in draft.visibleResultsTitlesWhileFocused
+            }
 
             val confirmedQuery: String? = when {
                 // Independent explicit submit or suggestion click.
                 hadSubmitClick -> {
                     draft.clickedQuery
+                        ?: newExpandedEcho
                         ?: expandedEcho
                         ?: if (exactEcho) draft.query else draft.query
                 }
-                // Tapped suggestion expanded the query in the search bar / results header.
-                expandedEcho != null -> expandedEcho
-                // Exact same editable search field remained visible unfocused with unchanged text:
-                // NEVER emit from pre-existing or newly visible bare TabLayout/TabWidget/WebView panels;
-                // require either a NEW recognized results-title format matching the exact normalized query
-                // or corroborated Google app direct results.
+                // Exact same editable search field remained visible unfocused:
+                // NEVER emit from pre-existing suggestion previews or unrelated/pre-existing WebViews/tabs;
+                // require a NEW recognized results-title format matching the exact normalized query
+                // (or a fresh corroborated Google app results title).
                 observation.sameEditableStillPresent -> {
-                    if (exactEcho && queryCorrelatedResults) {
-                        draft.query
-                    } else if (observation.googleDirectQuery != null &&
-                        observation.googleDirectQuery.equals(draft.query, ignoreCase = true)
-                    ) {
-                        observation.googleDirectQuery
+                    when {
+                        exactEcho && queryCorrelatedResults -> draft.query
+                        newExpandedEcho != null && AppSearchPolicy.hasQueryCorrelatedResults(
+                            draftQuery = newExpandedEcho,
+                            resultsTitleCandidates = observation.resultsTitleCandidates,
+                            previouslyVisibleTitles = draft.visibleResultsTitlesWhileFocused,
+                        ) -> newExpandedEcho
+                        freshGoogleDirect != null && freshGoogleDirect.equals(draft.query, ignoreCase = true) ->
+                            freshGoogleDirect
+                        else -> null
+                    }
+                }
+                // Search EditText was replaced by a non-editable results screen echoing a NEW expanded suggestion.
+                newExpandedEcho != null -> {
+                    if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults) {
+                        newExpandedEcho
                     } else {
                         null
                     }
@@ -199,14 +219,14 @@ class AppSearchTracker(
                         null
                     }
                 }
-                // Google app direct results screen immediately after draft field closed.
-                observation.googleDirectQuery != null -> observation.googleDirectQuery
+                // Google app corroborated direct results screen immediately after draft field closed.
+                freshGoogleDirect != null -> freshGoogleDirect
                 else -> null
             }
 
             if (confirmedQuery != null) {
                 activeDraft = null
-                val finalSource = if (target is AppSearchPolicy.Target.GoogleApp && !hadSubmitClick && observation.googleDirectQuery != null && !exactEcho && expandedEcho == null) {
+                val finalSource = if (target is AppSearchPolicy.Target.GoogleApp && !hadSubmitClick && freshGoogleDirect != null && !exactEcho && newExpandedEcho == null) {
                     SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_RESULTS
                 } else {
                     draft.source
