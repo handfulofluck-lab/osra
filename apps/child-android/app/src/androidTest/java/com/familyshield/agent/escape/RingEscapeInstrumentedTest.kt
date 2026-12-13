@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 /**
  * #741: on-emulator child-escape instrumentation tests for the Ring screen
@@ -152,11 +153,14 @@ class RingEscapeInstrumentedTest {
         val backText = targetContext.getString(R.string.pin_gate_back)
         val pkg = targetContext.packageName
 
+        val stopLabelPattern = Pattern.compile(Pattern.quote(stopLabel), Pattern.CASE_INSENSITIVE)
+
         startRingAndAwaitActivity()
 
         // 1. Tap Stop -> opens TamperGuardActivity; submit wrong code -> alarm keeps ringing.
+        // Material buttons render uppercase by default, so match case-insensitively.
         val guardAfterWrong = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
-            val stopBtn = device.wait(Until.findObject(By.pkg(pkg).text(stopLabel)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+            val stopBtn = device.wait(Until.findObject(By.pkg(pkg).text(stopLabelPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
             assertNotNull("Stop ringing button must be present on RingActivity", stopBtn)
             stopBtn.click()
         }
@@ -183,7 +187,7 @@ class RingEscapeInstrumentedTest {
 
         // 3. Tap Stop again and enter the valid parent code -> stops Ringer and dismisses RingActivity.
         val guardForStop = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
-            val stopBtn = device.wait(Until.findObject(By.pkg(pkg).text(stopLabel)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+            val stopBtn = device.wait(Until.findObject(By.pkg(pkg).text(stopLabelPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
             assertNotNull("Stop ringing button must be present after returning to RingActivity", stopBtn)
             stopBtn.click()
         }

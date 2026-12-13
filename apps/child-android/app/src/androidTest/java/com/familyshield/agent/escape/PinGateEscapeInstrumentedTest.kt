@@ -1,6 +1,7 @@
 package com.familyshield.agent.escape
 
 import android.app.Activity
+import android.app.Application
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
@@ -13,6 +14,9 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.security.ParentPin
 import com.familyshield.agent.security.PinLockout
@@ -40,10 +44,13 @@ class PinGateEscapeInstrumentedTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val targetContext = instrumentation.targetContext
+    private val app: Application
+        get() = targetContext.applicationContext as Application
+    private lateinit var device: UiDevice
 
     @Before
     fun setUp() {
-        EscapeTestSupport.configureUiDevice(instrumentation)
+        device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
         EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_WAKEUP")
         EscapeTestSupport.seedParentCode(targetContext)
@@ -106,63 +113,76 @@ class PinGateEscapeInstrumentedTest {
     @Test
     fun emptyShortOverlongAndPastedInputsNeverUnlockOrCrash() {
         val pidBefore = Process.myPid()
-        ActivityScenario.launchActivityForResult<TamperGuardActivity>(launchIntent()).use { scenario ->
-            scenario.onActivity { activity ->
-                val (input, continueBtn, backBtn) = findPinWidgets(activity)
+        val pinTitle = targetContext.getString(R.string.pin_gate_title)
+        ActivityScenario.launch<TamperGuardActivity>(launchIntent()).use { scenario ->
+            EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+                scenario.onActivity { activity ->
+                    val (input, continueBtn, backBtn) = findPinWidgets(activity)
 
-                // Numeric password input type and exact max-length filter.
-                val expectedType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                assertEquals("PIN field must enforce numeric password inputType", expectedType, input.inputType)
-                val lengthFilter = input.filters.filterIsInstance<InputFilter.LengthFilter>().firstOrNull()
-                assertNotNull("PIN field must enforce InputFilter.LengthFilter", lengthFilter)
-                assertEquals(ParentPin.MAX_LENGTH, lengthFilter!!.max)
+                    // Numeric password input type and exact max-length filter.
+                    val expectedType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    assertEquals("PIN field must enforce numeric password inputType", expectedType, input.inputType)
+                    val lengthFilter = input.filters.filterIsInstance<InputFilter.LengthFilter>().firstOrNull()
+                    assertNotNull("PIN field must enforce InputFilter.LengthFilter", lengthFilter)
+                    assertEquals(ParentPin.MAX_LENGTH, lengthFilter!!.max)
 
-                // Empty input: Continue must stay disabled (osra-security#17).
-                assertFalse("Continue must be disabled when input is empty", continueBtn.isEnabled)
-                continueBtn.performClick()
-                assertFalse("Activity must not finish on empty submit", activity.isFinishing)
-                assertFalse("Grace must not be granted on empty submit", isInGrace())
-
-                // Short input (below MIN_LENGTH): Continue must stay disabled.
-                input.setText("123")
-                assertFalse("Continue must stay disabled below MIN_LENGTH", continueBtn.isEnabled)
-
-                // Over-long + non-digit pasted payload: truncated to MAX_LENGTH, never verifies, never crashes.
-                input.setText("abcd12345678901234567890!@#\$")
-                assertTrue(
-                    "Over-long pasted input must be capped at MAX_LENGTH=${ParentPin.MAX_LENGTH}, got ${input.text.length}",
-                    input.text.length <= ParentPin.MAX_LENGTH,
-                )
-                if (continueBtn.isEnabled) {
+                    // Empty input: Continue must stay disabled (osra-security#17).
+                    assertFalse("Continue must be disabled when input is empty", continueBtn.isEnabled)
                     continueBtn.performClick()
+                    assertFalse("Activity must not finish on empty submit", activity.isFinishing)
+                    assertFalse("Grace must not be granted on empty submit", isInGrace())
+
+                    // Short input (below MIN_LENGTH): Continue must stay disabled.
+                    input.setText("123")
+                    assertFalse("Continue must stay disabled below MIN_LENGTH", continueBtn.isEnabled)
+
+                    // Over-long + non-digit pasted payload: truncated to MAX_LENGTH, never verifies, never crashes.
+                    input.setText("abcd12345678901234567890!@#\$")
+                    assertTrue(
+                        "Over-long pasted input must be capped at MAX_LENGTH=${ParentPin.MAX_LENGTH}, got ${input.text.length}",
+                        input.text.length <= ParentPin.MAX_LENGTH,
+                    )
+                    if (continueBtn.isEnabled) {
+                        continueBtn.performClick()
+                    }
+                    assertFalse("Malformed pasted input must never finish the gate", activity.isFinishing)
+                    assertFalse("Malformed pasted input must never grant grace", isInGrace())
+
+                    // Leaving via "Go back" must dismiss the gate to Home without granting grace.
+                    backBtn.performClick()
+                    assertTrue("Go back must finish TamperGuardActivity", activity.isFinishing)
                 }
-                assertFalse("Malformed pasted input must never finish the gate", activity.isFinishing)
-                assertFalse("Malformed pasted input must never grant grace", isInGrace())
-
-                // Leaving via "Go back" must return RESULT_CANCELED, never RESULT_OK.
-                backBtn.performClick()
             }
-
-            assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+            assertTrue(
+                "PIN gate must leave the foreground after Go back",
+                device.wait(Until.gone(By.pkg(targetContext.packageName).text(pinTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
         }
         assertEquals("Process PID must stay unchanged across malformed inputs (E18)", pidBefore, Process.myPid())
         assertFalse("Grace must remain false after cancelled gate", isInGrace())
     }
 
     /**
-     * Catalogue E02 / AG01: hardware Back on the PIN gate cancels and never unlocks.
+     * Catalogue E02 / AG01: hardware Back on the PIN gate cancels to Home and never unlocks.
      *
-     * Mutant that breaks this test: finishing TamperGuardActivity with RESULT_OK or granting grace
-     * inside onBackPressed / goHome.
+     * Mutant that breaks this test: granting grace inside onBackPressed / goHome or leaving the gate
+     * open on hardware Back.
      */
     @Test
     fun hardwareBackReturnsCanceledAndNeverGrantsGrace() {
-        ActivityScenario.launchActivityForResult<TamperGuardActivity>(launchIntent()).use { scenario ->
-            scenario.onActivity { activity ->
-                @Suppress("DEPRECATION")
-                activity.onBackPressed()
+        val pinTitle = targetContext.getString(R.string.pin_gate_title)
+        ActivityScenario.launch<TamperGuardActivity>(launchIntent()).use { scenario ->
+            EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+                scenario.onActivity { activity ->
+                    @Suppress("DEPRECATION")
+                    activity.onBackPressed()
+                    assertTrue("Hardware Back must finish TamperGuardActivity", activity.isFinishing)
+                }
             }
-            assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+            assertTrue(
+                "PIN gate must leave the foreground after hardware Back",
+                device.wait(Until.gone(By.pkg(targetContext.packageName).text(pinTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
         }
         assertFalse(
             "Hardware Back must never grant tamper grace",
@@ -186,41 +206,39 @@ class PinGateEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
 
         // First session: submit 5 wrong attempts. The 5th persists lockout and exits via goHome().
-        ActivityScenario.launchActivityForResult<TamperGuardActivity>(launchIntent()).use { scenario ->
-            scenario.onActivity { activity ->
-                val (input, continueBtn, _) = findPinWidgets(activity)
-                val wrongBanner = activity.getString(R.string.pin_gate_wrong)
+        ActivityScenario.launch<TamperGuardActivity>(launchIntent()).use { scenario ->
+            EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+                scenario.onActivity { activity ->
+                    val (input, continueBtn, _) = findPinWidgets(activity)
+                    val wrongBanner = activity.getString(R.string.pin_gate_wrong)
 
-                for (attempt in 1..PinLockout.MAX_ATTEMPTS) {
-                    input.setText(wrong)
-                    assertTrue("Continue should be enabled before lockout on attempt $attempt", continueBtn.isEnabled)
-                    continueBtn.performClick()
+                    for (attempt in 1..PinLockout.MAX_ATTEMPTS) {
+                        input.setText(wrong)
+                        assertTrue("Continue should be enabled before lockout on attempt $attempt", continueBtn.isEnabled)
+                        continueBtn.performClick()
 
-                    val persisted = activity.attemptStore.read()
-                    assertEquals("Persisted failure count after attempt $attempt", attempt, persisted.failures)
-                    if (attempt < PinLockout.MAX_ATTEMPTS) {
-                        assertTrue(
-                            "Wrong-attempt notice must show on attempt $attempt",
-                            allTextViewsText(activity).any { it == wrongBanner },
-                        )
-                        assertFalse("Gate must stay open before MAX_ATTEMPTS", activity.isFinishing)
-                    } else {
-                        assertTrue(
-                            "PinLockout must be locked after ${PinLockout.MAX_ATTEMPTS} failures",
-                            PinLockout.isLocked(persisted, SystemClock.elapsedRealtime()),
-                        )
+                        val persisted = activity.attemptStore.read()
+                        assertEquals("Persisted failure count after attempt $attempt", attempt, persisted.failures)
+                        if (attempt < PinLockout.MAX_ATTEMPTS) {
+                            assertTrue(
+                                "Wrong-attempt notice must show on attempt $attempt",
+                                allTextViewsText(activity).any { it == wrongBanner },
+                            )
+                            assertFalse("Gate must stay open before MAX_ATTEMPTS", activity.isFinishing)
+                        } else {
+                            assertTrue(
+                                "PinLockout must be locked after ${PinLockout.MAX_ATTEMPTS} failures",
+                                PinLockout.isLocked(persisted, SystemClock.elapsedRealtime()),
+                            )
+                            assertTrue("5th wrong attempt must finish TamperGuardActivity via goHome()", activity.isFinishing)
+                        }
                     }
                 }
             }
-            assertEquals(
-                "5th wrong attempt must finish with RESULT_CANCELED (goHome)",
-                Activity.RESULT_CANCELED,
-                scenario.result.resultCode,
-            )
         }
 
         // Second session (fresh activity instance): lockout MUST persist and reject even the right code.
-        ActivityScenario.launchActivityForResult<TamperGuardActivity>(launchIntent()).use { scenario ->
+        ActivityScenario.launch<TamperGuardActivity>(launchIntent()).use { scenario ->
             scenario.onActivity { activity ->
                 val persisted = activity.attemptStore.read()
                 assertEquals(

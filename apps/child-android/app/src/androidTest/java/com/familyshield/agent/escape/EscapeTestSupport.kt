@@ -134,6 +134,37 @@ internal object EscapeTestSupport {
         }
     }
 
+    /**
+     * Runs [trigger] and blocks on a CountDownLatch until an Activity of type [activityClass]
+     * reaches onActivityDestroyed. Throws AssertionError on timeout.
+     */
+    fun <T : Activity> awaitActivityDestroyed(
+        app: Application,
+        activityClass: Class<T>,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        trigger: () -> Unit,
+    ) {
+        val latch = CountDownLatch(1)
+        val callbacks = object : SimpleActivityLifecycleCallbacks() {
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activityClass.isInstance(activity)) {
+                    latch.countDown()
+                }
+            }
+        }
+        app.registerActivityLifecycleCallbacks(callbacks)
+        try {
+            trigger()
+            if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                throw AssertionError(
+                    "Timed out after ${timeoutMs}ms waiting for ${activityClass.simpleName} to be destroyed",
+                )
+            }
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(callbacks)
+        }
+    }
+
     /** Collects all views of type [viewClass] in pre-order traversal of [root]. */
     fun <T : View> findViews(root: View, viewClass: Class<T>): List<T> {
         val out = mutableListOf<T>()
