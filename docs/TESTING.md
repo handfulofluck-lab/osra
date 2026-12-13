@@ -1623,6 +1623,10 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+For #1805, use the [signed staging command fetch probe](../apps/child-ios/QA-IOS.md#signed-staging-command-fetch-probe-1805)
+to measure extension entry and authenticated peek on the leased synthetic iPhone. The SwiftPM tests
+cover routing and the peek request. The signed run supplies the device evidence.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.

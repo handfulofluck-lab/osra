@@ -89,6 +89,26 @@ public enum AgentIdentityStore {
         )
     }
 
+    /// Reads only the fields and device credential needed by the signed staging fetch probe.
+    /// The host remains responsible for migration and any change to the pairing.
+    static func commandFetchProbeIdentity() -> CommandFetchProbe.Identity {
+        guard let url = storedServer(), CommandFetchProbe.isStagingServer(url),
+              let defaults = UserDefaults(suiteName: suiteName),
+              let deviceId = defaults.string(forKey: Keys.deviceId), !deviceId.isEmpty,
+              let childId = defaults.string(forKey: Keys.childId), !childId.isEmpty
+        else { return .unavailable }
+        guard let token = secrets.read(Keys.deviceToken), !token.isEmpty
+        else { return .credentialUnavailable }
+        return .paired(AgentIdentity(
+            apiBaseURL: url,
+            deviceToken: token,
+            deviceId: deviceId,
+            childId: childId,
+            familyId: defaults.string(forKey: Keys.familyId) ?? "",
+            hmacSecret: nil
+        ))
+    }
+
     /// The pairing HMAC secret, if any. Read by `AlertReporter` in the app and the extensions.
     public static func hmacSecret() -> String? {
         migrateLegacySecrets()

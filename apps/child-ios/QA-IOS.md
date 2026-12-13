@@ -108,6 +108,42 @@ pairing-approval change lands, so it isn't ported twice.
   - a wake whose drain runs past 25 s answers iOS `.failed` (the handler is in the App target, so no test pins
     it; Claude on #388), and the next wake drains what was left.
 
+### Signed staging command fetch probe (#1805)
+
+Use the leased synthetic iPhone on an exact signed staging build. For this build only, set
+`OSRA_API_BASE=https://api.staging.osratech.com` and
+`OSRA_COMMAND_FETCH_PROBE_ENABLED=YES`. Pair to the synthetic staging family and record the
+installed build, staging API revision, and test start time. The same RingService App Group and
+provisioning profile are used for this entry and fetch check.
+
+Queue a harmless Locate command for the synthetic enrollment with the phone out of the foreground.
+Have the staging push operator send the visible APNs test alert below to that enrollment only. Set
+`apns-topic` to `com.osratech.child` and `apns-push-type` to `alert`.
+
+```json
+{
+  "aps": {
+    "alert": {
+      "title": "OSRA Kids staging check",
+      "body": "Checking if OSRA can reach this phone."
+    },
+    "mutable-content": 1
+  },
+  "command_fetch_probe": "1"
+}
+```
+
+Use the same fixture for foreground, after dismissing the app from the switcher, and after restarting
+before and after first unlock. Record actual notification delivery, the `CommandFetchProbe` entry and
+outcome lines, and the Parent command state. `fetched_pending` shows that the authenticated peek saw
+a pending command. `fetched_empty` shows that a request succeeded with an empty queue. If the
+extension runs before first unlock, record any `credential_unavailable` or `identity_unavailable`
+outcome. A missing entry is a separate result. An HTTP redirect is reported as `fetch_failed`.
+
+The peek may refresh the server's device activity timestamp. It leaves the command pending and
+performs neither an apply nor an acknowledgment. Record both of those later rows separately. Clear
+the temporary fixture and restore the phone's found state before returning the lease.
+
 ## Location (added 2026-10-25, roadmap 5.5 PR E, #372)
 
 On the contract the Android agent already uses; no server change.
