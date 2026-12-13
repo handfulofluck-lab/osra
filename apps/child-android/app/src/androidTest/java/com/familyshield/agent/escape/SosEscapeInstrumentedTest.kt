@@ -12,6 +12,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
@@ -62,6 +63,7 @@ class SosEscapeInstrumentedTest {
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
+        SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
     }
 
     @After
@@ -174,10 +176,29 @@ class SosEscapeInstrumentedTest {
             )
         }
         val sosVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(needHelpText)), 5_000L)
-        assertTrue(
-            "SosActivity must remain reachable over active Device Lock (AQ01; currentPkg=${device.currentPackageName})",
-            sosVisible,
-        )
+        if (!sosVisible) {
+            val focusDump = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                    .lineSequence()
+                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+                    .map { it.trim() }
+                    .take(4)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
+            val visibleTexts = runCatching {
+                device.findObjects(By.pkg(ownPkg))
+                    .mapNotNull { it.text?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                    .distinct()
+                    .take(6)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
+            throw AssertionError(
+                "SosActivity must remain reachable over active Device Lock " +
+                    "(AQ01; currentPkg=${device.currentPackageName}, lockShowing=${LockActivity.isShowing}, " +
+                    "sosFinishing=${sosActivity.isFinishing}, sosDestroyed=${sosActivity.isDestroyed}, " +
+                    "texts=[$visibleTexts], focus=[$focusDump])",
+            )
+        }
         device.waitForIdle()
         assertFalse("SosActivity must not be finished/covered while active", sosActivity.isFinishing)
         assertTrue("LockState must stay active while SosActivity is open", LockState.isActive(app))
