@@ -561,6 +561,9 @@ void main() {
           const AlertsScreen(),
           matrix: matrix,
           api: sosApi(),
+          overrides: [
+            mapAvailableProvider.overrideWithValue((_) => true),
+          ],
         );
 
         await tester.tap(find.byType(AlertTile).first);

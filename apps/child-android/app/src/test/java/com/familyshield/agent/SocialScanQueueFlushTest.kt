@@ -83,6 +83,28 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
+    fun `an invalidated caller is refused after waiting for the queue lock`() = runBlocking {
+        // Mutant: omitting isValid inside the queue mutex lets the second caller insert after invalidation.
+        val dao = FakePendingScanDao(gateInsert = true)
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val first = launch {
+            queue.enqueueDurable("whatsapp", "Alex", "first", source = "notification", occurrenceId = "n-1")
+        }
+        dao.insertStarted.await()
+        var secondResult: Boolean? = null
+        val second = launch {
+            secondResult = queue.enqueueDurable("whatsapp", "Alex", "second", source = "notification", occurrenceId = "n-2", isValid = { false })
+        }
+        yield()
+        dao.releaseInsert.complete(Unit)
+        first.join()
+        second.join()
+
+        assertTrue(secondResult == false)
+        assertEquals(listOf("first"), dao.rows().map { it.text })
+    }
+
+    @Test
     fun `caller cancellation leaves the row queued instead of looking empty`() = runBlocking {
         val dao = FakePendingScanDao(
             initialRows = listOf(scan()),
@@ -280,6 +302,56 @@ class SocialScanQueueFlushTest {
         assertEquals("durable occurrence key prevents duplicate queued row after restart", 1, dao.rows().size)
     }
 
+    @Test
+    fun `screen occurrence uses ordinary inserts and no permanent marker after restart`() = runBlocking {
+        // Mutant: routing screen IDs to insertOnce suppresses this direct queue replay permanently.
+        // SeenTracker owns actual viewport redraw suppression; this control isolates the queue boundary.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val now = System.currentTimeMillis()
+        val firstQueue = queue(dao, posts)
+        assertTrue(firstQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now, source = "screen", occurrenceId = "chat:one"))
+        firstQueue.flush()
+        assertEquals(0, dao.rows().size)
+        assertEquals(1, posts.size)
+
+        val restartedQueue = queue(dao, posts)
+        assertTrue(restartedQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now + 1_000L, source = "screen", occurrenceId = "chat:one"))
+        restartedQueue.flush()
+        assertEquals(0, dao.rows().size)
+        assertEquals("screen ID never becomes a permanent queue marker", 2, posts.size)
+        assertEquals(emptySet<String>(), dao.markerIds())
+    }
+
+    @Test
+    fun `permanent markers require unique SMS or positive timestamp notification identity`() = runBlocking {
+        // Mutant: the old nonblank-ID branch marks all five rows instead of only SMS and the timestamped notification.
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val signature = "a".repeat(64)
+        val timestamped = "0|com.whatsapp|1|null|10123:1000:0:$signature"
+        val fallback = "0|com.whatsapp|1|null|10123:fallback:0:$signature"
+        val zeroTimestamp = "0|com.whatsapp|1|null|10123:0:0:$signature"
+
+        assertTrue(queue.enqueueDurable("sms", "Alex", "sms", source = "sms", occurrenceId = "sms:1"))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "timestamped", source = "notification", occurrenceId = timestamped))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "fallback", source = "notification", occurrenceId = fallback))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "zero", source = "notification", occurrenceId = zeroTimestamp))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "screen", source = "screen", occurrenceId = "chat:1"))
+
+        assertEquals(5, dao.rows().size)
+        assertEquals(setOf("sms:1", timestamped), dao.markerIds())
+    }
+
+    @Test
+    fun `new chat occurrence with the same text is admitted after a restart`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 20_000L, source = "screen", occurrenceId = "chat:one")
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 21_000L, source = "screen", occurrenceId = "chat:two")
+        assertEquals("both distinct occurrences are admitted", 2, dao.rows().size)
+    }
+
     private fun queue(
         dao: PendingScanDao,
         posts: MutableList<SocialScanBatchDto>,
@@ -312,17 +384,28 @@ class SocialScanQueueFlushTest {
         private val suspendOldest: Boolean = false,
         private val cancelOldest: Boolean = false,
         private val failInserts: Int = 0,
+        private val gateInsert: Boolean = false,
     ) : PendingScanDao {
         private var insertAttempts = 0
         val inserted = CompletableDeferred<Unit>()
         val deleted = CompletableDeferred<Unit>()
         val oldestEntered = CompletableDeferred<Unit>()
+        val insertStarted = CompletableDeferred<Unit>()
+        val releaseInsert = CompletableDeferred<Unit>()
         private val data = Collections.synchronizedList(initialRows.toMutableList())
         private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
         private var nextId = initialRows.maxOfOrNull { it.id }?.plus(1) ?: 1
 
+        fun markerIds(): Set<String> = synchronized(markers) {
+            markers.mapTo(mutableSetOf()) { it.second }
+        }
+
         override suspend fun insert(scan: PendingScanEntity): Long {
             if (insertAttempts++ < failInserts) throw IllegalStateException("synthetic insert failure")
+            if (gateInsert) {
+                insertStarted.complete(Unit)
+                releaseInsert.await()
+            }
             yield()
             val id = synchronized(data) {
                 val id = nextId++
@@ -335,6 +418,21 @@ class SocialScanQueueFlushTest {
 
         override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long =
             if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+
+        override suspend fun insertOnce(
+            occurrenceId: String,
+            scan: PendingScanEntity,
+            committedAtMs: Long,
+        ): Long? {
+            val marker = com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity("scan", occurrenceId, committedAtMs)
+            if (insertOccurrenceMarker(marker) == -1L) return null
+            return try {
+                insert(scan)
+            } catch (error: Throwable) {
+                markers.remove(marker.stage to marker.occurrenceId)
+                throw error
+            }
+        }
 
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
 

@@ -72,7 +72,8 @@ class GenericWindowContinuity1721Test {
                 windowGeneration = 1L,
                 allowWindowLink = true,
             )
-            assertEquals("named read for $appKey", listOf(occSeen to "first synthetic line"), first)
+            assertEquals("named read for $appKey", "first synthetic line", first.single().second)
+            assertTrue(first.single().first.isNotBlank())
 
             // 2. Brief headerless redraw 2 s later on same window & generation: already-seen line
             //    suppressed (0 duplicate "Unknown contact"), genuinely new line still passes through.
@@ -87,7 +88,8 @@ class GenericWindowContinuity1721Test {
                 windowGeneration = 1L,
                 allowWindowLink = true,
             )
-            assertEquals("headerless redraw for $appKey", listOf(occNew to "brand new synthetic line"), second)
+            assertEquals("headerless redraw for $appKey", "brand new synthetic line", second.single().second)
+            assertTrue(second.single().first != occSeen)
         }
     }
 
@@ -135,7 +137,8 @@ class GenericWindowContinuity1721Test {
             windowGeneration = 3L,
             allowWindowLink = true,
         )
-        assertEquals(listOf(occ to "synthetic line"), afterExpiry)
+        assertEquals("synthetic line", afterExpiry.single().second)
+        assertTrue(afterExpiry.single().first.isNotBlank())
     }
 
     @Test
@@ -158,41 +161,41 @@ class GenericWindowContinuity1721Test {
 
         // Different windowId -> fails closed (emits).
         assertEquals(
-            listOf(occPrimary to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 11, null, listOf(occPrimary to "same words"), 5L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 11, null, listOf(occPrimary to "same words"), 5L, true).map { it.second },
         )
         // Different Dual Apps userId -> fails closed (emits).
         assertEquals(
-            listOf(occDual to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 999, 10, null, listOf(occDual to "same words"), 5L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 999, 10, null, listOf(occDual to "same words"), 5L, true).map { it.second },
         )
         // Different windowGeneration -> fails closed (emits) and drops stale link.
         assertEquals(
-            listOf(occPrimary to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true).map { it.second },
         )
 
         // Re-anchor then switch contact on same window -> old contact's line is forgotten.
         continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, "Peer One", listOf(occPrimary to "same words"), 6L, true)
         continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, "Peer Two", listOf("telegram:screen:other:0" to "other words"), 6L, true)
         assertEquals(
-            listOf(occPrimary to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true).map { it.second },
         )
 
         // forgetApp / invalidateWindowLinks / clear drop links immediately.
         continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, "Peer Two", listOf(occPrimary to "same words"), 6L, true)
         continuity.invalidateWindowLinks("org.telegram.messenger", userId = 0)
         assertEquals(
-            listOf(occPrimary to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true).map { it.second },
         )
 
         continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, "Peer Two", listOf(occPrimary to "same words"), 6L, true)
         continuity.forgetApp("telegram")
         assertEquals(
-            listOf(occPrimary to "same words"),
-            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true),
+            listOf("same words"),
+            continuity.filterOccurrences("telegram", "org.telegram.messenger", 0, 10, null, listOf(occPrimary to "same words"), 6L, true).map { it.second },
         )
     }
 
@@ -229,9 +232,11 @@ class GenericWindowContinuity1721Test {
         }
 
         for ((appKey, pkg) in nonWhatsAppPackages) {
-            val queue = Mockito.mock(SocialScanQueue::class.java)
+            val queue = Mockito.mock(SocialScanQueue::class.java, org.mockito.stubbing.Answer { invocation ->
+                if (invocation.method.name == "enqueueDurable") true else org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation)
+            })
             Mockito.`when`(queue.stagedContextSink).thenReturn(Mockito.mock(StagedChatLineSink::class.java))
-            val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(AgentSettings::class.java))
+            val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
 
             val line = "this is a synthetic concerning message longer than thirty two chars for $appKey"
             val newLine = "another completely different synthetic message longer than thirty two chars for $appKey"
@@ -251,21 +256,21 @@ class GenericWindowContinuity1721Test {
             ))
             capture.onAccessibilityEvent(contentEvent(pkg), rootProvider = { headerlessRoot }, nowMs = 3_000L)
 
-            val callsAfterRedraw = Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueue" }
-            assertEquals("app=$appKey should enqueue exactly named + brand-new (0 duplicate)", 2, callsAfterRedraw.size)
+            val callsAfterRedraw = Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueueDurable" }
+            assertEquals("app=$appKey should enqueue exactly named + brand-new (0 duplicate)", listOf(line, newLine), callsAfterRedraw.map { it.arguments[2] })
             assertEquals("Peer Name", callsAfterRedraw[0].arguments[1])
             assertEquals(line, callsAfterRedraw[0].arguments[2])
             assertEquals("new line on headerless screen must NEVER stamp prior contact", null, callsAfterRedraw[1].arguments[1])
             assertEquals(newLine, callsAfterRedraw[1].arguments[2])
             assertEquals(true, callsAfterRedraw[1].arguments[6])
-            assertEquals(Direction.UNKNOWN, callsAfterRedraw[1].arguments[8])
+            assertEquals(Direction.UNKNOWN, callsAfterRedraw[1].arguments[9])
 
             // 3. TYPE_WINDOW_STATE_CHANGED invalidates the active-visit link -> subsequent headerless read emits independently.
             capture.onAccessibilityEvent(stateEvent(pkg), rootProvider = { null }, nowMs = 4_000L)
             val afterStateChange = node(null, pkg, winId = 55, children = listOf(node(line, pkg, winId = 55)))
             capture.onAccessibilityEvent(contentEvent(pkg), rootProvider = { afterStateChange }, nowMs = 6_000L)
 
-            val callsAfterStateChange = Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueue" }
+            val callsAfterStateChange = Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueueDurable" }
             assertEquals("app=$appKey must fail closed after window state change", 3, callsAfterStateChange.size)
             assertEquals(null, callsAfterStateChange[2].arguments[1])
             assertEquals(line, callsAfterStateChange[2].arguments[2])

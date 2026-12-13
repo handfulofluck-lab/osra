@@ -461,6 +461,42 @@ void main() {
       expect(find.byKey(const ValueKey('homeChildCard-child-2')), findsOneWidget);
     });
 
+    /// #1812 (UI/UX Bureau 7659133682): when a child chip is selected, the Material check mark
+    /// replaces the avatar in the same slot so the initial is never covered.
+    /// Mutant: pass `avatar: CircleAvatar(...)` unconditionally even when `selected == true`
+    /// -> the `selectedChip.avatar, isNull` and `CircleAvatar` assertions fail immediately.
+    testWidgets('#1812: selected child filter chip replaces avatar with check mark while unselected chips keep avatar', (tester) async {
+      final api = FakeApiClient(p07Routes());
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final child1Finder = find.byKey(const ValueKey('homeFilterChip-child-1'));
+      final child2Finder = find.byKey(const ValueKey('homeFilterChip-child-2'));
+
+      // Initially "All" is selected: both child chips are unselected and show their avatar initials.
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+      expect(find.descendant(of: child2Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+
+      // Select child-1: its avatar is replaced by the check mark; child-2 keeps its avatar.
+      await tester.tap(child1Finder);
+      await tester.pumpAndSettle();
+      final selectedChip = tester.widget<ChoiceChip>(child1Finder);
+      final unselectedChip = tester.widget<ChoiceChip>(child2Finder);
+      expect(selectedChip.selected, isTrue);
+      expect(selectedChip.showCheckmark, isTrue);
+      expect(selectedChip.avatar, isNull);
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsNothing);
+      expect(unselectedChip.selected, isFalse);
+      expect(unselectedChip.avatar, isNotNull);
+      expect(find.descendant(of: child2Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+
+      // Returning to "All" restores child-1's avatar.
+      await tester.tap(find.byKey(const ValueKey('homeFilterChip-all')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: child1Finder, matching: find.byType(CircleAvatar)), findsOneWidget);
+    });
+
     /// Mutant: ack the safety alert on tapping `Review` instead of navigating to `/alerts/:id`
     /// and `POST /v1/alerts/:id/ack` fires without parent review.
     testWidgets('Needs you renders A9 MFA reset, A10 pairing claim, requests (no note, no 1h), and Review navigation', (tester) async {
