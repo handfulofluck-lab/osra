@@ -5,7 +5,7 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
-import { hostOf, isExcludedSiteHost, siteVisitRetentionDays } from "./siteNames.js";
+import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 
 /**
@@ -522,7 +522,14 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
-    prisma.alert.deleteMany({ where: { createdAt: { lt: alertCutoff } } }),
+    prisma.alert.deleteMany({
+      where: {
+        OR: [
+          { createdAt: { lt: alertCutoff } },
+          { category: SUGGESTIVE_SITE_CATEGORY, createdAt: { lt: visitCutoff } },
+        ],
+      },
+    }),
   ]);
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store

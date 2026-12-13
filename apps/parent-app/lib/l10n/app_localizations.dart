@@ -5340,6 +5340,36 @@ abstract class AppLocalizations {
   /// **'Blocked site attempted'**
   String get alertTitleBlockedSite;
 
+  /// No description provided for @alertTitleSuggestiveSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited a website that may not suit their age'**
+  String get alertTitleSuggestiveSite;
+
+  /// In-app alert body for an age-inappropriate site visit. The site is a hostname.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened {site}.'**
+  String alertBodySuggestiveSite(String childName, String site);
+
+  /// No description provided for @alertActionBlockSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Block this site'**
+  String get alertActionBlockSite;
+
+  /// Disabled action after the site is present in the child blocked-site rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked for {childName}'**
+  String alertActionBlockSiteDone(String childName);
+
+  /// No description provided for @alertActionBlockSiteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t block this site. Try again.'**
+  String get alertActionBlockSiteFailed;
+
   /// No description provided for @blockedSiteDomainLine.
   ///
   /// In en, this message translates to:

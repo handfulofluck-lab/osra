@@ -198,7 +198,16 @@ describe("usage model — reads and rollup", () => {
     const now = new Date("2026-11-12T02:00:00Z");
     await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     const alertCutoff = new Date(now.getTime() - 365 * 86_400_000);
-    expect(prismaMock.alert.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: alertCutoff } } });
+    // Mutant: applying the ordinary alert retention to domain-bearing alerts leaks the site name
+    // beyond the existing browsing-history policy.
+    expect(prismaMock.alert.deleteMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { createdAt: { lt: alertCutoff } },
+          { category: "suggestive_site", createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } },
+        ],
+      },
+    });
     // Stated as the boundary the row exists for: one day older is deleted, one day younger is kept.
     const day = 86_400_000;
     expect(new Date(now.getTime() - 366 * day) < alertCutoff).toBe(true);
@@ -255,7 +264,12 @@ describe("usage model — reads and rollup", () => {
     const now = new Date("2026-11-12T02:00:00Z");
     await applyRetention(now, { RETENTION_DAYS: "90", ALERT_RETENTION_DAYS: "1000" } as NodeJS.ProcessEnv);
     expect(prismaMock.alert.deleteMany).toHaveBeenCalledWith({
-      where: { createdAt: { lt: new Date(now.getTime() - 365 * 86_400_000) } },
+      where: {
+        OR: [
+          { createdAt: { lt: new Date(now.getTime() - 365 * 86_400_000) } },
+          { category: "suggestive_site", createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } },
+        ],
+      },
     });
   });
 
