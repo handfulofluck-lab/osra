@@ -1059,7 +1059,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Transmis — en attente de confirmation de l’appareil';
 
   @override
-  String get statusFailed => 'Échec sur l’appareil';
+  String get statusFailed => 'Non exécuté sur l’appareil';
 
   @override
   String get statusExpired => 'Expiré avant transmission';

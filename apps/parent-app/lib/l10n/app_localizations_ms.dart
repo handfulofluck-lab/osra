@@ -1049,7 +1049,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get statusDelivered => 'Dihantar — menunggu pengesahan peranti';
 
   @override
-  String get statusFailed => 'Gagal pada peranti';
+  String get statusFailed => 'Tidak dapat dijalankan pada peranti';
 
   @override
   String get statusExpired => 'Tamat tempoh sebelum dihantar';

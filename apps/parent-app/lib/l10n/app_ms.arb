@@ -291,7 +291,7 @@
   "commandConsentRevoked": "Persetujuan ditarik balik",
   "statusConfirmed": "Disahkan oleh peranti",
   "statusDelivered": "Dihantar — menunggu pengesahan peranti",
-  "statusFailed": "Gagal pada peranti",
+  "statusFailed": "Tidak dapat dijalankan pada peranti",
   "statusExpired": "Tamat tempoh sebelum dihantar",
   "statusPending": "Belum selesai — menunggu peranti",
   "alertsTitle": "Amaran",
