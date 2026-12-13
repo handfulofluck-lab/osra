@@ -160,7 +160,7 @@ void main() {
       expect(find.text('Delivered — awaiting device confirmation'),
           findsOneWidget);
       expect(find.text('Pending — waiting for the device'), findsOneWidget);
-      expect(find.text('Failed on device'), findsOneWidget);
+      expect(find.text("Couldn't run on device"), findsOneWidget);
       expect(find.text('Expired before delivery'), findsOneWidget);
       expect(find.textContaining('Created '), findsNWidgets(5));
     });
@@ -187,7 +187,7 @@ void main() {
         find.textContaining("The lock can't hold on your child's phone"),
         findsOneWidget,
       );
-      expect(find.text('Failed on device'), findsWidgets);
+      expect(find.text("Couldn't run on device"), findsWidgets);
     });
 
     testWidgets('#1808 history uses the affected device platform for each lock refusal',
@@ -235,7 +235,7 @@ void main() {
       await pumpScreen(
           tester, const CommandHistoryScreen(childId: 'child-1'), api);
 
-      expect(find.text('Failed on device'), findsWidgets);
+      expect(find.text("Couldn't run on device"), findsWidgets);
       expect(find.textContaining('could not'), findsNothing);
     });
 

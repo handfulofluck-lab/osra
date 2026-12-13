@@ -1048,7 +1048,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get statusDelivered => 'پہنچ گیا — ڈیوائس کی تصدیق کا انتظار ہے';
 
   @override
-  String get statusFailed => 'ڈیوائس پر ناکام رہا';
+  String get statusFailed => 'ڈیوائس پر عمل نہیں ہو سکا';
 
   @override
   String get statusExpired => 'پہنچنے سے پہلے میعاد ختم ہو گئی';
