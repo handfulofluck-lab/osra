@@ -130,4 +130,127 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         var jsonWithKey = JsonSerializer.Serialize(withKey, opts);
         Assert.Contains("\"dedupeKey\":\"helpline:childline_uk:2026-12-13\"", jsonWithKey, StringComparison.Ordinal);
     }
+
+    private sealed class CapturingApiClient : ApiClient
+    {
+        public List<AlertDto> PostedAlerts { get; } = [];
+
+        public CapturingApiClient(AgentConfig config)
+            : base(new HttpClient { BaseAddress = new Uri("https://api.test.invalid") }, config)
+        {
+        }
+
+        public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
+        {
+            PostedAlerts.Add(alert);
+            return Task.FromResult(true);
+        }
+    }
+
+    // Mutants (Kimi Code #1825 review 7664778870 #2):
+    // - Check PauseGate before MatchHelpline → helpline returns BlockPaused and logs URL.
+    // - Log helpline URLs via _store.LogUrl → unuploaded telemetry contains helpline URL.
+    // - Include host/url/path in helpline alert metadata → metadata privacy assertions fail.
+    // - Omit per-service/UTC-day dedupe → duplicate visit posts 2 alerts instead of 1.
+    [Fact]
+    public async Task WebFilterProxyAllowsHelplinesUnderPauseWithoutUrlLogAndPostsDedupedPrivacySafeAlerts()
+    {
+        var dbPath = Path.Combine(_tempDir, "proxy-paused.db");
+        var statusPath = Path.Combine(_tempDir, "proxy-status.json");
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
+        store.SetPaused(true);
+        store.SyncBlocklists(new BlocklistPackDto
+        {
+            Version = 2,
+            UpdatedAt = "2026-12-13T00:00:00.000Z",
+            Categories = [],
+            Helplines =
+            [
+                new HelplineEntryDto
+                {
+                    Id = "988lifeline",
+                    Name = "988 Suicide & Crisis Lifeline",
+                    Topic = "crisis",
+                    Domains = ["988lifeline.org"],
+                },
+                new HelplineEntryDto
+                {
+                    Id = "childline_uk",
+                    Name = "Childline",
+                    Topic = "abuse",
+                    Domains = ["childline.org.uk"],
+                },
+            ],
+        });
+
+        var config = new AgentConfig
+        {
+            ChildId = "child-1",
+            DeviceId = "dev-1",
+            DeviceJwt = "test-token",
+        };
+        var fakeApi = new CapturingApiClient(config);
+        var proxy = new WebFilterProxy(NullLogger<WebFilterProxy>.Instance, store, fakeApi, config);
+
+        var day1 = new DateTime(2026, 12, 13, 14, 0, 0, DateTimeKind.Utc);
+        var day2 = new DateTime(2026, 12, 14, 0, 5, 0, DateTimeKind.Utc);
+
+        // 1. Helpline under PauseGate: allowed, zero URL log, 1 alert with serviceId only.
+        var r1 = await proxy.EvaluateHelplineOrPauseAsync(
+            "chat.988lifeline.org",
+            "https://chat.988lifeline.org/private-room?session=secret",
+            day1);
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r1);
+        Assert.Empty(store.GetUnuploadedTelemetry().Urls);
+        Assert.Single(fakeApi.PostedAlerts);
+
+        // 2. Repeat same service on same UTC day: allowed, still 1 alert total.
+        var r2 = await proxy.EvaluateHelplineOrPauseAsync(
+            "988lifeline.org",
+            "https://988lifeline.org/chat",
+            day1.AddMinutes(5));
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r2);
+        Assert.Single(fakeApi.PostedAlerts);
+
+        // 3. Different service on same UTC day: allowed, raises a second distinct alert.
+        var r3 = await proxy.EvaluateHelplineOrPauseAsync(
+            "www.childline.org.uk",
+            "https://www.childline.org.uk/get-support/1-2-1-counsellor-chat",
+            day1.AddMinutes(10));
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r3);
+        Assert.Equal(2, fakeApi.PostedAlerts.Count);
+
+        // 4. First service on next UTC day: allowed, raises a fresh alert for day 2.
+        var r4 = await proxy.EvaluateHelplineOrPauseAsync(
+            "988lifeline.org",
+            "https://988lifeline.org/help",
+            day2);
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.AllowHelpline, r4);
+        Assert.Equal(3, fakeApi.PostedAlerts.Count);
+
+        // Verify metadata on every posted helpline alert carries ONLY serviceId (zero host/url/path).
+        Assert.Equal(
+            new List<string?> { "helpline:988lifeline:2026-12-13", "helpline:childline_uk:2026-12-13", "helpline:988lifeline:2026-12-14" },
+            fakeApi.PostedAlerts.Select(a => a.DedupeKey).ToList());
+        foreach (var alert in fakeApi.PostedAlerts)
+        {
+            Assert.Equal("helpline_visit", alert.Category);
+            Assert.Equal("warning", alert.Severity);
+            Assert.NotNull(alert.Metadata);
+            Assert.Equal(new[] { "serviceId" }, alert.Metadata!.Keys.ToArray());
+            Assert.False(alert.Metadata.ContainsKey("host"));
+            Assert.False(alert.Metadata.ContainsKey("url"));
+            Assert.False(alert.Metadata.ContainsKey("path"));
+            Assert.DoesNotContain("private-room", alert.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("counsellor", alert.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Control: ordinary site under PauseGate IS blocked and logged.
+        var rBlocked = await proxy.EvaluateHelplineOrPauseAsync(
+            "example.com",
+            "https://example.com/page",
+            day2);
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rBlocked);
+        Assert.Single(store.GetUnuploadedTelemetry().Urls);
+    }
 }

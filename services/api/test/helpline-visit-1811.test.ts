@@ -244,4 +244,150 @@ describe("helpline_visit alerts (#1811)", () => {
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     await app.close();
   });
+
+  it("enforces consent gate on helpline_visit for revoked and expired consent (428, zero rows)", async () => {
+    const app = await buildApp();
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Alex",
+      family: { timezone: "UTC" },
+    });
+    const payload = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "helpline_visit",
+      title: "Help or crisis service visited",
+      body: "Fallback",
+      metadata: { serviceId: "988lifeline" },
+    });
+
+    // Evaluate the real Prisma where clause (`revokedAt: null` + `expiresAt == null || expiresAt > now`)
+    // against stored consent rows so dropping either filter from checkActiveConsent fails immediately.
+    let storedConsent: { id: string; childId: string; revokedAt: Date | null; expiresAt: Date | null } | null = null;
+    prismaMock.consentRecord.findFirst.mockImplementation(
+      async ({ where }: { where: { childId?: string; revokedAt?: null; OR?: Array<{ expiresAt?: null | { gt?: Date } }> } }) => {
+        if (!storedConsent) return null;
+        if (where.childId && storedConsent.childId !== where.childId) return null;
+        if (where.revokedAt === null && storedConsent.revokedAt !== null) return null;
+        if (where.OR) {
+          const ok = where.OR.some((clause) => {
+            if (clause.expiresAt === null) return storedConsent!.expiresAt === null;
+            if (clause.expiresAt?.gt) {
+              return storedConsent!.expiresAt !== null && storedConsent!.expiresAt.getTime() > clause.expiresAt.gt.getTime();
+            }
+            return false;
+          });
+          if (!ok) return null;
+        }
+        return storedConsent;
+      },
+    );
+
+    // Revoked consent -> refused with 428, zero rows.
+    storedConsent = { id: "consent-rev", childId: "child-1", revokedAt: new Date(Date.now() - 10_000), expiresAt: null };
+    const revoked = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: signInternal(payload),
+      payload,
+    });
+    expect(revoked.statusCode).toBe(428);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    // Expired consent -> refused with 428, zero rows.
+    storedConsent = { id: "consent-exp", childId: "child-1", revokedAt: null, expiresAt: new Date(Date.now() - 60_000) };
+    const expired = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: signInternal(payload),
+      payload,
+    });
+    expect(expired.statusCode).toBe(428);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("creates separate alerts for different services on the same day, rolls over at UTC midnight, and fails closed on genuinely missing serviceId", async () => {
+    const app = await buildApp();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-13T23:59:59.000Z"));
+    try {
+      prismaMock.child.findUnique.mockResolvedValue({
+        id: "child-1",
+        familyId: "fam-1",
+        displayName: "Alex",
+        family: { timezone: "UTC" },
+      });
+      prismaMock.consentRecord.findFirst.mockResolvedValue({
+        id: "consent-1",
+        childId: "child-1",
+        revokedAt: null,
+        expiresAt: null,
+      });
+      prismaMock.parent.findMany.mockResolvedValue([]);
+
+      const createdByKey = new Map<string, Record<string, unknown>>();
+      prismaMock.alert.findFirst.mockImplementation(
+        async ({ where }: { where: { dedupeKey?: string } }) =>
+          (where.dedupeKey ? createdByKey.get(where.dedupeKey) : undefined) ?? null,
+      );
+      prismaMock.alert.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => {
+          const row = { id: `alert-${createdByKey.size + 1}`, acknowledged: false, createdAt: new Date(), lastActivityAt: new Date(), ...data };
+          if (typeof data.dedupeKey === "string") createdByKey.set(data.dedupeKey, row);
+          return row;
+        },
+      );
+
+      const postService = async (metadata: Record<string, unknown>) => {
+        const body = JSON.stringify({
+          childId: "child-1",
+          deviceId: "dev-1",
+          severity: "warning",
+          category: "helpline_visit",
+          title: "t",
+          body: "b",
+          metadata,
+        });
+        return app.inject({ method: "POST", url: "/v1/alerts/internal", headers: signInternal(body), payload: body });
+      };
+
+      // Service A on 2026-12-13
+      expect((await postService({ serviceId: "988lifeline" })).statusCode).toBe(201);
+      // Service B on same UTC day -> separate alert
+      expect((await postService({ serviceId: "childline_uk" })).statusCode).toBe(201);
+      // Service A again on same UTC day -> deduped (200)
+      expect((await postService({ serviceId: "988lifeline" })).statusCode).toBe(200);
+
+      // Roll past UTC midnight to 2026-12-14 -> Service A raises a fresh alert
+      vi.setSystemTime(new Date("2026-12-14T00:00:01.000Z"));
+      expect((await postService({ serviceId: "988lifeline" })).statusCode).toBe(201);
+
+      // Genuinely missing serviceId (omitted and empty string) -> fails closed to NoName, deduped on unknown
+      const missingRes = await postService({ url: "https://evil.test/secret" });
+      expect(missingRes.statusCode).toBe(201);
+      const emptyRes = await postService({ serviceId: "   " });
+      expect(emptyRes.statusCode).toBe(200);
+
+      expect(prismaMock.alert.create).toHaveBeenCalledTimes(4);
+      const keys = prismaMock.alert.create.mock.calls.map(([arg]) => arg.data.dedupeKey);
+      expect(keys).toEqual([
+        "helpline:988lifeline:2026-12-13",
+        "helpline:childline_uk:2026-12-13",
+        "helpline:988lifeline:2026-12-14",
+        "helpline:unknown:2026-12-14",
+      ]);
+      const missingCreate = prismaMock.alert.create.mock.calls[3][0].data;
+      expect(missingCreate.metadata).toEqual({
+        bodyKey: "alertBodyHelplineVisitNoName",
+        bodyParams: {},
+      });
+      expect(missingCreate.body).toBe("A help or crisis service was visited. This service always stays open.");
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
+  });
 });

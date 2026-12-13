@@ -77,13 +77,22 @@ describe("blocklist pack (Feature #1)", () => {
     // Mutant: copy a helpline domain into any blocked category (or copy an #1810 lgbt helpline into
     // `helplines`) and this assertion fails immediately.
     expect(Array.isArray(body.helplines)).toBe(true);
-    expect(body.helplines.length).toBeGreaterThanOrEqual(15);
+    // Pin the exact curated v2 helpline pack count (Kimi Code #1825 review 7664789168).
+    expect(body.helplines).toHaveLength(17);
     const blockedDomains = new Set<string>();
     const blockedPaths = new Set<string>();
     for (const entry of body.categories) {
       for (const d of entry.domains as string[]) blockedDomains.add(d.toLowerCase());
       for (const p of (entry.paths ?? []) as string[]) blockedPaths.add(p.toLowerCase());
     }
+    // Intentional path-level helpline exception: `reddit.com` is in `social_media_nsfw` as a host rule,
+    // while `reddit.com/r/suicidewatch` stays open at Precedence 0 as a specific crisis-support path.
+    const socialMediaNsfw = body.categories.find((c: { category: string }) => c.category === "social_media_nsfw");
+    expect(socialMediaNsfw.domains).toContain("reddit.com");
+    const redditHelpline = body.helplines.find((h: { id: string }) => h.id === "reddit_suicidewatch");
+    expect(redditHelpline).toBeDefined();
+    expect(redditHelpline.domains).toEqual([]);
+    expect(redditHelpline.paths).toContain("reddit.com/r/suicidewatch");
     const lgbtHelplineDomains = new Set([
       "thetrevorproject.org",
       "trevorspace.org",

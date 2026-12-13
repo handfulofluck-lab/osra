@@ -141,6 +141,13 @@ public sealed class WebFilterProxy : BackgroundService
         }
     }
 
+    internal enum HelplineOrPauseOutcome
+    {
+        AllowHelpline,
+        BlockPaused,
+        ContinueToWebFilter,
+    }
+
     private async Task OnBeforeRequest(object sender, SessionEventArgs e)
     {
         try
@@ -150,25 +157,13 @@ public sealed class WebFilterProxy : BackgroundService
             var url = request.RequestUri?.AbsoluteUri ?? request.Url;
             if (string.IsNullOrWhiteSpace(host)) return;
 
-            // #1811: Precedence 0 — alert-only helplines stay reachable even under Web Filter or
-            // Pause Internet, and raise at most one deduped `helpline_visit` alert per service/day
-            // carrying only `serviceId` (never the raw URL or page path).
-            var helplineServiceId = _store.MatchHelpline(host, url);
-            if (helplineServiceId is not null)
+            var gateOutcome = await EvaluateHelplineOrPauseAsync(host, url, DateTime.UtcNow);
+            if (gateOutcome == HelplineOrPauseOutcome.AllowHelpline)
             {
-                RaiseHelplineAlert(helplineServiceId);
                 return;
             }
-
-            // Feature #11: while paused, sinkhole everything except the rule set's allowedDomains.
-            // NOTE: this gate sees plain HTTP and (with inspection on) decrypted HTTPS; opaque
-            // CONNECT tunnels still pass while decryptSsl is off — pausing is fail-open for
-            // HTTPS unless FS_HTTPS_INSPECT=1. Browsers are not killed; the block page is the
-            // enforcement (ProcessMonitor is untouched).
-            if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
+            if (gateOutcome == HelplineOrPauseOutcome.BlockPaused)
             {
-                _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
-                _store.LogUrl(host, url, null, true);
                 e.Ok(AgentStrings.BuildBlockPageHtml(), new Dictionary<string, HttpHeader>
                 {
                     ["Content-Type"] = new HttpHeader("Content-Type", BlockPageContentType),
@@ -235,13 +230,36 @@ public sealed class WebFilterProxy : BackgroundService
         await Task.CompletedTask;
     }
 
+    /// <summary>
+    /// #1811: Precedence 0 helpline check followed by PauseGate (#11). Exposed `internal` so direct
+    /// proxy unit tests can exercise real PauseGate + helpline alerting/dedupe + zero-URL-log behavior.
+    /// </summary>
+    internal async Task<HelplineOrPauseOutcome> EvaluateHelplineOrPauseAsync(string host, string url, DateTime utcNow)
+    {
+        var helplineServiceId = _store.MatchHelpline(host, url);
+        if (helplineServiceId is not null)
+        {
+            await RaiseHelplineAlertAsync(helplineServiceId, utcNow);
+            return HelplineOrPauseOutcome.AllowHelpline;
+        }
+
+        if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
+        {
+            _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
+            _store.LogUrl(host, url, null, true);
+            return HelplineOrPauseOutcome.BlockPaused;
+        }
+
+        return HelplineOrPauseOutcome.ContinueToWebFilter;
+    }
+
     /// <summary>#1811: Raises at most one deduped helpline_visit warning alert per service per UTC day (zero URL/path).</summary>
-    private void RaiseHelplineAlert(string serviceId)
+    private async Task RaiseHelplineAlertAsync(string serviceId, DateTime utcNow)
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
-        var key = HelplinePolicy.DedupeKey(serviceId, DateTime.UtcNow);
+        var key = HelplinePolicy.DedupeKey(serviceId, utcNow);
         if (!_sentHelplinesByDay.TryAdd(key, 0)) return;
-        _ = _api.PostAlert(new AlertDto
+        await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,
