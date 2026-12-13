@@ -331,6 +331,41 @@ class AppAndGoogleSearch1815Test {
     }
 
     @Test
+    fun `consent pause and web_search off drop every remembered search text`() {
+        // #1866 (Ahmed 7679133992), M7: pause and switch-off must empty the dedupe keys and the Google results-page
+        // memory, not just the draft. Proof: the same page right after resume, inside the 60 s dedupe window and
+        // the 30 min page memory, emits again (it could not if either still held the text). Using clearDraft()
+        // on either path fails this.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var paused = false
+            var webSearch = true
+            val capture = buildCapture(posted, CountDownLatch(3), webSearchEnabled = { webSearch }, consentPaused = { paused })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 1_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 3_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("control: the remembered page stays silent while monitoring is on", 1, posted.size)
+
+            paused = true
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 5_000L, foregroundPackage = pkg)
+            paused = false
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 7_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 2)
+
+            webSearch = false
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 9_000L, foregroundPackage = pkg)
+            webSearch = true
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 11_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 3)
+            assertTrue(posted.all { it.query == "zzqx held" })
+        }
+    }
+
+    @Test
     fun `google app edit over an earlier results page captures when the results bar changes to the submitted query`() {
         Mockito.mockStatic(Log::class.java).use {
             val posted = CopyOnWriteArrayList<SearchEventDto>()

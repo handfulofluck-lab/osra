@@ -11,7 +11,7 @@ package com.familyshield.agent.social
  * 3. Dedupe runs on the RAM-only `dedupeScope` (e.g. `"google"` shared between Google app and browser Google;
  *    per-app engine for monitored apps) with a 60-second window.
  * 4. Consent pause, `web_search` switch off, package switch, clear/cancel click, or draft TTL expiry immediately
- *    drops any active draft.
+ *    drops any active draft; consent pause and `web_search` off also drop every remembered search text ([clearAll]).
  * 5. A Google app results page is reported once (#1866 review): a page already reported, already dropped by the
  *    dedupe, or left on screen under an abandoned edit is remembered for [GOOGLE_RESULTS_MEMORY_MS] after it was
  *    last seen, so later redraws or returns to that unchanged page never emit. A different results page, an
@@ -69,6 +69,18 @@ class AppSearchTracker(
 
     fun clearDraft() {
         activeDraft = null
+    }
+
+    /**
+     * Consent pause or `web_search` off (#1866, Ahmed): drops the draft AND every remembered search text (the
+     * 60-second dedupe keys and the Google results-page memory), so no search text stays in memory while
+     * monitoring is paused or off. A duplicate after resume is accepted.
+     */
+    fun clearAll() {
+        activeDraft = null
+        recent.clear()
+        googleResultsSeen.clear()
+        lastWasDeduped = false
     }
 
     fun onPackageChanged(nextPackage: String) {

@@ -70,7 +70,7 @@ class SearchCapture internal constructor(
         consent.addListener { paused ->
             if (paused) {
                 tracker.clear()
-                appTracker.clearDraft()
+                appTracker.clearAll()
             }
         }
     }
@@ -85,7 +85,7 @@ class SearchCapture internal constructor(
         foregroundPackage: String? = null,
     ) {
         if (consent.isPaused() || !rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
-            appTracker.clearDraft()
+            appTracker.clearAll()
             return
         }
         if (!appTracker.hasDraft()) return
@@ -116,7 +116,7 @@ class SearchCapture internal constructor(
         val target = AppSearchPolicy.classifyPackage(pkg)
         if (consent.isPaused()) {
             tracker.clear()
-            appTracker.clearDraft()
+            appTracker.clearAll()
             lastPackage = pkg
             if (target is AppSearchPolicy.Target.Browser ||
                 target is AppSearchPolicy.Target.YoutubeApp ||
@@ -130,7 +130,7 @@ class SearchCapture internal constructor(
         val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
         val webSearchOn = rules.socialMonitoringEnabled(WEB_SEARCH_KEY)
         if (!youtubeOn) tracker.clear()
-        if (!webSearchOn) appTracker.clearDraft()
+        if (!webSearchOn) appTracker.clearAll()
         if (pkg != lastPackage) {
             // Leaving YouTube or an app with an uncommitted draft: it was never submitted, so it is dropped (osra#1331).
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
