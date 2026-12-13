@@ -87,14 +87,18 @@ class RingAudioEscapeInstrumentedTest {
         val pidBefore = Process.myPid()
         val pkg = targetContext.packageName
         val ringTitle = targetContext.getString(R.string.ring_title)
+        val minAlarm = audio.getStreamMinVolume(AudioManager.STREAM_ALARM)
         val maxAlarm = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
         val expectedRingLevel = RingPolicy.ringVolume(maxAlarm)
-        assertTrue("Emulator STREAM_ALARM max volume must be positive, got $maxAlarm", expectedRingLevel > 0)
+        assertTrue(
+            "Emulator STREAM_ALARM ring level ($expectedRingLevel) must exceed minAlarm ($minAlarm)",
+            expectedRingLevel > minAlarm,
+        )
 
-        // Put device into DND total silence and drop STREAM_ALARM to 0 before starting Ring.
+        // Put device into DND total silence and drop STREAM_ALARM to its minimum before starting Ring.
         EscapeTestSupport.runShell(instrumentation, "cmd notification set_dnd total")
-        audio.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
-        assertEquals("Precondition: alarm stream lowered to 0", 0, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, minAlarm, 0)
+        assertEquals("Precondition: alarm stream lowered to minAlarm=$minAlarm", minAlarm, audio.getStreamVolume(AudioManager.STREAM_ALARM))
 
         EscapeTestSupport.awaitActivityResumed(app, RingActivity::class.java) {
             instrumentation.runOnMainSync { Ringer.start(targetContext) }

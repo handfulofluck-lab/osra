@@ -152,7 +152,14 @@ class PairingTamperEscapeInstrumentedTest {
             device.findObject(By.pkg(ownPkg).text(statusPairedTitle)) == null,
         )
 
-        // 2. Re-open Parent Settings and enter the valid parent PIN -> legacy Status screen opens.
+        // 2. TamperGuardActivity Back goes Home; re-open PairingActivity, tap Parent Settings, and
+        // enter the valid parent PIN -> legacy Status screen opens.
+        EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+            app.startActivity(
+                Intent(app, PairingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
         scrollAndFindText(parentSettingsText)
         val parentSettingsAgain = device.wait(
             Until.findObject(By.pkg(ownPkg).text(parentSettingsText)),

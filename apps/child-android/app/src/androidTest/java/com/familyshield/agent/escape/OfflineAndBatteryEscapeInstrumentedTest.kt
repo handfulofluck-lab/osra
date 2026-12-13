@@ -47,6 +47,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
     private lateinit var device: UiDevice
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
+    private var rulesVersionCounter: Int = 0
     private val touchedTargetPackages = mutableSetOf<String>()
 
     @Before
@@ -84,6 +85,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { syncBlockedPackages(emptyList()) }
+        runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
         for (pkg in touchedTargetPackages) {
@@ -95,11 +97,12 @@ class OfflineAndBatteryEscapeInstrumentedTest {
     }
 
     private fun syncBlockedPackages(packages: List<String>) {
+        rulesVersionCounter += 1
         val rulesArray = packages.joinToString(",") { pkg ->
-            """{"packageName":"$pkg","action":"BLOCK","dailyLimitMinutes":null}"""
+            """{"packageId":"$pkg","appName":"$pkg","action":"block","dailyLimitMinutes":0}"""
         }
         server.rulesJsonBody =
-            """{"id":"rules-741-ao01","rulesVersion":1,"childId":"$TEST_CHILD_ID","appRules":[$rulesArray]}"""
+            """{"id":"rules-741-ao01","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$rulesArray]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertNotNull("RuleRepository.refresh() must succeed against loopback server", refreshed)
     }
