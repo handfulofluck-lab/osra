@@ -98,7 +98,7 @@ export async function reportsRoutes(app: FastifyInstance) {
     const parsed = UsageQuerySchema.safeParse(req.query ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const calendar = await readFamilyUsageCalendar(parsed.data.childId);
-    const { series: days, archiveOverlaps, totalMinutes } = await usageSeriesReport(
+    const { series: days, archiveTail, archiveOverlaps, totalMinutes } = await usageSeriesReport(
       parsed.data.childId,
       parsed.data.days,
       new Date(),
@@ -110,6 +110,7 @@ export async function reportsRoutes(app: FastifyInstance) {
       totalMinutes,
       series: days,
       archiveOverlaps,
+      ...(archiveTail ? { archiveTail } : {}),
     };
   });
 
