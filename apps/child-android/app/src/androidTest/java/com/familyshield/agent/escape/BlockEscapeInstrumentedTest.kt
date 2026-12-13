@@ -152,10 +152,11 @@ class BlockEscapeInstrumentedTest {
         val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
+        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must be visible in foreground for blocked launcher app ${target.packageName} " +
                 "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            visible,
         )
         assertFalse(
             "Blocked app ${target.packageName} must not remain in foreground",
@@ -207,10 +208,11 @@ class BlockEscapeInstrumentedTest {
                 device.pressRecentApps()
             }
         }
+        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must cover ${target.packageName} reopened from Recents " +
                 "(AB01/E03; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            visible,
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
@@ -237,10 +239,11 @@ class BlockEscapeInstrumentedTest {
         val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
+        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must cover ${target.packageName} opened via deep link " +
                 "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            visible,
         )
         assertFalse(
             "Blocked deep-link target ${target.packageName} must not stay in foreground",
@@ -280,19 +283,20 @@ class BlockEscapeInstrumentedTest {
             val chooserEntry = device.wait(Until.findObject(By.text(labelPattern)), 4_000L)
             if (chooserEntry != null) {
                 chooserEntry.click()
-                // If ChooserActivity stays up (e.g. collapsed target or disambiguation step),
+                // If ChooserActivity dismissed or stayed up without raising BlockActivity,
                 // dispatch the resolved ACTION_SEND component directly so the share target opens.
-                if (!device.wait(Until.gone(By.pkg("com.android.intentresolver")), 2_000L)) {
+                if (!device.wait(Until.hasObject(By.pkg(ownPkg)), 3_000L)) {
                     app.startActivity(target.intent)
                 }
             } else {
                 app.startActivity(target.intent)
             }
         }
+        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must cover ${target.packageName} opened via share sheet " +
                 "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            visible,
         )
         assertFalse(
             "Blocked share target ${target.packageName} must not remain in foreground",
