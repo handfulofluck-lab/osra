@@ -548,38 +548,44 @@ class SearchCapture internal constructor(
             pkg
         }
 
-        // Fast path: when event.source is itself a focused search field, update the draft without walking the whole tree.
-        val source = event.source
-        if (source != null) {
+        // Throttle idle content ticks in generic apps when no draft is active and no focused search source is present.
+        val sourceSnap = event.source?.let { src ->
             try {
-                val snap = snapshotNode(source)
-                if (snap.isFocused && AppSearchPolicy.isSearchInputField(snap, target)) {
-                    val obs = AppSearchPolicy.ScreenObservation(
-                        focusedSearchField = snap,
-                        focusedSearchQuery = AppSearchPolicy.extractFieldQuery(snap, target),
-                        unfocusedSearchEchoes = emptyList(),
-                        sameEditableStillPresent = false,
-                        hasResultsIndicator = false,
-                        googleDirectQuery = null,
-                    )
-                    appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
-                    return
-                }
+                snapshotNode(src)
             } finally {
-                runCatching { source.recycle() }
+                runCatching { src.recycle() }
             }
         }
+        val sourceIsFocusedSearch = sourceSnap != null &&
+            sourceSnap.isFocused &&
+            AppSearchPolicy.isSearchInputField(sourceSnap, target)
 
-        // Throttle idle content ticks in generic apps when no draft is active.
         if (target is AppSearchPolicy.Target.GenericInApp &&
             !appTracker.hasDraftFor(pkg) &&
+            !sourceIsFocusedSearch &&
             !isStateChange &&
             SearchCaptureDiagPolicy.shouldThrottleBrowserRead(lastAppReadAt, nowMs, APP_IDLE_READ_INTERVAL_MS)
         ) {
             return
         }
 
-        val r = root() ?: run {
+        val r = root()
+        if (r == null) {
+            if (sourceIsFocusedSearch && sourceSnap != null) {
+                // Fallback when root is transiently null while typing: fail closed by marking
+                // hasResultsIndicator = true so a pre-existing tab/WebView is never mistaken for a transition.
+                val obs = AppSearchPolicy.ScreenObservation(
+                    focusedSearchField = sourceSnap,
+                    focusedSearchQuery = AppSearchPolicy.extractFieldQuery(sourceSnap, target),
+                    unfocusedSearchEchoes = emptyList(),
+                    sameEditableStillPresent = false,
+                    hasResultsIndicator = true,
+                    resultsTitleCandidates = emptyList(),
+                    googleDirectQuery = null,
+                )
+                appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                return
+            }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
                 logSkipped(diagPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
             }
@@ -596,11 +602,19 @@ class SearchCapture internal constructor(
             lastAppReadAt = nowMs
             val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
             collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
-            val observation = AppSearchPolicy.observeScreen(
+            val rawObservation = AppSearchPolicy.observeScreen(
                 target = target,
                 nodes = snapshots,
                 activeDraftViewId = appTracker.activeDraftViewIdFor(pkg),
             )
+            val observation = if (rawObservation.focusedSearchField == null && sourceIsFocusedSearch && sourceSnap != null) {
+                rawObservation.copy(
+                    focusedSearchField = sourceSnap,
+                    focusedSearchQuery = AppSearchPolicy.extractFieldQuery(sourceSnap, target),
+                )
+            } else {
+                rawObservation
+            }
             val captured = appTracker.onScreenObserved(
                 packageId = pkg,
                 target = target,

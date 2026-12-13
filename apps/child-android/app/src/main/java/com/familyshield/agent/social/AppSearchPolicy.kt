@@ -78,6 +78,7 @@ object AppSearchPolicy {
         val unfocusedSearchEchoes: List<String>,
         val sameEditableStillPresent: Boolean,
         val hasResultsIndicator: Boolean,
+        val resultsTitleCandidates: List<String> = emptyList(),
         val googleDirectQuery: String?,
     )
 
@@ -661,6 +662,26 @@ object AppSearchPolicy {
     }
 
     /**
+     * True only when a visible results-page title (WebView or non-editable results header) explicitly
+     * corroborates [draftQuery], proving a real results screen rather than an unrelated pre-existing
+     * browse tab or WebView.
+     */
+    fun hasQueryCorrelatedResults(draftQuery: String, resultsTitleCandidates: List<String>): Boolean {
+        val normalizedDraft = SearchQueryPolicy.normalise(draftQuery)?.lowercase() ?: return false
+        if (normalizedDraft.length < AppSearchTracker.MIN_QUERY_CHARS) return false
+        for (raw in resultsTitleCandidates) {
+            SearchQueryPolicy.resultsTitleSearch(raw)?.let { parsed ->
+                if (parsed.query.equals(normalizedDraft, ignoreCase = true)) return true
+            }
+            val normalizedCandidate = SearchQueryPolicy.normalise(raw)?.lowercase() ?: continue
+            if (normalizedCandidate.length > normalizedDraft.length && normalizedDraft in normalizedCandidate) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Classifies a `TYPE_VIEW_CLICKED` target while a search draft is active:
      * - Clear/cancel/back/voice clicks cancel the draft.
      * - Explicit submit buttons mark an independent submit signal.
@@ -712,13 +733,19 @@ object AppSearchPolicy {
         var focusedField: NodeSnapshot? = null
         var focusedQuery: String? = null
         val echoes = ArrayList<String>()
+        val resultsTitles = ArrayList<String>()
         var sameEditableStillPresent = false
         var hasResultsIndicator = false
 
         for (node in nodes) {
             if (!node.isVisibleToUser) continue
-            if (!hasResultsIndicator && isResultsIndicatorNode(node)) {
+            val isIndicator = isResultsIndicatorNode(node)
+            if (isIndicator) {
                 hasResultsIndicator = true
+                if (!isEditableNode(node) && !node.isPassword && !isPasswordInputType(node.inputType)) {
+                    node.text?.trim()?.takeIf { it.isNotEmpty() }?.let(resultsTitles::add)
+                    node.contentDescription?.trim()?.takeIf { it.isNotEmpty() }?.let(resultsTitles::add)
+                }
             }
             if (node.isFocused && isSearchInputField(node, target)) {
                 if (focusedField == null) {
@@ -730,7 +757,7 @@ object AppSearchPolicy {
             if (!node.isFocused && isSearchControlEchoNode(node, target)) {
                 val isSameEditable = isEditableNode(node) && (
                     (activeDraftViewId != null && node.viewId == activeDraftViewId) ||
-                        (activeDraftViewId == null && isSearchInputField(node, target))
+                        isSearchInputField(node, target)
                     )
                 if (isSameEditable) {
                     sameEditableStillPresent = true
@@ -751,6 +778,7 @@ object AppSearchPolicy {
             unfocusedSearchEchoes = echoes,
             sameEditableStillPresent = sameEditableStillPresent,
             hasResultsIndicator = hasResultsIndicator,
+            resultsTitleCandidates = resultsTitles,
             googleDirectQuery = googleDirect,
         )
     }

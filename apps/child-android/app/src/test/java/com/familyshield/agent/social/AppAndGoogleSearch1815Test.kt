@@ -725,4 +725,208 @@ class AppAndGoogleSearch1815Test {
             assertEquals("draft cleared during consent pause must never send after resume", 1, posted.size)
         }
     }
+
+    @Test
+    fun `abandoned blur with pre-existing browse tabs or WebView stays silent while query-correlated results capture`() {
+        Mockito.mockStatic(Log::class.java).use {
+            // Case A: pre-existing TabLayout present both while typing and after blur -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = "com.example.catalog"
+                val preExistingTabs = mockNode(pkg = pkg, className = "com.google.android.material.tabs.TabLayout")
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "abandoned draft",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, preExistingTabs)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "abandoned draft",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, preExistingTabs)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, preExistingTabs)) },
+                    nowMs = 2_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("pre-existing TabLayout on blur must NOT emit abandoned draft", 0, posted.size)
+            }
+
+            // Case B: pre-existing WebView present both while typing and after blur -> 0 uploads.
+            run {
+                val posted = CopyOnWriteArrayList<SearchEventDto>()
+                val capture = buildCapture(posted)
+                val pkg = "com.example.reader"
+                val browseWebView = mockNode(
+                    pkg = pkg,
+                    className = "android.webkit.WebView",
+                    text = "Home Feed",
+                )
+                val focusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "abandoned webview draft",
+                    hintText = "Search",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, browseWebView)) },
+                    nowMs = 1_000L,
+                    foregroundPackage = pkg,
+                )
+                val unfocusedEdit = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_edit_text",
+                    className = "android.widget.EditText",
+                    text = "abandoned webview draft",
+                    hintText = "Search",
+                    focused = false,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, browseWebView)) },
+                    nowMs = 2_000L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("pre-existing unrelated WebView on blur must NOT emit abandoned draft", 0, posted.size)
+
+                // Positive control: genuine query-correlated results WebView after submit captures once.
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, source = focusedEdit),
+                    { mockNode(pkg, children = listOf(focusedEdit, browseWebView)) },
+                    nowMs = 4_000L,
+                    foregroundPackage = pkg,
+                )
+                val resultsWebView = mockNode(
+                    pkg = pkg,
+                    className = "android.webkit.WebView",
+                    text = "Search results for abandoned webview draft",
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                    { mockNode(pkg, children = listOf(unfocusedEdit, resultsWebView)) },
+                    nowMs = 4_500L,
+                    foregroundPackage = pkg,
+                )
+                assertEquals("query-correlated results WebView must capture once", 1, posted.size)
+                assertEquals("in_app", posted[0].engine)
+                assertEquals("abandoned webview draft", posted[0].query)
+            }
+        }
+    }
+
+    @Test
+    fun `submit click survives identical focused redraw but clears on text change, field change, or original expiry`() {
+        val pkg = "com.example.shop"
+        val target = AppSearchPolicy.classifyPackage(pkg)
+        val fieldId = "$pkg:id/search_edit_text"
+
+        fun focusedObs(text: String, viewId: String = fieldId) = AppSearchPolicy.observeScreen(
+            target = target,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = viewId,
+                    className = "android.widget.EditText",
+                    text = text,
+                    hintText = "Search",
+                    isEditable = true,
+                    isFocused = true,
+                ),
+            ),
+            activeDraftViewId = viewId,
+        )
+
+        fun blurObs(text: String, viewId: String = fieldId) = AppSearchPolicy.observeScreen(
+            target = target,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = viewId,
+                    className = "android.widget.EditText",
+                    text = text,
+                    hintText = "Search",
+                    isEditable = true,
+                    isFocused = false,
+                ),
+            ),
+            activeDraftViewId = viewId,
+        )
+
+        // Trace 1: submit -> blur emits one event.
+        run {
+            val tracker = AppSearchTracker()
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 1_000L))
+            tracker.onClickSignal(pkg, AppSearchPolicy.ClickSignal.Submit, nowMs = 1_200L)
+            val captured = tracker.onScreenObserved(pkg, target, blurObs("vape pen"), false, nowMs = 1_400L)
+            assertNotNull("submit then blur must emit", captured)
+            assertEquals("vape pen", captured!!.query)
+        }
+
+        // Trace 2: submit -> identical focused redraw (same field + same text) -> blur emits one event.
+        run {
+            val tracker = AppSearchTracker()
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 1_000L))
+            tracker.onClickSignal(pkg, AppSearchPolicy.ClickSignal.Submit, nowMs = 1_200L)
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 1_400L))
+            val captured = tracker.onScreenObserved(pkg, target, blurObs("vape pen"), false, nowMs = 1_600L)
+            assertNotNull("submit -> identical focused redraw -> blur must still emit", captured)
+            assertEquals("vape pen", captured!!.query)
+        }
+
+        // Trace 3: original click expiry is preserved across identical redraws (never extended).
+        run {
+            val tracker = AppSearchTracker()
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 1_000L))
+            tracker.onClickSignal(pkg, AppSearchPolicy.ClickSignal.Submit, nowMs = 1_200L)
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 3_500L))
+            val captured = tracker.onScreenObserved(pkg, target, blurObs("vape pen"), false, nowMs = 4_300L)
+            assertNull("expired submit click must not survive past original TTL", captured)
+        }
+
+        // Trace 4: changed-text negative control clears pending click -> blur emits zero.
+        run {
+            val tracker = AppSearchTracker()
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen"), false, nowMs = 1_000L))
+            tracker.onClickSignal(pkg, AppSearchPolicy.ClickSignal.Submit, nowMs = 1_200L)
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape juice"), false, nowMs = 1_400L))
+            val captured = tracker.onScreenObserved(pkg, target, blurObs("vape juice"), false, nowMs = 1_600L)
+            assertNull("changed text must clear prior submit click", captured)
+        }
+
+        // Trace 5: changed-field negative control clears pending click -> blur emits zero.
+        run {
+            val tracker = AppSearchTracker()
+            val otherFieldId = "$pkg:id/secondary_search_input"
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen", fieldId), false, nowMs = 1_000L))
+            tracker.onClickSignal(pkg, AppSearchPolicy.ClickSignal.Submit, nowMs = 1_200L)
+            assertNull(tracker.onScreenObserved(pkg, target, focusedObs("vape pen", otherFieldId), false, nowMs = 1_400L))
+            val captured = tracker.onScreenObserved(pkg, target, blurObs("vape pen", otherFieldId), false, nowMs = 1_600L)
+            assertNull("changed field viewId must clear prior submit click", captured)
+        }
+    }
 }

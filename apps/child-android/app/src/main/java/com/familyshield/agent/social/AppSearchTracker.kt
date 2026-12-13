@@ -35,6 +35,7 @@ class AppSearchTracker(
         var query: String,
         var viewId: String?,
         var updatedAtMs: Long,
+        var sawResultsIndicatorWhileFocused: Boolean = false,
         var submitClickAtMs: Long? = null,
         var clickedQuery: String? = null,
     )
@@ -121,12 +122,18 @@ class AppSearchTracker(
             } else {
                 val existing = activeDraft
                 if (existing != null && existing.packageId == packageId) {
+                    val queryChanged = existing.query != q
+                    val fieldChanged = existing.viewId != observation.focusedSearchField.viewId
                     existing.query = q
                     existing.viewId = observation.focusedSearchField.viewId
                     existing.updatedAtMs = nowMs
-                    // Typing changed the draft; any prior suggestion/submit click is no longer valid.
-                    existing.submitClickAtMs = null
-                    existing.clickedQuery = null
+                    existing.sawResultsIndicatorWhileFocused = observation.hasResultsIndicator
+                    // Only clear a pending submit/suggestion click when the query or field actually changed;
+                    // an identical focused redraw before blur preserves the click and its original expiry.
+                    if (queryChanged || fieldChanged) {
+                        existing.submitClickAtMs = null
+                        existing.clickedQuery = null
+                    }
                 } else {
                     activeDraft = Draft(
                         packageId = packageId,
@@ -137,6 +144,7 @@ class AppSearchTracker(
                         query = q,
                         viewId = observation.focusedSearchField.viewId,
                         updatedAtMs = nowMs,
+                        sawResultsIndicatorWhileFocused = observation.hasResultsIndicator,
                     )
                 }
             }
@@ -151,6 +159,12 @@ class AppSearchTracker(
                 .filter { it.startsWith(draft.query, ignoreCase = true) }
             val expandedEcho = echoes.filter { it.length > draft.query.length }.minByOrNull { it.length }
             val exactEcho = echoes.any { it.length == draft.query.length }
+            val queryCorrelatedResults = AppSearchPolicy.hasQueryCorrelatedResults(
+                draftQuery = draft.query,
+                resultsTitleCandidates = observation.resultsTitleCandidates,
+            )
+            val newlyObservedResultsTransition =
+                !draft.sawResultsIndicatorWhileFocused && observation.hasResultsIndicator && isWindowStateChanged
 
             val confirmedQuery: String? = when {
                 // Independent explicit submit or suggestion click.
@@ -162,10 +176,11 @@ class AppSearchTracker(
                 // Tapped suggestion expanded the query in the search bar / results header.
                 expandedEcho != null -> expandedEcho
                 // Exact same EditText remained visible unfocused with unchanged text:
-                // NEVER emit unless an independent results indicator (WebView, TabLayout, results container)
-                // proves the screen actually transitioned to results (Codex #1815 acceptance case 1).
+                // NEVER emit on a pre-existing browse TabLayout/WebView; require either a query-correlated
+                // results title, a newly observed results-screen transition (indicator absent while typing,
+                // appearing on TYPE_WINDOW_STATE_CHANGED), or Google app corroborated direct results.
                 observation.sameEditableStillPresent -> {
-                    if (exactEcho && observation.hasResultsIndicator) {
+                    if (exactEcho && (queryCorrelatedResults || newlyObservedResultsTransition)) {
                         draft.query
                     } else if (observation.googleDirectQuery != null) {
                         observation.googleDirectQuery
@@ -175,7 +190,7 @@ class AppSearchTracker(
                 }
                 // Search EditText was replaced by a results screen (non-editable bar/header echoing the draft).
                 exactEcho -> {
-                    if (!draft.conservativeChatApp || isWindowStateChanged || observation.hasResultsIndicator) {
+                    if (!draft.conservativeChatApp || isWindowStateChanged || queryCorrelatedResults || newlyObservedResultsTransition) {
                         draft.query
                     } else {
                         null
