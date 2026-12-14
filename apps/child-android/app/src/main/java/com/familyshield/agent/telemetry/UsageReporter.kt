@@ -255,6 +255,7 @@ class UsageReporter @Inject constructor(
         val unlocks = unlockCounter.getAndSet(0)
         var lastEvents: List<UsageEventEntity> = emptyList()
         var unlocksDelivered = false
+        var stagedBackfillCommit: PendingBackfillCommit? = null
 
         val coordinator = UsageTelemetryBatchCoordinator(
             zoneIdProvider = { zoneId },
@@ -265,6 +266,7 @@ class UsageReporter @Inject constructor(
             readPendingBatchJson = { settings.pendingUsageBatchJson() },
             writePendingBatchJson = { settings.setPendingUsageBatchJson(it) },
             buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
+                stagedBackfillCommit = null
                 val split = splitUsageAcrossMidnight(
                     events,
                     windowStartMs = fromMs,
@@ -278,7 +280,17 @@ class UsageReporter @Inject constructor(
                     val todayDate = java.time.Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
                     val hasTodayEventWindow = split.windows.any { it.childLocalDate == todayDate }
                     val backfillMap = HashMap<String, Int>()
-                    backfillFromUsageStats(backfillMap, split.eventPackages)
+                    var snapshotBucket: Long? = null
+                    var snapshotTotals: Map<String, Int>? = null
+                    backfillFromUsageStats(
+                        perApp = backfillMap,
+                        eventPackages = split.eventPackages,
+                        persistSnapshot = false,
+                        onSnapshotReady = { bucket, totals ->
+                            snapshotBucket = bucket
+                            snapshotTotals = totals
+                        },
+                    )
                     val (storedDeferredDay, storedDeferred) = settings.deferredBackfillState()
                     val resolved = UsageStatsDelta.resolveDeferredBackfill(
                         existingDay = storedDeferredDay,
@@ -288,11 +300,27 @@ class UsageReporter @Inject constructor(
                         hasTodayEventWindow = hasTodayEventWindow,
                         eventPackages = split.eventPackages,
                     )
-                    settings.setDeferredBackfill(resolved.nextDeferredDay, resolved.nextDeferredPerApp)
+                    stagedBackfillCommit = PendingBackfillCommit(
+                        snapshotBucket = snapshotBucket,
+                        snapshotTotals = snapshotTotals,
+                        deferredDay = resolved.nextDeferredDay,
+                        deferredPerApp = resolved.nextDeferredPerApp,
+                    )
                     appendTodayBackfill(split, fromMs, endMs, todayDate, resolved.attachedPerApp, resolved.attachedMinutes)
                 } else {
                     split
                 }
+            },
+            persistBuiltBatch = { _, encodedPendingJson ->
+                val commit = stagedBackfillCommit
+                stagedBackfillCommit = null
+                settings.commitUsageBatchTransition(
+                    pendingBatchJson = encodedPendingJson,
+                    snapshotBucket = commit?.snapshotBucket,
+                    snapshotTotals = commit?.snapshotTotals,
+                    deferredDay = commit?.deferredDay,
+                    deferredPerApp = commit?.deferredPerApp,
+                )
             },
             postBatch = { batch, currentChildLocalDate ->
                 val grant = currentLocationGrant()
@@ -723,7 +751,19 @@ class UsageReporter @Inject constructor(
      * last snapshot, and every package's total is recorded so a later window without it adds only its
      * increase. A total below the snapshot means the day rolled over, and the whole total is new.
      */
-    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()): Int {
+    private data class PendingBackfillCommit(
+        val snapshotBucket: Long?,
+        val snapshotTotals: Map<String, Int>?,
+        val deferredDay: String?,
+        val deferredPerApp: Map<String, Int>,
+    )
+
+    private suspend fun backfillFromUsageStats(
+        perApp: MutableMap<String, Int>,
+        eventPackages: Set<String> = emptySet(),
+        persistSnapshot: Boolean = true,
+        onSnapshotReady: ((Long, Map<String, Int>) -> Unit)? = null,
+    ): Int {
         val (bucketBegin, totals) = usageStatsTotals() ?: return 0
         val (storedBucket, lastSeen) = settings.usageStatsSnapshot()
         val hasSnapshot = storedBucket != null
@@ -754,7 +794,10 @@ class UsageReporter @Inject constructor(
         // Recorded for every package, including those the events covered: a later window without one of
         // them must add only what Android saw after this upload. With no snapshot this is the baseline
         // and nothing was added, which is #229's rule for the first upload after a pairing.
-        settings.setUsageStatsSnapshot(bucketBegin, totals)
+        onSnapshotReady?.invoke(bucketBegin, totals)
+        if (persistSnapshot) {
+            settings.setUsageStatsSnapshot(bucketBegin, totals)
+        }
         return addedMinutes
     }
 

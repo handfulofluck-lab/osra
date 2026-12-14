@@ -316,13 +316,212 @@ class ScreenTimeAlignment1865Test {
     }
 
     @Test
-    fun `UsageReporter and AgentSettings wire deferred backfill resolution plus consent and pairing clears`() {
+    fun `same-day same-app deferred minutes survive when next window has events for the same app without later replay (#1881 7694013316)`() {
+        // Codex #1881#7694013316 finding 1:
+        // App A goes 5 -> 8 with no events (deferred 3m), next window has a 1-min event for A
+        // (and 0 fresh backfill overlap, plus a synthetic fresh overlap that MUST yield to eventPackages),
+        // then upload #3 has another 1-min event for A -> expect 1 budget min, 4 app mins on upload #2
+        // and 0 deferred replay on upload #3.
+        val appA = "com.same.app"
+        val bucket = ms(0, 0, 0)
+
+        // Upload #1 [11:00, 11:05): 0 events, A counter 5 -> 8 (delta = 3)
+        val u1Start = ms(11, 0, 0)
+        val u1End = ms(11, 5, 0)
+        val u1Split = splitUsageAcrossMidnight(emptyList(), u1Start, u1End, dubai, own)
+        val u1Delta = UsageStatsDelta.deltaForUpload(8, 5, rollover = false, hasSnapshot = true)
+        assertEquals(3, u1Delta)
+        val u1Res = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = null,
+            existingDeferred = emptyMap(),
+            todayLocalDate = today.toString(),
+            freshBackfill = mapOf(appA to u1Delta),
+            hasTodayEventWindow = u1Split.windows.any { it.childLocalDate == today.toString() },
+            eventPackages = u1Split.eventPackages,
+        )
+        assertEquals(0, u1Res.attachedMinutes)
+        assertEquals(mapOf(appA to 3), u1Res.nextDeferredPerApp)
+
+        // Upload #2 [11:05, 11:06): 1-min foreground event for app A; pass a fresh overlap too to prove
+        // fresh overlap yields to eventPackages while prior deferred 3m is preserved.
+        val u2Start = ms(11, 5, 0)
+        val u2End = ms(11, 6, 0)
+        val u2Split = splitUsageAcrossMidnight(listOf(ev(appA, u2Start)), u2Start, u2End, dubai, own)
+        val u2Res = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = u1Res.nextDeferredDay,
+            existingDeferred = u1Res.nextDeferredPerApp,
+            todayLocalDate = today.toString(),
+            freshBackfill = mapOf(appA to 2), // fresh overlap for A must be skipped by eventPackages
+            hasTodayEventWindow = u2Split.windows.any { it.childLocalDate == today.toString() },
+            eventPackages = u2Split.eventPackages,
+        )
+        assertEquals(mapOf(appA to 3), u2Res.attachedPerApp)
+        assertEquals(3, u2Res.attachedMinutes)
+        assertEquals(null, u2Res.nextDeferredDay)
+        assertTrue(u2Res.nextDeferredPerApp.isEmpty())
+
+        val u2Batch = appendTodayBackfill(u2Split, u2Start, u2End, today.toString(), u2Res.attachedPerApp, u2Res.attachedMinutes)
+        assertEquals(1, u2Batch.legacyTotalMinutes)
+        assertEquals(1, u2Batch.windows.single().totalMinutes)
+        assertEquals(3, u2Batch.backfillMinutes)
+        assertEquals(4, u2Batch.windows.single().appUsage.first { it.packageId == appA }.minutes)
+        assertEquals(4, u2Batch.legacyAppUsage.first { it.packageId == appA }.minutes)
+
+        // Upload #3 [11:06, 11:07): 1-min event for app A, counter flat -> 1 budget min, 1 app min, 0 replay.
+        val u3Start = ms(11, 6, 0)
+        val u3End = ms(11, 7, 0)
+        val u3Split = splitUsageAcrossMidnight(listOf(ev(appA, u3Start)), u3Start, u3End, dubai, own)
+        val u3Res = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = u2Res.nextDeferredDay,
+            existingDeferred = u2Res.nextDeferredPerApp,
+            todayLocalDate = today.toString(),
+            freshBackfill = emptyMap(),
+            hasTodayEventWindow = u3Split.windows.any { it.childLocalDate == today.toString() },
+            eventPackages = u3Split.eventPackages,
+        )
+        assertEquals(0, u3Res.attachedMinutes)
+        val u3Batch = appendTodayBackfill(u3Split, u3Start, u3End, today.toString(), u3Res.attachedPerApp, u3Res.attachedMinutes)
+        assertEquals(1, u3Batch.legacyTotalMinutes)
+        assertEquals(1, u3Batch.windows.single().appUsage.first { it.packageId == appA }.minutes)
+        assertEquals(0, u3Batch.backfillMinutes)
+    }
+
+    @Test
+    fun `failed atomic save leaves durable snapshot and deferred state intact so next rebuild recovers all minutes (#1881 7694013316)`() {
+        // Codex #1881#7694013316 finding 2:
+        // Simulate interruption right before durable atomic commit both on empty upload #1 (snapshot -> deferred)
+        // and on event upload #2 (deferred -> pendingBatch), then rebuild from the last durable state.
+        val appA = "com.same.app"
+        val bucket = ms(0, 0, 0)
+
+        // Durable store state (only mutated inside atomic commit).
+        var durableSnapshotBucket: Long? = bucket
+        var durableSnapshotTotals: Map<String, Int> = mapOf(appA to 5)
+        var durableDeferredDay: String? = null
+        var durableDeferredMap: Map<String, Int> = emptyMap()
+        var durablePendingBatchJson: String? = null
+
+        var currentUsageStats: Map<String, Int> = mapOf(appA to 8)
+        var currentEvents: List<UsageEventEntity> = emptyList()
+        var failNextAtomicSave = true
+        val posted = mutableListOf<Triple<Int, Int, Int>>() // (budget, appA mins, backfillMin)
+
+        // Staged transition computed inside buildBatchOverride, committed ONLY inside persistBuiltBatch.
+        var stagedNextSnapshot: Map<String, Int>? = null
+        var stagedDeferredDay: String? = null
+        var stagedDeferredMap: Map<String, Int>? = null
+
+        val coordinator = UsageTelemetryBatchCoordinator(
+            zoneIdProvider = { dubai },
+            ownPackage = own,
+            readEvents = { _, _ -> currentEvents },
+            readPendingBatchJson = { durablePendingBatchJson },
+            writePendingBatchJson = { durablePendingBatchJson = it },
+            buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
+                val split = splitUsageAcrossMidnight(events, fromMs, endMs, tz, own, carried, carriedDay)
+                val day = Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
+                val hasToday = split.windows.any { it.childLocalDate == day }
+                val fresh = LinkedHashMap<String, Int>()
+                val rollover = UsageStatsDelta.isRollover(durableSnapshotBucket, bucket, durableSnapshotTotals, currentUsageStats)
+                for ((pkg, total) in currentUsageStats) {
+                    if (pkg in split.eventPackages) continue
+                    val d = UsageStatsDelta.deltaForUpload(total, durableSnapshotTotals[pkg], rollover, durableSnapshotBucket != null)
+                    if (d > 0) fresh[pkg] = d
+                }
+                val res = UsageStatsDelta.resolveDeferredBackfill(
+                    existingDay = durableDeferredDay,
+                    existingDeferred = durableDeferredMap,
+                    todayLocalDate = day,
+                    freshBackfill = fresh,
+                    hasTodayEventWindow = hasToday,
+                    eventPackages = split.eventPackages,
+                )
+                stagedNextSnapshot = currentUsageStats
+                stagedDeferredDay = res.nextDeferredDay
+                stagedDeferredMap = res.nextDeferredPerApp
+                appendTodayBackfill(split, fromMs, endMs, day, res.attachedPerApp, res.attachedMinutes)
+            },
+            persistBuiltBatch = { _, encodedPending ->
+                if (failNextAtomicSave) {
+                    failNextAtomicSave = false
+                    throw java.io.IOException("simulated interruption before atomic DataStore commit")
+                }
+                // Single atomic commit of all three durable pieces.
+                if (encodedPending != null) durablePendingBatchJson = encodedPending
+                stagedNextSnapshot?.let {
+                    durableSnapshotBucket = bucket
+                    durableSnapshotTotals = it
+                }
+                stagedDeferredMap?.let {
+                    durableDeferredDay = stagedDeferredDay
+                    durableDeferredMap = it
+                }
+            },
+            postBatch = { batch, _ ->
+                val appAMins = batch.windows.singleOrNull()?.appUsage?.firstOrNull { it.packageId == appA }?.minutes ?: 0
+                posted.add(Triple(batch.legacyTotalMinutes, appAMins, batch.backfillMinutes))
+            },
+            onBatchCommitted = { },
+        )
+
+        // Phase 1a: Upload #1 (empty, 5->8) interrupted during atomic save -> durable state UNCHANGED.
+        val u1Fail = runCatching {
+            kotlinx.coroutines.runBlocking { coordinator.flush(ms(11, 0), ms(11, 5), emptyMap(), today.toString()) }
+        }
+        assertTrue(u1Fail.isFailure)
+        assertEquals(mapOf(appA to 5), durableSnapshotTotals)
+        assertTrue(durableDeferredMap.isEmpty())
+        assertEquals(null, durablePendingBatchJson)
+
+        // Phase 1b: Retry Upload #1 from last durable state -> atomically commits snapshot=8 and deferred={A: 3}.
+        kotlinx.coroutines.runBlocking { coordinator.flush(ms(11, 0), ms(11, 5), emptyMap(), today.toString()) }
+        assertEquals(mapOf(appA to 8), durableSnapshotTotals)
+        assertEquals(mapOf(appA to 3), durableDeferredMap)
+        assertEquals(listOf(Triple(0, 0, 0)), posted)
+
+        // Phase 2a: Upload #2 (1-min event for A, 8->8) interrupted during atomic save -> deferred={A: 3} STILL intact!
+        currentEvents = listOf(ev(appA, ms(11, 5)))
+        failNextAtomicSave = true
+        val u2Fail = runCatching {
+            kotlinx.coroutines.runBlocking { coordinator.flush(ms(11, 5), ms(11, 6), emptyMap(), today.toString()) }
+        }
+        assertTrue(u2Fail.isFailure)
+        assertEquals(mapOf(appA to 3), durableDeferredMap)
+        assertEquals(null, durablePendingBatchJson)
+
+        // Phase 2b: Retry Upload #2 from last durable state -> atomically clears deferred + persists pendingBatch,
+        //           posts (budget=1, appA=4, backfill=3), and clears pendingBatch on 2xx.
+        kotlinx.coroutines.runBlocking { coordinator.flush(ms(11, 5), ms(11, 6), emptyMap(), today.toString()) }
+        assertTrue(durableDeferredMap.isEmpty())
+        assertEquals(null, durablePendingBatchJson)
+        assertEquals(listOf(Triple(0, 0, 0), Triple(1, 4, 3)), posted)
+
+        // Phase 3: Upload #3 (1-min event for A, 8->8) -> no replay: (budget=1, appA=1, backfill=0).
+        currentEvents = listOf(ev(appA, ms(11, 6)))
+        kotlinx.coroutines.runBlocking { coordinator.flush(ms(11, 6), ms(11, 7), emptyMap(), today.toString()) }
+        assertEquals(listOf(Triple(0, 0, 0), Triple(1, 4, 3), Triple(1, 1, 0)), posted)
+    }
+
+    @Test
+    fun `UsageReporter and AgentSettings wire atomic batch-backfill transition plus consent and pairing clears`() {
         val reporter = sourceFile("app/src/main/java/com/familyshield/agent/telemetry/UsageReporter.kt")
         val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
         assertTrue(
             "buildBatchOverride must resolve deferred backfill through UsageStatsDelta.resolveDeferredBackfill",
             reporter.contains("UsageStatsDelta.resolveDeferredBackfill("),
         )
+        assertTrue(
+            "buildBatchOverride must stage snapshot without committing separately",
+            reporter.contains("persistSnapshot = false"),
+        )
+        assertTrue(
+            "UsageReporter must commit pending batch, snapshot, and deferred state atomically via persistBuiltBatch",
+            reporter.contains("persistBuiltBatch =") && reporter.contains("settings.commitUsageBatchTransition("),
+        )
+        val commitBlock = settings.substringAfter("suspend fun commitUsageBatchTransition(").substringBefore("/** Synchronous snapshot")
+        assertTrue("commitUsageBatchTransition must write pending batch in the same store.edit", commitBlock.contains("prefs[KEY_PENDING_USAGE_BATCH]"))
+        assertTrue("commitUsageBatchTransition must write UsageStats snapshot in the same store.edit", commitBlock.contains("prefs[KEY_USAGE_STATS_SNAPSHOT]"))
+        assertTrue("commitUsageBatchTransition must write deferred backfill in the same store.edit", commitBlock.contains("prefs[KEY_DEFERRED_BACKFILL]"))
         val resetBlock = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
         assertTrue(
             "consent reset must discard deferred same-day backfill",

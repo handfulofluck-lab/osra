@@ -342,6 +342,7 @@ internal class UsageTelemetryBatchCoordinator(
     private val postBatch: suspend (batch: SealedUsageBatch, currentChildLocalDate: String) -> Unit,
     private val onBatchCommitted: suspend (batch: SealedUsageBatch) -> Unit,
     private val buildBatchOverride: (suspend (events: List<UsageEventEntity>, fromMs: Long, endMs: Long, zoneId: ZoneId, carriedMs: Map<String, Long>, carriedDay: String?) -> SealedUsageBatch)? = null,
+    private val persistBuiltBatch: (suspend (batch: SealedUsageBatch, encodedPendingBatchJson: String?) -> Unit)? = null,
 ) {
     suspend fun flush(
         windowStartMs: Long,
@@ -424,8 +425,11 @@ internal class UsageTelemetryBatchCoordinator(
                     carriedMs = cursorRemainders,
                     carriedRemainderDay = cursorRemainderDay,
                 )
-                if (built.windows.isNotEmpty()) {
-                    writePendingBatchJson(SealedUsageBatchCodec.encode(built))
+                val encodedPending = if (built.windows.isNotEmpty()) SealedUsageBatchCodec.encode(built) else null
+                if (persistBuiltBatch != null) {
+                    persistBuiltBatch.invoke(built, encodedPending)
+                } else if (encodedPending != null) {
+                    writePendingBatchJson(encodedPending)
                 }
                 built
             }

@@ -667,6 +667,41 @@ class AgentSettings @Inject constructor(
         }
     }
 
+    /**
+     * #1865 (#1881#7694013316): atomically persists the UsageStats snapshot, deferred same-day
+     * backfill state, and newly sealed pending batch in ONE DataStore `store.edit` transaction so
+     * an interruption mid-flush can never advance the snapshot or clear deferred backfill without
+     * persisting the corresponding deferred/pending state.
+     */
+    suspend fun commitUsageBatchTransition(
+        pendingBatchJson: String?,
+        snapshotBucket: Long?,
+        snapshotTotals: Map<String, Int>?,
+        deferredDay: String?,
+        deferredPerApp: Map<String, Int>?,
+    ) {
+        if (pendingBatchJson.isNullOrBlank() && snapshotBucket == null && deferredPerApp == null) return
+        store.edit { prefs ->
+            if (!pendingBatchJson.isNullOrBlank()) {
+                prefs[KEY_PENDING_USAGE_BATCH] = pendingBatchJson
+            }
+            if (snapshotBucket != null && snapshotTotals != null) {
+                val encodedSnapshot = snapshotTotals.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+                prefs[KEY_USAGE_STATS_SNAPSHOT] = "$snapshotBucket|$encodedSnapshot"
+            }
+            if (deferredPerApp != null) {
+                val clean = deferredPerApp.filter { (pkg, mins) -> pkg.isNotBlank() && mins > 0 }
+                if (deferredDay.isNullOrBlank() || clean.isEmpty()) {
+                    prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
+                    prefs.remove(KEY_DEFERRED_BACKFILL)
+                } else {
+                    prefs[KEY_DEFERRED_BACKFILL_DAY] = deferredDay
+                    prefs[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+                }
+            }
+        }
+    }
+
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
 

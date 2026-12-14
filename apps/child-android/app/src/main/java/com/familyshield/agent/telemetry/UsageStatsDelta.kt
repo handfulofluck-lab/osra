@@ -101,12 +101,14 @@ object UsageStatsDelta {
      *
      * - Day isolation: any stored delta whose `existingDay != todayLocalDate` is dropped so yesterday's
      *   unattached minutes can never leak across midnight into today.
-     * - Event-stream precedence: any package covered by `eventPackages` on this upload is excluded from
-     *   deferred/fresh backfill so event-stream minutes are never double-counted.
+     * - Event-stream precedence: [freshBackfill] from the current window yields to [eventPackages] so
+     *   same-window foreground events are never double-counted, while [existingDeferred] (which came
+     *   from an earlier non-overlapping window on the same day) is preserved even if the same app
+     *   appears in the current window's [eventPackages] (#1881#7694013316).
      * - When [hasTodayEventWindow] is `false`, merged positive deltas are deferred for the next same-day
      *   upload carrying an event window instead of being silently dropped or inventing an app-only window.
      * - When [hasTodayEventWindow] is `true`, all merged deltas attach once to today's event window and
-     *   the deferred store clears immediately as the batch seals into `pendingUsageBatchJson` (retry dedupe).
+     *   the deferred store clears atomically with the sealed pending batch.
      */
     fun resolveDeferredBackfill(
         existingDay: String?,
@@ -119,7 +121,7 @@ object UsageStatsDelta {
         val merged = LinkedHashMap<String, Int>()
         if (existingDay == todayLocalDate) {
             for ((pkg, mins) in existingDeferred) {
-                if (pkg.isBlank() || mins <= 0 || pkg in eventPackages) continue
+                if (pkg.isBlank() || mins <= 0) continue
                 merged[pkg] = ((merged[pkg] ?: 0) + mins).coerceAtMost(1440)
             }
         }
