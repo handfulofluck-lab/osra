@@ -39,15 +39,13 @@ void main() {
     return r;
   }
 
-  Future<FakeApiClient> pump(WidgetTester tester, {required bool bedtimeOn}) async {
+  Future<FakeApiClient> pump(WidgetTester tester, {required bool bedtimeOn, bool use24Hour = true}) async {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    // #1613: the time rows follow the phone's 24/12-hour setting; pin 24-hour so this switch test
-    // keeps reading "21:00". The 12-hour and period paths have their own rows in
-    // time_entry_digits_771_test.dart.
-    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
-    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourFormatTestValue);
+    // #1613: the time rows follow the phone's 24/12-hour clock. These #1172 rows read "21:00" on a
+    // 24-hour phone, so they pin 24-hour; B5 below covers the 12-hour clock, visible and hidden.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24Hour;
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => rules(bedtimeOn: bedtimeOn),
@@ -121,11 +119,8 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    // #1613: the time rows follow the phone's 24/12-hour setting; pin 24-hour so this switch test
-    // keeps reading "21:00". The 12-hour and period paths have their own rows in
-    // time_entry_digits_771_test.dart.
+    // #1613: this helper's rows read "21:00" and "08:00", so they pin the 24-hour clock; B5 covers 12-hour.
     tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
-    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourFormatTestValue);
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => newChildRules(),
@@ -207,6 +202,22 @@ void main() {
     expect(screenTime['dailyLimitMinutes'], 120);
     expect(screenTime.containsKey('schoolHoursEnabled'), isFalse);
     expect(screenTime.containsKey('bedtimeEnabled'), isFalse);
+  });
+
+  testWidgets('B5 the time rows follow the device 12/24-hour clock, on and off', (tester) async {
+    // #1613: the tile shows the time in the phone's clock, so the same rules read differently on a
+    // 24-hour phone (21:00) and a 12-hour one (9:00 PM). Hidden while Bedtime is off on both.
+    await pump(tester, bedtimeOn: true, use24Hour: true);
+    expect(find.textContaining('21:00'), findsOneWidget);
+    expect(find.textContaining('9:00 PM'), findsNothing);
+
+    await pump(tester, bedtimeOn: false, use24Hour: false);
+    expect(find.textContaining('9:00 PM'), findsNothing);
+    expect(find.textContaining('21:00'), findsNothing);
+
+    await pump(tester, bedtimeOn: true, use24Hour: false);
+    expect(find.textContaining('9:00 PM'), findsOneWidget);
+    expect(find.textContaining('21:00'), findsNothing);
   });
 
   group('S6 a routine that is off holds nothing shut and is not named', () {
