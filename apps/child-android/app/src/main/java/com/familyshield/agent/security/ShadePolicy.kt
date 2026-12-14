@@ -66,4 +66,23 @@ object ShadePolicy {
      */
     fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
         shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
+
+    /**
+     * #741 AL01 E06 (hosted emulator, #1871 at 5f901196): 16 dismissals over 7 s, and a SystemUI window still held
+     * focus after every one while LockActivity stayed showing. Dismissing does not give the focus back, so from the
+     * second follow-up on, bring LockActivity to the front, at most [MAX_LOCK_REFOCUS] times per episode. Never while
+     * the keyguard is locked (LockActivity defers to it, #87 / osra-security#95) or when Lock is not on screen.
+     */
+    const val LOCK_REFOCUS_FROM_FOLLOWUP = 2
+    const val MAX_LOCK_REFOCUS = 2
+
+    fun shouldRefocusLock(
+        followUpsDone: Int,
+        systemUiFocused: Boolean,
+        lockShowing: Boolean,
+        keyguardLocked: Boolean,
+        refocusesDone: Int,
+    ): Boolean =
+        followUpsDone >= LOCK_REFOCUS_FROM_FOLLOWUP && systemUiFocused && lockShowing && !keyguardLocked &&
+            refocusesDone < MAX_LOCK_REFOCUS
 }

@@ -31,6 +31,9 @@ import java.io.File
  * - M8 (#741 AL01 E06 at #1870's folded head 4ed4b22f): drop the LockFocusWatcher registration, its
  *   focus-loss callback or the `lockUnfocused` input -> when SystemUI sends no qualifying window event, or the window list does not mark
  *   the shade focused, nothing dismisses it and NotificationShade keeps focus for the test's whole 8 s.
+ * - M9 (#741 AL01 E06 at #1871's 5f901196, 16 dismissals and SystemUI still focused): drop the Lock refocus, or
+ *   [ShadePolicy.shouldRefocusLock]'s keyguard or budget term -> LockActivity never gets focus back (E06 red), it is
+ *   raised over a locked keyguard (#87), or it is raised on every follow-up.
  */
 class ShadePolicyTest {
 
@@ -242,6 +245,31 @@ class ShadePolicyTest {
         assertTrue(focused.contains("AccessibilityWindowInfo.TYPE_SYSTEM"))
         assertTrue(focused.contains("window.isFocused"))
         assertTrue(focused.contains("pkg == ShadePolicy.SHADE_PACKAGE"))
+    }
+
+    @Test
+    fun `AL01 E06 - Lock is brought back to focus only after dismissing failed, never over the keyguard, at most twice`() {
+        assertTrue(ShadePolicy.shouldRefocusLock(2, systemUiFocused = true, lockShowing = true, keyguardLocked = false, refocusesDone = 0))
+        assertTrue(ShadePolicy.shouldRefocusLock(5, systemUiFocused = true, lockShowing = true, keyguardLocked = false, refocusesDone = 1))
+        assertFalse("the first follow-up only dismisses", ShadePolicy.shouldRefocusLock(1, true, true, false, 0))
+        assertFalse("not while SystemUI has given focus back", ShadePolicy.shouldRefocusLock(3, false, true, false, 0))
+        assertFalse("not when Lock is not on screen", ShadePolicy.shouldRefocusLock(3, true, false, false, 0))
+        assertFalse("never over a locked keyguard (#87)", ShadePolicy.shouldRefocusLock(3, true, true, true, 0))
+        assertFalse("bounded per episode", ShadePolicy.shouldRefocusLock(6, true, true, false, ShadePolicy.MAX_LOCK_REFOCUS))
+        assertEquals(2, ShadePolicy.LOCK_REFOCUS_FROM_FOLLOWUP)
+        assertEquals(2, ShadePolicy.MAX_LOCK_REFOCUS)
+
+        val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val followUp = source.substringAfter("private fun scheduleShadeFollowUp() {")
+            .substringBefore("private fun startShadeFollowUpOnLockFocusLoss()")
+        assertTrue(followUp.contains("if (shadeFollowUps == 0) lockRefocuses = 0"))
+        assertTrue(followUp.contains("ShadePolicy.shouldRefocusLock("))
+        assertTrue(followUp.contains("keyguardLocked = keyguardLocked"))
+        assertTrue(followUp.contains("refocusesDone = lockRefocuses"))
+        assertTrue(followUp.contains("lockRefocuses += 1"))
+        assertTrue(followUp.contains("Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT"))
+        // The refocus sits after the go/no-go check, so it inherits the lock, ringing and budget gates.
+        assertTrue(followUp.indexOf("if (!go) return@Runnable") < followUp.indexOf("ShadePolicy.shouldRefocusLock("))
     }
 
     private fun source(relative: String): String {

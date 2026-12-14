@@ -186,6 +186,7 @@ class LockEscapeInstrumentedTest {
                     "lockActive=${LockState.isActive(app)}, " +
                     "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
                     "focus=[$focusDump], shade=[$shadeDump], " +
+                    "keyguardLocked=${targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked}, " +
                     "serviceShadeTrace=[${com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()}])",
             )
         }
