@@ -1570,9 +1570,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             val keyguardLocked =
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-            val inCall = runCatching {
-                getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
-            }.getOrDefault(false)
+            val audioModeNormal = calls.audioModeIsNormal()
+            val inCall = ShadePolicy.callBlocksRefocus(audioModeNormal = audioModeNormal, ringing = ringing)
             val refocus = ShadePolicy.shouldRefocusLock(
                 followUpsDone = shadeFollowUps,
                 systemUiFocused = systemUiFocused,
@@ -1580,11 +1579,14 @@ class AccessibilityMonitorService : AccessibilityService() {
                 keyguardLocked = keyguardLocked,
                 refocusesDone = lockRefocuses,
                 sosShowing = SosActivity.isShowing,
-                inCall = inCall || ringing,
+                inCall = inCall,
                 pinGateShowing = GuardGateState.showing,
                 alarmRinging = Ringer.isRinging,
             )
-            noteShade("dismissed=$dismissed keyguardLocked=$keyguardLocked inCall=$inCall refocus=$refocus")
+            noteShade(
+                "dismissed=$dismissed keyguardLocked=$keyguardLocked audioModeNormal=$audioModeNormal " +
+                    "inCall=$inCall refocus=$refocus",
+            )
             if (refocus) {
                 lockRefocuses += 1
                 runCatching {

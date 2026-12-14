@@ -35,6 +35,8 @@ import java.io.File
  *   [ShadePolicy.shouldRefocusLock]'s keyguard or budget term -> LockActivity never gets focus back (E06 red), it is
  *   raised over a locked keyguard (#87), or it is raised on every follow-up. Drop any of the SOS, call, PIN gate or
  *   Ring alarm terms -> Lock can be reordered over that screen while it is opening (Ahmed on #1873, #1852/#1854).
+ *   Make [ShadePolicy.callBlocksRefocus] return false for an unreadable audio mode -> an unknown call state counts as
+ *   idle (osra-security#160).
  */
 class ShadePolicyTest {
 
@@ -283,6 +285,11 @@ class ShadePolicyTest {
         assertFalse("never during a call, placed or answered", refocus(inCall = true))
         assertFalse("never over the PIN gate", refocus(pinGate = true))
         assertFalse("never over the Ring alarm", refocus(alarm = true))
+        // osra-security#160: the call input is the audio mode (no permission needed) plus ringing; unknown is a call.
+        assertFalse("idle: normal audio mode, no ringing", ShadePolicy.callBlocksRefocus(audioModeNormal = true, ringing = false))
+        assertTrue("active: a call or ringtone audio mode", ShadePolicy.callBlocksRefocus(audioModeNormal = false, ringing = false))
+        assertTrue("unreadable audio mode counts as a call", ShadePolicy.callBlocksRefocus(audioModeNormal = null, ringing = false))
+        assertTrue("ringing counts as a call", ShadePolicy.callBlocksRefocus(audioModeNormal = true, ringing = true))
         assertEquals(2, ShadePolicy.LOCK_REFOCUS_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_LOCK_REFOCUS)
 
@@ -294,8 +301,18 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("keyguardLocked = keyguardLocked"))
         assertTrue(followUp.contains("refocusesDone = lockRefocuses"))
         assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
-        assertTrue(followUp.contains("TelecomManager::class.java)?.isInCall == true"))
-        assertTrue(followUp.contains("inCall = inCall || ringing"))
+        // osra-security#160: no TelecomManager.isInCall (needs READ_PHONE_STATE, which the app does not hold).
+        assertFalse(followUp.contains("isInCall"))
+        assertTrue(followUp.contains("val audioModeNormal = calls.audioModeIsNormal()"))
+        assertTrue(followUp.contains("ShadePolicy.callBlocksRefocus(audioModeNormal = audioModeNormal, ringing = ringing)"))
+        assertTrue(followUp.contains("inCall = inCall,"))
+        // The service boundary: an unreadable audio mode reaches the policy as null, never as "normal".
+        val enforcer = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/CallEnforcer.kt")
+        assertTrue(
+            enforcer.contains(
+                "fun audioModeIsNormal(): Boolean? = runCatching { audio?.mode }.getOrNull()?.let { it == AudioManager.MODE_NORMAL }",
+            ),
+        )
         assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
         assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
         assertTrue(followUp.contains("lockRefocuses += 1"))

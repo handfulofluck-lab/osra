@@ -73,9 +73,15 @@ object ShadePolicy {
      * second follow-up on, bring LockActivity to the front, at most [MAX_LOCK_REFOCUS] times per episode. Never while
      * the keyguard is locked (LockActivity defers to it, #87 / osra-security#95) or when Lock is not on screen.
      * Like every other Lock raise in the service (#1852/#1854, `shouldRaiseOnUserPresent`), never while SOS, a call
-     * (ringing or placed/answered), the PIN gate or the Ring alarm is showing: `LockActivity.isShowing` counts
+     * (ringing, placed/answered, or call state unknown: [callBlocksRefocus]), the PIN gate or the Ring alarm is showing: `LockActivity.isShowing` counts
      * "started", not "in front", so `REORDER_TO_FRONT` must not depend on timing to stay behind those screens.
      */
+    /**
+     * osra-security#160: a call blocks the refocus when the platform reports one (any audio mode but normal) or the
+     * ringing check sees one, and also when the audio mode cannot be read: an unknown call state never counts as idle.
+     */
+    fun callBlocksRefocus(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
+
     const val LOCK_REFOCUS_FROM_FOLLOWUP = 2
     const val MAX_LOCK_REFOCUS = 2
 
