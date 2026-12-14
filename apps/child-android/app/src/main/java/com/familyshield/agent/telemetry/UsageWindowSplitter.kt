@@ -262,6 +262,7 @@ internal fun splitUsageAcrossMidnight(
  * are preserved in `appUsage` when an event window for today exists, while `backfillMinutes` is
  * recorded on the sealed batch for the zero-PII upload INFO log.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun appendTodayBackfill(
     batch: SealedUsageBatch,
     windowStartMs: Long,

@@ -396,6 +396,9 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
+            // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
+            it.remove(KEY_DEFERRED_BACKFILL_DAY)
+            it.remove(KEY_DEFERRED_BACKFILL)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -473,6 +476,9 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
+            // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
+            it.remove(KEY_DEFERRED_BACKFILL_DAY)
+            it.remove(KEY_DEFERRED_BACKFILL)
         }
         baseUrlCache = null
         tokenCache = null
@@ -630,6 +636,34 @@ class AgentSettings @Inject constructor(
         store.edit {
             if (json.isNullOrBlank()) it.remove(KEY_PENDING_USAGE_BATCH)
             else it[KEY_PENDING_USAGE_BATCH] = json
+        }
+    }
+
+    /** #1865: deferred same-day per-app UsageStats backfill deltas waiting for today's event window. */
+    suspend fun deferredBackfillState(): Pair<String?, Map<String, Int>> {
+        val day = read(KEY_DEFERRED_BACKFILL_DAY) ?: return null to emptyMap()
+        val raw = read(KEY_DEFERRED_BACKFILL) ?: return day to emptyMap()
+        val parsed = raw.split(';')
+            .mapNotNull { entry ->
+                val name = entry.substringBefore('=', "")
+                val mins = entry.substringAfter('=', "").toIntOrNull()
+                if (name.isEmpty() || mins == null || mins <= 0) null else name to mins
+            }
+            .toMap()
+        return day to parsed
+    }
+
+    /** #1865: stores or clears deferred same-day per-app backfill deltas (cleared on consent/unpair/day rollover). */
+    suspend fun setDeferredBackfill(day: String?, perApp: Map<String, Int>) {
+        val clean = perApp.filter { (pkg, mins) -> pkg.isNotBlank() && mins > 0 }
+        store.edit {
+            if (day.isNullOrBlank() || clean.isEmpty()) {
+                it.remove(KEY_DEFERRED_BACKFILL_DAY)
+                it.remove(KEY_DEFERRED_BACKFILL)
+            } else {
+                it[KEY_DEFERRED_BACKFILL_DAY] = day
+                it[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+            }
         }
     }
 
@@ -967,6 +1001,9 @@ class AgentSettings @Inject constructor(
         private val KEY_USAGE_REMAINDER_DAY = stringPreferencesKey("usage_remainder_day")
         // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
         private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
+        // #1865: deferred same-day UsageStats per-app backfill waiting for an eligible event window.
+        private val KEY_DEFERRED_BACKFILL_DAY = stringPreferencesKey("deferred_backfill_day")
+        private val KEY_DEFERRED_BACKFILL = stringPreferencesKey("deferred_backfill")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms
         // watermark restart does not depend on a harvest happening to run at the right moment.

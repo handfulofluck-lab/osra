@@ -85,4 +85,62 @@ object UsageStatsDelta {
         if (rollover) return totalMinutes
         return deltaMinutes(totalMinutes, lastSeenMinutes)
     }
+
+    /**
+     * Pure result of reconciling deferred same-day UsageStats backfill deltas (#1865 / Codex #1881#7691655772).
+     */
+    data class DeferredBackfillResolution(
+        val attachedPerApp: Map<String, Int>,
+        val attachedMinutes: Int,
+        val nextDeferredDay: String?,
+        val nextDeferredPerApp: Map<String, Int>,
+    )
+
+    /**
+     * Reconciles deferred same-day UsageStats per-app backfill deltas against today's upload window (#1865).
+     *
+     * - Day isolation: any stored delta whose `existingDay != todayLocalDate` is dropped so yesterday's
+     *   unattached minutes can never leak across midnight into today.
+     * - Event-stream precedence: any package covered by `eventPackages` on this upload is excluded from
+     *   deferred/fresh backfill so event-stream minutes are never double-counted.
+     * - When [hasTodayEventWindow] is `false`, merged positive deltas are deferred for the next same-day
+     *   upload carrying an event window instead of being silently dropped or inventing an app-only window.
+     * - When [hasTodayEventWindow] is `true`, all merged deltas attach once to today's event window and
+     *   the deferred store clears immediately as the batch seals into `pendingUsageBatchJson` (retry dedupe).
+     */
+    fun resolveDeferredBackfill(
+        existingDay: String?,
+        existingDeferred: Map<String, Int>,
+        todayLocalDate: String,
+        freshBackfill: Map<String, Int>,
+        hasTodayEventWindow: Boolean,
+        eventPackages: Set<String> = emptySet(),
+    ): DeferredBackfillResolution {
+        val merged = LinkedHashMap<String, Int>()
+        if (existingDay == todayLocalDate) {
+            for ((pkg, mins) in existingDeferred) {
+                if (pkg.isBlank() || mins <= 0 || pkg in eventPackages) continue
+                merged[pkg] = ((merged[pkg] ?: 0) + mins).coerceAtMost(1440)
+            }
+        }
+        for ((pkg, mins) in freshBackfill) {
+            if (pkg.isBlank() || mins <= 0 || pkg in eventPackages) continue
+            merged[pkg] = ((merged[pkg] ?: 0) + mins).coerceAtMost(1440)
+        }
+        return if (hasTodayEventWindow) {
+            DeferredBackfillResolution(
+                attachedPerApp = merged,
+                attachedMinutes = merged.values.sum(),
+                nextDeferredDay = null,
+                nextDeferredPerApp = emptyMap(),
+            )
+        } else {
+            DeferredBackfillResolution(
+                attachedPerApp = emptyMap(),
+                attachedMinutes = 0,
+                nextDeferredDay = if (merged.isEmpty()) null else todayLocalDate,
+                nextDeferredPerApp = merged,
+            )
+        }
+    }
 }

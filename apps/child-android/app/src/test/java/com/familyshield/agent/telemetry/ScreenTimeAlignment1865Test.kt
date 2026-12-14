@@ -126,28 +126,212 @@ class ScreenTimeAlignment1865Test {
     }
 
     @Test
-    fun `zero-event upload with UsageStats backfill sends 0 totalMinutes and no orphan backfill window while logging backfillMin`() {
-        val start = ms(11, 0, 0)
-        val end = ms(11, 5, 0)
-        val emptySplit = splitUsageAcrossMidnight(
+    fun `zero-event upload defers UsageStats backfill for next same-day event window without double counting`() {
+        // Codex #1881#7691655772 exact two-upload regression:
+        // Same bucket, synthetic counter 5 -> 8 on upload #1 (no events), then 8 -> 8 with a 1-min
+        // event on upload #2, then 8 -> 8 with a 1-min event on upload #3.
+        val bucket = ms(0, 0, 0)
+        val initialSnapshot = mapOf("com.missed.app" to 5)
+
+        // Upload #1 [11:00, 11:05): 0 foreground events -> hasTodayEventWindow = false
+        val u1Start = ms(11, 0, 0)
+        val u1End = ms(11, 5, 0)
+        val u1Split = splitUsageAcrossMidnight(
             events = emptyList(),
-            windowStartMs = start,
-            windowEndMs = end,
+            windowStartMs = u1Start,
+            windowEndMs = u1End,
             zoneId = dubai,
             ownPackage = own,
         )
-        val batch = appendTodayBackfill(
-            batch = emptySplit,
-            windowStartMs = start,
-            nowMs = end,
-            todayLocalDate = today.toString(),
-            backfillPerApp = mapOf("com.missed.app" to 3),
-            backfillAddedMinutes = 3,
+        val u1HasTodayWindow = u1Split.windows.any { it.childLocalDate == today.toString() }
+        assertFalse(u1HasTodayWindow)
+        val u1FreshDelta = UsageStatsDelta.deltaForUpload(
+            totalMinutes = 8,
+            lastSeenMinutes = initialSnapshot["com.missed.app"],
+            rollover = UsageStatsDelta.isRollover(bucket, bucket, initialSnapshot, mapOf("com.missed.app" to 8)),
+            hasSnapshot = true,
         )
-        assertEquals(0, batch.eventTotalMinutes)
-        assertEquals(3, batch.backfillMinutes)
-        assertEquals(0, batch.legacyTotalMinutes)
-        assertTrue("No orphan backfill-only window should inflate server total before first event", batch.windows.isEmpty())
+        assertEquals(3, u1FreshDelta)
+        val u1Resolved = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = null,
+            existingDeferred = emptyMap(),
+            todayLocalDate = today.toString(),
+            freshBackfill = mapOf("com.missed.app" to u1FreshDelta),
+            hasTodayEventWindow = u1HasTodayWindow,
+            eventPackages = u1Split.eventPackages,
+        )
+        assertTrue("Upload #1 must not attach backfill without a today event window", u1Resolved.attachedPerApp.isEmpty())
+        assertEquals(0, u1Resolved.attachedMinutes)
+        assertEquals(today.toString(), u1Resolved.nextDeferredDay)
+        assertEquals(mapOf("com.missed.app" to 3), u1Resolved.nextDeferredPerApp)
+        val u1Batch = appendTodayBackfill(
+            batch = u1Split,
+            windowStartMs = u1Start,
+            nowMs = u1End,
+            todayLocalDate = today.toString(),
+            backfillPerApp = u1Resolved.attachedPerApp,
+            backfillAddedMinutes = u1Resolved.attachedMinutes,
+        )
+        assertEquals(0, u1Batch.legacyTotalMinutes)
+        assertEquals(0, u1Batch.backfillMinutes)
+        assertTrue(u1Batch.windows.isEmpty())
+        assertTrue(u1Batch.legacyAppUsage.isEmpty())
+
+        // Upload #2 [11:05, 11:06): 1-min foreground event on com.app.a; snapshot already advanced 8 -> 8 (0 fresh delta)
+        val u2Start = ms(11, 5, 0)
+        val u2End = ms(11, 6, 0)
+        val u2Split = splitUsageAcrossMidnight(
+            events = listOf(ev("com.app.a", u2Start)),
+            windowStartMs = u2Start,
+            windowEndMs = u2End,
+            zoneId = dubai,
+            ownPackage = own,
+        )
+        val u2HasTodayWindow = u2Split.windows.any { it.childLocalDate == today.toString() }
+        assertTrue(u2HasTodayWindow)
+        val u2FreshDelta = UsageStatsDelta.deltaForUpload(
+            totalMinutes = 8,
+            lastSeenMinutes = 8,
+            rollover = false,
+            hasSnapshot = true,
+        )
+        assertEquals(0, u2FreshDelta)
+        val u2Resolved = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = u1Resolved.nextDeferredDay,
+            existingDeferred = u1Resolved.nextDeferredPerApp,
+            todayLocalDate = today.toString(),
+            freshBackfill = emptyMap(),
+            hasTodayEventWindow = u2HasTodayWindow,
+            eventPackages = u2Split.eventPackages,
+        )
+        assertEquals(mapOf("com.missed.app" to 3), u2Resolved.attachedPerApp)
+        assertEquals(3, u2Resolved.attachedMinutes)
+        assertEquals(null, u2Resolved.nextDeferredDay)
+        assertTrue(u2Resolved.nextDeferredPerApp.isEmpty())
+        val u2Batch = appendTodayBackfill(
+            batch = u2Split,
+            windowStartMs = u2Start,
+            nowMs = u2End,
+            todayLocalDate = today.toString(),
+            backfillPerApp = u2Resolved.attachedPerApp,
+            backfillAddedMinutes = u2Resolved.attachedMinutes,
+        )
+        assertEquals(1, u2Batch.legacyTotalMinutes)
+        assertEquals(1, u2Batch.windows.single().totalMinutes)
+        assertEquals(3, u2Batch.backfillMinutes)
+        assertEquals(3, u2Batch.windows.single().appUsage.first { it.packageId == "com.missed.app" }.minutes)
+        assertEquals(3, u2Batch.legacyAppUsage.first { it.packageId == "com.missed.app" }.minutes)
+
+        // Upload #3 [11:06, 11:07): 1-min event, counter stays 8 -> 8 -> deferred store empty, zero double-counting!
+        val u3Resolved = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = u2Resolved.nextDeferredDay,
+            existingDeferred = u2Resolved.nextDeferredPerApp,
+            todayLocalDate = today.toString(),
+            freshBackfill = emptyMap(),
+            hasTodayEventWindow = true,
+            eventPackages = setOf("com.app.a"),
+        )
+        assertTrue(u3Resolved.attachedPerApp.isEmpty())
+        assertEquals(0, u3Resolved.attachedMinutes)
+    }
+
+    @Test
+    fun `resolveDeferredBackfill resets across day rollover, skips event-covered apps, and dedupes across HTTP retry`() {
+        val nextDay = today.plusDays(1).toString()
+
+        // 1. Day rollover drops yesterday's unattached deferred deltas so they never leak into today.
+        val afterMidnight = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = today.toString(),
+            existingDeferred = mapOf("com.missed.app" to 3),
+            todayLocalDate = nextDay,
+            freshBackfill = mapOf("com.today.missed" to 2),
+            hasTodayEventWindow = true,
+        )
+        assertEquals(mapOf("com.today.missed" to 2), afterMidnight.attachedPerApp)
+        assertEquals(2, afterMidnight.attachedMinutes)
+
+        // 2. Same-day accumulation across two empty uploads sums cleanly (3 + 2 = 5) and clears on attach.
+        val secondEmpty = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = today.toString(),
+            existingDeferred = mapOf("com.missed.app" to 3),
+            todayLocalDate = today.toString(),
+            freshBackfill = mapOf("com.missed.app" to 2),
+            hasTodayEventWindow = false,
+        )
+        assertEquals(0, secondEmpty.attachedMinutes)
+        assertEquals(mapOf("com.missed.app" to 5), secondEmpty.nextDeferredPerApp)
+
+        // 3. Retry dedupe: once sealed into pendingUsageBatchJson, an HTTP failure + retry replays the
+        //    exact sealed batch once without re-reading deferred backfill or double-counting.
+        var persistedBatchJson: String? = null
+        var deferredDay: String? = today.toString()
+        var deferredMap: Map<String, Int> = mapOf("com.missed.app" to 3)
+        var postAttempts = 0
+        val postedTotals = mutableListOf<Pair<Int, Int>>()
+        val start = ms(12, 0, 0)
+        val end = ms(12, 1, 0)
+        val coordinator = UsageTelemetryBatchCoordinator(
+            zoneIdProvider = { dubai },
+            ownPackage = own,
+            readEvents = { _, _ -> listOf(ev("com.app.a", start)) },
+            readPendingBatchJson = { persistedBatchJson },
+            writePendingBatchJson = { persistedBatchJson = it },
+            buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
+                val split = splitUsageAcrossMidnight(events, fromMs, endMs, tz, own, carried, carriedDay)
+                val day = Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
+                val res = UsageStatsDelta.resolveDeferredBackfill(
+                    existingDay = deferredDay,
+                    existingDeferred = deferredMap,
+                    todayLocalDate = day,
+                    freshBackfill = emptyMap(),
+                    hasTodayEventWindow = split.windows.any { it.childLocalDate == day },
+                    eventPackages = split.eventPackages,
+                )
+                deferredDay = res.nextDeferredDay
+                deferredMap = res.nextDeferredPerApp
+                appendTodayBackfill(split, fromMs, endMs, day, res.attachedPerApp, res.attachedMinutes)
+            },
+            postBatch = { batch, _ ->
+                postAttempts++
+                if (postAttempts == 1) throw java.io.IOException("simulated transient failure")
+                postedTotals.add(batch.legacyTotalMinutes to batch.backfillMinutes)
+            },
+            onBatchCommitted = { },
+        )
+        val failed = runCatching {
+            kotlinx.coroutines.runBlocking {
+                coordinator.flush(start, end, emptyMap(), today.toString())
+            }
+        }
+        assertTrue("First attempt should propagate HTTP failure", failed.isFailure)
+        assertNotNull("Sealed batch must stay persisted for exact retry", persistedBatchJson)
+        assertTrue("Deferred store cleared when batch sealed", deferredMap.isEmpty())
+
+        kotlinx.coroutines.runBlocking {
+            coordinator.flush(start, end, emptyMap(), today.toString())
+        }
+        assertEquals(2, postAttempts)
+        assertEquals(listOf(1 to 3), postedTotals)
+        assertEquals(null, persistedBatchJson)
+    }
+
+    @Test
+    fun `UsageReporter and AgentSettings wire deferred backfill resolution plus consent and pairing clears`() {
+        val reporter = sourceFile("app/src/main/java/com/familyshield/agent/telemetry/UsageReporter.kt")
+        val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        assertTrue(
+            "buildBatchOverride must resolve deferred backfill through UsageStatsDelta.resolveDeferredBackfill",
+            reporter.contains("UsageStatsDelta.resolveDeferredBackfill("),
+        )
+        val resetBlock = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
+        assertTrue(
+            "consent reset must discard deferred same-day backfill",
+            resetBlock.contains("settings.setDeferredBackfill(null, emptyMap())"),
+        )
+        val savePairingBlock = settings.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing(")
+        val clearPairingBlock = settings.substringAfter("suspend fun clearPairing(").substringBefore("fun baseUrlSync(")
+        assertTrue("savePairing must clear deferred backfill", savePairingBlock.contains("it.remove(KEY_DEFERRED_BACKFILL)"))
+        assertTrue("clearPairing must clear deferred backfill", clearPairingBlock.contains("it.remove(KEY_DEFERRED_BACKFILL)"))
     }
 
     @Test

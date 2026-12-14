@@ -243,6 +243,8 @@ class UsageReporter @Inject constructor(
             settings.setUsageRemainderMs(emptyMap(), null)
             // #1729: any pre-withdrawal sealed usage batch must also be discarded on consent reset.
             settings.setPendingUsageBatchJson(null)
+            // #1865: any deferred same-day backfill must also be discarded on consent reset.
+            settings.setDeferredBackfill(null, emptyMap())
         }
         if (consent.isPaused()) return@withLock // ADR-0008 §3: no telemetry while consent is withdrawn
         val windowEnd = System.currentTimeMillis()
@@ -273,10 +275,21 @@ class UsageReporter @Inject constructor(
                     carriedRemainderDay = carriedDay,
                 )
                 if (!split.hasMoreWindows) {
-                    val backfillMap = HashMap<String, Int>()
-                    val backfillAdded = backfillFromUsageStats(backfillMap, split.eventPackages)
                     val todayDate = java.time.Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
-                    appendTodayBackfill(split, fromMs, endMs, todayDate, backfillMap, backfillAdded)
+                    val hasTodayEventWindow = split.windows.any { it.childLocalDate == todayDate }
+                    val backfillMap = HashMap<String, Int>()
+                    backfillFromUsageStats(backfillMap, split.eventPackages)
+                    val (storedDeferredDay, storedDeferred) = settings.deferredBackfillState()
+                    val resolved = UsageStatsDelta.resolveDeferredBackfill(
+                        existingDay = storedDeferredDay,
+                        existingDeferred = storedDeferred,
+                        todayLocalDate = todayDate,
+                        freshBackfill = backfillMap,
+                        hasTodayEventWindow = hasTodayEventWindow,
+                        eventPackages = split.eventPackages,
+                    )
+                    settings.setDeferredBackfill(resolved.nextDeferredDay, resolved.nextDeferredPerApp)
+                    appendTodayBackfill(split, fromMs, endMs, todayDate, resolved.attachedPerApp, resolved.attachedMinutes)
                 } else {
                     split
                 }
