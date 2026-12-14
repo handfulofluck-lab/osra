@@ -96,8 +96,10 @@ public sealed class AppInstallReporter
         // it is never news however long it stays. Codex's finding 2 on #1722 — without this, a
         // continuously present app alerts again once the throttle window expires.
         var previousScan = _store.InstallPreviousScan();
-        var userSnapshot = _store.ReadUserInstallSnapshot();
-        var userIds = userSnapshot?.Ids ?? (IReadOnlySet<string>)new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Every session's baseline: two can be live at once with fast user switching.
+        var userSnapshots = _store.ReadUserInstallSnapshots();
+        var userIds = new HashSet<string>(
+            userSnapshots.Values.SelectMany(snapshot => snapshot.Ids), StringComparer.OrdinalIgnoreCase);
 
         var alerted = 0;
         var unsettled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -171,8 +173,10 @@ public sealed class AppInstallReporter
             return 0;
         }
 
-        var previous = _store.ReadUserInstallSnapshot();
-        var newSession = previous is null || previous.Session != session;
+        // The baseline is per session: another session's snapshot must never replace this one's, or a
+        // second live session swallows the first session's genuine new install (Codex 7694879160).
+        var previous = _store.ReadUserInstallSnapshot(session);
+        var newSession = previous is null;
         var previousIds = previous?.Ids ?? (IReadOnlySet<string>)new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var machineScan = _store.InstallPreviousScan();
 

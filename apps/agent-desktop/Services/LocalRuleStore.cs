@@ -752,46 +752,45 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string UserInstallScanKey = "install_scan_user_v1";
 
-    /// <summary>The per-user inventory the tray last sent, or null when it has never sent one.</summary>
-    public UserInstallSnapshot? ReadUserInstallSnapshot()
+    /// <summary>
+    /// The per-user inventories the tray has sent, one baseline per Windows session. Keyed by session
+    /// because two sessions can be live at once (fast user switching): one shared baseline made each
+    /// snapshot replace the other's, and a genuinely new install in the first session went unreported
+    /// (Codex 7694879160).
+    /// </summary>
+    public IReadOnlyDictionary<int, UserInstallSnapshot> ReadUserInstallSnapshots()
     {
         EnsureOpen();
         lock (_gate)
         {
-            using var cmd = _db!.CreateCommand();
-            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
-            cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
-            var raw = cmd.ExecuteScalar() as string;
-            if (string.IsNullOrWhiteSpace(raw)) return null;
-            try
+            var result = new Dictionary<int, UserInstallSnapshot>();
+            foreach (var (session, dto) in ReadUserInstallSnapshotDtos())
             {
-                var parsed = JsonSerializer.Deserialize<UserInstallSnapshotDto>(raw, JsonOptions);
-                if (parsed is null || !DateTimeOffset.TryParse(parsed.At, out var at)) return null;
+                if (!DateTimeOffset.TryParse(dto.At, out var at)) continue;
                 var ids = new HashSet<string>(
-                    parsed.Ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
+                    dto.Ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
                     StringComparer.OrdinalIgnoreCase);
-                return new UserInstallSnapshot(ids, at, parsed.Session);
+                result[session] = new UserInstallSnapshot(ids, at, session);
             }
-            catch (JsonException)
-            {
-                // Unreadable means "no snapshot": the next user pass re-records one, and nothing is
-                // inferred from a picture we cannot read.
-                return null;
-            }
+            return result;
         }
     }
 
-    /// <summary>Replaces the per-user inventory. Called only for a complete read of that inventory.</summary>
+    /// <summary>One session's baseline, or null when that session has never sent a complete snapshot.</summary>
+    public UserInstallSnapshot? ReadUserInstallSnapshot(int session) =>
+        ReadUserInstallSnapshots().TryGetValue(session, out var snapshot) ? snapshot : null;
+
+    /// <summary>Records one session's inventory. Called only for a complete read of that inventory.</summary>
     public void RecordUserInstallSnapshot(IReadOnlyCollection<string> ids, DateTimeOffset at, int session)
     {
         EnsureOpen();
         lock (_gate)
         {
-            var dto = new UserInstallSnapshotDto
+            var all = ReadUserInstallSnapshotDtos();
+            all[session] = new UserInstallSnapshotDto
             {
                 Ids = ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()).Distinct().ToList(),
                 At = at.ToString("O"),
-                Session = session,
             };
             using var cmd = _db!.CreateCommand();
             cmd.CommandText = """
@@ -799,8 +798,28 @@ public sealed class LocalRuleStore : IDisposable
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
                 """;
             cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
-            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(dto, JsonOptions));
+            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(all, JsonOptions));
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    private Dictionary<int, UserInstallSnapshotDto> ReadUserInstallSnapshotDtos()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<int, UserInstallSnapshotDto>();
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<int, UserInstallSnapshotDto>>(raw, JsonOptions)
+                   ?? new Dictionary<int, UserInstallSnapshotDto>();
+        }
+        catch (JsonException)
+        {
+            // Unreadable means "no snapshot": the next pass re-records one, and nothing is inferred
+            // from a picture we cannot read.
+            return new Dictionary<int, UserInstallSnapshotDto>();
         }
     }
 
@@ -808,12 +827,12 @@ public sealed class LocalRuleStore : IDisposable
     {
         public List<string> Ids { get; set; } = [];
         public string At { get; set; } = string.Empty;
-        public int Session { get; set; }
     }
 
-    // ---- #1066 part C: first-run state -----------------------------------------------------------    //
-    // A second set of seen identities, for foreground executables rather than installs. Kept apart from    // the install state on purpose: the same app can be installed and first-run at different moments, and
-    // merging the two sets would make an app that was installed before pairing look "already opened".
+    // ---- #1066 part C: first-run state -----------------------------------------------------------
+    // A second set of seen identities, for foreground executables rather than installs. Kept apart from
+    // the install state on purpose: the same app can be installed and first-run at different moments,
+    // and merging the two sets would make an app installed before pairing look "already opened".
 
     private const string FirstRunStateKey = "first_run_state_v1";
 

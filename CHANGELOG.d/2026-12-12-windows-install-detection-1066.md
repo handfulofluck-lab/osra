@@ -15,7 +15,8 @@
   then 200 with the same id — measured by Codex on a local stack).
 - **Both inventories, each read where it means something.** The service reads the machine-wide registry
   (`HKLM`); the child's own `HKCU` is read by the per-user tray and sent over the pipe, because in the
-  service host `HKCU` is the service account's hive. The two are kept apart and decided together.
+  service host `HKCU` is the service account's hive. The two are kept apart and decided together, and
+  every Windows session keeps its own baseline, so two live sessions cannot replace each other's.
 - **A failed read is never a snapshot.** An inventory read that could not finish cannot seed, records no
   scan and replaces no snapshot, so apps it happened to miss do not come back as installs. The tray sends
   nothing at all rather than a shorter list. A new Windows session seeds instead of alerting, because that

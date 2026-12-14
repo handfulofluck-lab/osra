@@ -401,7 +401,7 @@ public sealed class AppInstallReporterTests : IDisposable
 
         // A failed read sends nothing; if one were sent anyway, it must not become the snapshot.
         Assert.Equal(0, await reporter.ObserveUserInventoryAsync(Array.Empty<InstalledApp>(), 1, now, false, "OSRA.Agent"));
-        Assert.Contains("{firefox}", store.ReadUserInstallSnapshot()!.Ids);
+        Assert.Contains("{firefox}", store.ReadUserInstallSnapshot(1)!.Ids);
     }
 
     [Fact]
@@ -413,11 +413,14 @@ public sealed class AppInstallReporterTests : IDisposable
         using (var store = OpenStore()) store.RecordUserInstallSnapshot(new[] { "{firefox}" }, at, session: 3);
 
         using var reopened = OpenStore();
-        var snapshot = reopened.ReadUserInstallSnapshot();
+        var snapshot = reopened.ReadUserInstallSnapshot(3);
         Assert.NotNull(snapshot);
         Assert.Equal(3, snapshot!.Session);
         Assert.Contains("{firefox}", snapshot.Ids);
         Assert.Equal(at, snapshot.At);
+
+        // A second session is a separate row, not a replacement (Codex 7694879160).
+        Assert.Null(reopened.ReadUserInstallSnapshot(4));
     }
 
     [Fact]
