@@ -10,12 +10,15 @@ import '../api/models.dart';
 import '../api/permission_errors.dart';
 import '../api/phone_mfa_api.dart';
 import '../api/push_api.dart';
+import '../app_messenger.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
+import '../push/local_notifier.dart';
 import '../core/owner_presence.dart';
 import '../core/session_scope.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
+import '../push/notification_tap.dart';
 import 'server_provider.dart';
 import 'notification_levels_provider.dart' show clearCachedNotificationLevels;
 
@@ -32,6 +35,9 @@ final apiClientProvider = Provider<ApiClient>(
     sessionTokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
   ),
 );
+
+final sessionNotificationCleanupProvider =
+    Provider<Future<void> Function()>((ref) => FlutterLocalNotifier.cancelAll);
 
 /// [AuthState.error] prefix for a 400 whose body is zod's `flatten()` output: the rejected field
 /// names follow, sorted and comma-separated (`validation_failed:email,password`). The login screen
@@ -111,6 +117,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final ApiClient _api;
   final ServerUrlNotifier? _serverUrl;
   final SessionScopeController _sessionScope;
+  final Future<void> Function() _cancelNotifications;
 
   /// The push seam. Injectable so a test can supply a token source and see the
   /// forward happen; the default has no SDK behind it and therefore makes no
@@ -122,9 +129,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
     ServerUrlNotifier? serverUrl,
     PushRegistration? push,
     SessionScopeController? sessionScope,
+    Future<void> Function()? cancelNotifications,
   })  : _serverUrl = serverUrl,
         _push = push,
         _sessionScope = sessionScope ?? SessionScopeController(),
+        _cancelNotifications = cancelNotifications ?? FlutterLocalNotifier.cancelAll,
         super(const AuthState(restoring: true));
 
   PushRegistration get _pushRegistration =>
@@ -160,7 +169,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         (!next.isAuthenticated ||
             previous.parent?.id != next.parent?.id ||
             previous.family?.id != next.family?.id);
-    if (identityChanged) _sessionScope.advance();
+    if (identityChanged) {
+      notificationTapController.clear();
+      closeUndoSnackBars();
+      unawaited(_cancelNotifications());
+      _sessionScope.advance();
+    }
     authRouterListenable.notify();
   }
 
@@ -624,6 +638,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     api,
     serverUrl: ref.watch(serverUrlProvider.notifier),
     sessionScope: ref.watch(sessionScopeControllerProvider),
+    cancelNotifications: ref.watch(sessionNotificationCleanupProvider),
     push: PushRegistration(
       api: PushApi(api),
       source: ref.watch(pushTokenSourceProvider),

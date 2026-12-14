@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
@@ -47,6 +48,36 @@ class _GatedTokenStore extends SessionTokenStore {
     }
     return super.readAccess(generation);
   }
+}
+
+class _MemoryPreferences implements SharedPreferencesAsync {
+  final entries = <String, Object?>{};
+
+  @override
+  Future<Set<String>> getKeys({Set<String>? allowList}) async =>
+      allowList == null ? entries.keys.toSet() : entries.keys.toSet().intersection(allowList);
+
+  @override
+  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
+        for (final key in await getKeys(allowList: allowList)) key: entries[key],
+      };
+
+  @override
+  Future<int?> getInt(String key) async => entries[key] as int?;
+
+  @override
+  Future<void> setBool(String key, bool value) async => entries[key] = value;
+
+  @override
+  Future<void> setInt(String key, int value) async => entries[key] = value;
+
+  @override
+  Future<void> clear({Set<String>? allowList}) async {
+    entries.removeWhere((key, _) => allowList?.contains(key) ?? true);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 ResponseBody jsonBody(int status, Object body) => ResponseBody.fromString(
@@ -464,6 +495,20 @@ void main() {
       expect(adapter.callsTo('/v1/family/me'), hasLength(1));
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'token-b');
       expect(await const FlutterSecureStorage().read(key: 'refresh'), 'refresh-b');
+    });
+
+    test('session generation persists for a background guard and a new process', () async {
+      final preferences = _MemoryPreferences();
+      final store = SessionTokenStore(preferences: preferences);
+      store.advanceGeneration();
+      for (var i = 0; i < 20; i++) {
+        if (await preferences.getInt(kSessionGenerationPreferenceKey) == 1) break;
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(await preferences.getInt(kSessionGenerationPreferenceKey), 1);
+      final restored = SessionTokenStore(preferences: preferences);
+      await restored.restore();
+      expect(restored.generation, 1);
     });
 
   });

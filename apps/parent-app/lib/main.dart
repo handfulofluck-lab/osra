@@ -9,8 +9,10 @@ import 'push/foreground_push.dart';
 import 'push/local_notifier.dart';
 
 Future<void> main() async {
-  await configureDateFormatting();
   WidgetsFlutterBinding.ensureInitialized();
+  await configureDateFormatting();
+  final sessionController = SessionScopeController();
+  await sessionController.tokenStore.restore();
   // Registered before the first frame so a wake that arrives while the app is
   // starting or open in the foreground still has a handler (#360, #1028). Not
   // awaited: on a build with no Firebase config this skips silently by design
@@ -19,5 +21,8 @@ Future<void> main() async {
   // #972: capture cold-start and warm notification taps so GoRouter opens `/alerts/:id`
   // after authentication finishes.
   unawaited(FlutterLocalNotifier.registerTapHandlers());
-  runApp(const SessionScope(child: FamilyShieldApp()));
+  runApp(SessionScope(
+    controller: sessionController,
+    child: const FamilyShieldApp(),
+  ));
 }

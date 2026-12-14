@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client_identity.dart';
 import '../api/models.dart';
+import '../api/session_token_store.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName, kAppLocaleKey;
@@ -25,6 +26,9 @@ enum WakeOutcome {
   /// No `jwt` stored: the parent is signed out, so nothing is shown and nothing
   /// is fetched.
   signedOut,
+
+  /// The persisted session generation changed while this wake was in flight.
+  superseded,
 
   /// `/v1/alerts` answered 401. Deliberately terminal: the handler does **not**
   /// refresh the token (#360). A refresh from a background isolate would race
@@ -100,6 +104,8 @@ class AlertPresentationClaimer {
 ///
 /// Step 4 is after step 3 on purpose: a wake that shows nothing must not write,
 /// or a failed post would silence a real alert forever.
+Future<bool> _sessionAlwaysCurrent() async => true;
+
 class BackgroundAlertWake {
   BackgroundAlertWake({
     required this.readJwt,
@@ -110,6 +116,7 @@ class BackgroundAlertWake {
     required this.toVisible,
     this.presentGroupedDeliveries = true,
     this.readLevels,
+    this.isSessionCurrent = _sessionAlwaysCurrent,
     AlertPresentationClaimer? claimer,
   }) : claimer = claimer ?? AlertPresentationClaimer.shared;
 
@@ -118,6 +125,7 @@ class BackgroundAlertWake {
   /// stale "off" would silence an alert for good). `null`, or a failed read, means every category is
   /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
   final Future<WakeNotificationLevels> Function(String jwt)? readLevels;
+  final Future<bool> Function() isSessionCurrent;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -132,6 +140,14 @@ class BackgroundAlertWake {
   /// from the parent's stored choice, resolved outside this class (#395 review).
   final VisibleAlert Function(Alert alert) toVisible;
 
+  Future<bool> _current() async {
+    try {
+      return await isSessionCurrent();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<WakeOutcome> run() async {
     String? jwt;
     try {
@@ -140,6 +156,7 @@ class BackgroundAlertWake {
       jwt = null;
     }
     if (jwt == null || jwt.isEmpty) return WakeOutcome.signedOut;
+    if (!await _current()) return WakeOutcome.superseded;
 
     final Object fetched;
     try {
@@ -147,6 +164,7 @@ class BackgroundAlertWake {
     } catch (e) {
       return WakeOutcome.failed;
     }
+    if (!await _current()) return WakeOutcome.superseded;
 
     final List<Alert> alerts;
     switch (fetched) {
@@ -185,6 +203,7 @@ class BackgroundAlertWake {
         wakeLevels = WakeNotificationLevels.none;
       }
     }
+    if (!await _current()) return WakeOutcome.superseded;
     final levels = wakeLevels.levels;
 
     final plan = reader == null ? initial : planFor(shown, wakeLevels);
@@ -194,6 +213,12 @@ class BackgroundAlertWake {
     final owned = plan.fresh.where((delivery) => claimer.tryClaim(delivery.key)).toList(growable: false);
     if (owned.isEmpty) return WakeOutcome.nothingNew;
     final claimedIds = owned.map((delivery) => delivery.key).toSet();
+    final presented = <VisibleAlert>[];
+    Future<void> dismissPresented() async {
+      for (final visible in presented) {
+        await notifier.dismiss(visible);
+      }
+    }
     try {
       final claimedToShow = plan.toShow.where((delivery) => claimedIds.contains(delivery.key));
       final toShowKeys = plan.toShow.map((delivery) => delivery.key).toSet();
@@ -205,14 +230,29 @@ class BackgroundAlertWake {
       // acquire the claim after that presenter has released it. Check only the
       // current page again so a stale plan cannot post that delivery twice.
       final latest = await _tryReadHistory(candidates) ?? shown;
+      if (!await _current()) return WakeOutcome.superseded;
       final stillFresh = planFor(latest, wakeLevels).toShow.map((delivery) => delivery.key).toSet();
       var didShow = false;
       for (final delivery in claimedToShow) {
         if (!stillFresh.contains(delivery.key)) continue;
         final quiet = notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.quiet;
-        await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet));
+        final visible = toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet);
+        if (!await _current()) {
+          await dismissPresented();
+          return WakeOutcome.superseded;
+        }
+        await notifier.show(visible);
+        presented.add(visible);
+        if (!await _current()) {
+          await dismissPresented();
+          return WakeOutcome.superseded;
+        }
         handled.add(delivery.rememberKey);
         didShow = true;
+      }
+      if (!await _current()) {
+        await dismissPresented();
+        return WakeOutcome.superseded;
       }
       if (handled.isNotEmpty) await writeShown(handled);
       return didShow ? WakeOutcome.shown : WakeOutcome.nothingNew;
@@ -260,6 +300,27 @@ String? resolveBackgroundBaseUrl(String? persisted, {String builtIn = kDefaultSe
   return url.isEmpty ? null : url;
 }
 
+Future<int?> readPersistedSessionGeneration({
+  Future<int?> Function()? read,
+}) async {
+  try {
+    final value = read == null
+        ? await SharedPreferencesAsync().getInt(kSessionGenerationPreferenceKey)
+        : await read();
+    return value ?? 0;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> isPersistedSessionGenerationCurrent(
+  int captured, {
+  Future<int?> Function()? read,
+}) async {
+  final current = await readPersistedSessionGeneration(read: read);
+  return current != null && current == captured;
+}
+
 /// The FCM background entry point (#360). Must be a top-level function with
 /// `@pragma('vm:entry-point')`, or the release build tree-shakes it and wakes
 /// stop arriving in production while working perfectly in debug.
@@ -287,6 +348,7 @@ Future<BackgroundAlertWake> buildWake({
   const storage = FlutterSecureStorage();
   final history = NotificationHistory();
   final prefs = await SharedPreferences.getInstance();
+  final sessionGeneration = await readPersistedSessionGeneration();
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
   final language = resolveAlertLanguage(prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
@@ -297,6 +359,9 @@ Future<BackgroundAlertWake> buildWake({
   }
 
   return BackgroundAlertWake(
+    isSessionCurrent: () async =>
+        sessionGeneration != null &&
+        await isPersistedSessionGenerationCurrent(sessionGeneration),
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
     readLevels: (jwt) async {
       if (dio == null) return WakeNotificationLevels.none;

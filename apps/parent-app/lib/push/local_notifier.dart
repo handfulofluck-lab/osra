@@ -128,6 +128,7 @@ class VisibleAlert {
 /// platform channel and so a build without the plugin reports nothing.
 abstract class LocalNotifier {
   Future<void> show(VisibleAlert alert);
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 /// Nothing is shown. Used where the plugin cannot post (a unit test, a target
@@ -137,6 +138,9 @@ class UnavailableNotifier implements LocalNotifier {
 
   @override
   Future<void> show(VisibleAlert alert) async {}
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 /// `flutter_local_notifications`, one channel for alerts.
@@ -153,6 +157,12 @@ class FlutterLocalNotifier implements LocalNotifier {
   /// Settings > Notifications "Silent": a separate low-importance channel (no sound, no heads-up), because
   /// Android fixes a channel's importance when it is created.
   static const quietChannelId = 'osra_alerts_quiet';
+
+  static Future<void> cancelAll() async {
+    try {
+      await FlutterLocalNotificationsPlugin().cancelAll();
+    } catch (_) {}
+  }
 
   static AppLocalizations _l10nFor(String? localeCode) =>
       lookupAppLocalizations(appLocaleFromName(localeCode) ?? const Locale('en'));
@@ -227,6 +237,7 @@ class FlutterLocalNotifier implements LocalNotifier {
   }) async {
     final p = plugin ?? FlutterLocalNotificationsPlugin();
     final tapController = controller ?? notificationTapController;
+    final epoch = tapController.epoch;
     try {
       await p.initialize(
         settings: const InitializationSettings(
@@ -242,7 +253,9 @@ class FlutterLocalNotifier implements LocalNotifier {
         },
       );
       final launch = await p.getNotificationAppLaunchDetails();
-      if (launch != null && launch.didNotificationLaunchApp) {
+      if (tapController.epoch == epoch &&
+          launch != null &&
+          launch.didNotificationLaunchApp) {
         tapController.recordTap(launch.notificationResponse?.payload);
       }
     } catch (_) {
@@ -259,6 +272,13 @@ class FlutterLocalNotifier implements LocalNotifier {
       body: alert.body,
       notificationDetails: notificationDetailsFor(alert),
       payload: alert.alertId,
+    );
+  }
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {
+    await _plugin.cancel(
+      id: _idFor(pushNotificationKey(alert.alertId, alert.deliveryId)),
     );
   }
 

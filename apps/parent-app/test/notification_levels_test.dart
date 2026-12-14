@@ -62,6 +62,8 @@ class RecordingNotifier implements LocalNotifier {
   final List<VisibleAlert> shown = [];
   @override
   Future<void> show(VisibleAlert alert) async => shown.add(alert);
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 void main() {

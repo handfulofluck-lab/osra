@@ -1,19 +1,44 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const kSessionGenerationPreferenceKey = 'parent_session_generation_v1';
 
 class SessionTokenStore {
-  SessionTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+  SessionTokenStore({
+    FlutterSecureStorage? storage,
+    SharedPreferencesAsync? preferences,
+  })  : _storage = storage ?? const FlutterSecureStorage(),
+        _injectedPreferences = preferences;
 
   final FlutterSecureStorage _storage;
+  final SharedPreferencesAsync? _injectedPreferences;
+  SharedPreferencesAsync? _preferences;
   int _generation = 0;
   Future<void> _operations = Future<void>.value();
+
+  SharedPreferencesAsync get _prefs =>
+      _preferences ??= _injectedPreferences ?? SharedPreferencesAsync();
 
   int get generation => _generation;
 
   bool isCurrent(int generation) => generation == _generation;
 
+  Future<void> restore() async {
+    try {
+      final saved = await _prefs.getInt(kSessionGenerationPreferenceKey);
+      if (saved != null && saved > _generation) _generation = saved;
+    } catch (_) {}
+  }
+
   void advanceGeneration() {
     _generation++;
+    try {
+      unawaited(_prefs
+          .setInt(kSessionGenerationPreferenceKey, _generation)
+          .catchError((_) {}));
+    } catch (_) {}
   }
 
   Future<T> _serialized<T>(Future<T> Function() operation) {

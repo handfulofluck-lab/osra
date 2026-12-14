@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../core/session_scope.dart';
+import '../push/notification_tap.dart';
 import 'auth_provider.dart';
 
 /// Default API base used when no server URL is persisted. Intentionally blank:
@@ -111,7 +112,10 @@ class ServerUrlNotifier extends StateNotifier<String> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(kServerUrlKey, normalized);
     } catch (_) {}
-    if (changed) _sessionScope?.advance();
+    if (changed) {
+      notificationTapController.clear();
+      _sessionScope?.advance();
+    }
   }
 
   /// Points the shared Dio client at the current URL (idempotent).

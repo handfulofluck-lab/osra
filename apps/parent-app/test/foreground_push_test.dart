@@ -35,6 +35,9 @@ class _RecordingNotifier implements LocalNotifier {
 
   @override
   Future<void> show(VisibleAlert alert) async => shown.add(alert);
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 class _FlakyNotifier implements LocalNotifier {
@@ -46,6 +49,9 @@ class _FlakyNotifier implements LocalNotifier {
     if (shouldFail) throw StateError('post failed');
     shown.add(alert);
   }
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 VisibleAlert _toVisible(Alert a) =>
@@ -358,6 +364,27 @@ void main() {
       openedController.add(const {'w': '1'});
       await Future<void>.delayed(Duration.zero);
       expect(tapController.consumePendingDestination(), '/alerts');
+    });
+
+    test('a delayed notification resolution cannot repopulate a cleared session queue', () async {
+      for (final fails in [false, true]) {
+        final tapController = NotificationTapController();
+        final fetched = Completer<List<Alert>?>();
+        final pending = handleFcmNotificationTap(
+          const {'w': '1'},
+          controller: tapController,
+          fetchAlerts: () => fetched.future,
+        );
+        await Future<void>.delayed(Duration.zero);
+        tapController.clear();
+        if (fails) {
+          fetched.completeError(StateError('late refusal'));
+        } else {
+          fetched.complete([_alert('late-account-a')]);
+        }
+        await pending;
+        expect(tapController.pendingDestination, isNull, reason: 'fails=$fails');
+      }
     });
 
     test('cold tap with shipping generic wake {w: "1"} survives auth gate and opens /alerts after sign-in', () async {

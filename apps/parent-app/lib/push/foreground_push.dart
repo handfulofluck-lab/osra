@@ -69,6 +69,7 @@ Future<void> handleFcmNotificationTap(
   Future<List<Alert>?> Function()? fetchAlerts,
 }) async {
   final target = controller ?? notificationTapController;
+  final epoch = target.epoch;
   final alertId = data['alertId']?.toString().trim();
   if (alertId != null && alertId.isNotEmpty) {
     target.recordTap(alertId);
@@ -79,6 +80,7 @@ Future<void> handleFcmNotificationTap(
   }
   try {
     final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
+    if (target.epoch != epoch) return;
     if (alerts != null) {
       final unacked = alerts.where((a) => !a.acknowledged).toList(growable: false);
       if (unacked.length == 1) {
@@ -89,6 +91,7 @@ Future<void> handleFcmNotificationTap(
   } catch (_) {
     // Fall back to the alerts list on any network/auth error.
   }
+  if (target.epoch != epoch) return;
   target.recordAlertsFeedTap();
 }
 

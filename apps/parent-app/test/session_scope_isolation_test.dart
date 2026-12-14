@@ -10,6 +10,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/notification_tap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +35,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues(
         {kServerUrlKey: 'http://testserver'});
+    notificationTapController.clear();
   });
 
   Map<String, dynamic> emptyFamilyB() => {
@@ -88,9 +90,13 @@ void main() {
         },
       });
       late ProviderContainer container;
+      var cancellations = 0;
       await tester.pumpWidget(SessionScope(
         overrides: [
           apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            cancellations++;
+          }),
           wsProvider.overrideWith((ref) async => null),
           geofencesProvider('child-1').overrideWith((ref) async => []),
           geofencesProvider('child-2').overrideWith((ref) async => []),
@@ -122,10 +128,13 @@ void main() {
         expect(find.byType(fm.FlutterMap), findsOneWidget);
       }
 
+      notificationTapController.recordTap('account-a-alert');
       final logout = container.read(authProvider.notifier).logout();
       await flush(tester);
       await logout;
       await flush(tester);
+      expect(notificationTapController.pendingDestination, isNull);
+      expect(cancellations, 1);
       final loginB = container
           .read(authProvider.notifier)
           .login('b@example.test', 'good-password');
@@ -226,8 +235,14 @@ void main() {
       (tester) async {
     final api = FakeApiClient(standardRoutes());
     late ProviderContainer container;
+    var cancellations = 0;
     await tester.pumpWidget(SessionScope(
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+        }),
+      ],
       child: Consumer(builder: (context, ref, _) {
         container = ProviderScope.containerOf(context);
         return const SizedBox.shrink();
@@ -239,6 +254,7 @@ void main() {
     await flush(tester);
     await login;
     final original = container;
+    notificationTapController.recordTap('same-account-alert');
     final bootstrap = original.read(authProvider.notifier).bootstrap();
     await flush(tester);
     await bootstrap;
@@ -250,5 +266,8 @@ void main() {
     await tester.pump();
     expect(identical(original, container), isTrue);
     expect(container.read(authProvider).parent?.id, 'par-1');
+    expect(notificationTapController.pendingDestination,
+        '/alerts/same-account-alert');
+    expect(cancellations, 0);
   });
 }

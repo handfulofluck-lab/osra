@@ -8,6 +8,9 @@ import '../providers/onboarding_provider.dart';
 class NotificationTapController extends ChangeNotifier {
   String? _pendingAlertId;
   bool _pendingAlertsFeed = false;
+  int _epoch = 0;
+
+  int get epoch => _epoch;
 
   String? get pendingAlertId => _pendingAlertId;
   bool get pendingAlertsFeed => _pendingAlertsFeed;
@@ -63,6 +66,7 @@ class NotificationTapController extends ChangeNotifier {
 
   /// Clears any queued destination (used in tests and sign-out cleanup).
   void clear() {
+    _epoch++;
     _pendingAlertId = null;
     _pendingAlertsFeed = false;
   }

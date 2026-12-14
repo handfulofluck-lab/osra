@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -35,9 +36,25 @@ Alert alert(
 
 class RecordingNotifier implements LocalNotifier {
   final List<VisibleAlert> shown = [];
+  final List<VisibleAlert> dismissed = [];
 
   @override
   Future<void> show(VisibleAlert alert) async => shown.add(alert);
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async => dismissed.add(alert);
+}
+
+class GatedNotifier extends RecordingNotifier {
+  final started = Completer<void>();
+  final gate = Completer<void>();
+
+  @override
+  Future<void> show(VisibleAlert alert) async {
+    if (!started.isCompleted) started.complete();
+    await gate.future;
+    await super.show(alert);
+  }
 }
 
 /// The identity mapping, for the rows that are about the wake's flow rather than
@@ -54,6 +71,9 @@ class ThrowingNotifier implements LocalNotifier {
   Future<void> show(VisibleAlert alert) async {
     if (alert.alertId == failOn) throw StateError('post failed');
   }
+
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 void main() {
@@ -313,6 +333,73 @@ void main() {
       expect(page.first.acknowledged, isFalse);
     });
 
+    test('a superseded session does not fetch or present', () async {
+      var fetched = false;
+      final handler = BackgroundAlertWake(
+        isSessionCurrent: () async => false,
+        readJwt: () async => 'session-a',
+        fetchAlerts: (_) async {
+          fetched = true;
+          return AlertFetchOk([alert('a')]);
+        },
+        notifier: notifier,
+        readShown: (_) async => {},
+        writeShown: (_) async => writes++,
+        toVisible: passthrough,
+      );
+      expect(await handler.run(), WakeOutcome.superseded);
+      expect(fetched, isFalse);
+      expect(notifier.shown, isEmpty);
+      expect(writes, 0);
+    });
+
+    test('a generation change during fetch prevents presentation and history', () async {
+      var current = true;
+      final started = Completer<void>();
+      final fetched = Completer<Object>();
+      final handler = BackgroundAlertWake(
+        isSessionCurrent: () async => current,
+        readJwt: () async => 'session-a',
+        fetchAlerts: (_) async {
+          if (!started.isCompleted) started.complete();
+          return fetched.future;
+        },
+        notifier: notifier,
+        readShown: (_) async => {},
+        writeShown: (_) async => writes++,
+        toVisible: passthrough,
+      );
+      final outcome = handler.run();
+      await started.future;
+      current = false;
+      fetched.complete(AlertFetchOk([alert('a')]));
+      expect(await outcome, WakeOutcome.superseded);
+      expect(notifier.shown, isEmpty);
+      expect(writes, 0);
+    });
+
+    test('a generation change during show dismisses the exact notification and writes no history', () async {
+      var current = true;
+      final gated = GatedNotifier();
+      final handler = BackgroundAlertWake(
+        isSessionCurrent: () async => current,
+        readJwt: () async => 'session-a',
+        fetchAlerts: (_) async => AlertFetchOk([alert('a')]),
+        notifier: gated,
+        readShown: (_) async => {},
+        writeShown: (_) async => writes++,
+        toVisible: passthrough,
+      );
+      final outcome = handler.run();
+      await gated.started.future;
+      current = false;
+      gated.gate.complete();
+      expect(await outcome, WakeOutcome.superseded);
+      expect(gated.shown.map((item) => item.alertId), ['a']);
+      expect(gated.dismissed.map((item) => item.alertId), ['a']);
+      expect(writes, 0);
+    });
+
     test('shows nothing and fetches nothing when the parent is signed out', () async {
       var fetched = false;
       final w = BackgroundAlertWake(
@@ -532,6 +619,20 @@ void main() {
       expect(resolveBackgroundBaseUrl(null), isNull);
       expect(resolveBackgroundBaseUrl(''), isNull);
       expect(resolveBackgroundBaseUrl('not a url'), isNull);
+    });
+  });
+
+  group('persisted background session generation', () {
+    test('same generation is current, a changed generation and a read failure are not', () async {
+      var stored = 1;
+      Future<int?> read() async => stored;
+      expect(await isPersistedSessionGenerationCurrent(1, read: read), isTrue);
+      stored = 2;
+      expect(await isPersistedSessionGenerationCurrent(1, read: read), isFalse);
+      expect(
+        await readPersistedSessionGeneration(read: () async => throw StateError('unreadable')),
+        isNull,
+      );
     });
   });
 }
