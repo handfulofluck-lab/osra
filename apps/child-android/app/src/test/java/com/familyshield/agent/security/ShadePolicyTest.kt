@@ -323,6 +323,13 @@ class ShadePolicyTest {
         assertFalse("a call started meanwhile, or call state unknown", dismissAfter(inCall = true))
         assertFalse("PIN gate opened meanwhile", dismissAfter(pinGate = true))
         assertFalse("Ring alarm started meanwhile", dismissAfter(alarm = true))
+        fun back(refused: Boolean = true, clear: Boolean = true, lock: Boolean = true, shade: Boolean = true) =
+            ShadePolicy.shouldBackOutOfShade(refused, clear, lock, shade)
+        assertTrue(back())
+        assertFalse("the dismissal worked (or was not tried)", back(refused = false))
+        assertFalse("a veto became active", back(clear = false))
+        assertFalse("Lock is not showing", back(lock = false))
+        assertFalse("focus is not SystemUI's window (or unreadable)", back(shade = false))
         assertEquals(2, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_SHADE_RESYNCS)
 
@@ -353,7 +360,16 @@ class ShadePolicyTest {
             ),
         )
         assertFalse("no READ_PHONE_STATE read (osra-security#160)", followUp.contains("isInCall"))
-        assertFalse("no untargeted BACK (osra-security#161)", followUp.contains("GLOBAL_ACTION_BACK"))
+        // osra-security#161: BACK appears once, only after a refused post-re-sync dismissal and behind the fresh
+        // SystemUI identity read and the veto result.
+        assertEquals(1, Regex("GLOBAL_ACTION_BACK").findAll(followUp).count())
+        assertTrue(followUp.contains("ShadePolicy.shouldBackOutOfShade("))
+        assertTrue(followUp.contains("dismissRefused = again == false,"))
+        assertTrue(followUp.contains("vetoesClear = go2,"))
+        assertTrue(followUp.contains("lockShowing = LockActivity.isShowing,"))
+        assertTrue(followUp.contains("focusedShadeWindow = focusedShadeWindowNow(),"))
+        assertTrue(followUp.contains("if (back) noteShade(\"resync back=\${performGlobalAction(GLOBAL_ACTION_BACK)}\")"))
+        assertTrue(followUp.indexOf("ShadePolicy.shouldBackOutOfShade(") < followUp.indexOf("GLOBAL_ACTION_BACK"))
         assertFalse("no Lock re-raise", followUp.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
         assertTrue(followUp.contains("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)"))
         assertTrue(followUp.contains("ShadePolicy.SHADE_RESYNC_DISMISS_MS"))

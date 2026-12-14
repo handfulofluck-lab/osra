@@ -87,6 +87,21 @@ object ShadePolicy {
     const val MAX_SHADE_RESYNCS = 2
     const val SHADE_RESYNC_DISMISS_MS = 250L
 
+    /**
+     * #741 AL01 E06 (main 7fedb137, after #1873): SystemUI accepted the re-sync expand, yet the dismissal 250 ms later
+     * and every later one were still refused, so the dismiss action never registers in that state. The last step is
+     * BACK, which Android delivers to the focused window; it is sent only after a refused post-re-sync dismissal,
+     * with every veto still clear ([shouldDismissAfterResync] on fresh state), Lock showing, and a fresh read showing
+     * the focused window is SystemUI's ([isFocusedShadeWindow]). osra-security#161 refused an untargeted BACK; this
+     * one is bound to that fresh identity read.
+     */
+    fun shouldBackOutOfShade(
+        dismissRefused: Boolean,
+        vetoesClear: Boolean,
+        lockShowing: Boolean,
+        focusedShadeWindow: Boolean,
+    ): Boolean = dismissRefused && vetoesClear && lockShowing && focusedShadeWindow
+
     /** osra-security#163: a missing service or failed read (null) counts as a locked keyguard. */
     fun keyguardLockedOrUnknown(read: Boolean?): Boolean = read != false
 

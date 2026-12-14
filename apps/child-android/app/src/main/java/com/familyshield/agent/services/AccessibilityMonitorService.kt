@@ -1619,7 +1619,17 @@ class AccessibilityMonitorService : AccessibilityService() {
                             alarmRinging = Ringer.isRinging,
                         )
                         val again = if (go2) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
-                        noteShade("resync dismiss=$again go=$go2")
+                        noteShade("resync dismiss=$again go=$go2 ${shadeWindowFacts()}")
+                        // #741 E06 on main 7fedb137: SystemUI accepted the expand yet still refused the dismissal, so the
+                        // accessibility action is not registered at all. BACK goes to the focused window; send it only
+                        // when a fresh read shows that window is SystemUI's, with every veto still clear.
+                        val back = ShadePolicy.shouldBackOutOfShade(
+                            dismissRefused = again == false,
+                            vetoesClear = go2,
+                            lockShowing = LockActivity.isShowing,
+                            focusedShadeWindow = focusedShadeWindowNow(),
+                        )
+                        if (back) noteShade("resync back=${performGlobalAction(GLOBAL_ACTION_BACK)}")
                     }
                     shadeResyncDismiss = dismissAfter
                     ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
@@ -1635,6 +1645,26 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun shadeKeyguardLocked(): Boolean = ShadePolicy.keyguardLockedOrUnknown(
         runCatching { getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked }.getOrNull(),
     )
+
+    /** A fresh read: true only when the focused window is SystemUI's system-type window; any failed read is false. */
+    private fun focusedShadeWindowNow(): Boolean {
+        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull()
+        return ShadePolicy.isFocusedShadeWindow(
+            runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull(),
+            runCatching { focused?.root?.packageName?.toString() }.getOrNull(),
+        )
+    }
+
+    /**
+     * #741 E06 diagnostics, numbers only: the focused window's height as a percentage of the display, and its root's
+     * child count. A collapsed shade that still holds focus shows a small height or no children.
+     */
+    private fun shadeWindowFacts(): String = runCatching {
+        val focused = windows.firstOrNull { it.isFocused } ?: return@runCatching "facts=none"
+        val bounds = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
+        val screen = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        "heightPct=${bounds.height() * 100 / screen} kids=${focused.root?.childCount ?: -1}"
+    }.getOrDefault("facts=unreadable")
 
     /** osra-security#160: true for the normal audio mode, false for any call or ringtone mode, null when unreadable. */
     private fun shadeAudioModeNormal(): Boolean? = runCatching {
