@@ -174,16 +174,20 @@ class RingEscapeInstrumentedTest {
         assertTrue("Wrong code must NOT stop the ring (AR02)", Ringer.isRinging)
 
         // 2. Cancel out via "Go back" -> alarm keeps ringing and AccessibilityMonitorService brings RingActivity back.
-        instrumentation.runOnMainSync {
-            val backBtn = EscapeTestSupport.findViews(guardAfterWrong.window.decorView, Button::class.java)
-                .first { it.text.toString() == backText }
-            backBtn.performClick()
+        val trace = EscapeTestSupport.CoverTrace(RingActivity::class.java)
+        trace.observe(app) {
+            instrumentation.runOnMainSync {
+                val backBtn = EscapeTestSupport.findViews(guardAfterWrong.window.decorView, Button::class.java)
+                    .first { it.text.toString() == backText }
+                trace.triggered()
+                backBtn.performClick()
+            }
+            assertTrue("Cancelling the PIN gate must NOT stop the ring (AR02)", Ringer.isRinging)
+            assertTrue(
+                "RingActivity must return after cancelling out of the PIN gate",
+                device.wait(Until.hasObject(By.pkg(pkg).text(ringTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            )
         }
-        assertTrue("Cancelling the PIN gate must NOT stop the ring (AR02)", Ringer.isRinging)
-        assertTrue(
-            "RingActivity must return after cancelling out of the PIN gate",
-            device.wait(Until.hasObject(By.pkg(pkg).text(ringTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
 
         // 3. Tap Stop again and enter the valid parent code -> stops Ringer and dismisses RingActivity.
         val guardForStop = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {

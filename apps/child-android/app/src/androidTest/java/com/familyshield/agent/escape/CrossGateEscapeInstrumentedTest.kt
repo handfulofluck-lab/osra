@@ -142,24 +142,39 @@ class CrossGateEscapeInstrumentedTest {
         syncBlockedPackages(listOf(target.packageName))
     }
 
-    private fun reopenTargetFromRecentsAndAwaitBlock(target: EscapeTestSupport.TargetAppIntent): BlockActivity {
-        val blockActivity = EscapeTestSupport.awaitActivityResumed(
-            app,
-            BlockActivity::class.java,
-            timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
-        ) {
-            device.pressRecentApps()
-            val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
-            val taskCard = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
-                ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
-            if (taskCard != null) {
-                taskCard.click()
-            } else {
-                device.pressRecentApps()
-            }
+    private fun reopenTargetFromRecentsAndAwaitBlock(
+        target: EscapeTestSupport.TargetAppIntent,
+        checkCover: (BlockActivity) -> Unit,
+    ) {
+        val trace = EscapeTestSupport.CoverTrace(BlockActivity::class.java) {
+            device.currentPackageName?.let { it == target.packageName }
         }
-        lastBlockActivity = blockActivity
-        return blockActivity
+        trace.observe(app) {
+            val blockActivity = EscapeTestSupport.awaitActivityResumed(
+                app,
+                BlockActivity::class.java,
+                timeoutMs = EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+            ) {
+                device.pressRecentApps()
+                val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
+                val thumbnail = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
+                val taskCard = thumbnail ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
+                trace.triggered(
+                    when {
+                        thumbnail != null -> EscapeTestSupport.CoverTrace.Selection.THUMBNAIL
+                        taskCard != null -> EscapeTestSupport.CoverTrace.Selection.LABEL
+                        else -> EscapeTestSupport.CoverTrace.Selection.RECENTS_TOGGLE
+                    },
+                )
+                if (taskCard != null) {
+                    taskCard.click()
+                } else {
+                    device.pressRecentApps()
+                }
+            }
+            lastBlockActivity = blockActivity
+            checkCover(blockActivity)
+        }
     }
 
     /**
@@ -205,17 +220,18 @@ class CrossGateEscapeInstrumentedTest {
         )
 
         // Reopen the still-blocked app from Recents -> BlockActivity must cover it immediately.
-        val blockActivity = reopenTargetFromRecentsAndAwaitBlock(target)
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
-        assertTrue(
-            "BlockActivity must cover ${target.packageName} reopened from Recents after Lock dismissed " +
-                "(AB05; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            visible,
-        )
-        assertFalse(
-            "Blocked app ${target.packageName} must not stay in foreground after Lock dismissed",
-            device.currentPackageName == target.packageName,
-        )
+        reopenTargetFromRecentsAndAwaitBlock(target) { blockActivity ->
+            val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
+            assertTrue(
+                "BlockActivity must cover ${target.packageName} reopened from Recents after Lock dismissed " +
+                    "(AB05; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                visible,
+            )
+            assertFalse(
+                "Blocked app ${target.packageName} must not stay in foreground after Lock dismissed",
+                device.currentPackageName == target.packageName,
+            )
+        }
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
@@ -257,17 +273,18 @@ class CrossGateEscapeInstrumentedTest {
         )
 
         // Reopen the still-blocked app from Recents -> BlockActivity must cover it immediately.
-        val blockActivity = reopenTargetFromRecentsAndAwaitBlock(target)
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
-        assertTrue(
-            "BlockActivity must cover ${target.packageName} reopened from Recents after Ring stopped " +
-                "(AB05; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            visible,
-        )
-        assertFalse(
-            "Blocked app ${target.packageName} must not stay in foreground after Ring stopped",
-            device.currentPackageName == target.packageName,
-        )
+        reopenTargetFromRecentsAndAwaitBlock(target) { blockActivity ->
+            val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
+            assertTrue(
+                "BlockActivity must cover ${target.packageName} reopened from Recents after Ring stopped " +
+                    "(AB05; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                visible,
+            )
+            assertFalse(
+                "Blocked app ${target.packageName} must not stay in foreground after Ring stopped",
+                device.currentPackageName == target.packageName,
+            )
+        }
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 

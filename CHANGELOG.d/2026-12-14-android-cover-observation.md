@@ -1,0 +1,1 @@
+- Android test diagnostics (#1879) now distinguish a missing activity resume from a missing visible screen after Lock, Ring or Settings transitions. This changes test reporting only. The intermittent failures remain under investigation.

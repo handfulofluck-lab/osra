@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.uiautomator.Configurator
@@ -47,6 +48,53 @@ import java.util.concurrent.atomic.AtomicReference
 internal object EscapeTestSupport {
 
     const val DEFAULT_TIMEOUT_MS: Long = 10_000L
+
+    /** #1879: sample lifecycle without adding a wait, a new launch or a retry to the measured path. */
+    class CoverTrace(
+        private val expected: Class<out Activity>,
+        private val targetForeground: (() -> Boolean?)? = null,
+    ) {
+        private val start = SystemClock.elapsedRealtime()
+        private fun elapsed() = SystemClock.elapsedRealtime() - start
+
+        @Volatile private var firstResumeMs: Long? = null
+        @Volatile private var lastPauseMs: Long? = null
+        private var triggerMs: Long? = null
+        private var selection: Selection? = null
+
+        enum class Selection { THUMBNAIL, LABEL, RECENTS_TOGGLE }
+
+        fun triggered(method: Selection? = null) {
+            selection = method
+            triggerMs = elapsed()
+        }
+
+        fun <T> observe(app: Application, check: () -> T): T {
+            val listener = object : SimpleActivityLifecycleCallbacks() {
+                override fun onActivityResumed(activity: Activity) {
+                    if (expected.isInstance(activity) && firstResumeMs == null) firstResumeMs = elapsed()
+                }
+
+                override fun onActivityPaused(activity: Activity) {
+                    if (expected.isInstance(activity)) lastPauseMs = elapsed()
+                }
+            }
+            app.registerActivityLifecycleCallbacks(listener)
+            try {
+                return check()
+            } catch (failure: AssertionError) {
+                // Only on failure. Sampling UI state before the assertion could change the timing.
+                val target = runCatching { targetForeground?.invoke() }.getOrNull()
+                throw AssertionError("${failure.message} [${summary()} targetForeground=$target]", failure)
+            } finally {
+                app.unregisterActivityLifecycleCallbacks(listener)
+                android.util.Log.i("OsraCoverTrace", summary())
+            }
+        }
+
+        private fun summary() = "cover=${expected.simpleName} selection=$selection triggerMs=$triggerMs " +
+            "firstResumeMs=$firstResumeMs lastPauseMs=$lastPauseMs elapsedMs=${elapsed()}"
+    }
 
     /** Synthetic valid six-digit code built dynamically (never a real or literal fixture). */
     fun validTestCode(): String = listOf(2, 4, 6, 8, 1, 3).joinToString("")
