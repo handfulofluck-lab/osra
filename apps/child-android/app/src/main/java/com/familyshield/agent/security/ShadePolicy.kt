@@ -89,18 +89,23 @@ object ShadePolicy {
 
     /**
      * #741 AL01 E06 (main 7fedb137, after #1873): SystemUI accepted the re-sync expand, yet the dismissal 250 ms later
-     * and every later one were still refused, so the dismiss action never registers in that state. The last step is
-     * BACK, which Android delivers to the focused window; it is sent only after a refused post-re-sync dismissal,
-     * with every veto still clear ([shouldDismissAfterResync] on fresh state), Lock showing, and a fresh read showing
-     * the focused window is SystemUI's ([isFocusedShadeWindow]). osra-security#161 refused an untargeted BACK; this
-     * one is bound to that fresh identity read.
+     * and every later one were still refused, so the dismiss action never registers in that state. osra-security#161
+     * refuses a global BACK (Android picks its recipient at dispatch). The last step is node-scoped instead: after a
+     * refused post-re-sync dismissal, with every veto still clear and Lock showing, perform ACTION_COLLAPSE on the
+     * panel container inside SystemUI's focused window ([isPanelCollapseTarget]), found in one fresh read.
      */
-    fun shouldBackOutOfShade(
-        dismissRefused: Boolean,
-        vetoesClear: Boolean,
-        lockShowing: Boolean,
-        focusedShadeWindow: Boolean,
-    ): Boolean = dismissRefused && vetoesClear && lockShowing && focusedShadeWindow
+    fun shouldCollapseShadeNode(dismissRefused: Boolean, vetoesClear: Boolean, lockShowing: Boolean): Boolean =
+        dismissRefused && vetoesClear && lockShowing
+
+    const val MAX_COLLAPSE_SCAN_NODES = 40
+    const val MIN_COLLAPSE_AREA_PCT = 50
+
+    /**
+     * The collapse target is a SystemUI node that offers ACTION_COLLAPSE and covers at least [MIN_COLLAPSE_AREA_PCT]
+     * of the window: the panel container, not an expanded notification group.
+     */
+    fun isPanelCollapseTarget(offersCollapse: Boolean, areaPctOfWindow: Int, packageName: String?): Boolean =
+        offersCollapse && areaPctOfWindow >= MIN_COLLAPSE_AREA_PCT && packageName == SHADE_PACKAGE
 
     /** osra-security#163: a missing service or failed read (null) counts as a locked keyguard. */
     fun keyguardLockedOrUnknown(read: Boolean?): Boolean = read != false

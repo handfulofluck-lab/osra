@@ -323,13 +323,20 @@ class ShadePolicyTest {
         assertFalse("a call started meanwhile, or call state unknown", dismissAfter(inCall = true))
         assertFalse("PIN gate opened meanwhile", dismissAfter(pinGate = true))
         assertFalse("Ring alarm started meanwhile", dismissAfter(alarm = true))
-        fun back(refused: Boolean = true, clear: Boolean = true, lock: Boolean = true, shade: Boolean = true) =
-            ShadePolicy.shouldBackOutOfShade(refused, clear, lock, shade)
-        assertTrue(back())
-        assertFalse("the dismissal worked (or was not tried)", back(refused = false))
-        assertFalse("a veto became active", back(clear = false))
-        assertFalse("Lock is not showing", back(lock = false))
-        assertFalse("focus is not SystemUI's window (or unreadable)", back(shade = false))
+        fun collapse(refused: Boolean = true, clear: Boolean = true, lock: Boolean = true) =
+            ShadePolicy.shouldCollapseShadeNode(refused, clear, lock)
+        assertTrue(collapse())
+        assertFalse("the dismissal worked (or was not tried)", collapse(refused = false))
+        assertFalse("a veto became active", collapse(clear = false))
+        assertFalse("Lock is not showing", collapse(lock = false))
+        val ui = ShadePolicy.SHADE_PACKAGE
+        assertTrue("panel container", ShadePolicy.isPanelCollapseTarget(true, 100, ui))
+        assertTrue("exactly half the window", ShadePolicy.isPanelCollapseTarget(true, 50, ui))
+        assertFalse("a notification group (small node)", ShadePolicy.isPanelCollapseTarget(true, 49, ui))
+        assertFalse("offers no collapse", ShadePolicy.isPanelCollapseTarget(false, 100, ui))
+        assertFalse("another package", ShadePolicy.isPanelCollapseTarget(true, 100, "com.example.other"))
+        assertFalse("unreadable package", ShadePolicy.isPanelCollapseTarget(true, 100, null))
+        assertEquals(40, ShadePolicy.MAX_COLLAPSE_SCAN_NODES)
         assertEquals(2, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_SHADE_RESYNCS)
 
@@ -360,16 +367,22 @@ class ShadePolicyTest {
             ),
         )
         assertFalse("no READ_PHONE_STATE read (osra-security#160)", followUp.contains("isInCall"))
-        // osra-security#161: BACK appears once, only after a refused post-re-sync dismissal and behind the fresh
-        // SystemUI identity read and the veto result.
-        assertEquals(1, Regex("GLOBAL_ACTION_BACK").findAll(followUp).count())
-        assertTrue(followUp.contains("ShadePolicy.shouldBackOutOfShade("))
+        // osra-security#161: no global BACK; the last step is a node-scoped collapse inside SystemUI's focused window.
+        assertFalse("no global BACK (osra-security#161)", followUp.contains("GLOBAL_ACTION_BACK"))
+        assertTrue(followUp.contains("ShadePolicy.shouldCollapseShadeNode("))
         assertTrue(followUp.contains("dismissRefused = again == false,"))
         assertTrue(followUp.contains("vetoesClear = go2,"))
         assertTrue(followUp.contains("lockShowing = LockActivity.isShowing,"))
-        assertTrue(followUp.contains("focusedShadeWindow = focusedShadeWindowNow(),"))
-        assertTrue(followUp.contains("if (back) noteShade(\"resync back=\${performGlobalAction(GLOBAL_ACTION_BACK)}\")"))
-        assertTrue(followUp.indexOf("ShadePolicy.shouldBackOutOfShade(") < followUp.indexOf("GLOBAL_ACTION_BACK"))
+        assertTrue(followUp.contains("if (collapse) noteShade(\"resync \${collapseShadePanelNode()}\")"))
+        assertTrue(followUp.contains("if (!isShade) return \"collapse=notShade\""))
+        assertTrue(followUp.contains("ShadePolicy.isPanelCollapseTarget(offers, areaPct, pkg)"))
+        assertTrue(followUp.contains("node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)"))
+        assertTrue(followUp.contains("visited.size < ShadePolicy.MAX_COLLAPSE_SCAN_NODES"))
+        assertTrue(followUp.contains("visited.forEach { runCatching { it.recycle() } }"))
+        assertTrue(
+            followUp.indexOf("if (!isShade) return") <
+                followUp.indexOf("node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)"),
+        )
         assertFalse("no Lock re-raise", followUp.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
         assertTrue(followUp.contains("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)"))
         assertTrue(followUp.contains("ShadePolicy.SHADE_RESYNC_DISMISS_MS"))

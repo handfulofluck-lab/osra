@@ -1621,15 +1621,15 @@ class AccessibilityMonitorService : AccessibilityService() {
                         val again = if (go2) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
                         noteShade("resync dismiss=$again go=$go2 ${shadeWindowFacts()}")
                         // #741 E06 on main 7fedb137: SystemUI accepted the expand yet still refused the dismissal, so the
-                        // accessibility action is not registered at all. BACK goes to the focused window; send it only
-                        // when a fresh read shows that window is SystemUI's, with every veto still clear.
-                        val back = ShadePolicy.shouldBackOutOfShade(
+                        // accessibility action is not registered at all. osra-security#161: no global BACK. Instead, a
+                        // node-scoped collapse on the panel container inside SystemUI's own focused window, found and
+                        // checked in one fresh read ([collapseShadePanelNode]).
+                        val collapse = ShadePolicy.shouldCollapseShadeNode(
                             dismissRefused = again == false,
                             vetoesClear = go2,
                             lockShowing = LockActivity.isShowing,
-                            focusedShadeWindow = focusedShadeWindowNow(),
                         )
-                        if (back) noteShade("resync back=${performGlobalAction(GLOBAL_ACTION_BACK)}")
+                        if (collapse) noteShade("resync ${collapseShadePanelNode()}")
                     }
                     shadeResyncDismiss = dismissAfter
                     ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
@@ -1646,13 +1646,57 @@ class AccessibilityMonitorService : AccessibilityService() {
         runCatching { getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked }.getOrNull(),
     )
 
-    /** A fresh read: true only when the focused window is SystemUI's system-type window; any failed read is false. */
-    private fun focusedShadeWindowNow(): Boolean {
-        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull()
-        return ShadePolicy.isFocusedShadeWindow(
-            runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull(),
-            runCatching { focused?.root?.packageName?.toString() }.getOrNull(),
-        )
+    /**
+     * #741 AL01 E06 / osra-security#161: one fresh read of the focused window. Only when it is SystemUI's system-type
+     * window, walk at most [ShadePolicy.MAX_COLLAPSE_SCAN_NODES] nodes breadth-first for a node that offers
+     * ACTION_COLLAPSE and covers at least [ShadePolicy.MIN_COLLAPSE_AREA_PCT] of the window (the panel container,
+     * not a notification group), and perform the action on that node. Returns a numeric trace entry only.
+     */
+    private fun collapseShadePanelNode(): String {
+        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull() ?: return "collapse=noWindow"
+        val root = runCatching { focused.root }.getOrNull() ?: return "collapse=noRoot"
+        val visited = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val isShade = runCatching {
+                ShadePolicy.isFocusedShadeWindow(
+                    focused.type == AccessibilityWindowInfo.TYPE_SYSTEM,
+                    root.packageName?.toString(),
+                )
+            }.getOrDefault(false)
+            if (!isShade) return "collapse=notShade"
+            val window = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
+            val windowArea = (window.width().toLong() * window.height()).coerceAtLeast(1L)
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            var offered = 0
+            var target: AccessibilityNodeInfo? = null
+            while (queue.isNotEmpty() && visited.size < ShadePolicy.MAX_COLLAPSE_SCAN_NODES && target == null) {
+                val node = queue.removeFirst()
+                visited.add(node)
+                val offers = runCatching {
+                    node.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id }
+                }.getOrDefault(false)
+                if (offers) offered += 1
+                val box = android.graphics.Rect().also { runCatching { node.getBoundsInScreen(it) } }
+                val areaPct = (box.width().toLong() * box.height() * 100 / windowArea).toInt()
+                val pkg = runCatching { node.packageName?.toString() }.getOrNull()
+                if (ShadePolicy.isPanelCollapseTarget(offers, areaPct, pkg)) {
+                    target = node
+                } else {
+                    for (i in 0 until runCatching { node.childCount }.getOrDefault(0)) {
+                        runCatching { node.getChild(i) }.getOrNull()?.let { queue.add(it) }
+                    }
+                }
+            }
+            queue.forEach { runCatching { it.recycle() } }
+            val done = target?.let { node ->
+                runCatching {
+                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)
+                }.getOrDefault(false)
+            }
+            return "collapse=$done offered=$offered scanned=${visited.size}"
+        } finally {
+            visited.forEach { runCatching { it.recycle() } }
+        }
     }
 
     /**
@@ -1663,7 +1707,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         val focused = windows.firstOrNull { it.isFocused } ?: return@runCatching "facts=none"
         val bounds = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
         val screen = resources.displayMetrics.heightPixels.coerceAtLeast(1)
-        "heightPct=${bounds.height() * 100 / screen} kids=${focused.root?.childCount ?: -1}"
+        val root = focused.root
+        val kids = root?.childCount ?: -1
+        runCatching { root?.recycle() }
+        "heightPct=${bounds.height() * 100 / screen} kids=$kids"
     }.getOrDefault("facts=unreadable")
 
     /** osra-security#160: true for the normal audio mode, false for any call or ringtone mode, null when unreadable. */
