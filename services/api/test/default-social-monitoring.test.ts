@@ -17,6 +17,8 @@ const expected = {
   reddit: true,
   messenger: true,
   sms: true,
+  // #1856: dedicated in-app search capture starts OFF by default until the parent opts in.
+  in_app_search: false,
 };
 
 describe("server-default social monitoring (#1142)", () => {

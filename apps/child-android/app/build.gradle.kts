@@ -446,6 +446,9 @@ dependencies {
 // disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    if (file("src/main/resources").isDirectory) {
+        inputs.dir("src/main/resources").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
     listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
         inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)

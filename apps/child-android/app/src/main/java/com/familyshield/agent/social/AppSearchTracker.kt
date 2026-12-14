@@ -31,6 +31,7 @@ class AppSearchTracker(
         val engine: String,
         val dedupeScope: String,
         val conservativeChatApp: Boolean,
+        val isGenericInApp: Boolean,
         val source: SearchCaptureDiagPolicy.CaptureSource,
         var query: String,
         var viewId: String?,
@@ -54,8 +55,23 @@ class AppSearchTracker(
     fun activeDraftViewIdFor(packageId: String): String? =
         activeDraft?.takeIf { it.packageId == packageId }?.viewId
 
+    fun activeDraftEngineFor(packageId: String): String? =
+        activeDraft?.takeIf { it.packageId == packageId }?.engine
+
     fun clearDraft() {
         activeDraft = null
+    }
+
+    fun clearWebSearchDraft() {
+        if (activeDraft?.isGenericInApp == false) {
+            activeDraft = null
+        }
+    }
+
+    fun clearGenericInAppDraft() {
+        if (activeDraft?.isGenericInApp == true) {
+            activeDraft = null
+        }
     }
 
     fun onPackageChanged(nextPackage: String) {
@@ -104,8 +120,10 @@ class AppSearchTracker(
         val draftSource = when (target) {
             AppSearchPolicy.Target.GoogleApp -> SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_DRAFT
             is AppSearchPolicy.Target.MonitoredApp -> SearchCaptureDiagPolicy.CaptureSource.MONITORED_APP
+            AppSearchPolicy.Target.GenericInApp -> SearchCaptureDiagPolicy.CaptureSource.GENERIC_IN_APP
             else -> return null
         }
+        val isGeneric = target is AppSearchPolicy.Target.GenericInApp
 
         // Expire stale drafts before inspecting the new screen.
         activeDraft?.let { existing ->
@@ -144,6 +162,7 @@ class AppSearchTracker(
                         engine = engine,
                         dedupeScope = dedupeScope,
                         conservativeChatApp = conservative,
+                        isGenericInApp = isGeneric,
                         source = draftSource,
                         query = q,
                         viewId = observation.focusedSearchField.viewId,

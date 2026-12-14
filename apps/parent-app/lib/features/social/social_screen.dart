@@ -211,7 +211,10 @@ class _MonitoringTogglesSectionState
     extends ConsumerState<MonitoringTogglesSection> {
   static const _bannerDismissedKey = 'social_new_apps_banner_dismissed_v1';
 
-  Map<String, bool>? _draft;
+  /// Keys deliberately edited by this guardian since the last successful save (#1856 / osra-security#157).
+  /// Never pre-populated on load so a provider refresh or another guardian's opt-out is never overwritten
+  /// by a stale copy when saving a different toggle.
+  final Map<String, bool> _edits = <String, bool>{};
   bool _saving = false;
   bool _showNewAppsBanner = false;
 
@@ -235,31 +238,63 @@ class _MonitoringTogglesSectionState
     await prefs.setBool(_bannerDismissedKey, true);
   }
 
-  void _applyLoaded(RuleSet ruleSet) {
-    if (_draft != null) return;
-    _draft = {
-      for (final a in kSocialApps)
-        a.appKey: socialMonitoringEnabled(ruleSet.socialMonitoring, a.appKey)
-    };
+  bool _appValue(RuleSet ruleSet, String appKey) =>
+      _edits[appKey] ?? socialMonitoringEnabled(ruleSet.socialMonitoring, appKey);
+
+  bool _inAppSearchValue(RuleSet ruleSet) =>
+      _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);
+
+  Future<RuleSet> _fetchLatestRuleSet() async {
+    final res = await ref
+        .read(apiClientProvider)
+        .raw
+        .get('/v1/rules/${widget.childId}');
+    if (res.data is Map) {
+      return RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
+    }
+    return ref.read(rulesProvider(widget.childId)).valueOrNull ??
+        const RuleSet();
   }
 
   Future<void> _save() async {
     final l10n = context.l10n;
-    final draft = _draft;
-    if (draft == null) return;
     setState(() => _saving = true);
     try {
-      final ruleSet = ref.read(rulesProvider(widget.childId)).valueOrNull ??
-          const RuleSet();
-      final body = ruleSet.toJson();
-      // NOTE: merge server-side map under the local draft so keys we do not
-      // render here (future apps) survive the PATCH-merge.
-      body['socialMonitoring'] = {...ruleSet.socialMonitoring, ...draft}
-        ..remove('x');
-      await ref
-          .read(apiClientProvider)
-          .raw
-          .put('/v1/rules/${widget.childId}', data: body);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
+        // when this screen only edited a different key (#1856 / osra-security#157).
+        final latestRuleSet = await _fetchLatestRuleSet();
+        final body = latestRuleSet.toJson();
+        final mergedSocial = Map<String, bool>.from(latestRuleSet.socialMonitoring)
+          ..remove('x');
+        for (final app in kSocialApps) {
+          mergedSocial[app.appKey] = _edits.containsKey(app.appKey)
+              ? _edits[app.appKey]!
+              : socialMonitoringEnabled(latestRuleSet.socialMonitoring, app.appKey);
+        }
+        // Only write `in_app_search` when this guardian explicitly toggled it; otherwise keep
+        // the server's latest stored value untouched (absent stays absent; false stays false).
+        if (_edits.containsKey(kInAppSearchKey)) {
+          mergedSocial[kInAppSearchKey] = _edits[kInAppSearchKey]!;
+        }
+        body['socialMonitoring'] = mergedSocial;
+        if (latestRuleSet.rulesVersion != null) {
+          body['expectedRulesVersion'] = latestRuleSet.rulesVersion;
+        }
+        try {
+          await ref
+              .read(apiClientProvider)
+              .raw
+              .put('/v1/rules/${widget.childId}', data: body);
+          break;
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 409 && attempt == 0) {
+            continue;
+          }
+          rethrow;
+        }
+      }
+      _edits.clear();
       ref.invalidate(rulesProvider(widget.childId));
       // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
       ref.invalidate(familyProvider);
@@ -281,9 +316,9 @@ class _MonitoringTogglesSectionState
   }
 
   /// The shape this section shipped with, kept as the switch-off fallback (`OSRA_UX_P17=false`).
-  Widget _legacyAppTile(SocialAppInfo app, InstalledApp? installed) {
+  Widget _legacyAppTile(RuleSet ruleSet, SocialAppInfo app, InstalledApp? installed) {
     final l10n = context.l10n;
-    final value = _draft![app.appKey] ?? true;
+    final value = _appValue(ruleSet, app.appKey);
     return SwitchListTile(
       key: ValueKey('socialAppRow-${app.appKey}'),
       dense: true,
@@ -299,7 +334,7 @@ class _MonitoringTogglesSectionState
           ? Icon(socialAppIcon(app.appKey))
           : AppIconBadge(app: installed, size: 32),
       value: value,
-      onChanged: _saving ? null : (v) => setState(() => _draft![app.appKey] = v),
+      onChanged: _saving ? null : (v) => setState(() => _edits[app.appKey] = v),
     );
   }
 
@@ -307,9 +342,9 @@ class _MonitoringTogglesSectionState
   /// «جاهز» / «محدود» / «غير متاح» / «غير موجود في هذا الإصدار» from the capability report, and `Off` when the
   /// parent turned that app off. There is no switch: a switch claims instant coverage the phone has not
   /// reported. Tapping the row opens the two choices instead (on / off).
-  Widget _appTile(SocialAppInfo app, InstalledApp? installed, {required String? scanState}) {
+  Widget _appTile(RuleSet ruleSet, SocialAppInfo app, InstalledApp? installed, {required String? scanState}) {
     final l10n = context.l10n;
-    final value = _draft![app.appKey] ?? true;
+    final value = _appValue(ruleSet, app.appKey);
     final state = value
         ? switch (scanState) {
             // Ahmed's point 1 (14:16) and Claude's ruling at 14:18: a phone that reports `ready` said so, and
@@ -340,26 +375,26 @@ class _MonitoringTogglesSectionState
           : AppIconBadge(app: installed, size: 32),
       trailing: const Icon(Icons.chevron_right, size: 20),
       enabled: !_saving,
-      onTap: _saving ? null : () => _chooseFor(app),
+      onTap: _saving ? null : () => _chooseFor(ruleSet, app),
     );
   }
 
   /// The two choices, in a sheet rather than on a switch. Nothing is saved here: the section keeps its own
   /// Save button, so a parent can change several apps before anything reaches the phone.
-  Future<void> _chooseFor(SocialAppInfo app) async {
+  Future<void> _chooseFor(RuleSet ruleSet, SocialAppInfo app) async {
     final l10n = context.l10n;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) {
-        final value = _draft![app.appKey] ?? true;
+        final value = _appValue(ruleSet, app.appKey);
         Widget choice(String key, String label, bool selected, bool on) => ListTile(
               key: ValueKey(key),
               title: Text(label),
               trailing: selected ? const Icon(Icons.check) : null,
               onTap: () {
                 Navigator.of(ctx).pop();
-                setState(() => _draft![app.appKey] = on);
+                setState(() => _edits[app.appKey] = on);
               },
             );
         return SafeArea(
@@ -382,7 +417,6 @@ class _MonitoringTogglesSectionState
 
   Widget _loadedContent(RuleSet ruleSet, InstalledAppsReport report) {
     final l10n = context.l10n;
-    _applyLoaded(ruleSet);
     final installed = installedSocialAppsByKey(report);
     // Flip4, 11 Dec: a phone that has not sent its app list yet (a fresh pairing does not until its next upload)
     // is "not known", not "nothing installed". Splitting on an empty report put all 14 monitored apps under
@@ -443,8 +477,8 @@ class _MonitoringTogglesSectionState
             ),
           for (final app in present)
             uxP17
-                ? _appTile(app, installed[app.appKey], scanState: scanState)
-                : _legacyAppTile(app, installed[app.appKey]),
+                ? _appTile(ruleSet, app, installed[app.appKey], scanState: scanState)
+                : _legacyAppTile(ruleSet, app, installed[app.appKey]),
           if (absent.isNotEmpty)
             ExpansionTile(
               key: const ValueKey('socialNotInstalledGroup'),
@@ -456,9 +490,28 @@ class _MonitoringTogglesSectionState
                   absent.length)),
               children: [
                 for (final app in absent)
-                  uxP17 ? _appTile(app, null, scanState: scanState) : _legacyAppTile(app, null),
+                  uxP17
+                      ? _appTile(ruleSet, app, null, scanState: scanState)
+                      : _legacyAppTile(ruleSet, app, null),
               ],
             ),
+          const Divider(height: AppSpace.lg),
+          SwitchListTile.adaptive(
+            key: const ValueKey('socialInAppSearchSwitch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.socialInAppSearchTitle),
+            subtitle: Text(
+              l10n.socialInAppSearchDesc,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+            value: _inAppSearchValue(ruleSet),
+            onChanged: _saving
+                ? null
+                : (v) => setState(() => _edits[kInAppSearchKey] = v),
+          ),
         ],
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
@@ -1002,7 +1055,7 @@ class CallsSmsSection extends ConsumerWidget {
 }
 
 /// Section (c): trusted-contact allowlist chip editor; numbers are
-/// normalized to digits before saving via PUT rules contactAllowlist.
+/// normalized to digits before saving via narrow PATCH rules contactAllowlist.
 class AllowlistSection extends ConsumerStatefulWidget {
   final String childId;
   const AllowlistSection({super.key, required this.childId});
@@ -1042,14 +1095,14 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
     if (items == null) return;
     setState(() => _saving = true);
     try {
-      final ruleSet = ref.read(rulesProvider(widget.childId)).valueOrNull ??
-          const RuleSet();
-      final body = ruleSet.toJson();
-      body['contactAllowlist'] = List.of(items);
+      // Narrow PATCH of contactAllowlist only (#1856 / osra-security#157): never send a stale
+      // full-ruleset snapshot that could overwrite another guardian's socialMonitoring or opt-out.
       await ref
           .read(apiClientProvider)
           .raw
-          .put('/v1/rules/${widget.childId}', data: body);
+          .patch('/v1/rules/${widget.childId}', data: {
+        'contactAllowlist': List.of(items),
+      });
       ref.invalidate(rulesProvider(widget.childId));
       // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
       ref.invalidate(familyProvider);

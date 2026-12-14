@@ -989,9 +989,10 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      final puts = api.calls('PUT', '/v1/rules/child-1');
-      expect(puts, hasLength(1));
-      expect(puts.single.body['contactAllowlist'], ['15551234567']);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
 
     testWidgets('Arabic digits are the same phone number (#771)',
@@ -1009,7 +1010,7 @@ void main() {
       expect(find.text('+١ (٥٥٥) ١٢٣-٤٥٦٧'), findsNothing);
     });
 
-    testWidgets('removing a chip and saving PUTs the updated contactAllowlist',
+    testWidgets('removing a chip and saving PATCHes only contactAllowlist',
         (tester) async {
       final api = FakeApiClient(
           socialRoutes(contactAllowlist: ['15550001122', '15553334445']));
@@ -1028,9 +1029,10 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      expect(
-          api.calls('PUT', '/v1/rules/child-1').single.body['contactAllowlist'],
-          ['15553334445']);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body, {'contactAllowlist': ['15553334445']});
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
   });
 
