@@ -43,6 +43,11 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
+    // #1613: the time rows follow the phone's 24/12-hour setting; pin 24-hour so this switch test
+    // keeps reading "21:00". The 12-hour and period paths have their own rows in
+    // time_entry_digits_771_test.dart.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourFormatTestValue);
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => rules(bedtimeOn: bedtimeOn),
@@ -116,6 +121,11 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
+    // #1613: the time rows follow the phone's 24/12-hour setting; pin 24-hour so this switch test
+    // keeps reading "21:00". The 12-hour and period paths have their own rows in
+    // time_entry_digits_771_test.dart.
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourFormatTestValue);
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => newChildRules(),
