@@ -1624,6 +1624,26 @@ one cached package-info read across two iOS requests. The expected values use th
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
 
+### Parent session identity boundary (ADR-0067)
+
+From `apps/parent-app`, run:
+
+```sh
+flutter test --no-pub test/session_scope_isolation_test.dart test/api_client_refresh_test.dart
+flutter test --no-pub test/auth_provider_test.dart test/m2_sign_out_in_test.dart \
+  test/p22_signout_everywhere_test.dart test/change_password_716_test.dart \
+  test/forgot_password_and_mfa_session_test.dart test/realtime_refresh_test.dart \
+  test/command_status_item27_test.dart
+```
+
+The session controls prove immediate and delayed A→B isolation, a discarded router stack, and unchanged
+same-account bootstrap/token adoption. The real Dio interceptor controls prove zero refresh or retry from
+a replaced generation, including a delayed original 401, late refresh success/refusal, same-session token
+adoption during refresh, and a boundary while the retry token read is pending. Mutants are respectively:
+keep the root generation unchanged on sign-out; sample generation only in the 401 handler; omit the
+compare-and-set refresh-token check; and omit the second stale-generation check after the retry token read.
+All controls are synthetic and require no account, server, device or deployment.
+
 ## Family timezone hint on Parent (#1731)
 
 For the family timezone hint (#1731), run
