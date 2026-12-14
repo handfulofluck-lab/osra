@@ -33,4 +33,28 @@ class CoverTraceInstrumentedTest {
         assertTrue(message.contains("selection=LABEL"))
         assertTrue(Regex("triggerMs=[0-9]+").containsMatchIn(message))
     }
+
+    /** Mutant: eagerly polling the foreground or letting a failed sample hide the original assertion. */
+    @Test
+    fun foregroundIsSampledOnlyAfterFailureAndCannotMaskIt() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var samples = 0
+        val trace = EscapeTestSupport.CoverTrace(Activity::class.java) {
+            samples++
+            error("unavailable")
+        }
+        trace.observe(app) { trace.triggered() }
+        assertEquals(0, samples)
+        val original = AssertionError("visibility")
+        val failure = runCatching {
+            trace.observe<Unit>(app) {
+                trace.triggered()
+                assertEquals(0, samples)
+                throw original
+            }
+        }.exceptionOrNull()
+        assertEquals(1, samples)
+        assertSame(original, failure?.cause)
+        assertTrue(failure?.message.orEmpty().contains("targetForeground=null"))
+    }
 }

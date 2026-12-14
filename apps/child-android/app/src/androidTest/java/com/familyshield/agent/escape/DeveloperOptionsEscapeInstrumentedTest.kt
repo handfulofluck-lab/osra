@@ -217,43 +217,50 @@ class DeveloperOptionsEscapeInstrumentedTest {
         device.pressHome()
         device.waitForIdle()
 
-        val blockActivity = try {
-            EscapeTestSupport.awaitActivityResumed(
-                app,
-                BlockActivity::class.java,
-                timeoutMs = 15_000L,
-            ) {
-                app.startActivity(target.intent)
-            }
-        } catch (e: AssertionError) {
-            val focusDump = runCatching {
-                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
-                    .lineSequence()
-                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
-                    .map { it.trim() }
-                    .take(4)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
-            throw AssertionError(
-                "${e.message} (AS11; target=${target.packageName}, currentPkg=${device.currentPackageName}, " +
-                    "decision=${entry.ruleRepository().evaluate(target.packageName)}, " +
-                    "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
-                    "focus=[$focusDump])",
-                e,
-            )
+        // #1879: keep observing after resume until the original visibility assertion completes.
+        val trace = EscapeTestSupport.CoverTrace(BlockActivity::class.java) {
+            device.currentPackageName?.let { it == target.packageName }
         }
-        lastBlockActivity = blockActivity
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
-        assertTrue(
-            "BlockActivity must cover ${target.packageName} under AS11 " +
-                "(currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            visible,
-        )
-        assertFalse(
-            "Blocked app ${target.packageName} must not remain foreground under AS11",
-            device.currentPackageName == target.packageName,
-        )
-        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+        trace.observe(app) {
+            val blockActivity = try {
+                EscapeTestSupport.awaitActivityResumed(
+                    app,
+                    BlockActivity::class.java,
+                    timeoutMs = 15_000L,
+                ) {
+                    trace.triggered()
+                    app.startActivity(target.intent)
+                }
+            } catch (e: AssertionError) {
+                val focusDump = runCatching {
+                    EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                        .lineSequence()
+                        .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
+                        .map { it.trim() }
+                        .take(4)
+                        .joinToString(" | ")
+                }.getOrDefault("unavailable")
+                throw AssertionError(
+                    "${e.message} (AS11; target=${target.packageName}, currentPkg=${device.currentPackageName}, " +
+                        "decision=${entry.ruleRepository().evaluate(target.packageName)}, " +
+                        "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
+                        "focus=[$focusDump])",
+                    e,
+                )
+            }
+            lastBlockActivity = blockActivity
+            val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+            assertTrue(
+                "BlockActivity must cover ${target.packageName} under AS11 " +
+                    "(currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                visible,
+            )
+            assertFalse(
+                "Blocked app ${target.packageName} must not remain foreground under AS11",
+                device.currentPackageName == target.packageName,
+            )
+            assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+        }
     }
 
     companion object {
