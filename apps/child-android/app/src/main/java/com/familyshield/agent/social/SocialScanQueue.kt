@@ -75,9 +75,20 @@ class SocialScanQueue @Inject constructor(
     /** Wall-clock source (overridable in JVM tests for deterministic freshness / cutoff checks). */
     internal var wallClock: () -> Long = System::currentTimeMillis
 
+    /** Overridable suspension seam right after context upload dequeue and before transport handoff (JVM tests). */
+    internal var beforeContextUploadDispatch: suspend () -> Unit = {}
+
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
+    private val contextScopeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private data class ContextDispatchOrigin(
+        val contextGeneration: Long,
+        val consentEpoch: Long,
+        val pairingGeneration: String?,
+        val pausedAtOrigin: Boolean,
+    )
 
     /** Staging-only switch (defaults to BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED = false in production). */
     @Volatile
@@ -100,15 +111,30 @@ class SocialScanQueue @Inject constructor(
     internal val stagedContextSink: StagedChatLineSink = object : StagedChatLineSink {
         override fun onLine(line: StagedChatLine) {
             if (!contextEnabled) return
-            val uploads = synchronized(contextLock) {
+            val (uploads, origin) = synchronized(contextLock) {
+                val snap = ContextDispatchOrigin(
+                    contextGeneration = contextScopeGeneration.get(),
+                    consentEpoch = consent.pauseEpoch(),
+                    pairingGeneration = settings.pairingGenerationSync(),
+                    pausedAtOrigin = consent.isPaused(),
+                )
                 val out = contextBuffer.recordLine(line)
                 rescheduleContextExpiryLocked(line.observedAtElapsedMs)
-                out
+                out to snap
             }
             if (uploads.isNotEmpty()) {
                 scope.launch {
+                    beforeContextUploadDispatch()
                     for (upload in uploads) {
-                        sendContextUpload(upload)
+                        if (!isContextOriginValid(origin, upload.pairingGeneration)) {
+                            onAllContextInvalidated()
+                            break
+                        }
+                        sendContextUpload(
+                            upload = upload,
+                            originPairingGeneration = origin.pairingGeneration,
+                            isAuthorized = { isContextOriginValid(origin, upload.pairingGeneration) },
+                        )
                     }
                 }
             }
@@ -402,7 +428,9 @@ class SocialScanQueue @Inject constructor(
                     try {
                         api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results
                     } catch (e: retrofit2.HttpException) {
-                        if (e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                        if (e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED &&
+                            settings.pairingGenerationSync() == startPairingGeneration
+                        ) {
                             consent.onPollStatus(e.code())
                         }
                         throw e
@@ -438,6 +466,11 @@ class SocialScanQueue @Inject constructor(
                 // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
                 if (row.app != CommsSmsScanPolicy.APP_KEY) {
                     row.contact?.let { maybeAlertUnknownContact(it, row.app, isAuthorizedScope) }
+                }
+                if (!isAuthorizedScope()) {
+                    contextUploads.clear()
+                    cleanInvalidatedScopeLocked(batch)
+                    return@withLock
                 }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
@@ -491,12 +524,21 @@ class SocialScanQueue @Inject constructor(
             }
         }
         val scopeCheck = flushScopeCheck ?: return
+        val flushPairingGen = settings.pairingGenerationSync()
         for (upload in contextUploads) {
-            if (!scopeCheck()) {
+            val uploadAuthorized: suspend () -> Boolean = {
+                val liveGen = settings.pairingGenerationSync()
+                scopeCheck() && (upload.pairingGeneration.isEmpty() || liveGen == null || liveGen == upload.pairingGeneration)
+            }
+            if (!uploadAuthorized()) {
                 onAllContextInvalidated()
                 break
             }
-            sendContextUpload(upload, scopeCheck)
+            sendContextUpload(
+                upload = upload,
+                originPairingGeneration = flushPairingGen,
+                isAuthorized = uploadAuthorized,
+            )
         }
     }
 
@@ -577,10 +619,24 @@ class SocialScanQueue @Inject constructor(
     }
 
     private fun clearContextStateLocked() {
+        contextScopeGeneration.incrementAndGet()
         contextBuffer.onAllInvalidated()
         pendingOccurrences.clear()
         contextExpiryJob?.cancel()
         contextExpiryJob = null
+    }
+
+    private suspend fun isContextOriginValid(
+        origin: ContextDispatchOrigin,
+        uploadPairingGeneration: String,
+    ): Boolean {
+        if (origin.pausedAtOrigin || consent.isPaused()) return false
+        if (contextScopeGeneration.get() != origin.contextGeneration) return false
+        if (consent.pauseEpoch() != origin.consentEpoch) return false
+        val livePairingGen = settings.pairingGenerationSync()
+        if (livePairingGen != origin.pairingGeneration) return false
+        if (uploadPairingGeneration.isNotEmpty() && livePairingGen != null && livePairingGen != uploadPairingGeneration) return false
+        return settings.childId() != null && settings.deviceId() != null
     }
 
     private fun rescheduleContextExpiryLocked(nowElapsedMs: Long) {
@@ -590,20 +646,38 @@ class SocialScanQueue @Inject constructor(
         val delayMs = contextBuffer.nextExpiryDelayMs(nowElapsedMs) ?: return
         contextExpiryJob = scope.launch {
             delay(delayMs)
-            val expired = synchronized(contextLock) {
+            val (expired, origin) = synchronized(contextLock) {
+                val snap = ContextDispatchOrigin(
+                    contextGeneration = contextScopeGeneration.get(),
+                    consentEpoch = consent.pauseEpoch(),
+                    pairingGeneration = settings.pairingGenerationSync(),
+                    pausedAtOrigin = consent.isPaused(),
+                )
                 val now = elapsedClock()
                 val drained = contextBuffer.drainExpired(now)
                 rescheduleContextExpiryLocked(now)
-                drained
+                drained to snap
             }
-            for (upload in expired) {
-                sendContextUpload(upload)
+            if (expired.isNotEmpty()) {
+                beforeContextUploadDispatch()
+                for (upload in expired) {
+                    if (!isContextOriginValid(origin, upload.pairingGeneration)) {
+                        onAllContextInvalidated()
+                        break
+                    }
+                    sendContextUpload(
+                        upload = upload,
+                        originPairingGeneration = origin.pairingGeneration,
+                        isAuthorized = { isContextOriginValid(origin, upload.pairingGeneration) },
+                    )
+                }
             }
         }
     }
 
     private suspend fun sendContextUpload(
         upload: MessageContextBuffer.ContextUpload,
+        originPairingGeneration: String? = settings.pairingGenerationSync(),
         isAuthorized: suspend () -> Boolean = { !consent.isPaused() && settings.childId() != null && settings.deviceId() != null },
     ) {
         if (!contextEnabled || (upload.before.isEmpty() && upload.after.isEmpty())) return
@@ -623,7 +697,9 @@ class SocialScanQueue @Inject constructor(
             )
         }.onFailure { error ->
             if (error is retrofit2.HttpException && error.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
-                consent.onPollStatus(error.code())
+                if (settings.pairingGenerationSync() == originPairingGeneration) {
+                    consent.onPollStatus(error.code())
+                }
                 onAllContextInvalidated()
             }
         }
@@ -668,6 +744,13 @@ class SocialScanQueue @Inject constructor(
                     metadata = mapOf("contact" to digits),
                 ),
             )
+        }.onFailure { error ->
+            if (error is retrofit2.HttpException && error.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                if (isAuthorized()) {
+                    consent.onPollStatus(error.code())
+                }
+                onAllContextInvalidated()
+            }
         }
     }
 

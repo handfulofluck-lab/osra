@@ -9,9 +9,12 @@ import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.SocialContextUploadDto
+import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanItemResultDto
+import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import java.io.File
@@ -21,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -862,6 +866,323 @@ class SocialScanOutageRetentionTest {
                 assertTrue(dao.rows().isEmpty())
             }
         }
+    }
+
+    @Test
+    fun `held staged context dispatch after dequeue sends zero old-scope uploads on pairing rotation or pause-resume and fresh in-scope upload succeeds`() = runBlocking {
+        for (mode in listOf("pairing_rotated", "consent_pause_resume")) {
+            val nowMs = 1_700_000_000_000L
+            val dao = SqlParityPendingScanDao()
+            val pausedFlag = AtomicBoolean(false)
+            val pauseEpoch = AtomicLong(1L)
+            val resumedAt = AtomicLong(0L)
+            val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
+            val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
+            val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
+            val validFromMs = AtomicLong(0L)
+
+            val consent = Mockito.mock(
+                ConsentState::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "isPaused" -> pausedFlag.get()
+                        "pauseEpoch" -> pauseEpoch.get()
+                        "resumedAtMs" -> resumedAt.get()
+                        "addListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+            val settings = Mockito.mock(
+                AgentSettings::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "childId" -> currentChild.get()
+                        "deviceId" -> currentDevice.get()
+                        "baseUrlSync" -> "https://api.staging.osratech.com"
+                        "isPairedSync" -> currentDevice.get() != null
+                        "pairingGenerationSync" -> pairingGen.get()
+                        "scanQueueValidFromMs" -> validFromMs.get()
+                        "addPairingListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+
+            val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
+            val scanReceipt = java.util.concurrent.atomic.AtomicReference("rcpt-old-$mode")
+            val api = Mockito.mock(
+                ApiService::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "postSocialScanBatch" -> {
+                            val batch = inv.getArgument<SocialScanBatchDto>(0)
+                            SocialScanBatchResultDto(
+                                batch.items.map {
+                                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = scanReceipt.get())
+                                },
+                            )
+                        }
+                        "postSocialContext" -> {
+                            contextUploads += inv.getArgument<SocialContextUploadDto>(0)
+                            SocialContextUploadResultDto(ok = true)
+                        }
+                        else -> throw UnsupportedOperationException(inv.method.name)
+                    }
+                },
+            )
+
+            val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
+                it.contextEnabled = true
+                it.wallClock = { nowMs }
+                it.elapsedClock = { 2_000L }
+                it.retryScheduler = {}
+                it.retryCanceller = {}
+            }
+
+            // Establish an open pending post-context window under the initial authorized scope.
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-1",
+                verifiedChatKey = "chat-1",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-before-$mode",
+                redactedText = "before context",
+                consentPaused = false,
+                observedAtElapsedMs = 1_000L,
+            )
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-1",
+                verifiedChatKey = "chat-1",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-flagged-$mode",
+                redactedText = "flagged line",
+                consentPaused = false,
+                observedAtElapsedMs = 1_100L,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "flagged line",
+                    nowMs = nowMs - 1_000L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-flagged-$mode",
+                ),
+            )
+            queue.flush()
+            assertEquals("$mode: initial before-context upload sent in valid scope", 1, contextUploads.size)
+            contextUploads.clear()
+
+            // Hold the staged sink dispatch AFTER recordLine dequeues the post-context upload.
+            val dispatchHeld = CompletableDeferred<Unit>()
+            val releaseDispatch = CompletableDeferred<Unit>()
+            val dispatchFinished = CompletableDeferred<Unit>()
+            queue.beforeContextUploadDispatch = {
+                dispatchHeld.complete(Unit)
+                releaseDispatch.await()
+            }
+
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-1",
+                verifiedChatKey = "chat-1",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-after-$mode",
+                redactedText = "after line from old scope",
+                consentPaused = false,
+                observedAtElapsedMs = 2_500L,
+            )
+            withTimeout(2_000) { dispatchHeld.await() }
+
+            // Rotate pairing or pause-and-resume consent BEFORE the held dispatch hits transport
+            // (without even relying on listener invalidation to prove sendContextUpload itself enforces origin equality).
+            if (mode == "pairing_rotated") {
+                currentChild.set("child-B")
+                currentDevice.set("device-B")
+                pairingGen.set("gen-2")
+                validFromMs.set(nowMs)
+            } else {
+                pauseEpoch.incrementAndGet()
+                pausedFlag.set(false)
+                resumedAt.set(nowMs)
+            }
+
+            releaseDispatch.complete(Unit)
+            // Schedule a no-op marker on Dispatchers.IO via a second held dispatch check or short wait.
+            kotlinx.coroutines.delay(150)
+            dispatchFinished.complete(Unit)
+            assertEquals("$mode: held old-scope context upload must make ZERO transport calls after scope change", 0, contextUploads.size)
+
+            // Fresh in-scope upload under the new pairing / new consent epoch succeeds cleanly.
+            queue.beforeContextUploadDispatch = {}
+            val freshNow = nowMs + 5_000L
+            queue.wallClock = { freshNow }
+            queue.elapsedClock = { 10_000L }
+            scanReceipt.set("rcpt-fresh-$mode")
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-2",
+                verifiedChatKey = "chat-2",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-fresh-before-$mode",
+                redactedText = "fresh before context",
+                consentPaused = false,
+                observedAtElapsedMs = 9_000L,
+            )
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-2",
+                verifiedChatKey = "chat-2",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-fresh-flagged-$mode",
+                redactedText = "fresh flagged line",
+                consentPaused = false,
+                observedAtElapsedMs = 9_100L,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer 2",
+                    text = "fresh flagged line",
+                    nowMs = freshNow - 500L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-fresh-flagged-$mode",
+                ),
+            )
+            queue.flush()
+            assertEquals("$mode: fresh in-scope context upload must succeed", 1, contextUploads.size)
+            assertEquals("rcpt-fresh-$mode", contextUploads.single().receipt)
+            val expectedDev = if (mode == "pairing_rotated") "device-B" else "device-A"
+            assertEquals(expectedDev, contextUploads.single().deviceId)
+        }
+    }
+
+    @Test
+    fun `HTTP 428 on postInternalAlert inside maybeAlertUnknownContact pauses consent, halts later alerts and context uploads, and skips retry`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        // 52 rows: first 2 rows have unknown numeric contacts (both would alert), row 1 is flagged with
+        // a context receipt, and rows 51..52 remain in the queue after the 50-row batch.
+        val rows = mutableListOf(
+            PendingScanEntity(
+                id = 1L,
+                app = "whatsapp",
+                contact = "+15550001111",
+                text = "unknown-1",
+                source = ScanQueuePolicy.SOURCE_SCREEN,
+                createdAt = nowMs - 60_000L,
+            ),
+            PendingScanEntity(
+                id = 2L,
+                app = "whatsapp",
+                contact = "+15550002222",
+                text = "unknown-2",
+                source = ScanQueuePolicy.SOURCE_SCREEN,
+                createdAt = nowMs - 59_000L,
+            ),
+        )
+        for (i in 3..52) {
+            rows += PendingScanEntity(
+                id = i.toLong(),
+                app = "whatsapp",
+                contact = "Saved Friend",
+                text = "later-$i",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs - 58_000L + i,
+            )
+        }
+        val dao = SqlParityPendingScanDao(initialRows = rows)
+
+        val pausedFlag = AtomicBoolean(false)
+        val pauseEpoch = AtomicLong(1L)
+        val consent = Mockito.mock(
+            ConsentState::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "isPaused" -> pausedFlag.get()
+                    "pauseEpoch" -> pauseEpoch.get()
+                    "resumedAtMs" -> 0L
+                    "onPollStatus" -> {
+                        if (inv.getArgument<Int>(0) == ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                            pausedFlag.set(true)
+                            pauseEpoch.incrementAndGet()
+                        }
+                        null
+                    }
+                    "addListener" -> null
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.contactAllowlist()).thenReturn(listOf("+15559999999"))
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val settings = Mockito.mock(AgentSettings::class.java).also {
+            Mockito.`when`(it.childId()).thenReturn("child-A")
+            Mockito.`when`(it.deviceId()).thenReturn("device-A")
+            Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+            Mockito.`when`(it.isPairedSync()).thenReturn(true)
+            Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
+            Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+        }
+
+        val alertCalls = AtomicInteger(0)
+        val contextCalls = AtomicInteger(0)
+        val api = Mockito.mock(
+            ApiService::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "postSocialScanBatch" -> {
+                        val batch = inv.getArgument<SocialScanBatchDto>(0)
+                        SocialScanBatchResultDto(
+                            batch.items.map { item ->
+                                if (item.text == "unknown-1") {
+                                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "rcpt-alert-428")
+                                } else {
+                                    SocialScanItemResultDto(ok = true)
+                                }
+                            },
+                        )
+                    }
+                    "postInternalAlert" -> {
+                        alertCalls.incrementAndGet()
+                        throw HttpException(Response.error<Unit>(428, """{"error":"consent_required"}""".toResponseBody(null)))
+                    }
+                    "postSocialContext" -> {
+                        contextCalls.incrementAndGet()
+                        SocialContextUploadResultDto(ok = true)
+                    }
+                    else -> throw UnsupportedOperationException(inv.method.name)
+                }
+            },
+        )
+
+        val retriesScheduled = AtomicInteger(0)
+        val retriesCancelled = AtomicInteger(0)
+        val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
+            it.contextEnabled = true
+            it.wallClock = { nowMs }
+            it.elapsedClock = { 2_000L }
+            it.retryScheduler = { retriesScheduled.incrementAndGet() }
+            it.retryCanceller = { retriesCancelled.incrementAndGet() }
+        }
+
+        queue.flush()
+
+        assertTrue("HTTP 428 on postInternalAlert must pause ConsentState", pausedFlag.get())
+        assertEquals("HTTP 428 on alert 1 must halt alert 2 immediately", 1, alertCalls.get())
+        assertEquals("context upload must not start after alert 428", 0, contextCalls.get())
+        assertEquals("must not schedule follow-up retry after alert 428", 0, retriesScheduled.get())
+        assertTrue("must cancel pending retries after alert 428", retriesCancelled.get() >= 1)
+        assertTrue("remaining queued rows must be purged after alert 428", dao.rows().isEmpty())
     }
 
     private enum class MidFlushChange {
