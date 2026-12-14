@@ -1,0 +1,1 @@
+- Parent map (#1867) refreshes the latest reported location when the live connection returns, even if no new location event arrives. The refresh reads the server without asking the child phone for another fix.
