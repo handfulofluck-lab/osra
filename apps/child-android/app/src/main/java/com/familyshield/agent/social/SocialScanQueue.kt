@@ -78,6 +78,14 @@ class SocialScanQueue @Inject constructor(
     /** Overridable suspension seam right after context upload dequeue and before transport handoff (JVM tests). */
     internal var beforeContextUploadDispatch: suspend () -> Unit = {}
 
+    /** Overridable wrapper around [MessageContextBuffer.drainExpired] so JVM tests can exercise expiry-tail dispatch on the real timer. */
+    internal var drainExpiredContext: (Long) -> List<MessageContextBuffer.ContextUpload> = { now ->
+        contextBuffer.drainExpired(now)
+    }
+
+    /** Overridable hook right after expiry timer delay and before acquiring [contextLock] (JVM superseded-timer tests). */
+    internal var beforeExpiryTimerLock: () -> Unit = {}
+
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
@@ -646,18 +654,29 @@ class SocialScanQueue @Inject constructor(
         val delayMs = contextBuffer.nextExpiryDelayMs(nowElapsedMs) ?: return
         contextExpiryJob = scope.launch {
             delay(delayMs)
-            val (expired, origin) = synchronized(contextLock) {
-                val snap = ContextDispatchOrigin(
-                    contextGeneration = contextScopeGeneration.get(),
-                    consentEpoch = consent.pauseEpoch(),
-                    pairingGeneration = settings.pairingGenerationSync(),
-                    pausedAtOrigin = consent.isPaused(),
-                )
-                val now = elapsedClock()
-                val drained = contextBuffer.drainExpired(now)
-                rescheduleContextExpiryLocked(now)
-                drained to snap
-            }
+            beforeExpiryTimerLock()
+            val selfJob = currentCoroutineContext()[Job]
+            val drainedResult = synchronized(contextLock) {
+                if (contextExpiryJob !== selfJob) {
+                    // Superseded by a replacement timer or invalidated while waking; leave replacement untouched.
+                    null
+                } else {
+                    // Clear only this owning timer reference by identity before rescheduling so we neither
+                    // cancel ourselves nor cancel a replacement timer.
+                    contextExpiryJob = null
+                    val snap = ContextDispatchOrigin(
+                        contextGeneration = contextScopeGeneration.get(),
+                        consentEpoch = consent.pauseEpoch(),
+                        pairingGeneration = settings.pairingGenerationSync(),
+                        pausedAtOrigin = consent.isPaused(),
+                    )
+                    val now = elapsedClock()
+                    val drained = drainExpiredContext(now)
+                    rescheduleContextExpiryLocked(now)
+                    drained to snap
+                }
+            } ?: return@launch
+            val (expired, origin) = drainedResult
             if (expired.isNotEmpty()) {
                 beforeContextUploadDispatch()
                 for (upload in expired) {

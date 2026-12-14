@@ -15,12 +15,15 @@ import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanItemResultDto
 import com.familyshield.agent.social.Direction
+import com.familyshield.agent.social.MessageContextBuffer
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import java.io.File
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -1183,6 +1186,408 @@ class SocialScanOutageRetentionTest {
         assertEquals("must not schedule follow-up retry after alert 428", 0, retriesScheduled.get())
         assertTrue("must cancel pending retries after alert 428", retriesCancelled.get() >= 1)
         assertTrue("remaining queued rows must be purged after alert 428", dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `expiry timer delivers once under unchanged authorized scope with suspension after dequeue, sends zero on invalidation, and superseded timer cannot cancel replacement`() = runBlocking {
+        // 1. Positive control: actual timer wakeup, unchanged authorized scope, no subsequent line,
+        // actual suspension after dequeue -> exactly 1 fake context send.
+        run {
+            val nowMs = 1_700_000_000_000L
+            val dao = SqlParityPendingScanDao()
+            val consent = Mockito.mock(ConsentState::class.java).also {
+                Mockito.`when`(it.isPaused()).thenReturn(false)
+                Mockito.`when`(it.pauseEpoch()).thenReturn(1L)
+                Mockito.`when`(it.resumedAtMs()).thenReturn(0L)
+            }
+            val settings = Mockito.mock(AgentSettings::class.java).also {
+                Mockito.`when`(it.childId()).thenReturn("child-A")
+                Mockito.`when`(it.deviceId()).thenReturn("device-A")
+                Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+                Mockito.`when`(it.isPairedSync()).thenReturn(true)
+                Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
+                Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+            }
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+
+            val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
+            val api = Mockito.mock(
+                ApiService::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "postSocialScanBatch" -> {
+                            val batch = inv.getArgument<SocialScanBatchDto>(0)
+                            SocialScanBatchResultDto(
+                                batch.items.map {
+                                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "rcpt-timer-pos")
+                                },
+                            )
+                        }
+                        "postSocialContext" -> {
+                            contextUploads += inv.getArgument<SocialContextUploadDto>(0)
+                            SocialContextUploadResultDto(ok = true)
+                        }
+                        else -> throw UnsupportedOperationException(inv.method.name)
+                    }
+                },
+            )
+
+            // Clock is 10 ms before POST_WINDOW_MS deadline (observedAt = 0L, expiresAt = 600_000L),
+            // so rescheduleContextExpiryLocked schedules a real 10 ms timer without a 10-minute wait.
+            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 10L)
+            val dispatchEntered = CompletableDeferred<Unit>()
+            val releaseDispatch = CompletableDeferred<Unit>()
+            val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
+                it.contextEnabled = true
+                it.wallClock = { nowMs }
+                it.elapsedClock = { elapsed.get() }
+                it.retryScheduler = {}
+                it.retryCanceller = {}
+                it.drainExpiredContext = { now ->
+                    it.contextBuffer.drainExpired(now)
+                    listOf(
+                        MessageContextBuffer.ContextUpload(
+                            receipt = "rcpt-timer-pos",
+                            before = emptyList(),
+                            after = listOf(MessageContextBuffer.ContextLine("expired tail", Direction.INBOUND)),
+                            closed = true,
+                            pairingGeneration = "gen-1",
+                        ),
+                    )
+                }
+                it.beforeContextUploadDispatch = {
+                    dispatchEntered.complete(Unit)
+                    yield()
+                    releaseDispatch.await()
+                }
+            }
+
+            // Record flagged line ONLY (no before line -> flush emits 0 initial uploads and opens
+            // pending post-context window; NO subsequent line is ever sent).
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-timer",
+                verifiedChatKey = "chat-timer",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-timer-pos",
+                redactedText = "flagged timer line",
+                consentPaused = false,
+                observedAtElapsedMs = 0L,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "flagged timer line",
+                    nowMs = nowMs - 1_000L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-timer-pos",
+                ),
+            )
+            // Advance elapsed to expiry right as timer runs after flush schedules the 10 ms timer.
+            queue.flush()
+            assertEquals("no initial upload before timer fires", 0, contextUploads.size)
+            elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
+
+            withTimeout(2_000) { dispatchEntered.await() }
+            releaseDispatch.complete(Unit)
+            withTimeout(2_000) {
+                while (contextUploads.isEmpty()) yield()
+            }
+            assertEquals("positive timer control must send exactly 1 upload", 1, contextUploads.size)
+            assertEquals("rcpt-timer-pos", contextUploads.single().receipt)
+            assertEquals("device-A", contextUploads.single().deviceId)
+        }
+
+        // 2. Invalidation control on actual timer path: pairing rotated or consent pause-resumed
+        // during suspension after dequeue -> 0 transport sends.
+        for (mode in listOf("timer_pairing_rotated", "timer_consent_pause_resume")) {
+            val nowMs = 1_700_000_000_000L
+            val dao = SqlParityPendingScanDao()
+            val pausedFlag = AtomicBoolean(false)
+            val pauseEpoch = AtomicLong(1L)
+            val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
+            val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
+            val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
+
+            val consent = Mockito.mock(
+                ConsentState::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "isPaused" -> pausedFlag.get()
+                        "pauseEpoch" -> pauseEpoch.get()
+                        "resumedAtMs" -> 0L
+                        "addListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+            val settings = Mockito.mock(
+                AgentSettings::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "childId" -> currentChild.get()
+                        "deviceId" -> currentDevice.get()
+                        "baseUrlSync" -> "https://api.staging.osratech.com"
+                        "isPairedSync" -> currentDevice.get() != null
+                        "pairingGenerationSync" -> pairingGen.get()
+                        "scanQueueValidFromMs" -> 0L
+                        "addPairingListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+
+            val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
+            val api = Mockito.mock(
+                ApiService::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "postSocialScanBatch" -> {
+                            val batch = inv.getArgument<SocialScanBatchDto>(0)
+                            SocialScanBatchResultDto(
+                                batch.items.map {
+                                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "rcpt-$mode")
+                                },
+                            )
+                        }
+                        "postSocialContext" -> {
+                            contextUploads += inv.getArgument<SocialContextUploadDto>(0)
+                            SocialContextUploadResultDto(ok = true)
+                        }
+                        else -> throw UnsupportedOperationException(inv.method.name)
+                    }
+                },
+            )
+
+            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 10L)
+            val dispatchEntered = CompletableDeferred<Unit>()
+            val releaseDispatch = CompletableDeferred<Unit>()
+            val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
+                it.contextEnabled = true
+                it.wallClock = { nowMs }
+                it.elapsedClock = { elapsed.get() }
+                it.retryScheduler = {}
+                it.retryCanceller = {}
+                it.drainExpiredContext = { now ->
+                    it.contextBuffer.drainExpired(now)
+                    listOf(
+                        MessageContextBuffer.ContextUpload(
+                            receipt = "rcpt-$mode",
+                            before = emptyList(),
+                            after = listOf(MessageContextBuffer.ContextLine("stale timer tail", Direction.INBOUND)),
+                            closed = true,
+                            pairingGeneration = "gen-1",
+                        ),
+                    )
+                }
+                it.beforeContextUploadDispatch = {
+                    dispatchEntered.complete(Unit)
+                    yield()
+                    releaseDispatch.await()
+                }
+            }
+
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-timer-inv",
+                verifiedChatKey = "chat-timer-inv",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-$mode",
+                redactedText = "flagged timer invalidation",
+                consentPaused = false,
+                observedAtElapsedMs = 0L,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "flagged timer invalidation",
+                    nowMs = nowMs - 1_000L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-$mode",
+                ),
+            )
+            queue.flush()
+            elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
+            withTimeout(2_000) { dispatchEntered.await() }
+
+            if (mode == "timer_pairing_rotated") {
+                currentChild.set("child-B")
+                currentDevice.set("device-B")
+                pairingGen.set("gen-2")
+            } else {
+                pauseEpoch.incrementAndGet()
+                pausedFlag.set(false)
+            }
+            releaseDispatch.complete(Unit)
+            kotlinx.coroutines.delay(150)
+            assertEquals("$mode: invalidated timer upload must send 0 times", 0, contextUploads.size)
+        }
+
+        // 3. Superseded timer control: Timer A wakes past delay(), gets superseded by Timer B before
+        // acquiring contextLock -> Timer A must NOT cancel Timer B and must emit 0 sends; Timer B
+        // stays active and delivers its 1 authorized send.
+        run {
+            val nowMs = 1_700_000_000_000L
+            val dao = SqlParityPendingScanDao()
+            val consent = Mockito.mock(ConsentState::class.java).also {
+                Mockito.`when`(it.isPaused()).thenReturn(false)
+                Mockito.`when`(it.pauseEpoch()).thenReturn(1L)
+                Mockito.`when`(it.resumedAtMs()).thenReturn(0L)
+            }
+            val settings = Mockito.mock(AgentSettings::class.java).also {
+                Mockito.`when`(it.childId()).thenReturn("child-A")
+                Mockito.`when`(it.deviceId()).thenReturn("device-A")
+                Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+                Mockito.`when`(it.isPairedSync()).thenReturn(true)
+                Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
+                Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+            }
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+
+            val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
+            val receiptSeq = AtomicInteger(0)
+            val api = Mockito.mock(
+                ApiService::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "postSocialScanBatch" -> {
+                            val batch = inv.getArgument<SocialScanBatchDto>(0)
+                            val n = receiptSeq.incrementAndGet()
+                            SocialScanBatchResultDto(
+                                batch.items.map {
+                                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "rcpt-sup-$n")
+                                },
+                            )
+                        }
+                        "postSocialContext" -> {
+                            contextUploads += inv.getArgument<SocialContextUploadDto>(0)
+                            SocialContextUploadResultDto(ok = true)
+                        }
+                        else -> throw UnsupportedOperationException(inv.method.name)
+                    }
+                },
+            )
+
+            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 10L)
+            val timerAWoke = CountDownLatch(1)
+            val releaseTimerA = CountDownLatch(1)
+            val timerBWoke = CountDownLatch(1)
+            val releaseTimerB = CountDownLatch(1)
+            val lockHookCalls = AtomicInteger(0)
+            val drainCalls = AtomicInteger(0)
+
+            val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
+                it.contextEnabled = true
+                it.wallClock = { nowMs }
+                it.elapsedClock = { elapsed.get() }
+                it.retryScheduler = {}
+                it.retryCanceller = {}
+                it.beforeExpiryTimerLock = {
+                    when (lockHookCalls.incrementAndGet()) {
+                        1 -> {
+                            // Hold Timer A right before synchronized(contextLock) while Timer B replaces it.
+                            timerAWoke.countDown()
+                            releaseTimerA.await(5, TimeUnit.SECONDS)
+                        }
+                        2 -> {
+                            // Hold Timer B until after superseded Timer A has finished exiting.
+                            timerBWoke.countDown()
+                            releaseTimerB.await(5, TimeUnit.SECONDS)
+                        }
+                    }
+                }
+                it.drainExpiredContext = { now ->
+                    val call = drainCalls.incrementAndGet()
+                    it.contextBuffer.drainExpired(now)
+                    listOf(
+                        MessageContextBuffer.ContextUpload(
+                            receipt = "rcpt-replacement-$call",
+                            before = emptyList(),
+                            after = listOf(MessageContextBuffer.ContextLine("replacement tail", Direction.INBOUND)),
+                            closed = true,
+                            pairingGeneration = "gen-1",
+                        ),
+                    )
+                }
+            }
+
+            // Launch Timer A (10 ms delay on window A: observedAt = 0, expiresAt = POST_WINDOW_MS).
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-sup-a",
+                verifiedChatKey = "chat-sup-a",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-sup-a",
+                redactedText = "flagged A",
+                consentPaused = false,
+                observedAtElapsedMs = 0L,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer A",
+                    text = "flagged A",
+                    nowMs = nowMs - 2_000L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-sup-a",
+                ),
+            )
+            queue.flush()
+            assertTrue("Timer A must wake before lock", timerAWoke.await(2, TimeUnit.SECONDS))
+
+            // Supersede Timer A with Timer B on window B (observedAt = POST_WINDOW_MS + 10 expires window A,
+            // window B expires at 2*POST_WINDOW_MS + 10 -> 10 ms timer delay).
+            val windowBStart = MessageContextBuffer.POST_WINDOW_MS + 10L
+            elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS - 10L)
+            queue.recordContextLine(
+                appKey = "whatsapp",
+                appPackage = "com.whatsapp",
+                sourceIdentity = "peer-sup-b",
+                verifiedChatKey = "chat-sup-b",
+                direction = Direction.INBOUND,
+                occurrenceId = "occ-sup-b",
+                redactedText = "flagged B",
+                consentPaused = false,
+                observedAtElapsedMs = windowBStart,
+            )
+            assertTrue(
+                queue.enqueueDurable(
+                    app = "whatsapp",
+                    contact = "Peer B",
+                    text = "flagged B",
+                    nowMs = nowMs - 1_000L,
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = "occ-sup-b",
+                ),
+            )
+            queue.flush()
+            assertTrue("Replacement Timer B must wake", timerBWoke.await(2, TimeUnit.SECONDS))
+
+            // Release superseded Timer A while Timer B is still held -> Timer A must exit with 0 drains/sends
+            // and must NOT cancel replacement Timer B.
+            releaseTimerA.countDown()
+            kotlinx.coroutines.delay(100)
+            assertEquals("superseded Timer A must not drain or send", 0, drainCalls.get())
+            assertEquals("superseded Timer A must send 0 uploads", 0, contextUploads.size)
+
+            // Now release replacement Timer B -> it must remain uncancelled and deliver its 1 authorized upload.
+            elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS + 10L)
+            releaseTimerB.countDown()
+            withTimeout(2_000) {
+                while (contextUploads.isEmpty()) yield()
+            }
+            assertEquals("replacement Timer B must remain uncancelled and send exactly 1 upload", 1, contextUploads.size)
+            assertEquals("rcpt-replacement-1", contextUploads.single().receipt)
+        }
     }
 
     private enum class MidFlushChange {
