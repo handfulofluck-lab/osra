@@ -57,6 +57,43 @@ class ThrowingNotifier implements LocalNotifier {
 }
 
 void main() {
+  for (final grouped in [false, true]) {
+    // Mutant: remembering every surplus ID silences a failed concurrent post.
+    test('overflow preserves another presenter’s failed delivery for retry (grouped=$grouped)', () async {
+      final first = Alert.fromJson({
+        'id': 'A',
+        'category': 'sos',
+        'title': 'Test',
+        'body': 'Test',
+        'severity': 'warning',
+        'createdAt': '2026-10-26T10:00:00Z',
+        'metadata': {if (grouped) ...{'pushDeliveryId': 'one', 'pushDeliverySeq': 1}},
+      });
+      final page = [first, for (var i = 0; i < 5; i++) alert('B$i', category: 'sos', at: '2026-10-26T10:01:0${i}Z')];
+      final claims = AlertPresentationClaimer();
+      final key = planNotifications(alerts: [first], alreadyShown: {}).toShow.single.key;
+      final history = <String>{};
+      final notifier = RecordingNotifier();
+      final wake = BackgroundAlertWake(
+        readJwt: () async => 'fixture',
+        fetchAlerts: (_) async => AlertFetchOk(page),
+        notifier: notifier,
+        claimer: claims,
+        readShown: (_) async => {...history},
+        writeShown: (keys) async => history.addAll(keys),
+        toVisible: passthrough,
+      );
+      expect(claims.tryClaim(key), isTrue);
+      expect(await wake.run(), WakeOutcome.shown);
+      expect(history, {'B0', 'B1', 'B2', 'B3', 'B4'});
+      expect(claims.tryClaim(key), isFalse);
+      claims.release(key); // The first presenter failed without recording A.
+      expect(await wake.run(), WakeOutcome.shown);
+      expect(notifier.shown.map((item) => item.alertId), ['B0', 'B1', 'B2', 'B3', 'B4', 'A']);
+      expect(await wake.run(), WakeOutcome.nothingNew);
+    });
+  }
+
   group('planNotifications', () {
     test('shows unacknowledged alerts oldest first, so the newest wins the shade', () {
       final plan = planNotifications(

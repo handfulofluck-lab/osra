@@ -189,22 +189,18 @@ class BackgroundAlertWake {
 
     final plan = reader == null ? initial : planFor(shown, wakeLevels);
 
-    final claimedToShow = <NotificationDelivery>[];
-    for (final delivery in plan.toShow) {
-      if (claimer.tryClaim(delivery.key)) {
-        claimedToShow.add(delivery);
-      }
-    }
-    final toShowKeys = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-    final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
-    // Remember app-only and surplus entries, never another presenter’s claim.
-    final handled = {
-      for (final key in plan.remember)
-        if (!toShowKeys.contains(key)) key,
-    };
-    if (claimedToShow.isEmpty && handled.isEmpty) return WakeOutcome.nothingNew;
-
+    // A surplus or app-only entry may be another presenter's pending post.
+    // Claim it by delivery key before writing any sequence progress for it.
+    final owned = plan.fresh.where((delivery) => claimer.tryClaim(delivery.key)).toList(growable: false);
+    if (owned.isEmpty) return WakeOutcome.nothingNew;
+    final claimedIds = owned.map((delivery) => delivery.key).toSet();
     try {
+      final claimedToShow = plan.toShow.where((delivery) => claimedIds.contains(delivery.key));
+      final toShowKeys = plan.toShow.map((delivery) => delivery.key).toSet();
+      final handled = {
+        for (final delivery in owned)
+          if (!toShowKeys.contains(delivery.key)) delivery.rememberKey,
+      };
       // A wake that was reading settings while another presenter posted may
       // acquire the claim after that presenter has released it. Check only the
       // current page again so a stale plan cannot post that delivery twice.

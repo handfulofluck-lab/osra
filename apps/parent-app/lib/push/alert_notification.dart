@@ -34,10 +34,13 @@ class NotificationPlan {
   /// Oldest first, so the newest delivery ends up on top.
   final List<NotificationDelivery> toShow;
 
-  /// Every fresh key, even those dropped by the display cap.
-  final List<String> remember;
+  /// Keep claim identity separate from stored sequence progress, even for
+  /// deliveries dropped by the display cap.
+  final List<NotificationDelivery> fresh;
 
-  const NotificationPlan({required this.toShow, required this.remember});
+  List<String> get remember => List.unmodifiable(fresh.map((delivery) => delivery.rememberKey));
+
+  const NotificationPlan({required this.toShow, required this.fresh});
 
   bool get isEmpty => toShow.isEmpty;
 }
@@ -189,7 +192,7 @@ NotificationPlan planNotifications({
   final keep = eligible.length <= max ? eligible : _selectNotifications(eligible, max);
   return NotificationPlan(
     toShow: List.unmodifiable(keep),
-    remember: List.unmodifiable(fresh.map((delivery) => delivery.rememberKey)),
+    fresh: List.unmodifiable(fresh),
   );
 }
 
