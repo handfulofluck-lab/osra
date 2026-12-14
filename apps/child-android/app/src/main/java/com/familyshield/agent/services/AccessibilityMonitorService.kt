@@ -176,6 +176,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     private var lastLocationCheckMs = 0L
     private var lastGuardMs = 0L
+    private var lastCountedGuardMs = 0L
+    private var lastCountedGuardScreen: String? = null
+    private var lastCountedGuardPackage: String? = null
 
     /** #1530: a long-press on our home-screen icon, then a tap on "Uninstall" (MIUI / HyperOS silent uninstall). */
     private val launcherUninstall = LauncherUninstallTracker()
@@ -2085,6 +2088,25 @@ class AccessibilityMonitorService : AccessibilityService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(TamperGuardActivity.EXTRA_REASON, TamperGuardActivity.REASON_SETTINGS),
         )
+        val screenKey = screen.name.lowercase()
+        // #1085 (Ahmed, Redmi / MIUI 14): MIUI emits two window-state events with distinct windowIds
+        // 220–420 ms apart for one App-info / Accessibility open before TamperGuardTaskActivity has
+        // resumed. We still launch the gate above (osra-security#7), but do not double-count the
+        // same opening burst.
+        if (GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = now,
+                lastCountedMs = lastCountedGuardMs,
+                lastCountedScreen = lastCountedGuardScreen,
+                lastCountedPackage = lastCountedGuardPackage,
+                currentScreen = screenKey,
+                currentPackage = pkg,
+                gateResumedSinceLastCount = GuardGateState.resumedSince(lastCountedGuardMs),
+                gateMultiWindow = GuardGateState.multiWindow,
+            )
+        ) return
+        lastCountedGuardMs = now
+        lastCountedGuardScreen = screenKey
+        lastCountedGuardPackage = pkg
         // Issue #227: one alert per five-minute window. The window start and count are persisted
         // before enqueueing, so a failed POST cannot lose the attempt and the next guard retry
         // increments from the stored count instead of opening a new alert.
