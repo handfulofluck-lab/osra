@@ -53,6 +53,11 @@ function isAppAccessRequestAlert(alert: {
   return marked || legacy;
 }
 
+// #1905: existing clients send no body. Never downgrade an invalid version to a blind review.
+const SocialReviewSchema = z.object({
+  seenCount: z.number().int().positive().max(2_147_483_647).optional(),
+}).strict();
+
 const ListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -291,6 +296,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
+    const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
+    let seenCount: number | undefined;
+    if (isSocial && req.body !== undefined) {
+      const parsed = SocialReviewSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+      seenCount = parsed.data.seenCount;
+    }
     // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
@@ -344,9 +356,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
       // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
       // still get the current row back.
-      const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
       if (isSocial) {
-        // Record the review against the count at the same database transition without replacing metadata.
+        // A new observation can land after the family lookup. Check the rendered count in
+        // the UPDATE itself. NULL retains the original unconditional behaviour for older apps.
         const count = await prisma.$executeRaw`
           UPDATE "Alert"
           SET "acknowledged" = TRUE,
@@ -354,6 +366,7 @@ export async function alertsRoutes(app: FastifyInstance) {
                 THEN jsonb_set("metadata", '{reviewedFlaggedCount}', to_jsonb("attemptCount"), true)
                 ELSE "metadata" END
           WHERE "id" = ${id} AND "acknowledged" = FALSE
+            AND "attemptCount" = COALESCE(${seenCount ?? null}::integer, "attemptCount")
         `;
         shouldBroadcastAck = count > 0;
       } else {
@@ -363,7 +376,15 @@ export async function alertsRoutes(app: FastifyInstance) {
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
-      })) ?? { ...target, id, acknowledged: true };
+      })) ?? (seenCount === undefined ? { ...target, id, acknowledged: true } : null);
+      if (!alert) return reply.code(404).send({ error: "not_found" });
+    }
+    // A second parent may already have reviewed this version (idempotent success).
+    // A reopened row must stay pending, even if ingest won just after our UPDATE.
+    if (seenCount !== undefined && !alert.acknowledged) {
+      const perms = await guardianPermissions(req);
+      const current = withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert);
+      return reply.code(409).send({ error: "alert_changed", alert: current });
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
