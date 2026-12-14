@@ -396,9 +396,12 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
+            // Any pending social scans from before a new pairing belong to a prior enrolment and must be purged.
+            it[KEY_SCAN_CLEARED_AT_MS] = System.currentTimeMillis().toString()
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        runCatching { com.familyshield.agent.social.ScanFlushWorker.cancelRetry(context) }
         baseUrlCache = baseUrl
         tokenCache = deviceJwt
         deviceIdCache = deviceId
@@ -425,6 +428,7 @@ class AgentSettings @Inject constructor(
         // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
+        runCatching { com.familyshield.agent.social.ScanFlushWorker.cancelRetry(context) }
         // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
         // enrolment. Left behind, the next child's first lock reports the previous child's period and the
         // next blocked app reports their count — across enrolments, possibly across families.
@@ -473,6 +477,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
+            // Record the unpair boundary so any queued outage scans from the previous enrolment are purged even across process death.
+            it[KEY_SCAN_CLEARED_AT_MS] = System.currentTimeMillis().toString()
         }
         baseUrlCache = null
         tokenCache = null
@@ -659,6 +665,9 @@ class AgentSettings @Inject constructor(
 
     /** When consent was last re-granted, for [ConsentState]'s in-memory copy. */
     fun consentResumedAtSync(): Long = runBlocking { read(KEY_CONSENT_RESUMED_AT) }?.toLongOrNull() ?: 0L
+
+    /** Earliest `createdAt` timestamp allowed to flush from `pending_scans` for the current enrolment. */
+    suspend fun scanQueueValidFromMs(): Long = read(KEY_SCAN_CLEARED_AT_MS)?.toLongOrNull() ?: 0L
 
     /**
      * Issue #221 (D1 follow-up): the location grant the server was last told about. The expedited
@@ -972,6 +981,7 @@ class AgentSettings @Inject constructor(
         // watermark restart does not depend on a harvest happening to run at the right moment.
         private val KEY_CONSENT_PAUSE_EPOCH = stringPreferencesKey("consent_pause_epoch")
         private val KEY_CONSENT_RESUMED_AT = stringPreferencesKey("consent_resumed_at")
+        private val KEY_SCAN_CLEARED_AT_MS = stringPreferencesKey("scan_queue_cleared_at_ms")
         // Issue #221: the location grant the server was last told about (change detection).
         private val KEY_REPORTED_LOCATION_GRANT = stringPreferencesKey("reported_location_grant")
 

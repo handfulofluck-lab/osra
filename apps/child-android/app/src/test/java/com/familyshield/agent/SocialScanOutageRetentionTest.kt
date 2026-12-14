@@ -1,0 +1,713 @@
+package com.familyshield.agent
+
+import android.content.Context
+import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentPolicy
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.db.PendingScanDao
+import com.familyshield.agent.data.db.PendingScanEntity
+import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
+import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.SocialScanBatchDto
+import com.familyshield.agent.network.dto.SocialScanBatchResultDto
+import com.familyshield.agent.network.dto.SocialScanItemResultDto
+import com.familyshield.agent.social.ScanQueuePolicy
+import com.familyshield.agent.social.SocialScanQueue
+import java.io.File
+import java.io.IOException
+import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito
+import retrofit2.HttpException
+import retrofit2.Response
+
+/**
+ * Queue-level synthetic tests for pending social scan outage retention, bounded backoff,
+ * anti-starvation backlog draining, and consent-revocation / unpair cleanup precedence.
+ *
+ * Uses the real [SocialScanQueue], [com.familyshield.agent.social.ScanBatchSender], and
+ * [ScanQueuePolicy] with a fake [PendingScanDao] executing the exact Room SQL retention rules
+ * (`attempts = attempts + 1`, `createdAt < olderThanMs || attempts >= maxAttempts`).
+ *
+ * Mutants:
+ * - Restoring `dao.bumpAttempts(row.id)` on `outcome.failed` fails the 8-outage survival test.
+ * - Dropping `shouldScheduleFollowUp` leaves rows 51..55 stranded without scheduling follow-up.
+ * - Keeping rows on `childId == null || deviceId == null` or skipping `consent.isPaused()`
+ *   fails the consent-revocation and unpair cleanup tests.
+ */
+class SocialScanOutageRetentionTest {
+
+    @Test
+    fun `five-minute-old row survives eight consecutive transient failures across all four outage modes and delivers on recovery`() = runBlocking {
+        val modes = listOf(
+            "io_error" to { _: SocialScanBatchDto -> throw IOException("synthetic offline") },
+            "http_503" to { _: SocialScanBatchDto ->
+                throw HttpException(Response.error<SocialScanBatchResultDto>(503, """{"error":"unavailable"}""".toResponseBody(null)))
+            },
+            "http_429" to { _: SocialScanBatchDto ->
+                throw HttpException(Response.error<SocialScanBatchResultDto>(429, """{"error":"rate_limited"}""".toResponseBody(null)))
+            },
+            "mismatched_reply_count" to { _: SocialScanBatchDto ->
+                SocialScanBatchResultDto(emptyList())
+            },
+        )
+
+        for ((label, failHandler) in modes) {
+            val nowMs = 1_700_000_000_000L
+            val fiveMinAgo = nowMs - 5L * 60_000L
+            val dao = SqlParityPendingScanDao(
+                initialRows = listOf(
+                    PendingScanEntity(
+                        id = 1L,
+                        app = "whatsapp",
+                        contact = "Synthetic Peer",
+                        text = "synthetic outage fixture ($label)",
+                        source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                        createdAt = fiveMinAgo,
+                    ),
+                ),
+            )
+            val attempt = AtomicInteger(0)
+            val delivered = mutableListOf<String>()
+            val api = mockBatchApi { batch ->
+                if (attempt.getAndIncrement() < ScanQueuePolicy.MAX_ATTEMPTS) {
+                    failHandler(batch)
+                } else {
+                    delivered += batch.items.map { it.text }
+                    SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+                }
+            }
+            val retriesScheduled = AtomicInteger(0)
+            val queue = newQueue(api, dao, nowMs = nowMs).also {
+                it.retryScheduler = { retriesScheduled.incrementAndGet() }
+            }
+
+            // 8 consecutive transient failures (equals ScanQueuePolicy.MAX_ATTEMPTS).
+            repeat(ScanQueuePolicy.MAX_ATTEMPTS) {
+                queue.flush()
+            }
+            assertEquals("$label: row must still be queued after ${ScanQueuePolicy.MAX_ATTEMPTS} transient failures", 1, dao.rows().size)
+            assertEquals("$label: permanent rejection counter must remain 0 after transient failures", 0, dao.rows().single().attempts)
+            assertEquals("$label: retry must be scheduled after each outage flush", ScanQueuePolicy.MAX_ATTEMPTS, retriesScheduled.get())
+
+            // 9th flush: outage resolved -> row delivers once and is deleted with no further retry.
+            queue.flush()
+            assertEquals("$label: row must be delivered on recovery flush", listOf("synthetic outage fixture ($label)"), delivered)
+            assertTrue("$label: queue must be empty after delivery", dao.rows().isEmpty())
+            assertEquals("$label: no extra retry once queue is drained", ScanQueuePolicy.MAX_ATTEMPTS, retriesScheduled.get())
+        }
+    }
+
+    @Test
+    fun `permanent 400 and explicit rejected items still count down and purge at MAX_ATTEMPTS without retry spin`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val fiveMinAgo = nowMs - 5L * 60_000L
+
+        // Case 1: whole-request HTTP 400 permanent rejection.
+        val dao400 = SqlParityPendingScanDao(
+            initialRows = listOf(
+                PendingScanEntity(
+                    id = 1L,
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "poison 400",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = fiveMinAgo,
+                ),
+            ),
+        )
+        val calls400 = AtomicInteger(0)
+        val retries400 = AtomicInteger(0)
+        val queue400 = newQueue(
+            mockBatchApi {
+                calls400.incrementAndGet()
+                throw HttpException(Response.error<SocialScanBatchResultDto>(400, """{"error":"bad_payload"}""".toResponseBody(null)))
+            },
+            dao400,
+            nowMs = nowMs,
+        ).also { it.retryScheduler = { retries400.incrementAndGet() } }
+        repeat(ScanQueuePolicy.MAX_ATTEMPTS) { queue400.flush() }
+        assertEquals(ScanQueuePolicy.MAX_ATTEMPTS, dao400.rows().single().attempts)
+        assertEquals("poison-only 400 queue must not spin retries", 0, retries400.get())
+        queue400.flush()
+        assertTrue("HTTP 400 poison row must be purged once attempts reaches MAX_ATTEMPTS", dao400.rows().isEmpty())
+        assertEquals("purged 400 row must not be sent again", ScanQueuePolicy.MAX_ATTEMPTS, calls400.get())
+
+        // Case 2: per-item ok=false rejection without immediate-drop reason.
+        val daoReject = SqlParityPendingScanDao(
+            initialRows = listOf(
+                PendingScanEntity(
+                    id = 1L,
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "poison item reject",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = fiveMinAgo,
+                ),
+            ),
+        )
+        val retriesReject = AtomicInteger(0)
+        val queueReject = newQueue(
+            mockBatchApi { batch ->
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = false, reason = "invalid_payload") })
+            },
+            daoReject,
+            nowMs = nowMs,
+        ).also { it.retryScheduler = { retriesReject.incrementAndGet() } }
+        repeat(ScanQueuePolicy.MAX_ATTEMPTS) { queueReject.flush() }
+        assertEquals(ScanQueuePolicy.MAX_ATTEMPTS, daoReject.rows().single().attempts)
+        assertEquals("poison-only rejected queue must not spin retries", 0, retriesReject.get())
+        queueReject.flush()
+        assertTrue("rejected item must be purged once attempts reaches MAX_ATTEMPTS", daoReject.rows().isEmpty())
+    }
+
+    @Test
+    fun `rows older than 48h MAX_AGE_MS are purged even with zero permanent rejection attempts`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val expiredAt = nowMs - ScanQueuePolicy.MAX_AGE_MS - 60_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = listOf(
+                PendingScanEntity(
+                    id = 1L,
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "stale row",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = expiredAt,
+                    attempts = 0,
+                ),
+            ),
+        )
+        val posts = AtomicInteger(0)
+        val queue = newQueue(
+            mockBatchApi { batch ->
+                posts.incrementAndGet()
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            nowMs = nowMs,
+        )
+        queue.flush()
+        assertEquals("expired row must never be posted", 0, posts.get())
+        assertTrue("expired row must be purged", dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `transient backoff is bounded and multi-chunk flush stops probing on first transient failure`() = runBlocking {
+        // Pure backoff policy checks.
+        assertEquals(500L, ScanQueuePolicy.transientFlushDelayMs(500L, 0))
+        assertEquals(2_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 1))
+        assertEquals(3_000L, ScanQueuePolicy.transientFlushDelayMs(3_000L, 1))
+        assertEquals(4_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 2))
+        assertEquals(8_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 3))
+        assertEquals(16_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 4))
+        assertEquals(32_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 5))
+        assertEquals(60_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 6))
+        assertEquals(60_000L, ScanQueuePolicy.transientFlushDelayMs(500L, 50))
+
+        // 18 queued rows = 3 chunks of 6. On chunk 1 HTTP 503, flush makes 1 HTTP call (not 3),
+        // retains all 18 rows with attempts == 0, and schedules a retry.
+        val nowMs = 1_700_000_000_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = (1..18).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "msg-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L + i,
+                )
+            },
+        )
+        val httpCalls = AtomicInteger(0)
+        val retries = AtomicInteger(0)
+        val queue = newQueue(
+            mockBatchApi {
+                httpCalls.incrementAndGet()
+                throw HttpException(Response.error<SocialScanBatchResultDto>(503, """{"error":"down"}""".toResponseBody(null)))
+            },
+            dao,
+            nowMs = nowMs,
+        ).also { it.retryScheduler = { retries.incrementAndGet() } }
+
+        queue.flush()
+        assertEquals("outage flush must stop after first failing chunk instead of probing all 3 chunks", 1, httpCalls.get())
+        assertEquals("all 18 rows stay queued", 18, dao.rows().size)
+        assertTrue("no row burned attempts during transient 503", dao.rows().all { it.attempts == 0 })
+        assertEquals(1, retries.get())
+    }
+
+    @Test
+    fun `poison chunk never starves newer valid rows and recovery drains backlog beyond BATCH_SIZE without 15m wait`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+
+        // Case 1: 6 permanent-400 poison rows followed by 6 newer valid rows in the same flush.
+        val mixedDao = SqlParityPendingScanDao(
+            initialRows = (1..12).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = if (i <= 6) "poison-$i" else "valid-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L + i,
+                )
+            },
+        )
+        val deliveredValid = mutableListOf<String>()
+        val mixedQueue = newQueue(
+            mockBatchApi { batch ->
+                if (batch.items.first().text.startsWith("poison-")) {
+                    throw HttpException(Response.error<SocialScanBatchResultDto>(400, """{"error":"bad"}""".toResponseBody(null)))
+                }
+                deliveredValid += batch.items.map { it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            mixedDao,
+            nowMs = nowMs,
+        )
+        mixedQueue.flush()
+        assertEquals((7..12).map { "valid-$it" }, deliveredValid)
+        assertEquals(6, mixedDao.rows().size)
+        assertTrue(mixedDao.rows().all { it.text.startsWith("poison-") && it.attempts == 1 })
+
+        // Case 2: 55 valid rows (> BATCH_SIZE = 50). Recovery flush 1 delivers oldest 50 and triggers
+        // follow-up drain (`shouldScheduleFollowUp == true`); flush 2 delivers the 5 newer rows.
+        val backlogDao = SqlParityPendingScanDao(
+            initialRows = (1..55).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "backlog-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 120_000L + i,
+                )
+            },
+        )
+        val deliveredBacklog = mutableListOf<String>()
+        val followUps = AtomicInteger(0)
+        val backlogQueue = newQueue(
+            mockBatchApi { batch ->
+                deliveredBacklog += batch.items.map { it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            backlogDao,
+            nowMs = nowMs,
+        ).also { it.retryScheduler = { followUps.incrementAndGet() } }
+
+        backlogQueue.flush()
+        assertEquals(50, deliveredBacklog.size)
+        assertEquals(5, backlogDao.rows().size)
+        assertEquals("remaining 5 newer rows must schedule immediate follow-up drain", 1, followUps.get())
+
+        backlogQueue.flush()
+        assertEquals(55, deliveredBacklog.size)
+        assertEquals("backlog-55", deliveredBacklog.last())
+        assertTrue(backlogDao.rows().isEmpty())
+        assertEquals("no follow-up scheduled after backlog drains completely", 1, followUps.get())
+    }
+
+    @Test
+    fun `pending queue capacity is bounded at MAX_PENDING_ROWS and evicts oldest rows to protect newer items`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = (1..ScanQueuePolicy.MAX_PENDING_ROWS).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "old-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 100_000L + i,
+                )
+            },
+        )
+        val queue = newQueue(
+            mockBatchApi { throw IOException("offline") },
+            dao,
+            nowMs = nowMs,
+        )
+
+        assertTrue(
+            queue.enqueueDurable(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "brand-new-urgent",
+                nowMs = nowMs,
+                source = ScanQueuePolicy.SOURCE_SCREEN,
+                occurrenceId = "new-1",
+            ),
+        )
+        assertEquals(ScanQueuePolicy.MAX_PENDING_ROWS, dao.rows().size)
+        assertFalse("oldest row must be evicted when capacity is exceeded", dao.rows().any { it.text == "old-1" })
+        assertTrue("newest capture must be retained", dao.rows().any { it.text == "brand-new-urgent" })
+    }
+
+    @Test
+    fun `consent revocation purges queued outage rows immediately, blocks enqueue, handles 428, and blocks pre-regrant upload`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = listOf(
+                PendingScanEntity(
+                    id = 1L,
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "queued during outage before revocation",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L,
+                ),
+            ),
+        )
+        val posts = AtomicInteger(0)
+        val cancellations = AtomicInteger(0)
+        val pausedFlag = AtomicBoolean(false)
+        val resumedAt = AtomicLong(0L)
+        val consentListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+        val consent = Mockito.mock(
+            ConsentState::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "isPaused" -> pausedFlag.get()
+                    "resumedAtMs" -> resumedAt.get()
+                    "addListener" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        consentListeners += inv.getArgument<(Boolean) -> Unit>(0)
+                        null
+                    }
+                    "onPollStatus" -> {
+                        if (inv.getArgument<Int>(0) == ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                            pausedFlag.set(true)
+                        }
+                        null
+                    }
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
+
+        val queue = newQueue(
+            mockBatchApi { batch ->
+                posts.incrementAndGet()
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            consentOverride = consent,
+            nowMs = nowMs,
+        ).also { it.retryCanceller = { cancellations.incrementAndGet() } }
+
+        // 1. Live consent revocation listener immediately purges queued outage rows and cancels retry.
+        pausedFlag.set(true)
+        consentListeners.forEach { it(true) }
+        withTimeout(2_000) {
+            while (dao.rows().isNotEmpty() || cancellations.get() == 0) yield()
+        }
+        assertTrue("consent revocation must purge queued rows", dao.rows().isEmpty())
+        assertTrue("consent revocation must cancel pending retry", cancellations.get() >= 1)
+
+        // 2. While paused, enqueueDurable refuses admission and flush sends zero POSTs even if rows exist.
+        assertFalse(
+            "enqueueDurable must refuse admission while consent is paused",
+            queue.enqueueDurable("whatsapp", "Peer", "during pause", nowMs = nowMs, source = ScanQueuePolicy.SOURCE_SCREEN, occurrenceId = "p-1"),
+        )
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "pre-existing row while paused",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs - 10_000L,
+            ),
+        )
+        queue.flush()
+        assertEquals("paused flush must never POST", 0, posts.get())
+        assertTrue("paused flush must purge queued rows", dao.rows().isEmpty())
+
+        // 3. Process-restart / re-grant boundary: row created BEFORE resumedAtMs is purged with zero POSTs,
+        // while a fresh row created AFTER resumedAtMs delivers normally.
+        pausedFlag.set(false)
+        resumedAt.set(nowMs)
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "pre-revocation leftover",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs - 5_000L,
+            ),
+        )
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "post-regrant fresh",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs + 1_000L,
+            ),
+        )
+        val deliveredAfterRegrant = mutableListOf<String>()
+        val postRegrantQueue = newQueue(
+            mockBatchApi { batch ->
+                deliveredAfterRegrant += batch.items.map { it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            consentOverride = consent,
+            nowMs = nowMs + 2_000L,
+        )
+        postRegrantQueue.flush()
+        assertEquals(listOf("post-regrant fresh"), deliveredAfterRegrant)
+        assertTrue(dao.rows().isEmpty())
+
+        // 4. HTTP 428 during flush notifies ConsentState and immediately purges remaining rows.
+        pausedFlag.set(false)
+        resumedAt.set(0L)
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "triggers 428",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs + 3_000L,
+            ),
+        )
+        val queue428 = newQueue(
+            mockBatchApi {
+                throw HttpException(Response.error<SocialScanBatchResultDto>(428, """{"error":"consent_required"}""".toResponseBody(null)))
+            },
+            dao,
+            consentOverride = consent,
+            nowMs = nowMs + 4_000L,
+        )
+        queue428.flush()
+        assertTrue("HTTP 428 must flip ConsentState paused", pausedFlag.get())
+        assertTrue("HTTP 428 must purge queued rows", dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `unpair and re-pair purge prior child outage rows and AgentSettings persists the boundary`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = listOf(
+                PendingScanEntity(
+                    id = 1L,
+                    app = "whatsapp",
+                    contact = "Child A Peer",
+                    text = "child A outage capture",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L,
+                ),
+            ),
+        )
+        val pairingListeners = CopyOnWriteArrayList<(String?, String?) -> Unit>()
+        val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
+        val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
+        val validFromMs = AtomicLong(0L)
+
+        val settings = Mockito.mock(
+            AgentSettings::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "childId" -> currentChild.get()
+                    "deviceId" -> currentDevice.get()
+                    "scanQueueValidFromMs" -> validFromMs.get()
+                    "addPairingListener" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        pairingListeners += inv.getArgument<(String?, String?) -> Unit>(0)
+                        null
+                    }
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
+
+        val posts = AtomicInteger(0)
+        val cancellations = AtomicInteger(0)
+        val queue = newQueue(
+            mockBatchApi { batch ->
+                posts.incrementAndGet()
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            settingsOverride = settings,
+            nowMs = nowMs,
+        ).also { it.retryCanceller = { cancellations.incrementAndGet() } }
+
+        // 1. Live unpair fires pairing listener with (null, null) -> purges Child A rows immediately.
+        currentChild.set(null)
+        currentDevice.set(null)
+        pairingListeners.forEach { it(null, null) }
+        withTimeout(2_000) {
+            while (dao.rows().isNotEmpty() || cancellations.get() == 0) yield()
+        }
+        assertTrue("unpair listener must purge queued rows", dao.rows().isEmpty())
+        assertTrue("unpair listener must cancel retries", cancellations.get() >= 1)
+
+        // 2. Unpaired flush must also purge any leftover rows with zero POSTs (never retain for next pairing).
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Child A Peer",
+                text = "orphan row while unpaired",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs - 30_000L,
+            ),
+        )
+        queue.flush()
+        assertEquals("unpaired flush must never POST", 0, posts.get())
+        assertTrue("unpaired flush must purge leftover rows", dao.rows().isEmpty())
+
+        // 3. Cross-enrolment process-death guard: Child A row survived on disk, device was re-paired
+        // to Child B at `nowMs` (`scanQueueValidFromMs() == nowMs`), and Child B enqueues a fresh row.
+        // Only Child B's row may upload under Child B's identity.
+        currentChild.set("child-B")
+        currentDevice.set("device-B")
+        validFromMs.set(nowMs)
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Child A Peer",
+                text = "child A leftover",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs - 5_000L,
+            ),
+        )
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Child B Peer",
+                text = "child B fresh",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs + 1_000L,
+            ),
+        )
+        val deliveredToChildB = mutableListOf<Pair<String, String>>()
+        val childBQueue = newQueue(
+            mockBatchApi { batch ->
+                deliveredToChildB += batch.items.map { it.childId to it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            settingsOverride = settings,
+            nowMs = nowMs + 2_000L,
+        )
+        childBQueue.flush()
+        assertEquals(listOf("child-B" to "child B fresh"), deliveredToChildB)
+        assertTrue(dao.rows().isEmpty())
+
+        // 4. Wiring check: AgentSettings.clearPairing and savePairing both cancel ScanFlushWorker retry
+        // and persist KEY_SCAN_CLEARED_AT_MS.
+        val settingsSource = resolveSourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
+        val clearPairingBody = settingsSource.substringAfter("suspend fun clearPairing()").substringBefore("fun baseUrlSync()")
+        val savePairingBody = settingsSource.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing()")
+        assertTrue("clearPairing must cancel ScanFlushWorker retry", clearPairingBody.contains("ScanFlushWorker.cancelRetry(context)"))
+        assertTrue("clearPairing must record KEY_SCAN_CLEARED_AT_MS", clearPairingBody.contains("KEY_SCAN_CLEARED_AT_MS"))
+        assertTrue("savePairing must cancel ScanFlushWorker retry", savePairingBody.contains("ScanFlushWorker.cancelRetry(context)"))
+        assertTrue("savePairing must record KEY_SCAN_CLEARED_AT_MS", savePairingBody.contains("KEY_SCAN_CLEARED_AT_MS"))
+    }
+
+    private fun newQueue(
+        api: ApiService,
+        dao: PendingScanDao,
+        consentOverride: ConsentState? = null,
+        settingsOverride: AgentSettings? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): SocialScanQueue = runBlocking {
+        val settings = settingsOverride ?: Mockito.mock(AgentSettings::class.java).also {
+            Mockito.`when`(it.childId()).thenReturn("child-outage")
+            Mockito.`when`(it.deviceId()).thenReturn("device-outage")
+            Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+        }
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val context = Mockito.mock(Context::class.java)
+        val consent = consentOverride ?: Mockito.mock(ConsentState::class.java).also {
+            Mockito.`when`(it.isPaused()).thenReturn(false)
+            Mockito.`when`(it.resumedAtMs()).thenReturn(0L)
+        }
+        SocialScanQueue(api, settings, rules, dao, context, consent).also {
+            it.wallClock = { nowMs }
+            it.retryScheduler = {}
+            it.retryCanceller = {}
+        }
+    }
+
+    private fun mockBatchApi(
+        handler: (SocialScanBatchDto) -> SocialScanBatchResultDto,
+    ): ApiService = Mockito.mock(
+        ApiService::class.java,
+        Mockito.withSettings().defaultAnswer { inv ->
+            if (inv.method.name != "postSocialScanBatch") {
+                throw UnsupportedOperationException(inv.method.name)
+            }
+            handler(inv.getArgument(0))
+        },
+    )
+
+    private fun resolveSourceFile(relativePath: String): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, relativePath)
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        error("Could not locate $relativePath from ${System.getProperty("user.dir")}")
+    }
+
+    /** Mirrors the exact Room SQL queries in `PendingScanDao` (`Daos.kt:187-200`). */
+    private class SqlParityPendingScanDao(
+        initialRows: List<PendingScanEntity> = emptyList(),
+    ) : PendingScanDao {
+        private val data = Collections.synchronizedList(initialRows.toMutableList())
+        private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
+        private var nextId = (initialRows.maxOfOrNull { it.id } ?: 0L) + 1L
+
+        override suspend fun insert(scan: PendingScanEntity): Long = synchronized(data) {
+            val id = nextId++
+            data += scan.copy(id = id)
+            id
+        }
+
+        override suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long =
+            if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+
+        override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+
+        override suspend fun oldest(limit: Int): List<PendingScanEntity> =
+            synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
+
+        override suspend fun delete(id: Long) {
+            synchronized(data) { data.removeAll { it.id == id } }
+        }
+
+        override suspend fun bumpAttempts(id: Long) {
+            synchronized(data) {
+                val idx = data.indexOfFirst { it.id == id }
+                if (idx >= 0) data[idx] = data[idx].copy(attempts = data[idx].attempts + 1)
+            }
+        }
+
+        override suspend fun count(): Int = synchronized(data) { data.size }
+
+        override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+            before - data.size
+        }
+
+        fun rows(): List<PendingScanEntity> = synchronized(data) { data.toList() }
+    }
+}

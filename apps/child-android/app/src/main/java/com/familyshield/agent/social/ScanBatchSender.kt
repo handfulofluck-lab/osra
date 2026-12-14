@@ -37,7 +37,8 @@ class ScanBatchSender<R>(
         val dropped = mutableListOf<R>()
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
-        for (chunk in rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)) {
+        val chunks = rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)
+        for ((index, chunk) in chunks.withIndex()) {
             val answer = try {
                 Result.success(post(chunk.map(toDto)))
             } catch (e: CancellationException) {
@@ -58,10 +59,18 @@ class ScanBatchSender<R>(
                             rejected += row
                         }
                     }
-                results != null -> failed += chunk // a reply that does not line up with the request
+                results != null -> {
+                    // Mismatched reply size: treat this and remaining chunks as transient failure without extra calls.
+                    for (i in index until chunks.size) failed += chunks[i]
+                    break
+                }
                 isImmediateDropException(answer.exceptionOrNull()!!) -> dropped += chunk
                 isPermanentRejection(answer.exceptionOrNull()!!) -> rejected += chunk
-                else -> failed += chunk
+                else -> {
+                    // Transient transport / 5xx / 429 failure: stop probing this flush and retain remaining chunks.
+                    for (i in index until chunks.size) failed += chunks[i]
+                    break
+                }
             }
         }
         return Outcome(sent, rejected, failed, sentResults, dropped)

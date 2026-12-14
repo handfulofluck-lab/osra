@@ -22,12 +22,56 @@ object ScanQueuePolicy {
     /** A capture older than this is no longer worth a scan: the parent would get a stale alert. */
     const val MAX_AGE_MS: Long = 48 * 60 * 60 * 1000
 
+    /**
+     * Upper bound on queued durable captures during a prolonged outage so SQLite stays bounded and
+     * newer captures are never starved behind an unbounded backlog; oldest rows evict first.
+     */
+    const val MAX_PENDING_ROWS: Int = 500
+
+    /** First in-process backoff step after a transient upload failure. */
+    const val TRANSIENT_BACKOFF_BASE_MS: Long = 2_000L
+
+    /** Cap on in-process exponential backoff during sustained outages (WorkManager handles longer spans). */
+    const val MAX_TRANSIENT_BACKOFF_MS: Long = 60_000L
+
     /** Whether a row with [attempts] failed tries created at [createdAtMs] should still be sent at [nowMs]. */
     fun shouldKeep(attempts: Int, createdAtMs: Long, nowMs: Long): Boolean =
         attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= MAX_AGE_MS
 
     /** Flush is retried later when any row failed for a reason that can heal (network); 4xx counts against the row. */
     fun retryLater(anyNetworkFailure: Boolean, remaining: Int): Boolean = anyNetworkFailure && remaining > 0
+
+    /**
+     * Bounded exponential backoff for in-process flush scheduling after consecutive transient outage
+     * failures. Returns [baseDelayMs] while healthy (`consecutiveFailures <= 0`), otherwise backs off
+     * from [TRANSIENT_BACKOFF_BASE_MS] up to [MAX_TRANSIENT_BACKOFF_MS] (never shorter than [baseDelayMs]).
+     */
+    fun transientFlushDelayMs(baseDelayMs: Long, consecutiveFailures: Int): Long {
+        if (consecutiveFailures <= 0) return baseDelayMs
+        val shift = (consecutiveFailures - 1).coerceAtMost(10)
+        val backoff = (TRANSIENT_BACKOFF_BASE_MS shl shift).coerceAtMost(MAX_TRANSIENT_BACKOFF_MS)
+        return maxOf(baseDelayMs, backoff)
+    }
+
+    /**
+     * Schedules a follow-up flush when rows remain and either a transient outage occurred (retry with
+     * backoff) or the current batch delivered at least one row (drain remaining backlog slices without
+     * waiting for the 15-minute periodic sweep). A queue containing only permanently-rejected rows
+     * (`!anyNetworkFailure && sentCount == 0`) does not spin retries.
+     */
+    fun shouldScheduleFollowUp(anyNetworkFailure: Boolean, sentCount: Int, remaining: Int): Boolean =
+        remaining > 0 && (anyNetworkFailure || sentCount > 0)
+
+    /**
+     * Rows with `createdAt` strictly before this timestamp are purged before sending: enforces the
+     * 48-hour freshness window ([MAX_AGE_MS]) while ensuring rows captured before the latest consent
+     * re-grant or unpair/re-pair boundary are always discarded first.
+     */
+    fun purgeCutoffMs(
+        nowMs: Long,
+        consentResumedAtMs: Long = 0L,
+        pairingValidFromMs: Long = 0L,
+    ): Long = maxOf(nowMs - MAX_AGE_MS, consentResumedAtMs, pairingValidFromMs)
 
     const val SOURCE_SCREEN = "screen"
     const val SOURCE_NOTIFICATION = "notification"

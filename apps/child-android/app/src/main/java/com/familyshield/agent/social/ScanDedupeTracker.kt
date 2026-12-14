@@ -65,6 +65,11 @@ class ScanDedupeTracker {
         recent.entries.removeAll { it.value.isEmpty() }
     }
 
+    /** Clears all in-memory dedupe receipts (consent revocation / unpair / re-pair). */
+    fun clear() {
+        recent.clear()
+    }
+
     private fun canonicalHash(app: String, contact: String?, text: String, userId: Int = 0): String =
         SocialScanQueue.dedupeHash(app, contact?.trim(), text.trim().replace(Regex("\\s+"), " "), userId)
 

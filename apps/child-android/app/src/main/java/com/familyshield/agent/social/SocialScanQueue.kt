@@ -50,7 +50,7 @@ class SocialScanQueue @Inject constructor(
     private val rules: RuleRepository,
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-    consent: com.familyshield.agent.data.ConsentState,
+    private val consent: com.familyshield.agent.data.ConsentState,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -59,7 +59,21 @@ class SocialScanQueue @Inject constructor(
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
+    private var consecutiveTransientFailures: Int = 0
     private var contextExpiryJob: Job? = null
+
+    /** Overridable in JVM tests where WorkManager is not initialized. */
+    internal var retryScheduler: (android.content.Context) -> Unit = { ctx ->
+        runCatching { ScanFlushWorker.scheduleRetry(ctx) }
+    }
+
+    /** Overridable in JVM tests to assert retry cancellation on consent revocation / unpair. */
+    internal var retryCanceller: (android.content.Context) -> Unit = { ctx ->
+        runCatching { ScanFlushWorker.cancelRetry(ctx) }
+    }
+
+    /** Wall-clock source (overridable in JVM tests for deterministic freshness / cutoff checks). */
+    internal var wallClock: () -> Long = System::currentTimeMillis
 
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
@@ -109,11 +123,21 @@ class SocialScanQueue @Inject constructor(
     }
 
     init {
-        settings.addPairingListener { _, _ ->
+        settings.addPairingListener { childId, deviceId ->
             onAllContextInvalidated()
+            val unpaired = childId == null || deviceId == null
+            val boundaryMs = wallClock()
+            scope.launch {
+                clearPendingForConsentOrUnpair(purgeAll = unpaired, cutoffMs = boundaryMs)
+            }
         }
         consent.addListener { paused ->
-            if (paused) onAllContextInvalidated()
+            if (paused) {
+                onAllContextInvalidated()
+                scope.launch {
+                    clearPendingForConsentOrUnpair(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+                }
+            }
         }
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
@@ -249,6 +273,7 @@ class SocialScanQueue @Inject constructor(
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
+            if (consent.isPaused()) return@withLock false
             if (!isValid()) return@withLock false
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
@@ -285,11 +310,13 @@ class SocialScanQueue @Inject constructor(
                         rememberOccurrenceLocked(insertedRowId, occurrenceId)
                     }
                 }
-                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
+                trimToCapacityLocked()
+                val baseDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
                     OPEN_CHAT_FLUSH_DELAY_MS
                 } else {
                     FLUSH_DELAY_MS
                 }
+                val targetDelayMs = ScanQueuePolicy.transientFlushDelayMs(baseDelayMs, consecutiveTransientFailures)
                 if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
                     flushJob?.cancel()
                     flushDelayMs = targetDelayMs
@@ -302,8 +329,12 @@ class SocialScanQueue @Inject constructor(
 
     /**
      * Sends the oldest queued rows (serialized), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
-     * A row is deleted when the server answers `ok` for it, kept with `attempts + 1` otherwise, and purged by [ScanQueuePolicy.shouldKeep]'s limits; when a network failure leaves
-     * rows behind, [ScanFlushWorker] is scheduled to retry under a network constraint.
+     * A row is deleted when the server answers `ok` (or an immediate-drop refusal), counted down via
+     * `attempts + 1` only on permanent rejections (4xx other than 429 or per-item `ok: false`), and
+     * retained without burning `attempts` on transient outages (network, 5xx, 429, mismatched reply)
+     * until [ScanQueuePolicy.MAX_AGE_MS] expires. Consent revocation and unpair/re-pair always purge
+     * queued rows immediately. When rows remain after a transient outage or partial backlog drain,
+     * [ScanFlushWorker] is scheduled to follow up.
      */
     suspend fun flush() {
         val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
@@ -312,18 +343,32 @@ class SocialScanQueue @Inject constructor(
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
-            val now = System.currentTimeMillis()
-            runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
+            if (consent.isPaused()) {
+                clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+                return@withLock
+            }
+            val childId = settings.childId()
+            val deviceId = settings.deviceId()
+            if (childId == null || deviceId == null) {
+                clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+                return@withLock
+            }
+            val now = wallClock()
+            val purgeCutoff = ScanQueuePolicy.purgeCutoffMs(
+                nowMs = now,
+                consentResumedAtMs = consent.resumedAtMs(),
+                pairingValidFromMs = runCatching { settings.scanQueueValidFromMs() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(0L),
+            )
+            runCatching { dao.purge(purgeCutoff, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
             val batch = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
-            if (batch.isEmpty()) return@withLock
-            val childId = settings.childId()
-            val deviceId = settings.deviceId()
-            if (childId == null || deviceId == null) {
-                if (contextEnabled) synchronized(contextLock) { clearContextStateLocked() }
-                return@withLock // not paired: keep the rows for after pairing
+            if (batch.isEmpty()) {
+                consecutiveTransientFailures = 0
+                return@withLock
             }
             // #490: one request per ITEMS_PER_REQUEST rows, not one per row; each row is settled by its
             // own answer, so one bad capture never drops the others.
@@ -341,13 +386,28 @@ class SocialScanQueue @Inject constructor(
                         direction = row.direction,
                     )
                 },
-                post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
+                post = { items ->
+                    try {
+                        api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results
+                    } catch (e: retrofit2.HttpException) {
+                        if (e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                            consent.onPollStatus(e.code())
+                        }
+                        throw e
+                    }
+                },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
             ).send(batch)
+            // Consent revocation or unpair may have arrived while the network call was in flight (including HTTP 428).
+            if (consent.isPaused() || settings.childId() == null || settings.deviceId() == null) {
+                contextUploads.clear()
+                clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+                return@withLock
+            }
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
-                sendTimestamps.addLast(System.currentTimeMillis())
+                sendTimestamps.addLast(wallClock())
                 val occurrenceId = synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
@@ -377,22 +437,30 @@ class SocialScanQueue @Inject constructor(
                 }
                 runCatching { dao.delete(row.id) }
             }
-            // The server will never take these: count them down to the drop.
+            // Permanent rejections only: count them down towards MAX_ATTEMPTS.
+            // Transient failures (`outcome.failed`: network, 5xx, 429, mismatched reply) are retained
+            // without incrementing `attempts` so outages within MAX_AGE_MS never purge queued captures.
             for (row in outcome.rejected) {
                 synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
-            for (row in outcome.failed) runCatching { dao.bumpAttempts(row.id) }
             if (contextEnabled) {
                 synchronized(contextLock) {
                     rescheduleContextExpiryLocked(nowElapsed)
                 }
             }
             val networkFailure = outcome.failed.isNotEmpty()
+            consecutiveTransientFailures = if (networkFailure) {
+                (consecutiveTransientFailures + 1).coerceAtMost(10)
+            } else {
+                0
+            }
             val remaining = runCatching { dao.count() }.getOrDefault(0)
-            if (ScanQueuePolicy.retryLater(networkFailure, remaining)) ScanFlushWorker.scheduleRetry(context)
+            if (ScanQueuePolicy.shouldScheduleFollowUp(networkFailure, outcome.sent.size, remaining)) {
+                retryScheduler(context)
+            }
         }
         for (upload in contextUploads) {
             sendContextUpload(upload)
@@ -401,6 +469,48 @@ class SocialScanQueue @Inject constructor(
 
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
+
+    internal suspend fun clearPendingForConsentOrUnpair(purgeAll: Boolean, cutoffMs: Long) {
+        mutex.withLock {
+            clearPendingLocked(purgeAll = purgeAll, cutoffMs = cutoffMs)
+        }
+    }
+
+    private suspend fun clearPendingLocked(purgeAll: Boolean, cutoffMs: Long) {
+        val callerJob = currentCoroutineContext()[Job]
+        if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
+        flushJob = null
+        flushDelayMs = Long.MAX_VALUE
+        consecutiveTransientFailures = 0
+        dedupe.clear()
+        onAllContextInvalidated()
+        retryCanceller(context)
+        runCatching {
+            if (purgeAll) {
+                dao.purge(Long.MAX_VALUE, 0)
+            } else {
+                dao.purge(cutoffMs, ScanQueuePolicy.MAX_ATTEMPTS)
+            }
+        }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    private suspend fun trimToCapacityLocked() {
+        val total = runCatching { dao.count() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(0)
+        val overflow = total - ScanQueuePolicy.MAX_PENDING_ROWS
+        if (overflow <= 0) return
+        val evict = runCatching { dao.oldest(overflow) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(emptyList())
+        for (row in evict) {
+            synchronized(contextLock) {
+                pendingOccurrences.remove(row.id)
+            }
+            runCatching { dao.delete(row.id) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
 
     private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
         pendingOccurrences.remove(rowId)
