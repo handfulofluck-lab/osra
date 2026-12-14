@@ -498,8 +498,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           now: widget.nowProvider?.call(),
                         );
                         return Text(
-                          isAccessRequestAlert(alert) ||
-                                  alert.requestedScreenTimeMinutes != null
+                          isParentDecisionAlert(alert)
                               ? l10n.alertDetailSent(formatted)
                               : l10n.alertDetailRecorded(formatted),
                           key: const ValueKey('alert-detail-time'),

@@ -3772,7 +3772,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDetailRecorded(String when) {
-    return 'OSRA ریکارڈ: $when';
+    return 'OSRA نے ریکارڈ کیا: $when';
   }
 
   @override

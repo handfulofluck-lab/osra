@@ -236,7 +236,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('AR dialog shows الفئة without الخطورة and سجّله OSRA #889 time without الوقت: or seconds',
+    testWidgets('AR dialog shows الفئة without الخطورة and سجّله تطبيق أسرة #889 time without الوقت: or seconds',
         (tester) async {
       final ar = lookupAppLocalizations(const Locale('ar'));
       await pumpAlert(
@@ -251,13 +251,13 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'سجّله OSRA يوم 14 نوفمبر الساعة \u{2066}16:08\u{2069}');
+      expect(timeText, 'سجّله تطبيق أسرة يوم 14 نوفمبر الساعة \u{2066}16:08\u{2069}');
       expect(secondsRe.hasMatch(timeText), isFalse, reason: timeText);
       expect(arabicIndicDigits.hasMatch(timeText), isFalse, reason: timeText);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('AR dialog shows سجّله OSRA أمس الساعة HH:mm for yesterday alerts', (tester) async {
+    testWidgets('AR dialog shows سجّله تطبيق أسرة أمس الساعة HH:mm for yesterday alerts', (tester) async {
       await pumpAlert(
         tester,
         locale: const Locale('ar'),
@@ -266,7 +266,7 @@ void main() {
 
       final timeText =
           tester.widget<Text>(find.byKey(const ValueKey('alert-detail-time'))).data!;
-      expect(timeText, 'سجّله OSRA أمس الساعة \u{2066}16:08\u{2069}');
+      expect(timeText, 'سجّله تطبيق أسرة أمس الساعة \u{2066}16:08\u{2069}');
       expect(find.textContaining('الوقت:'), findsNothing);
       expect(arabicIndicDigits.hasMatch(timeText), isFalse, reason: timeText);
       expect(tester.takeException(), isNull);

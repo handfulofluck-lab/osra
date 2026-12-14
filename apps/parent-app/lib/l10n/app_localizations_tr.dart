@@ -3758,7 +3758,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertDetailRecorded(String when) {
-    return 'OSRA kaydı: $when';
+    return 'OSRA kaydetti: $when';
   }
 
   @override

@@ -3943,7 +3943,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDetailRecorded(String when) {
-    return 'سجّله OSRA $when';
+    return 'سجّله تطبيق أسرة $when';
   }
 
   @override

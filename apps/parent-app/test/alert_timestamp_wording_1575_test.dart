@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 import 'test_app.dart';
 
 /// #1575 fail-first rendered tests:
@@ -33,6 +34,8 @@ import 'test_app.dart';
 /// - M4: Omit the neutral recorded qualifier on `SocialScreen` rows -> Social row test fails RED.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(loadFrameFonts);
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -391,20 +394,22 @@ void main() {
       );
       final api = makeFamilyApi({});
 
-      await pumpAlertDetail(tester, alert: timeReq, api: api, p15Enabled: true);
-      final timeReqLabel =
-          tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
-      expect(timeReqLabel, startsWith('Sent '));
+      for (final p15 in const [true, false]) {
+        await pumpAlertDetail(tester, alert: timeReq, api: api, p15Enabled: p15);
+        final timeReqLabel =
+            tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+        expect(timeReqLabel, startsWith('Sent '), reason: 'time_request p15=$p15');
 
-      await pumpAlertDetail(tester, alert: accessReq, api: api, p15Enabled: true);
-      final accessReqLabel =
-          tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
-      expect(accessReqLabel, startsWith('Sent '));
+        await pumpAlertDetail(tester, alert: accessReq, api: api, p15Enabled: p15);
+        final accessReqLabel =
+            tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+        expect(accessReqLabel, startsWith('Sent '), reason: 'access_request p15=$p15');
+      }
     },
   );
 
   testWidgets(
-    'AlertsScreen modal dialog uses Recorded by OSRA for non-request alerts and preserves Sent for time requests',
+    'AlertsScreen modal dialog uses Recorded by OSRA for non-request tamper alerts',
     (tester) async {
       await configureDateFormatting();
       final api = makeFamilyApi({
@@ -490,6 +495,48 @@ void main() {
   );
 
   testWidgets(
+    'SocialScreen concern row with missing createdAt shows plain timeUnknown without Recorded by OSRA',
+    (tester) async {
+      final api = makeFamilyApi({
+        'GET /v1/social/events': (_) => {
+              'items': [
+                {
+                  'id': 'ev-soc-null-time',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'severity': 'warning',
+                  'preview': 'Sample social row without timestamp',
+                  'concernTypes': ['hate_speech'],
+                },
+              ],
+            },
+        'GET /v1/rules/child-1': (_) => {
+              'childId': 'child-1',
+              'socialMonitoring': {'whatsapp': true},
+            },
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            p17SocialEnabledProvider.overrideWithValue(true),
+          ],
+          child: localizedTestApp(
+            const SocialScreen(childId: 'child-1'),
+            locale: const Locale('en'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('time unknown'), findsOneWidget);
+      expect(find.textContaining('Recorded by OSRA'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'All 7 locales distinguish alertDetailRecorded from alertDetailSent and render without overflow at 320px / 200%',
     (tester) async {
       await configureDateFormatting();
@@ -518,7 +565,12 @@ void main() {
           sent: true,
         );
         expect(recordedToday, isNot(equals(sentToday)), reason: 'locale=$code');
-        expect(recordedToday, contains('OSRA'), reason: 'locale=$code');
+        if (code == 'ar') {
+          expect(recordedToday, startsWith('سجّله تطبيق أسرة '), reason: 'locale=ar');
+          expect(recordedToday, isNot(contains('OSRA')), reason: 'locale=ar must use أسرة');
+        } else {
+          expect(recordedToday, contains('OSRA'), reason: 'locale=$code');
+        }
 
         final alert = Alert(
           id: 'alert-narrow-$code',
@@ -561,4 +613,279 @@ void main() {
       }
     },
   );
+
+  group('Bureau 320x568 @ 200% review frames (writes only with OSRA_FRAME_DIR)', () {
+    for (final lang in const ['en', 'ar', 'ur']) {
+      for (final dark in const [false, true]) {
+        final mode = dark ? 'dark' : 'light';
+        final locale = Locale(lang);
+        final dir =
+            (lang == 'ar' || lang == 'ur') ? TextDirection.rtl : TextDirection.ltr;
+
+        testWidgets('frames $lang $mode 320x568 200%', (tester) async {
+          await configureDateFormatting();
+          tester.view.physicalSize = const Size(320, 568);
+          tester.view.devicePixelRatio = 1.0;
+          tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+          addTearDown(() {
+            tester.view.reset();
+            tester.platformDispatcher.clearTextScaleFactorTestValue();
+          });
+
+          final theme = withFrameFonts(dark ? AppTheme.dark : AppTheme.light);
+
+          Future<void> pumpRouterFrame(Alert alert, FakeApiClient api) async {
+            final router = GoRouter(
+              initialLocation: '/alerts/${alert.id}',
+              routes: [
+                GoRoute(
+                  path: '/alerts/:id',
+                  builder: (_, __) => AlertDetailScreen(
+                    alertId: alert.id,
+                    initialAlert: alert,
+                    nowProvider: () => fixedNow,
+                  ),
+                ),
+                GoRoute(
+                  path: '/alerts',
+                  builder: (_, __) => const Scaffold(body: Text('ALL_ALERTS')),
+                ),
+              ],
+            );
+            await tester.pumpWidget(
+              RepaintBoundary(
+                key: const ValueKey('frameRoot'),
+                child: ProviderScope(
+                  key: UniqueKey(),
+                  overrides: [
+                    apiClientProvider.overrideWithValue(api),
+                    p15AlertDetailEnabledProvider.overrideWithValue(true),
+                  ],
+                  child: MaterialApp.router(
+                    debugShowCheckedModeBanner: false,
+                    locale: locale,
+                    localizationsDelegates: AppLocalizations.localizationsDelegates,
+                    supportedLocales: AppLocalizations.supportedLocales,
+                    theme: theme,
+                    routerConfig: router,
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          // 01: P-15 single header
+          final singleAlert = Alert(
+            id: 'frame-single-$lang-$mode',
+            childId: 'child-1',
+            deviceId: 'dev-1',
+            severity: 'high',
+            category: 'social_concern',
+            title: 'Concerning message',
+            body: '',
+            createdAt: yesterdayAt2350,
+            metadata: {
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'concernTypes': ['cyberbullying'],
+              'primarySocialEventId': 'ev-1',
+              'latestSourceEventId': 'ev-1',
+              'flaggedDirection': 'inbound',
+            },
+          );
+          await pumpRouterFrame(
+            singleAlert,
+            makeFamilyApi({
+              'GET /v1/social/events': (_) => {
+                    'items': [
+                      {
+                        'id': 'ev-1',
+                        'childId': 'child-1',
+                        'app': 'whatsapp',
+                        'contact': 'Jay',
+                        'preview': 'Sample flagged line',
+                        'createdAt': yesterdayAt2350.toUtc().toIso8601String(),
+                        'flaggedDirection': 'inbound',
+                      },
+                    ],
+                  },
+            }),
+          );
+          await maybeCaptureFrame(tester, '01-p15-single-$lang-$mode.png');
+          expect(tester.takeException(), isNull);
+
+          // 02: P-15 grouped sub-row (scroll directly to grouped sub-messages list)
+          final groupedAlert = Alert(
+            id: 'frame-grouped-$lang-$mode',
+            childId: 'child-1',
+            deviceId: 'dev-1',
+            severity: 'high',
+            category: 'social_concern',
+            title: 'Concerning messages',
+            body: '',
+            createdAt: todayAt0015,
+            metadata: {
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'concernTypes': ['hate_speech'],
+              'primarySocialEventId': 'ev-1',
+              'latestSourceEventId': 'ev-2',
+              'sourceEventIds': ['ev-1', 'ev-2'],
+              'socialMessageCount': 2,
+              'flaggedCount': 2,
+              'latestAt': todayAt0015.toUtc().toIso8601String(),
+            },
+          );
+          await pumpRouterFrame(
+            groupedAlert,
+            makeFamilyApi({
+              'GET /v1/social/events': (_) => {
+                    'items': [
+                      {
+                        'id': 'ev-2',
+                        'childId': 'child-1',
+                        'app': 'whatsapp',
+                        'contact': 'Jay',
+                        'preview': 'Newest flagged line',
+                        'createdAt': todayAt0015.toUtc().toIso8601String(),
+                        'flaggedDirection': 'inbound',
+                      },
+                      {
+                        'id': 'ev-1',
+                        'childId': 'child-1',
+                        'app': 'whatsapp',
+                        'contact': 'Jay',
+                        'preview': 'Earlier flagged line',
+                        'createdAt': yesterdayAt2350.toUtc().toIso8601String(),
+                      },
+                    ],
+                  },
+            }),
+          );
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('p15GroupedSubMessagesList')),
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          await maybeCaptureFrame(tester, '02-p15-grouped-subrow-$lang-$mode.png');
+          expect(tester.takeException(), isNull);
+
+          // 03: Social concern row
+          final socialApi = makeFamilyApi({
+            'GET /v1/social/events': (_) => {
+                  'items': [
+                    {
+                      'id': 'ev-soc-frame',
+                      'childId': 'child-1',
+                      'app': 'whatsapp',
+                      'contact': 'Jay',
+                      'severity': 'warning',
+                      'preview': 'Sample social row',
+                      'concernTypes': ['hate_speech'],
+                      'createdAt': DateTime.now()
+                          .subtract(const Duration(minutes: 5))
+                          .toUtc()
+                          .toIso8601String(),
+                    },
+                  ],
+                },
+            'GET /v1/rules/child-1': (_) => {
+                  'childId': 'child-1',
+                  'socialMonitoring': {'whatsapp': true},
+                },
+          });
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: const ValueKey('frameRoot'),
+              child: ProviderScope(
+                key: UniqueKey(),
+                overrides: [
+                  apiClientProvider.overrideWithValue(socialApi),
+                  p17SocialEnabledProvider.overrideWithValue(true),
+                ],
+                child: localizedTestApp(
+                  const SocialScreen(childId: 'child-1'),
+                  locale: locale,
+                  textDirection: dir,
+                  theme: theme,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final socialRowText = find.textContaining('WhatsApp ·');
+          await tester.scrollUntilVisible(
+            socialRowText,
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          await maybeCaptureFrame(tester, '03-social-row-$lang-$mode.png');
+          expect(tester.takeException(), isNull);
+
+          // 04: Legacy modal dialog
+          final modalApi = makeFamilyApi({
+            'GET /v1/alerts': (_) => {
+                  'items': [
+                    {
+                      'id': 'al-modal-frame',
+                      'childId': 'child-1',
+                      'severity': 'critical',
+                      'category': 'tamper',
+                      'title': 'Tamper alert',
+                      'body': 'Sample tamper notice',
+                      'createdAt': yesterdayAt2350.toUtc().toIso8601String(),
+                      'acknowledged': false,
+                      'metadata': {},
+                    },
+                  ],
+                },
+          });
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: const ValueKey('frameRoot'),
+              child: ProviderScope(
+                key: UniqueKey(),
+                overrides: [apiClientProvider.overrideWithValue(modalApi)],
+                child: localizedTestApp(
+                  AlertsScreen(nowProvider: () => fixedNow),
+                  locale: locale,
+                  textDirection: dir,
+                  theme: theme,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(AlertTile));
+          await tester.pumpAndSettle();
+          await maybeCaptureFrame(tester, '04-legacy-modal-$lang-$mode.png');
+          expect(tester.takeException(), isNull);
+
+          // 05: time_request showing Sent
+          final timeReqAlert = Alert(
+            id: 'frame-timereq-$lang-$mode',
+            childId: 'child-1',
+            deviceId: 'dev-1',
+            severity: 'info',
+            category: 'app_blocked',
+            title: 'Extra screen time requested',
+            body: '',
+            createdAt: todayAt0015,
+            metadata: {
+              'requestType': 'time',
+              'reason': 'daily_limit',
+              'minutes': 30,
+              'requestId': 'req-frame',
+            },
+          );
+          await pumpRouterFrame(timeReqAlert, makeFamilyApi({}));
+          await maybeCaptureFrame(tester, '05-time-request-sent-$lang-$mode.png');
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
 }
