@@ -91,11 +91,18 @@ class SearchCapture internal constructor(
      * since this event started (epoch moved, even if granted again), or `web_search` is off.
      * Called after a scan wrote to [appTracker], so a pause that landed mid-scan leaves no text behind.
      */
-    private fun dropIfMonitoringStopped(): Boolean {
-        if (consent.pauseEpoch() == scanEpoch && !consent.isPaused() && rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
-            return false
+    /**
+     * Consent withdrawn (or withdrawn and re-granted) while a scan ran: forget every search text and drop the result.
+     * The scan's own switch turned off meanwhile (`web_search` for web targets, `in_app_search` for generic in-app,
+     * #1863): forget that switch's texts and drop the result; the other switch is not involved.
+     */
+    private fun dropIfMonitoringStopped(switch: String = WEB_SEARCH_KEY): Boolean {
+        if (consent.pauseEpoch() != scanEpoch || consent.isPaused()) {
+            appTracker.clearAll()
+            return true
         }
-        appTracker.clearAll()
+        if (rules.socialMonitoringEnabled(switch)) return false
+        if (switch == IN_APP_SEARCH_KEY) appTracker.clearGenericInAppDraft() else appTracker.clearWebSearchDraft()
         return true
     }
 
@@ -613,7 +620,7 @@ class SearchCapture internal constructor(
                     googleDirectQuery = null,
                 )
                 appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
-                dropIfMonitoringStopped()
+                dropIfMonitoringStopped(scanSwitch(target))
                 return
             }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
@@ -655,7 +662,7 @@ class SearchCapture internal constructor(
             )
             // Consent withdrawn or web_search turned off while this scan ran: the listener's reset may have run
             // before the scan wrote to the tracker, so clear again and drop the result (#1866 review).
-            if (dropIfMonitoringStopped()) return
+            if (dropIfMonitoringStopped(scanSwitch(target))) return
             if (captured == null) {
                 // A draft that disappears without a capture means the results screen wasn't
                 // recognised: log it (rate-limited, no query text) so a miss is visible on device.
@@ -847,6 +854,10 @@ class SearchCapture internal constructor(
 
     private fun collectionAllowed(engine: String): Boolean =
         !consent.isPaused() && rules.socialMonitoringEnabled(switchKey(engine))
+
+    /** The switch that governs an app scan's target: `in_app_search` for generic in-app, else `web_search`. */
+    private fun scanSwitch(target: AppSearchPolicy.Target): String =
+        if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_SEARCH_KEY else WEB_SEARCH_KEY
 
     private fun switchKey(engine: String): String = when (engine) {
         YOUTUBE_ENGINE -> YOUTUBE_APP_KEY
