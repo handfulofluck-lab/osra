@@ -230,21 +230,21 @@ class UsageReporter @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         )?.let { restartFrom ->
+            // Complete all idempotent clears BEFORE acknowledging KEY_CONSENT_EPOCH so an
+            // interruption mid-reset leaves the reset due on the next tick instead of allowing
+            // pre-grant state to be consumed.
+            // 1. Atomically clear carry remainders, pending sealed batch, deferred backfill, and
+            //    invalidate any stale UsageStats snapshot (in case a fresh baseline is unavailable).
+            settings.resetUsageStateForConsent()
+            // Issue #267: when UsageStats is available, establish a fresh baseline so the withdrawn
+            // window and morning before the grant are excluded rather than uploaded.
+            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
+            // 2. Advance Room watermark, discard withdrawn-window rows, and zero unlocks.
             stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))
             dao.deleteOlderThan(restartFrom)
             unlockCounter.set(0)
+            // 3. Acknowledge the consent epoch LAST once every prior state reset has committed.
             stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))
-            // Issue #267: a re-grant establishes a UsageStats baseline instead of adding anything, so the
-            // withdrawn window and the morning before the grant are excluded rather than uploaded — this
-            // replaces the "skip the backfill on a re-grant day" rule from #266.
-            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
-            // Issue #276: the carry is the tail of the withdrawn window; dropped with its events so the
-            // re-grant cannot upload it as the first minute of the new one (#266's rule).
-            settings.setUsageRemainderMs(emptyMap(), null)
-            // #1729: any pre-withdrawal sealed usage batch must also be discarded on consent reset.
-            settings.setPendingUsageBatchJson(null)
-            // #1865: any deferred same-day backfill must also be discarded on consent reset.
-            settings.setDeferredBackfill(null, emptyMap())
         }
         if (consent.isPaused()) return@withLock // ADR-0008 §3: no telemetry while consent is withdrawn
         val windowEnd = System.currentTimeMillis()

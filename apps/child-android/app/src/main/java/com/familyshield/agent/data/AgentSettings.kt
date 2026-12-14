@@ -668,6 +668,23 @@ class AgentSettings @Inject constructor(
     }
 
     /**
+     * #1865: atomically clears persisted carry remainders, pending sealed batch, deferred same-day
+     * backfill, and any stale UsageStats snapshot in one `store.edit` transaction during consent
+     * reset so an interrupted reset or unavailable UsageStats baseline can never re-introduce
+     * pre-grant usage state.
+     */
+    suspend fun resetUsageStateForConsent() {
+        store.edit { prefs ->
+            prefs.remove(KEY_USAGE_REMAINDER_MS)
+            prefs.remove(KEY_USAGE_REMAINDER_DAY)
+            prefs.remove(KEY_PENDING_USAGE_BATCH)
+            prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
+            prefs.remove(KEY_DEFERRED_BACKFILL)
+            prefs.remove(KEY_USAGE_STATS_SNAPSHOT)
+        }
+    }
+
+    /**
      * #1865 (#1881#7694013316): atomically persists the UsageStats snapshot, deferred same-day
      * backfill state, and newly sealed pending batch in ONE DataStore `store.edit` transaction so
      * an interruption mid-flush can never advance the snapshot or clear deferred backfill without

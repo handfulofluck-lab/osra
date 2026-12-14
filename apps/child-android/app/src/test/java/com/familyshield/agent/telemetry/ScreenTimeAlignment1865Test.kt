@@ -523,14 +523,125 @@ class ScreenTimeAlignment1865Test {
         assertTrue("commitUsageBatchTransition must write UsageStats snapshot in the same store.edit", commitBlock.contains("prefs[KEY_USAGE_STATS_SNAPSHOT]"))
         assertTrue("commitUsageBatchTransition must write deferred backfill in the same store.edit", commitBlock.contains("prefs[KEY_DEFERRED_BACKFILL]"))
         val resetBlock = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
-        assertTrue(
-            "consent reset must discard deferred same-day backfill",
-            resetBlock.contains("settings.setDeferredBackfill(null, emptyMap())"),
-        )
+        val clearIdx = resetBlock.indexOf("settings.resetUsageStateForConsent()")
+        val baselineIdx = resetBlock.indexOf("settings.setUsageStatsSnapshot(bucketBegin, totals)")
+        val watermarkIdx = resetBlock.indexOf("stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))")
+        val deleteIdx = resetBlock.indexOf("dao.deleteOlderThan(restartFrom)")
+        val epochIdx = resetBlock.indexOf("stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))")
+        assertTrue("consent reset must atomically clear usage state first", clearIdx >= 0)
+        assertTrue("fresh UsageStats baseline must run after atomic clear", baselineIdx > clearIdx)
+        assertTrue("Room watermark/delete must run before recording KEY_CONSENT_EPOCH", watermarkIdx > baselineIdx && deleteIdx > watermarkIdx)
+        assertTrue("KEY_CONSENT_EPOCH must be committed LAST after all clears", epochIdx > deleteIdx)
+        val consentClearFn = settings.substringAfter("suspend fun resetUsageStateForConsent()").substringBefore("suspend fun commitUsageBatchTransition(")
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_USAGE_REMAINDER_MS)"))
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_USAGE_REMAINDER_DAY)"))
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_PENDING_USAGE_BATCH)"))
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_DEFERRED_BACKFILL_DAY)"))
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_DEFERRED_BACKFILL)"))
+        assertTrue(consentClearFn.contains("prefs.remove(KEY_USAGE_STATS_SNAPSHOT)"))
         val savePairingBlock = settings.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing(")
         val clearPairingBlock = settings.substringAfter("suspend fun clearPairing(").substringBefore("fun baseUrlSync(")
         assertTrue("savePairing must clear deferred backfill", savePairingBlock.contains("it.remove(KEY_DEFERRED_BACKFILL)"))
         assertTrue("clearPairing must clear deferred backfill", clearPairingBlock.contains("it.remove(KEY_DEFERRED_BACKFILL)"))
+    }
+
+    @Test
+    fun `interrupted consent reset retries before upload, invalidates stale snapshot, and keeps post-grant events`() {
+        val appOld = "com.pregrant.app"
+        val appNew = "com.postgrant.app"
+        val bucket = ms(0, 0, 0)
+        val resumedAt = ms(12, 0, 0)
+        val postGrantEnd = ms(12, 2, 0)
+
+        // Pre-grant durable state before consent withdrawal & re-grant (epoch 0 -> 1).
+        var appliedEpoch = 0L
+        var durableSnapshotBucket: Long? = bucket
+        var durableSnapshotTotals: Map<String, Int> = mapOf(appOld to 5)
+        var durableDeferredDay: String? = today.toString()
+        var durableDeferredMap: Map<String, Int> = mapOf(appOld to 3)
+        var durablePendingBatch: String? = """{"windows":[],"legacyTotalMinutes":9,"legacyAppUsage":[],"batchEndMs":${ms(11, 30)},"finalRemainderMap":{},"finalRemainderDay":"$today","hasMoreWindows":false}"""
+        val durableEvents = mutableListOf(
+            ev(appOld, ms(11, 10)), // pre-grant event: must be deleted
+            ev(appNew, ms(12, 0)),  // post-grant event: must survive
+        )
+
+        var failClearOnce = true
+        var usageStatsAvailable = false // force unavailable baseline to prove stale snapshot is invalidated
+
+        fun runConsentResetIfDue() {
+            val epoch = 1L
+            val restartFrom = com.familyshield.agent.comms.CommsConsentPolicy.resetTo(
+                storedEpoch = appliedEpoch,
+                epoch = epoch,
+                paused = false,
+                resumedAtMs = resumedAt,
+            ) ?: return
+            if (failClearOnce) {
+                failClearOnce = false
+                throw java.io.IOException("simulated interruption during consent clear")
+            }
+            // Step 1: atomic clear (including invalidating stale UsageStats snapshot).
+            durableDeferredDay = null
+            durableDeferredMap = emptyMap()
+            durablePendingBatch = null
+            durableSnapshotBucket = null
+            durableSnapshotTotals = emptyMap()
+            // Step 2: fresh baseline only if available.
+            if (usageStatsAvailable) {
+                durableSnapshotBucket = bucket
+                durableSnapshotTotals = mapOf(appOld to 12)
+            }
+            // Step 3: delete older events (< restartFrom); post-grant events survive.
+            durableEvents.removeAll { it.timestamp < restartFrom }
+            // Step 4: commit KEY_CONSENT_EPOCH LAST.
+            appliedEpoch = epoch
+        }
+
+        // Attempt 1: interrupted before clear commits -> epoch MUST stay 0 so reset remains due!
+        val firstAttempt = runCatching { runConsentResetIfDue() }
+        assertTrue(firstAttempt.isFailure)
+        assertEquals(0L, appliedEpoch)
+        assertNotNull(
+            "Reset must remain due after interrupted clear",
+            com.familyshield.agent.comms.CommsConsentPolicy.resetTo(appliedEpoch, 1L, paused = false, resumedAtMs = resumedAt),
+        )
+
+        // Attempt 2 (after restart): reset retries cleanly before any upload.
+        runConsentResetIfDue()
+        assertEquals(1L, appliedEpoch)
+        assertTrue(durableDeferredMap.isEmpty())
+        assertEquals(null, durablePendingBatch)
+        assertEquals(null, durableSnapshotBucket)
+
+        // Now run post-grant upload with UsageStats reporting pre-grant/paused counter (12) while
+        // snapshot was invalidated (storedBucket == null -> hasSnapshot = false -> 0 paused-window delta).
+        val postSplit = splitUsageAcrossMidnight(
+            events = durableEvents,
+            windowStartMs = resumedAt,
+            windowEndMs = postGrantEnd,
+            zoneId = dubai,
+            ownPackage = own,
+        )
+        val deltaWithInvalidatedSnapshot = UsageStatsDelta.deltaForUpload(
+            totalMinutes = 12,
+            lastSeenMinutes = durableSnapshotTotals[appOld],
+            rollover = UsageStatsDelta.isRollover(durableSnapshotBucket, bucket, durableSnapshotTotals, mapOf(appOld to 12)),
+            hasSnapshot = durableSnapshotBucket != null,
+        )
+        assertEquals("Invalidated snapshot must not emit paused-window UsageStats totals", 0, deltaWithInvalidatedSnapshot)
+
+        val resolved = UsageStatsDelta.resolveDeferredBackfill(
+            existingDay = durableDeferredDay,
+            existingDeferred = durableDeferredMap,
+            todayLocalDate = today.toString(),
+            freshBackfill = emptyMap(),
+            hasTodayEventWindow = postSplit.windows.any { it.childLocalDate == today.toString() },
+            eventPackages = postSplit.eventPackages,
+        )
+        assertEquals(0, resolved.attachedMinutes)
+        val finalBatch = appendTodayBackfill(postSplit, resumedAt, postGrantEnd, today.toString(), resolved.attachedPerApp, resolved.attachedMinutes)
+        assertEquals(2, finalBatch.legacyTotalMinutes)
+        assertEquals(listOf(appNew), finalBatch.windows.single().appUsage.map { it.packageId })
     }
 
     @Test
