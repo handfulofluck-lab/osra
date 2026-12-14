@@ -4391,5 +4391,21 @@
   "usageArchiveTailLabel": "Before time zone update",
   "@usageArchiveTailLabel": {
     "description": "Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842)."
+  },
+  "setupMonitoringInAppSearchOnNote": "On for this profile. You can change this any time in Social monitoring.",
+  "@setupMonitoringInAppSearchOnNote": {
+    "description": "Setup disclosure state line when socialMonitoring.in_app_search is ON for the loaded child profile (#1856 / #1882)."
+  },
+  "setupMonitoringInAppSearchOffNote": "Off for this profile. You can change this any time in Social monitoring.",
+  "@setupMonitoringInAppSearchOffNote": {
+    "description": "Setup disclosure state line when socialMonitoring.in_app_search is OFF or unset for the loaded child profile (#1856 / #1882)."
+  },
+  "setupMonitoringInAppSearchLoading": "Checking current setting…",
+  "@setupMonitoringInAppSearchLoading": {
+    "description": "Neutral loading line on the setup search disclosure while the child's ruleset is loading or refreshing (#1856 / #1882)."
+  },
+  "setupMonitoringInAppSearchLoadFailed": "Could not load the current search setting.",
+  "@setupMonitoringInAppSearchLoadFailed": {
+    "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
   }
 }

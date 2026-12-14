@@ -2382,5 +2382,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.",
-  "usageArchiveTailLabel": "قبل تحديث المنطقة الزمنية"
+  "usageArchiveTailLabel": "قبل تحديث المنطقة الزمنية",
+  "setupMonitoringInAppSearchOnNote": "مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
+  "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
+  "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
+  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي."
 }

@@ -6527,4 +6527,19 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading => 'Menyemak tetapan semasa…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Tidak dapat memuatkan tetapan carian semasa.';
 }

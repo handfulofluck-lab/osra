@@ -6530,4 +6530,20 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'ٹائم زون اپ ڈیٹ سے پہلے';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'اس پروفائل کے لیے آن ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'موجودہ سیٹنگ چیک کی جا رہی ہے…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
 }
