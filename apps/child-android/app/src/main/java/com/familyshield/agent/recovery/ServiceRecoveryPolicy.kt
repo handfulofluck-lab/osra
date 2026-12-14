@@ -98,4 +98,83 @@ object ServiceRecoveryPolicy {
         }
         return Plan(restartFilter, restartLocation, showLock, gaps)
     }
+
+    /**
+     * #1085: both an enabled-but-unbound crash (`ACCESSIBILITY_UNBOUND`) and a force-stop/switch-off
+     * (`ACCESSIBILITY_OFF`) leave accessibility non-functional after a process restart and must reach
+     * the accessibility tamper-alert path (each subject to its own binding-state grace and dedupe rules).
+     */
+    fun shouldReportAccessibilityGap(gaps: List<Gap>): Boolean =
+        Gap.ACCESSIBILITY_UNBOUND in gaps || Gap.ACCESSIBILITY_OFF in gaps
+
+    /** Action `ServiceRecovery` takes when [shouldReportAccessibilityGap] is true. */
+    enum class AccessibilityGapAction {
+        /** Already bound, unpaired/incomplete setup, inside parent PIN grace, or already recorded off. */
+        NONE,
+        /**
+         * OS setting is still ON (`ENABLED_BUT_NOT_BOUND`, e.g. MIUI OneKeyClean / transient restart):
+         * defer through the brief-unbind grace window so a fast self-recovery sends no false alert.
+         */
+        DEFER_UNBOUND_RECHECK,
+        /**
+         * Either OS setting was turned OFF (`DISABLED`, e.g. MIUI App Info -> Force Stop) on a real
+         * `true -> false` edge, or the brief-unbind grace window has already elapsed while still unbound:
+         * alert the parent immediately using the episode's shared dedupe key.
+         */
+        ALERT_NOW,
+    }
+
+    /**
+     * Pure decision separating a transient kill (`ENABLED_BUT_NOT_BOUND`), true permission loss /
+     * MIUI Force Stop (`DISABLED`), and already-recovered or parent-authorized states so recovery
+     * alerts within seconds on real loss without ever producing a false "Protection off" notice.
+     */
+    fun accessibilityGapAction(
+        isPaired: Boolean,
+        setupCompleted: Boolean,
+        accessibilityWasEnabled: Boolean?,
+        graceUntilMs: Long,
+        stampedDisabledAtMs: Long,
+        nowMs: Long,
+        bindingState: com.familyshield.agent.setup.AccessibilityBindingState,
+        remainingUnboundGraceSeconds: Long,
+    ): AccessibilityGapAction {
+        if (!isPaired || !setupCompleted) return AccessibilityGapAction.NONE
+        if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_AND_BOUND) {
+            return AccessibilityGapAction.NONE
+        }
+        val eventAtMs = com.familyshield.agent.receivers.AccessibilityOffPolicy.eventTimeMs(
+            stampedDisabledAtMs,
+            nowMs,
+        )
+        if (!com.familyshield.agent.receivers.AccessibilityOffPolicy.shouldTellParent(
+                paired = true,
+                graceUntilMs = graceUntilMs,
+                nowMs = eventAtMs,
+            )
+        ) {
+            return AccessibilityGapAction.NONE
+        }
+        return when (bindingState) {
+            com.familyshield.agent.setup.AccessibilityBindingState.DISABLED -> {
+                if (com.familyshield.agent.receivers.AccessibilityOffPolicy.shouldAlertOnObservation(
+                        wasEnabled = accessibilityWasEnabled,
+                        isEnabledNow = false,
+                    )
+                ) {
+                    AccessibilityGapAction.ALERT_NOW
+                } else {
+                    AccessibilityGapAction.NONE
+                }
+            }
+            com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND -> {
+                if (remainingUnboundGraceSeconds > 0L) {
+                    AccessibilityGapAction.DEFER_UNBOUND_RECHECK
+                } else {
+                    AccessibilityGapAction.ALERT_NOW
+                }
+            }
+            com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_AND_BOUND -> AccessibilityGapAction.NONE
+        }
+    }
 }
