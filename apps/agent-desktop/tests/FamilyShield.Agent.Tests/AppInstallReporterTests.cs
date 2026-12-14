@@ -343,6 +343,12 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.Equal(0, await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent"));
         Assert.Empty(api.Posted);
 
+        // A second live session (fast user switching): its first snapshot seeds its own baseline and must
+        // not replace session 1's. Codex 7694879160 — the reporter must still see session 1's later app.
+        var b = new[] { new InstalledApp("{editor}", "Editor") };
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(b, 2, now, true, "OSRA.Agent"));
+        Assert.Empty(api.Posted);
+
         var later = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
         Assert.Equal(1, await reporter.ObserveUserInventoryAsync(later, 1, now, true, "OSRA.Agent"));
         Assert.Single(api.Posted);
