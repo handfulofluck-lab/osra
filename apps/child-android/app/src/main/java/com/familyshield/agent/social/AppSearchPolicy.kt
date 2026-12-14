@@ -105,6 +105,19 @@ object AppSearchPolicy {
     /** Native query bar on the Google app's loaded results page (SRP). */
     private val googleAppResultsQueryIds = setOf("googleapp_srp_search_box_text")
 
+    /**
+     * Direct view-id lookup targets for the Google app so deep container nesting beyond DFS limits
+     * cannot hide either the input search box or the native SRP query bar.
+     */
+    internal val googleAppDirectLookupViewIds: List<String> = listOf(
+        "$GOOGLE_APP_PACKAGE:id/googleapp_search_box",
+        "$GOOGLE_APP_PACKAGE:id/googleapp_srp_search_box_text",
+        "$GOOGLE_APP_PACKAGE:id/googleapp_search_results_container",
+        "$GOOGLE_APP_PACKAGE:id/googleapp_srp_web_container",
+        "$GOOGLE_APP_PACKAGE:id/search_box",
+        "$GOOGLE_APP_PACKAGE:id/open_search_bar_text_view",
+    )
+
     private const val GOOGLE_SRP_TITLE_PREFIX = "google_srp:"
 
     private val googleAppSearchBoxIds = setOf(

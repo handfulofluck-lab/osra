@@ -639,6 +639,9 @@ class SearchCapture internal constructor(
             }
             val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
             collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
+            if (target is AppSearchPolicy.Target.GoogleApp) {
+                appendGoogleAppDirectMatches(r, snapshots)
+            }
             val rawObservation = AppSearchPolicy.observeScreen(
                 target = target,
                 nodes = snapshots,
@@ -697,11 +700,41 @@ class SearchCapture internal constructor(
         if (depth > MAX_APP_DEPTH || visited[0] >= MAX_APP_NODES) return
         visited[0] += 1
         if (!node.isVisibleToUser) return
-        out.add(snapshotNode(node))
+        val snap = snapshotNode(node)
+        out.add(snap)
+        // Keep the WebView node itself (for title/surface checks) but never descend into its
+        // hundreds of inner web DOM children, which would starve MAX_APP_NODES before native siblings.
+        val cls = snap.className.orEmpty()
+        if (cls == "android.webkit.WebView" || cls.endsWith(".WebView")) return
         for (i in 0 until node.childCount) {
             if (visited[0] >= MAX_APP_NODES) return
             val child = node.getChild(i) ?: continue
             collectAppSnapshots(child, out, depth + 1, visited)
+        }
+    }
+
+    /**
+     * Supplements bounded DFS for the Google app with direct platform `findAccessibilityNodeInfosByViewId`
+     * lookups so input or SRP controls nested beyond [MAX_APP_DEPTH] remain reachable.
+     */
+    private fun appendGoogleAppDirectMatches(
+        root: AccessibilityNodeInfo,
+        out: MutableList<AppSearchPolicy.NodeSnapshot>,
+    ) {
+        val seen = HashSet<AppSearchPolicy.NodeSnapshot>(out)
+        for (viewId in AppSearchPolicy.googleAppDirectLookupViewIds) {
+            val matches = runCatching { root.findAccessibilityNodeInfosByViewId(viewId) }.getOrNull().orEmpty()
+            for (match in matches) {
+                try {
+                    if (!match.isVisibleToUser) continue
+                    val snap = snapshotNode(match)
+                    if (seen.add(snap)) {
+                        out.add(snap)
+                    }
+                } finally {
+                    if (match !== root) runCatching { match.recycle() }
+                }
+            }
         }
     }
 
