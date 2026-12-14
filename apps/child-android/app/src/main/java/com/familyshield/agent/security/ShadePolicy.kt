@@ -66,42 +66,4 @@ object ShadePolicy {
      */
     fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
         shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
-
-    /**
-     * #741 AL01 E06 (hosted emulator): on #1871 at 5f901196, 16 dismissals over 7 s left a SystemUI window focused
-     * over a showing LockActivity. On #1873 at 4bde32bf the trace showed why: every
-     * `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned false (SystemUI registers that action only while it counts
-     * the panel as expanded), while its NotificationShade window kept input focus, and bringing LockActivity to the
-     * front changed nothing because Lock was already the focused app. So when the dismissal is refused and SystemUI
-     * still holds focus, from the second follow-up on, send BACK, which goes to that focused SystemUI window and
-     * closes the shade through its own back handling. At most [MAX_SHADE_BACKS] per episode.
-     *
-     * Never while the keyguard is locked (#87 / osra-security#95), and, like every Lock raise in the service
-     * (#1852/#1854, `shouldRaiseOnUserPresent`), never while SOS, a call ([callBlocksShadeBack]), the PIN gate or
-     * the Ring alarm is showing: a BACK must not reach any of those screens if one opened over the shade.
-     */
-    const val SHADE_BACK_FROM_FOLLOWUP = 2
-    const val MAX_SHADE_BACKS = 2
-
-    /**
-     * osra-security#160: a call blocks the BACK when the platform reports one (any audio mode but normal) or the
-     * ringing check sees one, and also when the audio mode cannot be read: an unknown call state never counts as idle.
-     */
-    fun callBlocksShadeBack(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
-
-    fun shouldSendShadeBack(
-        followUpsDone: Int,
-        dismissed: Boolean,
-        systemUiFocused: Boolean,
-        lockShowing: Boolean,
-        keyguardLocked: Boolean,
-        backsDone: Int,
-        sosShowing: Boolean,
-        inCall: Boolean,
-        pinGateShowing: Boolean,
-        alarmRinging: Boolean,
-    ): Boolean =
-        followUpsDone >= SHADE_BACK_FROM_FOLLOWUP && !dismissed && systemUiFocused && lockShowing && !keyguardLocked &&
-            backsDone < MAX_SHADE_BACKS &&
-            !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 }

@@ -258,8 +258,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
     private var shadeFollowUp: Runnable? = null
     private var shadeFollowUps = 0
-    /** #741 AL01 E06: BACKs sent to a focused shade in this episode; see [ShadePolicy.shouldSendShadeBack]. */
-    private var shadeBacks = 0
     /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
     private val shadeTrace = ArrayDeque<String>()
     @Volatile private var shadeTraceSnapshot = ""
@@ -1565,34 +1563,16 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "systemUiFocused=$systemUiFocused lockUnfocused=$lockUnfocused",
             )
             if (!go) return@Runnable
-            if (shadeFollowUps == 0) shadeBacks = 0 // a new shade episode
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            // Diagnostics only (#1873, osra-security#161): whether SystemUI accepted the dismissal, the keyguard
+            // state, and which window holds focus. Nothing here acts on the result.
             val keyguardLocked =
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-            val audioModeNormal = calls.audioModeIsNormal()
-            val inCall = ShadePolicy.callBlocksShadeBack(audioModeNormal = audioModeNormal, ringing = ringing)
-            val back = ShadePolicy.shouldSendShadeBack(
-                followUpsDone = shadeFollowUps,
-                dismissed = dismissed,
-                systemUiFocused = systemUiFocused,
-                lockShowing = LockActivity.isShowing,
-                keyguardLocked = keyguardLocked,
-                backsDone = shadeBacks,
-                sosShowing = SosActivity.isShowing,
-                inCall = inCall,
-                pinGateShowing = GuardGateState.showing,
-                alarmRinging = Ringer.isRinging,
-            )
-            var backSent: Boolean? = null
-            if (back) {
-                shadeBacks += 1
-                backSent = performGlobalAction(GLOBAL_ACTION_BACK)
-            }
-            noteShade(
-                "dismissed=$dismissed keyguardLocked=$keyguardLocked audioModeNormal=$audioModeNormal " +
-                    "inCall=$inCall back=$back backSent=$backSent",
-            )
+            val focusedWindow = runCatching {
+                windows.firstOrNull { it.isFocused }?.let { "type=${it.type} layer=${it.layer} title=${it.title}" }
+            }.getOrNull()
+            noteShade("dismissed=$dismissed keyguardLocked=$keyguardLocked focusedWindow=[$focusedWindow]")
             scheduleShadeFollowUp()
         }
         shadeFollowUp = task

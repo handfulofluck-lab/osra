@@ -31,13 +31,6 @@ import java.io.File
  * - M8 (#741 AL01 E06 at #1870's folded head 4ed4b22f): drop the LockFocusWatcher registration, its
  *   focus-loss callback or the `lockUnfocused` input -> when SystemUI sends no qualifying window event, or the window list does not mark
  *   the shade focused, nothing dismisses it and NotificationShade keeps focus for the test's whole 8 s.
- * - M9 (#741 AL01 E06; #1871 at 5f901196 and #1873 at 4bde32bf: every dismissal refused, NotificationShade kept
- *   focus): drop the BACK, or [ShadePolicy.shouldSendShadeBack]'s `dismissed`, keyguard or budget term -> the shade
- *   keeps focus over Lock (E06 red), BACK is sent although the shade closed (it would reach Lock), it is sent over a
- *   locked keyguard (#87), or on every follow-up. Drop any of the SOS, call, PIN gate or Ring alarm terms -> a BACK
- *   can reach that screen if it opened over the shade (Ahmed on #1873, #1852/#1854). Make
- *   [ShadePolicy.callBlocksShadeBack] return false for an unreadable audio mode -> an unknown call state counts as
- *   idle (osra-security#160).
  */
 class ShadePolicyTest {
 
@@ -249,87 +242,6 @@ class ShadePolicyTest {
         assertTrue(focused.contains("AccessibilityWindowInfo.TYPE_SYSTEM"))
         assertTrue(focused.contains("window.isFocused"))
         assertTrue(focused.contains("pkg == ShadePolicy.SHADE_PACKAGE"))
-    }
-
-    @Test
-    fun `AL01 E06 - BACK goes to a focused shade only after the dismissal was refused, never over the keyguard, at most twice`() {
-        fun back(
-            followUps: Int = 2,
-            dismissed: Boolean = false,
-            systemUi: Boolean = true,
-            lock: Boolean = true,
-            keyguard: Boolean = false,
-            done: Int = 0,
-            sos: Boolean = false,
-            inCall: Boolean = false,
-            pinGate: Boolean = false,
-            alarm: Boolean = false,
-        ) = ShadePolicy.shouldSendShadeBack(
-            followUpsDone = followUps,
-            dismissed = dismissed,
-            systemUiFocused = systemUi,
-            lockShowing = lock,
-            keyguardLocked = keyguard,
-            backsDone = done,
-            sosShowing = sos,
-            inCall = inCall,
-            pinGateShowing = pinGate,
-            alarmRinging = alarm,
-        )
-        assertTrue(back())
-        assertTrue(back(followUps = 5, done = 1))
-        assertFalse("the first follow-up only dismisses", back(followUps = 1))
-        assertFalse("not when SystemUI accepted the dismissal", back(dismissed = true))
-        assertFalse("not while SystemUI has given focus back", back(followUps = 3, systemUi = false))
-        assertFalse("not when Lock is not on screen", back(followUps = 3, lock = false))
-        assertFalse("never over a locked keyguard (#87)", back(followUps = 3, keyguard = true))
-        assertFalse("bounded per episode", back(followUps = 6, done = ShadePolicy.MAX_SHADE_BACKS))
-        // Ahmed on #1873: the same exemptions as every other Lock raise (#1852/#1854).
-        assertFalse("never over SOS", back(sos = true))
-        assertFalse("never during a call, placed or answered", back(inCall = true))
-        assertFalse("never over the PIN gate", back(pinGate = true))
-        assertFalse("never over the Ring alarm", back(alarm = true))
-        // osra-security#160: the call input is the audio mode (no permission needed) plus ringing; unknown is a call.
-        assertFalse("idle: normal audio mode, no ringing", ShadePolicy.callBlocksShadeBack(audioModeNormal = true, ringing = false))
-        assertTrue("active: a call or ringtone audio mode", ShadePolicy.callBlocksShadeBack(audioModeNormal = false, ringing = false))
-        assertTrue("unreadable audio mode counts as a call", ShadePolicy.callBlocksShadeBack(audioModeNormal = null, ringing = false))
-        assertTrue("ringing counts as a call", ShadePolicy.callBlocksShadeBack(audioModeNormal = true, ringing = true))
-        assertEquals(2, ShadePolicy.SHADE_BACK_FROM_FOLLOWUP)
-        assertEquals(2, ShadePolicy.MAX_SHADE_BACKS)
-
-        val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
-        val followUp = source.substringAfter("private fun scheduleShadeFollowUp() {")
-            .substringBefore("private fun startShadeFollowUpOnLockFocusLoss()")
-        assertTrue(followUp.contains("if (shadeFollowUps == 0) shadeBacks = 0"))
-        assertTrue(followUp.contains("ShadePolicy.shouldSendShadeBack("))
-        assertTrue(followUp.contains("dismissed = dismissed"))
-        assertTrue(followUp.contains("keyguardLocked = keyguardLocked"))
-        assertTrue(followUp.contains("backsDone = shadeBacks"))
-        assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
-        // osra-security#160: no TelecomManager.isInCall (needs READ_PHONE_STATE, which the app does not hold).
-        assertFalse(followUp.contains("isInCall"))
-        assertTrue(followUp.contains("val audioModeNormal = calls.audioModeIsNormal()"))
-        assertTrue(followUp.contains("ShadePolicy.callBlocksShadeBack(audioModeNormal = audioModeNormal, ringing = ringing)"))
-        assertTrue(followUp.contains("inCall = inCall,"))
-        // The service boundary: an unreadable audio mode reaches the policy as null, never as "normal".
-        val enforcer = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/CallEnforcer.kt")
-        assertTrue(
-            enforcer.contains(
-                "fun audioModeIsNormal(): Boolean? = runCatching { audio?.mode }.getOrNull()?.let { it == AudioManager.MODE_NORMAL }",
-            ),
-        )
-        assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
-        assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
-        assertTrue(followUp.contains("shadeBacks += 1"))
-        assertTrue(followUp.contains("performGlobalAction(GLOBAL_ACTION_BACK)"))
-        // The re-raise was a no-op (Lock was already the focused app, #1873 at 4bde32bf); it is not used here.
-        assertFalse(followUp.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
-        // The BACK sits after the go/no-go check and the dismissal, so it inherits the lock, ringing and budget gates.
-        assertTrue(followUp.indexOf("if (!go) return@Runnable") < followUp.indexOf("ShadePolicy.shouldSendShadeBack("))
-        assertTrue(
-            followUp.indexOf("performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)") <
-                followUp.indexOf("performGlobalAction(GLOBAL_ACTION_BACK)"),
-        )
     }
 
     private fun source(relative: String): String {

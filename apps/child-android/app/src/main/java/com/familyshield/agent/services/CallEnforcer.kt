@@ -269,13 +269,6 @@ class CallEnforcer(
 
     fun isRinging(): Boolean = coordinator.isRinging(nowElapsed())
 
-    /**
-     * #1873 / osra-security#160: the audio mode needs no permission (unlike `TelecomManager.isInCall`, which needs
-     * READ_PHONE_STATE that this app does not hold). Returns true when the mode is [AudioManager.MODE_NORMAL], false
-     * for any call or ringtone mode, and null when it cannot be read, so callers can treat unknown as a call.
-     */
-    fun audioModeIsNormal(): Boolean? = runCatching { audio?.mode }.getOrNull()?.let { it == AudioManager.MODE_NORMAL }
-
     private fun defaultDialerPackage(): String? =
         runCatching { service.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
 
