@@ -4,7 +4,6 @@ import android.content.Context
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
-import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.update.FullUpdateConfig
 import com.familyshield.agent.update.FullUpdateState
 import com.familyshield.agent.update.UpdateRecordResult
@@ -12,8 +11,7 @@ import com.familyshield.agent.update.UpdateReportPolicy
 import dagger.hilt.android.EntryPointAccessors
 
 open class FullPackageReplacedReceiver : PackageReplacedReceiver() {
-    override suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
-        super.alert(context, api, settings)
+    override suspend fun onGenuinePackageReplaced(context: Context, settings: AgentSettings) {
         val state = FullUpdateState(context)
         val previous = state.updateReport()
         val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING && settings.usesStagingTestUpdateChannel()

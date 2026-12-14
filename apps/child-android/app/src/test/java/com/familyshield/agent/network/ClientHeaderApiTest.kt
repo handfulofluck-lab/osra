@@ -14,6 +14,7 @@ import com.familyshield.agent.network.dto.SearchEventDto
 import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanDto
+import com.familyshield.agent.network.dto.SuggestiveSiteVisitDto
 import com.familyshield.agent.network.dto.TelemetryDto
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -53,6 +54,9 @@ class ClientHeaderApiTest {
                     )
                 },
                 "postLocationPings" to { api.postLocationPings(LocationPingBatchDto(emptyList())) },
+                "postSuggestiveSiteVisit" to {
+                    api.postSuggestiveSiteVisit("device", SuggestiveSiteVisitDto(domain = "example.com"))
+                },
                 "postTelemetry" to {
                     api.postTelemetry(
                         "device",

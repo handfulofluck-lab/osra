@@ -39,11 +39,21 @@ class FullUpdateResultReceiverTest {
         Mockito.`when`(entry.usageReporter()).thenReturn(reporter)
         val receiver = Mockito.spy(FullUpdater.ResultReceiver(entry))
         Mockito.doReturn(pending).`when`(receiver).goAsync()
+        Mockito.doNothing().`when`(receiver).rememberInstallConfirmation(
+            Mockito.any(Context::class.java) ?: context,
+            Mockito.eq(3L),
+            Mockito.eq(7),
+            Mockito.any(Intent::class.java) ?: confirmation,
+        )
+        Mockito.doNothing().`when`(receiver).cancelInstallConfirmation(
+            Mockito.any(Context::class.java) ?: context,
+            Mockito.eq(7),
+        )
         Mockito.doReturn(confirmation).`when`(receiver).createInstallConfirmationIntent(
             Mockito.any(Context::class.java) ?: context,
             Mockito.any(Intent::class.java) ?: confirmation,
-            Mockito.eq(3L),
-            Mockito.eq(7),
+            Mockito.anyLong(),
+            Mockito.anyInt(),
         )
         Mockito.doReturn(true).`when`(receiver).showInstallConfirmation(
             Mockito.any(Context::class.java) ?: context,
@@ -71,6 +81,10 @@ class FullUpdateResultReceiverTest {
         try {
             future.get(2, TimeUnit.SECONDS)
             assertTrue(FullUpdateState(context).updateReport()?.lastResult == "prompted")
+            org.junit.Assert.assertFalse(
+                "a pending callback is not proof that Android's confirmation became visible",
+                FullUpdateState(context).wasConfirmationPrompted(7, 3L),
+            )
             Mockito.verify(receiver).showInstallConfirmation(
                 Mockito.any(Context::class.java) ?: context,
                 Mockito.any(Intent::class.java) ?: confirmation,

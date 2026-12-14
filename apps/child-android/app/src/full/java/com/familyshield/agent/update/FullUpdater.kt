@@ -230,10 +230,9 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {
                     val confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?: return
-                    state.markConfirmationPrompted(sessionId, targetVersion)
-                    FullUpdateInstallActivity.rememberConfirmation(context, targetVersion, sessionId, confirmation)
+                    rememberInstallConfirmation(context, targetVersion, sessionId, confirmation)
                     if (!state.recordForegroundUpdate(targetVersion, FullUpdateState.FOREGROUND_CONFIRM, sessionId)) {
-                        FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
+                        cancelInstallConfirmation(context, sessionId)
                     }
                     reporter = reportInstallOutcome(context, "prompted")
                     // #1646: always route through the short Play Protect walkthrough right before
@@ -343,6 +342,19 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
             if (record != UpdateRecordResult.WRITTEN) return null
             val next = state.updateReport() ?: return null
             return if (UpdateReportPolicy.shouldReportImmediately(previous, next)) entry.usageReporter() else null
+        }
+
+        internal open fun rememberInstallConfirmation(
+            context: Context,
+            targetVersion: Long,
+            sessionId: Int,
+            confirmation: Intent,
+        ) {
+            FullUpdateInstallActivity.rememberConfirmation(context, targetVersion, sessionId, confirmation)
+        }
+
+        internal open fun cancelInstallConfirmation(context: Context, sessionId: Int) {
+            FullUpdateInstallActivity.pendingConfirmation(context, sessionId)?.cancel()
         }
 
         internal open fun createInstallConfirmationIntent(

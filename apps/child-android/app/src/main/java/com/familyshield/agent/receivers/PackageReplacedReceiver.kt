@@ -91,7 +91,10 @@ open class PackageReplacedReceiver : BroadcastReceiver() {
                 ),
             )
         }
+        onGenuinePackageReplaced(context, settings)
     }
+
+    protected open suspend fun onGenuinePackageReplaced(context: Context, settings: AgentSettings) = Unit
 
     @Suppress("DEPRECATION") // flag-based getPackageInfo is deprecated at 33 but valid ≥26
     private fun ownFacts(context: Context): BroadcastGate.PackageFacts? = runCatching {

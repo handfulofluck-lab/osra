@@ -14,7 +14,7 @@ import org.mockito.Mockito
 class FullPackageReplacedReceiverTest {
 
     @Test
-    fun `shared alert gate precedes installed state and duplicate state does not upload`() = runBlocking {
+    fun `unpaired broadcast adds no installed commit or alert`() = runBlocking {
         val preferences = FakePreferences()
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)).thenReturn(preferences)
@@ -22,16 +22,34 @@ class FullPackageReplacedReceiverTest {
         val api = Mockito.mock(ApiService::class.java)
         assertEquals(UpdateRecordResult.WRITTEN, FullUpdateState(context).recordCheckResult("test", 1_000L, "installed"))
         Mockito.`when`(settings.isPaired()).thenAnswer {
-            assertEquals("the shared alert gate must run before the new tuple commits", 1, preferences.commitCount)
+            assertEquals("the shared alert gate must run before any new tuple commit", 1, preferences.commitCount)
             false
         }
 
+        // Mutant: record installed after the shared receiver refuses an unpaired broadcast.
         ExposedReceiver().callAlert(context, api, settings)
 
         Mockito.verify(settings).isPaired()
         Mockito.verifyNoInteractions(api)
-        assertEquals(2, preferences.commitCount)
-        assertEquals("installed", FullUpdateState(context).updateReport()?.lastResult)
+        assertEquals(1, preferences.commitCount)
+    }
+
+    @Test
+    fun `broadcast without genuine package replacement adds no installed commit or alert`() = runBlocking {
+        val preferences = FakePreferences()
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)).thenReturn(preferences)
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val api = Mockito.mock(ApiService::class.java)
+        assertEquals(UpdateRecordResult.WRITTEN, FullUpdateState(context).recordCheckResult("test", 1_000L, "installed"))
+        Mockito.`when`(settings.isPaired()).thenReturn(true)
+
+        // Mutant: let the subclass bypass genuineSelfReplace after super.alert returns.
+        ExposedReceiver().callAlert(context, api, settings)
+
+        Mockito.verify(settings).isPaired()
+        Mockito.verifyNoInteractions(api)
+        assertEquals(1, preferences.commitCount)
     }
 
     private class ExposedReceiver : FullPackageReplacedReceiver() {
