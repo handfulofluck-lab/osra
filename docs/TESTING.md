@@ -1578,6 +1578,13 @@ history fixture keeps an unread alert quiet after 51 newer notifications and
 a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.
 
+For #1895, the background wake tests also check mixed categories. The planner
+reserves notification slots for SOS first and other locked categories second.
+Within each group the newest entries win. The selected notifications still
+appear in time order. Check that the next wake stays quiet and no alert gets
+marked read. These are local presentation tests. They do not prove push
+delivery to a signed phone.
+
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
 app to one child within two minutes. Count three immediate Parent notifications and one summary

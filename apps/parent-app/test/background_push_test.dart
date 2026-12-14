@@ -109,6 +109,34 @@ void main() {
       expect(plan.remember, ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']);
     });
 
+    // Mutant: taking only the newest entries ignores the protected categories.
+    test('mixed notification priority preserves chronology, capacity and history', () {
+      final page = [
+        alert('call', category: 'sos'),
+        alert('changed', category: 'tamper', at: '2026-10-26T10:01:00Z'),
+        alert('old', at: '2026-10-26T10:02:00Z'),
+        alert('new', at: '2026-10-26T10:03:00Z'),
+        alert('seen', category: 'sos', acknowledged: true),
+      ];
+      final plan = planNotifications(alerts: page.reversed.toList(), alreadyShown: const {}, max: 3);
+      expect(plan.toShow.map((d) => d.key), ['call', 'changed', 'new']);
+      expect(plan.remember, ['call', 'changed', 'old', 'new']);
+      expect(planNotifications(alerts: page, alreadyShown: plan.remember.toSet()).isEmpty, isTrue);
+    });
+
+    // Mutant: a single protected tier lets later tamper alerts take all slots.
+    test('SOS gets first choice and the newest within each category wins', () {
+      final page = [
+        alert('old', category: 'sos'),
+        alert('new', category: 'sos', at: '2026-10-26T10:01:00Z'),
+        alert('changed', category: 'tamper', at: '2026-10-26T10:02:00Z'),
+      ];
+      final plan = planNotifications(alerts: page, alreadyShown: const {}, max: 1);
+      expect(plan.toShow.single.key, 'new');
+      expect(plan.remember, ['old', 'new', 'changed']);
+      expect(planNotifications(alerts: page, alreadyShown: const {}, max: 0).toShow, isEmpty);
+    });
+
     test('treats an unparseable date as the oldest rather than the newest', () {
       final plan = planNotifications(
         alerts: [alert('no-date', at: null), alert('dated', at: '2026-10-26T10:00:00.000Z')],

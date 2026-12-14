@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../api/models.dart';
+import '../providers/notification_levels_provider.dart' show kLockedNotificationCategories;
 
 /// Keep explicit delivery IDs separate from the legacy alert IDs persisted by
 /// earlier Parent builds. The alert ID still opens the alert's detail.
@@ -185,9 +186,23 @@ NotificationPlan planNotifications({
   // In-app deliveries stay in history even after preferences change, but
   // only eligible deliveries compete for the limited notification slots.
   final eligible = inAppOnly == null ? fresh : fresh.where((item) => !inAppOnly(item)).toList();
-  final keep = eligible.length <= max ? eligible : eligible.sublist(eligible.length - max);
+  final keep = eligible.length <= max ? eligible : _selectNotifications(eligible, max);
   return NotificationPlan(
     toShow: List.unmodifiable(keep),
     remember: List.unmodifiable(fresh.map((delivery) => delivery.rememberKey)),
   );
+}
+
+/// Reserve slots for SOS, then other locked categories. Within each group
+/// take the newest first, but post the selected set in chronological order.
+List<NotificationDelivery> _selectNotifications(List<NotificationDelivery> eligible, int max) {
+  final newest = eligible.reversed;
+  final selected = newest
+      .where((d) => d.alert.category == 'sos')
+      .followedBy(newest.where((d) =>
+          d.alert.category != 'sos' && kLockedNotificationCategories.contains(d.alert.category)))
+      .followedBy(newest.where((d) => !kLockedNotificationCategories.contains(d.alert.category)))
+      .take(max)
+      .toSet();
+  return eligible.where(selected.contains).toList();
 }
