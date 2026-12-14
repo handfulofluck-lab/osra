@@ -45,11 +45,13 @@ const kNotificationLevelsKey = 'notify.levels';
 /// Always "alert", whatever is stored: an SOS or a removed protection must always wake the parent.
 const kLockedNotificationCategories = {'sos', 'tamper'};
 
-/// The rows the screen shows when the server has not answered yet, in the server's order.
+/// The rows the screen shows when the server has not answered yet, in the server's order
+/// (`services/api/src/lib/notificationLevels.ts`).
 const kNotificationCategories = [
   'sos',
   'tamper',
   'self_harm',
+  'helpline_visit',
   'grooming',
   'cyberbullying',
   'ai_concern',
@@ -57,15 +59,29 @@ const kNotificationCategories = [
   'gaming_chat',
   'unknown_contact',
   'web_threat',
+  'suggestive_site',
   'app_blocked',
   'install_request',
   'app_first_used',
+  'update_declined',
   'vpn_detected',
   'screen_time_exceeded',
   'geofence',
   'device_restarted',
   'child_deleted',
 ];
+
+/// Server-gated categories that `PUT /v1/me/notification-levels` rejects with HTTP 400 when disabled
+/// server-side (`services/api/src/routes/me.ts:65-69,154-156`). Kept in [kNotificationCategories]
+/// for cached Settings summary detection, but omitted from [kFallbackVisibleNotificationCategories]
+/// when a server response omits or empties `categories`.
+const kConditionalNotificationCategories = {'suggestive_site'};
+
+/// Conservative fallback list used by [parseNotificationLevels] when the server response has missing
+/// or empty `categories`, so the screen never renders a control the server rejects with HTTP 400.
+final kFallbackVisibleNotificationCategories = List<String>.unmodifiable(
+  kNotificationCategories.where((c) => !kConditionalNotificationCategories.contains(c)),
+);
 
 /// Categories where turning notifications off, or making them silent, asks first, because a missed one can
 /// matter most. Chat alerts are here because grooming often first shows up there (Fable review).
@@ -207,11 +223,16 @@ class HttpNotificationLevelsApi implements NotificationLevelsApi {
 }
 
 /// Parses a `GET`/`PUT /v1/me/notification-levels` answer. Also used by the background wake.
+///
+/// An explicit non-empty server `categories` list is authoritative (showing 20 rows when
+/// `suggestive_site` is disabled server-side, or 21 rows when enabled). When `categories` is
+/// missing or empty, falls back conservatively to [kFallbackVisibleNotificationCategories] so the
+/// screen never displays a server-gated control that `PUT` would reject with HTTP 400.
 NotificationLevelsSnapshot parseNotificationLevels(Object? data) {
   final map = data is Map ? data : const {};
   final rawCategories = map['categories'];
-  final categories =
-      rawCategories is List ? rawCategories.whereType<String>().toList(growable: false) : kNotificationCategories;
+  final explicitCategories =
+      rawCategories is List ? rawCategories.whereType<String>().toList(growable: false) : const <String>[];
   final rawLevels = map['levels'];
   final levels = <String, NotificationLevel>{
     if (rawLevels is Map)
@@ -219,7 +240,7 @@ NotificationLevelsSnapshot parseNotificationLevels(Object? data) {
         if (e.key is String) e.key as String: NotificationLevel.fromWire(e.value),
   };
   return (
-    categories: categories.isEmpty ? kNotificationCategories : categories,
+    categories: explicitCategories.isEmpty ? kFallbackVisibleNotificationCategories : explicitCategories,
     levels: levels,
     familyPushMuted: map['familyPushMuted'] == true,
     receivesAlerts: map['receivesAlerts'] != false,
