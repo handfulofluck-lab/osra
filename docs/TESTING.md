@@ -101,6 +101,18 @@ any line is unknown or the group is mixed, including deferred observations.
 Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
+For grouped social and gaming chat alerts (#1905), run
+`pnpm --filter @familyshield/api exec vitest run test/alert-ack-broadcast-1515.test.ts test/social-alert-window.test.ts`.
+Send `POST /v1/alerts/:id/ack` with `{"seenCount":2}` after the displayed row
+advances from two observations to three. Expect HTTP 409 (`alert_changed`),
+the current unreviewed alert with the usual permission filtering, and no
+clearance broadcast. Confirm the third line remains eligible for its summary.
+The count must match in the database update itself. Removing the count predicate
+must fail the stale social and gaming cases. Retrying the same successful review
+must leave the broadcast count at one. Requests without a body retain the
+legacy behavior. Verify the API guard on the target environment before releasing
+a Parent client that relies on it. Older servers may ignore the count.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
