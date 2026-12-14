@@ -1619,7 +1619,17 @@ class AccessibilityMonitorService : AccessibilityService() {
                             alarmRinging = Ringer.isRinging,
                         )
                         val again = if (go2) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
-                        noteShade("resync dismiss=$again go=$go2")
+                        noteShade("resync dismiss=$again go=$go2 ${shadeWindowFacts()}")
+                        // #741 E06 on main 7fedb137: SystemUI accepted the expand yet still refused the dismissal, so the
+                        // accessibility action is not registered at all. osra-security#161: no global BACK. Instead, a
+                        // node-scoped collapse on the panel container inside SystemUI's own focused window, found and
+                        // checked in one fresh read ([collapseShadePanelNode]).
+                        val collapse = ShadePolicy.shouldCollapseShadeNode(
+                            dismissRefused = again == false,
+                            vetoesClear = go2,
+                            lockShowing = LockActivity.isShowing,
+                        )
+                        if (collapse) noteShade("resync ${collapseShadePanelNode()}")
                     }
                     shadeResyncDismiss = dismissAfter
                     ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
@@ -1635,6 +1645,83 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun shadeKeyguardLocked(): Boolean = ShadePolicy.keyguardLockedOrUnknown(
         runCatching { getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked }.getOrNull(),
     )
+
+    /**
+     * #741 AL01 E06 / osra-security#161: one fresh read of the focused window. Only when it is SystemUI's system-type
+     * window, search breadth-first for the node whose view id is a reviewed panel marker
+     * ([ShadePolicy.PANEL_MARKER_IDS]); an unknown marker skips the action. The collapse runs on that node alone, and
+     * only if it offers ACTION_COLLAPSE and covers at least [ShadePolicy.MIN_COLLAPSE_AREA_PCT] of the window. Every
+     * acquired handle (root, visited and queued) counts against [ShadePolicy.MAX_COLLAPSE_SCAN_NODES] and is recycled
+     * in one `finally`. Returns a numeric/boolean trace entry only.
+     */
+    private fun collapseShadePanelNode(): String {
+        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull() ?: return "collapse=noWindow"
+        val acquired = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val root = runCatching { focused.root }.getOrNull() ?: return "collapse=noRoot"
+            acquired.add(root)
+            val isShade = runCatching {
+                ShadePolicy.isFocusedShadeWindow(
+                    focused.type == AccessibilityWindowInfo.TYPE_SYSTEM,
+                    root.packageName?.toString(),
+                )
+            }.getOrDefault(false)
+            if (!isShade) return "collapse=notShade"
+            val window = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
+            val windowArea = (window.width().toLong() * window.height()).coerceAtLeast(1L)
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            var panel: AccessibilityNodeInfo? = null
+            while (queue.isNotEmpty() && panel == null) {
+                val node = queue.removeFirst()
+                val id = runCatching { node.viewIdResourceName }.getOrNull()
+                if (ShadePolicy.isPanelMarker(id)) {
+                    panel = node
+                    break
+                }
+                val kids = runCatching { node.childCount }.getOrDefault(0)
+                for (i in 0 until kids) {
+                    if (acquired.size >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break
+                    runCatching { node.getChild(i) }.getOrNull()?.let {
+                        acquired.add(it)
+                        queue.add(it)
+                    }
+                }
+            }
+            val target = panel ?: return "collapse=noMarker scanned=${acquired.size}"
+            val offers = runCatching {
+                target.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id }
+            }.getOrDefault(false)
+            val box = android.graphics.Rect().also { runCatching { target.getBoundsInScreen(it) } }
+            val areaPct = (box.width().toLong() * box.height() * 100 / windowArea).toInt()
+            val pkg = runCatching { target.packageName?.toString() }.getOrNull()
+            if (!ShadePolicy.isPanelCollapseTarget(true, offers, areaPct, pkg)) {
+                return "collapse=notTarget offers=$offers areaPct=$areaPct scanned=${acquired.size}"
+            }
+            val done = runCatching {
+                target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)
+            }.getOrDefault(false)
+            return "collapse=$done scanned=${acquired.size}"
+        } finally {
+            acquired.forEach { runCatching { it.recycle() } }
+        }
+    }
+
+    /**
+     * #741 E06 diagnostics, numbers only: the focused window's height as a percentage of the display, and its root's
+     * child count. A collapsed shade that still holds focus shows a small height or no children.
+     */
+    private fun shadeWindowFacts(): String = runCatching {
+        val focused = windows.firstOrNull { it.isFocused } ?: return@runCatching "facts=none"
+        val bounds = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
+        val screen = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val root = focused.root
+        val kids = try {
+            root?.childCount ?: -1
+        } finally {
+            runCatching { root?.recycle() }
+        }
+        "heightPct=${bounds.height() * 100 / screen} kids=$kids"
+    }.getOrDefault("facts=unreadable")
 
     /** osra-security#160: true for the normal audio mode, false for any call or ringtone mode, null when unreadable. */
     private fun shadeAudioModeNormal(): Boolean? = runCatching {
