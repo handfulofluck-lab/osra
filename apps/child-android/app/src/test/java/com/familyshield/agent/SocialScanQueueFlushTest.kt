@@ -226,6 +226,9 @@ class SocialScanQueueFlushTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child")
         Mockito.`when`(settings.deviceId()).thenReturn("device")
+        Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-flush-test")
+        Mockito.`when`(settings.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value("scope-flush-test"))
+        Mockito.`when`(settings.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
         val queue = SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         val now = System.currentTimeMillis()
 
@@ -375,6 +378,9 @@ class SocialScanQueueFlushTest {
         return runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child")
             Mockito.`when`(settings.deviceId()).thenReturn("device")
+            Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-flush-test")
+            Mockito.`when`(settings.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value("scope-flush-test"))
+            Mockito.`when`(settings.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
             SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         }
     }
@@ -446,6 +452,20 @@ class SocialScanQueueFlushTest {
             return synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
         }
 
+        override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> {
+            oldestEntered.complete(Unit)
+            when {
+                suspendOldest -> awaitCancellation()
+                cancelOldest -> throw CancellationException("DAO cancelled")
+            }
+            yield()
+            return synchronized(data) {
+                data.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }
+                    .sortedBy { it.createdAt }
+                    .take(limit)
+            }
+        }
+
         override suspend fun delete(id: Long) {
             yield()
             synchronized(data) { data.removeAll { it.id == id } }
@@ -470,6 +490,15 @@ class SocialScanQueueFlushTest {
             }
         }
 
+        override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int {
+            yield()
+            return synchronized(data) {
+                val before = data.size
+                data.removeAll { it.scanScope.isEmpty() || it.scanScope != scanScope || it.consentEpoch != consentEpoch }
+                before - data.size
+            }
+        }
+
         fun rows(): List<PendingScanEntity> = synchronized(data) { data.toList() }
     }
 
@@ -481,6 +510,8 @@ class SocialScanQueueFlushTest {
             text = "synthetic scan fixture",
             source = "notification",
             createdAt = System.currentTimeMillis(),
+            scanScope = "scope-flush-test",
+            consentEpoch = 0L,
         )
     }
 }

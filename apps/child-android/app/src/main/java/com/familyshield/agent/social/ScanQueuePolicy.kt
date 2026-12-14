@@ -65,13 +65,13 @@ object ScanQueuePolicy {
     /**
      * Rows with `createdAt` strictly before this timestamp are purged before sending: enforces the
      * 48-hour freshness window ([MAX_AGE_MS]) while ensuring rows captured before the latest consent
-     * re-grant or unpair/re-pair boundary are always discarded first.
+     * re-grant timestamp are discarded. Enrollment isolation is enforced separately by opaque local
+     * scan scope and persisted consent epoch, not wall-clock ordering.
      */
     fun purgeCutoffMs(
         nowMs: Long,
         consentResumedAtMs: Long = 0L,
-        pairingValidFromMs: Long = 0L,
-    ): Long = maxOf(nowMs - MAX_AGE_MS, consentResumedAtMs, pairingValidFromMs)
+    ): Long = maxOf(nowMs - MAX_AGE_MS, consentResumedAtMs)
 
     const val SOURCE_SCREEN = "screen"
     const val SOURCE_NOTIFICATION = "notification"

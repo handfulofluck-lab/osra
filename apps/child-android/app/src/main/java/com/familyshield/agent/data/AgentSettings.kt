@@ -51,6 +51,7 @@ class AgentSettings @Inject constructor(
     @Volatile private var deviceIdLoaded: Boolean = false
     @Volatile private var enrollmentKeyCache: String? = null
     @Volatile private var enrollmentKeyLoaded: Boolean = false
+    @Volatile private var scanScopeCache: String? = null
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
     @Volatile private var tokenLoaded: Boolean = false
@@ -378,11 +379,13 @@ class AgentSettings @Inject constructor(
         // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
         com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
         val enrollmentKey = java.util.UUID.randomUUID().toString()
+        val scanScope = java.util.UUID.randomUUID().toString()
         store.edit {
             it[KEY_BASE_URL] = baseUrl
             it.remove(KEY_DEVICE_TOKEN)
             it[KEY_DEVICE_ID] = deviceId
             it[KEY_ENROLLMENT_KEY] = enrollmentKey
+            it[KEY_SCAN_SCOPE] = scanScope
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
             // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
@@ -396,8 +399,6 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
-            // Any pending social scans from before a new pairing belong to a prior enrolment and must be purged.
-            it[KEY_SCAN_CLEARED_AT_MS] = System.currentTimeMillis().toString()
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -408,6 +409,7 @@ class AgentSettings @Inject constructor(
         deviceIdLoaded = true
         enrollmentKeyCache = enrollmentKey
         enrollmentKeyLoaded = true
+        scanScopeCache = scanScope
         childIdCache = childId
         if (hmacSecret != null) hmacCache.setKnown(hmacSecret, authoritativeNull = false)
         baseUrlLoaded = true
@@ -477,8 +479,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
             it.remove(KEY_USAGE_REMAINDER_DAY)
-            // Record the unpair boundary so any queued outage scans from the previous enrolment are purged even across process death.
-            it[KEY_SCAN_CLEARED_AT_MS] = System.currentTimeMillis().toString()
+            // Remove the local scan scope so any queued rows from this pairing fail closed and purge.
+            it.remove(KEY_SCAN_SCOPE)
         }
         baseUrlCache = null
         tokenCache = null
@@ -486,6 +488,7 @@ class AgentSettings @Inject constructor(
         deviceIdLoaded = true
         enrollmentKeyCache = null
         enrollmentKeyLoaded = true
+        scanScopeCache = null
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
         tokenUnreadableAttemptMs = Long.MIN_VALUE
@@ -666,8 +669,132 @@ class AgentSettings @Inject constructor(
     /** When consent was last re-granted, for [ConsentState]'s in-memory copy. */
     fun consentResumedAtSync(): Long = runBlocking { read(KEY_CONSENT_RESUMED_AT) }?.toLongOrNull() ?: 0L
 
-    /** Earliest `createdAt` timestamp allowed to flush from `pending_scans` for the current enrolment. */
-    suspend fun scanQueueValidFromMs(): Long = read(KEY_SCAN_CLEARED_AT_MS)?.toLongOrNull() ?: 0L
+    /** Non-blocking snapshot of the local opaque scan scope, or null before first load / while unpaired. */
+    fun scanScopeSync(): String? = scanScopeCache
+
+    /**
+     * Three-way result for reading the local opaque scan scope (`KEY_SCAN_SCOPE`), strictly separate
+     * from [enrollmentKey] (never returns or copies a raw `deviceId`, never logged or sent on wire).
+     * Only [Unpaired] authorizes full queue purge; [ReadFailed] sends nothing and deletes nothing.
+     */
+    sealed interface ScanScopeRead {
+        data class Value(val scope: String) : ScanScopeRead
+        data object Unpaired : ScanScopeRead
+        data object ReadFailed : ScanScopeRead
+    }
+
+    /**
+     * Two-way result for reading the persisted consent state from DataStore so scan dispatch can
+     * verify durable pause flag and epoch agreement against in-memory [ConsentState].
+     */
+    sealed interface PersistedConsentRead {
+        data class Value(val paused: Boolean, val pauseEpoch: Long) : PersistedConsentRead
+        data object ReadFailed : PersistedConsentRead
+    }
+
+    /**
+     * Reads the local opaque scan scope (`KEY_SCAN_SCOPE`), lazily minting one via an atomic
+     * compare-and-set inside a single DataStore `edit {}` block for legacy paired installs that
+     * predate `KEY_SCAN_SCOPE`. Verifies readback before returning [ScanScopeRead.Value].
+     */
+    suspend fun readScanScope(): ScanScopeRead {
+        val snapshot = try {
+            store.data.first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return ScanScopeRead.ReadFailed
+        }
+        val expectedDeviceId = snapshot[KEY_DEVICE_ID]?.takeIf { it.isNotBlank() }
+        val expectedChildId = snapshot[KEY_CHILD_ID]?.takeIf { it.isNotBlank() }
+        if (expectedDeviceId == null || expectedChildId == null) {
+            scanScopeCache = null
+            return ScanScopeRead.Unpaired
+        }
+        val existing = snapshot[KEY_SCAN_SCOPE]?.takeIf { it.isNotBlank() }
+        if (existing != null) {
+            scanScopeCache = existing
+            return ScanScopeRead.Value(existing)
+        }
+        // Legacy paired install with no KEY_SCAN_SCOPE yet: require an active device token, then
+        // compare-and-set inside one DataStore edit confirming the same pairing and absent key.
+        val paired = try {
+            isPaired()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return ScanScopeRead.ReadFailed
+        }
+        if (!paired) {
+            if (secure.unreadable) return ScanScopeRead.ReadFailed
+            scanScopeCache = null
+            return ScanScopeRead.Unpaired
+        }
+        val expectedEnrollmentKey = snapshot[KEY_ENROLLMENT_KEY]?.takeIf { it.isNotBlank() }
+        val candidate = java.util.UUID.randomUUID().toString()
+        var casApplied = false
+        try {
+            store.edit { editPrefs ->
+                val result = applyLegacyScanScopeCas(
+                    currentDeviceId = editPrefs[KEY_DEVICE_ID]?.takeIf { it.isNotBlank() },
+                    currentChildId = editPrefs[KEY_CHILD_ID]?.takeIf { it.isNotBlank() },
+                    currentEnrollmentKey = editPrefs[KEY_ENROLLMENT_KEY]?.takeIf { it.isNotBlank() },
+                    currentScanScope = editPrefs[KEY_SCAN_SCOPE]?.takeIf { it.isNotBlank() },
+                    expectedDeviceId = expectedDeviceId,
+                    expectedChildId = expectedChildId,
+                    expectedEnrollmentKey = expectedEnrollmentKey,
+                    candidateScope = candidate,
+                )
+                if (result != null) {
+                    editPrefs[KEY_SCAN_SCOPE] = result
+                    casApplied = true
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return ScanScopeRead.ReadFailed
+        }
+        if (!casApplied) return ScanScopeRead.ReadFailed
+        val readback = try {
+            store.data.first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return ScanScopeRead.ReadFailed
+        }
+        val samePairing = readback[KEY_DEVICE_ID] == expectedDeviceId &&
+            readback[KEY_CHILD_ID] == expectedChildId &&
+            readback[KEY_ENROLLMENT_KEY]?.takeIf { it.isNotBlank() } == expectedEnrollmentKey
+        val persisted = readback[KEY_SCAN_SCOPE]?.takeIf { it.isNotBlank() }
+        if (!samePairing || persisted != candidate) return ScanScopeRead.ReadFailed
+        scanScopeCache = persisted
+        return ScanScopeRead.Value(persisted)
+    }
+
+    /** Reads the persisted consent pause flag and epoch from DataStore without falling back on error. */
+    suspend fun readPersistedConsent(): PersistedConsentRead {
+        val prefs = try {
+            store.data.first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return PersistedConsentRead.ReadFailed
+        }
+        val pausedRaw = prefs[KEY_CONSENT_PAUSED]
+        val paused = when (pausedRaw) {
+            null, "0" -> false
+            "1" -> true
+            else -> return PersistedConsentRead.ReadFailed
+        }
+        val epochRaw = prefs[KEY_CONSENT_PAUSE_EPOCH]
+        val epoch = if (epochRaw == null) {
+            0L
+        } else {
+            epochRaw.toLongOrNull() ?: return PersistedConsentRead.ReadFailed
+        }
+        return PersistedConsentRead.Value(paused = paused, pauseEpoch = epoch)
+    }
 
     /**
      * Issue #221 (D1 follow-up): the location grant the server was last told about. The expedited
@@ -981,7 +1108,30 @@ class AgentSettings @Inject constructor(
         // watermark restart does not depend on a harvest happening to run at the right moment.
         private val KEY_CONSENT_PAUSE_EPOCH = stringPreferencesKey("consent_pause_epoch")
         private val KEY_CONSENT_RESUMED_AT = stringPreferencesKey("consent_resumed_at")
-        private val KEY_SCAN_CLEARED_AT_MS = stringPreferencesKey("scan_queue_cleared_at_ms")
+        private val KEY_SCAN_SCOPE = stringPreferencesKey("scan_queue_scope")
+
+        /**
+         * Pure compare-and-set check for legacy `KEY_SCAN_SCOPE` initialization inside one DataStore
+         * `edit {}` block: returns [candidateScope] ONLY when the live pairing still matches the
+         * caller's expected `(deviceId, childId, enrollmentKey)` and `KEY_SCAN_SCOPE` is still absent.
+         * Returns null on any pairing change or concurrent initialization so a delayed legacy caller
+         * can never overwrite a replacement pairing's scan scope.
+         */
+        internal fun applyLegacyScanScopeCas(
+            currentDeviceId: String?,
+            currentChildId: String?,
+            currentEnrollmentKey: String?,
+            currentScanScope: String?,
+            expectedDeviceId: String,
+            expectedChildId: String,
+            expectedEnrollmentKey: String?,
+            candidateScope: String,
+        ): String? {
+            if (currentDeviceId != expectedDeviceId || currentChildId != expectedChildId) return null
+            if (currentEnrollmentKey != expectedEnrollmentKey) return null
+            if (!currentScanScope.isNullOrBlank()) return null
+            return candidateScope
+        }
         // Issue #221: the location grant the server was last told about (change detection).
         private val KEY_REPORTED_LOCATION_GRANT = stringPreferencesKey("reported_location_grant")
 

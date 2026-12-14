@@ -1973,14 +1973,20 @@ class SocialCaptureTest {
             ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int = 0
             override suspend fun count(): Int = rows.size
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-capture-test")
+        Mockito.`when`(settings.readScanScope()).thenReturn(com.familyshield.agent.data.AgentSettings.ScanScopeRead.Value("scope-capture-test"))
+        Mockito.`when`(settings.readPersistedConsent()).thenReturn(com.familyshield.agent.data.AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val queue = SocialScanQueue(

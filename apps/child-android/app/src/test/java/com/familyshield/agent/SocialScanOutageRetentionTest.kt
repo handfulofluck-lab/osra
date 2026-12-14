@@ -28,12 +28,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
@@ -83,6 +86,8 @@ class SocialScanOutageRetentionTest {
                         text = "synthetic outage fixture ($label)",
                         source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                         createdAt = fiveMinAgo,
+                        scanScope = DEFAULT_SCOPE,
+                        consentEpoch = DEFAULT_CONSENT_EPOCH,
                     ),
                 ),
             )
@@ -132,6 +137,8 @@ class SocialScanOutageRetentionTest {
                     text = "poison 400",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = fiveMinAgo,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 ),
             ),
         )
@@ -162,6 +169,8 @@ class SocialScanOutageRetentionTest {
                     text = "poison item reject",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = fiveMinAgo,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 ),
             ),
         )
@@ -194,6 +203,8 @@ class SocialScanOutageRetentionTest {
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = expiredAt,
                     attempts = 0,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 ),
             ),
         )
@@ -236,6 +247,8 @@ class SocialScanOutageRetentionTest {
                     text = "msg-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 )
             },
         )
@@ -271,6 +284,8 @@ class SocialScanOutageRetentionTest {
                     text = if (i <= 6) "poison-$i" else "valid-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 )
             },
         )
@@ -302,6 +317,8 @@ class SocialScanOutageRetentionTest {
                     text = "backlog-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 120_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 )
             },
         )
@@ -340,6 +357,8 @@ class SocialScanOutageRetentionTest {
                     text = "old-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 100_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 )
             },
         )
@@ -376,12 +395,15 @@ class SocialScanOutageRetentionTest {
                     text = "queued during outage before revocation",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = 0L,
                 ),
             ),
         )
         val posts = AtomicInteger(0)
         val cancellations = AtomicInteger(0)
         val pausedFlag = AtomicBoolean(false)
+        val pauseEpoch = AtomicLong(0L)
         val resumedAt = AtomicLong(0L)
         val consentListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
 
@@ -390,6 +412,7 @@ class SocialScanOutageRetentionTest {
             Mockito.withSettings().defaultAnswer { inv ->
                 when (inv.method.name) {
                     "isPaused" -> pausedFlag.get()
+                    "pauseEpoch" -> pauseEpoch.get()
                     "resumedAtMs" -> resumedAt.get()
                     "addListener" -> {
                         @Suppress("UNCHECKED_CAST")
@@ -399,6 +422,7 @@ class SocialScanOutageRetentionTest {
                     "onPollStatus" -> {
                         if (inv.getArgument<Int>(0) == ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
                             pausedFlag.set(true)
+                            pauseEpoch.incrementAndGet()
                         }
                         null
                     }
@@ -406,7 +430,23 @@ class SocialScanOutageRetentionTest {
                 }
             },
         )
+        val settings = Mockito.mock(
+            AgentSettings::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "childId" -> "child-outage"
+                    "deviceId" -> "device-outage"
+                    "pairingGenerationSync" -> "gen-default"
+                    "scanScopeSync" -> DEFAULT_SCOPE
+                    "readScanScope" -> AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE)
+                    "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
+                    "addPairingListener" -> null
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
 
+        val cleanupJob = CompletableDeferred<Job>()
         val queue = newQueue(
             mockBatchApi { batch ->
                 posts.incrementAndGet()
@@ -414,15 +454,18 @@ class SocialScanOutageRetentionTest {
             },
             dao,
             consentOverride = consent,
+            settingsOverride = settings,
             nowMs = nowMs,
-        ).also { it.retryCanceller = { cancellations.incrementAndGet() } }
+        ).also {
+            it.retryCanceller = { cancellations.incrementAndGet() }
+            it.onCleanupJobLaunched = { job -> cleanupJob.complete(job) }
+        }
 
         // 1. Live consent revocation listener immediately purges queued outage rows and cancels retry.
         pausedFlag.set(true)
+        pauseEpoch.incrementAndGet()
         consentListeners.forEach { it(true) }
-        withTimeout(2_000) {
-            while (dao.rows().isNotEmpty() || cancellations.get() == 0) yield()
-        }
+        withTimeout(2_000) { cleanupJob.await().join() }
         assertTrue("consent revocation must purge queued rows", dao.rows().isEmpty())
         assertTrue("consent revocation must cancel pending retry", cancellations.get() >= 1)
 
@@ -438,6 +481,8 @@ class SocialScanOutageRetentionTest {
                 text = "pre-existing row while paused",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs - 10_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = pauseEpoch.get(),
             ),
         )
         queue.flush()
@@ -455,6 +500,8 @@ class SocialScanOutageRetentionTest {
                 text = "pre-revocation leftover",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs - 5_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = pauseEpoch.get(),
             ),
         )
         dao.insert(
@@ -464,6 +511,8 @@ class SocialScanOutageRetentionTest {
                 text = "post-regrant fresh",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs + 1_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = pauseEpoch.get(),
             ),
         )
         val deliveredAfterRegrant = mutableListOf<String>()
@@ -474,6 +523,7 @@ class SocialScanOutageRetentionTest {
             },
             dao,
             consentOverride = consent,
+            settingsOverride = settings,
             nowMs = nowMs + 2_000L,
         )
         postRegrantQueue.flush()
@@ -490,6 +540,8 @@ class SocialScanOutageRetentionTest {
                 text = "triggers 428",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs + 3_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = pauseEpoch.get(),
             ),
         )
         val queue428 = newQueue(
@@ -498,6 +550,7 @@ class SocialScanOutageRetentionTest {
             },
             dao,
             consentOverride = consent,
+            settingsOverride = settings,
             nowMs = nowMs + 4_000L,
         )
         queue428.flush()
@@ -517,13 +570,15 @@ class SocialScanOutageRetentionTest {
                     text = "child A outage capture",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L,
+                    scanScope = "scope-A",
+                    consentEpoch = 0L,
                 ),
             ),
         )
         val pairingListeners = CopyOnWriteArrayList<(String?, String?) -> Unit>()
         val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
         val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
-        val validFromMs = AtomicLong(0L)
+        val currentScope = java.util.concurrent.atomic.AtomicReference<String?>("scope-A")
 
         val settings = Mockito.mock(
             AgentSettings::class.java,
@@ -531,7 +586,17 @@ class SocialScanOutageRetentionTest {
                 when (inv.method.name) {
                     "childId" -> currentChild.get()
                     "deviceId" -> currentDevice.get()
-                    "scanQueueValidFromMs" -> validFromMs.get()
+                    "pairingGenerationSync" -> currentScope.get() ?: "unpaired"
+                    "scanScopeSync" -> currentScope.get()
+                    "readScanScope" -> {
+                        val s = currentScope.get()
+                        if (currentChild.get() != null && currentDevice.get() != null && s != null) {
+                            AgentSettings.ScanScopeRead.Value(s)
+                        } else {
+                            AgentSettings.ScanScopeRead.Unpaired
+                        }
+                    }
+                    "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(false, 0L)
                     "addPairingListener" -> {
                         @Suppress("UNCHECKED_CAST")
                         pairingListeners += inv.getArgument<(String?, String?) -> Unit>(0)
@@ -544,6 +609,7 @@ class SocialScanOutageRetentionTest {
 
         val posts = AtomicInteger(0)
         val cancellations = AtomicInteger(0)
+        val cleanupJob = CompletableDeferred<Job>()
         val queue = newQueue(
             mockBatchApi { batch ->
                 posts.incrementAndGet()
@@ -552,15 +618,17 @@ class SocialScanOutageRetentionTest {
             dao,
             settingsOverride = settings,
             nowMs = nowMs,
-        ).also { it.retryCanceller = { cancellations.incrementAndGet() } }
+        ).also {
+            it.retryCanceller = { cancellations.incrementAndGet() }
+            it.onCleanupJobLaunched = { job -> cleanupJob.complete(job) }
+        }
 
         // 1. Live unpair fires pairing listener with (null, null) -> purges Child A rows immediately.
         currentChild.set(null)
         currentDevice.set(null)
+        currentScope.set(null)
         pairingListeners.forEach { it(null, null) }
-        withTimeout(2_000) {
-            while (dao.rows().isNotEmpty() || cancellations.get() == 0) yield()
-        }
+        withTimeout(2_000) { cleanupJob.await().join() }
         assertTrue("unpair listener must purge queued rows", dao.rows().isEmpty())
         assertTrue("unpair listener must cancel retries", cancellations.get() >= 1)
 
@@ -572,6 +640,8 @@ class SocialScanOutageRetentionTest {
                 text = "orphan row while unpaired",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs - 30_000L,
+                scanScope = "scope-A",
+                consentEpoch = 0L,
             ),
         )
         queue.flush()
@@ -579,11 +649,11 @@ class SocialScanOutageRetentionTest {
         assertTrue("unpaired flush must purge leftover rows", dao.rows().isEmpty())
 
         // 3. Cross-enrolment process-death guard: Child A row survived on disk, device was re-paired
-        // to Child B at `nowMs` (`scanQueueValidFromMs() == nowMs`), and Child B enqueues a fresh row.
+        // to Child B with a new opaque scanScope, and Child B enqueues a fresh row.
         // Only Child B's row may upload under Child B's identity.
         currentChild.set("child-B")
         currentDevice.set("device-B")
-        validFromMs.set(nowMs)
+        currentScope.set("scope-B")
         dao.insert(
             PendingScanEntity(
                 app = "whatsapp",
@@ -591,6 +661,8 @@ class SocialScanOutageRetentionTest {
                 text = "child A leftover",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs - 5_000L,
+                scanScope = "scope-A",
+                consentEpoch = 0L,
             ),
         )
         dao.insert(
@@ -600,6 +672,8 @@ class SocialScanOutageRetentionTest {
                 text = "child B fresh",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs + 1_000L,
+                scanScope = "scope-B",
+                consentEpoch = 0L,
             ),
         )
         val deliveredToChildB = mutableListOf<Pair<String, String>>()
@@ -617,14 +691,17 @@ class SocialScanOutageRetentionTest {
         assertTrue(dao.rows().isEmpty())
 
         // 4. Wiring check: AgentSettings.clearPairing and savePairing both cancel ScanFlushWorker retry
-        // and persist KEY_SCAN_CLEARED_AT_MS.
+        // and rotate/remove the separate opaque KEY_SCAN_SCOPE (never delegating to enrollmentKeySync).
         val settingsSource = resolveSourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
         val clearPairingBody = settingsSource.substringAfter("suspend fun clearPairing()").substringBefore("fun baseUrlSync()")
         val savePairingBody = settingsSource.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing()")
+        val readScanScopeBody = settingsSource.substringAfter("suspend fun readScanScope()").substringBefore("suspend fun readPersistedConsent()")
         assertTrue("clearPairing must cancel ScanFlushWorker retry", clearPairingBody.contains("ScanFlushWorker.cancelRetry(context)"))
-        assertTrue("clearPairing must record KEY_SCAN_CLEARED_AT_MS", clearPairingBody.contains("KEY_SCAN_CLEARED_AT_MS"))
+        assertTrue("clearPairing must remove KEY_SCAN_SCOPE", clearPairingBody.contains("it.remove(KEY_SCAN_SCOPE)"))
         assertTrue("savePairing must cancel ScanFlushWorker retry", savePairingBody.contains("ScanFlushWorker.cancelRetry(context)"))
-        assertTrue("savePairing must record KEY_SCAN_CLEARED_AT_MS", savePairingBody.contains("KEY_SCAN_CLEARED_AT_MS"))
+        assertTrue("savePairing must persist a fresh opaque KEY_SCAN_SCOPE", savePairingBody.contains("it[KEY_SCAN_SCOPE] = scanScope"))
+        assertTrue("readScanScope must use atomic CAS helper for legacy installs", readScanScopeBody.contains("applyLegacyScanScopeCas"))
+        assertFalse("readScanScope must never delegate to enrollmentKeySync", readScanScopeBody.contains("enrollmentKeySync"))
     }
 
     @Test
@@ -639,6 +716,8 @@ class SocialScanOutageRetentionTest {
                     text = "batch-428-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = 1L,
                 )
             },
         )
@@ -664,6 +743,21 @@ class SocialScanOutageRetentionTest {
                 }
             },
         )
+        val settings = Mockito.mock(
+            AgentSettings::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "childId" -> "child-outage"
+                    "deviceId" -> "device-outage"
+                    "pairingGenerationSync" -> "gen-default"
+                    "scanScopeSync" -> DEFAULT_SCOPE
+                    "readScanScope" -> AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE)
+                    "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
+                    "addPairingListener" -> null
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
 
         val calls = AtomicInteger(0)
         val retriesScheduled = AtomicInteger(0)
@@ -675,6 +769,7 @@ class SocialScanOutageRetentionTest {
             },
             dao,
             consentOverride = consent,
+            settingsOverride = settings,
             nowMs = nowMs,
         ).also {
             it.retryScheduler = { retriesScheduled.incrementAndGet() }
@@ -698,6 +793,8 @@ class SocialScanOutageRetentionTest {
                 text = "fresh-after-428",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs + 11_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = pauseEpoch.get(),
             ),
         )
         val delivered = mutableListOf<String>()
@@ -708,6 +805,7 @@ class SocialScanOutageRetentionTest {
             },
             dao,
             consentOverride = consent,
+            settingsOverride = settings,
             nowMs = nowMs + 12_000L,
         )
         freshQueue.flush()
@@ -729,6 +827,8 @@ class SocialScanOutageRetentionTest {
                     text = "healthy-$i",
                     source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                     createdAt = nowMs - 60_000L + i,
+                    scanScope = DEFAULT_SCOPE,
+                    consentEpoch = DEFAULT_CONSENT_EPOCH,
                 )
             },
         )
@@ -759,6 +859,8 @@ class SocialScanOutageRetentionTest {
                         text = "${change.name}-$i",
                         source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                         createdAt = nowMs - 60_000L + i,
+                        scanScope = "scope-A",
+                        consentEpoch = 1L,
                     )
                 },
             )
@@ -768,7 +870,7 @@ class SocialScanOutageRetentionTest {
             val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
             val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
             val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
-            val validFromMs = AtomicLong(0L)
+            val currentScope = java.util.concurrent.atomic.AtomicReference<String?>("scope-A")
 
             val consent = Mockito.mock(
                 ConsentState::class.java,
@@ -789,7 +891,16 @@ class SocialScanOutageRetentionTest {
                         "childId" -> currentChild.get()
                         "deviceId" -> currentDevice.get()
                         "pairingGenerationSync" -> pairingGen.get()
-                        "scanQueueValidFromMs" -> validFromMs.get()
+                        "scanScopeSync" -> currentScope.get()
+                        "readScanScope" -> {
+                            val s = currentScope.get()
+                            if (currentChild.get() != null && currentDevice.get() != null && s != null) {
+                                AgentSettings.ScanScopeRead.Value(s)
+                            } else {
+                                AgentSettings.ScanScopeRead.Unpaired
+                            }
+                        }
+                        "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
                         "addPairingListener" -> null
                         else -> Mockito.RETURNS_DEFAULTS.answer(inv)
                     }
@@ -817,13 +928,13 @@ class SocialScanOutageRetentionTest {
                                 currentChild.set(null)
                                 currentDevice.set(null)
                                 pairingGen.set("gen-2")
-                                validFromMs.set(nowMs)
+                                currentScope.set(null)
                             }
                             MidFlushChange.REPAIRED -> {
                                 currentChild.set("child-B")
                                 currentDevice.set("device-B")
                                 pairingGen.set("gen-2")
-                                validFromMs.set(nowMs)
+                                currentScope.set("scope-B")
                             }
                         }
                     }
@@ -850,6 +961,8 @@ class SocialScanOutageRetentionTest {
                         text = "fresh-${change.name}",
                         source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                         createdAt = nowMs + 1_000L,
+                        scanScope = requireNotNull(currentScope.get()),
+                        consentEpoch = pauseEpoch.get(),
                     ),
                 )
                 val delivered = mutableListOf<Pair<String, String>>()
@@ -882,7 +995,7 @@ class SocialScanOutageRetentionTest {
             val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
             val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
             val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
-            val validFromMs = AtomicLong(0L)
+            val currentScope = java.util.concurrent.atomic.AtomicReference<String?>("scope-A")
 
             val consent = Mockito.mock(
                 ConsentState::class.java,
@@ -905,7 +1018,16 @@ class SocialScanOutageRetentionTest {
                         "baseUrlSync" -> "https://api.staging.osratech.com"
                         "isPairedSync" -> currentDevice.get() != null
                         "pairingGenerationSync" -> pairingGen.get()
-                        "scanQueueValidFromMs" -> validFromMs.get()
+                        "scanScopeSync" -> currentScope.get()
+                        "readScanScope" -> {
+                            val s = currentScope.get()
+                            if (currentChild.get() != null && currentDevice.get() != null && s != null) {
+                                AgentSettings.ScanScopeRead.Value(s)
+                            } else {
+                                AgentSettings.ScanScopeRead.Unpaired
+                            }
+                        }
+                        "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
                         "addPairingListener" -> null
                         else -> Mockito.RETURNS_DEFAULTS.answer(inv)
                     }
@@ -983,44 +1105,47 @@ class SocialScanOutageRetentionTest {
             contextUploads.clear()
 
             // Hold the staged sink dispatch AFTER recordLine dequeues the post-context upload.
+            val dispatchJob = CompletableDeferred<Job>()
             val dispatchHeld = CompletableDeferred<Unit>()
             val releaseDispatch = CompletableDeferred<Unit>()
-            val dispatchFinished = CompletableDeferred<Unit>()
             queue.beforeContextUploadDispatch = {
+                dispatchJob.complete(currentCoroutineContext()[Job]!!)
                 dispatchHeld.complete(Unit)
                 releaseDispatch.await()
             }
 
-            queue.recordContextLine(
-                appKey = "whatsapp",
-                appPackage = "com.whatsapp",
-                sourceIdentity = "peer-1",
-                verifiedChatKey = "chat-1",
-                direction = Direction.INBOUND,
-                occurrenceId = "occ-after-$mode",
-                redactedText = "after line from old scope",
-                consentPaused = false,
-                observedAtElapsedMs = 2_500L,
-            )
-            withTimeout(2_000) { dispatchHeld.await() }
+            try {
+                queue.recordContextLine(
+                    appKey = "whatsapp",
+                    appPackage = "com.whatsapp",
+                    sourceIdentity = "peer-1",
+                    verifiedChatKey = "chat-1",
+                    direction = Direction.INBOUND,
+                    occurrenceId = "occ-after-$mode",
+                    redactedText = "after line from old scope",
+                    consentPaused = false,
+                    observedAtElapsedMs = 2_500L,
+                )
+                withTimeout(2_000) { dispatchHeld.await() }
 
-            // Rotate pairing or pause-and-resume consent BEFORE the held dispatch hits transport
-            // (without even relying on listener invalidation to prove sendContextUpload itself enforces origin equality).
-            if (mode == "pairing_rotated") {
-                currentChild.set("child-B")
-                currentDevice.set("device-B")
-                pairingGen.set("gen-2")
-                validFromMs.set(nowMs)
-            } else {
-                pauseEpoch.incrementAndGet()
-                pausedFlag.set(false)
-                resumedAt.set(nowMs)
+                // Rotate pairing or pause-and-resume consent BEFORE the held dispatch hits transport
+                // (without even relying on listener invalidation to prove sendContextUpload itself enforces origin equality).
+                if (mode == "pairing_rotated") {
+                    currentChild.set("child-B")
+                    currentDevice.set("device-B")
+                    pairingGen.set("gen-2")
+                    currentScope.set("scope-B")
+                } else {
+                    pauseEpoch.incrementAndGet()
+                    pausedFlag.set(false)
+                    resumedAt.set(nowMs)
+                }
+
+                releaseDispatch.complete(Unit)
+                withTimeout(2_000) { dispatchJob.await().join() }
+            } finally {
+                releaseDispatch.complete(Unit)
             }
-
-            releaseDispatch.complete(Unit)
-            // Schedule a no-op marker on Dispatchers.IO via a second held dispatch check or short wait.
-            kotlinx.coroutines.delay(150)
-            dispatchFinished.complete(Unit)
             assertEquals("$mode: held old-scope context upload must make ZERO transport calls after scope change", 0, contextUploads.size)
 
             // Fresh in-scope upload under the new pairing / new consent epoch succeeds cleanly.
@@ -1082,6 +1207,8 @@ class SocialScanOutageRetentionTest {
                 text = "unknown-1",
                 source = ScanQueuePolicy.SOURCE_SCREEN,
                 createdAt = nowMs - 60_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = 1L,
             ),
             PendingScanEntity(
                 id = 2L,
@@ -1090,6 +1217,8 @@ class SocialScanOutageRetentionTest {
                 text = "unknown-2",
                 source = ScanQueuePolicy.SOURCE_SCREEN,
                 createdAt = nowMs - 59_000L,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = 1L,
             ),
         )
         for (i in 3..52) {
@@ -1100,6 +1229,8 @@ class SocialScanOutageRetentionTest {
                 text = "later-$i",
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 createdAt = nowMs - 58_000L + i,
+                scanScope = DEFAULT_SCOPE,
+                consentEpoch = 1L,
             )
         }
         val dao = SqlParityPendingScanDao(initialRows = rows)
@@ -1128,14 +1259,23 @@ class SocialScanOutageRetentionTest {
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.contactAllowlist()).thenReturn(listOf("+15559999999"))
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
-        val settings = Mockito.mock(AgentSettings::class.java).also {
-            Mockito.`when`(it.childId()).thenReturn("child-A")
-            Mockito.`when`(it.deviceId()).thenReturn("device-A")
-            Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-            Mockito.`when`(it.isPairedSync()).thenReturn(true)
-            Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
-            Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
-        }
+        val settings = Mockito.mock(
+            AgentSettings::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "childId" -> "child-A"
+                    "deviceId" -> "device-A"
+                    "baseUrlSync" -> "https://api.staging.osratech.com"
+                    "isPairedSync" -> true
+                    "pairingGenerationSync" -> "gen-1"
+                    "scanScopeSync" -> DEFAULT_SCOPE
+                    "readScanScope" -> AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE)
+                    "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
+                    "addPairingListener" -> null
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
 
         val alertCalls = AtomicInteger(0)
         val contextCalls = AtomicInteger(0)
@@ -1191,7 +1331,8 @@ class SocialScanOutageRetentionTest {
     @Test
     fun `expiry timer delivers once under unchanged authorized scope with suspension after dequeue, sends zero on invalidation, and superseded timer cannot cancel replacement`() = runBlocking {
         // 1. Positive control: actual timer wakeup, unchanged authorized scope, no subsequent line,
-        // actual suspension after dequeue -> exactly 1 fake context send.
+        // actual suspension after dequeue -> timer job completes normally with zero cancellation/error
+        // and delivers exactly 1 fake context send.
         run {
             val nowMs = 1_700_000_000_000L
             val dao = SqlParityPendingScanDao()
@@ -1206,7 +1347,9 @@ class SocialScanOutageRetentionTest {
                 Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
                 Mockito.`when`(it.isPairedSync()).thenReturn(true)
                 Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
-                Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+                Mockito.`when`(it.scanScopeSync()).thenReturn(DEFAULT_SCOPE)
+                Mockito.`when`(it.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE))
+                Mockito.`when`(it.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(false, 1L))
             }
             val rules = Mockito.mock(RuleRepository::class.java)
             Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
@@ -1233,9 +1376,11 @@ class SocialScanOutageRetentionTest {
                 },
             )
 
-            // Clock is 10 ms before POST_WINDOW_MS deadline (observedAt = 0L, expiresAt = 600_000L),
-            // so rescheduleContextExpiryLocked schedules a real 10 ms timer without a 10-minute wait.
-            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 10L)
+            // Clock is 40 ms before POST_WINDOW_MS deadline (observedAt = 0L, expiresAt = 600_000L),
+            // so rescheduleContextExpiryLocked schedules a real 40 ms timer without a 10-minute wait.
+            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 40L)
+            val timerJob = CompletableDeferred<Job>()
+            val timerCause = CompletableDeferred<Throwable?>()
             val dispatchEntered = CompletableDeferred<Unit>()
             val releaseDispatch = CompletableDeferred<Unit>()
             val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
@@ -1245,64 +1390,79 @@ class SocialScanOutageRetentionTest {
                 it.retryScheduler = {}
                 it.retryCanceller = {}
                 it.drainExpiredContext = { now ->
+                    val hadPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
                     it.contextBuffer.drainExpired(now)
-                    listOf(
-                        MessageContextBuffer.ContextUpload(
-                            receipt = "rcpt-timer-pos",
-                            before = emptyList(),
-                            after = listOf(MessageContextBuffer.ContextLine("expired tail", Direction.INBOUND)),
-                            closed = true,
-                            pairingGeneration = "gen-1",
-                        ),
-                    )
+                    val stillPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
+                    if (hadPending && !stillPending) {
+                        listOf(
+                            MessageContextBuffer.ContextUpload(
+                                receipt = "rcpt-timer-pos",
+                                before = emptyList(),
+                                after = listOf(MessageContextBuffer.ContextLine("expired tail", Direction.INBOUND)),
+                                closed = true,
+                                pairingGeneration = "gen-1",
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
                 it.beforeContextUploadDispatch = {
+                    val job = currentCoroutineContext()[Job]!!
+                    job.invokeOnCompletion { cause -> timerCause.complete(cause) }
+                    timerJob.complete(job)
                     dispatchEntered.complete(Unit)
                     yield()
                     releaseDispatch.await()
                 }
             }
 
-            // Record flagged line ONLY (no before line -> flush emits 0 initial uploads and opens
-            // pending post-context window; NO subsequent line is ever sent).
-            queue.recordContextLine(
-                appKey = "whatsapp",
-                appPackage = "com.whatsapp",
-                sourceIdentity = "peer-timer",
-                verifiedChatKey = "chat-timer",
-                direction = Direction.INBOUND,
-                occurrenceId = "occ-timer-pos",
-                redactedText = "flagged timer line",
-                consentPaused = false,
-                observedAtElapsedMs = 0L,
-            )
-            assertTrue(
-                queue.enqueueDurable(
-                    app = "whatsapp",
-                    contact = "Peer",
-                    text = "flagged timer line",
-                    nowMs = nowMs - 1_000L,
-                    source = ScanQueuePolicy.SOURCE_SCREEN,
+            try {
+                // Record flagged line ONLY (no before line -> flush emits 0 initial uploads and opens
+                // pending post-context window; NO subsequent line is ever sent).
+                queue.recordContextLine(
+                    appKey = "whatsapp",
+                    appPackage = "com.whatsapp",
+                    sourceIdentity = "peer-timer",
+                    verifiedChatKey = "chat-timer",
+                    direction = Direction.INBOUND,
                     occurrenceId = "occ-timer-pos",
-                ),
-            )
-            // Advance elapsed to expiry right as timer runs after flush schedules the 10 ms timer.
-            queue.flush()
-            assertEquals("no initial upload before timer fires", 0, contextUploads.size)
-            elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
+                    redactedText = "flagged timer line",
+                    consentPaused = false,
+                    observedAtElapsedMs = 0L,
+                )
+                assertTrue(
+                    queue.enqueueDurable(
+                        app = "whatsapp",
+                        contact = "Peer",
+                        text = "flagged timer line",
+                        nowMs = nowMs - 1_000L,
+                        source = ScanQueuePolicy.SOURCE_SCREEN,
+                        occurrenceId = "occ-timer-pos",
+                    ),
+                )
+                // Advance elapsed to expiry right as timer runs after flush schedules the 10 ms timer.
+                queue.flush()
+                assertEquals("no initial upload before timer fires", 0, contextUploads.size)
+                elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
 
-            withTimeout(2_000) { dispatchEntered.await() }
-            releaseDispatch.complete(Unit)
-            withTimeout(2_000) {
-                while (contextUploads.isEmpty()) yield()
+                withTimeout(2_000) { dispatchEntered.await() }
+                releaseDispatch.complete(Unit)
+                withTimeout(2_000) { timerJob.await().join() }
+                assertNull(
+                    "positive timer job must complete normally without cancellation or failure",
+                    withTimeout(2_000) { timerCause.await() },
+                )
+                assertEquals("positive timer control must send exactly 1 upload", 1, contextUploads.size)
+                assertEquals("rcpt-timer-pos", contextUploads.single().receipt)
+                assertEquals("device-A", contextUploads.single().deviceId)
+            } finally {
+                releaseDispatch.complete(Unit)
             }
-            assertEquals("positive timer control must send exactly 1 upload", 1, contextUploads.size)
-            assertEquals("rcpt-timer-pos", contextUploads.single().receipt)
-            assertEquals("device-A", contextUploads.single().deviceId)
         }
 
         // 2. Invalidation control on actual timer path: pairing rotated or consent pause-resumed
-        // during suspension after dequeue -> 0 transport sends.
+        // during suspension after dequeue -> timer job completes with 0 transport sends.
         for (mode in listOf("timer_pairing_rotated", "timer_consent_pause_resume")) {
             val nowMs = 1_700_000_000_000L
             val dao = SqlParityPendingScanDao()
@@ -1311,6 +1471,7 @@ class SocialScanOutageRetentionTest {
             val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
             val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
             val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
+            val currentScope = java.util.concurrent.atomic.AtomicReference<String?>("scope-A")
 
             val consent = Mockito.mock(
                 ConsentState::class.java,
@@ -1333,7 +1494,16 @@ class SocialScanOutageRetentionTest {
                         "baseUrlSync" -> "https://api.staging.osratech.com"
                         "isPairedSync" -> currentDevice.get() != null
                         "pairingGenerationSync" -> pairingGen.get()
-                        "scanQueueValidFromMs" -> 0L
+                        "scanScopeSync" -> currentScope.get()
+                        "readScanScope" -> {
+                            val s = currentScope.get()
+                            if (currentChild.get() != null && currentDevice.get() != null && s != null) {
+                                AgentSettings.ScanScopeRead.Value(s)
+                            } else {
+                                AgentSettings.ScanScopeRead.Unpaired
+                            }
+                        }
+                        "readPersistedConsent" -> AgentSettings.PersistedConsentRead.Value(pausedFlag.get(), pauseEpoch.get())
                         "addPairingListener" -> null
                         else -> Mockito.RETURNS_DEFAULTS.answer(inv)
                     }
@@ -1364,7 +1534,8 @@ class SocialScanOutageRetentionTest {
                 },
             )
 
-            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 10L)
+            val elapsed = AtomicLong(MessageContextBuffer.POST_WINDOW_MS - 40L)
+            val timerJob = CompletableDeferred<Job>()
             val dispatchEntered = CompletableDeferred<Unit>()
             val releaseDispatch = CompletableDeferred<Unit>()
             val queue = SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent).also {
@@ -1374,65 +1545,77 @@ class SocialScanOutageRetentionTest {
                 it.retryScheduler = {}
                 it.retryCanceller = {}
                 it.drainExpiredContext = { now ->
+                    val hadPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
                     it.contextBuffer.drainExpired(now)
-                    listOf(
-                        MessageContextBuffer.ContextUpload(
-                            receipt = "rcpt-$mode",
-                            before = emptyList(),
-                            after = listOf(MessageContextBuffer.ContextLine("stale timer tail", Direction.INBOUND)),
-                            closed = true,
-                            pairingGeneration = "gen-1",
-                        ),
-                    )
+                    val stillPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
+                    if (hadPending && !stillPending) {
+                        listOf(
+                            MessageContextBuffer.ContextUpload(
+                                receipt = "rcpt-$mode",
+                                before = emptyList(),
+                                after = listOf(MessageContextBuffer.ContextLine("stale timer tail", Direction.INBOUND)),
+                                closed = true,
+                                pairingGeneration = "gen-1",
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
                 it.beforeContextUploadDispatch = {
+                    timerJob.complete(currentCoroutineContext()[Job]!!)
                     dispatchEntered.complete(Unit)
                     yield()
                     releaseDispatch.await()
                 }
             }
 
-            queue.recordContextLine(
-                appKey = "whatsapp",
-                appPackage = "com.whatsapp",
-                sourceIdentity = "peer-timer-inv",
-                verifiedChatKey = "chat-timer-inv",
-                direction = Direction.INBOUND,
-                occurrenceId = "occ-$mode",
-                redactedText = "flagged timer invalidation",
-                consentPaused = false,
-                observedAtElapsedMs = 0L,
-            )
-            assertTrue(
-                queue.enqueueDurable(
-                    app = "whatsapp",
-                    contact = "Peer",
-                    text = "flagged timer invalidation",
-                    nowMs = nowMs - 1_000L,
-                    source = ScanQueuePolicy.SOURCE_SCREEN,
+            try {
+                queue.recordContextLine(
+                    appKey = "whatsapp",
+                    appPackage = "com.whatsapp",
+                    sourceIdentity = "peer-timer-inv",
+                    verifiedChatKey = "chat-timer-inv",
+                    direction = Direction.INBOUND,
                     occurrenceId = "occ-$mode",
-                ),
-            )
-            queue.flush()
-            elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
-            withTimeout(2_000) { dispatchEntered.await() }
+                    redactedText = "flagged timer invalidation",
+                    consentPaused = false,
+                    observedAtElapsedMs = 0L,
+                )
+                assertTrue(
+                    queue.enqueueDurable(
+                        app = "whatsapp",
+                        contact = "Peer",
+                        text = "flagged timer invalidation",
+                        nowMs = nowMs - 1_000L,
+                        source = ScanQueuePolicy.SOURCE_SCREEN,
+                        occurrenceId = "occ-$mode",
+                    ),
+                )
+                queue.flush()
+                elapsed.set(MessageContextBuffer.POST_WINDOW_MS + 1L)
+                withTimeout(2_000) { dispatchEntered.await() }
 
-            if (mode == "timer_pairing_rotated") {
-                currentChild.set("child-B")
-                currentDevice.set("device-B")
-                pairingGen.set("gen-2")
-            } else {
-                pauseEpoch.incrementAndGet()
-                pausedFlag.set(false)
+                if (mode == "timer_pairing_rotated") {
+                    currentChild.set("child-B")
+                    currentDevice.set("device-B")
+                    pairingGen.set("gen-2")
+                    currentScope.set("scope-B")
+                } else {
+                    pauseEpoch.incrementAndGet()
+                    pausedFlag.set(false)
+                }
+                releaseDispatch.complete(Unit)
+                withTimeout(2_000) { timerJob.await().join() }
+                assertEquals("$mode: invalidated timer upload must send 0 times", 0, contextUploads.size)
+            } finally {
+                releaseDispatch.complete(Unit)
             }
-            releaseDispatch.complete(Unit)
-            kotlinx.coroutines.delay(150)
-            assertEquals("$mode: invalidated timer upload must send 0 times", 0, contextUploads.size)
         }
 
         // 3. Superseded timer control: Timer A wakes past delay(), gets superseded by Timer B before
-        // acquiring contextLock -> Timer A must NOT cancel Timer B and must emit 0 sends; Timer B
-        // stays active and delivers its 1 authorized send.
+        // acquiring contextLock -> Timer A completes cleanly with 0 drains/sends and must NOT cancel
+        // Timer B; Timer B completes normally without cancellation/failure and delivers its 1 upload.
         run {
             val nowMs = 1_700_000_000_000L
             val dao = SqlParityPendingScanDao()
@@ -1447,7 +1630,9 @@ class SocialScanOutageRetentionTest {
                 Mockito.`when`(it.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
                 Mockito.`when`(it.isPairedSync()).thenReturn(true)
                 Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-1")
-                Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+                Mockito.`when`(it.scanScopeSync()).thenReturn(DEFAULT_SCOPE)
+                Mockito.`when`(it.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE))
+                Mockito.`when`(it.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(false, 1L))
             }
             val rules = Mockito.mock(RuleRepository::class.java)
             Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
@@ -1481,6 +1666,11 @@ class SocialScanOutageRetentionTest {
             val releaseTimerA = CountDownLatch(1)
             val timerBWoke = CountDownLatch(1)
             val releaseTimerB = CountDownLatch(1)
+            val timerAJob = CompletableDeferred<Job>()
+            val timerBJob = CompletableDeferred<Job>()
+            val timerBCause = CompletableDeferred<Throwable?>()
+            val timerAReleasedInTime = CompletableDeferred<Boolean>()
+            val timerBReleasedInTime = CompletableDeferred<Boolean>()
             val lockHookCalls = AtomicInteger(0)
             val drainCalls = AtomicInteger(0)
 
@@ -1491,102 +1681,121 @@ class SocialScanOutageRetentionTest {
                 it.retryScheduler = {}
                 it.retryCanceller = {}
                 it.beforeExpiryTimerLock = {
+                    val job = currentCoroutineContext()[Job]!!
                     when (lockHookCalls.incrementAndGet()) {
                         1 -> {
                             // Hold Timer A right before synchronized(contextLock) while Timer B replaces it.
+                            timerAJob.complete(job)
                             timerAWoke.countDown()
-                            releaseTimerA.await(5, TimeUnit.SECONDS)
+                            timerAReleasedInTime.complete(releaseTimerA.await(5, TimeUnit.SECONDS))
                         }
                         2 -> {
                             // Hold Timer B until after superseded Timer A has finished exiting.
+                            job.invokeOnCompletion { cause -> timerBCause.complete(cause) }
+                            timerBJob.complete(job)
                             timerBWoke.countDown()
-                            releaseTimerB.await(5, TimeUnit.SECONDS)
+                            timerBReleasedInTime.complete(releaseTimerB.await(5, TimeUnit.SECONDS))
                         }
                     }
                 }
                 it.drainExpiredContext = { now ->
-                    val call = drainCalls.incrementAndGet()
+                    val hadPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
                     it.contextBuffer.drainExpired(now)
-                    listOf(
-                        MessageContextBuffer.ContextUpload(
-                            receipt = "rcpt-replacement-$call",
-                            before = emptyList(),
-                            after = listOf(MessageContextBuffer.ContextLine("replacement tail", Direction.INBOUND)),
-                            closed = true,
-                            pairingGeneration = "gen-1",
-                        ),
-                    )
+                    val stillPending = it.contextBuffer.nextExpiryDelayMs(0L) != null
+                    if (hadPending && !stillPending) {
+                        val call = drainCalls.incrementAndGet()
+                        listOf(
+                            MessageContextBuffer.ContextUpload(
+                                receipt = "rcpt-replacement-$call",
+                                before = emptyList(),
+                                after = listOf(MessageContextBuffer.ContextLine("replacement tail", Direction.INBOUND)),
+                                closed = true,
+                                pairingGeneration = "gen-1",
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
             }
 
-            // Launch Timer A (10 ms delay on window A: observedAt = 0, expiresAt = POST_WINDOW_MS).
-            queue.recordContextLine(
-                appKey = "whatsapp",
-                appPackage = "com.whatsapp",
-                sourceIdentity = "peer-sup-a",
-                verifiedChatKey = "chat-sup-a",
-                direction = Direction.INBOUND,
-                occurrenceId = "occ-sup-a",
-                redactedText = "flagged A",
-                consentPaused = false,
-                observedAtElapsedMs = 0L,
-            )
-            assertTrue(
-                queue.enqueueDurable(
-                    app = "whatsapp",
-                    contact = "Peer A",
-                    text = "flagged A",
-                    nowMs = nowMs - 2_000L,
-                    source = ScanQueuePolicy.SOURCE_SCREEN,
+            try {
+                // Launch Timer A (10 ms delay on window A: observedAt = 0, expiresAt = POST_WINDOW_MS).
+                queue.recordContextLine(
+                    appKey = "whatsapp",
+                    appPackage = "com.whatsapp",
+                    sourceIdentity = "peer-sup-a",
+                    verifiedChatKey = "chat-sup-a",
+                    direction = Direction.INBOUND,
                     occurrenceId = "occ-sup-a",
-                ),
-            )
-            queue.flush()
-            assertTrue("Timer A must wake before lock", timerAWoke.await(2, TimeUnit.SECONDS))
+                    redactedText = "flagged A",
+                    consentPaused = false,
+                    observedAtElapsedMs = 0L,
+                )
+                assertTrue(
+                    queue.enqueueDurable(
+                        app = "whatsapp",
+                        contact = "Peer A",
+                        text = "flagged A",
+                        nowMs = nowMs - 2_000L,
+                        source = ScanQueuePolicy.SOURCE_SCREEN,
+                        occurrenceId = "occ-sup-a",
+                    ),
+                )
+                queue.flush()
+                assertTrue("Timer A must wake before lock", timerAWoke.await(2, TimeUnit.SECONDS))
 
-            // Supersede Timer A with Timer B on window B (observedAt = POST_WINDOW_MS + 10 expires window A,
-            // window B expires at 2*POST_WINDOW_MS + 10 -> 10 ms timer delay).
-            val windowBStart = MessageContextBuffer.POST_WINDOW_MS + 10L
-            elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS - 10L)
-            queue.recordContextLine(
-                appKey = "whatsapp",
-                appPackage = "com.whatsapp",
-                sourceIdentity = "peer-sup-b",
-                verifiedChatKey = "chat-sup-b",
-                direction = Direction.INBOUND,
-                occurrenceId = "occ-sup-b",
-                redactedText = "flagged B",
-                consentPaused = false,
-                observedAtElapsedMs = windowBStart,
-            )
-            assertTrue(
-                queue.enqueueDurable(
-                    app = "whatsapp",
-                    contact = "Peer B",
-                    text = "flagged B",
-                    nowMs = nowMs - 1_000L,
-                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                // Supersede Timer A with Timer B on window B (observedAt = POST_WINDOW_MS + 10 expires window A,
+                // window B expires at 2*POST_WINDOW_MS + 10 -> 10 ms timer delay).
+                val windowBStart = MessageContextBuffer.POST_WINDOW_MS + 10L
+                elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS - 10L)
+                queue.recordContextLine(
+                    appKey = "whatsapp",
+                    appPackage = "com.whatsapp",
+                    sourceIdentity = "peer-sup-b",
+                    verifiedChatKey = "chat-sup-b",
+                    direction = Direction.INBOUND,
                     occurrenceId = "occ-sup-b",
-                ),
-            )
-            queue.flush()
-            assertTrue("Replacement Timer B must wake", timerBWoke.await(2, TimeUnit.SECONDS))
+                    redactedText = "flagged B",
+                    consentPaused = false,
+                    observedAtElapsedMs = windowBStart,
+                )
+                assertTrue(
+                    queue.enqueueDurable(
+                        app = "whatsapp",
+                        contact = "Peer B",
+                        text = "flagged B",
+                        nowMs = nowMs - 1_000L,
+                        source = ScanQueuePolicy.SOURCE_SCREEN,
+                        occurrenceId = "occ-sup-b",
+                    ),
+                )
+                queue.flush()
+                assertTrue("Replacement Timer B must wake", timerBWoke.await(2, TimeUnit.SECONDS))
 
-            // Release superseded Timer A while Timer B is still held -> Timer A must exit with 0 drains/sends
-            // and must NOT cancel replacement Timer B.
-            releaseTimerA.countDown()
-            kotlinx.coroutines.delay(100)
-            assertEquals("superseded Timer A must not drain or send", 0, drainCalls.get())
-            assertEquals("superseded Timer A must send 0 uploads", 0, contextUploads.size)
+                // Release superseded Timer A while Timer B is still held -> Timer A must finish with 0
+                // drains/sends and must NOT cancel replacement Timer B.
+                releaseTimerA.countDown()
+                withTimeout(2_000) { timerAJob.await().join() }
+                assertTrue("Timer A latch must be released before timeout", withTimeout(2_000) { timerAReleasedInTime.await() })
+                assertEquals("superseded Timer A must not drain or send", 0, drainCalls.get())
+                assertEquals("superseded Timer A must send 0 uploads", 0, contextUploads.size)
 
-            // Now release replacement Timer B -> it must remain uncancelled and deliver its 1 authorized upload.
-            elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS + 10L)
-            releaseTimerB.countDown()
-            withTimeout(2_000) {
-                while (contextUploads.isEmpty()) yield()
+                // Now release replacement Timer B -> it must complete normally and deliver its 1 upload.
+                elapsed.set(windowBStart + MessageContextBuffer.POST_WINDOW_MS + 10L)
+                releaseTimerB.countDown()
+                withTimeout(2_000) { timerBJob.await().join() }
+                assertTrue("Timer B latch must be released before timeout", withTimeout(2_000) { timerBReleasedInTime.await() })
+                assertNull(
+                    "replacement Timer B must complete normally without cancellation or failure",
+                    withTimeout(2_000) { timerBCause.await() },
+                )
+                assertEquals("replacement Timer B must remain uncancelled and send exactly 1 upload", 1, contextUploads.size)
+                assertEquals("rcpt-replacement-1", contextUploads.single().receipt)
+            } finally {
+                releaseTimerA.countDown()
+                releaseTimerB.countDown()
             }
-            assertEquals("replacement Timer B must remain uncancelled and send exactly 1 upload", 1, contextUploads.size)
-            assertEquals("rcpt-replacement-1", contextUploads.single().receipt)
         }
     }
 
@@ -1604,17 +1813,23 @@ class SocialScanOutageRetentionTest {
         settingsOverride: AgentSettings? = null,
         nowMs: Long = System.currentTimeMillis(),
     ): SocialScanQueue = runBlocking {
+        val consent = consentOverride ?: Mockito.mock(ConsentState::class.java).also {
+            Mockito.`when`(it.isPaused()).thenReturn(false)
+            Mockito.`when`(it.pauseEpoch()).thenReturn(DEFAULT_CONSENT_EPOCH)
+            Mockito.`when`(it.resumedAtMs()).thenReturn(0L)
+        }
         val settings = settingsOverride ?: Mockito.mock(AgentSettings::class.java).also {
             Mockito.`when`(it.childId()).thenReturn("child-outage")
             Mockito.`when`(it.deviceId()).thenReturn("device-outage")
-            Mockito.`when`(it.scanQueueValidFromMs()).thenReturn(0L)
+            Mockito.`when`(it.pairingGenerationSync()).thenReturn("gen-default")
+            Mockito.`when`(it.scanScopeSync()).thenReturn(DEFAULT_SCOPE)
+            Mockito.`when`(it.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value(DEFAULT_SCOPE))
+            Mockito.`when`(it.readPersistedConsent()).thenReturn(
+                AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = DEFAULT_CONSENT_EPOCH),
+            )
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         val context = Mockito.mock(Context::class.java)
-        val consent = consentOverride ?: Mockito.mock(ConsentState::class.java).also {
-            Mockito.`when`(it.isPaused()).thenReturn(false)
-            Mockito.`when`(it.resumedAtMs()).thenReturn(0L)
-        }
         SocialScanQueue(api, settings, rules, dao, context, consent).also {
             it.wallClock = { nowMs }
             it.retryScheduler = {}
@@ -1644,7 +1859,7 @@ class SocialScanOutageRetentionTest {
         error("Could not locate $relativePath from ${System.getProperty("user.dir")}")
     }
 
-    /** Mirrors the exact Room SQL queries in `PendingScanDao` (`Daos.kt:187-200`). */
+    /** Mirrors the exact Room SQL queries in `PendingScanDao` (`Daos.kt`). */
     private class SqlParityPendingScanDao(
         initialRows: List<PendingScanEntity> = emptyList(),
     ) : PendingScanDao {
@@ -1666,6 +1881,13 @@ class SocialScanOutageRetentionTest {
         override suspend fun oldest(limit: Int): List<PendingScanEntity> =
             synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
 
+        override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> =
+            synchronized(data) {
+                data.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }
+                    .sortedBy { it.createdAt }
+                    .take(limit)
+            }
+
         override suspend fun delete(id: Long) {
             synchronized(data) { data.removeAll { it.id == id } }
         }
@@ -1685,6 +1907,17 @@ class SocialScanOutageRetentionTest {
             before - data.size
         }
 
+        override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.scanScope != scanScope || it.consentEpoch != consentEpoch }
+            before - data.size
+        }
+
         fun rows(): List<PendingScanEntity> = synchronized(data) { data.toList() }
+    }
+
+    companion object {
+        private const val DEFAULT_SCOPE = "scope-default"
+        private const val DEFAULT_CONSENT_EPOCH = 0L
     }
 }

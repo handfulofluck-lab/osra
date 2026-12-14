@@ -21,9 +21,10 @@ class ScanDedupeTracker {
         source: String,
         occurrenceId: String?,
         userId: Int = 0,
+        scanScope: String = "",
     ): Boolean {
         prune(nowMs)
-        val receipts = recent[canonicalHash(app, contact, text, userId)].orEmpty()
+        val receipts = recent[canonicalHash(app, contact, text, userId, scanScope)].orEmpty()
         if (occurrenceId == null && receipts.any { it.source == source }) return false
         if (occurrenceId != null && receipts.any { it.source == source && it.occurrenceId == occurrenceId }) return false
         if (occurrenceId == null) {
@@ -47,9 +48,10 @@ class ScanDedupeTracker {
         source: String,
         occurrenceId: String?,
         userId: Int = 0,
+        scanScope: String = "",
     ) {
         prune(nowMs)
-        val hash = canonicalHash(app, contact, text, userId)
+        val hash = canonicalHash(app, contact, text, userId, scanScope)
         val receipts = recent[hash].orEmpty().toMutableList()
         receipts += Receipt(source, occurrenceId, nowMs)
         recent.remove(hash)
@@ -70,8 +72,16 @@ class ScanDedupeTracker {
         recent.clear()
     }
 
-    private fun canonicalHash(app: String, contact: String?, text: String, userId: Int = 0): String =
-        SocialScanQueue.dedupeHash(app, contact?.trim(), text.trim().replace(Regex("\\s+"), " "), userId)
+    private fun canonicalHash(
+        app: String,
+        contact: String?,
+        text: String,
+        userId: Int = 0,
+        scanScope: String = "",
+    ): String {
+        val scopedApp = if (scanScope.isEmpty()) app else "$scanScope\u0000$app"
+        return SocialScanQueue.dedupeHash(scopedApp, contact?.trim(), text.trim().replace(Regex("\\s+"), " "), userId)
+    }
 
     companion object {
         const val DEDUPE_WINDOW_MS: Long = SocialScanQueue.DEDUPE_WINDOW_MS
