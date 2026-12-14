@@ -72,6 +72,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0063](0063-foreground-website-alert-and-rule-action.md) | Classify consented Android foreground hostnames and apply an alert action through the existing per-child web rules | proposed |
 | [0064](0064-persistent-capture-state.md) | Visible-chat redraw suppression restores bounded keyed occurrence state before capture; permanent queue markers remain limited to unique SMS and timestamped-notification IDs | accepted |
 | [0065](0065-android-search-in-both-editions.md) | Full and Play use shared Android search capture. R6 verifies both editions, and Play release beyond internal testing requires approval of the updated disclosure | accepted |
+| [0066](0066-social-monitoring-origin.md) | A server-owned `socialMonitoringOrigin` (`seeded`, `submitted`, `unknown`) decides whether setup may preselect monitored apps; only an explicit, revision-checked selection write marks a choice, and legacy rows stay unknown without backfill | proposed |
 
 ## Writing a new ADR
 
