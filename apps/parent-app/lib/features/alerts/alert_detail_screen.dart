@@ -512,7 +512,14 @@ class AlertDetailScreen extends ConsumerWidget {
     // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
     // (a new revision) reaches the search-words section; the passed-in alert stays the
     // loading/error/not-found fallback.
+    // #1905: prefer a newer group after a review conflict, never an older cached page.
+    final refreshed = remoteAlert.valueOrNull?.alert;
+    final newerGroup = initialAlert?.isSocialAlert == true &&
+        refreshed != null &&
+        refreshed.id == initialAlert!.id &&
+        refreshed.attemptCount > initialAlert!.attemptCount;
     final alertAsync = initialAlert != null &&
+            !newerGroup &&
             initialAlert!.category != 'app_blocked' &&
             !isFlaggedSearchAlert(initialAlert!)
         ? AsyncValue<AlertLookupResult>.data(
@@ -946,7 +953,7 @@ class _SocialAlertDetailBodyState
             availability != SocialPreviewAvailability.noPermission &&
             availability != SocialPreviewAvailability.expired) ...[
           const SizedBox(height: AppSpace.lg),
-          SocialVoteControls(eventId: latestSourceEventId),
+          SocialVoteControls(eventId: latestSourceEventId, reviewAlert: alert),
         ],
         const SizedBox(height: AppSpace.lg),
         const Divider(),
@@ -1401,7 +1408,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         if (voteEventId != null &&
             voteAvailability != SocialPreviewAvailability.noPermission &&
             voteAvailability != SocialPreviewAvailability.expired) ...[
-          SocialVoteControls(eventId: voteEventId),
+          SocialVoteControls(eventId: voteEventId, reviewAlert: alert),
           const SizedBox(height: AppSpace.lg),
         ] else if (!isAccessRequestAlert(alert) &&
             !((timeRequestActionsEnabled || alert.timeRequestExpired) &&

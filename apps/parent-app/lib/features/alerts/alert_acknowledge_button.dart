@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,7 @@ import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/social_provider.dart';
 
 /// How long \"Undo\" stays offered after Mark as reviewed before the server is told (#1562).
 const Duration kAckUndoWindow = Duration(seconds: 4);
@@ -22,13 +24,35 @@ const Duration kAckAccessibleUndoWindow = Duration(seconds: 30);
 /// (#1515, #1292).
 Future<void> acknowledgeAlertOnServer(
   ProviderContainer container,
-  String alertId,
-) async {
-  await container.read(apiClientProvider).raw.post('/v1/alerts/$alertId/ack');
+  Alert alert, {
+  bool Function()? isCurrent,
+}) async {
+  final alertId = alert.id;
+  try {
+    await container.read(apiClientProvider).raw.post(
+          '/v1/alerts/$alertId/ack',
+          data: alert.isSocialAlert ? {'seenCount': alert.attemptCount} : null,
+        );
+  } on DioException catch (e) {
+    if (isCurrent?.call() == false) return;
+    if (alert.isSocialAlert && e.response?.statusCode == 409) {
+      // #1905: a newer line needs review. Refresh without recording any local clearance.
+      container.invalidate(socialEventsProvider(alert.childId));
+      _refreshAlertCaches(container, alertId);
+    }
+    rethrow;
+  }
+  // A sign-out during the write must not publish the old parent's response
+  // to the next session's caches.
+  if (isCurrent?.call() == false) return;
   container.read(lastAcknowledgedAlertProvider.notifier).update(
         (prev) => (alertId: alertId, seq: (prev?.seq ?? 0) + 1),
       );
   container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+  _refreshAlertCaches(container, alertId);
+}
+
+void _refreshAlertCaches(ProviderContainer container, String alertId) {
   container.invalidate(alertByIdProvider(alertId));
   container.invalidate(unacknowledgedAlertsProvider);
   container.invalidate(unacknowledgedCountProvider);
@@ -69,7 +93,9 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
   @override
   void didUpdateWidget(AlertAcknowledgeButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.alert.id != widget.alert.id) {
+    if (oldWidget.alert.id != widget.alert.id ||
+        (widget.alert.isSocialAlert &&
+            oldWidget.alert.attemptCount != widget.alert.attemptCount)) {
       _acknowledged = widget.alert.acknowledged;
       _saving = false;
     } else if (widget.alert.acknowledged && !_acknowledged) {
@@ -84,7 +110,8 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
   Future<void> _acknowledge() async {
     if (_saving || _acknowledged || widget.alert.acknowledged) return;
     final l10n = context.l10n;
-    final alertId = widget.alert.id;
+    final alert = widget.alert;
+    final alertId = alert.id;
     final override = widget.onAckOverride;
     final onAcknowledged = widget.onAcknowledged;
     final container = override == null
@@ -98,13 +125,14 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
         if (override != null) {
           await override();
         } else {
-          await acknowledgeAlertOnServer(container!, alertId);
+          await acknowledgeAlertOnServer(container!, alert);
         }
         onAcknowledged?.call();
       } catch (e) {
         if (mounted) setState(() => _acknowledged = false);
         messenger?.showSnackBar(SnackBar(
-          content: Text(friendlyErrorText(l10n, e, () => l10n.acknowledgeFailed)),
+          content:
+              Text(friendlyErrorText(l10n, e, () => l10n.acknowledgeFailed)),
         ));
       }
     }

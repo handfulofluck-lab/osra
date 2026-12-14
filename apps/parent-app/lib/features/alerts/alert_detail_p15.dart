@@ -524,7 +524,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           const SizedBox(height: AppSpace.sm),
           KeyedSubtree(
             key: const ValueKey('p15VoteFooter'),
-            child: SocialVoteControls(eventId: latestSourceEventId),
+            child: SocialVoteControls(eventId: latestSourceEventId, reviewAlert: alert),
           ),
         ] else ...[
           const SizedBox(height: AppSpace.lg),
