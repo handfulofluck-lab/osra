@@ -216,6 +216,33 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.True(reopened.InstallPreviousScan().Contains("{EDGE}")); // case-insensitive
     }
 
+    [Fact]
+    public async Task ARetryKeepsTheFirstSeenMomentSoOneInstallIsOneEvent()
+    {
+        // Codex's remaining half of finding 2: "keep the same event identity until the service receives
+        // an acknowledgement." Mutant: stamp the retry with the retry's own clock. A POST the server
+        // accepted whose answer was lost then lands twice, two rows for one install.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi { Ok = false };
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));   // post failed
+        var first = Assert.Single(api.Posted).DedupeKey;
+
+        now = now.AddMinutes(30);
+        api.Ok = true;
+        Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.Equal(first, api.Posted.Last().DedupeKey);
+
+        // Acknowledged, so nothing is left pending for it.
+        Assert.Null(store.InstallPendingSince("{firefox}"));
+    }
+
     public void Dispose()
 
     {

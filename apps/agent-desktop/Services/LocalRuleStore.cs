@@ -658,10 +658,94 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    // One install event, one identity until the server has it. A POST that failed — or whose answer was
+    // lost after the server accepted it — is retried with the moment the appearance was *first* seen, so
+    // the retry lands on the same dedupe key instead of a second row (Codex, #1722 finding 2).
+
+    private const string InstallPendingKey = "install_pending_v1";
+
+    /// <summary>The first-seen moment of an install this agent has not yet handed to the server.</summary>
+    public DateTimeOffset? InstallPendingSince(string packageId)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return null;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            return pending.TryGetValue(id, out var raw) && DateTimeOffset.TryParse(raw, out var at) ? at : null;
+        }
+    }
+
+    /// <summary>Remembers when an appearance was first seen. An existing moment is never replaced.</summary>
+    public void RecordInstallPending(string packageId, DateTimeOffset at)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            if (!pending.ContainsKey(id)) pending[id] = at.ToString("O");
+            WriteInstallPending(pending);
+        }
+    }
+
+    /// <summary>Forgets a pending appearance: the server accepted it, or the app is gone.</summary>
+    public void ClearInstallPending(string packageId)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            if (pending.Remove(id)) WriteInstallPending(pending);
+        }
+    }
+
+    /// <summary>Every install still waiting for an answer, so a vanished app can be forgotten.</summary>
+    public IReadOnlyCollection<string> InstallPendingIds()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadInstallPending().Keys.ToArray();
+    }
+
+    private Dictionary<string, string> ReadInstallPending()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", InstallPendingKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonOptions)
+                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            // An unreadable row means "nothing pending": the next appearance is news again, which is the
+            // noisy side but never a lost alert.
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private void WriteInstallPending(Dictionary<string, string> pending)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", InstallPendingKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(pending, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
     // ---- #1066 part C: first-run state -----------------------------------------------------------
     //
-    // A second set of seen identities, for foreground executables rather than installs. Kept apart from
-    // the install state on purpose: the same app can be installed and first-run at different moments, and
+    // A second set of seen identities, for foreground executables rather than installs. Kept apart from    // the install state on purpose: the same app can be installed and first-run at different moments, and
     // merging the two sets would make an app that was installed before pairing look "already opened".
 
     private const string FirstRunStateKey = "first_run_state_v1";

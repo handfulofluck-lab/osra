@@ -72,7 +72,10 @@ public sealed class AppInstallReporter
             // label must never become a page that reads as a package id.
             if (string.IsNullOrWhiteSpace(app.Label)) continue;
 
-            var at = _now();
+            // One event, one identity: a retry keeps the moment the appearance was first seen, so a POST
+            // the server accepted whose response was lost lands on the same dedupe key, not a second row.
+            var at = _store.InstallPendingSince(app.Id) ?? _now();
+            _store.RecordInstallPending(app.Id, at);
             var action = AppInstallPolicy.Decide(
                 app.Id,
                 selfPackageId,
@@ -117,12 +120,21 @@ public sealed class AppInstallReporter
             }
 
             _store.RememberInstall(app.Id, at);
+            _store.ClearInstallPending(app.Id);
             alerted++;
         }
 
         // Recorded after the loop, minus anything whose POST failed: those must look new again on the
         // next pass so the alert is retried rather than silently dropped.
         _store.RecordInstallScan(present.Where(id => !unsettled.Contains(id)));
+
+        // An app that vanished after a failed POST is not a pending event any more; without this the
+        // moment it was first seen would outlive the install.
+        var presentIds = new HashSet<string>(present, StringComparer.OrdinalIgnoreCase);
+        foreach (var id in _store.InstallPendingIds())
+        {
+            if (!presentIds.Contains(id)) _store.ClearInstallPending(id);
+        }
         return alerted;
     }
 }
