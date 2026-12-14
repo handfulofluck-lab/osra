@@ -162,12 +162,19 @@ class BackgroundAlertWake {
 
     final candidates = notificationHistoryKeys(alerts);
     final shown = await _tryReadHistory(candidates) ?? <String>{};
-    final plan = planNotifications(
-      alerts: alerts,
-      alreadyShown: shown,
-      presentGroupedDeliveries: presentGroupedDeliveries,
-    );
-    if (plan.isEmpty) return WakeOutcome.nothingNew;
+    NotificationPlan planFor(Set<String> history, WakeNotificationLevels settings) =>
+        planNotifications(
+          alerts: alerts,
+          alreadyShown: history,
+          presentGroupedDeliveries: presentGroupedDeliveries,
+          inAppOnly: (delivery) =>
+              notificationLevelFor(settings.levels, delivery.alert.category) == NotificationLevel.appOnly ||
+              settings.decidedInAppOnly(delivery.alert.category, delivery.createdAt),
+        );
+
+    // Avoid a settings request for an empty or already handled page.
+    final initial = planFor(shown, WakeNotificationLevels.none);
+    if (initial.isEmpty) return WakeOutcome.nothingNew;
 
     WakeNotificationLevels wakeLevels = WakeNotificationLevels.none;
     final reader = readLevels;
@@ -180,42 +187,29 @@ class BackgroundAlertWake {
     }
     final levels = wakeLevels.levels;
 
-    // "In the app only": nothing is posted, but the delivery is remembered as handled, so it does not pop
-    // up later when another alert wakes the app. An alert made while its category was "in the app only" keeps
-    // that decision even if the parent has turned the category back on since (Codex review, #1512): the server
-    // sent no wake for it, and a later unrelated wake must not post it.
-    final silenced = <String>{
-      for (final delivery in plan.toShow)
-        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly ||
-            wakeLevels.decidedInAppOnly(delivery.alert.category, delivery.createdAt))
-          delivery.rememberKey,
-    };
+    final plan = reader == null ? initial : planFor(shown, wakeLevels);
 
     final claimedToShow = <NotificationDelivery>[];
     for (final delivery in plan.toShow) {
-      if (silenced.contains(delivery.rememberKey)) continue;
       if (claimer.tryClaim(delivery.key)) {
         claimedToShow.add(delivery);
       }
     }
     final toShowKeys = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
     final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
+    // Remember app-only and surplus entries, never another presenter’s claim.
     final handled = {
       for (final key in plan.remember)
-        if (!toShowKeys.contains(key) || silenced.contains(key)) key,
+        if (!toShowKeys.contains(key)) key,
     };
-    if (claimedToShow.isEmpty && silenced.isEmpty) return WakeOutcome.nothingNew;
+    if (claimedToShow.isEmpty && handled.isEmpty) return WakeOutcome.nothingNew;
 
     try {
       // A wake that was reading settings while another presenter posted may
       // acquire the claim after that presenter has released it. Check only the
       // current page again so a stale plan cannot post that delivery twice.
       final latest = await _tryReadHistory(candidates) ?? shown;
-      final stillFresh = planNotifications(
-        alerts: alerts,
-        alreadyShown: latest,
-        presentGroupedDeliveries: presentGroupedDeliveries,
-      ).toShow.map((delivery) => delivery.key).toSet();
+      final stillFresh = planFor(latest, wakeLevels).toShow.map((delivery) => delivery.key).toSet();
       var didShow = false;
       for (final delivery in claimedToShow) {
         if (!stillFresh.contains(delivery.key)) continue;

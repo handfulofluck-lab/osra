@@ -3,6 +3,8 @@ import 'dart:ui' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
+import 'package:familyshield_parent/providers/notification_levels_provider.dart'
+    show NotificationLevel, WakeNotificationLevels;
 import 'package:familyshield_parent/push/alert_notification.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -201,6 +203,49 @@ void main() {
       expect(plan.toShow.map((row) => row.key), ['A']);
       expect(plan.remember, ['A']);
       expect(notificationHistoryKeys(page), {'A'});
+    });
+
+    // Mutants: applying levels after the cap, or omitting them on the
+    // second history read, loses the only eligible notification.
+    for (final since in [false, true]) {
+      test('five in-app entries leave room for SOS, even after re-enabling (since=$since)', () async {
+        final page = [
+          alert('urgent', category: 'sos', at: '2026-12-06T12:00:00Z'),
+          for (var i = 0; i < 5; i++)
+            alert('geo$i', category: 'geofence', at: '2026-12-06T12:01:00Z'),
+        ];
+        final handler = BackgroundAlertWake(
+          readJwt: () async => 'fixture',
+          fetchAlerts: (_) async => AlertFetchOk(page),
+          notifier: notifier,
+          readShown: (_) async => {...stored},
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+          readLevels: (_) async => since
+              ? WakeNotificationLevels(const {}, onSince: {'geofence': DateTime.utc(2026, 12, 6, 12, 2)})
+              : const WakeNotificationLevels({'geofence': NotificationLevel.appOnly}),
+        );
+        expect(await handler.run(), WakeOutcome.shown);
+        expect(await handler.run(), WakeOutcome.nothingNew);
+        expect(notifier.shown.map((row) => row.alertId), ['urgent']);
+        expect(stored, page.map((item) => item.id).toSet());
+      });
+    }
+
+    // Mutant: applying today's wording merely because a previous day's
+    // unresolved request is unread, or inferring expiry from the phone clock.
+    test('only the server-expired daily request stays out of the notification plan', () {
+      Alert request(String id, bool? expired) => Alert.fromJson({
+            'id': id,
+            'category': 'app_blocked',
+            'metadata': {'requestType': 'time', 'reason': 'daily_limit', 'minutes': 30},
+            'createdAt': '2026-12-06T20:01:00Z',
+            if (expired != null) 'timeRequestExpired': expired,
+          });
+      final page = [request('prior', true), request('active', false), request('legacy', null)];
+      final plan = planNotifications(alerts: page, alreadyShown: const {});
+      expect(plan.toShow.map((item) => item.key), ['active', 'legacy']);
+      expect(page.first.acknowledged, isFalse);
     });
 
     test('shows nothing and fetches nothing when the parent is signed out', () async {

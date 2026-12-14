@@ -60,6 +60,8 @@ Iterable<NotificationDelivery> _deliveriesFor(Alert alert) sync* {
           (alert.category == 'tamper' && alert.metadata['type'] == 'replaced'))) {
     return;
   }
+  // The API owns family-day expiry (#1602). Old servers may omit it.
+  if (alert.timeRequestExpired && alert.requestedScreenTimeMinutes != null) return;
   final metadata = alert.metadata;
   final history = metadata['pushDeliveries'];
   final latestId = _nonEmptyString(metadata['pushDeliveryId']);
@@ -158,6 +160,7 @@ NotificationPlan planNotifications({
   required List<Alert> alerts,
   required Set<String> alreadyShown,
   bool presentGroupedDeliveries = true,
+  bool Function(NotificationDelivery)? inAppOnly,
   int max = 5,
 }) {
   final fresh = <NotificationDelivery>[];
@@ -179,7 +182,10 @@ NotificationPlan planNotifications({
   }
   fresh.sort(_compareDeliveries);
 
-  final keep = fresh.length <= max ? fresh : fresh.sublist(fresh.length - max);
+  // In-app deliveries stay in history even after preferences change, but
+  // only eligible deliveries compete for the limited notification slots.
+  final eligible = inAppOnly == null ? fresh : fresh.where((item) => !inAppOnly(item)).toList();
+  final keep = eligible.length <= max ? eligible : eligible.sublist(eligible.length - max);
   return NotificationPlan(
     toShow: List.unmodifiable(keep),
     remember: List.unmodifiable(fresh.map((delivery) => delivery.rememberKey)),
