@@ -3766,6 +3766,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'Dicatat oleh OSRA $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
@@ -6530,4 +6535,20 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Memeriksa pengaturan saat ini…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Tidak dapat memuat pengaturan pencarian saat ini.';
 }

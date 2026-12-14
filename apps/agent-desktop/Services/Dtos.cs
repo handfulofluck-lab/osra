@@ -277,6 +277,11 @@ public sealed class TelemetryBatchDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ChildLocalDate { get; set; }
 
+    /// <summary>The OS version as this machine reads it now (ADR-0060 decision 7, #1686); the server cleans it.</summary>
+    [JsonPropertyName("osVersion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OsVersion { get; set; }
+
     /// <summary>Midnight-split dated usage windows for /telemetry (#1729).</summary>
     [JsonPropertyName("usageWindows")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

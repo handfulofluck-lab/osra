@@ -3802,6 +3802,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'Enregistré par OSRA $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
@@ -6588,4 +6593,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Vérification du réglage actuel…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Impossible de charger le réglage de recherche actuel.';
 }

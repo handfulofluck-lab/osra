@@ -101,6 +101,29 @@ any line is unknown or the group is mixed, including deferred observations.
 Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
+For server-owned social monitoring provenance (#1899, ADR-0066), run
+`pnpm --filter @familyshield/api exec vitest run test/monitoring-setup-origin.test.ts test/social-monitoring-origin-migration.test.ts`.
+These cover seeded/submitted/unknown reads and transitions, revision-zero first saves,
+marker/version validation, device GET and Redis publish stripping, and the column-only
+migration. With a dedicated loopback `OSRA_TEST_DATABASE_URL`, also run
+`OSRA_REQUIRE_DATABASE_TESTS=1 pnpm --filter @familyshield/api exec vitest run test/monitoring-setup-origin-db.test.ts`.
+The database suite upgrades a synthetic pre-0070 schema without changing its social map,
+then races two different first PUT and PATCH writes: exactly one 200, one 409, one persisted
+choice, one version-1 row and one agent-safe publish. It drops its own schema afterward.
+No live migration or deployment is part of this test.
+
+For grouped social and gaming chat alerts (#1905), run
+`pnpm --filter @familyshield/api exec vitest run test/alert-ack-broadcast-1515.test.ts test/social-alert-window.test.ts`.
+Send `POST /v1/alerts/:id/ack` with `{"seenCount":2}` after the displayed row
+advances from two observations to three. Expect HTTP 409 (`alert_changed`),
+the current unreviewed alert with the usual permission filtering, and no
+clearance broadcast. Confirm the third line remains eligible for its summary.
+The count must match in the database update itself. Removing the count predicate
+must fail the stale social and gaming cases. Retrying the same successful review
+must leave the broadcast count at one. Requests without a body retain the
+legacy behavior. Verify the API guard on the target environment before releasing
+a Parent client that relies on it. Older servers may ignore the count.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
@@ -1585,6 +1608,13 @@ history still allows fresh deliveries. For the old-unread regression, the
 history fixture keeps an unread alert quiet after 51 newer notifications and
 a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.
+
+For #1895, the background wake tests also check mixed categories. The planner
+reserves notification slots for SOS first and other locked categories second.
+Within each group the newest entries win. The selected notifications still
+appear in time order. Check that the next wake stays quiet and no alert gets
+marked read. These are local presentation tests. They do not prove push
+delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one

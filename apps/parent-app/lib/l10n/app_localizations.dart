@@ -6156,6 +6156,12 @@ abstract class AppLocalizations {
   /// **'Sent {when}'**
   String alertDetailSent(String when);
 
+  /// Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded by OSRA {when}'**
+  String alertDetailRecorded(String when);
+
   /// No description provided for @alertDeviceRestartedBodyMinutes.
   ///
   /// In en, this message translates to:
@@ -10345,6 +10351,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Before time zone update'**
   String get usageArchiveTailLabel;
+
+  /// Setup disclosure state line when socialMonitoring.in_app_search is ON for the loaded child profile (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'On for this profile. You can change this any time in Social monitoring.'**
+  String get setupMonitoringInAppSearchOnNote;
+
+  /// Setup disclosure state line when socialMonitoring.in_app_search is OFF or unset for the loaded child profile (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Off for this profile. You can change this any time in Social monitoring.'**
+  String get setupMonitoringInAppSearchOffNote;
+
+  /// Neutral loading line on the setup search disclosure while the child's ruleset is loading or refreshing (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking current setting…'**
+  String get setupMonitoringInAppSearchLoading;
+
+  /// Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the current search setting.'**
+  String get setupMonitoringInAppSearchLoadFailed;
 }
 
 class _AppLocalizationsDelegate
