@@ -338,6 +338,7 @@ class SocialScanQueue @Inject constructor(
      */
     suspend fun flush() {
         val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
+        var flushScopeCheck: (suspend () -> Boolean)? = null
         mutex.withLock {
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
@@ -353,6 +354,16 @@ class SocialScanQueue @Inject constructor(
                 clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
                 return@withLock
             }
+            val startConsentEpoch = consent.pauseEpoch()
+            val startPairingGeneration = settings.pairingGenerationSync()
+            val isAuthorizedScope: suspend () -> Boolean = {
+                !consent.isPaused() &&
+                    consent.pauseEpoch() == startConsentEpoch &&
+                    settings.pairingGenerationSync() == startPairingGeneration &&
+                    settings.childId() == childId &&
+                    settings.deviceId() == deviceId
+            }
+            flushScopeCheck = isAuthorizedScope
             val now = wallClock()
             val purgeCutoff = ScanQueuePolicy.purgeCutoffMs(
                 nowMs = now,
@@ -371,7 +382,8 @@ class SocialScanQueue @Inject constructor(
                 return@withLock
             }
             // #490: one request per ITEMS_PER_REQUEST rows, not one per row; each row is settled by its
-            // own answer, so one bad capture never drops the others.
+            // own answer, so one bad capture never drops the others. Revalidate consent/pairing scope
+            // before every network request so an invalidated scope never begins another request.
             val outcome = ScanBatchSender<com.familyshield.agent.data.db.PendingScanEntity>(
                 toDto = { row ->
                     SocialScanDto(
@@ -396,13 +408,24 @@ class SocialScanQueue @Inject constructor(
                         throw e
                     }
                 },
-                isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
+                isPermanentRejection = { e ->
+                    e is retrofit2.HttpException &&
+                        e.code() in 400..499 &&
+                        e.code() != 429 &&
+                        e.code() != com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED
+                },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
+                isAuthorizationAborted = { e ->
+                    e is retrofit2.HttpException &&
+                        e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED
+                },
+                shouldContinue = isAuthorizedScope,
             ).send(batch)
-            // Consent revocation or unpair may have arrived while the network call was in flight (including HTTP 428).
-            if (consent.isPaused() || settings.childId() == null || settings.deviceId() == null) {
+            // If consent was withdrawn, consent epoch rotated, HTTP 428 arrived, or pairing changed
+            // before/during send, purge invalidated rows/context and never schedule a retry for the old scope.
+            if (outcome.abortedByScope || !isAuthorizedScope()) {
                 contextUploads.clear()
-                clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+                cleanInvalidatedScopeLocked(batch)
                 return@withLock
             }
             val nowElapsed = elapsedClock()
@@ -414,7 +437,7 @@ class SocialScanQueue @Inject constructor(
                 runCatching { dao.delete(row.id) }
                 // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
                 if (row.app != CommsSmsScanPolicy.APP_KEY) {
-                    row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                    row.contact?.let { maybeAlertUnknownContact(it, row.app, isAuthorizedScope) }
                 }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
@@ -428,6 +451,11 @@ class SocialScanQueue @Inject constructor(
                     }
                     if (upload != null) contextUploads += upload
                 }
+            }
+            if (!isAuthorizedScope()) {
+                contextUploads.clear()
+                cleanInvalidatedScopeLocked(batch)
+                return@withLock
             }
             // osra-security#113 (#1435): server refused for good (monitoring switch off / invalid SMS source / 403) —
             // delete at once so no second send occurs.
@@ -462,8 +490,13 @@ class SocialScanQueue @Inject constructor(
                 retryScheduler(context)
             }
         }
+        val scopeCheck = flushScopeCheck ?: return
         for (upload in contextUploads) {
-            sendContextUpload(upload)
+            if (!scopeCheck()) {
+                onAllContextInvalidated()
+                break
+            }
+            sendContextUpload(upload, scopeCheck)
         }
     }
 
@@ -473,6 +506,28 @@ class SocialScanQueue @Inject constructor(
     internal suspend fun clearPendingForConsentOrUnpair(purgeAll: Boolean, cutoffMs: Long) {
         mutex.withLock {
             clearPendingLocked(purgeAll = purgeAll, cutoffMs = cutoffMs)
+        }
+    }
+
+    private suspend fun cleanInvalidatedScopeLocked(batch: List<com.familyshield.agent.data.db.PendingScanEntity>) {
+        val pausedOrUnpaired = consent.isPaused() || settings.childId() == null || settings.deviceId() == null
+        if (pausedOrUnpaired) {
+            clearPendingLocked(purgeAll = true, cutoffMs = Long.MAX_VALUE)
+            return
+        }
+        // Scope rotated mid-flush to a new active consent epoch or new pairing: remove every row from
+        // the invalidated batch and purge anything predating the new boundary without wiping newer rows.
+        val cutoff = ScanQueuePolicy.purgeCutoffMs(
+            nowMs = wallClock(),
+            consentResumedAtMs = consent.resumedAtMs(),
+            pairingValidFromMs = runCatching { settings.scanQueueValidFromMs() }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrDefault(0L),
+        )
+        clearPendingLocked(purgeAll = false, cutoffMs = cutoff)
+        for (row in batch) {
+            runCatching { dao.delete(row.id) }
+                .onFailure { if (it is CancellationException) throw it }
         }
     }
 
@@ -547,8 +602,15 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    private suspend fun sendContextUpload(upload: MessageContextBuffer.ContextUpload) {
+    private suspend fun sendContextUpload(
+        upload: MessageContextBuffer.ContextUpload,
+        isAuthorized: suspend () -> Boolean = { !consent.isPaused() && settings.childId() != null && settings.deviceId() != null },
+    ) {
         if (!contextEnabled || (upload.before.isEmpty() && upload.after.isEmpty())) return
+        if (!isAuthorized()) {
+            onAllContextInvalidated()
+            return
+        }
         val deviceId = settings.deviceId() ?: return
         runCatching {
             api.postSocialContext(
@@ -559,6 +621,11 @@ class SocialScanQueue @Inject constructor(
                     after = upload.after.takeIf { it.isNotEmpty() }?.map { it.toDto() },
                 ),
             )
+        }.onFailure { error ->
+            if (error is retrofit2.HttpException && error.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                consent.onPollStatus(error.code())
+                onAllContextInvalidated()
+            }
         }
     }
 
@@ -573,7 +640,12 @@ class SocialScanQueue @Inject constructor(
         )
 
     /** Raises at most one unknown_contact alert per hour for a numeric contact not in the allowlist. */
-    private suspend fun maybeAlertUnknownContact(contact: String, app: String) {
+    private suspend fun maybeAlertUnknownContact(
+        contact: String,
+        app: String,
+        isAuthorized: suspend () -> Boolean = { !consent.isPaused() && settings.childId() != null && settings.deviceId() != null },
+    ) {
+        if (!isAuthorized()) return
         val digits = contact.filter { it.isDigit() }
         if (digits.length < Allowlist.MIN_NUMBER_DIGITS) return // a name, not a number
         val allowlist = rules.contactAllowlist()
@@ -581,6 +653,7 @@ class SocialScanQueue @Inject constructor(
         val now = System.currentTimeMillis()
         val last = lastAlertAt[digits]
         if (last != null && now - last < ALERT_THROTTLE_MS) return
+        if (!isAuthorized()) return
         lastAlertAt[digits] = now
         val childId = settings.childId() ?: return
         runCatching {

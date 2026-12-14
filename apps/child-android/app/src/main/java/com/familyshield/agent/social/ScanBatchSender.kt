@@ -21,6 +21,8 @@ class ScanBatchSender<R>(
     private val isPermanentRejection: (Throwable) -> Boolean,
     private val isImmediateDropReason: (String?) -> Boolean = { false },
     private val isImmediateDropException: (Throwable) -> Boolean = { false },
+    private val isAuthorizationAborted: (Throwable) -> Boolean = { false },
+    private val shouldContinue: suspend () -> Boolean = { true },
 ) {
     data class Outcome<R>(
         val sent: List<R>,
@@ -29,6 +31,8 @@ class ScanBatchSender<R>(
         val sentResults: List<Pair<R, SocialScanItemResultDto>> = emptyList(),
         /** osra-security#113 (#1435): rows refused for good (e.g. `social_monitoring_disabled`); delete at once. */
         val dropped: List<R> = emptyList(),
+        /** True when a flush aborted because authorization (consent or pairing scope) changed before or during send. */
+        val abortedByScope: Boolean = false,
     )
 
     suspend fun send(rows: List<R>): Outcome<R> {
@@ -37,8 +41,13 @@ class ScanBatchSender<R>(
         val dropped = mutableListOf<R>()
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
+        var abortedByScope = false
         val chunks = rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)
         for ((index, chunk) in chunks.withIndex()) {
+            if (!shouldContinue()) {
+                abortedByScope = true
+                break
+            }
             val answer = try {
                 Result.success(post(chunk.map(toDto)))
             } catch (e: CancellationException) {
@@ -64,6 +73,10 @@ class ScanBatchSender<R>(
                     for (i in index until chunks.size) failed += chunks[i]
                     break
                 }
+                isAuthorizationAborted(answer.exceptionOrNull()!!) -> {
+                    abortedByScope = true
+                    break
+                }
                 isImmediateDropException(answer.exceptionOrNull()!!) -> dropped += chunk
                 isPermanentRejection(answer.exceptionOrNull()!!) -> rejected += chunk
                 else -> {
@@ -73,6 +86,6 @@ class ScanBatchSender<R>(
                 }
             }
         }
-        return Outcome(sent, rejected, failed, sentResults, dropped)
+        return Outcome(sent, rejected, failed, sentResults, dropped, abortedByScope)
     }
 }

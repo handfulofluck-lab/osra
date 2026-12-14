@@ -620,6 +620,257 @@ class SocialScanOutageRetentionTest {
         assertTrue("savePairing must record KEY_SCAN_CLEARED_AT_MS", savePairingBody.contains("KEY_SCAN_CLEARED_AT_MS"))
     }
 
+    @Test
+    fun `multi-request flush stops immediately on initial HTTP 428 with zero later calls, clean state, and allows fresh authorized control`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val dao = SqlParityPendingScanDao(
+            initialRows = (1..12).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "batch-428-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L + i,
+                )
+            },
+        )
+        val pausedFlag = AtomicBoolean(false)
+        val pauseEpoch = AtomicLong(1L)
+        val resumedAt = AtomicLong(0L)
+        val consent = Mockito.mock(
+            ConsentState::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                when (inv.method.name) {
+                    "isPaused" -> pausedFlag.get()
+                    "pauseEpoch" -> pauseEpoch.get()
+                    "resumedAtMs" -> resumedAt.get()
+                    "onPollStatus" -> {
+                        if (inv.getArgument<Int>(0) == ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                            pausedFlag.set(true)
+                            pauseEpoch.incrementAndGet()
+                        }
+                        null
+                    }
+                    "addListener" -> null
+                    else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                }
+            },
+        )
+
+        val calls = AtomicInteger(0)
+        val retriesScheduled = AtomicInteger(0)
+        val retriesCancelled = AtomicInteger(0)
+        val queue = newQueue(
+            mockBatchApi {
+                calls.incrementAndGet()
+                throw HttpException(Response.error<SocialScanBatchResultDto>(428, """{"error":"consent_required"}""".toResponseBody(null)))
+            },
+            dao,
+            consentOverride = consent,
+            nowMs = nowMs,
+        ).also {
+            it.retryScheduler = { retriesScheduled.incrementAndGet() }
+            it.retryCanceller = { retriesCancelled.incrementAndGet() }
+        }
+
+        // 12 rows = 2 chunks of 6. Chunk 1 gets 428 -> chunk 2 must NEVER start.
+        queue.flush()
+        assertEquals("HTTP 428 on chunk 1 must abort flush with zero later requests", 1, calls.get())
+        assertTrue("all invalidated rows must be purged", dao.rows().isEmpty())
+        assertEquals("must not schedule retry for invalidated consent scope", 0, retriesScheduled.get())
+        assertTrue("must cancel pending retry", retriesCancelled.get() >= 1)
+
+        // Fresh authorized control after consent re-grant delivers cleanly.
+        pausedFlag.set(false)
+        resumedAt.set(nowMs + 10_000L)
+        dao.insert(
+            PendingScanEntity(
+                app = "whatsapp",
+                contact = "Peer",
+                text = "fresh-after-428",
+                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                createdAt = nowMs + 11_000L,
+            ),
+        )
+        val delivered = mutableListOf<String>()
+        val freshQueue = newQueue(
+            mockBatchApi { batch ->
+                delivered += batch.items.map { it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            dao,
+            consentOverride = consent,
+            nowMs = nowMs + 12_000L,
+        )
+        freshQueue.flush()
+        assertEquals(listOf("fresh-after-428"), delivered)
+        assertTrue(dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `multi-request flush stops between chunks on consent loss, epoch change, unpair, or re-pair and preserves healthy multi-request control`() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+
+        // Healthy multi-request control: 12 rows = 2 chunks of 6, stable scope -> 2 calls, all 12 delivered.
+        val healthyDao = SqlParityPendingScanDao(
+            initialRows = (1..12).map { i ->
+                PendingScanEntity(
+                    id = i.toLong(),
+                    app = "whatsapp",
+                    contact = "Peer",
+                    text = "healthy-$i",
+                    source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                    createdAt = nowMs - 60_000L + i,
+                )
+            },
+        )
+        val healthyCalls = AtomicInteger(0)
+        val healthyDelivered = mutableListOf<String>()
+        val healthyQueue = newQueue(
+            mockBatchApi { batch ->
+                healthyCalls.incrementAndGet()
+                healthyDelivered += batch.items.map { it.text }
+                SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+            },
+            healthyDao,
+            nowMs = nowMs,
+        )
+        healthyQueue.flush()
+        assertEquals("healthy 12-row flush sends 2 chunks", 2, healthyCalls.get())
+        assertEquals(12, healthyDelivered.size)
+        assertTrue(healthyDao.rows().isEmpty())
+
+        // Four mid-flush scope invalidation scenarios between chunk 1 (rows 1..6) and chunk 2 (rows 7..12):
+        for (change in MidFlushChange.values()) {
+            val dao = SqlParityPendingScanDao(
+                initialRows = (1..12).map { i ->
+                    PendingScanEntity(
+                        id = i.toLong(),
+                        app = "whatsapp",
+                        contact = "Peer",
+                        text = "${change.name}-$i",
+                        source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                        createdAt = nowMs - 60_000L + i,
+                    )
+                },
+            )
+            val pausedFlag = AtomicBoolean(false)
+            val pauseEpoch = AtomicLong(1L)
+            val resumedAt = AtomicLong(0L)
+            val currentChild = java.util.concurrent.atomic.AtomicReference<String?>("child-A")
+            val currentDevice = java.util.concurrent.atomic.AtomicReference<String?>("device-A")
+            val pairingGen = java.util.concurrent.atomic.AtomicReference<String?>("gen-1")
+            val validFromMs = AtomicLong(0L)
+
+            val consent = Mockito.mock(
+                ConsentState::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "isPaused" -> pausedFlag.get()
+                        "pauseEpoch" -> pauseEpoch.get()
+                        "resumedAtMs" -> resumedAt.get()
+                        "addListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+            val settings = Mockito.mock(
+                AgentSettings::class.java,
+                Mockito.withSettings().defaultAnswer { inv ->
+                    when (inv.method.name) {
+                        "childId" -> currentChild.get()
+                        "deviceId" -> currentDevice.get()
+                        "pairingGenerationSync" -> pairingGen.get()
+                        "scanQueueValidFromMs" -> validFromMs.get()
+                        "addPairingListener" -> null
+                        else -> Mockito.RETURNS_DEFAULTS.answer(inv)
+                    }
+                },
+            )
+
+            val calls = AtomicInteger(0)
+            val retriesScheduled = AtomicInteger(0)
+            val queue = newQueue(
+                mockBatchApi { batch ->
+                    val callNum = calls.incrementAndGet()
+                    if (callNum == 1) {
+                        when (change) {
+                            MidFlushChange.CONSENT_REVOKED -> {
+                                pausedFlag.set(true)
+                                pauseEpoch.incrementAndGet()
+                            }
+                            MidFlushChange.CONSENT_EPOCH_ROTATED -> {
+                                // Fast revoke + re-grant while chunk 1 was in flight.
+                                pauseEpoch.incrementAndGet()
+                                pausedFlag.set(false)
+                                resumedAt.set(nowMs)
+                            }
+                            MidFlushChange.UNPAIRED -> {
+                                currentChild.set(null)
+                                currentDevice.set(null)
+                                pairingGen.set("gen-2")
+                                validFromMs.set(nowMs)
+                            }
+                            MidFlushChange.REPAIRED -> {
+                                currentChild.set("child-B")
+                                currentDevice.set("device-B")
+                                pairingGen.set("gen-2")
+                                validFromMs.set(nowMs)
+                            }
+                        }
+                    }
+                    SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+                },
+                dao,
+                consentOverride = consent,
+                settingsOverride = settings,
+                nowMs = nowMs,
+            ).also { it.retryScheduler = { retriesScheduled.incrementAndGet() } }
+
+            queue.flush()
+            assertEquals("$change: chunk 2 must NEVER start after scope changed during chunk 1", 1, calls.get())
+            assertTrue("$change: all invalidated rows must be purged", dao.rows().isEmpty())
+            assertEquals("$change: must not schedule retry for invalidated scope", 0, retriesScheduled.get())
+
+            // For active replacement scopes (CONSENT_EPOCH_ROTATED and REPAIRED), verify a fresh
+            // authorized capture delivers cleanly under the new scope.
+            if (change == MidFlushChange.CONSENT_EPOCH_ROTATED || change == MidFlushChange.REPAIRED) {
+                dao.insert(
+                    PendingScanEntity(
+                        app = "whatsapp",
+                        contact = "New Peer",
+                        text = "fresh-${change.name}",
+                        source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                        createdAt = nowMs + 1_000L,
+                    ),
+                )
+                val delivered = mutableListOf<Pair<String, String>>()
+                val nextQueue = newQueue(
+                    mockBatchApi { batch ->
+                        delivered += batch.items.map { it.childId to it.text }
+                        SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
+                    },
+                    dao,
+                    consentOverride = consent,
+                    settingsOverride = settings,
+                    nowMs = nowMs + 2_000L,
+                )
+                nextQueue.flush()
+                val expectedChild = if (change == MidFlushChange.REPAIRED) "child-B" else "child-A"
+                assertEquals(listOf(expectedChild to "fresh-${change.name}"), delivered)
+                assertTrue(dao.rows().isEmpty())
+            }
+        }
+    }
+
+    private enum class MidFlushChange {
+        CONSENT_REVOKED,
+        CONSENT_EPOCH_ROTATED,
+        UNPAIRED,
+        REPAIRED,
+    }
+
     private fun newQueue(
         api: ApiService,
         dao: PendingScanDao,
