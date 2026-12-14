@@ -145,7 +145,7 @@
     <string name="c05_checks_messages_title">الرسائل الخطرة فقط</string>
     <string name="c05_checks_messages_subtitle">لا يطّلع أهلك إلا على الرسائل الخطرة، لا على كل محادثاتك.</string>
     <string name="c05_checks_searches_title">عمليات البحث</string>
-    <string name="c05_checks_searches_subtitle">في المتصفحات، وفي التطبيقات الأخرى إذا فعّل أهلك ذلك. لا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
+    <string name="c05_checks_searches_subtitle">في المتصفحات، وفي التطبيقات الأخرى إذا كان ذلك مفعّلًا لدى أهلك. لا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
     <string name="c05_roadmap_heading">الخطوات التالية</string>
     <string name="c05_roadmap_step_1">1 · السماح ببعض الأذونات خطوةً بخطوة، مع شرح سبب كل إذن.</string>
     <string name="c05_roadmap_step_2">2 · ربط هاتفك برمز من هاتف أهلك.</string>

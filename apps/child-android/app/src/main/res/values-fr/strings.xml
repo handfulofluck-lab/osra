@@ -98,7 +98,7 @@
     <string name="c05_checks_messages_title">Messages risqués uniquement</string>
     <string name="c05_checks_messages_subtitle">Les parents ne voient que les messages qui semblent risqués</string>
     <string name="c05_checks_searches_title">Recherches</string>
-    <string name="c05_checks_searches_subtitle">Dans les navigateurs, et dans d’autres applications si votre parent l’active. Jamais les cartes, la banque, la santé ou les lignes d’assistance.</string>
+    <string name="c05_checks_searches_subtitle">Dans les navigateurs, et dans d’autres applications si c’est activé dans les réglages de votre parent. Jamais les cartes, la banque, la santé ou les lignes d’assistance.</string>
     <string name="c05_roadmap_heading">Suivant</string>
     <string name="c05_roadmap_step_1">1 · Accordez quelques autorisations, une par une. Chacune explique pourquoi.</string>
     <string name="c05_roadmap_step_2">2 · Connectez votre téléphone avec le code de votre parent.</string>

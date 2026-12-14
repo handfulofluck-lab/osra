@@ -112,7 +112,7 @@
     <string name="c05_checks_messages_title">Yalnızca riskli mesajlar</string>
     <string name="c05_checks_messages_subtitle">Ebeveynler sadece riskli görünen mesajları görür</string>
     <string name="c05_checks_searches_title">Aramalar</string>
-    <string name="c05_checks_searches_subtitle">Tarayıcılarda ve ebeveynin açarsa diğer uygulamalarda. Harita, bankacılık, sağlık ve yardım hatları asla kontrol edilmez.</string>
+    <string name="c05_checks_searches_subtitle">Tarayıcılarda ve ebeveyninde açıksa diğer uygulamalarda. Harita, bankacılık, sağlık ve yardım hatları asla kontrol edilmez.</string>
     <string name="c05_roadmap_heading">Sırada</string>
     <string name="c05_roadmap_step_1">1 · Birkaç şeye tek tek izin ver. Her birinde nedeni yazar.</string>
     <string name="c05_roadmap_step_2">2 · Telefonunu ebeveyninin koduyla bağla.</string>
