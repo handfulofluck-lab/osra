@@ -21,6 +21,14 @@ public static class DesktopRuntime
             provider.GetRequiredService<LocalRuleStore>(),
             provider.GetRequiredService<ApiClient>(),
             provider.GetRequiredService<AgentConfig>()));
+        // #1066 part C: the install decision is shared, because two pictures feed it — the machine
+        // registry read here, and the child's own HKCU inventory the tray sends over the pipe.
+        services.AddSingleton<IInstalledAppSource>(_ => new RegistryInstalledApps(InstallHives.Machine));
+        services.AddSingleton(provider => new AppInstallReporter(
+            provider.GetRequiredService<IInstalledAppSource>(),
+            provider.GetRequiredService<LocalRuleStore>(),
+            provider.GetRequiredService<ApiClient>(),
+            provider.GetRequiredService<AgentConfig>()));
         services.AddSingleton<TrayServerWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayServerWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayServerWorker>());
@@ -86,6 +94,12 @@ public static class DesktopRuntime
         services.AddSingleton<ITrayClient, TrayPipeClient>();
         services.AddSingleton<TrayPipeClientWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
+        // #1066 part C: the child's own registry inventory, read here where HKCU is their hive.
+        services.AddSingleton<IInstalledAppSource>(_ => new RegistryInstalledApps(InstallHives.User));
+        services.AddHostedService(provider => new UserInstallSender(
+            provider.GetRequiredService<ITrayCommandSink>(),
+            provider.GetRequiredService<ILogger<UserInstallSender>>(),
+            provider.GetRequiredService<IInstalledAppSource>()));
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();

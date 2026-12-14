@@ -23,6 +23,7 @@ public enum TrayMessageKind
     pairing_reset,
     pairing_complete,
     foreground_sample,
+    user_installs,
     sos,
     sos_result,
     capabilities,
@@ -128,8 +129,22 @@ public static class TrayProtocol
                 if (sample.AppDisplay is { Length: > 200 })
                     throw new InvalidDataException("Foreground app label is too long.");
                 break;
-            case TrayMessageKind.rules:
-                _ = payload.Deserialize<RuleSetDto>(RulePayloadOptions)
+            case TrayMessageKind.user_installs:
+                var inventory = payload.Deserialize<UserInstallsPayload>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid user inventory.");
+                if (inventory.Session <= 0 || inventory.Apps.Count > 2000 || !DateTimeOffset.TryParse(inventory.At, out _))
+                    throw new InvalidDataException("Invalid user inventory header.");
+                foreach (var app in inventory.Apps)
+                {
+                    // Bounded like every other tray-supplied field: the service stores these, so an
+                    // unbounded id or label would be an unbounded row.
+                    if (string.IsNullOrWhiteSpace(app.Id) || app.Id.Trim().Length > 260)
+                        throw new InvalidDataException("Invalid user inventory app id.");
+                    if (app.Label is { Length: > 200 } || app.Exe is { Length: > 512 })
+                        throw new InvalidDataException("User inventory app field is too long.");
+                }
+                break;
+            case TrayMessageKind.rules:                _ = payload.Deserialize<RuleSetDto>(RulePayloadOptions)
                     ?? throw new InvalidDataException("Invalid rule set.");
                 RefuseCredentials(payload);
                 break;
@@ -186,5 +201,27 @@ public static class TrayProtocol
 
         /// <summary>#1066 part C: product name or file description, falling back to the file name.</summary>
         public string? AppDisplay { get; set; }
+    }
+
+    /// <summary>
+    /// #1066 part C: the child's own registry inventory, sent by the per-user tray because the service
+    /// host cannot read HKCU for the child (#1722 review, point 1).
+    /// </summary>
+    private sealed class UserInstallsPayload
+    {
+        public List<UserInstallEntry> Apps { get; set; } = [];
+
+        /// <summary>When the sender read the registry, ISO-8601 UTC.</summary>
+        public string At { get; set; } = string.Empty;
+
+        /// <summary>The Windows session id that read it, so a user switch is visible.</summary>
+        public int Session { get; set; }
+    }
+
+    private sealed class UserInstallEntry
+    {
+        public string? Id { get; set; }
+        public string? Label { get; set; }
+        public string? Exe { get; set; }
     }
 }

@@ -161,6 +161,93 @@ public sealed class AppFirstRunReporterTests : IDisposable
         Assert.Equal("Vendor B Tool", alert.Metadata!["appName"]);
     }
 
+    private sealed class FakeSource : IInstalledAppSource
+    {
+        public List<InstalledApp> Apps { get; } = [];
+        public bool Complete { get; set; } = true;
+        public InstalledInventory Read() => new(Apps.ToList(), Complete);
+    }
+
+    [Fact]
+    public async Task TheInventoryAtPairingSeedsFirstUse()
+    {
+        // #1722 review point 3, the case #1066 requires: an app already installed when the family pairs
+        // is not news when it is opened later. Mutant: seed only the first foreground process, and both
+        // of these apps become first-use alerts the first time the child opens them.
+        using var store = OpenStore();
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{office}", "Office", @"C:\Program Files\Office\office.exe"));
+        source.Apps.Add(new InstalledApp("{tool}", "Tool", @"C:\Program Files\Vendor\tool.exe"));
+        var installs = new AppInstallReporter(source, store, new FakeApi(), new AgentConfig());
+
+        Assert.Equal(0, await installs.RunOnceAsync("OSRA.Agent"));
+        Assert.True(store.FirstRunSeedRecorded());
+
+        var api = new FakeApi();
+        var firstUse = new AppFirstRunReporter(store, api, new AgentConfig());
+        Assert.False(await firstUse.ObserveAsync(@"C:\Program Files\Office\office.exe", "office.exe", "Office"));
+        Assert.False(await firstUse.ObserveAsync(@"C:\Program Files\Vendor\tool.exe", "tool.exe", "Tool"));
+        Assert.Empty(api.Posted);
+    }
+
+    [Fact]
+    public async Task AnAppInstalledAfterPairingAlertsOnItsFirstOpen()
+    {
+        // The other side: the inventory seed must not swallow a genuinely new app's first use, including
+        // one installed and opened inside the same minute.
+        using var store = OpenStore();
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{office}", "Office", @"C:\Program Files\Office\office.exe"));
+        var installs = new AppInstallReporter(source, store, new FakeApi(), new AgentConfig());
+        await installs.RunOnceAsync("OSRA.Agent");
+
+        source.Apps.Add(new InstalledApp("{game}", "Game", @"C:\Games\Game\game.exe"));
+        await installs.RunOnceAsync("OSRA.Agent");   // the install itself is news
+
+        var api = new FakeApi();
+        var firstUse = new AppFirstRunReporter(store, api, new AgentConfig());
+        Assert.True(await firstUse.ObserveAsync(@"C:\Games\Game\game.exe", "game.exe", "Game"));
+
+        var alert = Assert.Single(api.Posted);
+        Assert.Equal("app_first_used", alert.Category);
+    }
+
+    [Fact]
+    public async Task AnInventoryEntryWithoutAnExecutableIsCountedNotSeeded()
+    {
+        // #1722 review point 3: "report any unresolvable identity separately." An entry with no declared
+        // executable has no path to key on, so it stays news — and the count says so.
+        using var store = OpenStore();
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{office}", "Office", @"C:\Program Files\Office\office.exe"));
+        source.Apps.Add(new InstalledApp("{nameless-path}", "Patchy"));
+        var installs = new AppInstallReporter(source, store, new FakeApi(), new AgentConfig());
+
+        await installs.RunOnceAsync("OSRA.Agent");
+
+        Assert.Equal(1, installs.UnresolvableFirstRunSeeds);
+        Assert.True(store.FirstRunSeen(@"c:\program files\office\office.exe"));
+    }
+
+    [Fact]
+    public async Task ThePairingSeedSurvivesARestart()
+    {
+        // Mutant: keep the baseline in memory. A restart then re-seeds from a machine the child has been
+        // using, and everything opened in between becomes news.
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{office}", "Office", @"C:\Program Files\Office\office.exe"));
+        using (var store = OpenStore())
+        {
+            await new AppInstallReporter(source, store, new FakeApi(), new AgentConfig()).RunOnceAsync("OSRA.Agent");
+        }
+
+        using var reopened = OpenStore();
+        var api = new FakeApi();
+        var firstUse = new AppFirstRunReporter(reopened, api, new AgentConfig());
+        Assert.False(await firstUse.ObserveAsync(@"C:\Program Files\Office\office.exe", "office.exe", "Office"));
+        Assert.Empty(api.Posted);
+    }
+
     public void Dispose()
     {
         try

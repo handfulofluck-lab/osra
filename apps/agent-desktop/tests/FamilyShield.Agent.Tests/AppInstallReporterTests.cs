@@ -27,7 +27,8 @@ public sealed class AppInstallReporterTests : IDisposable
     private sealed class FakeSource : IInstalledAppSource
     {
         public List<InstalledApp> Apps { get; } = [];
-        public IReadOnlyList<InstalledApp> Read() => Apps;
+        public bool Complete { get; set; } = true;
+        public InstalledInventory Read() => new(Apps.ToList(), Complete);
     }
 
     private sealed class FakeApi : ApiClient
@@ -271,6 +272,125 @@ public sealed class AppInstallReporterTests : IDisposable
         var reporter2 = new AppInstallReporter(source, reopened, api2, new AgentConfig(), () => now);
         Assert.Equal(1, await reporter2.RunOnceAsync("OSRA.Agent"));
         Assert.Equal(first, Assert.Single(api2.Posted).DedupeKey);
+    }
+
+    [Fact]
+    public async Task APartialReadNeverBecomesASnapshot()
+    {
+        // Codex's point 1, the failure that would page a parent about software the child never touched:
+        // a read that failed must not be remembered as "nothing is installed". Mutant: record the scan
+        // unconditionally; the empty one then makes the next complete pass look like two reinstalls.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));
+
+        // The registry read fails (policy, hive locked) and returns nothing. The throttle has expired, so
+        // only the guard stands between this and a false "installed" page.
+        now = now.AddHours(25);
+        source.Apps.Clear();
+        source.Complete = false;
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        source.Complete = true;
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task APartialFirstReadDoesNotSeed()
+    {
+        // Mutant: seed from whatever the first pass saw. A partial baseline then misses apps that are
+        // installed, and the next complete pass calls every one of them new.
+        using var store = OpenStore();
+        var source = new FakeSource { Complete = false };
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig());
+
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.False(store.InstallSeedRecorded());
+
+        source.Complete = true;
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.True(store.InstallSeedRecorded());
+        Assert.Empty(api.Posted);
+    }
+
+    [Fact]
+    public async Task ANewAppInTheUsersOwnInventoryIsReportedOnce()
+    {
+        // #1722 review point 1: HKCU apps arrive from the tray, not from the service's machine scan.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+        Assert.Single(api.Posted);
+
+        // The same snapshot again is not a second install.
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+        Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task AUserSessionChangeSeedsInsteadOfAlerting()
+    {
+        // A new Windows session means someone else's inventory. Mutant: treat the first snapshot of a new
+        // session as appearances and the parent is paged about every app that account already had.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        var session1 = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        await reporter.ObserveUserInventoryAsync(session1, 1, now, true, "OSRA.Agent");
+        Assert.Single(api.Posted);
+
+        var session2 = new[] { new InstalledApp("{xbox}", "Xbox"), new InstalledApp("{photo}", "Photos") };
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(session2, 2, now, true, "OSRA.Agent"));
+        Assert.Single(api.Posted);
+
+        // ...and a new app in that session is still news.
+        var session2More = session2.Append(new InstalledApp("{game}", "Game")).ToArray();
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(session2More, 2, now, true, "OSRA.Agent"));
+    }
+
+    [Fact]
+    public async Task APartialUserReadDoesNotReplaceTheSnapshot()
+    {
+        // Mutant: store whatever arrived. The ids a failed read missed then come back as installs.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+
+        // A failed read sends nothing; if one were sent anyway, it must not become the snapshot.
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(Array.Empty<InstalledApp>(), 1, now, false, "OSRA.Agent"));
+        Assert.Contains("{firefox}", store.ReadUserInstallSnapshot()!.Ids);
     }
 
     public void Dispose()

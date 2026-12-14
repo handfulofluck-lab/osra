@@ -13,6 +13,19 @@ namespace FamilyShield.Agent.Services;
 /// </param>
 public sealed record InstalledApp(string Id, string Label, string? InstallPath = null);
 
+/// <summary>One pass over the inventory, and whether that pass can be trusted as the whole picture.</summary>
+/// <param name="Apps">What the pass saw.</param>
+/// <param name="Complete">
+/// False when any hive or subtree could not be read. The caller must then never record the result as the
+/// inventory, because "absent from a failed read" is not "removed" — that inference is how an unavailable
+/// scan manufactures an install alert (#1722 review, point 1).
+/// </param>
+public sealed record InstalledInventory(IReadOnlyList<InstalledApp> Apps, bool Complete)
+{
+    /// <summary>An empty inventory that is known to be empty, not merely unread.</summary>
+    public static InstalledInventory Empty { get; } = new(Array.Empty<InstalledApp>(), true);
+}
+
 /// <summary>
 /// Where the installed inventory comes from. The seam exists so the reporter can be unit-tested with a
 /// fake source: the real reader touches the registry, and a test that needed a registry would not be a
@@ -20,8 +33,8 @@ public sealed record InstalledApp(string Id, string Label, string? InstallPath =
 /// </summary>
 public interface IInstalledAppSource
 {
-    /// <summary>Every application installed in the hives this source was built for.</summary>
-    IReadOnlyList<InstalledApp> Read();
+    /// <summary>Every application installed in the hives this source was built for, with completeness.</summary>
+    InstalledInventory Read();
 }
 
 /// <summary>
@@ -81,13 +94,14 @@ public sealed class RegistryInstalledApps : IInstalledAppSource
     public InstallHives Hives => _hives;
 
     /// <inheritdoc />
-    public IReadOnlyList<InstalledApp> Read()
+    public InstalledInventory Read()
     {
         var apps = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
-        if (_hives.HasFlag(InstallHives.Machine64)) ReadRoot(Registry.LocalMachine, UninstallKey, apps);
-        if (_hives.HasFlag(InstallHives.Machine32)) ReadRoot(Registry.LocalMachine, UninstallKey32, apps);
-        if (_hives.HasFlag(InstallHives.User)) ReadRoot(Registry.CurrentUser, UninstallKey, apps);
-        return apps.Values.ToList();
+        var complete = true;
+        if (_hives.HasFlag(InstallHives.Machine64)) complete &= ReadRoot(Registry.LocalMachine, UninstallKey, apps);
+        if (_hives.HasFlag(InstallHives.Machine32)) complete &= ReadRoot(Registry.LocalMachine, UninstallKey32, apps);
+        if (_hives.HasFlag(InstallHives.User)) complete &= ReadRoot(Registry.CurrentUser, UninstallKey, apps);
+        return new InstalledInventory(apps.Values.ToList(), complete);
     }
 
     /// <summary>
@@ -112,12 +126,15 @@ public sealed class RegistryInstalledApps : IInstalledAppSource
         return raw.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? raw : null;
     }
 
-    private static void ReadRoot(RegistryKey root, string path, Dictionary<string, InstalledApp> apps)
+    private static bool ReadRoot(RegistryKey root, string path, Dictionary<string, InstalledApp> apps)
     {
         try
         {
             using var uninstall = root.OpenSubKey(path);
-            if (uninstall is null) return;
+            // A missing key is not a failure: a 32-bit view may not exist on a 64-bit-only machine, and
+            // "nothing is installed here" is a true answer.
+            if (uninstall is null) return true;
+            var complete = true;
             foreach (var subName in uninstall.GetSubKeyNames())
             {
                 try
@@ -135,13 +152,17 @@ public sealed class RegistryInstalledApps : IInstalledAppSource
                 }
                 catch (Exception)
                 {
-                    // One unreadable key must not hide the rest of the inventory.
+                    // One unreadable key must not hide the rest of the inventory, but it does mean this
+                    // pass cannot be recorded as the whole truth.
+                    complete = false;
                 }
             }
+            return complete;
         }
         catch (Exception)
         {
-            // A root that cannot be opened (policy, 32-bit view) simply contributes nothing.
+            // A root that cannot be opened contributes nothing, and says that it contributed nothing.
+            return false;
         }
     }
 }

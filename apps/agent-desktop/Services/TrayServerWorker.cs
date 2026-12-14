@@ -38,6 +38,12 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     /// that do not run the watcher, so every existing construction stays valid.
     /// </summary>
     private readonly AppFirstRunReporter? _firstRun;
+
+    /// <summary>
+    /// #1066 part C: the install decision, fed by the per-user inventory the child's session sends.
+    /// Null in hosts that do not carry it, so every existing construction stays valid.
+    /// </summary>
+    private readonly AppInstallReporter? _installs;
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
@@ -49,7 +55,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
         Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        AppFirstRunReporter? firstRun = null)
+        AppFirstRunReporter? firstRun = null, AppInstallReporter? installs = null)
     {
         _sessions = sessions;
         _factory = factory;
@@ -63,6 +69,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _restrictions.PersistenceFailed += ReportPersistenceFailure;
         _fallback = fallback ?? new WtsSessionFallback();
         _firstRun = firstRun;
+        _installs = installs;
         _clock = clock ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
     }
@@ -234,9 +241,33 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     await _firstRun.ObserveAsync(appPath, fileName, appDisplay, cancellationToken).ConfigureAwait(false);
                 }
                 break;
+            case TrayMessageKind.user_installs:
+                // #1722 review point 1: the child's own registry, read in their session and decided here,
+                // because this host's HKCU belongs to the service account.
+                if (_installs is not null)
+                {
+                    var inventory = message.Payload!.Value;
+                    var apps = inventory.TryGetProperty("apps", out var appsElement) && appsElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                        ? appsElement.EnumerateArray()
+                            .Select(entry => new InstalledApp(
+                                entry.TryGetProperty("id", out var idElement) ? idElement.GetString() ?? string.Empty : string.Empty,
+                                entry.TryGetProperty("label", out var labelElement) ? labelElement.GetString() ?? string.Empty : string.Empty,
+                                entry.TryGetProperty("exe", out var exeElement) ? exeElement.GetString() : null))
+                            .ToList()
+                        : new List<InstalledApp>();
+                    var session = inventory.TryGetProperty("session", out var sessionElement) ? sessionElement.GetInt32() : 0;
+                    var at = inventory.TryGetProperty("at", out var atElement) &&
+                             DateTimeOffset.TryParse(atElement.GetString(), out var parsedAt)
+                        ? parsedAt
+                        : DateTimeOffset.UtcNow;
+                    // A message that passed validation is a complete read by construction: the tray sends a
+                    // partial one as nothing at all rather than as a shorter list.
+                    await _installs.ObserveUserInventoryAsync(apps, session, at, complete: true, string.Empty, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+                var now = _clock();                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
                 {
                     _log.LogInformation("SOS ignored inside the per-device 60-second window");
                     return new TrayMessage(TrayMessageKind.sos_result,

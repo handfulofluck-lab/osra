@@ -743,8 +743,75 @@ public sealed class LocalRuleStore : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    // ---- #1066 part C: first-run state -----------------------------------------------------------
+    // ---- #1066 part C: the per-user inventory ----------------------------------------------------
     //
+    // Only the child's own session can read HKCU — in the service host that hive is the service
+    // account's — so the tray sends what it sees and the service keeps it here. Kept apart from the
+    // machine scan on purpose: one is a machine picture, the other a user picture, and an absence must
+    // not be inferred from either while the other is silent (#1722 review, point 1).
+
+    private const string UserInstallScanKey = "install_scan_user_v1";
+
+    /// <summary>The per-user inventory the tray last sent, or null when it has never sent one.</summary>
+    public UserInstallSnapshot? ReadUserInstallSnapshot()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+            cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
+            var raw = cmd.ExecuteScalar() as string;
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<UserInstallSnapshotDto>(raw, JsonOptions);
+                if (parsed is null || !DateTimeOffset.TryParse(parsed.At, out var at)) return null;
+                var ids = new HashSet<string>(
+                    parsed.Ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
+                    StringComparer.OrdinalIgnoreCase);
+                return new UserInstallSnapshot(ids, at, parsed.Session);
+            }
+            catch (JsonException)
+            {
+                // Unreadable means "no snapshot": the next user pass re-records one, and nothing is
+                // inferred from a picture we cannot read.
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Replaces the per-user inventory. Called only for a complete read of that inventory.</summary>
+    public void RecordUserInstallSnapshot(IReadOnlyCollection<string> ids, DateTimeOffset at, int session)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var dto = new UserInstallSnapshotDto
+            {
+                Ids = ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()).Distinct().ToList(),
+                At = at.ToString("O"),
+                Session = session,
+            };
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
+            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(dto, JsonOptions));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private sealed class UserInstallSnapshotDto
+    {
+        public List<string> Ids { get; set; } = [];
+        public string At { get; set; } = string.Empty;
+        public int Session { get; set; }
+    }
+
+    // ---- #1066 part C: first-run state -----------------------------------------------------------    //
     // A second set of seen identities, for foreground executables rather than installs. Kept apart from    // the install state on purpose: the same app can be installed and first-run at different moments, and
     // merging the two sets would make an app that was installed before pairing look "already opened".
 
@@ -1431,3 +1498,12 @@ public sealed class LocalRuleStore : IDisposable
         return h == d || h.EndsWith("." + d, StringComparison.Ordinal);
     }
 }
+
+/// <summary>
+/// The per-user installed inventory the child's session last sent: the ids it held, when it read them,
+/// and which Windows session read them (#1066 part C, from the #1722 review).
+/// </summary>
+/// <param name="Ids">Lower-cased app ids.</param>
+/// <param name="At">When the sender read the registry, not when the service stored it.</param>
+/// <param name="Session">The Windows session id, so a user switch is visible rather than inferred.</param>
+public sealed record UserInstallSnapshot(IReadOnlySet<string> Ids, DateTimeOffset At, int Session);

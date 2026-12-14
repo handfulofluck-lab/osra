@@ -74,6 +74,36 @@ public sealed class TrayProtocolTests
     }
 
     [Fact]
+    public async Task TheUserInventoryIsBoundedBeforeItIsStored()
+    {
+        // #1722 review point 1. The service persists this, so an unbounded field would be an unbounded
+        // row; a message that fails a bound is dropped whole rather than trimmed.
+        string App(int i, string label = "App") =>
+            $"{{\"id\":\"{{app{i}}}\",\"label\":\"{label}\",\"exe\":\"C:\\\\Apps\\\\app{i}.exe\"}}";
+        async Task ExpectRejected(string payload)
+        {
+            await using var stream = new MemoryStream();
+            await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.WriteAsync(
+                stream, new TrayMessage(TrayMessageKind.user_installs, Payload(payload)), TrayDirection.ToService));
+        }
+
+        await ExpectRejected($"{{\"apps\":[{{\"id\":\"\",\"label\":\"App\"}}],\"at\":\"2026-12-14T09:00:00Z\",\"session\":1}}");
+        await ExpectRejected($"{{\"apps\":[{{\"id\":\"{{app}}\",\"label\":\"{new string('a', 201)}\"}}],\"at\":\"2026-12-14T09:00:00Z\",\"session\":1}}");
+        await ExpectRejected($"{{\"apps\":[{{\"id\":\"{{app}}\",\"label\":\"App\",\"exe\":\"{new string('c', 513)}\"}}],\"at\":\"2026-12-14T09:00:00Z\",\"session\":1}}");
+        await ExpectRejected($"{{\"apps\":[],\"at\":\"not-a-time\",\"session\":1}}");
+        await ExpectRejected($"{{\"apps\":[],\"at\":\"2026-12-14T09:00:00Z\",\"session\":0}}");
+
+        var tooMany = string.Join(",", Enumerable.Range(0, 2001).Select(i => App(i)));
+        await ExpectRejected($"{{\"apps\":[{tooMany}],\"at\":\"2026-12-14T09:00:00Z\",\"session\":1}}");
+
+        // And the same shape inside the bounds is accepted.
+        await using var ok = new MemoryStream();
+        await TrayProtocol.WriteAsync(ok, new TrayMessage(TrayMessageKind.user_installs,
+            Payload($"{{\"apps\":[{App(1)}],\"at\":\"2026-12-14T09:00:00Z\",\"session\":1}}")), TrayDirection.ToService);
+        Assert.True(ok.Length > 0);
+    }
+
+    [Fact]
     public async Task PayloadShapesAreValidated()
     {
         await using var noPayload = new MemoryStream();
