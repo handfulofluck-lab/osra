@@ -79,11 +79,31 @@ object ShadePolicy {
      *
      * Never over a locked keyguard (#87 / osra-security#95), and, like every Lock raise in the service
      * (#1852/#1854), never while SOS, a call ([callBlocksShadeResync]), the PIN gate or the Ring alarm is showing.
-     * The focused-window check is a fresh read taken just before the action; an unreadable window is no match.
+     * The focused-window check is a fresh read taken just before the action; an unreadable window is no match. It
+     * identifies SystemUI's focused system-type window (package and type), not the panel view itself; the panel is
+     * what the two platform actions act on.
      */
     const val SHADE_RESYNC_FROM_FOLLOWUP = 2
     const val MAX_SHADE_RESYNCS = 2
     const val SHADE_RESYNC_DISMISS_MS = 250L
+
+    /** osra-security#163: a missing service or failed read (null) counts as a locked keyguard. */
+    fun keyguardLockedOrUnknown(read: Boolean?): Boolean = read != false
+
+    /**
+     * osra-security#163: the delayed dismissal after a re-sync runs only if SystemUI accepted the expand request and,
+     * on fresh state at run time, Lock is still on and no veto (keyguard, SOS, call, PIN gate, Ring) is active.
+     */
+    fun shouldDismissAfterResync(
+        expandAccepted: Boolean,
+        locked: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        expandAccepted && locked && !keyguardLocked && !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 
     /** osra-security#160: any audio mode but normal, ringing, or an unreadable mode (null) counts as a call. */
     fun callBlocksShadeResync(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
