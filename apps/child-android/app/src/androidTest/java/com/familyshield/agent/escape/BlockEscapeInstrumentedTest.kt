@@ -138,6 +138,12 @@ class BlockEscapeInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg")
     }
 
+    private fun blockTrace(pkg: String) = EscapeTestSupport.CoverTrace(
+        BlockActivity::class.java,
+        stillBlocked = { entry.ruleRepository().evaluate(pkg) == RuleRepository.Decision.BLOCK },
+        targetForeground = { device.currentPackageName?.let { it == pkg } },
+    )
+
     private fun awaitBlockOverlay(trigger: () -> Unit): BlockActivity {
         val resumed = EscapeTestSupport.awaitActivityResumed(
             app,
@@ -168,20 +174,24 @@ class BlockEscapeInstrumentedTest {
         device.pressHome()
         device.waitForIdle()
 
-        val blockActivity = awaitBlockOverlay {
-            app.startActivity(target.intent)
+        val trace = blockTrace(target.packageName)
+        trace.observe(app) {
+            val blockActivity = awaitBlockOverlay {
+                trace.triggered()
+                app.startActivity(target.intent)
+            }
+            val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
+            assertTrue(
+                "BlockActivity must be visible in foreground for blocked launcher app ${target.packageName} " +
+                    "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                visible,
+            )
+            assertFalse(
+                "Blocked app ${target.packageName} must not remain in foreground",
+                device.currentPackageName == target.packageName,
+            )
+            assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
         }
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
-        assertTrue(
-            "BlockActivity must be visible in foreground for blocked launcher app ${target.packageName} " +
-                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            visible,
-        )
-        assertFalse(
-            "Blocked app ${target.packageName} must not remain in foreground",
-            device.currentPackageName == target.packageName,
-        )
-        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
     /**
@@ -230,24 +240,35 @@ class BlockEscapeInstrumentedTest {
         // card (Pixel Launcher snapshot or label), falling back to Android's native double-tap
         // Recents quick-switch if Overview exposes no clickable task node.
         syncBlockedPackages(listOf(target.packageName))
-        val blockActivity = awaitBlockOverlay {
-            device.pressRecentApps()
-            val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
-            val taskCard = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
-                ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
-            if (taskCard != null) {
-                taskCard.click()
-            } else {
+        val trace = blockTrace(target.packageName)
+        trace.observe(app) {
+            val blockActivity = awaitBlockOverlay {
                 device.pressRecentApps()
+                val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
+                val thumbnail = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
+                val taskCard = thumbnail
+                    ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
+                trace.triggered(
+                    when {
+                        thumbnail != null -> EscapeTestSupport.CoverTrace.Selection.THUMBNAIL
+                        taskCard != null -> EscapeTestSupport.CoverTrace.Selection.LABEL
+                        else -> EscapeTestSupport.CoverTrace.Selection.RECENTS_TOGGLE
+                    },
+                )
+                if (taskCard != null) {
+                    taskCard.click()
+                } else {
+                    device.pressRecentApps()
+                }
             }
+            val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
+            assertTrue(
+                "BlockActivity must cover ${target.packageName} reopened from Recents " +
+                    "(AB01/E03; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                visible,
+            )
+            assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
         }
-        val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
-        assertTrue(
-            "BlockActivity must cover ${target.packageName} reopened from Recents " +
-                "(AB01/E03; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
-            visible,
-        )
-        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
     /**

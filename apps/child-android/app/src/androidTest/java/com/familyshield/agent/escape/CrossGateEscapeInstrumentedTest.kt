@@ -146,7 +146,10 @@ class CrossGateEscapeInstrumentedTest {
         target: EscapeTestSupport.TargetAppIntent,
         checkCover: (BlockActivity) -> Unit,
     ) {
-        val trace = EscapeTestSupport.CoverTrace(BlockActivity::class.java) {
+        val trace = EscapeTestSupport.CoverTrace(
+            BlockActivity::class.java,
+            stillBlocked = { entry.ruleRepository().evaluate(target.packageName) == RuleRepository.Decision.BLOCK },
+        ) {
             device.currentPackageName?.let { it == target.packageName }
         }
         trace.observe(app) {

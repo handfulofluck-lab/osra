@@ -52,6 +52,7 @@ internal object EscapeTestSupport {
     /** #1879: sample lifecycle without adding a wait, a new launch or a retry to the measured path. */
     class CoverTrace(
         private val expected: Class<out Activity>,
+        private val stillBlocked: (() -> Boolean)? = null,
         private val targetForeground: (() -> Boolean?)? = null,
     ) {
         private val start = SystemClock.elapsedRealtime()
@@ -59,6 +60,8 @@ internal object EscapeTestSupport {
 
         @Volatile private var firstResumeMs: Long? = null
         @Volatile private var lastPauseMs: Long? = null
+        @Volatile private var finishingAtFirstResume: Boolean? = null
+        @Volatile private var finishingAtLastPause: Boolean? = null
         private var triggerMs: Long? = null
         private var selection: Selection? = null
 
@@ -72,11 +75,17 @@ internal object EscapeTestSupport {
         fun <T> observe(app: Application, check: () -> T): T {
             val listener = object : SimpleActivityLifecycleCallbacks() {
                 override fun onActivityResumed(activity: Activity) {
-                    if (expected.isInstance(activity) && firstResumeMs == null) firstResumeMs = elapsed()
+                    if (expected.isInstance(activity) && firstResumeMs == null) {
+                        finishingAtFirstResume = activity.isFinishing
+                        firstResumeMs = elapsed()
+                    }
                 }
 
                 override fun onActivityPaused(activity: Activity) {
-                    if (expected.isInstance(activity)) lastPauseMs = elapsed()
+                    if (expected.isInstance(activity)) {
+                        finishingAtLastPause = activity.isFinishing
+                        lastPauseMs = elapsed()
+                    }
                 }
             }
             app.registerActivityLifecycleCallbacks(listener)
@@ -85,7 +94,11 @@ internal object EscapeTestSupport {
             } catch (failure: AssertionError) {
                 // Only on failure. Sampling UI state before the assertion could change the timing.
                 val target = runCatching { targetForeground?.invoke() }.getOrNull()
-                throw AssertionError("${failure.message} [${summary()} targetForeground=$target]", failure)
+                val blocked = runCatching { stillBlocked?.invoke() }.getOrNull()
+                throw AssertionError(
+                    "${failure.message} [${summary()} targetForeground=$target stillBlocked=$blocked]",
+                    failure,
+                )
             } finally {
                 app.unregisterActivityLifecycleCallbacks(listener)
                 android.util.Log.i("OsraCoverTrace", summary())
@@ -93,7 +106,8 @@ internal object EscapeTestSupport {
         }
 
         private fun summary() = "cover=${expected.simpleName} selection=$selection triggerMs=$triggerMs " +
-            "firstResumeMs=$firstResumeMs lastPauseMs=$lastPauseMs elapsedMs=${elapsed()}"
+            "firstResumeMs=$firstResumeMs lastPauseMs=$lastPauseMs elapsedMs=${elapsed()} " +
+            "finishingAtFirstResume=$finishingAtFirstResume finishingAtLastPause=$finishingAtLastPause"
     }
 
     /** Synthetic valid six-digit code built dynamically (never a real or literal fixture). */

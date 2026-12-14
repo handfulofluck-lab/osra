@@ -12,6 +12,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CoverTraceInstrumentedTest {
+    /** Mutants: polling policy on success, omitting false, or masking an assertion on lookup failure. */
+    @Test
+    fun blockPolicyIsReadOnlyOnFailureAndUnknownIsDistinctFromAllow() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var reads = 0
+        for (expected in listOf(true, false, null)) {
+            val trace = EscapeTestSupport.CoverTrace(Activity::class.java, stillBlocked = {
+                reads++
+                expected ?: error("no policy available")
+            })
+            val before = reads
+            trace.observe(app) { Unit }
+            assertEquals(before, reads)
+            val original = AssertionError("cover absent")
+            val failure = runCatching {
+                trace.observe<Unit>(app) { throw original }
+            }.exceptionOrNull()
+            assertSame(original, failure?.cause)
+            assertEquals(before + 1, reads)
+            assertTrue(failure?.message.orEmpty().contains("stillBlocked=$expected"))
+        }
+    }
+
     /** Mutant: swallowing the assertion, retrying the action or dropping its cause must fail this row. */
     @Test
     fun failureRetainsCauseAndNeverReplaysTheTrigger() {
