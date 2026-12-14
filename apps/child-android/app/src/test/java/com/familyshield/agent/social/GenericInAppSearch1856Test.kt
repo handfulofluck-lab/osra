@@ -497,6 +497,68 @@ class GenericInAppSearch1856Test {
     }
 
     @Test
+    fun `in_app_search turned off during a scan drops the result and forgets its text, web_search untouched`() {
+        // #1866 after #1863 (Codex 7686418798): the post-scan check must follow the generic switch. The scan that
+        // crossed the switch-off must not post, and it must not leave the committed text in the 60 s dedupe memory:
+        // the same search right after re-enable posts. Dropping the post-scan clear (or checking web_search instead)
+        // fails the second assertion (deduped) or the first (posted).
+        val posted = CopyOnWriteArrayList<SearchEventDto>()
+        val latch = CountDownLatch(1)
+        var inAppOn = true
+        val pkg = "com.spotify.music"
+        val capture = buildCapture(
+            posted = posted,
+            latch = latch,
+            webSearchEnabled = { true },
+            inAppSearchEnabled = { inAppOn },
+            categories = mapOf(pkg to AppSearchPolicy.CATEGORY_AUDIO),
+        )
+
+        Mockito.mockStatic(Log::class.java).use { mockedLog ->
+            mockedLog.`when`<Int> { Log.i(anyString(), anyString()) }.thenReturn(0)
+            mockedLog.`when`<Int> { Log.w(anyString(), anyString()) }.thenReturn(0)
+
+            fun commit(baseMs: Long, flipOffDuringScan: Boolean) {
+                val draft = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_src_text",
+                    className = "android.widget.EditText",
+                    text = "zzqx mixed",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(mockEvent(pkg, source = draft), { mockNode(pkg, children = listOf(draft)) }, nowMs = baseMs)
+                val echo = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_bar",
+                    className = "android.widget.TextView",
+                    text = "zzqx mixed",
+                    focused = false,
+                    editable = false,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    {
+                        if (flipOffDuringScan) inAppOn = false
+                        mockNode(pkg, children = listOf(echo))
+                    },
+                    nowMs = baseMs + 400L,
+                )
+            }
+
+            commit(1_000L, flipOffDuringScan = true)
+            Thread.sleep(50)
+            assertEquals("a scan that crossed the in_app_search switch-off must not post", 0, posted.size)
+
+            inAppOn = true
+            commit(5_000L, flipOffDuringScan = false)
+            assertTrue("the dropped scan must not leave its text in the dedupe memory", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("in_app", posted[0].engine)
+        }
+    }
+
+    @Test
     fun `disabling in_app_search while a generic draft is pending drops the draft and emits 0`() {
         val posted = CopyOnWriteArrayList<SearchEventDto>()
         var inAppOn = true
@@ -613,12 +675,63 @@ class GenericInAppSearch1856Test {
             val foreignRoot = mockNode(pkg = "com.secret.banking.overlay")
             capture.onAccessibilityEvent(mockEvent(pkg), { foreignRoot }, nowMs = 205_000L)
 
+            // 4. NOT_CONFIRMED (osra-security#164): a draft whose field closes on a screen with no echo.
+            val field2 = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/search_src_text",
+                className = "android.widget.EditText",
+                text = "chill music",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(mockEvent(pkg, source = field2), { mockNode(pkg, children = listOf(field2)) }, nowMs = 300_000L)
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(pkg, children = emptyList()) },
+                nowMs = 300_400L,
+            )
+
+            // 5. DEDUPED (osra-security#164): the same committed search twice inside the 60 s window.
+            for (baseMs in listOf(400_000L, 410_000L)) {
+                val draft = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_src_text",
+                    className = "android.widget.EditText",
+                    text = "lofi beats",
+                    focused = true,
+                    editable = true,
+                )
+                capture.onAccessibilityEvent(mockEvent(pkg, source = draft), { mockNode(pkg, children = listOf(draft)) }, nowMs = baseMs)
+                val echo = mockNode(
+                    pkg = pkg,
+                    viewId = "$pkg:id/search_bar",
+                    className = "android.widget.TextView",
+                    text = "lofi beats",
+                    focused = false,
+                    editable = false,
+                )
+                capture.onAccessibilityEvent(
+                    mockEvent(pkg, AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                    { mockNode(pkg, children = listOf(echo)) },
+                    nowMs = baseMs + 400L,
+                )
+            }
+
             assertTrue("Expected skip diagnostic lines to be emitted", loggedLines.isNotEmpty())
             for (line in loggedLines) {
                 assertFalse("Generic log must never contain raw foreground pkg: $line", line.contains(pkg))
                 assertFalse("Generic log must never contain foreign pkg: $line", line.contains("com.secret.banking"))
                 assertFalse("Generic log must never contain query text: $line", line.contains("chill music"))
+                assertFalse("Generic log must never contain query text: $line", line.contains("lofi beats"))
             }
+            assertTrue(
+                "Generic skip diagnostics should label pkg=in_app for not_confirmed",
+                loggedLines.any { "pkg=in_app" in it && "reason=not_confirmed" in it },
+            )
+            assertTrue(
+                "Generic skip diagnostics should label pkg=in_app for dedupe",
+                loggedLines.any { "pkg=in_app" in it && "reason=dedupe" in it },
+            )
             assertTrue(
                 "Generic skip diagnostics should label pkg=in_app for switch_off",
                 loggedLines.any { "pkg=in_app" in it && "reason=switch_off" in it },
