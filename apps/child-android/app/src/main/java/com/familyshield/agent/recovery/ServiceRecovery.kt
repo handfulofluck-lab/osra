@@ -69,7 +69,7 @@ object ServiceRecovery {
         if (plan.restartFilter) restartFilter()
         if (plan.restartLocation) restartLocation()
         if (plan.showLock) showLock()
-        if (ServiceRecoveryPolicy.Gap.ACCESSIBILITY_UNBOUND in plan.gaps) {
+        if (ServiceRecoveryPolicy.shouldReportAccessibilityGap(plan.gaps)) {
             onAccessibilityUnbound?.invoke()
         }
         return plan
@@ -108,9 +108,11 @@ object ServiceRecovery {
     }
 
     /**
-     * #1359: when a background worker detects `ACCESSIBILITY_UNBOUND` (MIUI killed the service and
-     * refused RestartService even when `LocationService` was also killed), enqueue the existing
-     * `TYPE_ACCESSIBILITY_OFF` tamper alert sharing the exact dedupe key and grace-window guards.
+     * #1359 / #1085: when a background worker detects `ACCESSIBILITY_UNBOUND` (MIUI killed the
+     * service and refused RestartService) or `ACCESSIBILITY_OFF` (MIUI App Info -> Force Stop
+     * cleared `Settings.Secure`), route through [ServiceRecoveryPolicy.accessibilityGapAction] so
+     * transient kills wait out the brief-unbind grace window, true permission loss alerts within
+     * seconds, and parent-authorized or already-reported off states never send a false notice.
      */
     private fun enqueueUnboundAccessibilityAlert(context: Context) {
         val entry = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
@@ -118,27 +120,61 @@ object ServiceRecovery {
         if (!settings.isPairedSync()) return
         val deviceId = settings.deviceIdSync()
         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
-        if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(context, deviceId)) return
+        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(context, deviceId)
+        if (!setupCompleted) return
         val nowMs = System.currentTimeMillis()
         val stampedAt = com.familyshield.agent.security.TamperState.accessibilityDisabledAtMs(context)
+        val graceUntilMs = com.familyshield.agent.security.TamperState.graceUntil(context)
         val eventAtMs = AccessibilityOffPolicy.eventTimeMs(stampedAt, nowMs)
-        if (!AccessibilityOffPolicy.shouldTellParent(true, com.familyshield.agent.security.TamperState.graceUntil(context), eventAtMs)) {
+        val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
+        if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.DISABLED &&
+            !AccessibilityOffPolicy.shouldTellParent(true, graceUntilMs, eventAtMs)
+        ) {
+            // Parent turned accessibility off inside PIN grace: record off so expiry never fires a false alert.
+            runCatching { kotlinx.coroutines.runBlocking { settings.recordAccessibilityEnabled(false) } }
             return
         }
+        val accessibilityWasEnabled = runCatching {
+            kotlinx.coroutines.runBlocking { settings.accessibilityWasEnabled() }
+        }.getOrNull()
+        val remainingGraceSeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
+        val action = ServiceRecoveryPolicy.accessibilityGapAction(
+            isPaired = true,
+            setupCompleted = true,
+            accessibilityWasEnabled = accessibilityWasEnabled,
+            graceUntilMs = graceUntilMs,
+            stampedDisabledAtMs = stampedAt,
+            nowMs = nowMs,
+            bindingState = bindingState,
+            remainingUnboundGraceSeconds = remainingGraceSeconds,
+        )
+        if (action == ServiceRecoveryPolicy.AccessibilityGapAction.NONE) return
         if (stampedAt <= 0L) {
             com.familyshield.agent.security.TamperState.setAccessibilityDisabledAt(context, eventAtMs)
         }
-        val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
-        if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return
-        val delaySeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
-        val recoveryRoute = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState)
+        val isUnbound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
+        val accessibilityState = if (isUnbound) {
+            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
+        } else {
+            ""
+        }
+        val recoveryRoute = if (isUnbound) {
+            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState)
+        } else {
+            ""
+        }
+        val delaySeconds = if (action == ServiceRecoveryPolicy.AccessibilityGapAction.DEFER_UNBOUND_RECHECK) {
+            remainingGraceSeconds
+        } else {
+            0L
+        }
         if (delaySeconds > 0L) {
             com.familyshield.agent.security.TamperAlertWorker.enqueue(
                 context = context,
                 type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
                 detail = "The OSRA accessibility service was turned off on this device",
                 eventAtMs = eventAtMs,
-                accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                accessibilityState = accessibilityState,
                 recoveryRoute = recoveryRoute,
                 initialDelaySeconds = delaySeconds,
                 recheckBeforeSend = true,
@@ -156,7 +192,7 @@ object ServiceRecovery {
                 type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
                 detail = "The OSRA accessibility service was turned off on this device",
                 eventAtMs = eventAtMs,
-                accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                accessibilityState = accessibilityState,
                 recoveryRoute = recoveryRoute,
             )
         }
