@@ -2170,6 +2170,15 @@
       }
     }
   },
+  "alertDetailRecorded": "Recorded by OSRA {when}",
+  "@alertDetailRecorded": {
+    "description": "Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDeviceRestartedBodyMinutes": "{device} restarted {when} and was back {minutes, plural, =0{in less than a minute} =1{after 1 minute} other{after {minutes} minutes}}.",
   "@alertDeviceRestartedBodyMinutes": {
     "placeholders": {

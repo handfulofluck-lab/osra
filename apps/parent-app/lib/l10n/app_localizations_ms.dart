@@ -3764,6 +3764,11 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'Direkodkan oleh OSRA $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
