@@ -502,7 +502,98 @@ void main() {
       addTearDown(container.dispose);
       expect(await container.read(notificationLevelsCustomProvider.future), isTrue);
     });
+
+    // Codex review (#1883#7693964061): live `GET /v1/me/notification-levels` omits `suggestive_site`
+    // (20 rows) when server-side suggestive-site alerts are off and rejects `PUT` for it with HTTP 400.
+    // Explicit server lists (20 or 21 rows) stay authoritative; missing/empty `categories` must fall back
+    // conservatively (omitting `suggestive_site`) so the UI never displays a control the server rejects.
+    Future<void> pumpParsedResponse(WidgetTester tester, Map<String, Object?> payload) async {
+      final parsed = parseNotificationLevels(payload);
+      final api = _SnapshotApi(parsed);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationLevelsApiProvider.overrideWithValue(api),
+          notificationLevelsCacheWriterProvider.overrideWithValue((_) async {}),
+        ],
+        child: localizedTestApp(const NotificationLevelsScreen()),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    // Mutant: filtering out `suggestive_site` unconditionally would hide it even when the server explicitly sends all 21.
+    testWidgets('explicit 21-category server response shows suggestive_site and update_declined', (tester) async {
+      await pumpParsedResponse(tester, {
+        'categories': kNotificationCategories,
+        'levels': {'update_declined': 'alert', 'suggestive_site': 'alert'},
+      });
+      final suggestiveRow = find.byKey(const ValueKey('notifyLevelsRow-suggestive_site'));
+      await scrollTo(tester, suggestiveRow);
+      expect(suggestiveRow, findsOneWidget);
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+    });
+
+    // Mutant: ignoring the explicit 20-row server list would still render suggestive_site.
+    testWidgets('explicit 20-category server response omits suggestive_site while showing update_declined', (tester) async {
+      final withoutSuggestive = kNotificationCategories.where((c) => c != 'suggestive_site').toList(growable: false);
+      expect(withoutSuggestive, hasLength(20));
+      await pumpParsedResponse(tester, {
+        'categories': withoutSuggestive,
+        'levels': {'update_declined': 'alert'},
+      });
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
+
+    // Mutant: falling back to the full 21-item `kNotificationCategories` when `categories` is missing
+    // renders `suggestive_site`, which the server rejects with HTTP 400 when suggestive-site alerts are off.
+    testWidgets('missing categories in server response uses conservative 20-row fallback omitting suggestive_site',
+        (tester) async {
+      final parsed = parseNotificationLevels({'levels': {'update_declined': 'quiet'}});
+      expect(parsed.categories, hasLength(20));
+      expect(parsed.categories, isNot(contains('suggestive_site')));
+      expect(parsed.categories, containsAll(<String>['helpline_visit', 'update_declined']));
+
+      await pumpParsedResponse(tester, {'levels': {'update_declined': 'quiet'}});
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
+
+    // Mutant: falling back to the full 21-item `kNotificationCategories` when `categories` is empty
+    // renders `suggestive_site`, which the server rejects with HTTP 400 when suggestive-site alerts are off.
+    testWidgets('empty categories list in server response uses conservative 20-row fallback omitting suggestive_site',
+        (tester) async {
+      final parsed = parseNotificationLevels({'categories': const <String>[], 'levels': {'update_declined': 'alert'}});
+      expect(parsed.categories, hasLength(20));
+      expect(parsed.categories, isNot(contains('suggestive_site')));
+      expect(parsed.categories, containsAll(<String>['helpline_visit', 'update_declined']));
+
+      await pumpParsedResponse(tester, {'categories': const <String>[], 'levels': {'update_declined': 'alert'}});
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
   });
+}
+
+class _SnapshotApi implements NotificationLevelsApi {
+  _SnapshotApi(this.snapshot);
+  final NotificationLevelsSnapshot snapshot;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async => snapshot;
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async => {
+        ...snapshot.levels,
+        category: level,
+      };
 }
 
 /// Each save waits on its own gate before answering with the server's whole map, so a test decides when
