@@ -7,7 +7,7 @@
     <string name="lock_emergency_note">ہنگامی کالز اب بھی کام کرتی ہیں۔</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids رسائی کی سہولت</string>
-    <string name="accessibility_description">OSRA آپ کے والدین کے اسکرین ٹائم قوانین پر عمل کرنے کے لیے ایپ کے استعمال کی نگرانی کرتا ہے۔</string>
+    <string name="accessibility_description">OSRA Kids ایپس بلاک کرنے، اسکرین ٹائم کی حدیں لاگو کرنے، اپنی سیٹنگز محفوظ رکھنے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کی جانچ کے لیے رسائی کی سہولت استعمال کرتی ہے۔</string>
     <string name="device_admin_label">OSRA Kids والدین کا کنٹرول</string>
     <string name="device_admin_description">OSRA کو ڈیوائس لاک کرنے کی اجازت دیتا ہے اور والدین کے پِن کے بغیر ایپ ہٹانے سے روکتا ہے۔</string>
 
@@ -108,6 +108,8 @@
     <string name="c05_checks_location_subtitle">تاکہ والدین آپ کو ڈھونڈ سکیں</string>
     <string name="c05_checks_messages_title">صرف خطرناک پیغامات</string>
     <string name="c05_checks_messages_subtitle">والدین صرف وہی پیغامات دیکھتے ہیں جو خطرناک لگیں</string>
+    <string name="c05_checks_searches_title">تلاش</string>
+    <string name="c05_checks_searches_subtitle">براؤزرز میں، اور اگر آپ کے والدین آن کریں تو دوسری ایپس میں بھی۔ نقشے، بینکنگ، صحت اور ہیلپ لائنز کبھی نہیں۔</string>
     <string name="c05_roadmap_heading">اگلا</string>
     <string name="c05_roadmap_step_1">1 · ایک ایک کر کے چند اجازتیں دیں۔ ہر ایک کی وجہ بتائی جاتی ہے۔</string>
     <string name="c05_roadmap_step_2">2 · اپنے والدین کے کوڈ سے اپنا فون منسلک کریں۔</string>
@@ -149,7 +151,7 @@
 
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
     <string name="c05_grant_accessibility_title">رسائی کی سہولت</string>
-    <string name="c05_grant_accessibility_why">OSRA کو ایپس بلاک کرنے اور حدود برقرار رکھنے کی اجازت دیتی ہے۔ اس کے بغیر OSRA کام نہیں کر سکتا۔</string>
+    <string name="c05_grant_accessibility_why">OSRA Kids کو ایپس بلاک کرنے، حدیں برقرار رکھنے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کی جانچ کرنے دیتی ہے۔ OSRA Kids اس کے بغیر کام نہیں کر سکتی۔</string>
     <string name="c05_grant_accessibility_button">رسائی کی سہولت کی اجازت دیں</string>
     <string name="setup_accessibility_settings_unavailable">رسائی کی سہولت کی ترتیبات کھل نہیں سکیں۔ ترتیبات ← رسائی کی سہولت ← ڈاؤن لوڈ کردہ ایپس ← OSRA Kids کھولیں اور OSRA Kids کو آن کریں۔</string>
     <string name="c05_grant_usage_title">استعمال تک رسائی</string>
@@ -229,7 +231,7 @@
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
     <string name="onboarding_grant_accessibility_title">رسائی کی سہولت</string>
-    <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدود نافذ کرتی ہے اور ان انسٹال اسکرینوں کی حفاظت کرتی ہے۔ اس کے بغیر کچھ بھی کام نہیں کرتا۔</string>
+    <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدیں برقرار رکھتی ہے، اَن انسٹال اسکرینز کی حفاظت کرتی ہے، اور آپ کے والدین کی آن کی ہوئی پیغامات اور تلاش کو چیک کرتی ہے۔ اس کے بغیر کچھ کام نہیں کرتا۔</string>
     <string name="restricted_settings_step_1">%1$s پر ایک بار ٹیپ کریں۔ Android \"محدود ترتیب\" (Restricted setting) دکھائے گا۔ ٹھیک ہے پر ٹیپ کریں۔</string>
     <string name="restricted_settings_open_app_info">ایپ کی معلومات کھولیں</string>
     <string name="restricted_settings_step_2">اوپر ⋮ پر ٹیپ کریں، پھر \"محدود ترتیبات کی اجازت دیں\" پر ٹیپ کریں اور تصدیق کریں۔</string>

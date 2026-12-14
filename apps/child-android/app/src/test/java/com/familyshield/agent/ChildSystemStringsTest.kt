@@ -29,7 +29,7 @@ class ChildSystemStringsTest {
     private val approvedArabic = linkedMapOf(
         "app_name" to "أسرة للأطفال",
         "accessibility_service_label" to "أسرة للأطفال",
-        "accessibility_description" to "يراقب تطبيق أسرة للأطفال استخدام التطبيقات لتطبيق قواعد وقت الشاشة التي وضعها والدك أو والدتك.",
+        "accessibility_description" to "يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص الرسائل وعمليات البحث التي فعّل أهلك فحصها.",
         "device_admin_label" to "الرقابة الأبوية من تطبيق أسرة للأطفال",
         "device_admin_description" to "يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.",
         "wipe_detected_notice" to "مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.",

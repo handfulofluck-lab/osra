@@ -1058,6 +1058,8 @@
   "socialSearchedRow": "Dicari: “{query}”",
   "socialNewAppsBanner": "Kini Anda juga dapat memilih YouTube, Telegram, Reddit, dan Messenger.",
   "socialPrivacyLine": "OSRA hanya menandai pesan yang mengkhawatirkan. OSRA tidak pernah menampilkan semua obrolan.",
+  "socialInAppSearchTitle": "Pencarian di aplikasi lain",
+  "socialInAppSearchDesc": "Periksa pencarian di aplikasi seperti game, video, dan belanja. Aplikasi peta, perbankan, kesehatan, dan saluran bantuan tidak pernah diperiksa.",
   "selectAll": "Pilih semua",
   "socialAlertCountTitle": "{count, plural, =1{1 pesan mengkhawatirkan di {app}} other{{count} pesan mengkhawatirkan di {app}}}",
   "socialAlertFromContactOnly": "Dari {contact}",

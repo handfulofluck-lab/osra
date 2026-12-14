@@ -615,16 +615,22 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       final res = await api.get('/v1/rules/${alert.childId}');
       final ruleSet =
           RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      final body = ruleSet.toJson();
       final pkg = '${alert.metadata['packageId'] ?? ''}'.trim();
       if (pkg.isEmpty)
         throw StateError('${alert.category} alert has no packageId');
-      (body['appRules'] as List).add({
-        'packageId': pkg,
-        'appName': '${alert.metadata['appName'] ?? pkg}',
-        'action': 'block',
+      final nextAppRules = [
+        for (final r in ruleSet.appRules) r.toJson(),
+        {
+          'packageId': pkg,
+          'appName': '${alert.metadata['appName'] ?? pkg}',
+          'action': 'block',
+        },
+      ];
+      // Narrow PATCH of appRules only (#1856 / osra-security#157): preserves concurrent updates
+      // to socialMonitoring (including in_app_search opt-outs) and all other rule sections.
+      await api.patch('/v1/rules/${alert.childId}', data: {
+        'appRules': nextAppRules,
       });
-      await api.put('/v1/rules/${alert.childId}', data: body);
       ref.invalidate(alertsProvider);
       ref.invalidate(rulesProvider(alert.childId));
       // Issue #475 follow-up: this screen writes rules, so the family snapshot must be refetched —

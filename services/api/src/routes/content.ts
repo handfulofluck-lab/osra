@@ -8,6 +8,7 @@ import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
 import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
@@ -192,6 +193,16 @@ export function webSearchCollectionEnabled(socialMonitoring: unknown): boolean {
   return normalizeSocialMonitoring(socialMonitoring).web_search !== false;
 }
 
+/**
+ * #1856: dedicated switch for curated generic in-app searches (`engine: "in_app"`).
+ * Uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent so legacy `web_search` profiles never opt in silently.
+ */
+export function inAppSearchCollectionEnabled(socialMonitoring: unknown): boolean {
+  const map = normalizeSocialMonitoring(socialMonitoring);
+  if (typeof map.in_app_search === "boolean") return map.in_app_search;
+  return DEFAULT_IN_APP_SEARCH_ENABLED;
+}
+
 export async function contentRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -252,12 +263,17 @@ export async function contentRoutes(app: FastifyInstance) {
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
     const isYouTube = engine.toLowerCase() === "youtube";
+    const isInApp = engine.toLowerCase() === "in_app";
     if (isYouTube && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
-    // #1436: web search engines (Google, Bing, …) sit under the parent's `web_search` switch, checked here for the
-    // same reason as YouTube's above. Absent means on, as on the phone.
-    if (!isYouTube && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+    // #1856: generic in-app searches (`engine: "in_app"`) sit behind their own `in_app_search` switch,
+    // independent of `web_search`.
+    if (isInApp && !inAppSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
+    // #1436: web search engines (Google, Bing, …) and #1815 named apps sit under the parent's `web_search` switch.
+    if (!isYouTube && !isInApp && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
@@ -271,7 +287,7 @@ export async function contentRoutes(app: FastifyInstance) {
           device: auth.device,
           deviceId: effectiveDeviceId,
           childId,
-          kind: isYouTube ? "youtube" : "web_search",
+          kind: isYouTube ? "youtube" : isInApp ? "in_app_search" : "web_search",
           text: query,
           socialMonitoring: child.ruleSet?.socialMonitoring,
         });

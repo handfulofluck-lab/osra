@@ -83,7 +83,7 @@
          app_name and app_name_ar stay brand names and fall back to the default (#725: the Bureau withdrew the same
          rule for sos_tile_label, whose Arabic is below; app_name's Arabic is its own PR). -->
     <string name="accessibility_service_label">أسرة للأطفال</string>
-    <string name="accessibility_description">يراقب تطبيق أسرة للأطفال استخدام التطبيقات لتطبيق قواعد وقت الشاشة التي وضعها والدك أو والدتك.</string>
+    <string name="accessibility_description">يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص الرسائل وعمليات البحث التي فعّل أهلك فحصها.</string>
     <string name="device_admin_label">الرقابة الأبوية من تطبيق أسرة للأطفال</string>
     <string name="device_admin_description">يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.</string>
     <string name="wipe_detected_notice">مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.</string>
@@ -144,6 +144,8 @@
     <string name="c05_checks_location_subtitle">ليتمكّن أهلك من الاطمئنان عليك</string>
     <string name="c05_checks_messages_title">الرسائل الخطرة فقط</string>
     <string name="c05_checks_messages_subtitle">لا يطّلع أهلك إلا على الرسائل الخطرة، لا على كل محادثاتك.</string>
+    <string name="c05_checks_searches_title">عمليات البحث</string>
+    <string name="c05_checks_searches_subtitle">في المتصفحات، وفي التطبيقات الأخرى إذا فعّل أهلك ذلك. لا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
     <string name="c05_roadmap_heading">الخطوات التالية</string>
     <string name="c05_roadmap_step_1">1 · السماح ببعض الأذونات خطوةً بخطوة، مع شرح سبب كل إذن.</string>
     <string name="c05_roadmap_step_2">2 · ربط هاتفك برمز من هاتف أهلك.</string>
@@ -192,7 +194,7 @@
     <string name="c05_cat_chat">الدردشة</string>
     <!-- C-05 (#1208 B7): Arabic Bureau finals for child-facing per-step permission copy (7209156693). -->
     <string name="c05_grant_accessibility_title">خدمة إمكانية الوصول</string>
-    <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة للأطفال حظر التطبيقات وتطبيق الحدود. لا يعمل التطبيق بدونها.</string>
+    <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة للأطفال حظر التطبيقات وتطبيق الحدود وفحص الرسائل وعمليات البحث التي فعّل أهلك فحصها. لا يعمل التطبيق بدونها.</string>
     <string name="c05_grant_accessibility_button">السماح بخدمة إمكانية الوصول</string>
     <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم «أسرة للأطفال» (قد يظهر باسم «OSRA Kids»)، وفعّل الخدمة.</string>
     <string name="c05_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
@@ -278,7 +280,7 @@
     </plurals>
 
     <string name="onboarding_grant_accessibility_title">خدمة إمكانية الوصول</string>
-    <string name="onboarding_grant_accessibility_why">تحظر التطبيقات وتطبّق الحدود وتحمي شاشات إلغاء التثبيت. لا يعمل شيء بدونها.</string>
+    <string name="onboarding_grant_accessibility_why">تحظر التطبيقات وتطبّق الحدود وتحمي شاشات إلغاء التثبيت وتفحص الرسائل وعمليات البحث التي فعّل أهلك فحصها. لا يعمل شيء بدونها.</string>
     <!-- Issue #1131: Arabic Language Bureau staged copy (#1131 comment 7168407917). -->
     <string name="restricted_settings_step_1">اضغط على «%1$s» مرة واحدة. ستظهر رسالة «إعداد محظور». اضغط «حسنًا».</string>
     <string name="restricted_settings_open_app_info">فتح معلومات التطبيق</string>
