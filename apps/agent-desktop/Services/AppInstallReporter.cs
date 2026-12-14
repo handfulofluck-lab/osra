@@ -126,8 +126,11 @@ public sealed class AppInstallReporter
         _store.RecordInstallScan(present.Where(id => !unsettled.Contains(id)));
 
         // An app that vanished after a failed POST is not a pending event any more; without this the
-        // moment it was first seen would outlive the install.
+        // moment it was first seen would outlive the install. "Vanished" means gone from the machine
+        // inventory AND from the user snapshot: a user-only app is never in the machine list, and a
+        // machine-only scan must not clear its pending event (Codex, 7692493254).
         var presentIds = new HashSet<string>(present, StringComparer.OrdinalIgnoreCase);
+        foreach (var userId in userIds) presentIds.Add(userId);
         foreach (var id in _store.InstallPendingIds())
         {
             if (!presentIds.Contains(id)) _store.ClearInstallPending(id);
@@ -179,7 +182,12 @@ public sealed class AppInstallReporter
             foreach (var app in apps)
             {
                 if (string.IsNullOrWhiteSpace(app.Id)) continue;
-                if (previousIds.Contains(app.Id) || machineScan.Contains(app.Id)) continue;
+                if (machineScan.Contains(app.Id)) continue;
+                // Known from the previous snapshot is not enough when the previous POST failed: its
+                // pending event is still on disk, so it is retried with the original first-seen key
+                // (Codex, 7692493254). A successful alert cleared the pending entry, so it stays quiet.
+                var pending = _store.InstallPendingSince(app.Id) is not null;
+                if (previousIds.Contains(app.Id) && !pending) continue;
                 if (_store.InstallSeededKnown(app.Id)) continue;
                 if (string.IsNullOrWhiteSpace(app.Label)) continue;
                 var attempt = await ReportIfNewsAsync(app, selfPackageId, ct).ConfigureAwait(false);

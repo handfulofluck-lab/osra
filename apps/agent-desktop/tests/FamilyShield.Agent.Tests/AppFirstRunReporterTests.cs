@@ -62,11 +62,85 @@ public sealed class AppFirstRunReporterTests : IDisposable
         var alert = Assert.Single(api.Posted);
         Assert.Equal("app_first_used", alert.Category);
         Assert.Equal("Cool Game", alert.Metadata!["appName"]);
-        Assert.Contains(@"c:\apps\game.exe", alert.DedupeKey!);
+        // osra-security#159: no local path leaves the device; the key carries the opaque id instead.
+        Assert.DoesNotContain(@"c:\apps\game.exe", alert.DedupeKey!, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith("first-run:v1:fr_", alert.DedupeKey!);
 
         // And never again.
         Assert.False(await reporter.ObserveAsync(@"C:\Apps\Game.exe", "Game.exe", "Cool Game"));
         Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task TheSerializedAlertCarriesNoLocalPathAccountOrFolder()
+    {
+        // osra-security#159: a synthetic path with an account segment and a personal folder must not
+        // appear anywhere in the serialized outbound alert, neither in metadata nor in the dedupe key.
+        using var store = OpenStore();
+        var api = new FakeApi();
+        var reporter = new AppFirstRunReporter(store, api, new AgentConfig());
+        await reporter.ObserveAsync(@"C:\Apps\Tool.exe", "Tool.exe", "Tool");
+
+        const string path = @"C:\Users\synthetic-account\Personal Folder\Game.exe";
+        Assert.True(await reporter.ObserveAsync(path, "Game.exe", "Cool Game"));
+        var alert = Assert.Single(api.Posted);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(alert);
+        Assert.DoesNotContain("synthetic-account", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Personal Folder", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(@"Game.exe", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"packageId\":\"fr_", json);
+        Assert.Contains("\"dedupeKey\":\"first-run:v1:fr_", json);
+    }
+
+    [Fact]
+    public async Task AFailedFirstUsePostKeepsItsOpaqueKeyAcrossARetryAndAReopen()
+    {
+        // osra-security#159 + retry idempotency: the opaque id comes from a salt on disk, so the retry
+        // after a restart posts the same key.
+        var path = @"C:\Apps\Game.exe";
+        string firstKey;
+        using (var store = OpenStore())
+        {
+            var api = new FakeApi { Ok = false };
+            var reporter = new AppFirstRunReporter(store, api, new AgentConfig());
+            await reporter.ObserveAsync(@"C:\Apps\Tool.exe", "Tool.exe", "Tool");
+
+            Assert.False(await reporter.ObserveAsync(path, "Game.exe", "Cool Game"));
+            firstKey = Assert.Single(api.Posted).DedupeKey!;
+        }
+
+        using var reopened = OpenStore();
+        var api2 = new FakeApi();
+        var reporter2 = new AppFirstRunReporter(reopened, api2, new AgentConfig());
+        Assert.True(await reporter2.ObserveAsync(path, "Game.exe", "Cool Game"));
+        Assert.Equal(firstKey, Assert.Single(api2.Posted).DedupeKey);
+    }
+
+    [Fact]
+    public async Task TwoInstallationsGiveDifferentOpaqueIdsForTheSamePath()
+    {
+        // "installation-scoped": the same executable path on two machines (two stores) must not produce
+        // one shared identifier, or the identifier would link a path across families.
+        async Task<string> IdFor(string dbPath)
+        {
+            var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath);
+            store.Initialize();
+            using (store)
+            {
+                var api = new FakeApi();
+                var reporter = new AppFirstRunReporter(store, api, new AgentConfig());
+                await reporter.ObserveAsync(@"C:\Apps\Tool.exe", "Tool.exe", "Tool");
+                await reporter.ObserveAsync(@"C:\Users\Shared\Program\app.exe", "app.exe", "App");
+                return (string)Assert.Single(api.Posted).Metadata!["packageId"];
+            }
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), "familyshield-tests");
+        var a = await IdFor(Path.Combine(dir, "inst-a-" + Guid.NewGuid().ToString("N") + ".db"));
+        var b = await IdFor(Path.Combine(dir, "inst-b-" + Guid.NewGuid().ToString("N") + ".db"));
+        Assert.StartsWith("fr_", a);
+        Assert.NotEqual(a, b);
     }
 
     [Fact]

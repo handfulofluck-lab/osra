@@ -153,6 +153,21 @@ public static class AppFirstRunPolicy
     }
 
     /// <summary>
+    /// The opaque, installation-scoped identifier for one local identity: HMAC-SHA256 of the identity
+    /// under a per-installation random salt, truncated to 128 bits and prefixed <c>fr_</c>.
+    ///
+    /// It exists so the path never leaves the device (osra-security#159): the identifier is stable for
+    /// this installation across restarts (the salt is on disk), differs between installations (each salt
+    /// is random), and cannot be turned back into the local path it names.
+    /// </summary>
+    public static string OpaqueId(byte[] salt, string identity)
+    {
+        using var hmac = new System.Security.Cryptography.HMACSHA256(salt);
+        var mac = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(identity));
+        return "fr_" + Convert.ToHexString(mac, 0, 16).ToLowerInvariant();
+    }
+
+    /// <summary>
     /// One alert per app, ever — so a retried POST and a relaunch land on one server row, whose key is
     /// the identity rather than the moment.
     /// </summary>

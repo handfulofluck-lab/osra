@@ -86,6 +86,11 @@ public sealed class AppFirstRunReporter
         var label = (displayName ?? string.Empty).Trim();
         if (label.Length == 0) label = Path.GetFileNameWithoutExtension(fileName);
 
+        // osra-security#159: the path stays on this device. The outbound metadata and the dedupe key use
+        // an opaque, installation-scoped id derived from it, so no local path or account name leaves the
+        // machine, while a retry still maps to the same server row (the salt is on disk).
+        var opaque = AppFirstRunPolicy.OpaqueId(_store.FirstRunOpaqueSalt(), identity);
+
         var sent = await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
@@ -96,10 +101,10 @@ public sealed class AppFirstRunReporter
             Body = $"{label} was opened for the first time on this device",
             Metadata = new Dictionary<string, object>
             {
-                ["packageId"] = identity,
+                ["packageId"] = opaque,
                 ["appName"] = label,
             },
-            DedupeKey = AppFirstRunPolicy.DedupeKey(identity),
+            DedupeKey = AppFirstRunPolicy.DedupeKey(opaque),
         }, ct).ConfigureAwait(false);
 
         // Remembered only after the POST was accepted, so a failure is retried on the next foreground

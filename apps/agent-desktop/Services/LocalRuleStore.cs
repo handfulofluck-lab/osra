@@ -817,6 +817,48 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string FirstRunStateKey = "first_run_state_v1";
 
+    // osra-security#159: the salt that makes outbound first-use identifiers opaque and installation-scoped.
+    // Generated once, kept with the first-use state; never sent anywhere.
+    private const string FirstRunOpaqueSaltKey = "first_run_opaque_salt_v1";
+
+    /// <summary>The per-installation random salt for opaque first-use identifiers, created on first use.</summary>
+    public byte[] FirstRunOpaqueSalt()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using (var read = _db!.CreateCommand())
+            {
+                read.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+                read.Parameters.AddWithValue("$k", FirstRunOpaqueSaltKey);
+                if (read.ExecuteScalar() is string existing && existing.Length > 0)
+                {
+                    try
+                    {
+                        var decoded = Convert.FromBase64String(existing);
+                        if (decoded.Length >= 16) return decoded;
+                    }
+                    catch (FormatException)
+                    {
+                        // Unreadable salt: replace it. The identifiers change, and a new opaque id is
+                        // still round-trips through the same dedupe rule from this point on.
+                    }
+                }
+            }
+
+            var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            using var write = _db!.CreateCommand();
+            write.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            write.Parameters.AddWithValue("$k", FirstRunOpaqueSaltKey);
+            write.Parameters.AddWithValue("$v", Convert.ToBase64String(salt));
+            write.ExecuteNonQuery();
+            return salt;
+        }
+    }
+
     /// <summary>Whether the pairing baseline for foreground executables has been recorded.</summary>
     public bool FirstRunSeedRecorded()
     {

@@ -132,8 +132,15 @@ public static class TrayProtocol
             case TrayMessageKind.user_installs:
                 var inventory = payload.Deserialize<UserInstallsPayload>(JsonOptions)
                     ?? throw new InvalidDataException("Invalid user inventory.");
-                if (inventory.Session <= 0 || inventory.Apps.Count > 2000 || !DateTimeOffset.TryParse(inventory.At, out _))
+                if (inventory.Session <= 0 || inventory.Apps.Count > 500 || !DateTimeOffset.TryParse(inventory.At, out _))
                     throw new InvalidDataException("Invalid user inventory header.");
+                // #1722 review (Codex 7692332593): a snapshot larger than one frame travels as numbered
+                // parts under one transfer id. The bounds keep a malformed header from reaching the
+                // assembler; the frame writer keeps each part inside MaxFrameBytes.
+                if (string.IsNullOrWhiteSpace(inventory.TransferId) || inventory.TransferId.Length > 64 ||
+                    inventory.Parts < 1 || inventory.Parts > 256 ||
+                    inventory.Part < 0 || inventory.Part >= inventory.Parts)
+                    throw new InvalidDataException("Invalid user inventory transfer header.");
                 foreach (var app in inventory.Apps)
                 {
                     // Bounded like every other tray-supplied field: the service stores these, so an
@@ -216,6 +223,15 @@ public static class TrayProtocol
 
         /// <summary>The Windows session id that read it, so a user switch is visible.</summary>
         public int Session { get; set; }
+
+        /// <summary>One transfer id per snapshot; every part of that snapshot carries the same value.</summary>
+        public string TransferId { get; set; } = string.Empty;
+
+        /// <summary>0-based index of this part.</summary>
+        public int Part { get; set; }
+
+        /// <summary>Total parts in this transfer (1 means the snapshot fit one frame).</summary>
+        public int Parts { get; set; }
     }
 
     private sealed class UserInstallEntry

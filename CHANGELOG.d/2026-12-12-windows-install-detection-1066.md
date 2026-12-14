@@ -20,10 +20,20 @@
   scan and replaces no snapshot, so apps it happened to miss do not come back as installs. The tray sends
   nothing at all rather than a shorter list. A new Windows session seeds instead of alerting, because that
   account's apps are not news.
+- **A per-user snapshot larger than one pipe frame still travels whole.** It is sent as bounded numbered
+  parts under one transfer id, and the service replaces the stored snapshot only when every part of a
+  transfer has arrived; an interrupted transfer is dropped by the next one and never applied partially.
+- **A failed per-user install report is retried, not lost.** The pending event keeps its first-seen
+  moment across an intervening machine scan and a restart, and only a sent alert or reliable evidence
+  that the app is gone clears it.
 - **First use.** `AppFirstRunReporter` watches the child's foreground window and reports the first time a
   program is opened: the decision key is the normalised full path, falling back to the file name when the
   path cannot be read. System surfaces (`Windows`, `WindowsApps`) are remembered silently, and the agent's
   own executable is never news.
+- **A first-use alert carries no local path.** The executable path stays on the device for matching; the
+  alert's package id and dedupe key are an opaque, installation-scoped identifier (a salted hash kept
+  stable on disk for retries, different on every installation), so a parent's alert never shows an
+  account name or a personal folder.
 - **The pairing baseline covers installed apps.** At pairing, every installed app whose uninstall entry
   names an executable is recorded as already seen, so an app that was on the machine is silent when it is
   first opened. Entries that name no executable cannot be keyed: they are counted and logged as a count,

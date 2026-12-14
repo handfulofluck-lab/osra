@@ -414,6 +414,96 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.Equal(at, snapshot.At);
     }
 
+    [Fact]
+    public async Task AFailedUserOnlyPostIsRetriedWithTheOriginalKeyThenSilent()
+    {
+        // Codex 7692493254 case 1: the next identical snapshot must retry a failed user-only POST with
+        // the first attempt's key, then go quiet once it succeeded. Mutant: skip every id in the last
+        // user snapshot and the second POST never happens.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi { Ok = false };
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");   // machine seed
+
+        var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent");   // user seed
+
+        var withNew = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));   // POST failed
+        var firstKey = Assert.Single(api.Posted).DedupeKey;
+
+        now = now.AddMinutes(5);
+        api.Ok = true;
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));   // retried
+        Assert.Equal(2, api.Posted.Count);
+        Assert.Equal(firstKey, api.Posted[1].DedupeKey);
+
+        // Silence after success.
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(2, api.Posted.Count);
+    }
+
+    [Fact]
+    public async Task AMachineOnlyScanCannotClearAUserOnlyPendingEventAcrossARestart()
+    {
+        // Codex 7692493254 case 2: an unchanged machine scan interleaved between the failed user POST and
+        // the retry, with the store closed and reopened. The pending timestamp must survive, and both
+        // attempts must carry one key.
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        var withNew = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
+        string firstKey;
+        using (var store = OpenStore())
+        {
+            var api = new FakeApi { Ok = false };
+            var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+            await reporter.RunOnceAsync("OSRA.Agent");
+            await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent");
+            await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent");   // failed
+            firstKey = Assert.Single(api.Posted).DedupeKey;
+            Assert.NotNull(store.InstallPendingSince("{game}"));
+
+            // A machine-only scan runs in between; the game is never in the machine inventory.
+            Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+            Assert.NotNull(store.InstallPendingSince("{game}"));
+        }
+
+        now = now.AddMinutes(10);
+        using var reopened = OpenStore();
+        var api2 = new FakeApi();
+        var reporter2 = new AppInstallReporter(source, reopened, api2, new AgentConfig(), () => now);
+        Assert.Equal(1, await reporter2.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(firstKey, Assert.Single(api2.Posted).DedupeKey);
+    }
+
+    [Fact]
+    public async Task AStaleUserSnapshotStillCountsAsPresent()
+    {
+        // Codex 7692790360 (§C): the tray is down for days. The stale snapshot is still evidence the app
+        // was there, so when the same id later shows up in the machine inventory it is not an appearance.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent");   // seeds
+
+        // Tray silent for three days; the same id now also appears in the machine inventory.
+        now = now.AddDays(3);
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.Empty(api.Posted);
+    }
+
     public void Dispose()
 
     {

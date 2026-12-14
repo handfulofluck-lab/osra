@@ -58,13 +58,25 @@ public sealed class UserInstallSender : BackgroundService
                 var inventory = _source.Read();
                 if (inventory.Complete)
                 {
-                    await _sink.SendAsync(new TrayMessage(TrayMessageKind.user_installs,
-                        JsonSerializer.SerializeToElement(new
-                        {
-                            apps = inventory.Apps.Select(app => new { id = app.Id, label = app.Label, exe = app.InstallPath }).ToList(),
-                            at = _now().ToString("O"),
-                            session = _sessionId(),
-                        })), stoppingToken).ConfigureAwait(false);
+                    // #1722 review: one snapshot may need several frames. One transfer id, numbered parts;
+                    // the service applies nothing until every part of a transfer has arrived.
+                    var chunks = UserInstallChunker.Split(inventory.Apps);
+                    var transferId = Guid.NewGuid().ToString("N");
+                    var at = _now().ToString("O");
+                    var session = _sessionId();
+                    for (var part = 0; part < chunks.Count; part++)
+                    {
+                        await _sink.SendAsync(new TrayMessage(TrayMessageKind.user_installs,
+                            JsonSerializer.SerializeToElement(new
+                            {
+                                transferId,
+                                part,
+                                parts = chunks.Count,
+                                apps = chunks[part].Select(app => new { id = app.Id, label = app.Label, exe = app.InstallPath }).ToList(),
+                                at,
+                                session,
+                            })), stoppingToken).ConfigureAwait(false);
+                    }
                 }
                 else
                 {

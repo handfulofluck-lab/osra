@@ -44,6 +44,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     /// Null in hosts that do not carry it, so every existing construction stays valid.
     /// </summary>
     private readonly AppInstallReporter? _installs;
+
+    /// <summary>#1722 review: reassembles a chunked per-user inventory; nothing is applied until complete.</summary>
+    private readonly UserInstallAssembler _userInstallAssembler = new();
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
@@ -243,7 +246,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 break;
             case TrayMessageKind.user_installs:
                 // #1722 review point 1: the child's own registry, read in their session and decided here,
-                // because this host's HKCU belongs to the service account.
+                // because this host's HKCU belongs to the service account. A snapshot may arrive in parts;
+                // it is applied only once the assembler has every part of one transfer.
                 if (_installs is not null)
                 {
                     var inventory = message.Payload!.Value;
@@ -260,10 +264,17 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                              DateTimeOffset.TryParse(atElement.GetString(), out var parsedAt)
                         ? parsedAt
                         : DateTimeOffset.UtcNow;
-                    // A message that passed validation is a complete read by construction: the tray sends a
-                    // partial one as nothing at all rather than as a shorter list.
-                    await _installs.ObserveUserInventoryAsync(apps, session, at, complete: true, string.Empty, cancellationToken)
-                        .ConfigureAwait(false);
+                    var transferId = inventory.TryGetProperty("transferId", out var transferElement) ? transferElement.GetString() : null;
+                    var part = inventory.TryGetProperty("part", out var partElement) ? partElement.GetInt32() : 0;
+                    var parts = inventory.TryGetProperty("parts", out var partsElement) ? partsElement.GetInt32() : 0;
+                    var complete = _userInstallAssembler.Add(transferId, part, parts, session, at, apps);
+                    if (complete is not null)
+                    {
+                        // A validated, complete transfer is a complete read by construction: the tray sends
+                        // a partial read as nothing at all rather than as a shorter list.
+                        await _installs.ObserveUserInventoryAsync(complete.Apps, complete.Session, complete.At, complete: true, string.Empty, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                 }
                 break;
             case TrayMessageKind.sos:
