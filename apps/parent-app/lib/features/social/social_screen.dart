@@ -216,7 +216,32 @@ class _MonitoringTogglesSectionState
   /// by a stale copy when saving a different toggle.
   final Map<String, bool> _edits = <String, bool>{};
   bool _saving = false;
+  int _visitGeneration = 0;
   bool _showNewAppsBanner = false;
+
+  @override
+  void didUpdateWidget(covariant MonitoringTogglesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId == widget.childId) return;
+    _visitGeneration++;
+    _edits.clear();
+    _saving = false;
+    final generation = _visitGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && generation == _visitGeneration) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
+    });
+  }
+
+  bool _isCurrentVisit(String childId, int generation) {
+    return mounted && generation == _visitGeneration && widget.childId == childId;
+  }
+
+  void _retrySave(String childId, int generation) {
+    if (_saving || !_isCurrentVisit(childId, generation)) return;
+    _save();
+  }
 
   @override
   void initState() {
@@ -244,38 +269,38 @@ class _MonitoringTogglesSectionState
   bool _inAppSearchValue(RuleSet ruleSet) =>
       _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);
 
-  Future<RuleSet> _fetchLatestRuleSet() async {
-    final res = await ref
-        .read(apiClientProvider)
-        .raw
-        .get('/v1/rules/${widget.childId}');
+  Future<RuleSet> _fetchLatestRuleSet(String childId) async {
+    final res = await ref.read(apiClientProvider).raw.get('/v1/rules/$childId');
     if (res.data is Map) {
       return RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
     }
-    return ref.read(rulesProvider(widget.childId)).valueOrNull ??
-        const RuleSet();
+    return ref.read(rulesProvider(childId)).valueOrNull ?? const RuleSet();
   }
 
   Future<void> _save() async {
     final l10n = context.l10n;
+    final childId = widget.childId;
+    final generation = _visitGeneration;
+    final edits = Map<String, bool>.from(_edits);
     setState(() => _saving = true);
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
         // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
         // when this screen only edited a different key (#1856 / osra-security#157).
-        final latestRuleSet = await _fetchLatestRuleSet();
+        final latestRuleSet = await _fetchLatestRuleSet(childId);
+        if (!_isCurrentVisit(childId, generation)) return;
         final body = latestRuleSet.toJson();
         final mergedSocial = Map<String, bool>.from(latestRuleSet.socialMonitoring)
           ..remove('x');
         for (final app in kSocialApps) {
-          mergedSocial[app.appKey] = _edits.containsKey(app.appKey)
-              ? _edits[app.appKey]!
+          mergedSocial[app.appKey] = edits.containsKey(app.appKey)
+              ? edits[app.appKey]!
               : socialMonitoringEnabled(latestRuleSet.socialMonitoring, app.appKey);
         }
         // Only write `in_app_search` when this guardian explicitly toggled it; otherwise keep
         // the server's latest stored value untouched (absent stays absent; false stays false).
-        if (_edits.containsKey(kInAppSearchKey)) {
-          mergedSocial[kInAppSearchKey] = _edits[kInAppSearchKey]!;
+        if (edits.containsKey(kInAppSearchKey)) {
+          mergedSocial[kInAppSearchKey] = edits[kInAppSearchKey]!;
         }
         body['socialMonitoring'] = mergedSocial;
         final selectionVersion = socialMonitoringSelectionVersion(latestRuleSet);
@@ -284,36 +309,37 @@ class _MonitoringTogglesSectionState
           body['socialMonitoringSelection'] = true;
         }
         try {
-          await ref
-              .read(apiClientProvider)
-              .raw
-              .put('/v1/rules/${widget.childId}', data: body);
+          await ref.read(apiClientProvider).raw.put('/v1/rules/$childId', data: body);
+          if (!_isCurrentVisit(childId, generation)) return;
           break;
         } on DioException catch (e) {
           if (e.response?.statusCode == 409 && attempt == 0) {
+            if (!_isCurrentVisit(childId, generation)) return;
             continue;
           }
           rethrow;
         }
       }
-      _edits.clear();
-      ref.invalidate(rulesProvider(widget.childId));
+      if (!_isCurrentVisit(childId, generation)) return;
+      for (final entry in edits.entries) {
+        if (_edits[entry.key] == entry.value) _edits.remove(entry.key);
+      }
+      ref.invalidate(rulesProvider(childId));
       // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
       ref.invalidate(familyProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved)));
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved)));
     } on DioException catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.saveFailed),
-          onRetry: _save,
-        );
-      }
+      if (!_isCurrentVisit(childId, generation)) return;
+      showErrorSnackBar(
+        context,
+        saveErrorText(l10n, e),
+        onRetry: () => _retrySave(childId, generation),
+      );
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (_isCurrentVisit(childId, generation)) {
+        setState(() => _saving = false);
+      }
     }
   }
 

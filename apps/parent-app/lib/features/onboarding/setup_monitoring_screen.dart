@@ -466,7 +466,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       }
       showErrorSnackBar(
         context,
-        friendlyErrorText(l10n, e, () => l10n.saveFailed),
+        saveErrorText(l10n, e),
         onRetry: () => _retryFinish(childId, generation),
       );
     } finally {

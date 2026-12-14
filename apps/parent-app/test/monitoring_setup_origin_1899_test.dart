@@ -347,6 +347,9 @@ void main() {
     expect(api.calls('GET', '/v1/rules/child-1'), hasLength(2));
     final retry = find.byType(SnackBarAction);
     expect(retry, findsOneWidget);
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(en.saveFailedServer), findsOneWidget);
+    expect(find.text(en.saveFailed), findsNothing);
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(writes, hasLength(2));
