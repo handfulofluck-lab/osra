@@ -325,7 +325,6 @@ final class RuleSyncTests: XCTestCase {
                 HelplinePolicy.excludingHelplines(["chat.help-51.example", "blocked.example"], helplines: domains),
                 ["blocked.example"]
             )
-            XCTAssertEqual(HelplinePolicy.pauseInternetExceptions(domains), Array(packDomains.prefix(50)))
         }, reportApplied: { _, _ in 202 })
         guard case .synced = outcome else { return XCTFail("got \(outcome)") }
         XCTAssertTrue(applied)

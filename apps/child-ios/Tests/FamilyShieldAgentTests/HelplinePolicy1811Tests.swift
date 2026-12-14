@@ -1,12 +1,14 @@
 import XCTest
 @testable import FamilyShieldAgent
 
-/// #1811: Verifies iPhone Child never blocks synced helpline domains and caps
-/// `pause_internet` `WebContentSettings` exceptions at Apple's 50-domain limit.
+/// #1811: Verifies iPhone Child never blocks synced helpline domains under the regular web filter,
+/// while Pause and Pause Internet (`#617 7690918085`) block all websites including helplines via
+/// `.all()` with no `.all(except:)` helpline exemption (and Phone calls stay open).
 ///
 /// Mutants:
 /// - Skip `HelplinePolicy.excludingHelplines` → `testExcludingHelplinesStripsExactAndSubdomainMatches` fails.
-/// - Drop the 50-domain cap → `testPauseInternetExceptionsCapsAtFifty` fails.
+/// - Reintroduce `.all(except: helplineDomains)` on `DeviceShield` `blockedByFilter` or `webDomainCategories`
+///   → `testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites` fails.
 final class HelplinePolicy1811Tests: XCTestCase {
 
     func testExcludingHelplinesStripsExactAndSubdomainMatches() {
@@ -23,12 +25,26 @@ final class HelplinePolicy1811Tests: XCTestCase {
         XCTAssertEqual(filtered, ["not988lifeline.org", "thetrevorproject.org", "example-bad.com"])
     }
 
-    func testPauseInternetExceptionsCapsAtFiftyAndDeduplicates() {
-        let input = (1...65).map { "line\($0).org" } + ["LINE1.ORG."]
-        let result = HelplinePolicy.pauseInternetExceptions(input)
-        XCTAssertEqual(result.count, HelplinePolicy.maxManagedSettingsWebDomains)
-        XCTAssertEqual(result.first, "line1.org")
-        XCTAssertEqual(Set(result).count, 50)
+    func testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites() throws {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let repoChildIos = testFile
+            .deletingLastPathComponent() // FamilyShieldAgentTests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // child-ios
+        let shieldPath = repoChildIos
+            .appendingPathComponent("Sources/FamilyShieldAgent/DeviceShield.swift")
+        let source = try String(contentsOf: shieldPath, encoding: .utf8)
+
+        // Pause / Lock / Pause Internet must block all web domains with zero helpline exemptions.
+        XCTAssertTrue(source.contains("store.shield.webDomainCategories = .all()"))
+        XCTAssertTrue(source.contains("store.webContent.blockedByFilter = .all()"))
+        XCTAssertFalse(source.contains("store.webContent.blockedByFilter = helplineDomains"))
+        XCTAssertFalse(source.contains("pauseInternetExceptions"))
+        XCTAssertFalse(source.contains("webDomainCategories = .all(except:"))
+
+        // Calls remain open: Phone bundle ID stays in essentialApps exempted from applicationCategories.
+        XCTAssertTrue(ShieldPolicy.essentialApps.contains("com.apple.mobilephone"))
+        XCTAssertTrue(source.contains("store.shield.applicationCategories = .all(except: exceptions)"))
     }
 
     func testBlocklistHelplinePackDecodesOnlyHelplines() throws {
