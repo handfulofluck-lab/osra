@@ -39,7 +39,7 @@ void main() {
     return r;
   }
 
-  Future<FakeApiClient> pump(WidgetTester tester, {required bool bedtimeOn}) async {
+  Future<FakeApiClient> pump(WidgetTester tester, {required bool bedtimeOn, bool use24Hour = true}) async {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -47,9 +47,16 @@ void main() {
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => rules(bedtimeOn: bedtimeOn),
     });
+    // #1613: the time rows follow the phone's 24/12-hour clock. Wrap the screen inside the localized app so
+    // MediaQuery carries the clock setting for this pump (the same pattern as time_entry_digits_771_test).
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: localizedTestApp(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: use24Hour),
+          child: const RulesEditorScreen(childId: 'child-1'),
+        ),
+      )),
     ));
     await tester.pumpAndSettle();
     return api;
@@ -126,7 +133,12 @@ void main() {
         apiClientProvider.overrideWithValue(api),
         clockProvider.overrideWithValue(() => today),
       ],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: localizedTestApp(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: const RulesEditorScreen(childId: 'child-1'),
+        ),
+      )),
     ));
     await tester.pumpAndSettle();
     return api;
@@ -197,6 +209,22 @@ void main() {
     expect(screenTime['dailyLimitMinutes'], 120);
     expect(screenTime.containsKey('schoolHoursEnabled'), isFalse);
     expect(screenTime.containsKey('bedtimeEnabled'), isFalse);
+  });
+
+  testWidgets('B5 the time rows follow the device 12/24-hour clock, on and off', (tester) async {
+    // #1613: the tile shows the time in the phone's clock, so the same rules read differently on a
+    // 24-hour phone (21:00) and a 12-hour one (9:00 PM). Hidden while Bedtime is off on both.
+    await pump(tester, bedtimeOn: true, use24Hour: true);
+    expect(find.textContaining('21:00'), findsOneWidget);
+    expect(find.textContaining('9:00 PM'), findsNothing);
+
+    await pump(tester, bedtimeOn: false, use24Hour: false);
+    expect(find.textContaining('9:00 PM'), findsNothing);
+    expect(find.textContaining('21:00'), findsNothing);
+
+    await pump(tester, bedtimeOn: true, use24Hour: false);
+    expect(find.textContaining('9:00 PM'), findsOneWidget);
+    expect(find.textContaining('21:00'), findsNothing);
   });
 
   group('S6 a routine that is off holds nothing shut and is not named', () {
