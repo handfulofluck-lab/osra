@@ -13,12 +13,16 @@
   program is opened: the decision key is the normalised full path, falling back to the file name when the
   path cannot be read. System surfaces (`Windows`, `WindowsApps`) are remembered silently, and the agent's
   own executable is never news.
+- **An update is not a new app.** The same executable name under the same versioned install root is the
+  same app, so a browser updating from `…\128.0\chrome.exe` to `…\129.0\chrome.exe` alerts nobody; an
+  executable with the same name in an unrelated folder is still news.
 - **Where the window is read.** The foreground sample comes from the per-user tray process, which already
   sends `foreground_sample` over the pipe, and now carries the executable's path and display name with it.
   The service host must not read the foreground window itself: it runs as LocalSystem, observes the service
   desktop, and would never see the child's apps.
 - The dedupe key carries the event's first-seen moment, not just the app: unlike a first *use*, two installs
   on different days are two events a parent may want to see.
-- **Not in this PR:** Store (Appx) packages are read from the same inventory as registry installs; whether a
-  Store app is "installed" or "first opened" is a product decision recorded on #1066, and the reader that
-  recognises a Store package is the next slice.
+- **Store (Appx) packages are the next slice** (approved split on #1066): this PR covers classic registry
+  installs and first use for any app; a Store app counted as installed in the signed-in child session, and
+  not shown again while it stays installed, is a separate acceptance row that must land before the Windows
+  closed beta.

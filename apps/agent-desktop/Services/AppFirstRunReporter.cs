@@ -56,6 +56,15 @@ public sealed class AppFirstRunReporter
 
         if (_store.FirstRunSeen(identity)) return false;
 
+        // An update moves the path without changing the app: the same executable name under the same
+        // install root is not news. Codex's review (finding 3) — the rule existed but nothing called it,
+        // so every browser update would have paged the parent once per version.
+        if (IsKnownAfterMove(identity, fullPath))
+        {
+            _store.RememberFirstRun(identity);
+            return false;
+        }
+
         var action = AppFirstRunPolicy.Decide(
             identity,
             Path.GetFileName(Environment.ProcessPath ?? string.Empty),
@@ -98,5 +107,20 @@ public sealed class AppFirstRunReporter
         if (!sent) return false;
         _store.RememberFirstRun(identity);
         return true;
+    }
+
+    /// <summary>
+    /// True when this path is an executable already known under another path in the same install root —
+    /// an update, not a new app.
+    /// </summary>
+    private bool IsKnownAfterMove(string identity, string? fullPath)
+    {
+        var root = AppFirstRunPolicy.InstallRoot(fullPath);
+        if (root is null) return false;
+        foreach (var seen in _store.FirstRunIdentitySnapshot())
+        {
+            if (AppFirstRunPolicy.IsSameAppAfterMove(seen, identity, root)) return true;
+        }
+        return false;
     }
 }

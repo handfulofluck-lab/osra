@@ -701,6 +701,17 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// Every identity seen so far, lower-cased. The first-use reporter needs the set rather than one
+    /// answer: an executable that moved inside its install root is the same app under a new path, and
+    /// finding that out means comparing the new path with the ones already known.
+    /// </summary>
+    public IReadOnlyList<string> FirstRunIdentitySnapshot()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadFirstRunState().Seen.ToArray();
+    }
+
     /// <summary>Marks an identity seen, so it is never news again. Called after the alert was accepted.</summary>
     public void RememberFirstRun(string identity)
     {

@@ -95,6 +95,26 @@ public static class AppFirstRunPolicy
         return IsInside(previous, root) && IsInside(current, root);
     }
 
+    /// <summary>
+    /// The stable folder an executable sits under, or null when its layout is not versioned.
+    ///
+    /// Only a folder whose name starts with a digit is read as a version segment (`…\Application\128.0\`),
+    /// because that is the one layout where the path moves without the app changing. Without the guard,
+    /// `C:\Program Files\A\app.exe` and `C:\Program Files\B\app.exe` would both sit "under
+    /// `C:\Program Files`" and two vendors' apps would be merged.
+    /// </summary>
+    public static string? InstallRoot(string? fullPath)
+    {
+        var path = (fullPath ?? string.Empty).Trim().Replace('/', '\\');
+        if (path.Length == 0) return null;
+        var folder = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(folder)) return null;
+        var leaf = Path.GetFileName(folder);
+        if (leaf.Length == 0 || !char.IsAsciiDigit(leaf[0])) return null;
+        var parent = Path.GetDirectoryName(folder);
+        return string.IsNullOrEmpty(parent) ? null : parent;
+    }
+
     private static bool IsInside(string path, string root)
     {
         var trimmed = root.EndsWith('\\') ? root : root + "\\";

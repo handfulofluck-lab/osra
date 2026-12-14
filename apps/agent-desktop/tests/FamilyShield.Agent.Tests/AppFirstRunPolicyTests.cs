@@ -113,6 +113,18 @@ public sealed class AppFirstRunPolicyTests
     }
 
     [Fact]
+    public void OnlyAVersionFolderMakesAnInstallRoot()
+    {
+        // Mutant: take the parent of any folder. Then C:\Program Files\VendorA and \VendorB would share
+        // "C:\Program Files" as a root and two vendors' app.exe would be read as one app.
+        Assert.Equal(
+            @"C:\Program Files\Google\Chrome\Application",
+            AppFirstRunPolicy.InstallRoot(@"C:\Program Files\Google\Chrome\Application\129.0\chrome.exe"));
+        Assert.Null(AppFirstRunPolicy.InstallRoot(@"C:\Apps\VendorB\app.exe"));
+        Assert.Null(AppFirstRunPolicy.InstallRoot(null));
+    }
+
+    [Fact]
     public void OneAppHasOneKeyWhateverTheLaunch()
     {
         var key = AppFirstRunPolicy.DedupeKey(@"c:\apps\tool.exe");

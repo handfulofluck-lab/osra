@@ -127,6 +127,40 @@ public sealed class AppFirstRunReporterTests : IDisposable
         Assert.True(reopened.FirstRunSeen(@"c:\apps\game.exe"));
     }
 
+    [Fact]
+    public async Task ABrowserUpdateIsNotANewFirstUse()
+    {
+        // Mutant: compare the exact path only. Chrome's version folder changes on every update, so the
+        // parent would be paged once per update for an app they have already been told about.
+        using var store = OpenStore();
+        var api = new FakeApi();
+        var reporter = new AppFirstRunReporter(store, api, new AgentConfig());
+        await reporter.ObserveAsync(
+            @"C:\Program Files\Google\Chrome\Application\128.0\chrome.exe", "chrome.exe", "Google Chrome");
+
+        Assert.False(await reporter.ObserveAsync(
+            @"C:\Program Files\Google\Chrome\Application\129.0\chrome.exe", "chrome.exe", "Google Chrome"));
+
+        Assert.Empty(api.Posted);
+        Assert.True(store.FirstRunSeen(@"c:\program files\google\chrome\application\129.0\chrome.exe"));
+    }
+
+    [Fact]
+    public async Task ADifferentAppWithTheSameNameIsStillNews()
+    {
+        // Mutant: match on the file name alone. Two unrelated tools called app.exe would merge, and the
+        // second one would never reach the parent.
+        using var store = OpenStore();
+        var api = new FakeApi();
+        var reporter = new AppFirstRunReporter(store, api, new AgentConfig());
+        await reporter.ObserveAsync(@"C:\Apps\VendorA\app.exe", "app.exe", "Vendor A Tool");
+
+        Assert.True(await reporter.ObserveAsync(@"C:\Apps\VendorB\app.exe", "app.exe", "Vendor B Tool"));
+
+        var alert = Assert.Single(api.Posted);
+        Assert.Equal("Vendor B Tool", alert.Metadata!["appName"]);
+    }
+
     public void Dispose()
     {
         try
