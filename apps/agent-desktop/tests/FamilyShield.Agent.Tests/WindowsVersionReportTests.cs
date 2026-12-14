@@ -94,4 +94,15 @@ public sealed class WindowsVersionReportTests : IDisposable
         using var reopened = OpenStore();
         Assert.Equal(DesktopClientIdentity.Header, reopened.LastReportedBuild());
     }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (File.Exists(_dbPath)) File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+        }
+    }
 }
