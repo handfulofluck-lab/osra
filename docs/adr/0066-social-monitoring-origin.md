@@ -60,7 +60,7 @@ A fresh default and a saved "X on" are therefore indistinguishable in the curren
 
 ## Verification
 
-#1904 holds the fail-first fixtures; implementation waits for this ADR and R3. The fixtures cover:
+The fail-first fixtures originated in #1904; the API/schema implementation adds the real PostgreSQL race and migration checks. Parent UI support remains in #1904 and requires the API contract first. The fixtures cover:
 
 - **Origins:** new and lazy rows, no-row GET, submitted X on and off, explicit and missing `unknown`.
 - **Edits:** unrelated edit, generic round trip, unchanged explicit save, ambiguous full write, legacy `x` collision.

@@ -101,6 +101,17 @@ any line is unknown or the group is mixed, including deferred observations.
 Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
+For server-owned social monitoring provenance (#1899, ADR-0066), run
+`pnpm --filter @familyshield/api exec vitest run test/monitoring-setup-origin.test.ts test/social-monitoring-origin-migration.test.ts`.
+These cover seeded/submitted/unknown reads and transitions, revision-zero first saves,
+marker/version validation, device GET and Redis publish stripping, and the column-only
+migration. With a dedicated loopback `OSRA_TEST_DATABASE_URL`, also run
+`OSRA_REQUIRE_DATABASE_TESTS=1 pnpm --filter @familyshield/api exec vitest run test/monitoring-setup-origin-db.test.ts`.
+The database suite upgrades a synthetic pre-0070 schema without changing its social map,
+then races two different first PUT and PATCH writes: exactly one 200, one 409, one persisted
+choice, one version-1 row and one agent-safe publish. It drops its own schema afterward.
+No live migration or deployment is part of this test.
+
 For grouped social and gaming chat alerts (#1905), run
 `pnpm --filter @familyshield/api exec vitest run test/alert-ack-broadcast-1515.test.ts test/social-alert-window.test.ts`.
 Send `POST /v1/alerts/:id/ack` with `{"seenCount":2}` after the displayed row
