@@ -1,5 +1,7 @@
 package com.familyshield.agent.social
 
+import android.content.Context
+import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -8,6 +10,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SearchEventDto
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -41,19 +44,36 @@ class SearchCapture internal constructor(
     private val rules: RuleRepository,
     private val consent: ConsentState,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val packageCategoryResolver: (String) -> Int? = { null },
+    private val retryDelaysMs: LongArray = RETRY_DELAYS_MS,
 ) {
     @Inject constructor(
+        @ApplicationContext context: Context,
         api: ApiService,
         settings: AgentSettings,
         rules: RuleRepository,
         consent: ConsentState,
-    ) : this(api, settings, rules, consent, Dispatchers.IO)
+    ) : this(
+        api = api,
+        settings = settings,
+        rules = rules,
+        consent = consent,
+        ioDispatcher = Dispatchers.IO,
+        packageCategoryResolver = { pkg -> resolveAppCategory(context, pkg) },
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val tracker = YouTubeSearchTracker()
     private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
+
+    /**
+     * #1866 (Codex osra-security#157): the consent pause epoch read at the start of the event being processed.
+     * A withdrawal during the scan moves it even if consent is granted again before the scan ends, so the
+     * scan and its queued upload are dropped. Accessibility thread only.
+     */
+    private var scanEpoch: Long = 0L
     private var lastBrowserReadAt = 0L
 
     /**
@@ -66,11 +86,31 @@ class SearchCapture internal constructor(
     /** Only a listed, visible foreground browser control can supply a visit for #1817. */
     @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
 
+    /**
+     * #1866: true (after clearing every remembered search text) when consent is paused, was withdrawn at any point
+     * since this event started (epoch moved, even if granted again), or `web_search` is off.
+     * Called after a scan wrote to [appTracker], so a pause that landed mid-scan leaves no text behind.
+     */
+    /**
+     * Consent withdrawn (or withdrawn and re-granted) while a scan ran: forget every search text and drop the result.
+     * The scan's own switch turned off meanwhile (`web_search` for web targets, `in_app_search` for generic in-app,
+     * #1863): forget that switch's texts and drop the result; the other switch is not involved.
+     */
+    private fun dropIfMonitoringStopped(switch: String = WEB_SEARCH_KEY): Boolean {
+        if (consent.pauseEpoch() != scanEpoch || consent.isPaused()) {
+            appTracker.clearAll()
+            return true
+        }
+        if (rules.socialMonitoringEnabled(switch)) return false
+        if (switch == IN_APP_SEARCH_KEY) appTracker.clearGenericInAppDraft() else appTracker.clearWebSearchDraft()
+        return true
+    }
+
     init {
         consent.addListener { paused ->
             if (paused) {
                 tracker.clear()
-                appTracker.clearDraft()
+                appTracker.clearAll()
             }
         }
     }
@@ -84,12 +124,21 @@ class SearchCapture internal constructor(
         nowMs: Long = System.currentTimeMillis(),
         foregroundPackage: String? = null,
     ) {
-        if (consent.isPaused() || !rules.socialMonitoringEnabled(WEB_SEARCH_KEY)) {
-            appTracker.clearDraft()
+        if (consent.isPaused()) {
+            appTracker.clearAll()
             return
         }
         if (!appTracker.hasDraft()) return
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
+        val draftEngine = appTracker.activeDraftEngineFor(pkg) ?: return
+        if (!rules.socialMonitoringEnabled(switchKey(draftEngine))) {
+            if (draftEngine == AppSearchPolicy.IN_APP_ENGINE) {
+                appTracker.clearGenericInAppDraft()
+            } else {
+                appTracker.clearWebSearchDraft()
+            }
+            return
+        }
         val draftQuery = appTracker.activeDraftQueryFor(pkg) ?: return
         val source = event.source ?: return
         try {
@@ -112,25 +161,34 @@ class SearchCapture internal constructor(
             onViewClicked(event, nowMs = nowMs, foregroundPackage = foregroundPackage)
             return
         }
+        // Read before the pause check, so a withdrawal after this point is seen by the post-scan check.
+        scanEpoch = consent.pauseEpoch()
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
-        val target = AppSearchPolicy.classifyPackage(pkg)
+        val target = AppSearchPolicy.classifyPackage(
+            packageId = pkg,
+            appCategory = packageCategoryResolver(pkg),
+        )
+        val logPkg = if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_LOG_LABEL else pkg
         if (consent.isPaused()) {
             tracker.clear()
-            appTracker.clearDraft()
+            appTracker.clearAll()
             lastPackage = pkg
             if (target is AppSearchPolicy.Target.Browser ||
                 target is AppSearchPolicy.Target.YoutubeApp ||
                 target is AppSearchPolicy.Target.GoogleApp ||
-                target is AppSearchPolicy.Target.MonitoredApp
+                target is AppSearchPolicy.Target.MonitoredApp ||
+                target is AppSearchPolicy.Target.GenericInApp
             ) {
-                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED, nowMs)
+                logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED, nowMs)
             }
             return
         }
         val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
         val webSearchOn = rules.socialMonitoringEnabled(WEB_SEARCH_KEY)
+        val inAppSearchOn = rules.socialMonitoringEnabled(IN_APP_SEARCH_KEY)
         if (!youtubeOn) tracker.clear()
-        if (!webSearchOn) appTracker.clearDraft()
+        if (!webSearchOn) appTracker.clearWebSearchDraft()
+        if (!inAppSearchOn) appTracker.clearGenericInAppDraft()
         if (pkg != lastPackage) {
             // Leaving YouTube or an app with an uncommitted draft: it was never submitted, so it is dropped (osra#1331).
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
@@ -148,6 +206,10 @@ class SearchCapture internal constructor(
             logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
             return
         }
+        if (target is AppSearchPolicy.Target.GenericInApp && !inAppSearchOn) {
+            logSkipped(IN_APP_LOG_LABEL, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            return
+        }
         val fgOverride = foregroundPackage != null && foregroundPackage != event.packageName?.toString()
         var rootTier = AccessibilityRootHelper.RootTier.NONE
         val (resolvedRoot, cleanup) = AccessibilityRootHelper.rootProviderWithCleanup(
@@ -162,6 +224,7 @@ class SearchCapture internal constructor(
                 AppSearchPolicy.Target.Browser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
                 AppSearchPolicy.Target.GoogleApp,
                 is AppSearchPolicy.Target.MonitoredApp,
+                AppSearchPolicy.Target.GenericInApp,
                 -> onAppSearch(event, pkg, target, resolvedRoot, { rootTier }, fgOverride, nowMs)
                 is AppSearchPolicy.Target.Unsupported,
                 AppSearchPolicy.Target.Excluded,
@@ -170,7 +233,7 @@ class SearchCapture internal constructor(
         } catch (e: RuntimeException) {
             // A node can go stale between the event and the read; rate-limit and log only fixed exception class name.
             val errType = e.javaClass.simpleName
-            val decision = skipLogThrottle.evaluate("$pkg:read_error:$errType", nowMs)
+            val decision = skipLogThrottle.evaluate("$logPkg:read_error:$errType", nowMs)
             if (decision.emit) {
                 Log.w(TAG, SearchCaptureDiagPolicy.formatReadError(errType))
             }
@@ -529,6 +592,7 @@ class SearchCapture internal constructor(
         nowMs: Long,
     ) {
         val isStateChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val logPkg = if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_LOG_LABEL else pkg
 
         val sourceSnap = event.source?.let { src ->
             try {
@@ -556,10 +620,11 @@ class SearchCapture internal constructor(
                     googleDirectQuery = null,
                 )
                 appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                dropIfMonitoringStopped(scanSwitch(target))
                 return
             }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
-                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+                logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
             }
             return
         }
@@ -567,7 +632,8 @@ class SearchCapture internal constructor(
             val rootPkg = r.packageName?.toString()
             if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, rootPkg)) {
                 if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
-                    logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs)
+                    // #1856: never log raw foreground or foreign package on the generic in-app path.
+                    logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs)
                 }
                 return
             }
@@ -586,13 +652,27 @@ class SearchCapture internal constructor(
             } else {
                 rawObservation
             }
+            val hadDraft = appTracker.hasDraftFor(pkg)
             val captured = appTracker.onScreenObserved(
                 packageId = pkg,
                 target = target,
                 observation = observation,
                 isWindowStateChanged = isStateChange,
                 nowMs = nowMs,
-            ) ?: return
+            )
+            // Consent withdrawn or web_search turned off while this scan ran: the listener's reset may have run
+            // before the scan wrote to the tracker, so clear again and drop the result (#1866 review).
+            if (dropIfMonitoringStopped(scanSwitch(target))) return
+            if (captured == null) {
+                // A draft that disappears without a capture means the results screen wasn't
+                // recognised: log it (rate-limited, no query text) so a miss is visible on device.
+                if (appTracker.consumeDeduped()) {
+                    logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.DEDUPED, nowMs)
+                } else if (hadDraft && !appTracker.hasDraftFor(pkg)) {
+                    logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.NOT_CONFIRMED, nowMs)
+                }
+                return
+            }
             Log.i(
                 TAG,
                 SearchCaptureDiagPolicy.formatCaptured(
@@ -674,6 +754,7 @@ class SearchCapture internal constructor(
         } else {
             tracker.accept(dedupeKey, nowMs)
         }
+        if (search.engine == GOOGLE_ENGINE && dropIfMonitoringStopped()) return
         if (accepted) {
             Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
             send(search.query, search.engine)
@@ -682,7 +763,7 @@ class SearchCapture internal constructor(
         }
     }
 
-    private fun send(query: String?, engine: String = YOUTUBE_ENGINE) {
+    private fun send(query: String?, engine: String = YOUTUBE_ENGINE, consentEpoch: Long = scanEpoch) {
         query ?: return
         scope.launch {
             val childId = settings.childId()
@@ -692,12 +773,12 @@ class SearchCapture internal constructor(
                 return@launch
             }
             val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = engine, query = query)
-            for ((attempt, wait) in RETRY_DELAYS_MS.withIndex()) {
+            for ((attempt, wait) in retryDelaysMs.withIndex()) {
                 if (wait > 0) delay(wait)
                 // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
                 // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed(engine)) {
-                    val reason = if (consent.isPaused()) {
+                if (!collectionAllowed(engine) || consent.pauseEpoch() != consentEpoch) {
+                    val reason = if (consent.isPaused() || consent.pauseEpoch() != consentEpoch) {
                         SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED
                     } else {
                         SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF
@@ -732,7 +813,7 @@ class SearchCapture internal constructor(
                     Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, errorType = e.javaClass.simpleName))
                 }
             }
-            Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, RETRY_DELAYS_MS.size))
+            Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, retryDelaysMs.size))
         }
     }
 
@@ -774,7 +855,15 @@ class SearchCapture internal constructor(
     private fun collectionAllowed(engine: String): Boolean =
         !consent.isPaused() && rules.socialMonitoringEnabled(switchKey(engine))
 
-    private fun switchKey(engine: String): String = if (engine == YOUTUBE_ENGINE) YOUTUBE_APP_KEY else WEB_SEARCH_KEY
+    /** The switch that governs an app scan's target: `in_app_search` for generic in-app, else `web_search`. */
+    private fun scanSwitch(target: AppSearchPolicy.Target): String =
+        if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_SEARCH_KEY else WEB_SEARCH_KEY
+
+    private fun switchKey(engine: String): String = when (engine) {
+        YOUTUBE_ENGINE -> YOUTUBE_APP_KEY
+        AppSearchPolicy.IN_APP_ENGINE -> IN_APP_SEARCH_KEY
+        else -> WEB_SEARCH_KEY
+    }
 
     private companion object {
         const val TAG = "SearchCapture"
@@ -783,10 +872,26 @@ class SearchCapture internal constructor(
         const val YOUTUBE_APP_KEY = "youtube"
         /** #1436: the parent's switch for web search engines (Google, Bing, …); absent means on. */
         const val WEB_SEARCH_KEY = "web_search"
+        /** #1856: dedicated parent switch for curated generic in-app search capture. */
+        const val IN_APP_SEARCH_KEY = RuleRepository.IN_APP_SEARCH_KEY
+        /** #1856: fixed log label for generic in-app diagnostics; never logs raw package names. */
+        const val IN_APP_LOG_LABEL = AppSearchPolicy.IN_APP_ENGINE
         const val BROWSER_READ_INTERVAL_MS = 750L
+
+        private fun resolveAppCategory(context: Context, packageId: String): Int? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+            return runCatching {
+                context.packageManager.getApplicationInfo(packageId, 0).category
+            }.getOrNull()
+        }
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
-        const val MAX_APP_DEPTH = 18
+        /**
+         * Google app 2026 results page (Redmi, osra-security#78 7677967955) puts the native query bar
+         * `googleapp_srp_search_box_text` at depth 19 and the results WebView at 22, so 18 cut both off
+         * and every Google app search was dropped silently. Node count stays bounded by [MAX_APP_NODES].
+         */
+        const val MAX_APP_DEPTH = 32
         const val MAX_APP_NODES = 160
         const val MAX_CANDIDATES = 40
         const val MAX_PAGE_DEPTH = 20

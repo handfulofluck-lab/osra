@@ -942,6 +942,7 @@ class RuleSet {
   /// field is absent, for older apps).
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
+  final int? rulesVersion;
 
   const RuleSet({
     this.id = '',
@@ -955,6 +956,7 @@ class RuleSet {
     this.alwaysAllowedApps = const [],
     this.appGroupRules = const [],
     this.updatedAt,
+    this.rulesVersion,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -992,6 +994,7 @@ class RuleSet {
           if (AppGroupRule.tryFromJson(m) case final rule?) rule,
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
+      rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
     );
   }
 
