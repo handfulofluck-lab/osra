@@ -28,6 +28,9 @@ import java.io.File
  * - M7 (#741 AL01 follow-up): drop `shadeFocused` or the budget from [ShadePolicy.shouldFollowUp], or never
  *   call `scheduleShadeFollowUp()` from the FINAL pulse -> a shade that finishes expanding after 2 s keeps
  *   focus over LockActivity (hosted emulator, #1850 at 80c9e760, 14 Dec), or the dismissals never stop.
+ * - M8 (#741 AL01 E06 at #1870's folded head 4ed4b22f): drop the LockFocusWatcher registration, its
+ *   focus-loss callback or the `lockUnfocused` input -> when SystemUI sends no qualifying window event, or the window list does not mark
+ *   the shade focused, nothing dismisses it and NotificationShade keeps focus for the test's whole 8 s.
  */
 class ShadePolicyTest {
 
@@ -204,18 +207,35 @@ class ShadePolicyTest {
     }
 
     @Test
-    fun `AL01 follow-up - only the FINAL pulse starts it, it is state-checked, bounded and cancelled with the service`() {
+    fun `AL01 follow-up - FINAL or Lock focus loss starts it, it is state-checked, bounded and cancelled with the service`() {
         val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
         assertTrue(source.contains("if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()"))
         val followUp = source.substringAfter("private fun scheduleShadeFollowUp() {")
-            .substringBefore("private fun isSystemUiFocused()")
+            .substringBefore("private fun startShadeFollowUpOnLockFocusLoss()")
         assertTrue(followUp.contains("if (shadeFollowUp != null) return"))
-        assertTrue(followUp.contains("shadeFocused = isSystemUiFocused()"))
+        assertTrue(followUp.contains("val systemUiFocused = isSystemUiFocused()"))
+        assertTrue(followUp.contains("val lockUnfocused = LockActivity.isShowing && lockFocus.lockUnfocused"))
+        assertTrue(followUp.contains("shadeFocused = systemUiFocused || lockUnfocused"))
         assertTrue(followUp.contains("followUpsDone = shadeFollowUps"))
         assertTrue(followUp.contains("shadeFollowUps += 1"))
         assertTrue(followUp.contains("ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)"))
         // A new shade episode gets a fresh budget only when no chain is running, on both trigger paths.
-        assertEquals(2, source.split("if (shadeFollowUp == null) shadeFollowUps = 0").size - 1)
+        assertEquals(3, source.split("if (shadeFollowUp == null) shadeFollowUps = 0").size - 1)
+        // E06: Lock's own focus loss starts the chain without an immediate dismiss, and only while locked
+        // with no ringing call.
+        val focusLoss = source.substringAfter("private fun startShadeFollowUpOnLockFocusLoss() {")
+            .substringBefore("private fun noteShade(")
+        assertTrue(focusLoss.contains("if (!ShadePolicy.shouldRecheck(locked, calls.isRinging())) return"))
+        assertTrue(focusLoss.contains("scheduleShadeFollowUp()"))
+        assertFalse(focusLoss.contains("performGlobalAction("))
+        assertTrue(source.contains("LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })"))
+        assertTrue(source.contains("application.registerActivityLifecycleCallbacks(lockFocus)"))
+        assertTrue(source.contains("application.unregisterActivityLifecycleCallbacks(lockFocus)"))
+        val watcher = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/LockFocusWatcher.kt")
+        assertTrue(watcher.contains("if (activity !is LockActivity || listeners.containsKey(activity)) return"))
+        assertTrue(watcher.contains("lockUnfocused = !hasFocus"))
+        assertTrue(watcher.contains("if (!hasFocus) onFocusLost()"))
+        assertTrue(watcher.contains("removeOnWindowFocusChangeListener(listener)"))
         assertTrue(source.contains("shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }"))
         assertTrue(source.contains("internal const val SHADE_FOLLOWUP_MS = 1_000L"))
         val focused = source.substringAfter("private fun isSystemUiFocused()").substringBefore("private fun shadePulse(")
