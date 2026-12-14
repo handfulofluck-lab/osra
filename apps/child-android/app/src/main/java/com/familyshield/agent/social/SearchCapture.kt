@@ -638,8 +638,15 @@ class SearchCapture internal constructor(
                 return
             }
             val snapshots = ArrayList<AppSearchPolicy.NodeSnapshot>(32)
-            collectAppSnapshots(r, snapshots, depth = 0, visited = intArrayOf(0))
-            if (target is AppSearchPolicy.Target.GoogleApp) {
+            val isGoogleApp = target is AppSearchPolicy.Target.GoogleApp
+            collectAppSnapshots(
+                node = r,
+                out = snapshots,
+                depth = 0,
+                visited = intArrayOf(0),
+                pruneWebViewChildren = isGoogleApp,
+            )
+            if (isGoogleApp) {
                 appendGoogleAppDirectMatches(r, snapshots)
             }
             val rawObservation = AppSearchPolicy.observeScreen(
@@ -696,40 +703,50 @@ class SearchCapture internal constructor(
         out: MutableList<AppSearchPolicy.NodeSnapshot>,
         depth: Int,
         visited: IntArray,
+        pruneWebViewChildren: Boolean,
     ) {
         if (depth > MAX_APP_DEPTH || visited[0] >= MAX_APP_NODES) return
         visited[0] += 1
         if (!node.isVisibleToUser) return
         val snap = snapshotNode(node)
         out.add(snap)
-        // Keep the WebView node itself (for title/surface checks) but never descend into its
-        // hundreds of inner web DOM children, which would starve MAX_APP_NODES before native siblings.
-        val cls = snap.className.orEmpty()
-        if (cls == "android.webkit.WebView" || cls.endsWith(".WebView")) return
+        // On the Google app, keep the WebView node itself (for title/surface checks) without
+        // descending into its hundreds of inner web DOM children, which could exhaust MAX_APP_NODES
+        // before native SRP siblings. Non-Google apps keep their existing traversal unchanged.
+        if (pruneWebViewChildren) {
+            val cls = snap.className.orEmpty()
+            if (cls == "android.webkit.WebView" || cls.endsWith(".WebView")) return
+        }
         for (i in 0 until node.childCount) {
             if (visited[0] >= MAX_APP_NODES) return
             val child = node.getChild(i) ?: continue
-            collectAppSnapshots(child, out, depth + 1, visited)
+            collectAppSnapshots(child, out, depth + 1, visited, pruneWebViewChildren)
         }
     }
 
     /**
      * Supplements bounded DFS for the Google app with direct platform `findAccessibilityNodeInfosByViewId`
      * lookups so input or SRP controls nested beyond [MAX_APP_DEPTH] remain reachable.
+     *
+     * Bounds total newly appended snapshots to [MAX_GOOGLE_DIRECT_SNAPSHOTS] and recycles every
+     * returned node handle (even when skipped or past the cap).
      */
     private fun appendGoogleAppDirectMatches(
         root: AccessibilityNodeInfo,
         out: MutableList<AppSearchPolicy.NodeSnapshot>,
     ) {
         val seen = HashSet<AppSearchPolicy.NodeSnapshot>(out)
+        var added = 0
         for (viewId in AppSearchPolicy.googleAppDirectLookupViewIds) {
+            if (added >= MAX_GOOGLE_DIRECT_SNAPSHOTS) break
             val matches = runCatching { root.findAccessibilityNodeInfosByViewId(viewId) }.getOrNull().orEmpty()
             for (match in matches) {
                 try {
-                    if (!match.isVisibleToUser) continue
+                    if (added >= MAX_GOOGLE_DIRECT_SNAPSHOTS || !match.isVisibleToUser) continue
                     val snap = snapshotNode(match)
                     if (seen.add(snap)) {
                         out.add(snap)
+                        added += 1
                     }
                 } finally {
                     if (match !== root) runCatching { match.recycle() }
@@ -926,6 +943,7 @@ class SearchCapture internal constructor(
          */
         const val MAX_APP_DEPTH = 32
         const val MAX_APP_NODES = 160
+        const val MAX_GOOGLE_DIRECT_SNAPSHOTS = 16
         const val MAX_CANDIDATES = 40
         const val MAX_PAGE_DEPTH = 20
         const val MAX_PAGE_NODES = 250

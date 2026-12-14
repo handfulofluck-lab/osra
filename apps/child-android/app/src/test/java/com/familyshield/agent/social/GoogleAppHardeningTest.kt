@@ -380,11 +380,184 @@ class GoogleAppHardeningTest {
     }
 
     @Test
-    fun `SearchCapture keeps MAX_APP_NODES at 160, prunes WebView DOM children, and performs direct Google-app view-id lookups`() {
+    fun `non-Google monitored app containing a WebView keeps unchanged traversal while ignoring ordinary page content`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val redditPkg = "com.reddit.frontpage"
+
+            // 1. No-emission control: ordinary WebView page content inside a non-Google app emits 0.
+            val articleBody = mockNode(
+                pkg = redditPkg,
+                className = "android.widget.TextView",
+                text = "vape safety news headline inside article",
+                focused = false,
+                editable = false,
+            )
+            val articleWebView = mockNode(
+                pkg = redditPkg,
+                className = "android.webkit.WebView",
+                children = listOf(articleBody),
+            )
+            val articleRoot = mockNode(pkg = redditPkg, children = listOf(articleWebView))
+            capture.onAccessibilityEvent(
+                event = mockEvent(pkg = redditPkg),
+                root = { articleRoot },
+                nowMs = 1_000L,
+                foregroundPackage = redditPkg,
+            )
+            assertEquals("Ordinary WebView page content in non-Google app must emit 0", 0, posted.size)
+
+            // 2. Non-Google app search box living inside a WebView is STILL traversed (pruning is Google-only).
+            val searchField = mockNode(
+                pkg = redditPkg,
+                viewId = "$redditPkg:id/search_input",
+                className = "android.widget.EditText",
+                text = "vape",
+                hintText = "Search",
+                focused = true,
+                editable = true,
+            )
+            val searchWebView = mockNode(
+                pkg = redditPkg,
+                className = "android.webkit.WebView",
+                children = listOf(searchField),
+            )
+            val typingRoot = mockNode(pkg = redditPkg, children = listOf(searchWebView))
+            capture.onAccessibilityEvent(
+                event = mockEvent(pkg = redditPkg),
+                root = { typingRoot },
+                nowMs = 2_000L,
+                foregroundPackage = redditPkg,
+            )
+            assertEquals("Focused WebView search draft must not emit yet", 0, posted.size)
+
+            val resultsEcho = mockNode(
+                pkg = redditPkg,
+                viewId = "$redditPkg:id/search_view",
+                className = "android.widget.TextView",
+                text = "vape",
+                focused = false,
+                editable = false,
+            )
+            val resultsWebView = mockNode(
+                pkg = redditPkg,
+                className = "android.webkit.WebView",
+                children = listOf(resultsEcho),
+            )
+            val resultsRoot = mockNode(pkg = redditPkg, children = listOf(resultsWebView))
+            capture.onAccessibilityEvent(
+                event = mockEvent(pkg = redditPkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                root = { resultsRoot },
+                nowMs = 3_000L,
+                foregroundPackage = redditPkg,
+            )
+            assertTrue(
+                "Non-Google app WebView search transition must remain unchanged",
+                latch.await(2, TimeUnit.SECONDS),
+            )
+            assertEquals(1, posted.size)
+            assertEquals("reddit", posted[0].engine)
+            assertEquals("vape", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `saturated tree plus duplicate and over-cap direct lookup matches stays bounded and recycles every handle`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+
+            // Build a 170-node tree saturating MAX_APP_NODES = 160 before reaching any SRP node.
+            val fillerNodes = List(170) { idx ->
+                mockNode(className = "android.view.View", text = "filler $idx")
+            }
+
+            // First lookup ID (googleapp_search_box) returns 10 identical visible duplicates + 5 invisible handles
+            // + 10 distinct non-search visible nodes -> adds at most 11 unique snapshots (leaving room within 16).
+            val duplicateBoxes = List(10) {
+                mockNode(
+                    viewId = "$googlePkg:id/googleapp_search_box",
+                    className = "android.widget.FrameLayout",
+                    text = null,
+                    visible = true,
+                )
+            }
+            val invisibleHandles = List(5) {
+                mockNode(
+                    viewId = "$googlePkg:id/googleapp_search_box",
+                    className = "android.widget.EditText",
+                    text = "ignored",
+                    visible = false,
+                )
+            }
+            val distinctNoise = List(10) { idx ->
+                mockNode(
+                    viewId = "$googlePkg:id/googleapp_search_box",
+                    className = "android.view.View",
+                    text = "noise-$idx",
+                    visible = true,
+                )
+            }
+
+            // Second lookup ID (googleapp_srp_search_box_text) returns the real SRP query plus 20 over-cap nodes.
+            val srpBoxText = mockNode(
+                viewId = "$googlePkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = "vape",
+                focused = false,
+                editable = false,
+            )
+            val overCapNodes = List(20) { idx ->
+                mockNode(
+                    viewId = "$googlePkg:id/googleapp_srp_search_box_text",
+                    className = "android.view.View",
+                    text = "extra-$idx",
+                    visible = true,
+                )
+            }
+
+            val allReturnedHandles = duplicateBoxes + invisibleHandles + distinctNoise + listOf(srpBoxText) + overCapNodes
+            val root = mockNode(
+                children = fillerNodes,
+                byViewId = mapOf(
+                    "$googlePkg:id/googleapp_search_box" to (duplicateBoxes + invisibleHandles + distinctNoise),
+                    "$googlePkg:id/googleapp_srp_search_box_text" to (listOf(srpBoxText) + overCapNodes),
+                ),
+            )
+
+            capture.onAccessibilityEvent(
+                event = mockEvent(eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                root = { root },
+                nowMs = 8_000L,
+                foregroundPackage = googlePkg,
+            )
+            assertTrue("Real SRP header must still be captured under saturated tree + duplicate noise", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("vape", posted[0].query)
+
+            // Every single returned handle — including duplicates, invisible nodes, and nodes past
+            // MAX_GOOGLE_DIRECT_SNAPSHOTS (16) — must be recycled cleanly.
+            for ((idx, handle) in allReturnedHandles.withIndex()) {
+                Mockito.verify(handle, Mockito.atLeastOnce()).recycle()
+                if (idx == allReturnedHandles.lastIndex) {
+                    // The last over-cap node was skipped without reading its text/snapshot.
+                    Mockito.verify(handle, Mockito.never()).text
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `SearchCapture keeps MAX_APP_NODES at 160, prunes WebView DOM for GoogleApp only, and bounds direct lookups`() {
         val src = sourceFile("app/src/main/java/com/familyshield/agent/social/SearchCapture.kt")
         assertTrue("MAX_APP_NODES stays 160", src.contains("const val MAX_APP_NODES = 160"))
-        val collectFn = src.substringAfter("private fun collectAppSnapshots(").substringBefore("private fun snapshotNode(")
-        assertTrue("collectAppSnapshots stops recursion at WebView nodes", collectFn.contains("android.webkit.WebView"))
+        assertTrue("MAX_GOOGLE_DIRECT_SNAPSHOTS bounds direct lookup snapshots", src.contains("const val MAX_GOOGLE_DIRECT_SNAPSHOTS = 16"))
+        val collectFn = src.substringAfter("private fun collectAppSnapshots(").substringBefore("private fun appendGoogleAppDirectMatches(")
+        assertTrue("collectAppSnapshots gates WebView pruning on pruneWebViewChildren", collectFn.contains("if (pruneWebViewChildren)") && collectFn.contains("android.webkit.WebView"))
         assertTrue(
             "onAppSearch supplements GoogleApp snapshots with direct findAccessibilityNodeInfosByViewId lookups",
             src.contains("appendGoogleAppDirectMatches(") && src.contains("findAccessibilityNodeInfosByViewId("),
