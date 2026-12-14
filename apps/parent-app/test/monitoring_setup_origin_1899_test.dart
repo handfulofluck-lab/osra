@@ -55,7 +55,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     if (inventory) {
-      await tester.tap(find.text("Not on Alex's phone (12)"));
+      final group = find.byKey(const ValueKey('setupMonitoringNotInstalledGroup'));
+      await tester.ensureVisible(group);
+      await tester.pumpAndSettle();
+      await tester.tap(group);
       await tester.pumpAndSettle();
     }
   }
