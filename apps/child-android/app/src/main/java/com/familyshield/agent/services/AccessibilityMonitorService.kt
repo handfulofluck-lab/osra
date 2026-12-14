@@ -737,6 +737,7 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     override fun onDestroy() {
         runCatching { application.unregisterActivityLifecycleCallbacks(lockFocus) }
+        lockFocus.close()
         if (activeInstance === this) {
             activeInstance = null
             searches.onForegroundPageRead = null

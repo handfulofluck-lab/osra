@@ -232,7 +232,7 @@ class ShadePolicyTest {
         assertTrue(source.contains("application.registerActivityLifecycleCallbacks(lockFocus)"))
         assertTrue(source.contains("application.unregisterActivityLifecycleCallbacks(lockFocus)"))
         val watcher = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/LockFocusWatcher.kt")
-        assertTrue(watcher.contains("if (activity !is LockActivity || listeners.containsKey(activity)) return"))
+        assertTrue(watcher.contains("if (closed || activity !is LockActivity || listeners.containsKey(activity)) return"))
         assertTrue(watcher.contains("lockUnfocused = !hasFocus"))
         assertTrue(watcher.contains("if (!hasFocus) onFocusLost()"))
         assertTrue(watcher.contains("removeOnWindowFocusChangeListener(listener)"))
