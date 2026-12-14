@@ -43,6 +43,7 @@ import com.familyshield.agent.enforcement.RetryDecision
 import com.familyshield.agent.enforcement.VisibleBlockStep
 import com.familyshield.agent.enforcement.VisibleWindow
 import com.familyshield.agent.enforcement.WindowBounds
+import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.commands.RingActivity
 import com.familyshield.agent.commands.RingReentryPolicy
 import com.familyshield.agent.commands.Ringer
@@ -247,11 +248,21 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var ringRecheck: Runnable? = null
     private val ringRecheckHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
-    private enum class ShadePulse { STATE, LATE, CONTENT }
+    private enum class ShadePulse { STATE, LATE, TAIL, FINAL, CONTENT }
 
     private var shadeRecheck: Runnable? = null
     private var shadeLateRecheck: Runnable? = null
+    private var shadeTailRecheck: Runnable? = null
+    private var shadeFinalRecheck: Runnable? = null
     private var shadeContentRecheck: Runnable? = null
+    /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
+    private var shadeFollowUp: Runnable? = null
+    private var shadeFollowUps = 0
+    /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
+    private val shadeTrace = ArrayDeque<String>()
+    @Volatile private var shadeTraceSnapshot = ""
+    /** #741 AL01 E06: LockActivity's focus loss starts the follow-up chain; see [startShadeFollowUpOnLockFocusLoss]. */
+    private val lockFocus = LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })
     private var ringWindowExpiry: Runnable? = null
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
@@ -645,6 +656,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
         )
         rules.addRulesChangedListener(rulesChanged)
+        runCatching { application.registerActivityLifecycleCallbacks(lockFocus) }
         activeInstance = this
         // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
         onUserPresentLockCheck()
@@ -724,6 +736,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        runCatching { application.unregisterActivityLifecycleCallbacks(lockFocus) }
+        lockFocus.close()
         if (activeInstance === this) {
             activeInstance = null
             searches.onForegroundPageRead = null
@@ -738,8 +752,14 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeRecheck = null
         shadeLateRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeLateRecheck = null
+        shadeTailRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeTailRecheck = null
+        shadeFinalRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeFinalRecheck = null
         shadeContentRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeContentRecheck = null
+        shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeFollowUp = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
         IncomingRingWindow.unbindCallbacks()
@@ -807,8 +827,15 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
         ) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            noteShade("trigger")
+            if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
+            // #741 AL01: on a loaded device SystemUI can still be settling the shade after 700 ms, and no
+            // further event arrives, so the shade stayed over Lock. Two bounded tail pulses, no loop; each
+            // does nothing once Lock has ended (ShadePolicy.shouldRecheck).
+            scheduleShadeRecheck(delayMs = SHADE_TAIL_RECHECK_MS, slot = ShadePulse.TAIL)
+            scheduleShadeRecheck(delayMs = SHADE_FINAL_RECHECK_MS, slot = ShadePulse.FINAL)
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             ShadePolicy.shouldCollapseOnContentChange(
@@ -934,10 +961,11 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #175: judge every visible application window, including one in the other split pane
         // or a PiP window over Home. This runs even when our own overlay is the active window, which
         // is exactly the split-screen case the child uses to keep the blocked app beside the lock.
-        enforceVisibleBlocks(snapshot, foreground)
+        val homeSentNow = enforceVisibleBlocks(snapshot, foreground)
         // Issue #460: the launcher may be the Home we asked for, so the deferred block screen goes on
-        // top of it. Called after the block step, which may have deferred a new raise this event.
-        advanceDeferredRaise(foreground ?: eventPkg)
+        // top of it. #741 AB01: never in the same event that just sent Home (that Home cannot have landed
+        // yet), and only on the resolved foreground, not the event's package (a stale launcher event).
+        if (!homeSentNow) advanceDeferredRaise(foreground, snapshot)
     }
 
     private fun refreshFilterRecovery() {
@@ -1093,11 +1121,16 @@ class AccessibilityMonitorService : AccessibilityService() {
      * so the block screen can go on top of it. Every event also advances the fallback, so a launcher
      * that reports nothing still gets the raise.
      */
-    private fun advanceDeferredRaise(frontPackage: String?) {
+    private fun advanceDeferredRaise(frontPackage: String?, snapshot: WindowSnapshot) {
         if (SosActivity.isShowing) {
             cancelDeferredRaise()
             return
         }
+        val pendingPkg = blockRaisePolicy.pendingRaise()?.pkg ?: return
+        // #741 AB01: while the blocked app still has a full-screen window our Home has not landed, and a
+        // raise now would be buried by it. A launcher event queued from before the app opened used to
+        // count as "Home landed". The fallback ticks own this case and are bounded (fallbackTick).
+        if (fullScreenWindowOf(snapshot, pendingPkg)) return
         val launcherFront = frontPackage != null && packageFacts.homePackages().contains(frontPackage)
         val deferred = blockRaisePolicy.launcherFront(
             launcherFront = launcherFront,
@@ -1120,12 +1153,24 @@ class AccessibilityMonitorService : AccessibilityService() {
             cancelDeferredRaise()
             return
         }
-        val deferred = blockRaisePolicy.launcherFront(
-            launcherFront = true,
-            nowMs = System.currentTimeMillis(),
-        ) ?: return
-        raiseBlockOrTimeLimit(deferred.pkg, deferred.blocked, deferred.window)
+        val pendingPkg = blockRaisePolicy.pendingRaise()?.pkg ?: return
+        // #741 AB01: the blocked app still on screen means our Home has not landed; raising now would be
+        // buried by it. Wait a bounded number of ticks (BlockRaisePolicy.fallbackTick), then raise anyway.
+        val stillVisible = runCatching { fullScreenWindowOf(windowSnapshot(), pendingPkg) }.getOrDefault(false)
+        when (val step = blockRaisePolicy.fallbackTick(pendingPkgStillVisible = stillVisible)) {
+            is BlockRaisePolicy.FallbackStep.Raise ->
+                raiseBlockOrTimeLimit(step.raise.pkg, step.raise.blocked, step.raise.window)
+            BlockRaisePolicy.FallbackStep.Wait -> {
+                main.removeCallbacks(deferredRaise)
+                main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)
+            }
+            BlockRaisePolicy.FallbackStep.Idle -> Unit
+        }
     }
+
+    /** #741 AB01: [pkg] still has a full-screen (non-PiP) window, so a Home sent for it has not landed. */
+    private fun fullScreenWindowOf(snapshot: WindowSnapshot, pkg: String): Boolean =
+        snapshot.windows.any { it.packageName == pkg && !it.inPictureInPicture }
 
     /**
      * Issue #460 review: drop a deferred raise — consent is paused, or the service is going away.
@@ -1145,14 +1190,17 @@ class AccessibilityMonitorService : AccessibilityService() {
      * non-ALLOW answer is handed to [blockRaisePolicy], which says whether to go Home, raise the
      * overlay again, or tell the parent the app stayed on screen. A blocked app in PiP is also covered
      * by [pipCover], because a PiP window stays above the block screen.
+     *
+     * Returns true when this call sent Home and deferred the raise, so the caller does not advance that
+     * raise in the same event (#741 AB01: that Home cannot have landed yet).
      */
-    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?) {
+    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?): Boolean {
         // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
         if (requiredGrantsIncompleteForPairedDevice()) {
             pipCover.update(null)
             clearBlockBackstop()
             cancelDeferredRaise()
-            return
+            return false
         }
         val sosShowing = SosActivity.isShowing
         val found = VisibleBlockStep.decide(
@@ -1168,7 +1216,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             pipCover.update(null)
             clearBlockBackstop()
             if (sosShowing) cancelDeferredRaise()
-            return
+            return false
         }
         val (pkg, verdict, step) = found
         val decision = verdict.decision
@@ -1180,8 +1228,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             // is showing, but never raise full-screen BlockActivity/backstop or send Home over SOS.
             clearBlockBackstop()
             cancelDeferredRaise()
-            return
+            return false
         }
+        var homeDeferred = false
         if (step.goHome) performGlobalAction(GLOBAL_ACTION_HOME)
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)
@@ -1192,6 +1241,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 // saw no "blocked by your parent" screen at all. The raise now waits for the launcher's
                 // own window event, with a fallback for launchers that never report one.
                 blockRaisePolicy.noteHomeSent(pkg, blocked, System.currentTimeMillis(), verdict.reason)
+                homeDeferred = true
                 main.removeCallbacks(deferredRaise)
                 main.postDelayed(deferredRaise, BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS)
             } else {
@@ -1220,6 +1270,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             surface = com.familyshield.agent.setup.MiuiBackstopSurface.BLOCK,
             decision = blockBackstop,
         )
+        return homeDeferred
     }
 
     /**
@@ -1479,14 +1530,85 @@ class AccessibilityMonitorService : AccessibilityService() {
             setShadePulse(slot, null)
             if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            noteShade("pulse $slot")
+            if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()
         }
         setShadePulse(slot, task)
         ringRecheckHandler.postDelayed(task, delayMs)
     }
 
+    /**
+     * #741 AL01 follow-up (1 failure in 5 emulator samples after the TAIL/FINAL pulses): on a slow device
+     * SystemUI can finish expanding the shade after the 2 s FINAL pulse, and no further event arrives, so
+     * NotificationShade kept focus over Lock for the test's whole 8 s. After FINAL, dismiss again every
+     * [SHADE_FOLLOWUP_MS] only while a SystemUI window still holds focus, at most
+     * [ShadePolicy.MAX_SHADE_FOLLOWUPS] times per shade episode ([ShadePolicy.shouldFollowUp]).
+     */
+    private fun scheduleShadeFollowUp() {
+        if (shadeFollowUp != null) return
+        val task = Runnable {
+            shadeFollowUp = null
+            val systemUiFocused = isSystemUiFocused()
+            val lockUnfocused = LockActivity.isShowing && lockFocus.lockUnfocused
+            val locked = isEffectiveLockActive()
+            val ringing = calls.isRinging()
+            val go = ShadePolicy.shouldFollowUp(
+                locked = locked,
+                callRinging = ringing,
+                shadeFocused = systemUiFocused || lockUnfocused,
+                followUpsDone = shadeFollowUps,
+            )
+            noteShade(
+                "followUp#${shadeFollowUps + 1} go=$go locked=$locked ringing=$ringing " +
+                    "systemUiFocused=$systemUiFocused lockUnfocused=$lockUnfocused",
+            )
+            if (!go) return@Runnable
+            shadeFollowUps += 1
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            scheduleShadeFollowUp()
+        }
+        shadeFollowUp = task
+        ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)
+    }
+
+    /**
+     * #741 AL01 E06 (failed again at the folded head, with focus on NotificationShade for the test's
+     * whole 8 s): LockActivity losing window focus while Lock is on is the one signal we own, so it no
+     * longer depends on SystemUI sending a window event or on the accessibility window list marking the
+     * shade focused. It starts the same bounded, state-checked follow-up chain; it never dismisses at
+     * once, so the gesture that opened the shade is not fought mid-animation.
+     */
+    private fun startShadeFollowUpOnLockFocusLoss() {
+        val locked = LockState.isActive(this) || isEffectiveLockActive()
+        noteShade("lockFocusLost locked=$locked ringing=${calls.isRinging()}")
+        if (!ShadePolicy.shouldRecheck(locked, calls.isRinging())) return
+        if (shadeFollowUp == null) shadeFollowUps = 0
+        scheduleShadeFollowUp()
+    }
+
+    private fun noteShade(entry: String) {
+        shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
+        while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
+        shadeTraceSnapshot = shadeTrace.joinToString(" | ")
+    }
+
+    /** True while a SystemUI window (the expanded shade) holds input focus; false if the list is unreadable. */
+    private fun isSystemUiFocused(): Boolean =
+        runCatching { windows }.getOrNull().orEmpty().any { window ->
+            runCatching {
+                if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM || !window.isFocused) return@runCatching false
+                val root = window.root ?: return@runCatching false
+                val pkg = root.packageName?.toString()
+                runCatching { root.recycle() }
+                pkg == ShadePolicy.SHADE_PACKAGE
+            }.getOrDefault(false)
+        }
+
     private fun shadePulse(slot: ShadePulse): Runnable? = when (slot) {
         ShadePulse.STATE -> shadeRecheck
         ShadePulse.LATE -> shadeLateRecheck
+        ShadePulse.TAIL -> shadeTailRecheck
+        ShadePulse.FINAL -> shadeFinalRecheck
         ShadePulse.CONTENT -> shadeContentRecheck
     }
 
@@ -1494,6 +1616,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         when (slot) {
             ShadePulse.STATE -> shadeRecheck = task
             ShadePulse.LATE -> shadeLateRecheck = task
+            ShadePulse.TAIL -> shadeTailRecheck = task
+            ShadePulse.FINAL -> shadeFinalRecheck = task
             ShadePulse.CONTENT -> shadeContentRecheck = task
         }
     }
@@ -2292,8 +2416,15 @@ class AccessibilityMonitorService : AccessibilityService() {
             callRinging = calls.isRinging(),
         ) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            noteShade("trigger")
+            if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
+            // #741 AL01: on a loaded device SystemUI can still be settling the shade after 700 ms, and no
+            // further event arrives, so the shade stayed over Lock. Two bounded tail pulses, no loop; each
+            // does nothing once Lock has ended (ShadePolicy.shouldRecheck).
+            scheduleShadeRecheck(delayMs = SHADE_TAIL_RECHECK_MS, slot = ShadePulse.TAIL)
+            scheduleShadeRecheck(delayMs = SHADE_FINAL_RECHECK_MS, slot = ShadePulse.FINAL)
         }
     }
 
@@ -2312,6 +2443,10 @@ class AccessibilityMonitorService : AccessibilityService() {
 
         internal const val SHADE_RECHECK_MS = 250L
         internal const val SHADE_LATE_RECHECK_MS = 700L
+        internal const val SHADE_TAIL_RECHECK_MS = 1_200L
+        internal const val SHADE_FINAL_RECHECK_MS = 2_000L
+        internal const val SHADE_FOLLOWUP_MS = 1_000L
+        private const val SHADE_TRACE_MAX = 24
         internal const val SHADE_CONTENT_RECHECK_MS = 300L
 
         internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =
@@ -2373,6 +2508,10 @@ class AccessibilityMonitorService : AccessibilityService() {
          * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when
          * device Lock activates while [com.familyshield.agent.enforcement.LockForceCloseFlags.enabled] is true.
          */
+        /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
+        internal fun shadeTraceForTest(): String =
+            activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
         internal fun onLockActivated() {
             if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return
             val service = activeInstance ?: return
