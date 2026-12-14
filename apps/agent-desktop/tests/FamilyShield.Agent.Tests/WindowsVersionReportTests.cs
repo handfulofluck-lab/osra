@@ -1,0 +1,97 @@
+using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace FamilyShield.Agent.Tests;
+
+/// <summary>
+/// ADR-0060 (#1686): the running build reaches the server at once after an update, and the heartbeat
+/// carries the current OS version.
+/// </summary>
+public sealed class WindowsVersionReportTests : IDisposable
+{
+    private readonly string _dbPath;
+
+    public WindowsVersionReportTests()
+    {
+        _dbPath = Path.Combine(Path.GetTempPath(), "familyshield-tests", Guid.NewGuid().ToString("N") + ".db");
+    }
+
+    private LocalRuleStore OpenStore()
+    {
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath);
+        store.Initialize();
+        return store;
+    }
+
+    private sealed class FakeApi : ApiClient
+    {
+        public bool Ok { get; set; } = true;
+        public List<TelemetryBatchDto> Sent { get; } = [];
+        public FakeApi() : base(new HttpClient(), new AgentConfig()) { }
+
+        internal override Task<bool> PostTelemetry(string deviceId, TelemetryBatchDto payload, CancellationToken ct = default)
+        {
+            Sent.Add(payload);
+            return Task.FromResult(Ok);
+        }
+
+        internal override Task<bool> PostActivityEvents(string deviceId, ActivityEventBatchDto batch, CancellationToken ct = default)
+            => Task.FromResult(true);
+    }
+
+    private static TelemetryUploader Uploader(LocalRuleStore store, FakeApi api) =>
+        new(NullLogger<TelemetryUploader>.Instance, store, api, new AgentConfig { DeviceId = "dev-1" });
+
+    [Fact]
+    public async Task TheStartReportIsSentOncePerBuild()
+    {
+        // Mutant: record the build unconditionally, or never record it. Then every restart reports, or a
+        // quiet updated device never does.
+        using var store = OpenStore();
+        var api = new FakeApi();
+        var uploader = Uploader(store, api);
+
+        Assert.True(uploader.ShouldReportOnStart());   // first start: the server has been told nothing yet
+        await uploader.UploadOnce(CancellationToken.None);
+        Assert.False(uploader.ShouldReportOnStart());  // the server has this build now
+        Assert.Single(api.Sent);
+
+        // An in-place update brings a new header; the stored one no longer matches.
+        store.RecordReportedBuild("agent-desktop/0.0.9+9 (windows)");
+        Assert.True(uploader.ShouldReportOnStart());
+    }
+
+    [Fact]
+    public async Task AFailedStartReportIsNotRecordedAsSeen()
+    {
+        using var store = OpenStore();
+        var api = new FakeApi { Ok = false };
+        var uploader = Uploader(store, api);
+
+        await uploader.UploadOnce(CancellationToken.None);
+
+        Assert.Null(store.LastReportedBuild());
+        Assert.True(uploader.ShouldReportOnStart());
+    }
+
+    [Fact]
+    public async Task TheHeartbeatCarriesTheOsVersion()
+    {
+        using var store = OpenStore();
+        var api = new FakeApi();
+        await Uploader(store, api).UploadOnce(CancellationToken.None);
+
+        var sent = Assert.Single(api.Sent);
+        Assert.Equal(Environment.OSVersion.VersionString, sent.OsVersion);
+    }
+
+    [Fact]
+    public void TheReportedBuildSurvivesARestart()
+    {
+        using (var store = OpenStore()) store.RecordReportedBuild(DesktopClientIdentity.Header!);
+
+        using var reopened = OpenStore();
+        Assert.Equal(DesktopClientIdentity.Header, reopened.LastReportedBuild());
+    }
+}

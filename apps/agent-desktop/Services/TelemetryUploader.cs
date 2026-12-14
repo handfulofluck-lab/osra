@@ -36,6 +36,24 @@ public sealed class TelemetryUploader : BackgroundService
     /// <summary>Uploads batches until the worker stops; failures are logged and retried next cycle.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // ADR-0060 (#1686): a freshly updated agent reports at once rather than at the first 5-minute
+        // tick. The header already rides the first request that happens, but a quiet device makes none.
+        if (ShouldReportOnStart())
+        {
+            try
+            {
+                await UploadOnce(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "TelemetryUploader start report failed");
+            }
+        }
+
         using var timer = new PeriodicTimer(UploadInterval);
         try
         {
@@ -57,6 +75,16 @@ public sealed class TelemetryUploader : BackgroundService
         }
     }
 
+    /// <summary>
+    /// True when this process carries a build the server has not been told about yet: the first start
+    /// after pairing, or the first start after an in-place update (ADR-0060, #1686).
+    /// </summary>
+    internal bool ShouldReportOnStart()
+    {
+        var running = DesktopClientIdentity.Header;
+        return running is not null && !string.Equals(_store.LastReportedBuild(), running, StringComparison.Ordinal);
+    }
+
     internal async Task UploadOnce(CancellationToken ct)
     {
         var deviceId = _config.DeviceId;
@@ -75,6 +103,9 @@ public sealed class TelemetryUploader : BackgroundService
         batch.BatteryPct = batteryPct;
         batch.Capabilities = capabilities;
         batch.ChildLocalDate = childLocalDate;
+        // ADR-0060 decision 7 (#1686): the OS version as this machine reads it now, so the server's copy
+        // does not stay at its pairing value after an OS update.
+        batch.OsVersion = Environment.OSVersion.VersionString;
 
         var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
         AttachUsageWindows(batch, sealedWindows);
@@ -86,6 +117,10 @@ public sealed class TelemetryUploader : BackgroundService
             _log.LogWarning("Telemetry POST not accepted; sealed usage batch and rows stay buffered for the next cycle");
             return;
         }
+
+        // The server has now seen this build (the header rode the POST). Recorded only after a 2xx, so a
+        // failed start report is retried rather than remembered as done.
+        if (DesktopClientIdentity.Header is { } reportedBuild) _store.RecordReportedBuild(reportedBuild);
 
         // Clear the sealed usage batch immediately after /telemetry 2xx so an /activity failure
         // never re-posts already-committed usage windows; url_log rows stay buffered until
