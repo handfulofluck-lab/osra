@@ -16,6 +16,7 @@ import '../push/fcm_push_token_source.dart';
 import '../push/local_notifier.dart';
 import '../core/owner_presence.dart';
 import '../core/session_scope.dart';
+import '../core/session_persistence.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
 import '../push/notification_tap.dart';
@@ -35,9 +36,6 @@ final apiClientProvider = Provider<ApiClient>(
     sessionTokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
   ),
 );
-
-final sessionNotificationCleanupProvider =
-    Provider<Future<void> Function()>((ref) => FlutterLocalNotifier.cancelAll);
 
 /// [AuthState.error] prefix for a 400 whose body is zod's `flatten()` output: the rejected field
 /// names follow, sorted and comma-separated (`validation_failed:email,password`). The login screen
@@ -440,6 +438,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (superseded()) return false;
       _loggingOut = false;
       final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
+      final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
+      if (await isDifferentSessionIdentity(identity)) {
+        await clearDifferentIdentityState();
+        await recordLastSessionIdentity(identity);
+        if (!state.isAuthenticated) {
+          _sessionScope.advance();
+          return true;
+        }
+      } else {
+        await recordLastSessionIdentity(identity);
+      }
       _setState(session);
       unawaited(_fillDeviceTimezone(session));
       // #1173: Notification permission prompting and token registration are
@@ -634,11 +643,19 @@ final pushTokenSourceProvider = Provider<PushTokenSource>(
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final api = ref.watch(apiClientProvider);
+  final sessionScope = ref.watch(sessionScopeControllerProvider);
+  final cleanupNotifications = ref.watch(sessionNotificationCleanupProvider);
+  sessionScope.tokenStore.onTerminalSessionRefusal = () {
+    notificationTapController.clear();
+    closeUndoSnackBars();
+    unawaited(cleanupNotifications());
+    sessionScope.advance();
+  };
   final notifier = AuthNotifier(
     api,
     serverUrl: ref.watch(serverUrlProvider.notifier),
-    sessionScope: ref.watch(sessionScopeControllerProvider),
-    cancelNotifications: ref.watch(sessionNotificationCleanupProvider),
+    sessionScope: sessionScope,
+    cancelNotifications: cleanupNotifications,
     push: PushRegistration(
       api: PushApi(api),
       source: ref.watch(pushTokenSourceProvider),

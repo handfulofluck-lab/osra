@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../core/session_scope.dart';
+import '../core/session_persistence.dart';
+import '../push/local_notifier.dart';
 import '../push/notification_tap.dart';
 import 'auth_provider.dart';
 
@@ -52,11 +56,15 @@ bool showServerField({bool debug = kDebugMode, String builtIn = kDefaultServerUr
 String effectiveServerUrl({String? saved, String builtIn = kDefaultServerUrl}) =>
     builtInServerUrl(builtIn) ?? normalizeServerUrl(saved ?? '') ?? '';
 
+final sessionNotificationCleanupProvider =
+    Provider<Future<void> Function()>((ref) => FlutterLocalNotifier.cancelAll);
+
 /// Effective server URL ([effectiveServerUrl]: the built-in server, else the persisted one).
 final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((ref) {
   final notifier = ServerUrlNotifier(
     ref.watch(apiClientProvider),
     sessionScope: ref.watch(sessionScopeControllerProvider),
+    cancelNotifications: ref.watch(sessionNotificationCleanupProvider),
   );
   notifier.load();
   return notifier;
@@ -67,10 +75,16 @@ class ServerUrlNotifier extends StateNotifier<String> {
   final ApiClient _api;
   final String _builtIn;
   final SessionScopeController? _sessionScope;
+  final Future<void> Function() _cancelNotifications;
 
-  ServerUrlNotifier(this._api, {String builtIn = kDefaultServerUrl, SessionScopeController? sessionScope})
-      : _builtIn = builtIn,
+  ServerUrlNotifier(
+    this._api, {
+    String builtIn = kDefaultServerUrl,
+    SessionScopeController? sessionScope,
+    Future<void> Function()? cancelNotifications,
+  })  : _builtIn = builtIn,
         _sessionScope = sessionScope,
+        _cancelNotifications = cancelNotifications ?? FlutterLocalNotifier.cancelAll,
         super(effectiveServerUrl(builtIn: builtIn));
 
   Future<void>? _loading;
@@ -114,6 +128,8 @@ class ServerUrlNotifier extends StateNotifier<String> {
     } catch (_) {}
     if (changed) {
       notificationTapController.clear();
+      unawaited(_cancelNotifications());
+      await clearDifferentIdentityState();
       _sessionScope?.advance();
     }
   }

@@ -17,6 +17,7 @@ class SessionTokenStore {
   SharedPreferencesAsync? _preferences;
   int _generation = 0;
   Future<void> _operations = Future<void>.value();
+  void Function()? onTerminalSessionRefusal;
 
   SharedPreferencesAsync get _prefs =>
       _preferences ??= _injectedPreferences ?? SharedPreferencesAsync();
@@ -102,16 +103,19 @@ class SessionTokenStore {
         return isCurrent(generation);
       });
 
-  Future<bool> failRefresh(int generation, String expectedRefresh) =>
-      _serialized(() async {
-        if (!isCurrent(generation)) return false;
-        final currentRefresh = await _storage.read(key: 'refresh');
-        if (!isCurrent(generation) || currentRefresh != expectedRefresh) {
-          return false;
-        }
-        await _storage.delete(key: 'jwt');
-        if (!isCurrent(generation)) return false;
-        await _storage.delete(key: 'refresh');
-        return isCurrent(generation);
-      });
+  Future<bool> failRefresh(int generation, String expectedRefresh) async {
+    final cleared = await _serialized(() async {
+      if (!isCurrent(generation)) return false;
+      final currentRefresh = await _storage.read(key: 'refresh');
+      if (!isCurrent(generation) || currentRefresh != expectedRefresh) {
+        return false;
+      }
+      await _storage.delete(key: 'jwt');
+      if (!isCurrent(generation)) return false;
+      await _storage.delete(key: 'refresh');
+      return isCurrent(generation);
+    });
+    if (cleared) onTerminalSessionRefusal?.call();
+    return cleared;
+  }
 }

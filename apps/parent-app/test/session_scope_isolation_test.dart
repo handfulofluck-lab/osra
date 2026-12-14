@@ -128,6 +128,12 @@ void main() {
         expect(find.byType(fm.FlutterMap), findsOneWidget);
       }
 
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('onboarding_complete', true);
+      await prefs.setString('onboarding_child_id', 'child-a');
+      await prefs.setBool('setup_routine_owed:child-a', true);
+      await prefs.setString('alerts_seen_state_v1', '{}');
+      await prefs.setString('theme_mode', 'dark');
       notificationTapController.recordTap('account-a-alert');
       final logout = container.read(authProvider.notifier).logout();
       await flush(tester);
@@ -164,9 +170,108 @@ void main() {
       expect(find.byType(fm.FlutterMap), findsNothing);
       expect(container.read(familyProvider).valueOrNull?.family.id, 'fam-b');
       expect(container.read(familyProvider).valueOrNull?.children, isEmpty);
-      expect(api.calls('GET', '/v1/family/me'), hasLength(4));
+      expect(api.calls('GET', '/v1/family/me'), hasLength(5));
+      expect(prefs.getBool('onboarding_complete'), isNull);
+      expect(prefs.getString('onboarding_child_id'), isNull);
+      expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+      expect(prefs.getString('alerts_seen_state_v1'), isNull);
+      expect(prefs.getString('theme_mode'), 'dark');
+
+      final logoutB = container.read(authProvider.notifier).logout();
+      await flush(tester);
+      await logoutB;
+      await flush(tester);
+      final returnToA = container
+          .read(authProvider.notifier)
+          .login('a@example.test', 'good-password');
+      await flush(tester);
+      await returnToA;
+      await flush(tester);
+      expect(container.read(authProvider).parent?.id, 'par-1');
+      expect(container.read(familyProvider).valueOrNull?.family.id, 'fam-1');
+      expect(find.byKey(const ValueKey('p13Chip-child-1')), findsOneWidget);
+      expect(api.calls('GET', '/v1/family/me'), hasLength(8));
+      expect(prefs.getString('theme_mode'), 'dark');
     });
   }
+
+  testWidgets('server change clears account state and preserves device preferences', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      kServerUrlKey: 'http://testserver',
+      'onboarding_complete': true,
+      'onboarding_child_id': 'child-a',
+      'setup_routine_owed:child-a': true,
+      'theme_mode': 'dark',
+    });
+    final api = FakeApiClient(standardRoutes());
+    var cancellations = 0;
+    await tester.pumpWidget(SessionScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+        }),
+      ],
+      child: const SizedBox.shrink(),
+    ));
+    await flush(tester);
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(SizedBox).first));
+    notificationTapController.recordTap('account-a-alert');
+    final changed = container
+        .read(serverUrlProvider.notifier)
+        .setServerUrl('http://other-server');
+    await flush(tester);
+    await changed;
+    await flush(tester);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('onboarding_complete'), isNull);
+    expect(prefs.getString('onboarding_child_id'), isNull);
+    expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+    expect(prefs.getString('theme_mode'), 'dark');
+    expect(prefs.getString(kServerUrlKey), 'http://other-server');
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(cancellations, 1);
+  });
+
+  testWidgets('process recreation between sign-out and B sign-in clears A state', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'jwt': 'token-b',
+      'refresh': 'refresh-b',
+    });
+    SharedPreferences.setMockInitialValues({
+      kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      'onboarding_complete': true,
+      'onboarding_child_id': 'child-a',
+      'setup_routine_owed:child-a': true,
+      'theme_mode': 'dark',
+    });
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => emptyFamilyB(),
+    });
+    late ProviderContainer container;
+    await tester.pumpWidget(SessionScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: Consumer(builder: (context, ref, _) {
+        container = ProviderScope.containerOf(context);
+        ref.watch(authProvider);
+        return const SizedBox.shrink();
+      }),
+    ));
+    await flush(tester);
+    await flush(tester);
+
+    final processState = container.read(authProvider);
+    expect(processState.parent?.id, 'parent-b');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('onboarding_complete'), isNull);
+    expect(prefs.getString('onboarding_child_id'), isNull);
+    expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+    expect(prefs.getString('theme_mode'), 'dark');
+  });
 
   testWidgets(
       'the shipped router discards account A routes before account B renders',
@@ -269,5 +374,24 @@ void main() {
     expect(notificationTapController.pendingDestination,
         '/alerts/same-account-alert');
     expect(cancellations, 0);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_complete', true);
+    await prefs.setString('onboarding_child_id', 'child-a');
+    await prefs.setBool('setup_routine_owed:child-a', true);
+    final logout = container.read(authProvider.notifier).logout();
+    await flush(tester);
+    await logout;
+    await flush(tester);
+    final sameAccountLogin = container
+        .read(authProvider.notifier)
+        .login('a@example.test', 'good-password');
+    await flush(tester);
+    await sameAccountLogin;
+    await flush(tester);
+    expect(container.read(authProvider).parent?.id, 'par-1');
+    expect(prefs.getBool('onboarding_complete'), isTrue);
+    expect(prefs.getString('onboarding_child_id'), 'child-a');
+    expect(prefs.getBool('setup_routine_owed:child-a'), isTrue);
   });
 }

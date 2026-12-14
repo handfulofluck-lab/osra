@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 
 /// Answers requests from a callback instead of a socket. Dio still runs its
 /// interceptor chain, which is what these tests are about.
@@ -509,6 +510,15 @@ void main() {
       final restored = SessionTokenStore(preferences: preferences);
       await restored.restore();
       expect(restored.generation, 1);
+    });
+
+    test('a terminal current-generation refusal advances the root once', () async {
+      final controller = SessionScopeController();
+      final store = controller.tokenStore;
+      expect(await store.failRefresh(store.generation, 'refresh-1'), isTrue);
+      expect(controller.generation, 1);
+      expect(await store.failRefresh(0, 'refresh-1'), isFalse);
+      expect(controller.generation, 1);
     });
 
   });

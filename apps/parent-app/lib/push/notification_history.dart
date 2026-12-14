@@ -65,6 +65,20 @@ class NotificationHistory {
     await prefs.clear(allowList: oldestFirst.take(overflow).toSet());
   }
 
+  Future<void> clear() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_legacyKey);
+    } catch (_) {}
+    try {
+      final prefs = _entries;
+      final keys = (await prefs.getKeys())
+          .where((key) => key.startsWith(_entryPrefix))
+          .toSet();
+      if (keys.isNotEmpty) await prefs.clear(allowList: keys);
+    } catch (_) {}
+  }
+
   // Earlier per-delivery records used a boolean and have no timestamp.
   static int _presentationTime(Object? value) => switch (value) {
         true => 0,

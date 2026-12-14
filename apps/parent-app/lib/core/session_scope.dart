@@ -5,7 +5,9 @@ import '../api/session_token_store.dart';
 
 class SessionScopeController extends ChangeNotifier {
   SessionScopeController({SessionTokenStore? tokenStore})
-      : tokenStore = tokenStore ?? SessionTokenStore();
+      : tokenStore = tokenStore ?? SessionTokenStore() {
+    this.tokenStore.onTerminalSessionRefusal = advance;
+  }
 
   final SessionTokenStore tokenStore;
 

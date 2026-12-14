@@ -111,4 +111,22 @@ void main() {
 
     expect(await history.read({'legacy', 'fresh'}), {'legacy'});
   });
+
+  test('identity cleanup clears notification history but preserves device preferences', () async {
+    SharedPreferences.setMockInitialValues({
+      'push.shownAlertIds': ['legacy'],
+      'theme_mode': 'dark',
+    });
+    final entries = MemoryEntries();
+    entries.entries['push.presented.a'] = 1;
+    entries.entries['push.presented.b'] = 2;
+    entries.entries['parent_session_generation_v1'] = 4;
+    await NotificationHistory(storage: entries).clear();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('push.shownAlertIds'), isNull);
+    expect(prefs.getString('theme_mode'), 'dark');
+    expect(entries.entries.keys.where((key) => key.startsWith('push.presented.')), isEmpty);
+    expect(entries.entries['parent_session_generation_v1'], 4);
+  });
 }
