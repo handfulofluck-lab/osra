@@ -95,7 +95,7 @@ public static class TrayProtocol
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result
             : kind is TrayMessageKind.hello or TrayMessageKind.pairing_complete or TrayMessageKind.foreground_sample
-                or TrayMessageKind.sos or TrayMessageKind.capabilities;
+                or TrayMessageKind.user_installs or TrayMessageKind.sos or TrayMessageKind.capabilities;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 

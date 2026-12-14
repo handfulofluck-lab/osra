@@ -327,9 +327,10 @@ public sealed class AppInstallReporterTests : IDisposable
     }
 
     [Fact]
-    public async Task ANewAppInTheUsersOwnInventoryIsReportedOnce()
+    public async Task TheFirstUserSnapshotSeedsAndALaterAppIsReportedOnce()
     {
-        // #1722 review point 1: HKCU apps arrive from the tray, not from the service's machine scan.
+        // #1722 review point 1, with the seeding rule the contract states: the first snapshot after
+        // pairing (or after a session change) is a baseline, not news; a later new app is.
         using var store = OpenStore();
         var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
         var source = new FakeSource();
@@ -338,12 +339,16 @@ public sealed class AppInstallReporterTests : IDisposable
         var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
         await reporter.RunOnceAsync("OSRA.Agent");
 
-        var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+        var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent"));
+        Assert.Empty(api.Posted);
+
+        var later = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(later, 1, now, true, "OSRA.Agent"));
         Assert.Single(api.Posted);
 
         // The same snapshot again is not a second install.
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(later, 1, now, true, "OSRA.Agent"));
         Assert.Single(api.Posted);
     }
 
@@ -361,12 +366,12 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var session1 = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        await reporter.ObserveUserInventoryAsync(session1, 1, now, true, "OSRA.Agent");
-        Assert.Single(api.Posted);
+        await reporter.ObserveUserInventoryAsync(session1, 1, now, true, "OSRA.Agent");   // seeds
+        Assert.Empty(api.Posted);
 
         var session2 = new[] { new InstalledApp("{xbox}", "Xbox"), new InstalledApp("{photo}", "Photos") };
         Assert.Equal(0, await reporter.ObserveUserInventoryAsync(session2, 2, now, true, "OSRA.Agent"));
-        Assert.Single(api.Posted);
+        Assert.Empty(api.Posted);
 
         // ...and a new app in that session is still news.
         var session2More = session2.Append(new InstalledApp("{game}", "Game")).ToArray();
@@ -386,11 +391,27 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent"));
+        await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent");   // seeds
 
         // A failed read sends nothing; if one were sent anyway, it must not become the snapshot.
         Assert.Equal(0, await reporter.ObserveUserInventoryAsync(Array.Empty<InstalledApp>(), 1, now, false, "OSRA.Agent"));
         Assert.Contains("{firefox}", store.ReadUserInstallSnapshot()!.Ids);
+    }
+
+    [Fact]
+    public void TheUserSnapshotSurvivesARestart()
+    {
+        // The "unavailable scan" failure Codex named: after a restart the service must read back what the
+        // child's session last sent, not an empty picture that turns every app into an appearance.
+        var at = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        using (var store = OpenStore()) store.RecordUserInstallSnapshot(new[] { "{firefox}" }, at, session: 3);
+
+        using var reopened = OpenStore();
+        var snapshot = reopened.ReadUserInstallSnapshot();
+        Assert.NotNull(snapshot);
+        Assert.Equal(3, snapshot!.Session);
+        Assert.Contains("{firefox}", snapshot.Ids);
+        Assert.Equal(at, snapshot.At);
     }
 
     public void Dispose()
