@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -521,5 +524,141 @@ void main() {
     expect(social['instagram'], isFalse);
     expect(social['twitter'], isFalse);
     expect(social['youtube'], isTrue);
+  });
+
+  FakeApiClient switchResponseApi({Completer<Object?>? deferredA}) {
+    var child1Rules = <String, dynamic>{
+      ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
+      'socialMonitoringOrigin': 'submitted',
+      'rulesVersion': 4,
+    };
+    var child1Writes = 0;
+    return FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => child1Rules,
+      'GET /v1/rules/child-2': (_) => {
+            ...ruleSetPayload('child-2',
+                socialMonitoring: serverShapedDefaults),
+            'socialMonitoringOrigin': 'submitted',
+            'rulesVersion': 7,
+          },
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: socialInventory({'whatsapp', 'youtube'}),
+            reportedAt: '2026-12-14T00:00:00.000Z',
+          ),
+      'GET /v1/devices/dev-2/apps': (_) => installedAppsPayload(
+            apps: socialInventory({'whatsapp', 'youtube'}),
+            reportedAt: '2026-12-14T00:00:00.000Z',
+          ),
+      'PATCH /v1/rules/child-1': (req) {
+        child1Writes++;
+        if (deferredA != null) return FakeDeferred(deferredA.future);
+        if (child1Writes == 1) {
+          child1Rules = {
+            ...child1Rules,
+            'rulesVersion': 5,
+          };
+          return const FakeHttpError(409, {
+            'error': 'rules_version_conflict',
+            'currentRulesVersion': 5,
+          });
+        }
+        return {
+          ...req.body,
+          'socialMonitoringOrigin': 'submitted',
+          'rulesVersion': 6
+        };
+      },
+      'PATCH /v1/rules/child-2': (req) => {
+            ...req.body,
+            'socialMonitoringOrigin': 'submitted',
+            'rulesVersion': 8,
+          },
+    });
+  }
+
+  Widget switchHarness(ProviderContainer container, String childId) {
+    return UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SetupMonitoringScreen(childId: childId),
+      ),
+    );
+  }
+
+  Future<void> useLargeViewport(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+  }
+
+  for (final returnToA in [false, true]) {
+    testWidgets(
+        'stale retry cannot write after child switch returnToA=$returnToA',
+        (tester) async {
+      await useLargeViewport(tester);
+      final api = switchResponseApi();
+      final container = ProviderContainer(
+          overrides: [apiClientProvider.overrideWithValue(api)]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(switchHarness(container, 'child-1'));
+      await tester.pumpAndSettle();
+      await tapSetupContinue(tester);
+      expect(find.byType(SnackBarAction), findsOneWidget);
+
+      await tester.pumpWidget(switchHarness(container, 'child-2'));
+      await tester.pumpAndSettle();
+      if (returnToA) {
+        await tester.pumpWidget(switchHarness(container, 'child-1'));
+        await tester.pumpAndSettle();
+      }
+      final retry = find.byType(SnackBarAction);
+      if (retry.evaluate().isNotEmpty) {
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+      }
+      expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+      expect(api.calls('PATCH', '/v1/rules/child-2'), isEmpty);
+      expect(
+          container.read(onboardingProvider).step, isNot(OnboardingStep.done));
+    });
+  }
+
+  testWidgets(
+      'late save completion after child switch has no route or sibling effects',
+      (tester) async {
+    await useLargeViewport(tester);
+    final deferredA = Completer<Object?>();
+    final api = switchResponseApi(deferredA: deferredA);
+    final container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(api)]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(switchHarness(container, 'child-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+
+    await tester.pumpWidget(switchHarness(container, 'child-2'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    deferredA.complete({
+      ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
+      'socialMonitoringOrigin': 'submitted',
+      'rulesVersion': 5,
+    });
+    await tester.pumpAndSettle();
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+    expect(api.calls('PATCH', '/v1/rules/child-2'), isEmpty);
+    expect(find.byType(SnackBarAction), findsNothing);
+    expect(container.read(onboardingProvider).step, isNot(OnboardingStep.done));
   });
 }
