@@ -32,7 +32,7 @@ public sealed class AppInstallMonitor : BackgroundService
         _store = store;
         _api = api;
         _config = config;
-        _source = source ?? new RegistryInstalledApps();
+        _source = source ?? new RegistryInstalledApps(InstallHives.Machine);
     }
 
     /// <inheritdoc />

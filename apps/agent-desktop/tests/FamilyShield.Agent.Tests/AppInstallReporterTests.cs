@@ -243,6 +243,36 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.Null(store.InstallPendingSince("{firefox}"));
     }
 
+    [Fact]
+    public async Task ARetryAfterARestartKeepsTheFirstSeenMoment()
+    {
+        // Codex's point 2: the identity must survive a service restart, not just a retry inside one
+        // process. Mutant: keep the pending moment in memory; a restart then re-stamps the event and the
+        // server sees two installs.
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        string first;
+        using (var store = OpenStore())
+        {
+            var api = new FakeApi { Ok = false };
+            var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+            await reporter.RunOnceAsync("OSRA.Agent");
+
+            source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+            await reporter.RunOnceAsync("OSRA.Agent");   // post failed, event left pending
+            first = Assert.Single(api.Posted).DedupeKey;
+        }
+
+        // The service restarts: a new store handle on the same file, a new reporter, a later clock.
+        now = now.AddMinutes(30);
+        using var reopened = OpenStore();
+        var api2 = new FakeApi();
+        var reporter2 = new AppInstallReporter(source, reopened, api2, new AgentConfig(), () => now);
+        Assert.Equal(1, await reporter2.RunOnceAsync("OSRA.Agent"));
+        Assert.Equal(first, Assert.Single(api2.Posted).DedupeKey);
+    }
+
     public void Dispose()
 
     {
