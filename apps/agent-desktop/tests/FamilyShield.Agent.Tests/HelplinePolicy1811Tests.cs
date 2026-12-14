@@ -251,10 +251,13 @@ public sealed class HelplinePolicy1811Tests : IDisposable
             Assert.DoesNotContain("988lifeline", formatted, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("childline", formatted, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("private-room", formatted, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("counsellor", formatted, StringComparison.OrdinalIgnoreCase);
             Assert.All(props, p =>
             {
                 Assert.DoesNotContain("988lifeline", p.Value, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("childline", p.Value, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("private-room", p.Value, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("counsellor", p.Value, StringComparison.OrdinalIgnoreCase);
             });
         }
 
@@ -266,7 +269,8 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         await tAllowed;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.ContinueToWebFilter, rAllowed);
 
-        // 4. Control: ordinary unallowed site during Pause Internet is blocked and logged.
+        // 4. Control: ordinary unallowed site during Pause Internet is blocked, logged in URL history,
+        //    AND observed by RecordingLogger (proves the logger assertion above cannot falsely pass).
         var (rOrdinary, tOrdinary) = proxy.EvaluateHelplineOrPause(
             "example.com",
             "https://example.com/page",
@@ -274,6 +278,10 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         await tOrdinary;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rOrdinary);
         Assert.Single(store.GetUnuploadedTelemetry().Urls);
+        Assert.Contains(
+            logger.Entries,
+            e => e.Formatted.Contains("example.com", StringComparison.OrdinalIgnoreCase)
+                && e.Properties.Any(p => p.Value.Contains("example.com", StringComparison.OrdinalIgnoreCase)));
 
         // 5. Once Pause Internet ends, helpline stays open and sends its deduped alert.
         store.SetPaused(false);
