@@ -1,0 +1,1 @@
+- Fixed the notification shade sometimes staying open over the Lock screen on a slow phone: it is now closed again at 1.2 s and 2 s after it opens, while the phone is locked.

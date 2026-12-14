@@ -108,8 +108,11 @@ class CrossGateEscapeInstrumentedTest {
         val appRulesJson = packages.joinToString(",") { pkg ->
             """{"packageId":"$pkg","appName":"$pkg","action":"block","dailyLimitMinutes":0}"""
         }
+        // #1868: a bedtime that never opens (start == end), or the DTO's default 21:00-07:00 bedtime blocks the
+        // "allowed" clock app in every emulator run from 21:00 and AB05 fails before it reaches the gate under test.
         server.rulesJsonBody =
-            """{"id":"rules-741-ab05","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$appRulesJson]}"""
+            """{"id":"rules-741-ab05","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID",""" +
+            """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[$appRulesJson]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertTrue("RuleRepository.refresh() must load rules from LocalRulesServer", refreshed != null)
         for (pkg in packages) {

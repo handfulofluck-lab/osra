@@ -8,6 +8,7 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,18 +20,24 @@ import org.junit.Test
 import org.mockito.Mockito
 
 class SocialCaptureTest {
-    private fun mockQueue(): SocialScanQueue {
+    private fun mockQueue(durableResults: ArrayDeque<Boolean>? = null): SocialScanQueue {
         val sink = object : StagedChatLineSink {
             override fun onLine(line: StagedChatLine) = Unit
             override fun onScopeInvalidated(scope: ConversationScope) = Unit
         }
-        return Mockito.mock(SocialScanQueue::class.java).apply {
+        return Mockito.mock(SocialScanQueue::class.java, org.mockito.stubbing.Answer { invocation ->
+            when {
+                invocation.method.name == "enqueueDurable" && durableResults != null -> durableResults.removeFirst()
+                invocation.method.name == "enqueueDurable" -> true
+                else -> org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation)
+            }
+        }).apply {
             Mockito.`when`(stagedContextSink).thenReturn(sink)
         }
     }
 
     private fun enqueueInvocations(queue: SocialScanQueue) =
-        Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueue" }
+        Mockito.mockingDetails(queue).invocations.filter { it.method.name == "enqueue" || it.method.name == "enqueueDurable" }
 
     private fun node(
         text: String?,
@@ -70,6 +77,7 @@ class SocialCaptureTest {
         Mockito.mock(ConsentState::class.java),
         Mockito.mock(Context::class.java),
         Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        kotlinx.coroutines.Dispatchers.Unconfined,
     )
 
     @Test
@@ -175,7 +183,7 @@ class SocialCaptureTest {
             Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
             val context = Mockito.mock(Context::class.java)
             Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
             val root = if (appKey == "whatsapp") {
                 chatTreeWithBothDirections()
             } else {
@@ -246,7 +254,7 @@ class SocialCaptureTest {
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
         Mockito.`when`(settings.isPairedSync()).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
             override fun onLine(line: StagedChatLine) { lines += line }
@@ -276,7 +284,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val pkg = "com.instagram.android"
         val longBubble = "Hey, how was school today and did you finish the science assignment?"
         val source = node(null, "$pkg:id/root", children = listOf(
@@ -305,7 +313,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("telegram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val pkg = "org.telegram.messenger"
         val longBubble = "Hey, how was school today and did you finish the science assignment?"
         val foreign = node(null, "com.android.systemui:id/root", children = listOf(
@@ -340,7 +348,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val imePkg = "com.google.android.inputmethod.latin"
         val imeSource = node(null, "$imePkg:id/root", children = listOf(
             node("Keyboard", "$imePkg:id/title"),
@@ -367,7 +375,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val imePkg = "com.google.android.inputmethod.latin"
         val imeSource = node(null, "$imePkg:id/root", children = listOf(
             node("Keyboard", "$imePkg:id/title"),
@@ -400,7 +408,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val imePkg = "com.google.android.inputmethod.latin"
         val imeSource = node(null, "$imePkg:id/root").apply { Mockito.`when`(packageName).thenReturn(imePkg) }
         val osraRoot = node(null, "com.osratech.child.full:id/root", children = listOf(
@@ -430,7 +438,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("telegram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val imePkg = "com.google.android.inputmethod.latin"
         val imeSource = node(null, "$imePkg:id/root").apply { Mockito.`when`(packageName).thenReturn(imePkg) }
         val sysUiRoot = node(null, "com.android.systemui:id/root", children = listOf(
@@ -467,7 +475,7 @@ class SocialCaptureTest {
         Mockito.`when`(pausedConsent.isPaused()).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val pausedCapture = SocialCapture(enabledRules, pausedQueue, pausedConsent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val pausedCapture = SocialCapture(enabledRules, pausedQueue, pausedConsent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val pausedRoot = node(null, "$pkg:id/root", children = listOf(
             node("Alex", "$pkg:id/title"),
             node(longBubble, "$pkg:id/message_text"),
@@ -486,7 +494,7 @@ class SocialCaptureTest {
         val disabledQueue = mockQueue()
         val disabledRules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(disabledRules.socialMonitoringEnabled("instagram")).thenReturn(false)
-        val disabledCapture = SocialCapture(disabledRules, disabledQueue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val disabledCapture = SocialCapture(disabledRules, disabledQueue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val disabledRoot = node(null, "$pkg:id/root", children = listOf(
             node("Alex", "$pkg:id/title"),
             node(longBubble, "$pkg:id/message_text"),
@@ -507,7 +515,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val pkg = "com.instagram.android"
         val imePkg = "com.google.android.inputmethod.latin"
         val longBubble = "Hey, how was school today and did you finish the science assignment?"
@@ -544,7 +552,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val sysUiPkg = "com.android.systemui"
         val sysUiSource = node(null, "$sysUiPkg:id/root", children = listOf(
             node("SystemUI", "$sysUiPkg:id/title"),
@@ -579,7 +587,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val root = node(null, "com.whatsapp.w4b:id/conversation_text_row", children = listOf(
             node("Alex", "com.whatsapp.w4b:id/conversation_contact_name"),
             node("business bubble", "com.whatsapp.w4b:id/message_text"),
@@ -606,6 +614,7 @@ class SocialCaptureTest {
         val capture = SocialCapture(
             rules, queue, realConsent(), context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         val root = node(null, "com.facebook.katana:id/root", children = listOf(
             node("Sara", "com.facebook.katana:id/title"),
@@ -649,6 +658,7 @@ class SocialCaptureTest {
             val capture = SocialCapture(
                 rules, queue, realConsent(), context,
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+                kotlinx.coroutines.Dispatchers.Unconfined,
             )
             val root = node(null, "$packageId:id/root", children = listOf(
                 node("Alex", "$packageId:id/title"),
@@ -674,7 +684,7 @@ class SocialCaptureTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val consent = realConsent()
-        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         fire(capture, "com.whatsapp", node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
             node("Alex", "com.whatsapp:id/conversation_contact_name"),
             node("repeat", "com.whatsapp:id/message_text"),
@@ -700,7 +710,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         val consent = realConsent()
-        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val entered = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         Mockito.doAnswer {
@@ -746,7 +756,7 @@ class SocialCaptureTest {
             null
         }.`when`(rules).addRulesAppliedListener(Mockito.any<() -> Unit>() ?: {})
         val context = Mockito.mock(Context::class.java)
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val entered = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         Mockito.doAnswer {
@@ -868,7 +878,7 @@ class SocialCaptureTest {
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
         Mockito.`when`(settings.isPairedSync()).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
             override fun onLine(line: StagedChatLine) { lines += line }
@@ -914,7 +924,7 @@ class SocialCaptureTest {
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
         Mockito.`when`(settings.isPairedSync()).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
             override fun onLine(line: StagedChatLine) { lines += line }
@@ -961,7 +971,7 @@ class SocialCaptureTest {
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
         Mockito.`when`(settings.isPairedSync()).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
             override fun onLine(line: StagedChatLine) { lines += line }
@@ -1005,7 +1015,7 @@ class SocialCaptureTest {
             realConsent(),
         )
         queue.contextEnabled = true
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
         val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
@@ -1029,7 +1039,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        return SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)) to queue
+        return SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined) to queue
     }
 
     private fun chatTree(message: String, packageId: String = "com.whatsapp"): AccessibilityNodeInfo =
@@ -1245,7 +1255,7 @@ class SocialCaptureTest {
             Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
             val context = Mockito.mock(Context::class.java)
             Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
             val started = System.currentTimeMillis()
             val missing = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
             Mockito.`when`(missing.packageName).thenReturn(packageId)
@@ -1487,7 +1497,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
             Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
         }
@@ -1571,7 +1581,7 @@ class SocialCaptureTest {
         }.`when`(rules).addRulesAppliedListener(Mockito.any<() -> Unit>() ?: {})
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
             Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
         }
@@ -1818,6 +1828,7 @@ class SocialCaptureTest {
             val capture = SocialCapture(
                 rules, queue, realConsent(), context,
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+                kotlinx.coroutines.Dispatchers.Unconfined,
             )
 
             // 20-line feed with UI chrome, timestamps, and an editable compose draft that happens to be the longest string.
@@ -1872,6 +1883,7 @@ class SocialCaptureTest {
         val capture = SocialCapture(
             rules, queue, realConsent(), context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
 
         val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
@@ -1932,7 +1944,7 @@ class SocialCaptureTest {
             Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
             val context = Mockito.mock(Context::class.java)
             Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
             val root = node(null, "$packageId:id/root", children = listOf(
                 node("Peer", "$packageId:id/contact"),
                 node("safe context\nharmful line", "$packageId:id/message"),
@@ -1948,6 +1960,7 @@ class SocialCaptureTest {
     fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
         // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
         val rows = CopyOnWriteArrayList<PendingScanEntity>()
+        val occurrenceMarkers = mutableSetOf<Pair<String, String>>()
         val dao = object : PendingScanDao {
             private val nextId = java.util.concurrent.atomic.AtomicLong(1L)
             override suspend fun insert(scan: PendingScanEntity): Long {
@@ -1957,7 +1970,7 @@ class SocialCaptureTest {
             }
             override suspend fun insertOccurrenceMarker(
                 marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
-            ): Long = error("Unexpected SMS occurrence marker insert in Instagram/chat-only fixture")
+            ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
@@ -1978,7 +1991,7 @@ class SocialCaptureTest {
             context,
             realConsent(),
         )
-        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val packageId = "com.instagram.android"
         val root = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
@@ -1999,8 +2012,8 @@ class SocialCaptureTest {
     }
 
     @Test
-    fun `non whatsapp candidate reorder preserves line occurrence identity`() {
-        // Mutant: use the flattened candidate index and reversing these equal-length candidates renames both IDs.
+    fun `non whatsapp scroll by one with a repeated line captures the new line`() {
+        // Mutant: a blanket same-size/same-counts drop suppresses the repeated A after A scrolls off.
         val queue = mockQueue()
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
@@ -2012,6 +2025,7 @@ class SocialCaptureTest {
             realConsent(),
             context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
@@ -2030,17 +2044,16 @@ class SocialCaptureTest {
         assertEquals(listOf("alpha", "bravo"), firstCalls.map { it.arguments[2] })
         fire(capture, packageId, reorderedRoot, nowMs = 3_000L)
         val reorderedCalls = enqueueInvocations(queue).drop(firstCalls.size)
-        assertEquals(listOf("bravo", "alpha"), reorderedCalls.map { it.arguments[2] })
+        assertEquals(listOf("alpha"), reorderedCalls.map { it.arguments[2] })
 
         val firstIds = firstCalls.associate { it.arguments[2] to it.arguments[5] }
-        val reorderedIds = reorderedCalls.associate { it.arguments[2] to it.arguments[5] }
         assertEquals(2, firstIds.values.filterNotNull().toSet().size)
-        assertEquals(firstIds, reorderedIds)
+        assertTrue(reorderedCalls.single().arguments[5] != firstIds["alpha"])
     }
 
     @Test
-    fun `non whatsapp redaction collisions preserve occurrence identity across candidate changes`() {
-        // Mutant: sign redacted text and the shared 2000 changes ID while the new 3000 reuses its old ID.
+    fun `non whatsapp redaction collisions admit only the genuinely new candidate`() {
+        // Mutant: signing redacted text can suppress the new 3000 or re-alert the shared 2000.
         val queue = mockQueue()
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
@@ -2052,6 +2065,7 @@ class SocialCaptureTest {
             realConsent(),
             context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
@@ -2070,13 +2084,11 @@ class SocialCaptureTest {
         assertEquals(listOf("meet [num]", "meet [num]"), firstCalls.map { it.arguments[2] })
         fire(capture, packageId, laterRoot, nowMs = 3_000L)
         val laterCalls = enqueueInvocations(queue).drop(firstCalls.size)
-        assertEquals(listOf("meet [num]", "meet [num]"), laterCalls.map { it.arguments[2] })
+        assertEquals(listOf("meet [num]"), laterCalls.map { it.arguments[2] })
 
         val firstSharedId = firstCalls[1].arguments[5]
-        val laterSharedId = laterCalls[0].arguments[5]
-        val newId = laterCalls[1].arguments[5]
+        val newId = laterCalls.single().arguments[5]
         assertTrue(firstSharedId != null)
-        assertEquals(firstSharedId, laterSharedId)
         assertTrue(newId != null)
         assertTrue(newId != firstSharedId)
     }
@@ -2095,6 +2107,7 @@ class SocialCaptureTest {
             realConsent(),
             context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         val packageId = "com.instagram.android"
         fun root(contact: String) = node(null, "$packageId:id/root", children = listOf(
@@ -2125,6 +2138,7 @@ class SocialCaptureTest {
             realConsent(),
             context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         val packageId = "com.instagram.android"
         fun root(message: String) = node(null, "$packageId:id/root", children = listOf(
@@ -2154,7 +2168,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java), kotlinx.coroutines.Dispatchers.Unconfined)
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
         val unanchoredRow = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
             node("unanchored line", "com.whatsapp:id/message_text", boundsLeft = 40, boundsRight = 460),
@@ -2172,7 +2186,10 @@ class SocialCaptureTest {
 
         val enqueued = enqueueInvocations(queue)
         assertEquals(listOf("unanchored line", "tick sent line"), enqueued.map { it.arguments[2] })
-        assertEquals(listOf(Direction.UNKNOWN, Direction.OUTBOUND), enqueued.map { it.arguments[8] })
+        assertEquals(
+            listOf(Direction.UNKNOWN, Direction.OUTBOUND),
+            enqueued.map { if (it.method.name == "enqueueDurable") it.arguments[9] else it.arguments[8] },
+        )
     }
 
     @Test
@@ -2191,6 +2208,7 @@ class SocialCaptureTest {
             realConsent(),
             context,
             Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
         )
         fun withWindowId(target: AccessibilityNodeInfo, id: Int): AccessibilityNodeInfo = target.apply {
             Mockito.`when`(windowId).thenReturn(id)
@@ -2256,5 +2274,241 @@ class SocialCaptureTest {
         val acceptSync = source.indexOf("synchronized(lock)", finallyIdx)
         val genAfterIdx = source.indexOf("val generationAfter =", finallyIdx)
         assertTrue("generationAfter must be read inside the acceptance synchronized(lock)", acceptSync in (finallyIdx + 1) until genAfterIdx)
+    }
+
+    @Test
+    fun `unstable headerless visits with identical text both enqueue`() {
+        // Mutant: replacing generationAfter with null for a straddling read suppresses the second visit.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            Mockito.mock(Context::class.java),
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        val stateChanged = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(stateChanged.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(stateChanged.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+
+        fun unstableRoot(nowMs: Long): AccessibilityNodeInfo {
+            val bubble = node("repeat", "com.whatsapp:id/message_text")
+            val date = node("18:42", "com.whatsapp:id/date")
+            val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(bubble, date))
+            val row = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(textRow))
+            return node(null, "com.whatsapp:id/root", children = listOf(row)).apply {
+                Mockito.`when`(packageName).thenReturn("com.whatsapp")
+                Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                    .thenAnswer {
+                        capture.onAccessibilityEvent(stateChanged, rootProvider = { null }, nowMs = nowMs)
+                        emptyList<AccessibilityNodeInfo>()
+                    }
+            }
+        }
+
+        fire(capture, "com.whatsapp", unstableRoot(1_000L), nowMs = 1_000L)
+        fire(capture, "com.whatsapp", unstableRoot(3_000L), nowMs = 3_000L)
+
+        assertEquals(listOf("repeat", "repeat"), enqueueInvocations(queue).map { it.arguments[2] })
+    }
+
+    @Test
+    fun `production constructor persists after pairing completes`() {
+        // Mutant: selecting the store only when initially paired leaves a singleton constructed unpaired nonpersistent.
+        val directory = Files.createTempDirectory("social-pairing").toFile()
+        val file = File(directory, "visible-capture-v1.bin")
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(directory)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        var paired = false
+        var pairingListener: ((String?, String?) -> Unit)? = null
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java, org.mockito.stubbing.Answer { invocation ->
+            when (invocation.method.name) {
+                "isPairedSync" -> paired
+                "addPairingListener" -> {
+                    pairingListener = invocation.getArgument(0) as (String?, String?) -> Unit
+                    null
+                }
+                else -> org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation)
+            }
+        })
+        val capture = SocialCapture(rules, mockQueue(), realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
+        fire(capture, "com.whatsapp", chatTree("before pairing"))
+        assertFalse(file.exists())
+
+        paired = true
+        pairingListener!!.invoke("child", "device")
+        fire(capture, "com.whatsapp", chatTree("repeat"))
+
+        assertTrue(file.isFile)
+    }
+
+    @Test
+    fun `refused durable admission leaves persisted state empty until the next scrape`() {
+        // Mutant: committing before enqueueDurable makes the first store.load() nonempty and blocks this retry.
+        val directory = Files.createTempDirectory("social-admission").toFile()
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val results = ArrayDeque<Boolean>().apply {
+            add(false)
+            add(true)
+        }
+        val queue = mockQueue(results)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val capture = persistentCapture(rules, queue, store, persistentHmac())
+
+        fire(capture, "com.whatsapp", chatTree("repeat"))
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+        fire(capture, "com.whatsapp", chatTree("repeat"), nowMs = 3_000L)
+
+        assertEquals(2, enqueueInvocations(queue).size)
+        assertEquals(1, store.load().size)
+    }
+
+    @Test
+    fun `a scrape queued before pause admits nothing after the clear`() {
+        // Mutant: reading the tracker/generation at coroutine execution time admits the pre-pause scrape.
+        val directory = Files.createTempDirectory("social-pause-race").toFile()
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val dispatcher = HeldDispatcher()
+        val capture = persistentCapture(rules, queue, store, persistentHmac(), admissionDispatcher = dispatcher)
+
+        fire(capture, "com.whatsapp", chatTree("pre pause message"))
+        assertTrue(enqueueInvocations(queue).isEmpty())
+        capture.onMonitoringPaused()
+        dispatcher.runNext()
+
+        assertTrue(enqueueInvocations(queue).isEmpty())
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+    }
+
+    private class HeldDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            tasks += block
+        }
+        fun runNext() {
+            tasks.removeFirst().run()
+        }
+    }
+
+    private fun persistentHmac() = CaptureHmac { value ->
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec("persistent-test-key".toByteArray(), "HmacSHA256"))
+        mac.doFinal(value.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun persistentCapture(
+        rules: RuleRepository,
+        queue: SocialScanQueue,
+        store: ConversationCaptureStateStore,
+        hmac: CaptureHmac,
+        settings: com.familyshield.agent.data.AgentSettings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        admissionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+    ): SocialCapture {
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        return SocialCapture(rules, queue, realConsent(), context, settings, store, hmac, admissionDispatcher)
+    }
+
+    @Test
+    fun `whatsapp restart redraw queues zero and appended repeat gets a fresh occurrence`() {
+        val directory = Files.createTempDirectory("social-restart-wa").toFile()
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val hmac = persistentHmac()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val firstQueue = mockQueue()
+        val first = persistentCapture(rules, firstQueue, store, hmac)
+        fire(first, "com.whatsapp", chatTree("repeat"))
+        val firstId = enqueueInvocations(firstQueue).single().arguments[5]
+
+        val restartedQueue = mockQueue()
+        val restarted = persistentCapture(rules, restartedQueue, store, hmac)
+        fire(restarted, "com.whatsapp", chatTree("repeat"), nowMs = 2_000L)
+        assertEquals(0, enqueueInvocations(restartedQueue).size)
+
+        fire(restarted, "com.whatsapp", chatTree("repeat\nrepeat"), nowMs = 5_000L)
+        val appended = enqueueInvocations(restartedQueue).single()
+        assertEquals("repeat", appended.arguments[2])
+        assertTrue(appended.arguments[5] != firstId)
+    }
+
+    @Test
+    fun `non whatsapp restart redraw queues zero and appended repeat gets a fresh occurrence`() {
+        val directory = Files.createTempDirectory("social-restart-generic").toFile()
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val hmac = persistentHmac()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val packageId = "com.instagram.android"
+        val line = "repeat concerning message longer than thirty two chars"
+        fun root(messages: List<String>) = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            *messages.map { node(it, "$packageId:id/message") }.toTypedArray(),
+        ))
+        val firstQueue = mockQueue()
+        val first = persistentCapture(rules, firstQueue, store, hmac)
+        fire(first, packageId, root(listOf(line)))
+        val firstId = enqueueInvocations(firstQueue).single().arguments[5]
+
+        val restartedQueue = mockQueue()
+        val restarted = persistentCapture(rules, restartedQueue, store, hmac)
+        fire(restarted, packageId, root(listOf(line)), nowMs = 2_000L)
+        assertEquals(0, enqueueInvocations(restartedQueue).size)
+
+        fire(restarted, packageId, root(listOf("$line\n$line")), nowMs = 5_000L)
+        val appended = enqueueInvocations(restartedQueue).single()
+        assertEquals(line, appended.arguments[2])
+        assertTrue(appended.arguments[5] != firstId)
+    }
+
+    @Test
+    fun `pause opt out and re-pair remove persisted capture state`() {
+        val directory = Files.createTempDirectory("social-invalidate").toFile()
+        val file = File(directory, "visible-capture-v1.bin")
+        val store = ConversationCaptureFileStore(File(directory, "visible-capture-v1.bin"))
+        val hmac = persistentHmac()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        var pairingListener: ((String?, String?) -> Unit)? = null
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java, org.mockito.stubbing.Answer { invocation ->
+            if (invocation.method.name == "addPairingListener") {
+                pairingListener = invocation.getArgument(0) as (String?, String?) -> Unit
+                null
+            } else {
+                org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation)
+            }
+        })
+
+        fun emit(capture: SocialCapture) = fire(capture, "com.whatsapp", chatTree("repeat"))
+        val pausedQueue = mockQueue()
+        val paused = persistentCapture(rules, pausedQueue, store, hmac, settings)
+        emit(paused)
+        assertEquals(1, enqueueInvocations(pausedQueue).size)
+        assertTrue(file.isFile)
+        paused.onMonitoringPaused()
+        assertFalse(file.exists())
+
+        val optedOut = persistentCapture(rules, mockQueue(), store, hmac, settings)
+        emit(optedOut)
+        assertTrue(file.isFile)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(false)
+        emit(optedOut)
+        assertEquals(emptyList<CaptureConversationState>(), store.load())
+
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val repaired = persistentCapture(rules, mockQueue(), store, hmac, settings)
+        emit(repaired)
+        assertTrue(file.isFile)
+        pairingListener!!.invoke("child", "device")
+        assertFalse(file.exists())
     }
 }

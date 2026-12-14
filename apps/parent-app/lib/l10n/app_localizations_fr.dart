@@ -5373,6 +5373,27 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Une recherche inquiétante a été faite dans une application.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Une recherche inquiétante a été faite dans l’application Google.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Une recherche inquiétante a été faite dans le navigateur.';
+
+  @override
+  String get searchSourceGoogleApp => 'Application Google';
+
+  @override
+  String get searchSourceInApp => 'Recherche dans l’application';
+
+  @override
+  String get searchSourceBrowser => 'Navigateur';
+
+  @override
   String get searchAlertSearchedLabel => 'Terme recherché';
 
   @override
@@ -6557,4 +6578,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+
+  @override
+  String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
 }

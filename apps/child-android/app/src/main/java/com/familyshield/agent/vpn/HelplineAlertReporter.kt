@@ -52,6 +52,30 @@ object HelplinePolicy {
         return null
     }
 
+    /**
+     * #1827: Outcome of a forwarded DNS query in [FilterVpnService].
+     * - Helpline visits NEVER enter browsing history (`recordSiteVisit = false`, matching Windows).
+     * - Under Pause Internet or sinkhole-all mode, traffic is dropped, so a DNS lookup alone must
+     *   NOT raise `"This service always stays open."` (`reportHelplineAlert = false`).
+     */
+    data class VpnForwardOutcome(
+        val reportHelplineAlert: Boolean,
+        val recordSiteVisit: Boolean,
+    )
+
+    fun vpnForwardOutcome(
+        decision: DnsFilterPolicy.Decision,
+        pausedInternet: Boolean,
+        sinkholeAll: Boolean = false,
+    ): VpnForwardOutcome {
+        val isHelpline =
+            decision.action == DnsFilterPolicy.Action.FORWARD && decision.reason == "helpline"
+        return VpnForwardOutcome(
+            reportHelplineAlert = isHelpline && !pausedInternet && !sinkholeAll,
+            recordSiteVisit = !isHelpline,
+        )
+    }
+
     fun dedupeKey(serviceId: String, utcDay: String): String =
         "helpline:${serviceId.trim().lowercase()}:$utcDay"
 
@@ -103,7 +127,7 @@ class HelplineAlertReporter @Inject constructor(
                         severity = "warning",
                         category = "helpline_visit",
                         title = "Help or crisis service visited",
-                        body = "A help or crisis service was visited. Help and crisis services are never blocked.",
+                        body = "A help or crisis service was visited. This service always stays open.",
                         metadata = mapOf("serviceId" to normalized),
                         dedupeKey = key,
                     ),

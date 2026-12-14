@@ -22,7 +22,7 @@ import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
@@ -257,8 +257,18 @@ String formatGeneralAlertBody(
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
+        final normalizedEngine = engine.trim().toLowerCase();
+        if (normalizedEngine == 'in_app') {
+          return l10n.alertBodySearchFlaggedInApp;
+        }
+        if (normalizedEngine == 'google_app') {
+          return l10n.alertBodySearchFlaggedGoogleApp;
+        }
+        if (normalizedEngine == 'web') {
+          return l10n.alertBodySearchFlaggedBrowser;
+        }
         return l10n.alertBodySearchFlagged(
-          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+          firstStrongIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
     case 'alertBodyWebThreat':
@@ -1341,7 +1351,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                   runSpacing: AppSpace.xs,
                   children: sosAlertActions(
                     l10n: l10n,
-                    mapAvailable: mapIsAvailable(theme.platform),
+                    mapAvailable: ref.watch(mapAvailableProvider)(theme.platform),
                     onShowOnMap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

@@ -1378,6 +1378,12 @@
   "screenTimeLimitDaily": "Harian",
   "screenTimeLimitWeekend": "Akhir pekan",
   "alertBodySearchFlagged": "Pencarian yang mengkhawatirkan dilakukan di {engine}.",
+  "alertBodySearchFlaggedInApp": "Pencarian yang mengkhawatirkan dilakukan di dalam aplikasi.",
+  "alertBodySearchFlaggedGoogleApp": "Pencarian yang mengkhawatirkan dilakukan di aplikasi Google.",
+  "alertBodySearchFlaggedBrowser": "Pencarian yang mengkhawatirkan dilakukan di browser.",
+  "searchSourceGoogleApp": "Aplikasi Google",
+  "searchSourceInApp": "Pencarian dalam aplikasi",
+  "searchSourceBrowser": "Browser",
   "searchAlertSearchedLabel": "Dicari",
   "searchAlertMoreSearches": "{count, plural, =1{1 pencarian lainnya dalam periode ini} other{{count} pencarian lainnya dalam periode ini}}",
   "searchAlertWordsUnavailable": "Kata pencarian tidak lagi tersedia di brankas.",
@@ -1760,5 +1766,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses."
+  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.",
+  "usageArchiveTailLabel": "Sebelum pembaruan zona waktu"
 }

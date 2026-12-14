@@ -1378,6 +1378,12 @@
   "screenTimeLimitDaily": "Harian",
   "screenTimeLimitWeekend": "Hujung minggu",
   "alertBodySearchFlagged": "Carian yang membimbangkan telah dibuat pada {engine}.",
+  "alertBodySearchFlaggedInApp": "Carian yang membimbangkan telah dibuat dalam apl.",
+  "alertBodySearchFlaggedGoogleApp": "Carian yang membimbangkan telah dibuat dalam apl Google.",
+  "alertBodySearchFlaggedBrowser": "Carian yang membimbangkan telah dibuat dalam pelayar.",
+  "searchSourceGoogleApp": "Apl Google",
+  "searchSourceInApp": "Carian dalam apl",
+  "searchSourceBrowser": "Pelayar",
   "searchAlertSearchedLabel": "Dicari",
   "searchAlertMoreSearches": "{count, plural, =1{1 lagi carian dalam tempoh ini} other{{count} lagi carian dalam tempoh ini}}",
   "searchAlertWordsUnavailable": "Kata carian tidak lagi tersedia dalam peti simpanan.",
@@ -1760,5 +1766,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses."
+  "alertBodyHelplineVisitNoName": "Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.",
+  "usageArchiveTailLabel": "Sebelum kemas kini zon masa"
 }

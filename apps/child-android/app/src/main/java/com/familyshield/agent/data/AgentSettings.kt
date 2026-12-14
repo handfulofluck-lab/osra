@@ -392,6 +392,10 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
+            it.remove(KEY_PENDING_USAGE_BATCH)
+            it.remove(KEY_USAGE_REMAINDER_MS)
+            it.remove(KEY_USAGE_REMAINDER_DAY)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -428,6 +432,7 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
         com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
         com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
         // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
         // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
         // for an hour on the first typo afterwards.
@@ -464,6 +469,10 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
+            it.remove(KEY_PENDING_USAGE_BATCH)
+            it.remove(KEY_USAGE_REMAINDER_MS)
+            it.remove(KEY_USAGE_REMAINDER_DAY)
         }
         baseUrlCache = null
         tokenCache = null
@@ -599,9 +608,28 @@ class AgentSettings @Inject constructor(
     }
 
     /** Replaces the #276 remainder, written with the upload's watermark so a failed POST keeps it. */
-    suspend fun setUsageRemainderMs(remainders: Map<String, Long>) {
+    suspend fun setUsageRemainderMs(remainders: Map<String, Long>, remainderDay: String? = null) {
         store.edit {
             it[KEY_USAGE_REMAINDER_MS] = remainders.entries.joinToString(";") { (pkg, ms) -> "$pkg=$ms" }
+            if (remainderDay != null) {
+                it[KEY_USAGE_REMAINDER_DAY] = remainderDay
+            } else {
+                it.remove(KEY_USAGE_REMAINDER_DAY)
+            }
+        }
+    }
+
+    /** #1729: child local date (`YYYY-MM-DD`) that owns [usageRemainderMs], or null if legacy/unset. */
+    suspend fun usageRemainderDay(): String? = read(KEY_USAGE_REMAINDER_DAY)
+
+    /** #1729: persisted outgoing sealed telemetry batch waiting for a 2xx acknowledgement. */
+    suspend fun pendingUsageBatchJson(): String? = read(KEY_PENDING_USAGE_BATCH)
+
+    /** #1729: persists or clears the outgoing sealed telemetry batch before/after POST. */
+    suspend fun setPendingUsageBatchJson(json: String?) {
+        store.edit {
+            if (json.isNullOrBlank()) it.remove(KEY_PENDING_USAGE_BATCH)
+            else it[KEY_PENDING_USAGE_BATCH] = json
         }
     }
 
@@ -935,6 +963,10 @@ class AgentSettings @Inject constructor(
         private val KEY_TODAY_USAGE_UNIT = stringPreferencesKey("today_usage_unit")
         // Issue #276: each package's sub-minute remainder, carried into the next telemetry window.
         private val KEY_USAGE_REMAINDER_MS = stringPreferencesKey("usage_remainder_ms")
+        // #1729: child local date owning KEY_USAGE_REMAINDER_MS so carry resets at local midnight.
+        private val KEY_USAGE_REMAINDER_DAY = stringPreferencesKey("usage_remainder_day")
+        // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
+        private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms
         // watermark restart does not depend on a harvest happening to run at the right moment.

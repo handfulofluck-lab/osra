@@ -5639,6 +5639,27 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'تم إجراء بحث مثير للقلق داخل أحد التطبيقات.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'تم إجراء بحث مثير للقلق في تطبيق Google.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'تم إجراء بحث مثير للقلق في المتصفح.';
+
+  @override
+  String get searchSourceGoogleApp => 'تطبيق Google';
+
+  @override
+  String get searchSourceInApp => 'البحث داخل التطبيق';
+
+  @override
+  String get searchSourceBrowser => 'المتصفح';
+
+  @override
   String get searchAlertSearchedLabel => 'عبارة البحث';
 
   @override
@@ -6778,4 +6799,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
+
+  @override
+  String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';
 }

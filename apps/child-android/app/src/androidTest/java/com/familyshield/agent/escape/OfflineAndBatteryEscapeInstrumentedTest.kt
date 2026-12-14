@@ -116,7 +116,7 @@ class OfflineAndBatteryEscapeInstrumentedTest {
             """{"packageId":"$pkg","appName":"$pkg","action":"block","dailyLimitMinutes":0}"""
         }
         server.rulesJsonBody =
-            """{"id":"rules-741-ao01","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$rulesArray]}"""
+            """{"id":"rules-741-ao01","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[$rulesArray]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertNotNull("RuleRepository.refresh() must succeed against loopback server", refreshed)
     }

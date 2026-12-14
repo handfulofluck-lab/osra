@@ -5319,6 +5319,27 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Bir uygulamanın içinde endişe verici bir arama yapıldı.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Google uygulamasında endişe verici bir arama yapıldı.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Tarayıcıda endişe verici bir arama yapıldı.';
+
+  @override
+  String get searchSourceGoogleApp => 'Google uygulaması';
+
+  @override
+  String get searchSourceInApp => 'Uygulama içi arama';
+
+  @override
+  String get searchSourceBrowser => 'Tarayıcı';
+
+  @override
   String get searchAlertSearchedLabel => 'Aranan';
 
   @override
@@ -6483,4 +6504,7 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
+
+  @override
+  String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
 }

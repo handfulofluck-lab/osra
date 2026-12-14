@@ -5330,6 +5330,27 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'Pencarian yang mengkhawatirkan dilakukan di dalam aplikasi.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'Pencarian yang mengkhawatirkan dilakukan di aplikasi Google.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'Pencarian yang mengkhawatirkan dilakukan di browser.';
+
+  @override
+  String get searchSourceGoogleApp => 'Aplikasi Google';
+
+  @override
+  String get searchSourceInApp => 'Pencarian dalam aplikasi';
+
+  @override
+  String get searchSourceBrowser => 'Browser';
+
+  @override
   String get searchAlertSearchedLabel => 'Dicari';
 
   @override
@@ -6499,4 +6520,7 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
+
+  @override
+  String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
 }

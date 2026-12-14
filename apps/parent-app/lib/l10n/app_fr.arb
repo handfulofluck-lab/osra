@@ -3427,6 +3427,12 @@
       }
     }
   },
+  "alertBodySearchFlaggedInApp": "Une recherche inquiétante a été faite dans une application.",
+  "alertBodySearchFlaggedGoogleApp": "Une recherche inquiétante a été faite dans l’application Google.",
+  "alertBodySearchFlaggedBrowser": "Une recherche inquiétante a été faite dans le navigateur.",
+  "searchSourceGoogleApp": "Application Google",
+  "searchSourceInApp": "Recherche dans l’application",
+  "searchSourceBrowser": "Navigateur",
   "searchAlertSearchedLabel": "Terme recherché",
   "searchAlertMoreSearches": "{count, plural, =1{1 autre recherche pendant cette période} other{{count} autres recherches pendant cette période}}",
   "@searchAlertMoreSearches": {
@@ -3886,5 +3892,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible."
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire"
 }

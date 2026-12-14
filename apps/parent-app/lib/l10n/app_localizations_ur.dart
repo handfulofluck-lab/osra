@@ -5345,6 +5345,27 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'کسی ایپ کے اندر تشویشناک تلاش کی گئی۔';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'گوگل ایپ میں ایک تشویشناک تلاش کی گئی۔';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'براؤزر میں ایک تشویشناک تلاش کی گئی۔';
+
+  @override
+  String get searchSourceGoogleApp => 'گوگل ایپ';
+
+  @override
+  String get searchSourceInApp => 'ایپ کے اندر تلاش';
+
+  @override
+  String get searchSourceBrowser => 'براؤزر';
+
+  @override
   String get searchAlertSearchedLabel => 'تلاش کیا گیا';
 
   @override
@@ -6499,4 +6520,7 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyHelplineVisitNoName =>
       'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+
+  @override
+  String get usageArchiveTailLabel => 'ٹائم زون اپ ڈیٹ سے پہلے';
 }

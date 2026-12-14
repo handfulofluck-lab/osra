@@ -1378,6 +1378,12 @@
   "screenTimeLimitDaily": "Günlük sınır",
   "screenTimeLimitWeekend": "Hafta sonu sınırı",
   "alertBodySearchFlagged": "{engine} üzerinde endişe verici bir arama yapıldı.",
+  "alertBodySearchFlaggedInApp": "Bir uygulamanın içinde endişe verici bir arama yapıldı.",
+  "alertBodySearchFlaggedGoogleApp": "Google uygulamasında endişe verici bir arama yapıldı.",
+  "alertBodySearchFlaggedBrowser": "Tarayıcıda endişe verici bir arama yapıldı.",
+  "searchSourceGoogleApp": "Google uygulaması",
+  "searchSourceInApp": "Uygulama içi arama",
+  "searchSourceBrowser": "Tarayıcı",
   "searchAlertSearchedLabel": "Aranan",
   "searchAlertMoreSearches": "{count, plural, =1{Bu aralıkta 1 arama daha} other{Bu aralıkta {count} arama daha}}",
   "searchAlertWordsUnavailable": "Arama kelimeleri artık kasada bulunmuyor.",
@@ -1809,5 +1815,6 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır."
+  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce"
 }
