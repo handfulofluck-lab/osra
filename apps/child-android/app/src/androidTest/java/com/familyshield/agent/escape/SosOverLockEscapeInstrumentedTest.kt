@@ -104,9 +104,12 @@ class SosOverLockEscapeInstrumentedTest {
      * SosActivity must stay reachable without being covered by LockActivity, LockState must stay
      * active throughout, and closing SOS must return LockActivity to the foreground.
      *
-     * Mutant that breaks this test: removing `SosActivity.isShowing` from
-     * `AccessibilityMonitorService.enforceLockState` (re-raising LockActivity over SosActivity),
-     * clearing `LockState` when `SosActivity` opens, or failing to clear `SosActivity.isShowing`
+     * Mutant that breaks this test: removing BOTH defence-in-depth exemptions for `SosActivity` —
+     * `|| SosActivity.isShowing` in `AccessibilityMonitorService` (`enforceLockState` / `onUserPresentLockCheck`)
+     * AND `SosActivity` in `LockEnforcementPolicy.PROTECTED_OWN_CLASSES` (`LockState.kt`) — so
+     * `LockActivity` re-raises over `SosActivity` (removing only `SosActivity.isShowing` is masked by
+     * `PROTECTED_OWN_CLASSES` in this emulator path and is covered separately by `SosOverLock1852Test`);
+     * OR clearing `LockState` when `SosActivity` opens; OR failing to clear `SosActivity.isShowing`
      * on stop/destroy so `LockActivity` never returns after SOS closes.
      */
     @Test
