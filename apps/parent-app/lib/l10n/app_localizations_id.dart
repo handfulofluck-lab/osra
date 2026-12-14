@@ -6533,11 +6533,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get setupMonitoringInAppSearchOnNote =>
-      'Aktif untuk profil ini. Kamu dapat mengubahnya kapan saja di Pemantauan sosial.';
+      'Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
 
   @override
   String get setupMonitoringInAppSearchOffNote =>
-      'Nonaktif untuk profil ini. Kamu dapat mengubahnya kapan saja di Pemantauan sosial.';
+      'Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
 
   @override
   String get setupMonitoringInAppSearchLoading =>
