@@ -3,6 +3,8 @@ import 'dart:ui' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
+import 'package:familyshield_parent/providers/notification_levels_provider.dart'
+    show NotificationLevel, WakeNotificationLevels;
 import 'package:familyshield_parent/push/alert_notification.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -55,6 +57,43 @@ class ThrowingNotifier implements LocalNotifier {
 }
 
 void main() {
+  for (final grouped in [false, true]) {
+    // Mutant: remembering every surplus ID silences a failed concurrent post.
+    test('overflow preserves another presenter’s failed delivery for retry (grouped=$grouped)', () async {
+      final first = Alert.fromJson({
+        'id': 'A',
+        'category': 'sos',
+        'title': 'Test',
+        'body': 'Test',
+        'severity': 'warning',
+        'createdAt': '2026-10-26T10:00:00Z',
+        'metadata': {if (grouped) ...{'pushDeliveryId': 'one', 'pushDeliverySeq': 1}},
+      });
+      final page = [first, for (var i = 0; i < 5; i++) alert('B$i', category: 'sos', at: '2026-10-26T10:01:0${i}Z')];
+      final claims = AlertPresentationClaimer();
+      final key = planNotifications(alerts: [first], alreadyShown: {}).toShow.single.key;
+      final history = <String>{};
+      final notifier = RecordingNotifier();
+      final wake = BackgroundAlertWake(
+        readJwt: () async => 'fixture',
+        fetchAlerts: (_) async => AlertFetchOk(page),
+        notifier: notifier,
+        claimer: claims,
+        readShown: (_) async => {...history},
+        writeShown: (keys) async => history.addAll(keys),
+        toVisible: passthrough,
+      );
+      expect(claims.tryClaim(key), isTrue);
+      expect(await wake.run(), WakeOutcome.shown);
+      expect(history, {'B0', 'B1', 'B2', 'B3', 'B4'});
+      expect(claims.tryClaim(key), isFalse);
+      claims.release(key); // The first presenter failed without recording A.
+      expect(await wake.run(), WakeOutcome.shown);
+      expect(notifier.shown.map((item) => item.alertId), ['B0', 'B1', 'B2', 'B3', 'B4', 'A']);
+      expect(await wake.run(), WakeOutcome.nothingNew);
+    });
+  }
+
   group('planNotifications', () {
     test('shows unacknowledged alerts oldest first, so the newest wins the shade', () {
       final plan = planNotifications(
@@ -107,6 +146,34 @@ void main() {
       expect(plan.remember, ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']);
     });
 
+    // Mutant: taking only the newest entries ignores the protected categories.
+    test('mixed notification priority preserves chronology, capacity and history', () {
+      final page = [
+        alert('call', category: 'sos'),
+        alert('changed', category: 'tamper', at: '2026-10-26T10:01:00Z'),
+        alert('old', at: '2026-10-26T10:02:00Z'),
+        alert('new', at: '2026-10-26T10:03:00Z'),
+        alert('seen', category: 'sos', acknowledged: true),
+      ];
+      final plan = planNotifications(alerts: page.reversed.toList(), alreadyShown: const {}, max: 3);
+      expect(plan.toShow.map((d) => d.key), ['call', 'changed', 'new']);
+      expect(plan.remember, ['call', 'changed', 'old', 'new']);
+      expect(planNotifications(alerts: page, alreadyShown: plan.remember.toSet()).isEmpty, isTrue);
+    });
+
+    // Mutant: a single protected tier lets later tamper alerts take all slots.
+    test('SOS gets first choice and the newest within each category wins', () {
+      final page = [
+        alert('old', category: 'sos'),
+        alert('new', category: 'sos', at: '2026-10-26T10:01:00Z'),
+        alert('changed', category: 'tamper', at: '2026-10-26T10:02:00Z'),
+      ];
+      final plan = planNotifications(alerts: page, alreadyShown: const {}, max: 1);
+      expect(plan.toShow.single.key, 'new');
+      expect(plan.remember, ['old', 'new', 'changed']);
+      expect(planNotifications(alerts: page, alreadyShown: const {}, max: 0).toShow, isEmpty);
+    });
+
     test('treats an unparseable date as the oldest rather than the newest', () {
       final plan = planNotifications(
         alerts: [alert('no-date', at: null), alert('dated', at: '2026-10-26T10:00:00.000Z')],
@@ -151,6 +218,100 @@ void main() {
           },
           toVisible: passthrough,
         );
+
+    Alert notice(String id, String category, String severity, {String? type}) => Alert.fromJson({
+          'id': id,
+          'category': category,
+          'severity': severity,
+          'title': id,
+          'body': 'Synthetic',
+          'metadata': {if (type != null) 'type': type},
+          'createdAt': '2026-12-07T12:00:00.000Z',
+          'acknowledged': false,
+        });
+
+    // Mutant: relying only on the API's decision to skip a push replays both quiet rows
+    // when an unrelated wake fetches the unread page. Filtering all restarts loses C.
+    for (final grouped in [true, false]) {
+      test('an unrelated wake keeps routine restarts and updates in the feed only (grouped=$grouped)', () async {
+        final page = [
+          notice('A', 'device_restarted', 'info'),
+          notice('B', 'tamper', 'info', type: 'replaced'),
+          notice('C', 'device_restarted', 'warning'),
+          notice('D', 'tamper', 'info', type: 'device_replaced'),
+          notice('E', 'tamper', 'warning', type: 'replaced'),
+        ];
+        final handler = BackgroundAlertWake(
+          presentGroupedDeliveries: grouped,
+          readJwt: () async => 'fixture',
+          fetchAlerts: (_) async => AlertFetchOk(page),
+          notifier: notifier,
+          readShown: (_) async => {...stored},
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+        );
+        await handler.run();
+        await handler.run();
+        expect(notifier.shown.map((row) => row.alertId), ['C', 'D', 'E']);
+        expect(stored, {'C', 'D', 'E'});
+        expect(page.every((row) => !row.acknowledged), isTrue);
+      });
+    }
+
+    // Mutant: filtering after the five-row cap lets quiet updates displace a real SOS.
+    test('routine updates do not consume the notification budget', () {
+      final page = [
+        notice('A', 'sos', 'critical'),
+        for (var i = 0; i < 5; i++) notice('B$i', 'tamper', 'info', type: 'replaced'),
+      ];
+      final plan = planNotifications(alerts: page, alreadyShown: const {});
+      expect(plan.toShow.map((row) => row.key), ['A']);
+      expect(plan.remember, ['A']);
+      expect(notificationHistoryKeys(page), {'A'});
+    });
+
+    // Mutants: applying levels after the cap, or omitting them on the
+    // second history read, loses the only eligible notification.
+    for (final since in [false, true]) {
+      test('five in-app entries leave room for SOS, even after re-enabling (since=$since)', () async {
+        final page = [
+          alert('urgent', category: 'sos', at: '2026-12-06T12:00:00Z'),
+          for (var i = 0; i < 5; i++)
+            alert('geo$i', category: 'geofence', at: '2026-12-06T12:01:00Z'),
+        ];
+        final handler = BackgroundAlertWake(
+          readJwt: () async => 'fixture',
+          fetchAlerts: (_) async => AlertFetchOk(page),
+          notifier: notifier,
+          readShown: (_) async => {...stored},
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+          readLevels: (_) async => since
+              ? WakeNotificationLevels(const {}, onSince: {'geofence': DateTime.utc(2026, 12, 6, 12, 2)})
+              : const WakeNotificationLevels({'geofence': NotificationLevel.appOnly}),
+        );
+        expect(await handler.run(), WakeOutcome.shown);
+        expect(await handler.run(), WakeOutcome.nothingNew);
+        expect(notifier.shown.map((row) => row.alertId), ['urgent']);
+        expect(stored, page.map((item) => item.id).toSet());
+      });
+    }
+
+    // Mutant: applying today's wording merely because a previous day's
+    // unresolved request is unread, or inferring expiry from the phone clock.
+    test('only the server-expired daily request stays out of the notification plan', () {
+      Alert request(String id, bool? expired) => Alert.fromJson({
+            'id': id,
+            'category': 'app_blocked',
+            'metadata': {'requestType': 'time', 'reason': 'daily_limit', 'minutes': 30},
+            'createdAt': '2026-12-06T20:01:00Z',
+            if (expired != null) 'timeRequestExpired': expired,
+          });
+      final page = [request('prior', true), request('active', false), request('legacy', null)];
+      final plan = planNotifications(alerts: page, alreadyShown: const {});
+      expect(plan.toShow.map((item) => item.key), ['active', 'legacy']);
+      expect(page.first.acknowledged, isFalse);
+    });
 
     test('shows nothing and fetches nothing when the parent is signed out', () async {
       var fetched = false;
