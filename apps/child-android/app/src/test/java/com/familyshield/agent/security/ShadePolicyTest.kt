@@ -31,6 +31,13 @@ import java.io.File
  * - M8 (#741 AL01 E06 at #1870's folded head 4ed4b22f): drop the LockFocusWatcher registration, its
  *   focus-loss callback or the `lockUnfocused` input -> when SystemUI sends no qualifying window event, or the window list does not mark
  *   the shade focused, nothing dismisses it and NotificationShade keeps focus for the test's whole 8 s.
+ * - M9 (#741 AL01 E06; #1873 at b92123ce: every dismissal refused while NotificationShade stayed visible and focused):
+ *   drop the panel re-sync, or [ShadePolicy.shouldResyncShade]'s `dismissed`, focused-SystemUI-window, keyguard or
+ *   budget term -> the shade stays over Lock (E06 red), the panel is expanded although it closed, over another surface,
+ *   over a locked keyguard (#87), or on every follow-up. Drop any SOS, call, PIN gate or Ring term -> the panel can
+ *   be expanded over that screen (#1852/#1854). Return true from [ShadePolicy.isFocusedShadeWindow] for a null fact,
+ *   or false from [ShadePolicy.callBlocksShadeResync] for an unreadable audio mode -> unknown counts as a match or as
+ *   idle (osra-security#160/#161).
  */
 class ShadePolicyTest {
 
@@ -242,6 +249,89 @@ class ShadePolicyTest {
         assertTrue(focused.contains("AccessibilityWindowInfo.TYPE_SYSTEM"))
         assertTrue(focused.contains("window.isFocused"))
         assertTrue(focused.contains("pkg == ShadePolicy.SHADE_PACKAGE"))
+    }
+
+    @Test
+    fun `AL01 E06 - a refused dismissal re-syncs the focused SystemUI panel, bounded and never over a protected screen`() {
+        fun resync(
+            followUps: Int = 2,
+            dismissed: Boolean = false,
+            shadeWindow: Boolean = true,
+            lock: Boolean = true,
+            keyguard: Boolean = false,
+            done: Int = 0,
+            sos: Boolean = false,
+            inCall: Boolean = false,
+            pinGate: Boolean = false,
+            alarm: Boolean = false,
+        ) = ShadePolicy.shouldResyncShade(
+            followUpsDone = followUps,
+            dismissed = dismissed,
+            focusedShadeWindow = shadeWindow,
+            lockShowing = lock,
+            keyguardLocked = keyguard,
+            resyncsDone = done,
+            sosShowing = sos,
+            inCall = inCall,
+            pinGateShowing = pinGate,
+            alarmRinging = alarm,
+        )
+        assertTrue(resync())
+        assertTrue(resync(followUps = 5, done = 1))
+        assertFalse("the first follow-up only dismisses", resync(followUps = 1))
+        assertFalse("not when SystemUI accepted the dismissal", resync(dismissed = true))
+        assertFalse("not when the focused window is not SystemUI's panel", resync(shadeWindow = false))
+        assertFalse("not when Lock is not on screen", resync(lock = false))
+        assertFalse("never over a locked keyguard (#87)", resync(keyguard = true))
+        assertFalse("bounded per episode", resync(followUps = 6, done = ShadePolicy.MAX_SHADE_RESYNCS))
+        assertFalse("never over SOS", resync(sos = true))
+        assertFalse("never during a call", resync(inCall = true))
+        assertFalse("never over the PIN gate", resync(pinGate = true))
+        assertFalse("never over the Ring alarm", resync(alarm = true))
+
+        // Target identity: SystemUI's system window only; another SystemUI surface type, another package or an
+        // unreadable (null) fact is no match.
+        assertTrue(ShadePolicy.isFocusedShadeWindow(focusedIsSystemType = true, focusedRootPackage = ShadePolicy.SHADE_PACKAGE))
+        assertFalse(ShadePolicy.isFocusedShadeWindow(focusedIsSystemType = false, focusedRootPackage = ShadePolicy.SHADE_PACKAGE))
+        assertFalse(ShadePolicy.isFocusedShadeWindow(focusedIsSystemType = true, focusedRootPackage = "com.example.app"))
+        assertFalse(ShadePolicy.isFocusedShadeWindow(focusedIsSystemType = null, focusedRootPackage = ShadePolicy.SHADE_PACKAGE))
+        assertFalse(ShadePolicy.isFocusedShadeWindow(focusedIsSystemType = true, focusedRootPackage = null))
+
+        // osra-security#160: call state from the audio mode; unknown is a call.
+        assertFalse(ShadePolicy.callBlocksShadeResync(audioModeNormal = true, ringing = false))
+        assertTrue(ShadePolicy.callBlocksShadeResync(audioModeNormal = false, ringing = false))
+        assertTrue(ShadePolicy.callBlocksShadeResync(audioModeNormal = null, ringing = false))
+        assertTrue(ShadePolicy.callBlocksShadeResync(audioModeNormal = true, ringing = true))
+        assertEquals(2, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
+        assertEquals(2, ShadePolicy.MAX_SHADE_RESYNCS)
+
+        val source = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val followUp = source.substringAfter("private fun scheduleShadeFollowUp() {")
+            .substringBefore("private fun startShadeFollowUpOnLockFocusLoss()")
+        assertTrue(followUp.contains("if (shadeFollowUps == 0) shadeResyncs = 0"))
+        assertTrue(followUp.contains("ShadePolicy.shouldResyncShade("))
+        assertTrue(followUp.contains("dismissed = dismissed"))
+        assertTrue(followUp.contains("focusedShadeWindow = focusedShadeWindow"))
+        assertTrue(followUp.contains("it.type == AccessibilityWindowInfo.TYPE_SYSTEM"))
+        assertTrue(followUp.contains("focused?.root?.packageName"))
+        assertTrue(followUp.contains("resyncsDone = shadeResyncs"))
+        assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
+        assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
+        assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
+        assertTrue(followUp.contains("android.media.AudioManager.MODE_NORMAL"))
+        assertFalse("no READ_PHONE_STATE read (osra-security#160)", followUp.contains("isInCall"))
+        assertFalse("no untargeted BACK (osra-security#161)", followUp.contains("GLOBAL_ACTION_BACK"))
+        assertFalse("no Lock re-raise", followUp.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
+        assertTrue(followUp.contains("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)"))
+        assertTrue(followUp.contains("ShadePolicy.SHADE_RESYNC_DISMISS_MS"))
+        assertTrue(followUp.indexOf("if (!go) return@Runnable") < followUp.indexOf("ShadePolicy.shouldResyncShade("))
+        assertTrue(
+            followUp.indexOf("ShadePolicy.shouldResyncShade(") <
+                followUp.indexOf("performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)"),
+        )
+        // The delayed dismiss re-checks lock and exemptions at run time, and it is cancelled with the service.
+        assertTrue(followUp.contains("val stillSafe = isEffectiveLockActive() && !calls.isRinging()"))
+        assertTrue(source.contains("shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }\n        shadeResyncDismiss = null"))
     }
 
     private fun source(relative: String): String {

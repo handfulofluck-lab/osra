@@ -258,6 +258,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
     private var shadeFollowUp: Runnable? = null
     private var shadeFollowUps = 0
+    /** #741 AL01 E06: panel re-syncs in this shade episode and the pending dismiss; see [ShadePolicy.shouldResyncShade]. */
+    private var shadeResyncs = 0
+    private var shadeResyncDismiss: Runnable? = null
     /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
     private val shadeTrace = ArrayDeque<String>()
     @Volatile private var shadeTraceSnapshot = ""
@@ -760,6 +763,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeContentRecheck = null
         shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeFollowUp = null
+        shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeResyncDismiss = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
         IncomingRingWindow.unbindCallbacks()
@@ -1563,16 +1568,53 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "systemUiFocused=$systemUiFocused lockUnfocused=$lockUnfocused",
             )
             if (!go) return@Runnable
+            if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            // Diagnostics only (#1873, osra-security#161): whether SystemUI accepted the dismissal, the keyguard
-            // state, and which window holds focus. Nothing here acts on the result.
             val keyguardLocked =
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-            val focusedWindow = runCatching {
-                windows.firstOrNull { it.isFocused }?.let { "type=${it.type} layer=${it.layer} title=${it.title}" }
-            }.getOrNull()
-            noteShade("dismissed=$dismissed keyguardLocked=$keyguardLocked focusedWindow=[$focusedWindow]")
+            // A fresh read of the focused window, after the dismissal; any failure leaves the facts null (no match).
+            val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull()
+            val focusedIsSystemType = runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull()
+            val focusedRootPackage = runCatching { focused?.root?.packageName?.toString() }.getOrNull()
+            val focusedShadeWindow = ShadePolicy.isFocusedShadeWindow(focusedIsSystemType, focusedRootPackage)
+            val audioModeNormal = runCatching {
+                getSystemService(android.media.AudioManager::class.java)?.mode
+            }.getOrNull()?.let { it == android.media.AudioManager.MODE_NORMAL }
+            val inCall = ShadePolicy.callBlocksShadeResync(audioModeNormal = audioModeNormal, ringing = ringing)
+            val resync = ShadePolicy.shouldResyncShade(
+                followUpsDone = shadeFollowUps,
+                dismissed = dismissed,
+                focusedShadeWindow = focusedShadeWindow,
+                lockShowing = LockActivity.isShowing,
+                keyguardLocked = keyguardLocked,
+                resyncsDone = shadeResyncs,
+                sosShowing = SosActivity.isShowing,
+                inCall = inCall,
+                pinGateShowing = GuardGateState.showing,
+                alarmRinging = Ringer.isRinging,
+            )
+            noteShade(
+                "dismissed=$dismissed keyguardLocked=$keyguardLocked focusedShadeWindow=$focusedShadeWindow " +
+                    "(systemType=$focusedIsSystemType root=$focusedRootPackage) audioModeNormal=$audioModeNormal " +
+                    "inCall=$inCall resync=$resync",
+            )
+            if (resync) {
+                shadeResyncs += 1
+                val expanded = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                noteShade("resync expand=$expanded")
+                shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
+                val dismissAfter = Runnable {
+                    shadeResyncDismiss = null
+                    // Re-checked at run time: the lock, a ringing call and the exemptions may have changed.
+                    val stillSafe = isEffectiveLockActive() && !calls.isRinging() && !SosActivity.isShowing &&
+                        !GuardGateState.showing && !Ringer.isRinging
+                    val again = if (stillSafe) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
+                    noteShade("resync dismiss=$again stillSafe=$stillSafe")
+                }
+                shadeResyncDismiss = dismissAfter
+                ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
+            }
             scheduleShadeFollowUp()
         }
         shadeFollowUp = task

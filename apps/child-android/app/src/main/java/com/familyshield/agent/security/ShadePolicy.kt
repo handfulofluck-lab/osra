@@ -66,4 +66,45 @@ object ShadePolicy {
      */
     fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
         shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
+
+    /**
+     * #741 AL01 E06 (hosted emulator, #1873 at b92123ce): after the immediate dismissals raced SystemUI's own expand
+     * animation, every later `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned false (SystemUI registers that action
+     * only while it counts the panel as expanded), yet `dumpsys window visible` still listed NotificationShade above
+     * LockActivity and it kept focus for the test's whole 8 s. SystemUI's two views of the panel disagree, so no
+     * dismissal can close it. Re-sync: from the second follow-up on, when the dismissal was refused and the focused
+     * window is SystemUI's system window, ask SystemUI to expand the panel (`GLOBAL_ACTION_NOTIFICATIONS`, which
+     * acts on the notification panel only), then dismiss it [SHADE_RESYNC_DISMISS_MS] later, when the dismiss action
+     * is registered again. At most [MAX_SHADE_RESYNCS] per episode.
+     *
+     * Never over a locked keyguard (#87 / osra-security#95), and, like every Lock raise in the service
+     * (#1852/#1854), never while SOS, a call ([callBlocksShadeResync]), the PIN gate or the Ring alarm is showing.
+     * The focused-window check is a fresh read taken just before the action; an unreadable window is no match.
+     */
+    const val SHADE_RESYNC_FROM_FOLLOWUP = 2
+    const val MAX_SHADE_RESYNCS = 2
+    const val SHADE_RESYNC_DISMISS_MS = 250L
+
+    /** osra-security#160: any audio mode but normal, ringing, or an unreadable mode (null) counts as a call. */
+    fun callBlocksShadeResync(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
+
+    /** The focused window is SystemUI's (system type, root package [SHADE_PACKAGE]); null facts never match. */
+    fun isFocusedShadeWindow(focusedIsSystemType: Boolean?, focusedRootPackage: String?): Boolean =
+        focusedIsSystemType == true && focusedRootPackage == SHADE_PACKAGE
+
+    fun shouldResyncShade(
+        followUpsDone: Int,
+        dismissed: Boolean,
+        focusedShadeWindow: Boolean,
+        lockShowing: Boolean,
+        keyguardLocked: Boolean,
+        resyncsDone: Int,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
+            !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS &&
+            !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 }
