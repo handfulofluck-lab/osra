@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,13 +41,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.LockSosReturnPolicy
 import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,9 +96,14 @@ class SosActivity : ComponentActivity() {
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
         )
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            finish()
+            closeSos()
             return
         }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                closeSos()
+            }
+        })
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
@@ -101,12 +113,47 @@ class SosActivity : ComponentActivity() {
                             progress = progress,
                             onFired = ::sendSos,
                             onRetry = { retry?.invoke() },
-                            onClose = { finish() },
+                            onClose = ::closeSos,
                         )
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Returns directly to [LockActivity] when Device Lock or scheduled bedtime is active so closing
+     * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
+     */
+    private fun returnToLockIfActive() {
+        val manual = LockState.mode(this)
+        val bedtime = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+        val returnMode = LockSosReturnPolicy.returnModeFor(
+            manualMode = manual,
+            bedtimeEffectiveMode = bedtime,
+        )
+        if (returnMode != null) {
+            runCatching {
+                startActivity(
+                    Intent(this, LockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(LockActivity.EXTRA_MODE, returnMode),
+                )
+            }
+        }
+    }
+
+    private fun closeSos() {
+        returnToLockIfActive()
+        finish()
     }
 
     override fun onStart() {
@@ -138,6 +185,7 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            returnToLockIfActive()
             finish()
             return
         }
