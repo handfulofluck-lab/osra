@@ -448,12 +448,17 @@ describe("first selection on a missing row (#1899)", () => {
       expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
       const firstChoice = structuredClone(stored());
       const publishesAfterFirst = redis.publish.mock.calls.length;
+      expect(publishesAfterFirst).toBeGreaterThan(0);
+      expect(redis.publish.mock.calls.some(([channel]) => channel === `child:${WRITE_CHILD_ID}:rules`)).toBe(true);
 
       const stale = await app.inject({
         method,
         url: `/v1/rules/${WRITE_CHILD_ID}`,
         headers: authHeader(app),
-        payload: firstSelectionPayload(method),
+        payload: {
+          ...firstSelectionPayload(method),
+          socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring, twitter: false },
+        },
       });
       expect(stale.statusCode).toBe(409);
       expect(stale.json()).toMatchObject({ error: "rules_version_conflict", currentRulesVersion: 1 });
