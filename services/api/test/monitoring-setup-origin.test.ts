@@ -98,11 +98,17 @@ async function writeFromOrigin(
   origin: "seeded" | "submitted" | "unknown",
   method: "PUT" | "PATCH",
   payload: Record<string, unknown>,
+  storedInAppSearch?: boolean,
 ) {
   const app = await buildApp(rulesRoutes, "/v1/rules");
+  const defaults = defaultRuleSetRow(WRITE_CHILD_ID);
   prismaMock.child.findUnique.mockResolvedValue({ id: WRITE_CHILD_ID, familyId: "fam-1" });
   prismaMock.ruleSet.findUnique.mockResolvedValue({
-    ...defaultRuleSetRow(WRITE_CHILD_ID),
+    ...defaults,
+    socialMonitoring: {
+      ...defaults.socialMonitoring,
+      ...(storedInAppSearch === undefined ? {} : { in_app_search: storedInAppSearch }),
+    },
     id: "rules-write",
     rulesVersion: 2,
     updatedAt: "2026-12-14T00:00:00.000Z",
@@ -167,6 +173,28 @@ describe("monitoring setup provenance transitions (#1899)", () => {
       socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
     });
     expect(update.monitoringSetupOrigin).toBe("submitted");
+  });
+
+  it("advances seeded to submitted on an unchanged explicit selection", async () => {
+    // Mutant: requiring a value change only when leaving seeded loses a pristine parent's confirmation.
+    const update = await writeFromOrigin("seeded", "PATCH", {
+      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
+    });
+    expect(update.monitoringSetupOrigin).toBe("submitted");
+  });
+
+  it.each([
+    [true, "seeded"],
+    [false, "unknown"],
+  ] as const)("preserves stored in_app_search=%s through the real Parent selection payload", async (stored, origin) => {
+    const parentSelection = Object.fromEntries([
+      "whatsapp", "instagram", "tiktok", "snapchat", "twitter", "discord", "roblox",
+      "line", "youtube", "telegram", "reddit", "messenger", "facebook", "facebook_lite",
+    ].map((key) => [key, true]));
+    expect(parentSelection).not.toHaveProperty("in_app_search");
+    const update = await writeFromOrigin(origin, "PATCH", { socialMonitoring: parentSelection }, stored);
+    expect(update.monitoringSetupOrigin).toBe("submitted");
+    expect(update.socialMonitoring).toMatchObject({ in_app_search: stored });
   });
 
   it("advances unknown only after an identifiable selection write", async () => {
