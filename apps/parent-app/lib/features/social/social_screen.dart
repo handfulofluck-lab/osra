@@ -278,8 +278,10 @@ class _MonitoringTogglesSectionState
           mergedSocial[kInAppSearchKey] = _edits[kInAppSearchKey]!;
         }
         body['socialMonitoring'] = mergedSocial;
-        if (latestRuleSet.rulesVersion != null) {
-          body['expectedRulesVersion'] = latestRuleSet.rulesVersion;
+        final selectionVersion = socialMonitoringSelectionVersion(latestRuleSet);
+        if (selectionVersion != null) {
+          body['expectedRulesVersion'] = selectionVersion;
+          body['socialMonitoringSelection'] = true;
         }
         try {
           await ref
