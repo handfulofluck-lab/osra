@@ -6469,4 +6469,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Before time zone update';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'On for this profile. You can change this any time in Social monitoring.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Off for this profile. You can change this any time in Social monitoring.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading => 'Checking current setting…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Could not load the current search setting.';
 }

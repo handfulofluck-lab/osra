@@ -1769,5 +1769,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.",
-  "usageArchiveTailLabel": "Sebelum kemas kini zon masa"
+  "usageArchiveTailLabel": "Sebelum kemas kini zon masa",
+  "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
+  "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
+  "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa."
 }

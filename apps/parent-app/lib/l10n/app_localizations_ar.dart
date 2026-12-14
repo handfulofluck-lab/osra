@@ -6809,4 +6809,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'جارٍ التحقق من الإعداد الحالي…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'تعذّر تحميل إعداد البحث الحالي.';
 }
