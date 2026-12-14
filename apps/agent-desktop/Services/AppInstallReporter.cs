@@ -150,6 +150,11 @@ public sealed class AppInstallReporter
     /// </summary>
     /// <param name="apps">What the user's own registry held.</param>
     /// <param name="session">The Windows session id that sent it.</param>
+    /// <param name="userSid">
+    /// The authenticated SID of the session (from the tray pipe, not the payload), turned into a local
+    /// opaque key that never leaves the device. Same session id after a different logon is a different
+    /// baseline (Codex 7695455910).
+    /// </param>
     /// <param name="at">When the sender read it.</param>
     /// <param name="complete">False when the sender's own read was partial.</param>
     /// <param name="selfPackageId">The agent's own id, never news.</param>
@@ -157,6 +162,7 @@ public sealed class AppInstallReporter
     public async Task<int> ObserveUserInventoryAsync(
         IReadOnlyList<InstalledApp> apps,
         int session,
+        string userSid,
         DateTimeOffset at,
         bool complete,
         string selfPackageId,
@@ -165,17 +171,19 @@ public sealed class AppInstallReporter
         var ids = apps.Where(app => !string.IsNullOrWhiteSpace(app.Id))
             .Select(app => app.Id.Trim().ToLowerInvariant())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var userKey = AppInstallPolicy.UserKey(_store.FirstRunOpaqueSalt(), userSid);
 
         // Before pairing nothing is news, and nothing is remembered.
         if (!_store.InstallSeedRecorded())
         {
-            if (complete) _store.RecordUserInstallSnapshot(ids, at, session);
+            if (complete) _store.RecordUserInstallSnapshot(ids, at, session, userKey);
             return 0;
         }
 
-        // The baseline is per session: another session's snapshot must never replace this one's, or a
-        // second live session swallows the first session's genuine new install (Codex 7694879160).
-        var previous = _store.ReadUserInstallSnapshot(session);
+        // The baseline is per session and per user: another session or another logon on the same
+        // numeric session must never replace this one's, or a live session swallows genuine new
+        // installs and a new user inherits the previous user's picture (Codex 7694879160, 7695455910).
+        var previous = _store.ReadUserInstallSnapshot(session, userKey);
         var newSession = previous is null;
         var previousIds = previous?.Ids ?? (IReadOnlySet<string>)new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var machineScan = _store.InstallPreviousScan();
@@ -200,7 +208,7 @@ public sealed class AppInstallReporter
         }
 
         // A partial read never replaces the snapshot: the ids it missed would come back as appearances.
-        if (complete) _store.RecordUserInstallSnapshot(ids, at, session);
+        if (complete) _store.RecordUserInstallSnapshot(ids, at, session, userKey);
         return alerted;
     }
 

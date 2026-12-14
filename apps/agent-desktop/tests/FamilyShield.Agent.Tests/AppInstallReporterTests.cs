@@ -10,6 +10,9 @@ namespace FamilyShield.Agent.Tests;
 /// </summary>
 public sealed class AppInstallReporterTests : IDisposable
 {
+    private const string UserA = "S-1-5-21-1111-1001";
+    private const string UserB = "S-1-5-21-2222-1002";
+
     private readonly string _dbPath;
 
     public AppInstallReporterTests()
@@ -340,21 +343,21 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(baseline, 1, UserA, now, true, "OSRA.Agent"));
         Assert.Empty(api.Posted);
 
         // A second live session (fast user switching): its first snapshot seeds its own baseline and must
         // not replace session 1's. Codex 7694879160 — the reporter must still see session 1's later app.
         var b = new[] { new InstalledApp("{editor}", "Editor") };
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(b, 2, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(b, 2, UserB, now, true, "OSRA.Agent"));
         Assert.Empty(api.Posted);
 
         var later = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
-        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(later, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(later, 1, UserA, now, true, "OSRA.Agent"));
         Assert.Single(api.Posted);
 
         // The same snapshot again is not a second install.
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(later, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(later, 1, UserA, now, true, "OSRA.Agent"));
         Assert.Single(api.Posted);
     }
 
@@ -372,16 +375,16 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var session1 = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        await reporter.ObserveUserInventoryAsync(session1, 1, now, true, "OSRA.Agent");   // seeds
+        await reporter.ObserveUserInventoryAsync(session1, 1, UserA, now, true, "OSRA.Agent");   // seeds
         Assert.Empty(api.Posted);
 
         var session2 = new[] { new InstalledApp("{xbox}", "Xbox"), new InstalledApp("{photo}", "Photos") };
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(session2, 2, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(session2, 2, UserB, now, true, "OSRA.Agent"));
         Assert.Empty(api.Posted);
 
         // ...and a new app in that session is still news.
         var session2More = session2.Append(new InstalledApp("{game}", "Game")).ToArray();
-        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(session2More, 2, now, true, "OSRA.Agent"));
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(session2More, 2, UserB, now, true, "OSRA.Agent"));
     }
 
     [Fact]
@@ -397,11 +400,86 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent");   // seeds
+        await reporter.ObserveUserInventoryAsync(userApps, 1, UserA, now, true, "OSRA.Agent");   // seeds
 
         // A failed read sends nothing; if one were sent anyway, it must not become the snapshot.
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(Array.Empty<InstalledApp>(), 1, now, false, "OSRA.Agent"));
-        Assert.Contains("{firefox}", store.ReadUserInstallSnapshot(1)!.Ids);
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(Array.Empty<InstalledApp>(), 1, UserA, now, false, "OSRA.Agent"));
+        Assert.Contains("{firefox}", store.ReadUserInstallSnapshot(1, KeyOf(store, UserA))!.Ids);
+    }
+
+    private static string KeyOf(LocalRuleStore store, string userSid) =>
+        AppInstallPolicy.UserKey(store.FirstRunOpaqueSalt(), userSid);
+
+    [Fact]
+    public async Task AReconnectByTheSameUserKeepsItsBaseline()
+    {
+        // Codex 7695455910: the original user reconnecting on the same session id keeps its baseline, so
+        // an app that appears after the reconnect is news. Mutant: re-seed on every connection and the
+        // app is swallowed.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
+        await reporter.ObserveUserInventoryAsync(baseline, 1, UserA, now, true, "OSRA.Agent");   // seeds
+
+        // Same session id, same authenticated user after a reconnect.
+        var later = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(later, 1, UserA, now.AddMinutes(5), true, "OSRA.Agent"));
+        Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task ADifferentUserOnTheSameNumericSessionSeedsOnceThenReportsItsNextAddition()
+    {
+        // Codex 7695455910: a new logon reusing the numeric session id must not inherit the previous
+        // user's baseline; it seeds once and then reports one genuine addition.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        await reporter.ObserveUserInventoryAsync(new[] { new InstalledApp("{firefox}", "Firefox") }, 1, UserA, now, true, "OSRA.Agent");
+
+        // Different authenticated SID, same session id 1: its first snapshot seeds.
+        var other = new[] { new InstalledApp("{editor}", "Editor") };
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(other, 1, UserB, now, true, "OSRA.Agent"));
+        Assert.Empty(api.Posted);
+
+        // ...and its first genuine addition is reported exactly once.
+        var otherPlus = other.Append(new InstalledApp("{paint}", "Paint")).ToArray();
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(otherPlus, 1, UserB, now, true, "OSRA.Agent"));
+        Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task ANewLogonOnTheSessionRetiresTheOldBaselineButKeepsALiveOne()
+    {
+        // Codex 7695455910: "retire the old baseline without losing a still-live one."
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        await reporter.ObserveUserInventoryAsync(new[] { new InstalledApp("{firefox}", "Firefox") }, 1, UserA, now, true, "OSRA.Agent");
+        await reporter.ObserveUserInventoryAsync(new[] { new InstalledApp("{chat}", "Chat") }, 2, UserB, now, true, "OSRA.Agent");
+
+        // A different user logs on to session 1.
+        await reporter.ObserveUserInventoryAsync(new[] { new InstalledApp("{editor}", "Editor") }, 1, UserB, now, true, "OSRA.Agent");
+
+        Assert.Null(store.ReadUserInstallSnapshot(1, KeyOf(store, UserA)));     // the old logon's baseline is retired
+        Assert.NotNull(store.ReadUserInstallSnapshot(1, KeyOf(store, UserB)));
+        Assert.NotNull(store.ReadUserInstallSnapshot(2, KeyOf(store, UserB)));  // the still-live session 2 is untouched
     }
 
     [Fact]
@@ -410,17 +488,23 @@ public sealed class AppInstallReporterTests : IDisposable
         // The "unavailable scan" failure Codex named: after a restart the service must read back what the
         // child's session last sent, not an empty picture that turns every app into an appearance.
         var at = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
-        using (var store = OpenStore()) store.RecordUserInstallSnapshot(new[] { "{firefox}" }, at, session: 3);
+        string key;
+        using (var store = OpenStore())
+        {
+            key = KeyOf(store, UserA);
+            store.RecordUserInstallSnapshot(new[] { "{firefox}" }, at, session: 3, key);
+        }
 
         using var reopened = OpenStore();
-        var snapshot = reopened.ReadUserInstallSnapshot(3);
+        var snapshot = reopened.ReadUserInstallSnapshot(3, key);
         Assert.NotNull(snapshot);
         Assert.Equal(3, snapshot!.Session);
         Assert.Contains("{firefox}", snapshot.Ids);
         Assert.Equal(at, snapshot.At);
 
-        // A second session is a separate row, not a replacement (Codex 7694879160).
-        Assert.Null(reopened.ReadUserInstallSnapshot(4));
+        // A different user key, or a different session, is not this baseline.
+        Assert.Null(reopened.ReadUserInstallSnapshot(3, KeyOf(reopened, UserB)));
+        Assert.Null(reopened.ReadUserInstallSnapshot(4, key));
     }
 
     [Fact]
@@ -438,20 +522,20 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");   // machine seed
 
         var baseline = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent");   // user seed
+        await reporter.ObserveUserInventoryAsync(baseline, 1, UserA, now, true, "OSRA.Agent");   // user seed
 
         var withNew = baseline.Append(new InstalledApp("{game}", "Game")).ToArray();
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));   // POST failed
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, UserA, now, true, "OSRA.Agent"));   // POST failed
         var firstKey = Assert.Single(api.Posted).DedupeKey;
 
         now = now.AddMinutes(5);
         api.Ok = true;
-        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));   // retried
+        Assert.Equal(1, await reporter.ObserveUserInventoryAsync(withNew, 1, UserA, now, true, "OSRA.Agent"));   // retried
         Assert.Equal(2, api.Posted.Count);
         Assert.Equal(firstKey, api.Posted[1].DedupeKey);
 
         // Silence after success.
-        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(0, await reporter.ObserveUserInventoryAsync(withNew, 1, UserA, now, true, "OSRA.Agent"));
         Assert.Equal(2, api.Posted.Count);
     }
 
@@ -472,8 +556,8 @@ public sealed class AppInstallReporterTests : IDisposable
             var api = new FakeApi { Ok = false };
             var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
             await reporter.RunOnceAsync("OSRA.Agent");
-            await reporter.ObserveUserInventoryAsync(baseline, 1, now, true, "OSRA.Agent");
-            await reporter.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent");   // failed
+            await reporter.ObserveUserInventoryAsync(baseline, 1, UserA, now, true, "OSRA.Agent");
+            await reporter.ObserveUserInventoryAsync(withNew, 1, UserA, now, true, "OSRA.Agent");   // failed
             firstKey = Assert.Single(api.Posted).DedupeKey;
             Assert.NotNull(store.InstallPendingSince("{game}"));
 
@@ -486,7 +570,7 @@ public sealed class AppInstallReporterTests : IDisposable
         using var reopened = OpenStore();
         var api2 = new FakeApi();
         var reporter2 = new AppInstallReporter(source, reopened, api2, new AgentConfig(), () => now);
-        Assert.Equal(1, await reporter2.ObserveUserInventoryAsync(withNew, 1, now, true, "OSRA.Agent"));
+        Assert.Equal(1, await reporter2.ObserveUserInventoryAsync(withNew, 1, UserA, now, true, "OSRA.Agent"));
         Assert.Equal(firstKey, Assert.Single(api2.Posted).DedupeKey);
     }
 
@@ -504,7 +588,7 @@ public sealed class AppInstallReporterTests : IDisposable
         await reporter.RunOnceAsync("OSRA.Agent");
 
         var userApps = new[] { new InstalledApp("{firefox}", "Mozilla Firefox") };
-        await reporter.ObserveUserInventoryAsync(userApps, 1, now, true, "OSRA.Agent");   // seeds
+        await reporter.ObserveUserInventoryAsync(userApps, 1, UserA, now, true, "OSRA.Agent");   // seeds
 
         // Tray silent for three days; the same id now also appears in the machine inventory.
         now = now.AddDays(3);

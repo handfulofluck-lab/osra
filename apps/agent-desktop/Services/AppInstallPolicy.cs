@@ -96,4 +96,18 @@ public static class AppInstallPolicy
     /// </summary>
     public static string DedupeKey(string packageId, DateTimeOffset firstSeenAt) =>
         $"install:v1:{packageId.Trim().ToLowerInvariant()}:{firstSeenAt.ToUnixTimeSeconds()}";
+
+    /// <summary>
+    /// The local, opaque key of a signed-in user, from the authenticated SID the tray pipe carries
+    /// (Codex 7695455910). Never sent and never logged: it only keys this installation's stored
+    /// baselines, so the same numeric session id reused after a different logon cannot inherit the
+    /// previous user's baseline, while a reconnect by the same user keeps its own.
+    /// </summary>
+    public static string UserKey(byte[] salt, string? userSid)
+    {
+        var sid = (userSid ?? string.Empty).Trim();
+        using var hmac = new System.Security.Cryptography.HMACSHA256(salt);
+        var mac = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes("user:" + sid));
+        return "u_" + Convert.ToHexString(mac, 0, 16).ToLowerInvariant();
+    }
 }

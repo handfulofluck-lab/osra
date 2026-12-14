@@ -239,7 +239,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     /// <summary>Drops a session's half-received transfer; called when its slot ends or is replaced.</summary>
     internal void ForgetSession(int sessionId) => _userAssemblers.TryRemove(sessionId, out _);
 
-    private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    private async Task<TrayMessage?> HandleMessage(int sessionId, string userSid, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
@@ -286,7 +286,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     {
                         // A validated, complete transfer is a complete read by construction: the tray sends
                         // a partial read as nothing at all rather than as a shorter list.
-                        await _installs.ObserveUserInventoryAsync(complete.Apps, complete.Session, complete.At, complete: true, string.Empty, cancellationToken)
+                        await _installs.ObserveUserInventoryAsync(complete.Apps, complete.Session, userSid, complete.At, complete: true, string.Empty, cancellationToken)
                             .ConfigureAwait(false);
                     }
                 }
@@ -344,7 +344,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         private readonly InteractiveSession _session;
         private readonly ITrayServer _server;
-        private readonly Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
+        private readonly Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
@@ -361,7 +361,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
-            Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
+            Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
             DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
         {
             _session = session;
@@ -448,7 +448,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                if (await _handle(_session.SessionId, _session.UserSid, message, cancellationToken) is { } response)
                     Enqueue(response);
             }
         }

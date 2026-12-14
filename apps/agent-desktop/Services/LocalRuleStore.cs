@@ -752,46 +752,67 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string UserInstallScanKey = "install_scan_user_v1";
 
+    private const int MaxUserBaselines = 16;
+
+    private static string BaselineKey(int session, string userKey) => $"{session}:{userKey}";
+
     /// <summary>
-    /// The per-user inventories the tray has sent, one baseline per Windows session. Keyed by session
-    /// because two sessions can be live at once (fast user switching): one shared baseline made each
-    /// snapshot replace the other's, and a genuinely new install in the first session went unreported
-    /// (Codex 7694879160).
+    /// The per-user inventories the tray has sent, one baseline per (Windows session, signed-in user).
+    /// Keyed by session because two can be live at once, and by the user's local key because the same
+    /// numeric session id can be reused after a different logon (Codex 7694879160, 7695455910).
     /// </summary>
-    public IReadOnlyDictionary<int, UserInstallSnapshot> ReadUserInstallSnapshots()
+    public IReadOnlyDictionary<string, UserInstallSnapshot> ReadUserInstallSnapshots()
     {
         EnsureOpen();
         lock (_gate)
         {
-            var result = new Dictionary<int, UserInstallSnapshot>();
-            foreach (var (session, dto) in ReadUserInstallSnapshotDtos())
+            var result = new Dictionary<string, UserInstallSnapshot>(StringComparer.Ordinal);
+            foreach (var (key, dto) in ReadUserInstallSnapshotDtos())
             {
                 if (!DateTimeOffset.TryParse(dto.At, out var at)) continue;
+                var sep = key.IndexOf(':');
+                var session = sep > 0 && int.TryParse(key[..sep], out var parsed) ? parsed : 0;
                 var ids = new HashSet<string>(
                     dto.Ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
                     StringComparer.OrdinalIgnoreCase);
-                result[session] = new UserInstallSnapshot(ids, at, session);
+                result[key] = new UserInstallSnapshot(ids, at, session);
             }
             return result;
         }
     }
 
-    /// <summary>One session's baseline, or null when that session has never sent a complete snapshot.</summary>
-    public UserInstallSnapshot? ReadUserInstallSnapshot(int session) =>
-        ReadUserInstallSnapshots().TryGetValue(session, out var snapshot) ? snapshot : null;
+    /// <summary>One session-and-user baseline, or null when it has never sent a complete snapshot.</summary>
+    public UserInstallSnapshot? ReadUserInstallSnapshot(int session, string userKey) =>
+        ReadUserInstallSnapshots().TryGetValue(BaselineKey(session, userKey), out var snapshot) ? snapshot : null;
 
-    /// <summary>Records one session's inventory. Called only for a complete read of that inventory.</summary>
-    public void RecordUserInstallSnapshot(IReadOnlyCollection<string> ids, DateTimeOffset at, int session)
+    /// <summary>
+    /// Records one session-and-user inventory. Called only for a complete read of that inventory.
+    /// A different logon on the same numeric session retires that session's older baseline; other
+    /// sessions are untouched. The map is capped, dropping the oldest baseline first.
+    /// </summary>
+    public void RecordUserInstallSnapshot(IReadOnlyCollection<string> ids, DateTimeOffset at, int session, string userKey)
     {
         EnsureOpen();
         lock (_gate)
         {
             var all = ReadUserInstallSnapshotDtos();
-            all[session] = new UserInstallSnapshotDto
+            var key = BaselineKey(session, userKey);
+            foreach (var stale in all.Keys
+                         .Where(k => k.StartsWith($"{session}:", StringComparison.Ordinal) && !string.Equals(k, key, StringComparison.Ordinal))
+                         .ToList())
+            {
+                all.Remove(stale);
+            }
+            all[key] = new UserInstallSnapshotDto
             {
                 Ids = ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()).Distinct().ToList(),
                 At = at.ToString("O"),
             };
+            while (all.Count > MaxUserBaselines)
+            {
+                var oldest = all.OrderBy(pair => pair.Value.At, StringComparer.Ordinal).First().Key;
+                all.Remove(oldest);
+            }
             using var cmd = _db!.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO agent_state (key, value) VALUES ($k, $v)
@@ -803,23 +824,23 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
-    private Dictionary<int, UserInstallSnapshotDto> ReadUserInstallSnapshotDtos()
+    private Dictionary<string, UserInstallSnapshotDto> ReadUserInstallSnapshotDtos()
     {
         using var cmd = _db!.CreateCommand();
         cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
         cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
         var raw = cmd.ExecuteScalar() as string;
-        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<int, UserInstallSnapshotDto>();
+        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<int, UserInstallSnapshotDto>>(raw, JsonOptions)
-                   ?? new Dictionary<int, UserInstallSnapshotDto>();
+            return JsonSerializer.Deserialize<Dictionary<string, UserInstallSnapshotDto>>(raw, JsonOptions)
+                   ?? new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
         }
         catch (JsonException)
         {
             // Unreadable means "no snapshot": the next pass re-records one, and nothing is inferred
             // from a picture we cannot read.
-            return new Dictionary<int, UserInstallSnapshotDto>();
+            return new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
         }
     }
 
