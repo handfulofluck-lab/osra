@@ -5,7 +5,7 @@
 
 ## Decision
 
-Full and Play use the same Android search-capture path for supported browsers, the Google app and widget, and named supported apps including YouTube. The applicable Parent controls and active consent govern collection in both editions. The broader in-app search follow-up uses a separate Parent switch (`in_app_search`) that is on for newly created child profiles while existing and legacy profiles without the key stay off ([Karim decision, 14 Dec 2026](https://github.com/handfulofluck-lab/osra/issues/617#issuecomment-7690680184)). This switch leaves browser and named-source capture governed by their own controls.
+Full and Play use the same Android search-capture path for supported browsers, the Google app and widget, and named supported apps including YouTube. The applicable Parent controls and active consent govern collection in both editions. The broader in-app search follow-up uses a separate Parent switch that defaults to off. This switch leaves browser and named-source capture governed by their own controls.
 
 Disclose browser and named-app search collection in the [repository Play data-safety draft](../store/play/data-safety.md), including when the separate in-app switch is off. [PR #1863](https://github.com/handfulofluck-lab/osra/pull/1863) owns the draft and listing changes. Karim must approve the updated live Play data-safety form before any build with this capture is released beyond internal testing.
 
