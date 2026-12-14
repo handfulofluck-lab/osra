@@ -34,25 +34,29 @@ void main() {
     bool includeOrigin = true,
     bool inventory = true,
     int? rulesVersion,
+    Map<String, bool>? storedSocial,
+    FakeApiClient? apiOverride,
   }) async {
     final rules = <String, dynamic>{
-      ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
+      ...ruleSetPayload('child-1',
+          socialMonitoring: storedSocial ?? serverShapedDefaults),
       if (includeOrigin) 'socialMonitoringOrigin': origin,
       if (rulesVersion != null) 'rulesVersion': rulesVersion,
     };
-    final api = FakeApiClient({
-      ...standardRoutes(),
-      'GET /v1/rules/child-1': (_) => rules,
-      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
-            apps: inventory ? socialInventory({'whatsapp', 'youtube'}) : [],
-            reportedAt: inventory ? '2026-12-14T00:00:00.000Z' : null,
-          ),
-      'PATCH /v1/rules/child-1': (req) => {
-            ...req.body,
-            'socialMonitoringOrigin': 'submitted',
-            'rulesVersion': 1,
-          },
-    });
+    final api = apiOverride ??
+        FakeApiClient({
+          ...standardRoutes(),
+          'GET /v1/rules/child-1': (_) => rules,
+          'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+                apps: inventory ? socialInventory({'whatsapp', 'youtube'}) : [],
+                reportedAt: inventory ? '2026-12-14T00:00:00.000Z' : null,
+              ),
+          'PATCH /v1/rules/child-1': (req) => {
+                ...req.body,
+                'socialMonitoringOrigin': 'submitted',
+                'rulesVersion': 1,
+              },
+        });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: const MaterialApp(
@@ -235,5 +239,136 @@ void main() {
     final social =
         Map<String, dynamic>.from(writes.single['socialMonitoring'] as Map);
     expect(social['whatsapp'], isFalse);
+  });
+
+  for (final origin in ['submitted', 'unknown']) {
+    testWidgets('$origin setup restores every saved choice before Continue',
+        (tester) async {
+      final saved = <String, bool>{
+        ...serverShapedDefaults,
+        'whatsapp': false,
+        'instagram': true,
+      };
+      final api = await pump(tester,
+          origin: origin, rulesVersion: 4, storedSocial: saved);
+      await tapSetupContinue(tester);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      final social = Map<String, dynamic>.from(
+          patches.single.body['socialMonitoring'] as Map);
+      expect(social['whatsapp'], isFalse);
+      expect(social['instagram'], isTrue);
+    });
+  }
+
+  testWidgets('saved-choice restoration protects a deliberate setup edit',
+      (tester) async {
+    final saved = <String, bool>{...serverShapedDefaults, 'whatsapp': false};
+    final api = await pump(tester,
+        origin: 'submitted', rulesVersion: 4, storedSocial: saved);
+    final youtube = find.byKey(const ValueKey('setupMonitoring_youtube'));
+    await tester.ensureVisible(youtube);
+    await tester.tap(youtube);
+    await tester.pumpAndSettle();
+    await tapSetupContinue(tester);
+    final social = Map<String, dynamic>.from(
+      api.calls('PATCH', '/v1/rules/child-1').single.body['socialMonitoring']
+          as Map,
+    );
+    expect(social['whatsapp'], isFalse);
+    expect(social['instagram'], isTrue);
+    expect(social['youtube'], isFalse);
+  });
+
+  FakeApiClient setupConflictApi(
+    List<Map<String, dynamic>> writes, {
+    required bool failReload,
+  }) {
+    var currentRules = <String, dynamic>{
+      ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
+      'socialMonitoringOrigin': 'seeded',
+    };
+    var getCount = 0;
+    return FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) {
+        getCount++;
+        if (failReload && getCount > 1) return const FakeHttpError(500);
+        return currentRules;
+      },
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: socialInventory({'whatsapp', 'youtube'}),
+            reportedAt: '2026-12-14T00:00:00.000Z',
+          ),
+      'PATCH /v1/rules/child-1': (req) {
+        writes.add(req.body);
+        if (writes.length == 1) {
+          currentRules = {
+            ...ruleSetPayload('child-1', socialMonitoring: {
+              ...serverShapedDefaults,
+              'twitter': false,
+            }),
+            'socialMonitoringOrigin': 'submitted',
+            'rulesVersion': 1,
+          };
+          return const FakeHttpError(409, {
+            'error': 'rules_version_conflict',
+            'currentRulesVersion': 1,
+          });
+        }
+        return {
+          ...req.body,
+          'socialMonitoringOrigin': 'submitted',
+          'rulesVersion': 2
+        };
+      },
+    });
+  }
+
+  testWidgets(
+      'setup conflict reloads and explicit retry uses the fresh version with edits intact',
+      (tester) async {
+    final writes = <Map<String, dynamic>>[];
+    final api = setupConflictApi(writes, failReload: false);
+    await pump(tester, apiOverride: api);
+    final youtube = find.byKey(const ValueKey('setupMonitoring_youtube'));
+    await tester.ensureVisible(youtube);
+    await tester.tap(youtube);
+    await tester.pumpAndSettle();
+    await tapSetupContinue(tester);
+    expect(writes, hasLength(1));
+    expect(api.calls('GET', '/v1/rules/child-1'), hasLength(2));
+    final retry = find.byType(SnackBarAction);
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(writes, hasLength(2));
+    expect(writes[1]['expectedRulesVersion'], 1);
+    expect(writes[1]['socialMonitoringSelection'], isTrue);
+    final social =
+        Map<String, dynamic>.from(writes[1]['socialMonitoring'] as Map);
+    expect(social['youtube'], isFalse);
+    expect(social['twitter'], isFalse);
+  });
+
+  testWidgets('setup conflict with failed reload cannot advance or write again',
+      (tester) async {
+    final writes = <Map<String, dynamic>>[];
+    final api = setupConflictApi(writes, failReload: true);
+    await pump(tester, apiOverride: api);
+    await tapSetupContinue(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/v1/rules/child-1'), hasLength(2));
+    expect(writes, hasLength(1));
+    final retry = find.byType(SnackBarAction);
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(writes, hasLength(1));
+    final continueButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('setupMonitoringContinue')),
+    );
+    expect(continueButton.onPressed, isNull);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -110,6 +111,19 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       return;
     }
     if (ruleSet.socialMonitoringOrigin == 'seeded') return;
+    if (ruleSet.socialMonitoringOrigin == 'submitted' ||
+        ruleSet.socialMonitoringOrigin == 'unknown') {
+      for (final app in kSocialApps) {
+        if (_userTouched.contains(app.appKey)) continue;
+        if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
+          _selected.add(app.appKey);
+        } else {
+          _selected.remove(app.appKey);
+        }
+      }
+      _xChoiceInitialized = true;
+      return;
+    }
     if (ruleSet.socialMonitoringOrigin == null) {
       // Older API compatibility: retain the previous map-shape heuristic only when provenance is absent.
       final storedKeys = ruleSet.socialMonitoring.keys.toSet();
@@ -406,6 +420,14 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       ref.read(onboardingProvider.notifier).monitoringFinished();
       if (mounted) GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
+      if (e is DioException && e.response?.statusCode == 409 && mounted) {
+        ref.invalidate(rulesProvider(childId));
+        try {
+          await ref.read(rulesProvider(childId).future);
+        } catch (_) {
+          // The recoverable error view keeps Continue disabled until a later reload succeeds.
+        }
+      }
       if (mounted) {
         showErrorSnackBar(
           context,
