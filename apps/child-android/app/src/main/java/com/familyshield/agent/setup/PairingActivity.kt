@@ -911,6 +911,10 @@ class PairingActivity : ComponentActivity() {
                 title = getString(R.string.c05_checks_messages_title),
                 subtitle = getString(R.string.c05_checks_messages_subtitle),
             ),
+            TransparencyItemCopy(
+                title = getString(R.string.c05_checks_searches_title),
+                subtitle = getString(R.string.c05_checks_searches_subtitle),
+            ),
         ),
     )
 

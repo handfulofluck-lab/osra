@@ -1,6 +1,7 @@
 import type { ProviderMode } from "./stagingProviderOutcomes.js";
 import { createHash, randomUUID } from "node:crypto";
 import { normalizeSocialMonitoring } from "./ruleSync.js";
+import { DEFAULT_IN_APP_SEARCH_ENABLED } from "./defaultRules.js";
 
 export const STAGING_QA_MODEL = "openai.gpt-oss-20b-1:0";
 export const STAGING_QA_REGION = "eu-central-1";
@@ -146,7 +147,7 @@ type ContentCapture = {
   device: { id: string; childId: string } | null | undefined;
   deviceId: string | undefined;
   childId: string;
-  kind: "web_search" | "youtube";
+  kind: "web_search" | "youtube" | "in_app_search";
   text: string;
   socialMonitoring?: unknown;
 };
@@ -172,7 +173,14 @@ export function stagingQaContentModel(
     return null;
   }
   const normalized = normalizeSocialMonitoring(capture.socialMonitoring);
-  if (normalized[capture.kind] === false) return null;
+  if (capture.kind === "in_app_search") {
+    const enabled = typeof normalized.in_app_search === "boolean"
+      ? normalized.in_app_search
+      : DEFAULT_IN_APP_SEARCH_ENABLED;
+    if (!enabled) return null;
+  } else if (normalized[capture.kind] === false) {
+    return null;
+  }
   const endpoint = privateAnalyzerUrl(env, true);
   if (!endpoint) return null;
   return {

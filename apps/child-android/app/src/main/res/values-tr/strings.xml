@@ -6,7 +6,7 @@
     <string name="lock_emergency_note">Acil aramalar çalışmaya devam eder.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids erişilebilirlik</string>
-    <string name="accessibility_description">OSRA, ebeveyninin ekran süresi kurallarını uygulamak için uygulama kullanımını izler.</string>
+    <string name="accessibility_description">OSRA Kids; uygulamaları engellemek, ekran süresi sınırlarını uygulamak, kendi ayarlarını korumak ve ebeveyninin açtığı mesaj ve arama kontrollerini yapmak için Erişilebilirlik’i kullanır.</string>
     <string name="device_admin_label">OSRA Kids ebeveyn denetimleri</string>
     <string name="device_admin_description">OSRA\'nın cihazı kilitlemesine izin verir ve uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler.</string>
 
@@ -111,6 +111,8 @@
     <string name="c05_checks_location_subtitle">Böylece ebeveynin seni bulabilir</string>
     <string name="c05_checks_messages_title">Yalnızca riskli mesajlar</string>
     <string name="c05_checks_messages_subtitle">Ebeveynler sadece riskli görünen mesajları görür</string>
+    <string name="c05_checks_searches_title">Aramalar</string>
+    <string name="c05_checks_searches_subtitle">Tarayıcılarda ve ebeveynin açarsa diğer uygulamalarda. Harita, bankacılık, sağlık ve yardım hatları asla kontrol edilmez.</string>
     <string name="c05_roadmap_heading">Sırada</string>
     <string name="c05_roadmap_step_1">1 · Birkaç şeye tek tek izin ver. Her birinde nedeni yazar.</string>
     <string name="c05_roadmap_step_2">2 · Telefonunu ebeveyninin koduyla bağla.</string>
@@ -152,7 +154,7 @@
 
     <!-- C-05 child-facing per-step permissions -->
     <string name="c05_grant_accessibility_title">Erişilebilirlik</string>
-    <string name="c05_grant_accessibility_why">OSRA\'nın uygulamaları engellemesini ve sınırları uygulamasını sağlar. OSRA bu olmadan çalışamaz.</string>
+    <string name="c05_grant_accessibility_why">OSRA Kids’in uygulamaları engellemesini, sınırları uygulamasını ve ebeveyninin açtığı mesaj ve aramaları kontrol etmesini sağlar. OSRA Kids bu izin olmadan çalışamaz.</string>
     <string name="c05_grant_accessibility_button">Erişilebilirliğe izin ver</string>
     <string name="setup_accessibility_settings_unavailable">Erişilebilirlik ayarları açılamadı. Ayarlar → Erişilebilirlik → İndirilen uygulamalar → OSRA Kids yolunu açın ve OSRA Kids\'i etkinleştirin.</string>
     <string name="c05_grant_usage_title">Kullanım erişimi</string>
@@ -233,7 +235,7 @@
 
     <!-- OnboardingPolicy checklist rows -->
     <string name="onboarding_grant_accessibility_title">Erişilebilirlik hizmeti</string>
-    <string name="onboarding_grant_accessibility_why">Uygulamaları engeller, sınırları uygular ve kaldırma ekranlarını korur. Bu olmadan hiçbir şey çalışmaz.</string>
+    <string name="onboarding_grant_accessibility_why">Uygulamaları engeller, sınırları uygular, kaldırma ekranlarını korur ve ebeveyninin açtığı mesaj ve aramaları kontrol eder. Bu izin olmadan hiçbir şey çalışmaz.</string>
     <string name="restricted_settings_step_1">%1$s öğesine bir kez dokunun. Android \"Kısıtlanmış ayar\" diyecektir. Tamam\'a dokunun.</string>
     <string name="restricted_settings_open_app_info">Uygulama bilgilerini aç</string>
     <string name="restricted_settings_step_2">⋮ simgesine (sağ üst), ardından \"Kısıtlanmış ayarlara izin ver\" seçeneğine dokunun ve onaylayın.</string>

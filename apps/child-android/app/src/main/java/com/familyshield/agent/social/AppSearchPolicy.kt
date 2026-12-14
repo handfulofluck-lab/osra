@@ -18,7 +18,20 @@ object AppSearchPolicy {
     const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
     const val YOUTUBE_KIDS_PACKAGE = "com.google.android.apps.youtube.kids"
     const val GOOGLE_APP_ENGINE = "google_app"
+    const val IN_APP_ENGINE = "in_app"
     const val GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE = "google"
+
+    // Standard android.content.pm.ApplicationInfo.CATEGORY_* constants (redeclared to keep pure JVM).
+    const val CATEGORY_UNDEFINED = -1
+    const val CATEGORY_GAME = 0
+    const val CATEGORY_AUDIO = 1
+    const val CATEGORY_VIDEO = 2
+    const val CATEGORY_IMAGE = 3
+    const val CATEGORY_SOCIAL = 4
+    const val CATEGORY_NEWS = 5
+    const val CATEGORY_MAPS = 6
+    const val CATEGORY_PRODUCTIVITY = 7
+    const val CATEGORY_ACCESSIBILITY = 8
 
     // Standard android.text.InputType bitmask constants (redeclared here to keep this file pure JVM).
     private const val TYPE_MASK_CLASS = 0x0000000f
@@ -54,11 +67,19 @@ object AppSearchPolicy {
         val knownSearchFieldIds: Set<String>,
     )
 
+    data class ReviewedInAppEntry(
+        val packageId: String,
+        val expectedCategory: Int,
+        val expectedCategoryName: String,
+        val reason: String,
+    )
+
     sealed interface Target {
         data object YoutubeApp : Target
         data object Browser : Target
         data object GoogleApp : Target
         data class MonitoredApp(val config: MonitoredAppConfig) : Target
+        data object GenericInApp : Target
         data class Unsupported(val appKey: String) : Target
         data object Excluded : Target
     }
@@ -80,6 +101,11 @@ object AppSearchPolicy {
         val googleDirectQuery: String?,
         val googleDirectTitle: String? = null,
     )
+
+    /** Native query bar on the Google app's loaded results page (SRP). */
+    private val googleAppResultsQueryIds = setOf("googleapp_srp_search_box_text")
+
+    private const val GOOGLE_SRP_TITLE_PREFIX = "google_srp:"
 
     private val googleAppSearchBoxIds = setOf(
         "googleapp_search_box",
@@ -175,6 +201,176 @@ object AppSearchPolicy {
         "com.roblox.client" to "roblox",
         "com.facebook.lite" to "facebook_lite",
     )
+
+    /**
+     * #1856: Android Play categories that NEVER qualify for generic in-app search capture.
+     * `CATEGORY_MAPS` covers maps/navigation; `CATEGORY_PRODUCTIVITY` frequently hosts banking,
+     * finance, notes, and medical utilities; `CATEGORY_ACCESSIBILITY` covers assistive tools.
+     */
+    private val excludedAppCategories: Set<Int> = setOf(
+        CATEGORY_MAPS,
+        CATEGORY_PRODUCTIVITY,
+        CATEGORY_ACCESSIBILITY,
+    )
+
+    /**
+     * #1856: Explicit sensitive-package deny-list (never name-segment matching).
+     * Maps/navigation, banking/finance/wallets, health/medical, crisis/helpline apps (#1811/#1825),
+     * password managers, authenticators, and system/IME/launcher packages ALWAYS classify as [Target.Excluded]
+     * regardless of their reported `ApplicationInfo.category`.
+     */
+    internal val sensitiveExcludedPackages: Set<String> = setOf(
+        // Maps & navigation
+        "com.google.android.apps.maps",
+        "com.waze",
+        "com.here.app.maps",
+        "com.mapquest.android.ace",
+        "com.tomtom.gplay.navapp",
+        "net.osmand",
+        "net.osmand.plus",
+        "com.sygic.aura",
+        "com.ubercab",
+        "com.careem.acma",
+        "com.lyft.android",
+        // Banking, finance & wallets
+        "com.google.android.apps.walletnfcrel",
+        "com.google.android.apps.nbu.paisa.user",
+        "com.paypal.android.p2pmobile",
+        "com.venmo",
+        "com.squareup.cash",
+        "com.revolut.revolut",
+        "com.transferwise.android",
+        "com.chase.sig.android",
+        "com.infonow.bofa",
+        "com.wf.wellsfargomobile",
+        "com.citi.citimobile",
+        "com.enbd.mobilebanking",
+        "com.adcb.app",
+        "com.dib.mobile",
+        "com.fab.mobile",
+        "com.hsbc.hsbcukmobilebanking",
+        "com.barclays.android.barclaysmobilebanking",
+        "com.coinbase.android",
+        "com.binance.dev",
+        // Health & medical
+        "com.google.android.apps.fitness",
+        "com.sec.android.app.shealth",
+        "com.fitbit.FitbitMobile",
+        "com.myfitnesspal.android",
+        "com.flo.health",
+        "org.iggymedia.periodtracker",
+        "com.clue.android",
+        "com.webmd.android",
+        "com.mayoclinic.patient",
+        "epic.mychart.android",
+        "com.teladoc.members",
+        "com.ada.app",
+        "ae.dha.smart",
+        // Crisis & helpline apps (#1811/#1825: helplines stay private for the child)
+        "org.crisistextline.app",
+        "com.befrienders.app",
+        "org.childline.app",
+        "com.calmharm.app",
+        "uk.org.samaritans.selfhelp",
+        "com.clearfear.app",
+        "au.org.beyondblue.check_in",
+        "com.headspace.android",
+        "com.calm.android",
+        "com.betterhelp",
+        "com.talkspace.talkspaceapp",
+        // Password managers, authenticators, system, IMEs & launchers
+        "com.onepassword.android",
+        "com.agilebits.onepassword",
+        "com.x8bit.bitwarden",
+        "com.lastpass.lpandroid",
+        "com.dashlane",
+        "keepass2android.keepass2android",
+        "com.google.android.apps.authenticator2",
+        "com.azure.authenticator",
+        "com.authy.authy",
+        "com.android.settings",
+        "com.android.systemui",
+        "com.google.android.inputmethod.latin",
+        "com.samsung.android.honeyboard",
+        "com.touchtype.swiftkey",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.miui.home",
+    )
+
+    /**
+     * #1856 (Claude 7674387782): Safe Android Play category tokens permitted in
+     * `reviewed-in-app-search-packages.tsv`. Excluded categories (`MAPS`, `PRODUCTIVITY`,
+     * `ACCESSIBILITY`) are rejected at parse time and can never be listed.
+     */
+    internal const val REVIEWED_IN_APP_PACKAGES_RESOURCE =
+        "com/familyshield/agent/social/reviewed-in-app-search-packages.tsv"
+
+    private val reviewedCategoryByToken: Map<String, Int> = mapOf(
+        "GAME" to CATEGORY_GAME,
+        "AUDIO" to CATEGORY_AUDIO,
+        "VIDEO" to CATEGORY_VIDEO,
+        "IMAGE" to CATEGORY_IMAGE,
+        "SOCIAL" to CATEGORY_SOCIAL,
+        "NEWS" to CATEGORY_NEWS,
+        "UNDEFINED" to CATEGORY_UNDEFINED,
+    )
+
+    private val packageIdRegex = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
+    /**
+     * #1856 (Claude 7674387782): Parse reviewed package rows (`package\texpectedCategory\treason`).
+     * Throws [IllegalArgumentException] on duplicate packages, malformed package IDs, excluded/unknown
+     * category tokens, or missing reasons so bad data fails unit tests immediately.
+     */
+    internal fun parseReviewedInAppPackages(rawTsv: String): Map<String, ReviewedInAppEntry> {
+        val out = LinkedHashMap<String, ReviewedInAppEntry>()
+        rawTsv.lineSequence().forEachIndexed { zeroIndex, rawLine ->
+            val lineNumber = zeroIndex + 1
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachIndexed
+            val parts = rawLine.split('\t')
+            require(parts.size == 3) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber must have 3 tab-separated columns (package, expectedCategory, reason)"
+            }
+            val pkg = parts[0].trim()
+            val catToken = parts[1].trim()
+            val reason = parts[2].trim()
+            require(packageIdRegex.matches(pkg)) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber has invalid package id '$pkg'"
+            }
+            require(pkg !in out) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber duplicates package '$pkg'"
+            }
+            val expectedCategory = reviewedCategoryByToken[catToken]
+                ?: throw IllegalArgumentException(
+                    "reviewed-in-app-search-packages.tsv:$lineNumber has disallowed expectedCategory '$catToken' for '$pkg'",
+                )
+            require(reason.isNotEmpty()) {
+                "reviewed-in-app-search-packages.tsv:$lineNumber has empty reason for '$pkg'"
+            }
+            out[pkg] = ReviewedInAppEntry(
+                packageId = pkg,
+                expectedCategory = expectedCategory,
+                expectedCategoryName = catToken,
+                reason = reason,
+            )
+        }
+        return out
+    }
+
+    /**
+     * #1856 (Claude 7674387782): Data-driven reviewed package allow-list loaded from classpath
+     * resource [REVIEWED_IN_APP_PACKAGES_RESOURCE]. Fails closed (empty map) if the resource is
+     * missing at runtime rather than widening capture.
+     */
+    internal val reviewedInAppPackages: Map<String, ReviewedInAppEntry> by lazy {
+        val stream = AppSearchPolicy::class.java.classLoader
+            ?.getResourceAsStream(REVIEWED_IN_APP_PACKAGES_RESOURCE)
+            ?: return@lazy emptyMap()
+        val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        parseReviewedInAppPackages(raw)
+    }
 
     private val negativeFieldIdTokens = setOf(
         "message",
@@ -337,7 +533,11 @@ object AppSearchPolicy {
 
     private val wordSplitRegex = Regex("[^\\p{L}\\p{N}]+")
 
-    fun classifyPackage(packageId: String, ownPackage: String? = null): Target {
+    fun classifyPackage(
+        packageId: String,
+        ownPackage: String? = null,
+        appCategory: Int? = null,
+    ): Target {
         val pkg = packageId.trim()
         if (pkg.isEmpty()) return Target.Excluded
         if (ownPackage != null && pkg == ownPackage) return Target.Excluded
@@ -348,12 +548,24 @@ object AppSearchPolicy {
         if (pkg == GOOGLE_APP_PACKAGE) return Target.GoogleApp
         unsupportedMonitoredPackages[pkg]?.let { return Target.Unsupported(it) }
         monitoredConfigsByPackage[pkg]?.let { return Target.MonitoredApp(it) }
+        // #1856 (Claude 7674387782): Reviewed package AND matching safe Play category after hard exclusions.
+        // 1. Hard-excluded sensitive packages, null/unavailable category, or excluded Play categories ALWAYS stay Excluded.
+        if (pkg in sensitiveExcludedPackages) return Target.Excluded
+        if (appCategory == null || appCategory in excludedAppCategories) return Target.Excluded
+        // 2. Only packages explicitly reviewed in reviewed-in-app-search-packages.tsv whose reported
+        //    ApplicationInfo.category matches their reviewed expectedCategory qualify for GenericInApp.
+        //    Unlisted packages (even declaring SOCIAL, AUDIO, VIDEO, or GAME) ALWAYS stay Excluded.
+        val reviewed = reviewedInAppPackages[pkg] ?: return Target.Excluded
+        if (appCategory == reviewed.expectedCategory) {
+            return Target.GenericInApp
+        }
         return Target.Excluded
     }
 
     fun wireEngineFor(target: Target): String? = when (target) {
         Target.GoogleApp -> GOOGLE_APP_ENGINE
         is Target.MonitoredApp -> target.config.engine
+        Target.GenericInApp -> IN_APP_ENGINE
         else -> null
     }
 
@@ -361,10 +573,12 @@ object AppSearchPolicy {
      * RAM-only dedupe scope:
      * - Google app shares `"google"` with browser Google searches (60 s cross-surface dedupe).
      * - Named monitored apps dedupe per app engine (`instagram`, `whatsapp`, ...).
+     * - Generic in-app apps dedupe per RAM-only package scope (never sent on wire or logged).
      */
     fun dedupeScopeFor(target: Target, packageId: String): String? = when (target) {
         Target.GoogleApp -> GOOGLE_CROSS_SURFACE_DEDUPE_SCOPE
         is Target.MonitoredApp -> target.config.engine
+        Target.GenericInApp -> "$IN_APP_ENGINE:${packageId.trim().lowercase()}"
         else -> null
     }
 
@@ -508,6 +722,16 @@ object AppSearchPolicy {
                     return parsed.query to normalizedTitle
                 }
             }
+        }
+        // The current Google app results page has an untitled WebView; its query sits in the native
+        // results-page bar `googleapp_srp_search_box_text` (osra-security#78 7677967955). That id only
+        // exists on a loaded results page, never on the input screen or the Discover feed.
+        for (node in nodes) {
+            if (!node.isVisibleToUser || isEditableNode(node)) continue
+            if (node.isPassword || isPasswordInputType(node.inputType)) continue
+            if (localViewId(node.viewId) !in googleAppResultsQueryIds) continue
+            val query = validAppQuery(node.text) ?: continue
+            return query to "$GOOGLE_SRP_TITLE_PREFIX${query.lowercase()}"
         }
         return null
     }
@@ -677,7 +901,9 @@ object AppSearchPolicy {
             }
         }
 
-        val googleDirectMatch = if (target is Target.GoogleApp && focusedField == null) {
+        // Computed while an input is focused too, so the tracker can record a results page that was
+        // already on screen during the edit and never treat it as a fresh confirmation (#1866 review).
+        val googleDirectMatch = if (target is Target.GoogleApp) {
             googleAppDirectSearchWithTitle(nodes)
         } else {
             null
