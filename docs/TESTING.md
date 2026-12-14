@@ -180,7 +180,11 @@ The maintainer-only finite grant command is `node services/api/scripts/billing/g
 For Parent map recovery after a dropped live connection (#1867), run
 `flutter test test/location_reconnect_1867_test.dart test/ios_location_resume_test.dart`
 from `apps/parent-app`. The test opens an ephemeral loopback WebSocket and fakes the
-HTTP routes. It advances the available fix while disconnected and sends no location
+HTTP routes. Client readiness can precede the server callback on Windows, so the
+test waits up to three seconds for the first server accept before checking the
+socket count. Delaying that callback by 240 ms should still pass. Removing the
+wait with the delay in place should fail the original count assertion.
+The test advances the available fix while disconnected and sends no location
 frame. Expect one extra latest-location read for the watched child after reconnect,
 none for an unwatched child or a failed retry, and no Locate command. This checks
 Parent cache recovery only. A handset test still needs fix and upload times.

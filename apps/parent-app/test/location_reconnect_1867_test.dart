@@ -19,7 +19,11 @@ void main() {
 
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final sockets = <WebSocket>[];
-    server.transform(WebSocketTransformer()).listen(sockets.add);
+    final firstAccepted = Completer<void>();
+    server.transform(WebSocketTransformer()).listen((socket) {
+      sockets.add(socket);
+      if (!firstAccepted.isCompleted) firstAccepted.complete();
+    });
     addTearDown(() async {
       await server.close(force: true);
       for (final socket in sockets) {
@@ -58,6 +62,8 @@ void main() {
     container.listen(wsProvider, (_, __) {});
     final first = await container.read(wsProvider.future);
     await first!.ready;
+    // On Windows the client's handshake can finish before the server callback.
+    await firstAccepted.future.timeout(const Duration(seconds: 3));
     await container.pump();
     expect(tickets, 1);
     expect(reads, 1);
