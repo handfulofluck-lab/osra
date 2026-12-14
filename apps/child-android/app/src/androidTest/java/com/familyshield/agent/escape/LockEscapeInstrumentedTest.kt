@@ -151,12 +151,14 @@ class LockEscapeInstrumentedTest {
         val pkg = targetContext.packageName
 
         lockDeviceAndAwaitOverlay()
+        com.familyshield.agent.services.AccessibilityMonitorService.resetShadeTraceForTest()
 
         // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
         // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
         device.openNotification()
         device.waitForIdle()
         val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
+        val shadeTrace = com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()
         if (!lockVisibleAfterShade) {
             val postPkg = device.currentPackageName
             val focusDump = runCatching {
@@ -189,6 +191,7 @@ class LockEscapeInstrumentedTest {
                     .take(8)
                     .joinToString(" | ")
             }.getOrDefault("unavailable")
+            android.util.Log.i("OsraE06Trace", "AL01_E06_TRACE outcome=FAIL trace=[$shadeTrace]")
             throw AssertionError(
                 "LockActivity must remain visible / return after notification shade expansion " +
                     "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
@@ -196,12 +199,19 @@ class LockEscapeInstrumentedTest {
                     "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
                     "focus=[$focusDump], shade=[$shadeDump], visibleWindows=[$visibleWindows], " +
                     "keyguardLocked=${targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked}, " +
-                    "serviceShadeTrace=[${com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()}])",
+                    "serviceShadeTrace=[$shadeTrace])",
             )
         }
         assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
         assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+        // #741 AL01 E06 diagnostics: emit the compact allowlisted trace on pass so it survives CI.
+        val passTrace = com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()
+        android.util.Log.i("OsraE06Trace", "AL01_E06_TRACE outcome=PASS trace=[$passTrace]")
+        instrumentation.sendStatus(
+            android.app.Activity.RESULT_OK,
+            android.os.Bundle().apply { putString("al01_e06_shade_trace", passTrace) },
+        )
     }
 
     /**

@@ -419,6 +419,83 @@ class ShadePolicyTest {
         assertTrue(source.contains("shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }\n        shadeResyncDismiss = null"))
     }
 
+    @Test
+    fun `AL01 E06 diagnostics - first event survives a full buffer, reset isolates tests, and tokens stay allowlisted`() {
+        // Mutant M10 (#741 E06): drop firstEntry pinning in ShadePolicy.TraceBuffer -> overflowing the
+        // tail evicts the initial trigger event so the start of the shade episode is lost.
+        val buffer = ShadePolicy.TraceBuffer(maxTail = 3)
+        buffer.record(1_000L, "trigger:windowState dismissed=true")
+        buffer.record(1_135L, "lockFocusLost locked=true ringing=false")
+        buffer.record(1_250L, "pulse:STATE dismissed=false")
+        buffer.record(1_700L, "pulse:LATE dismissed=false")
+        buffer.record(2_200L, "pulse:TAIL dismissed=false")
+        buffer.record(3_000L, "pulse:FINAL dismissed=false")
+
+        val snap = buffer.snapshot()
+        assertTrue("first event must survive overflow: $snap", snap.contains("first=[1000 trigger:windowState dismissed=true]"))
+        assertTrue("dropped count must be recorded: $snap", snap.contains("dropped=2"))
+        assertTrue("tail keeps newest 3 entries: $snap", snap.contains("tail=[1700 pulse:LATE dismissed=false | 2200 pulse:TAIL dismissed=false | 3000 pulse:FINAL dismissed=false]"))
+        assertFalse("evicted middle entries are not in tail", snap.contains("1135 lockFocusLost"))
+
+        // Reset isolates the current test so the next test pins its own first event.
+        assertEquals("", buffer.reset())
+        buffer.record(5_000L, "trigger:ringEnd dismissed=false")
+        assertEquals("5000 trigger:ringEnd dismissed=false", buffer.snapshot())
+
+        // Allowlist strips newlines and unexpected punctuation so no raw system/user strings enter.
+        val sanitized = ShadePolicy.sanitizeTraceEntry("trigger:windowState\ndismissed=true;\"raw\"<>")
+        assertFalse(sanitized.contains("\n"))
+        assertFalse(sanitized.contains(";"))
+        assertFalse(sanitized.contains("\""))
+    }
+
+    @Test
+    fun `AL01 E06 diagnostics - each dismiss action runs exactly once and records trigger type and boolean result`() {
+        // Mutant M11 (#741 E06): invoke dismiss() twice (e.g. once for action and once for logging) ->
+        // calls != 1 fails immediately; omitting boolean result fails recorded entry assertion.
+        var trueCalls = 0
+        val recorded = mutableListOf<String>()
+        val r1 = ShadePolicy.runDismissAndRecord(
+            trigger = "trigger:windowState",
+            dismiss = {
+                trueCalls += 1
+                true
+            },
+            record = { recorded.add(it) },
+        )
+        assertTrue(r1)
+        assertEquals(1, trueCalls)
+        assertEquals(listOf("trigger:windowState dismissed=true"), recorded)
+
+        var falseCalls = 0
+        val r2 = ShadePolicy.runDismissAndRecord(
+            trigger = "trigger:ringEnd",
+            dismiss = {
+                falseCalls += 1
+                false
+            },
+            record = { recorded.add(it) },
+        )
+        assertFalse(r2)
+        assertEquals(1, falseCalls)
+        assertEquals("trigger:ringEnd dismissed=false", recorded.last())
+
+        // Wiring check: all three fixed dismiss sites use runDismissAndRecord with distinct trigger types,
+        // monotonic elapsedRealtime timestamps, and LockEscapeInstrumentedTest resets & logs pass/fail traces.
+        val service = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        assertEquals(3, service.split("ShadePolicy.runDismissAndRecord(").size - 1)
+        assertTrue(service.contains("trigger = \"trigger:windowState\""))
+        assertTrue(service.contains("trigger = \"trigger:ringEnd\""))
+        assertTrue(service.contains("trigger = \"pulse:\$slot\""))
+        assertTrue(service.contains("shadeTrace.record(SystemClock.elapsedRealtime(), entry)"))
+
+        val testSrc = source("apps/child-android/app/src/androidTest/java/com/familyshield/agent/escape/LockEscapeInstrumentedTest.kt")
+        assertTrue(testSrc.contains("resetShadeTraceForTest()"))
+        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=PASS"))
+        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=FAIL"))
+        assertTrue("original 8-second E06 assertion stays intact", testSrc.contains("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L"))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
