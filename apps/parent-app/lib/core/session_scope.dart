@@ -1,13 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class SessionScopeController extends ChangeNotifier {
-  int _generation = 0;
+import '../api/session_token_store.dart';
 
-  int get generation => _generation;
+class SessionScopeController extends ChangeNotifier {
+  SessionScopeController({SessionTokenStore? tokenStore})
+      : tokenStore = tokenStore ?? SessionTokenStore();
+
+  final SessionTokenStore tokenStore;
+
+  int get generation => tokenStore.generation;
 
   void advance() {
-    _generation++;
+    tokenStore.advanceGeneration();
     notifyListeners();
   }
 }

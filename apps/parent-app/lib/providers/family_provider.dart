@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
 import '../core/bounded_refetch.dart';
@@ -797,24 +796,26 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
   var disposed = false;
+  final generation = api.sessionTokenStore.generation;
+  bool current() => !disposed && api.sessionTokenStore.isCurrent(generation);
   ref.onDispose(() => disposed = true);
   String? token;
   try {
-    token = await const FlutterSecureStorage().read(key: 'jwt');
+    token = await api.sessionTokenStore.readAccess(generation);
   } catch (_) {
     token = null;
   }
-  if (token == null || disposed) return null;
+  if (token == null || !current()) return null;
   Timer? reconnectTimer;
   void scheduleReconnect() {
-    if (disposed) return;
+    if (!current()) return;
     reconnectTimer?.cancel();
     final next = ref.read(wsRetryCountProvider) + 1;
     if (next > 10) return; // ~10 tries, then stay dark until the next explicit refresh
     ref.read(wsRetryCountProvider.notifier).state = next;
     final delay = Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
     reconnectTimer = Timer(delay, () {
-      if (!disposed) ref.invalidateSelf();
+      if (current()) ref.invalidateSelf();
     });
   }
 
@@ -833,7 +834,7 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
     scheduleReconnect();
     return null;
   }
-  if (disposed) return null;
+  if (!current()) return null;
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
@@ -843,12 +844,13 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
     channel.sink.close();
   });
   unawaited(channel.ready.then((_) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+    if (current() && ref.read(wsRetryCountProvider) != 0) {
       ref.read(wsRetryCountProvider.notifier).state = 0;
     }
   }).catchError((_) {}));
   channel.stream.listen((event) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+    if (!current()) return;
+    if (ref.read(wsRetryCountProvider) != 0) {
       ref.read(wsRetryCountProvider.notifier).state = 0;
     }
     Map<String, dynamic> msg;

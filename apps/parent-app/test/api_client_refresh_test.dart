@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,13 +7,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 
 /// Answers requests from a callback instead of a socket. Dio still runs its
 /// interceptor chain, which is what these tests are about.
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.respond);
 
-  final ResponseBody Function(RequestOptions options) respond;
+  final FutureOr<ResponseBody> Function(RequestOptions options) respond;
   final List<RequestOptions> calls = [];
 
   List<RequestOptions> callsTo(String path) =>
@@ -30,6 +32,21 @@ class _FakeAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _GatedTokenStore extends SessionTokenStore {
+  Completer<void>? gate;
+  final retryReadStarted = Completer<void>();
+
+  @override
+  Future<String?> readAccess(int generation) async {
+    final currentGate = gate;
+    if (currentGate != null) {
+      if (!retryReadStarted.isCompleted) retryReadStarted.complete();
+      await currentGate.future;
+    }
+    return super.readAccess(generation);
+  }
 }
 
 ResponseBody jsonBody(int status, Object body) => ResponseBody.fromString(
@@ -54,8 +71,8 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'jwt': 'old-token', 'refresh': 'refresh-1'});
   });
 
-  ApiClient clientWith(_FakeAdapter adapter) {
-    final client = ApiClient();
+  ApiClient clientWith(_FakeAdapter adapter, {SessionTokenStore? store}) {
+    final client = ApiClient(sessionTokenStore: store);
     client.raw.options.baseUrl = 'http://testserver';
     client.raw.httpClientAdapter = adapter;
     return client;
@@ -313,5 +330,141 @@ void main() {
       expect(adapter.callsTo('/v1/auth/mfa/enroll'), hasLength(1));
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'old-token');
     });
+
+    Future<void> installAccountB(ApiClient client) async {
+      client.sessionTokenStore.advanceGeneration();
+      await const FlutterSecureStorage().write(key: 'jwt', value: 'token-b');
+      await const FlutterSecureStorage().write(key: 'refresh', value: 'refresh-b');
+    }
+
+    Future<void> waitForCall(_FakeAdapter adapter, String path) async {
+      for (var i = 0; i < 30 && adapter.callsTo(path).isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(adapter.callsTo(path), isNotEmpty);
+    }
+
+    test('a delayed 401 from a replaced session never starts refresh', () async {
+      final original = Completer<ResponseBody>();
+      final adapter = _FakeAdapter((options) => original.future);
+      final client = clientWith(adapter);
+      final request = client.raw.get('/v1/family/me');
+      final assertion = expectLater(
+        request,
+        throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)),
+      );
+      await waitForCall(adapter, '/v1/family/me');
+      await installAccountB(client);
+      original.complete(jsonBody(401, {'error': 'unauthorized'}));
+      await assertion;
+
+      expect(adapter.callsTo('/v1/auth/token/refresh'), isEmpty);
+      expect(adapter.callsTo('/v1/family/me'), hasLength(1));
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'token-b');
+      expect(await const FlutterSecureStorage().read(key: 'refresh'), 'refresh-b');
+    });
+
+    test('a late refresh success cannot overwrite or retry a replaced session', () async {
+      final refreshed = Completer<ResponseBody>();
+      final adapter = _FakeAdapter((options) {
+        if (options.path == '/v1/auth/token/refresh') return refreshed.future;
+        return jsonBody(401, {'error': 'unauthorized'});
+      });
+      final client = clientWith(adapter);
+      final request = client.raw.get('/v1/family/me');
+      final assertion = expectLater(
+        request,
+        throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)),
+      );
+      await waitForCall(adapter, '/v1/auth/token/refresh');
+      await installAccountB(client);
+      refreshed.complete(jsonBody(200, {'token': 'token-a-late', 'refreshToken': 'refresh-a-late'}));
+      await assertion;
+
+      expect(adapter.callsTo('/v1/family/me'), hasLength(1));
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'token-b');
+      expect(await const FlutterSecureStorage().read(key: 'refresh'), 'refresh-b');
+    });
+
+    test('a late refresh refusal cannot clear a replaced session', () async {
+      final refreshed = Completer<ResponseBody>();
+      final adapter = _FakeAdapter((options) {
+        if (options.path == '/v1/auth/token/refresh') return refreshed.future;
+        return jsonBody(401, {'error': 'unauthorized'});
+      });
+      final client = clientWith(adapter);
+      final request = client.raw.get('/v1/family/me');
+      final assertion = expectLater(
+        request,
+        throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)),
+      );
+      await waitForCall(adapter, '/v1/auth/token/refresh');
+      await installAccountB(client);
+      refreshed.complete(jsonBody(401, {'error': 'session_revoked'}));
+      await assertion;
+
+      expect(adapter.callsTo('/v1/family/me'), hasLength(1));
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'token-b');
+      expect(await const FlutterSecureStorage().read(key: 'refresh'), 'refresh-b');
+    });
+
+    for (final refreshSucceeds in [true, false]) {
+      test('same-session adoption wins over an older refresh (success: $refreshSucceeds)', () async {
+        final refreshed = Completer<ResponseBody>();
+        final adapter = _FakeAdapter((options) {
+          if (options.path == '/v1/auth/token/refresh') return refreshed.future;
+          return jsonBody(401, {'error': 'unauthorized'});
+        });
+        final client = clientWith(adapter);
+        final request = client.raw.get('/v1/family/me');
+        final assertion = expectLater(
+          request,
+          throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)),
+        );
+        await waitForCall(adapter, '/v1/auth/token/refresh');
+        await client.storeSession('adopted-token', 'adopted-refresh');
+        refreshed.complete(refreshSucceeds
+            ? jsonBody(200, {'token': 'stale-token', 'refreshToken': 'stale-refresh'})
+            : jsonBody(401, {'error': 'session_revoked'}));
+        await assertion;
+
+        expect(adapter.callsTo('/v1/family/me'), hasLength(1));
+        expect(await const FlutterSecureStorage().read(key: 'jwt'), 'adopted-token');
+        expect(await const FlutterSecureStorage().read(key: 'refresh'), 'adopted-refresh');
+      });
+    }
+
+    test('a boundary during the retry token read prevents any old retry', () async {
+      final store = _GatedTokenStore();
+      final refreshed = Completer<ResponseBody>();
+      late _FakeAdapter adapter;
+      adapter = _FakeAdapter((options) {
+        if (options.path == '/v1/auth/token/refresh') {
+          store.gate = Completer<void>();
+          return refreshed.future;
+        }
+        if (adapter.callsTo('/v1/family/me').length > 1) {
+          return jsonBody(200, {'family': 'stale-retry'});
+        }
+        return jsonBody(401, {'error': 'unauthorized'});
+      });
+      final client = clientWith(adapter, store: store);
+      final request = client.raw.get('/v1/family/me');
+      final assertion = expectLater(
+        request,
+        throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)),
+      );
+      await waitForCall(adapter, '/v1/auth/token/refresh');
+      refreshed.complete(jsonBody(200, {'token': 'new-token', 'refreshToken': 'refresh-2'}));
+      await store.retryReadStarted.future;
+      await installAccountB(client);
+      store.gate!.complete();
+      await assertion;
+
+      expect(adapter.callsTo('/v1/family/me'), hasLength(1));
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'token-b');
+      expect(await const FlutterSecureStorage().read(key: 'refresh'), 'refresh-b');
+    });
+
   });
 }

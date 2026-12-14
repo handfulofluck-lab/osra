@@ -1,11 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' show SnackBar, Text;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../app_messenger.dart';
 import '../core/owner_presence.dart';
 import '../l10n/app_copy.dart';
 import 'client_identity.dart';
+import 'session_token_store.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
 ///
@@ -83,41 +83,62 @@ class ApiClient {
   /// #742: the owner-presence gate for the irreversible actions (see [OwnerPresencePolicy]).
   /// Null in tests and in any caller that has not opted in; the provider always passes one.
   final OwnerPresenceGate? ownerPresence;
+  final SessionTokenStore sessionTokenStore;
 
   final _dio = createParentDio(_base)
     ..options.connectTimeout = connectTimeout
     ..options.receiveTimeout = receiveTimeout
     ..options.sendTimeout = sendTimeout;
-  final _storage = const FlutterSecureStorage();
   Future<String?>? _refreshFuture;
+  int? _refreshGeneration;
 
-  Future<String?> _refreshToken() async {
-    String? refresh;
+  Future<String?> _refreshToken(int generation) async {
+    final refresh = await this.sessionTokenStore.readRefresh(generation);
+    if (refresh == null || !this.sessionTokenStore.isCurrent(generation)) return null;
     try {
-      refresh = await _storage.read(key: 'refresh');
-    } catch (_) {}
-    if (refresh == null) return null;
-    try {
-      final resp = await _dio.post('/v1/auth/token/refresh', data: {'refreshToken': refresh});
+      final resp = await _dio.post(
+        '/v1/auth/token/refresh',
+        data: {'refreshToken': refresh},
+        options: Options(extra: {'sessionGeneration': generation}),
+      );
       final data = resp.data is Map ? resp.data as Map : const <String, dynamic>{};
       final token = data['token'] as String?;
       if (token == null) throw const FormatException('refresh response missing token');
-      await _storage.write(key: 'jwt', value: token);
-      final newRefresh = data['refreshToken'] as String?;
-      if (newRefresh != null) await _storage.write(key: 'refresh', value: newRefresh);
-      return token;
+      final stored = await this.sessionTokenStore.completeRefresh(
+        generation,
+        refresh,
+        token,
+        data['refreshToken'] as String?,
+      );
+      return stored ? token : null;
     } catch (_) {
-      try {
-        await _storage.delete(key: 'jwt');
-        await _storage.delete(key: 'refresh');
-      } catch (_) {}
+      await this.sessionTokenStore.failRefresh(generation, refresh);
       rethrow;
     }
   }
 
-  ApiClient({this.ownerPresence}) {
+  ApiClient({this.ownerPresence, SessionTokenStore? sessionTokenStore})
+      : sessionTokenStore = sessionTokenStore ?? SessionTokenStore() {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        final generation = opts.extra['sessionGeneration'] as int? ??
+            this.sessionTokenStore.generation;
+        opts.extra['sessionGeneration'] = generation;
+        bool rejectStaleRetry() {
+          if (this.sessionTokenStore.isCurrent(generation) ||
+              opts.extra['retried'] != true) return false;
+          final original = opts.extra['sessionOriginalError'];
+          if (original is DioException) {
+            handler.reject(original);
+          } else {
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+            ));
+          }
+          return true;
+        }
+        if (rejectStaleRetry()) return;
         // #1691: tell the server the language the app is showing, so a message it sends the parent
         // (the WhatsApp sign-in code) is in that language. Absent before the first frame; the server
         // then uses the language recorded at sign-up, or its fallback.
@@ -168,7 +189,8 @@ class ApiClient {
         final scoped = opts.extra['authToken'];
         final token = scoped is String && scoped.isNotEmpty
             ? scoped
-            : await _storage.read(key: 'jwt');
+            : await this.sessionTokenStore.readAccess(generation);
+        if (rejectStaleRetry()) return;
         if (token != null && token.isNotEmpty) {
           opts.headers['Authorization'] = 'Bearer $token';
         }
@@ -180,14 +202,32 @@ class ApiClient {
         // Credential-only auth routes (and the refresh call itself) answer their
         // own 401; the others refresh only when the 401 is the session's own.
         if (!shouldRefreshOn401(e.requestOptions, res)) return handler.next(e);
+        final generation = e.requestOptions.extra['sessionGeneration'] as int?;
+        if (generation == null || !this.sessionTokenStore.isCurrent(generation)) {
+          return handler.next(e);
+        }
 
         try {
-          _refreshFuture ??= _refreshToken().whenComplete(() {
-            _refreshFuture = null;
-          });
-          final newToken = await _refreshFuture;
-          if (newToken == null) return handler.next(e);
+          var refresh = _refreshFuture;
+          if (refresh == null || _refreshGeneration != generation) {
+            final created = _refreshToken(generation);
+            void clearCompleted() {
+              if (identical(_refreshFuture, created)) {
+                _refreshFuture = null;
+                _refreshGeneration = null;
+              }
+            }
+            _refreshFuture = created;
+            _refreshGeneration = generation;
+            created.then((_) => clearCompleted(), onError: (_, __) => clearCompleted());
+            refresh = created;
+          }
+          final newToken = await refresh;
+          if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
+            return handler.next(e);
+          }
           e.requestOptions.extra['retried'] = true;
+          e.requestOptions.extra['sessionOriginalError'] = e;
           e.requestOptions.headers['Authorization'] = 'Bearer $newToken';
           return handler.resolve(await _dio.fetch<dynamic>(e.requestOptions));
         } catch (_) {
@@ -203,9 +243,11 @@ class ApiClient {
   /// revoked (today only `/mfa/verify` from a signed-in phone). Same keys as a
   /// sign-in, so the next request and the next refresh use the new pair.
   Future<void> storeSession(String token, String? refreshToken) async {
-    await _storage.write(key: 'jwt', value: token);
-    if (refreshToken != null && refreshToken.isNotEmpty) {
-      await _storage.write(key: 'refresh', value: refreshToken);
-    }
+    final stored = await sessionTokenStore.writeSession(
+      sessionTokenStore.generation,
+      token,
+      refreshToken != null && refreshToken.isNotEmpty ? refreshToken : null,
+    );
+    if (!stored) throw StateError('session_changed');
   }
 }
