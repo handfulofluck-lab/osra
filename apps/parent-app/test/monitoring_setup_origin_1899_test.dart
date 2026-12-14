@@ -34,7 +34,7 @@ void main() {
   }) async {
     final rules = <String, dynamic>{
       ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
-      if (includeOrigin) 'monitoringSetupOrigin': origin,
+      if (includeOrigin) 'socialMonitoringOrigin': origin,
     };
     final api = FakeApiClient({
       ...standardRoutes(),

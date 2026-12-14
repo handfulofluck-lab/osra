@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
-import { toApiRuleSet } from "../src/lib/ruleSync.js";
+import { getRedis } from "../src/redis.js";
+import { filterAgentRules, toApiRuleSet } from "../src/lib/ruleSync.js";
 import { rulesRoutes } from "../src/routes/rules.js";
-import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -15,13 +16,25 @@ vi.mock("ioredis", async () => {
 
 const legacySocialMonitoring = { twitter: true, sms: true, in_app_search: false };
 
+function resetFixtures() {
+  resetPrismaMock();
+  (getRedis() as unknown as MockRedis).publish.mockClear();
+  prismaMock.device.findMany.mockResolvedValue([]);
+  prismaMock.ruleSet.upsert.mockImplementation(async ({ create }: { create: Record<string, unknown> }) => ({
+    ...create,
+    id: "rules-write",
+    rulesVersion: 3,
+    updatedAt: "2026-12-14T00:01:00.000Z",
+  }));
+}
+
 describe("monitoring setup provenance (#1899)", () => {
-  beforeEach(() => resetPrismaMock());
+  beforeEach(() => resetFixtures());
 
   it("marks a genuine no-row default as seeded without inspecting the social map", () => {
     // Mutant: omitting server-owned provenance leaves Parent to guess from app keys and values.
-    expect(DEFAULT_RULESET).not.toHaveProperty("monitoringSetupOrigin");
-    expect(defaultRuleSetRow("child-1").monitoringSetupOrigin).toBe("seeded");
+    expect(DEFAULT_RULESET).not.toHaveProperty("socialMonitoringOrigin");
+    expect(defaultRuleSetRow("child-1").socialMonitoringOrigin).toBe("seeded");
   });
 
   it("returns seeded from the actual no-row Parent GET without writing rules", async () => {
@@ -35,7 +48,7 @@ describe("monitoring setup provenance (#1899)", () => {
       headers: authHeader(app),
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().monitoringSetupOrigin).toBe("seeded");
+    expect(res.json().socialMonitoringOrigin).toBe("seeded");
     expect(res.json().socialMonitoring).toEqual(DEFAULT_RULESET.socialMonitoring);
     expect(res.json().socialMonitoring.in_app_search).toBe(false);
     for (const write of ["create", "createMany", "update", "updateMany", "upsert"]) {
@@ -50,9 +63,9 @@ describe("monitoring setup provenance (#1899)", () => {
       id: "rules-1",
       childId: "child-1",
       socialMonitoring: { twitter: true },
-      monitoringSetupOrigin: "submitted",
+      socialMonitoringOrigin: "submitted",
     });
-    expect(api.monitoringSetupOrigin).toBe("submitted");
+    expect(api.socialMonitoringOrigin).toBe("submitted");
     expect(api.socialMonitoring).toEqual({ twitter: true });
   });
 
@@ -66,13 +79,47 @@ describe("monitoring setup provenance (#1899)", () => {
       id: "rules-legacy",
       childId: "child-legacy",
       socialMonitoring: legacySocialMonitoring,
-      ...(origin !== undefined ? { monitoringSetupOrigin: origin } : {}),
+      ...(origin !== undefined ? { socialMonitoringOrigin: origin } : {}),
     });
-    expect(api.monitoringSetupOrigin).toBe("unknown");
+    expect(api.socialMonitoringOrigin).toBe("unknown");
     expect(api.socialMonitoring).toEqual(legacySocialMonitoring);
   });
-});
 
+  it("strips provenance from the agent projection without mutating the Parent object", async () => {
+    // Mutant: spreading the Parent object without deleting socialMonitoringOrigin exposes setup metadata.
+    const parentRules = {
+      childId: "child-1",
+      socialMonitoring: { twitter: true },
+      socialMonitoringOrigin: "seeded",
+    };
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    const agentRules = await filterAgentRules("child-1", parentRules);
+    expect(agentRules).not.toHaveProperty("socialMonitoringOrigin");
+    expect(agentRules.socialMonitoring).toEqual({ twitter: true });
+    expect(parentRules.socialMonitoringOrigin).toBe("seeded");
+  });
+
+  it("keeps provenance out of the actual device GET", async () => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      ...defaultRuleSetRow("child-1"),
+      id: "rules-device",
+      socialMonitoringOrigin: "seeded",
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/rules/child-1",
+      headers: deviceHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).not.toHaveProperty("socialMonitoringOrigin");
+    expect(res.json().socialMonitoring).toEqual(DEFAULT_RULESET.socialMonitoring);
+    await app.close();
+  });
+});
 
 const WRITE_CHILD_ID = "child-write";
 const fullRulesPayload = () => ({
@@ -94,6 +141,12 @@ const fullRulesPayload = () => ({
   socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
 });
 
+const selectionPayload = (socialMonitoring: Record<string, boolean>) => ({
+  socialMonitoring,
+  socialMonitoringSelection: true,
+  expectedRulesVersion: 2,
+});
+
 async function writeFromOrigin(
   origin: "seeded" | "submitted" | "unknown",
   method: "PUT" | "PATCH",
@@ -112,7 +165,7 @@ async function writeFromOrigin(
     id: "rules-write",
     rulesVersion: 2,
     updatedAt: "2026-12-14T00:00:00.000Z",
-    monitoringSetupOrigin: origin,
+    socialMonitoringOrigin: origin,
   });
   prismaMock.ruleSet.upsert.mockImplementation(async ({ create }: { create: Record<string, unknown> }) => ({
     ...create,
@@ -135,27 +188,37 @@ async function writeFromOrigin(
 }
 
 describe("monitoring setup provenance transitions (#1899)", () => {
-  beforeEach(() => resetPrismaMock());
+  beforeEach(() => resetFixtures());
 
   it("keeps seeded provenance across an unrelated edit", async () => {
     // Mutant: deriving origin from rulesVersion or social values loses pristine setup after bonus time.
     const update = await writeFromOrigin("seeded", "PATCH", { screenTime: { dailyLimitMinutes: 200 } });
-    expect(update.monitoringSetupOrigin).toBe("seeded");
+    expect(update.socialMonitoringOrigin).toBe("seeded");
   });
 
   it("marks an identifiable selection write submitted and preserves X off", async () => {
     // Mutant: treating an explicit selection as initialization re-enables uninstalled X later.
-    const update = await writeFromOrigin("seeded", "PATCH", {
-      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring, twitter: false },
-    });
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    const update = await writeFromOrigin("seeded", "PATCH", selectionPayload({
+      ...DEFAULT_RULESET.socialMonitoring,
+      twitter: false,
+    }));
+    expect(update.socialMonitoringOrigin).toBe("submitted");
     expect(update.socialMonitoring).toMatchObject({ twitter: false });
   });
 
-  it("marks a seeded ambiguous full write unknown", async () => {
-    // Mutant: preserving seeded through an ambiguous legacy full save repeats the map-shape collision.
+  it("marks a seeded changed full write without the marker unknown", async () => {
+    // Mutant: treating every map-bearing PUT as explicit misclassifies unrelated rules-editor saves.
+    const update = await writeFromOrigin("seeded", "PUT", {
+      ...fullRulesPayload(),
+      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring, twitter: false },
+    });
+    expect(update.socialMonitoringOrigin).toBe("unknown");
+  });
+
+  it("keeps seeded through an unchanged generic full-ruleset round trip", async () => {
+    // Mutant: treating map presence as intent ends preselection on an unrelated screen's unchanged save.
     const update = await writeFromOrigin("seeded", "PUT", fullRulesPayload());
-    expect(update.monitoringSetupOrigin).toBe("unknown");
+    expect(update.socialMonitoringOrigin).toBe("seeded");
   });
 
   it("keeps submitted through a generic versioned round trip", async () => {
@@ -164,23 +227,23 @@ describe("monitoring setup provenance transitions (#1899)", () => {
       ...fullRulesPayload(),
       expectedRulesVersion: 2,
     });
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    expect(update.socialMonitoringOrigin).toBe("submitted");
   });
 
   it("keeps submitted through an unchanged explicit selection save", async () => {
     // Mutant: requiring a value change before recording intent loses an unchanged explicit save.
-    const update = await writeFromOrigin("submitted", "PATCH", {
-      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
-    });
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    const update = await writeFromOrigin("submitted", "PATCH", selectionPayload({
+      ...DEFAULT_RULESET.socialMonitoring,
+    }));
+    expect(update.socialMonitoringOrigin).toBe("submitted");
   });
 
   it("advances seeded to submitted on an unchanged explicit selection", async () => {
     // Mutant: requiring a value change only when leaving seeded loses a pristine parent's confirmation.
-    const update = await writeFromOrigin("seeded", "PATCH", {
-      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
-    });
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    const update = await writeFromOrigin("seeded", "PATCH", selectionPayload({
+      ...DEFAULT_RULESET.socialMonitoring,
+    }));
+    expect(update.socialMonitoringOrigin).toBe("submitted");
   });
 
   it.each([
@@ -192,24 +255,53 @@ describe("monitoring setup provenance transitions (#1899)", () => {
       "line", "youtube", "telegram", "reddit", "messenger", "facebook", "facebook_lite",
     ].map((key) => [key, true]));
     expect(parentSelection).not.toHaveProperty("in_app_search");
-    const update = await writeFromOrigin(origin, "PATCH", { socialMonitoring: parentSelection }, stored);
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    const update = await writeFromOrigin(origin, "PATCH", selectionPayload(parentSelection), stored);
+    expect(update.socialMonitoringOrigin).toBe("submitted");
     expect(update.socialMonitoring).toMatchObject({ in_app_search: stored });
   });
 
   it("advances unknown only after an identifiable selection write", async () => {
     // Mutant: leaving legacy unknown after a deliberate new selection ignores the parent's choice.
-    const update = await writeFromOrigin("unknown", "PATCH", {
-      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring, twitter: true },
-    });
-    expect(update.monitoringSetupOrigin).toBe("submitted");
+    const update = await writeFromOrigin("unknown", "PATCH", selectionPayload({
+      ...DEFAULT_RULESET.socialMonitoring,
+      twitter: true,
+    }));
+    expect(update.socialMonitoringOrigin).toBe("submitted");
   });
 
   it("preserves unknown and values through a legacy collision round trip", async () => {
     // Mutant: inferring seeded from this legacy map overwrites an ambiguous explicit X choice.
     const update = await writeFromOrigin("unknown", "PUT", fullRulesPayload());
-    expect(update.monitoringSetupOrigin).toBe("unknown");
+    expect(update.socialMonitoringOrigin).toBe("unknown");
     expect(update.socialMonitoring).toMatchObject({ twitter: true, sms: true });
+  });
+
+  it("keeps submitted when an unmarked write changes the map", async () => {
+    const update = await writeFromOrigin("submitted", "PUT", {
+      ...fullRulesPayload(),
+      socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring, twitter: false },
+    });
+    expect(update.socialMonitoringOrigin).toBe("submitted");
+  });
+
+  it("does not let a request body directly move provenance back to seeded", async () => {
+    // Mutant: persisting a client-supplied origin could re-enable preselection after a parental choice.
+    const update = await writeFromOrigin("submitted", "PATCH", {
+      screenTime: { dailyLimitMinutes: 200 },
+      socialMonitoringOrigin: "seeded",
+    });
+    expect(update.socialMonitoringOrigin).toBe("submitted");
+  });
+
+  it("keeps provenance out of the Redis agent publish", async () => {
+    const redis = getRedis() as unknown as MockRedis;
+    redis.publish.mockClear();
+    await writeFromOrigin("seeded", "PATCH", { screenTime: { dailyLimitMinutes: 200 } });
+    const published = redis.publish.mock.calls.find(([channel]) => channel === `child:${WRITE_CHILD_ID}:rules`);
+    expect(published).toBeDefined();
+    const agentRules = JSON.parse(published?.[1] as string) as Record<string, unknown>;
+    expect(agentRules).not.toHaveProperty("socialMonitoringOrigin");
+    expect(agentRules.socialMonitoring).toEqual(DEFAULT_RULESET.socialMonitoring);
   });
 
   it("rejects a stale save without writing or changing provenance", async () => {
@@ -219,7 +311,7 @@ describe("monitoring setup provenance transitions (#1899)", () => {
       ...defaultRuleSetRow(WRITE_CHILD_ID),
       id: "rules-write",
       rulesVersion: 3,
-      monitoringSetupOrigin: "submitted",
+      socialMonitoringOrigin: "submitted",
     });
     const res = await app.inject({
       method: "PUT",
@@ -229,6 +321,51 @@ describe("monitoring setup provenance transitions (#1899)", () => {
     });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: "rules_version_conflict", currentRulesVersion: 3 });
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("rejects a stale explicit PATCH selection without writing", async () => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: WRITE_CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      ...defaultRuleSetRow(WRITE_CHILD_ID),
+      id: "rules-write",
+      rulesVersion: 3,
+      socialMonitoringOrigin: "seeded",
+    });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/rules/${WRITE_CHILD_ID}`,
+      headers: authHeader(app),
+      payload: selectionPayload({ ...DEFAULT_RULESET.socialMonitoring }),
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: "rules_version_conflict", currentRulesVersion: 3 });
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it.each(["PUT", "PATCH"] as const)("rejects a %s selection marker without expectedRulesVersion", async (method) => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: WRITE_CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      ...defaultRuleSetRow(WRITE_CHILD_ID),
+      id: "rules-write",
+      rulesVersion: 2,
+      socialMonitoringOrigin: "seeded",
+    });
+    const res = await app.inject({
+      method,
+      url: `/v1/rules/${WRITE_CHILD_ID}`,
+      headers: authHeader(app),
+      payload: {
+        ...(method === "PUT" ? fullRulesPayload() : {}),
+        socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
+        socialMonitoringSelection: true,
+      },
+    });
+    expect(res.statusCode).toBe(400);
     expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
     await app.close();
   });
