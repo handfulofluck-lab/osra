@@ -206,6 +206,9 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testCommandDrainerSeparatesLockAndPauseWebFilterAcrossCommandOrders",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testTwoStoreLiftOrdersAndFreshStandaloneLockAfterCompleteRelease",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPreservesFailureReadbacksAndPhoneRecovery",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
               # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
               "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
@@ -230,10 +233,11 @@ jobs:
           # #1828 adds seven helpline rule-sync cases (468 -> 475).
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
+          # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (480 -> 483).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 480:
-              print(f"macOS test count changed: expected 480, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 480:
+          if len(tests) != 483:
+              print(f"macOS test count changed: expected 483, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 483:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

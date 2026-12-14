@@ -85,18 +85,132 @@ public enum ShieldOutcome: Equatable, Sendable {
     }
 }
 
+/// #1811 (#617 7690918085, #1892#7696226355): keeps the WebKit web-filter policy decision separate from
+/// `ShieldSet` store identity so `lock` and `pause` continue to share `ShieldSet.lock` (`"osraLock"`) and
+/// `#1089`'s shared release behavior without widening standalone `lock` beyond `main`.
+public enum ShieldWebContentPolicy: Equatable, Sendable {
+    /// True when the command must also block all WebKit websites (`webContent.blockedByFilter = .all()`)
+    /// with zero helpline exemptions: `pause` (on `"osraLock"`) and `pause_internet` (on `"osraPauseInternet"`).
+    /// Standalone `lock` returns `false`, preserving `main`'s Lock behavior unchanged.
+    public static func blocksAllWebContent(commandType: String, set: ShieldSet) -> Bool {
+        switch set {
+        case .internet:
+            return true
+        case .lock:
+            return commandType == "pause"
+        }
+    }
+}
+
+/// Minimal surface over one named `ManagedSettingsStore` so apply/readback/clear semantics are shared
+/// verbatim between `LiveDeviceShield` (iOS) and portable macOS tests without introducing a third store.
+protocol ShieldStoreHandling: AnyObject {
+    var hasApplicationCategories: Bool { get }
+    var hasWebDomainCategories: Bool { get }
+    var hasWebContentFilter: Bool { get }
+    func applyCategoryShields()
+    func applyBlockAllWebContent()
+    func clearAllSettings()
+}
+
 /// A parent command's effect on one store. Injectable so the drainer's tests need no Screen Time: the live
 /// implementation writes `ManagedSettingsStore`, the fake records calls.
 public protocol DeviceShielding: Sendable {
-    func shield(_ set: ShieldSet) async -> ShieldOutcome
+    func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome
     func unshield(_ set: ShieldSet) async -> ShieldOutcome
 }
+
+public extension DeviceShielding {
+    func shield(_ set: ShieldSet) async -> ShieldOutcome {
+        await shield(set, blockAllWebContent: set == .internet)
+    }
+}
+
+#if os(iOS)
+private final class ManagedSettingsStoreAdapter: ShieldStoreHandling {
+    private let store: ManagedSettingsStore
+    private let exceptions: Set<ApplicationToken>
+
+    init(store: ManagedSettingsStore, exceptions: Set<ApplicationToken> = []) {
+        self.store = store
+        self.exceptions = exceptions
+    }
+
+    var hasApplicationCategories: Bool { store.shield.applicationCategories != nil }
+    var hasWebDomainCategories: Bool { store.shield.webDomainCategories != nil }
+    var hasWebContentFilter: Bool { store.webContent.blockedByFilter != nil }
+
+    func applyCategoryShields() {
+        store.shield.applicationCategories = .all(except: exceptions)
+        store.shield.webDomainCategories = .all()
+    }
+
+    func applyBlockAllWebContent() {
+        // #1811 (#617 7690918085): block all WebKit websites with zero helpline exemptions during
+        // `pause` (on `osraLock`) and `pause_internet` (on `osraPauseInternet`). Phone calls stay
+        // open via `applicationCategories` exemptions; OSRA Kids recovery stays exempt per Apple's
+        // controlling-app contract + 24h failsafe.
+        store.webContent.blockedByFilter = .all()
+    }
+
+    func clearAllSettings() {
+        store.clearAllSettings()
+    }
+}
+#endif
 
 public struct LiveDeviceShield: DeviceShielding {
     public init() {}
 
+    /// Shared apply + readback logic for `LiveDeviceShield.shield(_:blockAllWebContent:)`.
+    ///
+    /// - Standalone `lock` (`blockAllWebContent == false`): writes `applicationCategories` and
+    ///   `webDomainCategories` only — identical to `main`. Does not clear `webContent.blockedByFilter`,
+    ///   so a `lock` arriving while `pause` is already active on `"osraLock"` never downgrades `pause`.
+    /// - `pause` / `pause_internet` (`blockAllWebContent == true`): also sets
+    ///   `webContent.blockedByFilter = .all()` with zero helpline exemptions and requires it in readback.
+    static func applyShield(
+        to store: ShieldStoreHandling,
+        blockAllWebContent: Bool,
+        phoneMissing: Bool
+    ) -> ShieldOutcome {
+        store.applyCategoryShields()
+        if blockAllWebContent {
+            store.applyBlockAllWebContent()
+        }
+        // `ManagedSettingsStore` writes do not throw, so the only honest ack is a read-back. A store that did
+        // not take the policy reports the failure rather than claiming a lock the child never saw.
+        let webApplied = !blockAllWebContent || store.hasWebContentFilter
+        let applied = store.hasApplicationCategories
+            && store.hasWebDomainCategories
+            && webApplied
+        guard applied else { return .failed("shield_not_applied") }
+        return phoneMissing ? .appliedWithNote("phone_exception_missing") : .applied
+    }
+
+    /// Shared clear + readback logic for `LiveDeviceShield.unshield(_:)`.
+    ///
+    /// Clears every field of this store only; the child's own rules and the other store are untouched.
+    /// Always checks `hasWebContentFilter == false` on both stores so a prior `pause` on `"osraLock"`
+    /// or `pause_internet` on `"osraPauseInternet"` cannot silently stick after release, and a subsequent
+    /// standalone `lock` starts with a clean `webContent` filter.
+    static func clearShield(
+        from store: ShieldStoreHandling,
+        stopFailsafe: () -> Void
+    ) -> ShieldOutcome {
+        store.clearAllSettings()
+        let cleared = !store.hasApplicationCategories
+            && !store.hasWebDomainCategories
+            && !store.hasWebContentFilter
+        // The safety interval stops only once the readback proves the store is clear (Codex, #1275): a failed
+        // clear keeps the automatic lift as the way out.
+        guard cleared else { return .failed("shield_still_applied") }
+        stopFailsafe()
+        return .cleared
+    }
+
     #if os(iOS)
-    public func shield(_ set: ShieldSet) async -> ShieldOutcome {
+    public func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
         // A write without Screen Time authorization is dropped by iOS. Never report that as a lock.
         guard AuthorizationCenter.shared.authorizationStatus == .approved else {
             return .failed("not_authorized")
@@ -117,36 +231,15 @@ public struct LiveDeviceShield: DeviceShielding {
         }
         // Then the safety net: a shield that cannot lift by itself is never applied (Ahmed, #1275).
         guard Self.startFailsafe(for: set) else { return .failed("failsafe_not_scheduled") }
-        let store = set.store
-        store.shield.applicationCategories = .all(except: exceptions)
-        store.shield.webDomainCategories = .all()
-        // #1811 (#617 7690918085): apply WebKit `blockedByFilter = .all()` on BOTH `.lock` (`lock`/`pause`)
-        // and `.internet` (`pause_internet`) stores so uncategorized websites — including helplines — are
-        // blocked under every pause mode with zero `.all(except:)` helpline exemptions. Each `ShieldSet`
-        // writes to its own named `ManagedSettingsStore` (`osraLock` vs `osraPauseInternet`) so clearing
-        // one never disturbs the other, while Phone calls stay open via `applicationCategories` exemptions.
-        store.webContent.blockedByFilter = .all()
-        // `ManagedSettingsStore` writes do not throw, so the only honest ack is a read-back. A store that did
-        // not take the policy reports the failure rather than claiming a lock the child never saw.
-        let applied = store.shield.applicationCategories != nil
-            && store.shield.webDomainCategories != nil
-            && store.webContent.blockedByFilter != nil
-        guard applied else { return .failed("shield_not_applied") }
-        return phoneMissing ? .appliedWithNote("phone_exception_missing") : .applied
+        let adapter = ManagedSettingsStoreAdapter(store: set.store, exceptions: exceptions)
+        return Self.applyShield(to: adapter, blockAllWebContent: blockAllWebContent, phoneMissing: phoneMissing)
     }
 
     public func unshield(_ set: ShieldSet) async -> ShieldOutcome {
-        let store = set.store
-        store.clearAllSettings()
-        // Clears every field of this store only; the child's own rules and the other store are untouched.
-        let cleared = store.shield.applicationCategories == nil
-            && store.shield.webDomainCategories == nil
-            && store.webContent.blockedByFilter == nil
-        // The safety interval stops only once the readback proves the store is clear (Codex, #1275): a failed
-        // clear keeps the automatic lift as the way out.
-        guard cleared else { return .failed("shield_still_applied") }
-        DeviceActivityCenter().stopMonitoring([DeviceActivityName(set.rawValue)])
-        return .cleared
+        let adapter = ManagedSettingsStoreAdapter(store: set.store)
+        return Self.clearShield(from: adapter) {
+            DeviceActivityCenter().stopMonitoring([DeviceActivityName(set.rawValue)])
+        }
     }
 
     /// Starts (or restarts) the one-off interval whose end lifts this store's shield. False when iOS refuses
@@ -171,7 +264,9 @@ public struct LiveDeviceShield: DeviceShielding {
 
     #else
     // ManagedSettings exists only on iOS; the macOS build (package tests) never writes a real store.
-    public func shield(_ set: ShieldSet) async -> ShieldOutcome { .failed("shield_unavailable") }
+    public func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
+        .failed("shield_unavailable")
+    }
 
     public func unshield(_ set: ShieldSet) async -> ShieldOutcome { .failed("shield_unavailable") }
     #endif
