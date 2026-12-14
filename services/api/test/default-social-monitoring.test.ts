@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
+import { DEFAULT_RULESET, defaultRuleSetRow, newChildRuleSetRow } from "../src/lib/defaultRules.js";
 
 const expected = {
   whatsapp: true,
@@ -27,6 +27,12 @@ describe("server-default social monitoring (#1142)", () => {
     // staging scan without an explicit saved setting.
     expect(DEFAULT_RULESET.socialMonitoring).toEqual(expected);
     expect(defaultRuleSetRow("child-1").socialMonitoring).toEqual(expected);
+    // #1856 / #617 (Karim 14 Dec decision): newly created child profiles explicitly write in_app_search: true,
+    // while DEFAULT_RULESET and defaultRuleSetRow keep in_app_search: false for existing/legacy profiles.
+    expect(newChildRuleSetRow("child-1").socialMonitoring).toEqual({
+      ...expected,
+      in_app_search: true,
+    });
   });
 
   it("backfills only empty maps without overwriting a parent's existing choices", () => {

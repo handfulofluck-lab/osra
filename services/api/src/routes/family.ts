@@ -7,7 +7,7 @@ import { checkActiveConsent } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
-import { defaultRuleSetRow } from "../lib/defaultRules.js";
+import { newChildRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
 import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
@@ -262,10 +262,11 @@ export async function familyRoutes(app: FastifyInstance) {
             expiresAt: inlineConsent.expiresAt ? new Date(inlineConsent.expiresAt) : null,
           },
         });
-        // Feature #1: every new child starts with the full default-protection ruleset.
+        // Feature #1 + #1856 (#617 Karim 14 Dec): every new child starts with the full default-protection
+        // ruleset and explicit `in_app_search: true` (existing/legacy children keep their stored value / false).
         await tx.ruleSet.upsert({
           where: { childId: child.id },
-          create: defaultRuleSetRow(child.id),
+          create: newChildRuleSetRow(child.id),
           update: {},
         });
         return { child, consent };

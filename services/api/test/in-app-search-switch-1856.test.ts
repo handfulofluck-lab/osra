@@ -7,8 +7,15 @@
 //   fails the single-constant contract assertion.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { DEFAULT_IN_APP_SEARCH_ENABLED, DEFAULT_RULESET } from "../src/lib/defaultRules.js";
+import {
+  DEFAULT_IN_APP_SEARCH_ENABLED,
+  DEFAULT_RULESET,
+  NEW_CHILD_IN_APP_SEARCH_ENABLED,
+  defaultRuleSetRow,
+  newChildRuleSetRow,
+} from "../src/lib/defaultRules.js";
 import { contentRoutes, inAppSearchCollectionEnabled } from "../src/routes/content.js";
+import { familyRoutes } from "../src/routes/family.js";
 import { rulesRoutes } from "../src/routes/rules.js";
 import { stagingQaContentModel } from "../src/lib/stagingQaModel.js";
 import { getRedis } from "../src/redis.js";
@@ -68,6 +75,7 @@ describe("#1856: dedicated in_app_search switch", () => {
     setPushProviders([{ platform: "android", send: vi.fn(async () => ({ ok: true })) } as PushProvider]);
     app = await buildApp(async (instance) => {
       await instance.register(contentRoutes, { prefix: "/v1/content" });
+      await instance.register(familyRoutes, { prefix: "/v1/family" });
       await instance.register(rulesRoutes, { prefix: "/v1/rules" });
     }, "");
   });
@@ -362,5 +370,102 @@ describe("#1856: dedicated in_app_search switch", () => {
         }),
       }),
     );
+  });
+
+  it("POST /v1/family/children seeds in_app_search=true for a newly created child while existing/missing stay false (#617 7690680184)", async () => {
+    // Mutant: seed defaultRuleSetRow in POST /v1/family/children -> new child gets in_app_search=false;
+    // OR flip DEFAULT_IN_APP_SEARCH_ENABLED to true -> existing child without the key silently turns ON.
+    expect(NEW_CHILD_IN_APP_SEARCH_ENABLED).toBe(true);
+    expect(DEFAULT_IN_APP_SEARCH_ENABLED).toBe(false);
+    expect(newChildRuleSetRow("new-child").socialMonitoring.in_app_search).toBe(true);
+    expect(defaultRuleSetRow("existing-child").socialMonitoring.in_app_search).toBe(false);
+
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "AE" });
+    prismaMock.child.create.mockResolvedValue({
+      id: "child-new-1856",
+      familyId: "fam-1",
+      displayName: "Zayd",
+      birthYear: 2014,
+    });
+    prismaMock.consentRecord.create.mockResolvedValue({
+      id: "consent-new-1856",
+      childId: "child-new-1856",
+      parentId: "parent-1",
+      method: "checkbox_attestation",
+      jurisdiction: "AE",
+    });
+    prismaMock.ruleSet.upsert.mockResolvedValue({ id: "rs-new-1856", childId: "child-new-1856" });
+
+    // 1. A new child is ON (explicitly writes in_app_search: true in the creation transaction).
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/v1/family/children",
+      headers: authHeader(app, "fam-1"),
+      payload: {
+        displayName: "Zayd",
+        birthYear: 2014,
+        consent: { method: "checkbox_attestation", jurisdiction: "AE" },
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { childId: "child-new-1856" },
+        create: expect.objectContaining({
+          socialMonitoring: expect.objectContaining({
+            whatsapp: true,
+            in_app_search: true,
+          }),
+        }),
+      }),
+    );
+
+    // 2. An existing child row with in_app_search=false stays unchanged on GET /v1/rules/:childId.
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      id: "rs-existing",
+      childId: CHILD.id,
+      dailyLimitMinutes: 180,
+      weekendLimitMinutes: 300,
+      bedtimeStart: "21:00",
+      bedtimeEnd: "07:00",
+      bedtimeEnabled: false,
+      schoolHoursStart: "08:00",
+      schoolHoursEnd: "15:00",
+      schoolHoursEnabled: false,
+      schoolDays: [1, 2, 3, 4, 5],
+      blockedCategories: [],
+      allowedDomains: [],
+      blockedDomains: [],
+      safeSearchEnforced: true,
+      youtubeRestrictedMode: "strict",
+      appRules: [],
+      routines: [],
+      appGroupRules: [],
+      alwaysAllowedApps: [],
+      bonusMinutesToday: 0,
+      socialMonitoring: { whatsapp: true, in_app_search: false },
+      contactAllowlist: [],
+      rulesVersion: 1,
+      updatedAt: new Date("2026-12-13T10:00:00Z"),
+    });
+    const existingRes = await app.inject({
+      method: "GET",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+    });
+    expect(existingRes.statusCode).toBe(200);
+    expect(existingRes.json().socialMonitoring.in_app_search).toBe(false);
+
+    // 3. A missing key (or missing ruleset row on a legacy child) stays OFF.
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    const missingRowRes = await app.inject({
+      method: "GET",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+    });
+    expect(missingRowRes.statusCode).toBe(200);
+    expect(missingRowRes.json().socialMonitoring.in_app_search).toBe(false);
+    expect(inAppSearchCollectionEnabled({ whatsapp: true })).toBe(false);
   });
 });
