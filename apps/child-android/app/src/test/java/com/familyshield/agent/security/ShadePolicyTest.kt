@@ -491,9 +491,53 @@ class ShadePolicyTest {
 
         val testSrc = source("apps/child-android/app/src/androidTest/java/com/familyshield/agent/escape/LockEscapeInstrumentedTest.kt")
         assertTrue(testSrc.contains("resetShadeTraceForTest()"))
-        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=PASS"))
-        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=FAIL"))
+        assertTrue(testSrc.contains("outcome = \"PASS\""))
+        assertTrue(testSrc.contains("outcome = \"FAIL\""))
+        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=\$outcome openRequested=\$openRequested"))
         assertTrue("original 8-second E06 assertion stays intact", testSrc.contains("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L"))
+    }
+
+    @Test
+    fun `AL01 E06 empty-trace synthetic control - distinguishes no service event, unbound service, and events without sleeps or extra opens`() {
+        // Mutant M13 (#1902 Codex review 7702494890): collapse blank reset output and unbound sentinel
+        // into one state or discard UiDevice.openNotification()'s boolean return -> an empty passing
+        // trace becomes indistinguishable from an unbound service or an actual collapse.
+        val buffer = ShadePolicy.TraceBuffer()
+        assertEquals("reset must start empty for the no-event synthetic control", "", buffer.reset())
+
+        fun classify(rawTrace: String): String = when {
+            rawTrace == "service not bound" -> "service_unbound"
+            rawTrace.isBlank() -> "no_service_event"
+            else -> "events"
+        }
+
+        // Synthetic control: service bound, reset called, zero service events observed after openNotification().
+        assertEquals("no_service_event", classify(buffer.snapshot()))
+        // Distinct state: service unbound sentinel.
+        assertEquals("service_unbound", classify("service not bound"))
+        // Distinct state: at least one service event observed.
+        val nonEmpty = buffer.record(1_000L, "trigger:windowState dismissed=true")
+        assertEquals("events", classify(nonEmpty))
+
+        // Verify LockEscapeInstrumentedTest keeps a single openNotification() call, captures its boolean,
+        // records monotonic elapsedMs to the existing observation, distinguishes all 3 states, adds no
+        // sleeps, and puts no raw window/focus data into AL01_E06_TRACE.
+        val testSrc = source("apps/child-android/app/src/androidTest/java/com/familyshield/agent/escape/LockEscapeInstrumentedTest.kt")
+        val e06Method = testSrc
+            .substringAfter("fun al01_e06_notificationShadeCollapsesAndStaysLocked()")
+            .substringBefore("fun al01_e10_powerMenuDoesNotUnlockOrBypassLock()")
+        assertEquals("exactly one openNotification() call (no extra opening)", 1, e06Method.split("device.openNotification()").size - 1)
+        assertTrue("captures openNotification() boolean result", e06Method.contains("val openRequested = device.openNotification()"))
+        assertTrue("records monotonic start timestamp before request", e06Method.contains("val requestStartMs = android.os.SystemClock.elapsedRealtime()"))
+        assertTrue("records monotonic elapsedMs after observation", e06Method.contains("val elapsedMs = (android.os.SystemClock.elapsedRealtime() - requestStartMs).coerceAtLeast(0L)"))
+        assertTrue(e06Method.indexOf("requestStartMs") < e06Method.indexOf("device.openNotification()"))
+        assertTrue(e06Method.indexOf("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L") < e06Method.indexOf("val elapsedMs ="))
+        assertFalse("no new sleeps in E06", e06Method.contains("Thread.sleep") || e06Method.contains("SystemClock.sleep"))
+        assertTrue(testSrc.contains("TRACE_STATE_UNBOUND = \"service_unbound\""))
+        assertTrue(testSrc.contains("TRACE_STATE_NO_EVENT = \"no_service_event\""))
+        assertTrue(testSrc.contains("TRACE_STATE_EVENTS = \"events\""))
+        val formatter = testSrc.substringAfter("internal fun formatE06DiagnosticLine(")
+        assertFalse("formatter carries no raw window dumps", formatter.contains("focusDump") || formatter.contains("visibleWindows") || formatter.contains("shadeDump"))
     }
 
     @Test

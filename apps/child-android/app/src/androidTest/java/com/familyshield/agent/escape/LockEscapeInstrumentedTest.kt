@@ -155,10 +155,13 @@ class LockEscapeInstrumentedTest {
 
         // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
         // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
-        device.openNotification()
+        val requestStartMs = android.os.SystemClock.elapsedRealtime()
+        val openRequested = device.openNotification()
         device.waitForIdle()
         val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
+        val elapsedMs = (android.os.SystemClock.elapsedRealtime() - requestStartMs).coerceAtLeast(0L)
         val shadeTrace = com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()
+        val traceState = classifyShadeTrace(shadeTrace)
         if (!lockVisibleAfterShade) {
             val postPkg = device.currentPackageName
             val focusDump = runCatching {
@@ -191,10 +194,19 @@ class LockEscapeInstrumentedTest {
                     .take(8)
                     .joinToString(" | ")
             }.getOrDefault("unavailable")
-            android.util.Log.i("OsraE06Trace", "AL01_E06_TRACE outcome=FAIL trace=[$shadeTrace]")
+            android.util.Log.i(
+                "OsraE06Trace",
+                formatE06DiagnosticLine(
+                    outcome = "FAIL",
+                    openRequested = openRequested,
+                    elapsedMs = elapsedMs,
+                    rawTrace = shadeTrace,
+                ),
+            )
             throw AssertionError(
                 "LockActivity must remain visible / return after notification shade expansion " +
-                    "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
+                    "(AL01/E06; openRequested=$openRequested, elapsedMs=$elapsedMs, traceState=$traceState, " +
+                    "postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
                     "lockActive=${LockState.isActive(app)}, " +
                     "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
                     "focus=[$focusDump], shade=[$shadeDump], visibleWindows=[$visibleWindows], " +
@@ -206,11 +218,16 @@ class LockEscapeInstrumentedTest {
         assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
         // #741 AL01 E06 diagnostics: emit the compact allowlisted trace on pass so it survives CI.
-        val passTrace = com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()
-        android.util.Log.i("OsraE06Trace", "AL01_E06_TRACE outcome=PASS trace=[$passTrace]")
+        val passDiagLine = formatE06DiagnosticLine(
+            outcome = "PASS",
+            openRequested = openRequested,
+            elapsedMs = elapsedMs,
+            rawTrace = shadeTrace,
+        )
+        android.util.Log.i("OsraE06Trace", passDiagLine)
         instrumentation.sendStatus(
             android.app.Activity.RESULT_OK,
-            android.os.Bundle().apply { putString("al01_e06_shade_trace", passTrace) },
+            android.os.Bundle().apply { putString("al01_e06_shade_trace", passDiagLine) },
         )
     }
 
@@ -312,5 +329,38 @@ class LockEscapeInstrumentedTest {
             device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
         )
         assertFalse("LockActivity must not return after parent Unlock", LockActivity.isShowing)
+    }
+
+    companion object {
+        internal const val TRACE_STATE_UNBOUND = "service_unbound"
+        internal const val TRACE_STATE_NO_EVENT = "no_service_event"
+        internal const val TRACE_STATE_EVENTS = "events"
+
+        /**
+         * #741 AL01 E06: distinguishes an unbound accessibility service, a bound service that
+         * observed zero shade events after reset (empty trace), and a non-empty event sequence.
+         */
+        internal fun classifyShadeTrace(rawTrace: String): String = when {
+            rawTrace == "service not bound" -> TRACE_STATE_UNBOUND
+            rawTrace.isBlank() -> TRACE_STATE_NO_EVENT
+            else -> TRACE_STATE_EVENTS
+        }
+
+        /**
+         * Compact allowlisted E06 diagnostic line (no raw system, window, or user data).
+         * Note: `openRequested=true` records only that `UiDevice.openNotification()` returned true;
+         * it does not by itself establish that the panel became visible.
+         */
+        internal fun formatE06DiagnosticLine(
+            outcome: String,
+            openRequested: Boolean,
+            elapsedMs: Long,
+            rawTrace: String,
+        ): String {
+            val traceState = classifyShadeTrace(rawTrace)
+            val body = if (traceState == TRACE_STATE_NO_EVENT) "none" else rawTrace
+            return "AL01_E06_TRACE outcome=$outcome openRequested=$openRequested " +
+                "elapsedMs=$elapsedMs traceState=$traceState trace=[$body]"
+        }
     }
 }
