@@ -6812,11 +6812,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get setupMonitoringInAppSearchOnNote =>
-      'مفعّل لهذا الملف الشخصي. يمكنك تغييره في أي وقت من «مراقبة التواصل».';
+      'مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».';
 
   @override
   String get setupMonitoringInAppSearchOffNote =>
-      'متوقف لهذا الملف الشخصي. يمكنك تغييره في أي وقت من «مراقبة التواصل».';
+      'متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».';
 
   @override
   String get setupMonitoringInAppSearchLoading =>
