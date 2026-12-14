@@ -2,8 +2,10 @@
 //
 // Mutants:
 // - M1: in PUT /v1/rules/:childId, use parsed.data instead of the withStoredInAppSearch input for unversioned
-//   writes -> an old Parent build's full PUT carrying in_app_search=true turns it on over a stored false, creates
-//   it over an absent key, and creates it on a new row (the first three tests fail).
+//   writes -> an old Parent build's full PUT carrying in_app_search=true turns it on over a stored false or creates
+//   it over an absent key (the first two tests fail).
+// - M4: apply the guard when no ruleset row exists -> the first explicit opt-in on a child with no row is dropped
+//   while the Parent says Saved (Codex, osra-security#157 7684428576); the no-row tests fail.
 // - M2: in PATCH /v1/rules/:childId, drop withStoredInAppSearch from the socialMonitoring merge -> a PATCH
 //   carrying in_app_search=true turns it on (the PATCH tests fail).
 // - M3: withStoredInAppSearch keeps the request's value instead of the stored one -> the helper tests fail.
@@ -120,11 +122,21 @@ describe("#1863: unversioned writes keep the stored in_app_search", () => {
     expect(writtenSocial("update")).toEqual({ whatsapp: true });
   });
 
-  it("an unversioned PUT with no ruleset row yet does not create in_app_search", async () => {
+  it("with no ruleset row yet, the first save (which has no revision to send) creates in_app_search as sent", async () => {
     useStored(null);
-    const res = await put({ whatsapp: true, in_app_search: true });
-    expect(res.statusCode).toBe(200);
-    expect(writtenSocial("create")).toEqual({ whatsapp: true });
+    const on = await put({ whatsapp: true, in_app_search: true });
+    expect(on.statusCode).toBe(200);
+    expect(writtenSocial("create")).toEqual({ whatsapp: true, in_app_search: true });
+
+    useStored(null);
+    const patched = await app.inject({
+      method: "PATCH",
+      url: `/v1/rules/${CHILD.id}`,
+      headers: authHeader(app, CHILD.familyId),
+      payload: { socialMonitoring: { in_app_search: true } },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(writtenSocial("create")).toEqual({ in_app_search: true });
   });
 
   it("an unversioned PUT omitting in_app_search (an old Parent build) keeps a stored true", async () => {
@@ -175,6 +187,6 @@ describe("#1863: unversioned writes keep the stored in_app_search", () => {
     });
     expect(withStoredInAppSearch({ in_app_search: false }, { in_app_search: true })).toEqual({ in_app_search: true });
     expect(withStoredInAppSearch({ a: false, in_app_search: true }, { a: true })).toEqual({ a: false });
-    expect(withStoredInAppSearch({ in_app_search: true }, undefined)).toEqual({});
+    expect(withStoredInAppSearch({ in_app_search: true }, {})).toEqual({});
   });
 });

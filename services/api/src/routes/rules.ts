@@ -117,16 +117,18 @@ export const IN_APP_SEARCH_KEY = "in_app_search";
  * #1863 / osra-security#157 (lead decision 7682011421): a write that is not revision-checked (an unversioned full
  * `PUT`, which every Parent build before #1856 sends, or the section `PATCH`) keeps the stored `in_app_search`
  * exactly as it is: it cannot turn it on, turn it off or create it. Only the guarded `PUT` with
- * `expectedRulesVersion` changes it. `stored` is the saved map, or `undefined` when no ruleset row exists yet;
- * an absent key stays absent and still reads as off ([DEFAULT_IN_APP_SEARCH_ENABLED]).
+ * `expectedRulesVersion` changes it. An absent stored key stays absent and still reads as off
+ * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
+ * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
+ * Codex's no-row finding in osra-security#157).
  */
 export function withStoredInAppSearch(
   next: Record<string, boolean>,
-  stored: Record<string, boolean> | undefined,
+  stored: Record<string, boolean>,
 ): Record<string, boolean> {
   const out = { ...next };
   delete out[IN_APP_SEARCH_KEY];
-  if (stored && typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
   return out;
 }
 
@@ -287,14 +289,14 @@ export async function rulesRoutes(app: FastifyInstance) {
         }
       }
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
-      // in_app_search; only the revision-checked PUT above may change it.
+      // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
       const input =
-        parsed.data.expectedRulesVersion === undefined
+        parsed.data.expectedRulesVersion === undefined && existing
           ? {
               ...parsed.data,
               socialMonitoring: withStoredInAppSearch(
                 parsed.data.socialMonitoring,
-                existing ? (previous.socialMonitoring as Record<string, boolean>) : undefined,
+                previous.socialMonitoring as Record<string, boolean>,
               ),
             }
           : parsed.data;
@@ -347,15 +349,15 @@ export async function rulesRoutes(app: FastifyInstance) {
         // in_app_search (withStoredInAppSearch); only the versioned PUT changes it.
         socialMonitoring:
           patch.socialMonitoring !== undefined
-            ? withStoredInAppSearch(
-                existing
-                  ? {
-                      ...(current.socialMonitoring as Record<string, boolean>),
-                      ...(patch.socialMonitoring as Record<string, boolean>),
-                    }
-                  : (patch.socialMonitoring as Record<string, boolean>),
-                existing ? (current.socialMonitoring as Record<string, boolean>) : undefined,
-              )
+            ? existing
+              ? withStoredInAppSearch(
+                  {
+                    ...(current.socialMonitoring as Record<string, boolean>),
+                    ...(patch.socialMonitoring as Record<string, boolean>),
+                  },
+                  current.socialMonitoring as Record<string, boolean>,
+                )
+              : patch.socialMonitoring
             : current.socialMonitoring,
         contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
       };
