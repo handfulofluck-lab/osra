@@ -110,6 +110,26 @@ const RuleSetPatchSchema = z.object({
   contactAllowlist: z.array(z.string()).optional(),
 });
 
+/** The parent switch for searches in other apps (#1856); see [withStoredInAppSearch]. */
+export const IN_APP_SEARCH_KEY = "in_app_search";
+
+/**
+ * #1863 / osra-security#157 (lead decision 7682011421): a write that is not revision-checked (an unversioned full
+ * `PUT`, which every Parent build before #1856 sends, or the section `PATCH`) keeps the stored `in_app_search`
+ * exactly as it is: it cannot turn it on, turn it off or create it. Only the guarded `PUT` with
+ * `expectedRulesVersion` changes it. `stored` is the saved map, or `undefined` when no ruleset row exists yet;
+ * an absent key stays absent and still reads as off ([DEFAULT_IN_APP_SEARCH_ENABLED]).
+ */
+export function withStoredInAppSearch(
+  next: Record<string, boolean>,
+  stored: Record<string, boolean> | undefined,
+): Record<string, boolean> {
+  const out = { ...next };
+  delete out[IN_APP_SEARCH_KEY];
+  if (stored && typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  return out;
+}
+
 /** Convert "HH:MM" to minutes since midnight. */
 export function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -266,9 +286,21 @@ export async function rulesRoutes(app: FastifyInstance) {
           };
         }
       }
+      // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
+      // in_app_search; only the revision-checked PUT above may change it.
+      const input =
+        parsed.data.expectedRulesVersion === undefined
+          ? {
+              ...parsed.data,
+              socialMonitoring: withStoredInAppSearch(
+                parsed.data.socialMonitoring,
+                existing ? (previous.socialMonitoring as Record<string, boolean>) : undefined,
+              ),
+            }
+          : parsed.data;
       // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
       // them is checked against the routines actually in force.
-      const effective = withEffectiveSwitches(parsed.data, previous.screenTime);
+      const effective = withEffectiveSwitches(input, previous.screenTime);
       const overlap = overlapError(effective);
       if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
       const row = await tx.ruleSet.upsert({
@@ -276,9 +308,9 @@ export async function rulesRoutes(app: FastifyInstance) {
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
         create: toRow(effective, childId),
-        update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+        update: { ...toRow(input, childId), rulesVersion: { increment: 1 } },
       });
-      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: parsed.data });
+      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
     });
     if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
@@ -311,14 +343,19 @@ export async function rulesRoutes(app: FastifyInstance) {
         routines: patch.routines ?? current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
+        // #1863 / osra-security#157: the section PATCH is not revision-checked, so it keeps the stored
+        // in_app_search (withStoredInAppSearch); only the versioned PUT changes it.
         socialMonitoring:
           patch.socialMonitoring !== undefined
-            ? existing
-              ? {
-                  ...(current.socialMonitoring as Record<string, boolean>),
-                  ...(patch.socialMonitoring as Record<string, boolean>),
-                }
-              : patch.socialMonitoring
+            ? withStoredInAppSearch(
+                existing
+                  ? {
+                      ...(current.socialMonitoring as Record<string, boolean>),
+                      ...(patch.socialMonitoring as Record<string, boolean>),
+                    }
+                  : (patch.socialMonitoring as Record<string, boolean>),
+                existing ? (current.socialMonitoring as Record<string, boolean>) : undefined,
+              )
             : current.socialMonitoring,
         contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
       };
