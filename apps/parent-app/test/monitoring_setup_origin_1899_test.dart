@@ -283,10 +283,13 @@ void main() {
   FakeApiClient setupConflictApi(
     List<Map<String, dynamic>> writes, {
     required bool failReload,
+    bool established = false,
   }) {
+    final nextVersion = established ? 5 : 1;
     var currentRules = <String, dynamic>{
       ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
-      'socialMonitoringOrigin': 'seeded',
+      'socialMonitoringOrigin': established ? 'submitted' : 'seeded',
+      if (established) 'rulesVersion': 4,
     };
     var getCount = 0;
     return FakeApiClient({
@@ -306,20 +309,21 @@ void main() {
           currentRules = {
             ...ruleSetPayload('child-1', socialMonitoring: {
               ...serverShapedDefaults,
+              'whatsapp': false,
               'twitter': false,
             }),
             'socialMonitoringOrigin': 'submitted',
-            'rulesVersion': 1,
+            'rulesVersion': nextVersion,
           };
-          return const FakeHttpError(409, {
+          return FakeHttpError(409, {
             'error': 'rules_version_conflict',
-            'currentRulesVersion': 1,
+            'currentRulesVersion': nextVersion,
           });
         }
         return {
           ...req.body,
           'socialMonitoringOrigin': 'submitted',
-          'rulesVersion': 2
+          'rulesVersion': nextVersion + 1,
         };
       },
     });
@@ -370,5 +374,152 @@ void main() {
       find.byKey(const ValueKey('setupMonitoringContinue')),
     );
     expect(continueButton.onPressed, isNull);
+  });
+
+  for (final origin in ['submitted', 'unknown']) {
+    testWidgets(
+        '$origin setup restores saved choices even when no X key exists',
+        (tester) async {
+      final saved = <String, bool>{
+        ...serverShapedDefaults,
+        'whatsapp': false,
+        'instagram': true,
+      }..remove('twitter');
+      final api = await pump(tester,
+          origin: origin, rulesVersion: 4, storedSocial: saved);
+      await tapSetupContinue(tester);
+      final social = Map<String, dynamic>.from(
+        api.calls('PATCH', '/v1/rules/child-1').single.body['socialMonitoring']
+            as Map,
+      );
+      expect(social['whatsapp'], isFalse);
+      expect(social['instagram'], isTrue);
+    });
+  }
+
+  for (final inventory in [true, false]) {
+    testWidgets(
+        'setup conflict rebases untouched choices with inventory=$inventory',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final writes = <Map<String, dynamic>>[];
+      final api =
+          setupConflictApi(writes, failReload: false, established: true);
+      await pump(tester, apiOverride: api, inventory: inventory);
+      final youtube = find.byKey(const ValueKey('setupMonitoring_youtube'));
+      await tester.ensureVisible(youtube);
+      await tester.tap(youtube);
+      await tester.pumpAndSettle();
+      await tapSetupContinue(tester);
+      await tester.tap(find.byType(SnackBarAction));
+      await tester.pumpAndSettle();
+      expect(writes, hasLength(2));
+      expect(writes[1]['expectedRulesVersion'], 5);
+      final social =
+          Map<String, dynamic>.from(writes[1]['socialMonitoring'] as Map);
+      expect(social['youtube'], isFalse);
+      expect(social['whatsapp'], isFalse);
+      expect(social['twitter'], isFalse);
+    });
+  }
+
+  testWidgets('child switch before retry never submits the prior child choices',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    var child1Rules = <String, dynamic>{
+      ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
+      'socialMonitoringOrigin': 'submitted',
+      'rulesVersion': 4,
+    };
+    final child2Social = <String, bool>{
+      ...serverShapedDefaults,
+      'whatsapp': false,
+      'instagram': false,
+      'twitter': false,
+      'youtube': true,
+    };
+    final child1Writes = <Map<String, dynamic>>[];
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => child1Rules,
+      'GET /v1/rules/child-2': (_) => {
+            ...ruleSetPayload('child-2', socialMonitoring: child2Social),
+            'socialMonitoringOrigin': 'submitted',
+            'rulesVersion': 7,
+          },
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: socialInventory({'whatsapp', 'youtube'}),
+            reportedAt: '2026-12-14T00:00:00.000Z',
+          ),
+      'GET /v1/devices/dev-2/apps': (_) => installedAppsPayload(
+            apps: socialInventory({'whatsapp', 'youtube'}),
+            reportedAt: '2026-12-14T00:00:00.000Z',
+          ),
+      'PATCH /v1/rules/child-1': (req) {
+        child1Writes.add(req.body);
+        child1Rules = {
+          ...ruleSetPayload('child-1', socialMonitoring: {
+            ...serverShapedDefaults,
+            'whatsapp': false,
+            'twitter': false,
+          }),
+          'socialMonitoringOrigin': 'submitted',
+          'rulesVersion': 5,
+        };
+        return const FakeHttpError(409, {
+          'error': 'rules_version_conflict',
+          'currentRulesVersion': 5,
+        });
+      },
+      'PATCH /v1/rules/child-2': (req) => {
+            ...req.body,
+            'socialMonitoringOrigin': 'submitted',
+            'rulesVersion': 8,
+          },
+    });
+    final container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(api)]);
+    addTearDown(container.dispose);
+    Widget harness(String childId) => UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: SetupMonitoringScreen(childId: childId),
+          ),
+        );
+    await tester.pumpWidget(harness('child-1'));
+    await tester.pumpAndSettle();
+    final youtube = find.byKey(const ValueKey('setupMonitoring_youtube'));
+    await tester.ensureVisible(youtube);
+    await tester.tap(youtube);
+    await tester.pumpAndSettle();
+    await tapSetupContinue(tester);
+    expect(child1Writes, hasLength(1));
+    expect(api.calls('GET', '/v1/rules/child-1'), hasLength(2));
+
+    await tester.pumpWidget(harness('child-2'));
+    await tester.pumpAndSettle();
+    await tapSetupContinue(tester);
+    final child2Writes = api.calls('PATCH', '/v1/rules/child-2');
+    expect(child2Writes, hasLength(1));
+    expect(child2Writes.single.body['expectedRulesVersion'], 7);
+    final social = Map<String, dynamic>.from(
+        child2Writes.single.body['socialMonitoring'] as Map);
+    expect(social['whatsapp'], isFalse);
+    expect(social['instagram'], isFalse);
+    expect(social['twitter'], isFalse);
+    expect(social['youtube'], isTrue);
   });
 }

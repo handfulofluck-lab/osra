@@ -106,10 +106,6 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       return;
     }
     if (_xChoiceInitialized) return;
-    if (!ruleSet.socialMonitoring.containsKey('twitter') &&
-        !ruleSet.socialMonitoring.containsKey('x')) {
-      return;
-    }
     if (ruleSet.socialMonitoringOrigin == 'seeded') return;
     if (ruleSet.socialMonitoringOrigin == 'submitted' ||
         ruleSet.socialMonitoringOrigin == 'unknown') {
@@ -122,6 +118,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         }
       }
       _xChoiceInitialized = true;
+      return;
+    }
+    if (!ruleSet.socialMonitoring.containsKey('twitter') &&
+        !ruleSet.socialMonitoring.containsKey('x')) {
       return;
     }
     if (ruleSet.socialMonitoringOrigin == null) {
@@ -421,6 +421,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       if (mounted) GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 409 && mounted) {
+        _preInventoryRulesApplied = false;
+        _xChoiceInitialized = false;
         ref.invalidate(rulesProvider(childId));
         try {
           await ref.read(rulesProvider(childId).future);
