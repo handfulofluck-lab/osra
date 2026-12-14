@@ -21,8 +21,10 @@
   nothing at all rather than a shorter list. A new Windows session seeds instead of alerting, because that
   account's apps are not news.
 - **A per-user snapshot larger than one pipe frame still travels whole.** It is sent as bounded numbered
-  parts under one transfer id, and the service replaces the stored snapshot only when every part of a
-  transfer has arrived; an interrupted transfer is dropped by the next one and never applied partially.
+  parts under one transfer id, assembled per connected session and cleared when that session disconnects.
+  The service replaces the stored snapshot only when every part of a transfer has arrived; an interrupted
+  transfer is dropped by the next one, never applied partially, and a conflicting re-delivery of a part
+  drops the whole transfer rather than mixing two versions of one snapshot.
 - **A failed per-user install report is retried, not lost.** The pending event keeps its first-seen
   moment across an intervening machine scan and a restart, and only a sent alert or reliable evidence
   that the app is gone clears it.
