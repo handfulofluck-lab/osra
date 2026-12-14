@@ -33,7 +33,8 @@ import java.io.File
  *   the shade focused, nothing dismisses it and NotificationShade keeps focus for the test's whole 8 s.
  * - M9 (#741 AL01 E06 at #1871's 5f901196, 16 dismissals and SystemUI still focused): drop the Lock refocus, or
  *   [ShadePolicy.shouldRefocusLock]'s keyguard or budget term -> LockActivity never gets focus back (E06 red), it is
- *   raised over a locked keyguard (#87), or it is raised on every follow-up.
+ *   raised over a locked keyguard (#87), or it is raised on every follow-up. Drop any of the SOS, call, PIN gate or
+ *   Ring alarm terms -> Lock can be reordered over that screen while it is opening (Ahmed on #1873, #1852/#1854).
  */
 class ShadePolicyTest {
 
@@ -249,13 +250,39 @@ class ShadePolicyTest {
 
     @Test
     fun `AL01 E06 - Lock is brought back to focus only after dismissing failed, never over the keyguard, at most twice`() {
-        assertTrue(ShadePolicy.shouldRefocusLock(2, systemUiFocused = true, lockShowing = true, keyguardLocked = false, refocusesDone = 0))
-        assertTrue(ShadePolicy.shouldRefocusLock(5, systemUiFocused = true, lockShowing = true, keyguardLocked = false, refocusesDone = 1))
-        assertFalse("the first follow-up only dismisses", ShadePolicy.shouldRefocusLock(1, true, true, false, 0))
-        assertFalse("not while SystemUI has given focus back", ShadePolicy.shouldRefocusLock(3, false, true, false, 0))
-        assertFalse("not when Lock is not on screen", ShadePolicy.shouldRefocusLock(3, true, false, false, 0))
-        assertFalse("never over a locked keyguard (#87)", ShadePolicy.shouldRefocusLock(3, true, true, true, 0))
-        assertFalse("bounded per episode", ShadePolicy.shouldRefocusLock(6, true, true, false, ShadePolicy.MAX_LOCK_REFOCUS))
+        fun refocus(
+            followUps: Int = 2,
+            systemUi: Boolean = true,
+            lock: Boolean = true,
+            keyguard: Boolean = false,
+            done: Int = 0,
+            sos: Boolean = false,
+            inCall: Boolean = false,
+            pinGate: Boolean = false,
+            alarm: Boolean = false,
+        ) = ShadePolicy.shouldRefocusLock(
+            followUpsDone = followUps,
+            systemUiFocused = systemUi,
+            lockShowing = lock,
+            keyguardLocked = keyguard,
+            refocusesDone = done,
+            sosShowing = sos,
+            inCall = inCall,
+            pinGateShowing = pinGate,
+            alarmRinging = alarm,
+        )
+        assertTrue(refocus())
+        assertTrue(refocus(followUps = 5, done = 1))
+        assertFalse("the first follow-up only dismisses", refocus(followUps = 1))
+        assertFalse("not while SystemUI has given focus back", refocus(followUps = 3, systemUi = false))
+        assertFalse("not when Lock is not on screen", refocus(followUps = 3, lock = false))
+        assertFalse("never over a locked keyguard (#87)", refocus(followUps = 3, keyguard = true))
+        assertFalse("bounded per episode", refocus(followUps = 6, done = ShadePolicy.MAX_LOCK_REFOCUS))
+        // Ahmed on #1873: the same exemptions as every other Lock raise (#1852/#1854).
+        assertFalse("never over SOS", refocus(sos = true))
+        assertFalse("never during a call, placed or answered", refocus(inCall = true))
+        assertFalse("never over the PIN gate", refocus(pinGate = true))
+        assertFalse("never over the Ring alarm", refocus(alarm = true))
         assertEquals(2, ShadePolicy.LOCK_REFOCUS_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_LOCK_REFOCUS)
 
@@ -266,6 +293,11 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("ShadePolicy.shouldRefocusLock("))
         assertTrue(followUp.contains("keyguardLocked = keyguardLocked"))
         assertTrue(followUp.contains("refocusesDone = lockRefocuses"))
+        assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
+        assertTrue(followUp.contains("TelecomManager::class.java)?.isInCall == true"))
+        assertTrue(followUp.contains("inCall = inCall || ringing"))
+        assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
+        assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
         assertTrue(followUp.contains("lockRefocuses += 1"))
         assertTrue(followUp.contains("Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT"))
         // The refocus sits after the go/no-go check, so it inherits the lock, ringing and budget gates.

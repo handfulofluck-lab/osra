@@ -72,6 +72,9 @@ object ShadePolicy {
      * focus after every one while LockActivity stayed showing. Dismissing does not give the focus back, so from the
      * second follow-up on, bring LockActivity to the front, at most [MAX_LOCK_REFOCUS] times per episode. Never while
      * the keyguard is locked (LockActivity defers to it, #87 / osra-security#95) or when Lock is not on screen.
+     * Like every other Lock raise in the service (#1852/#1854, `shouldRaiseOnUserPresent`), never while SOS, a call
+     * (ringing or placed/answered), the PIN gate or the Ring alarm is showing: `LockActivity.isShowing` counts
+     * "started", not "in front", so `REORDER_TO_FRONT` must not depend on timing to stay behind those screens.
      */
     const val LOCK_REFOCUS_FROM_FOLLOWUP = 2
     const val MAX_LOCK_REFOCUS = 2
@@ -82,7 +85,12 @@ object ShadePolicy {
         lockShowing: Boolean,
         keyguardLocked: Boolean,
         refocusesDone: Int,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
     ): Boolean =
         followUpsDone >= LOCK_REFOCUS_FROM_FOLLOWUP && systemUiFocused && lockShowing && !keyguardLocked &&
-            refocusesDone < MAX_LOCK_REFOCUS
+            refocusesDone < MAX_LOCK_REFOCUS &&
+            !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 }

@@ -1570,14 +1570,21 @@ class AccessibilityMonitorService : AccessibilityService() {
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             val keyguardLocked =
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+            val inCall = runCatching {
+                getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+            }.getOrDefault(false)
             val refocus = ShadePolicy.shouldRefocusLock(
                 followUpsDone = shadeFollowUps,
                 systemUiFocused = systemUiFocused,
                 lockShowing = LockActivity.isShowing,
                 keyguardLocked = keyguardLocked,
                 refocusesDone = lockRefocuses,
+                sosShowing = SosActivity.isShowing,
+                inCall = inCall || ringing,
+                pinGateShowing = GuardGateState.showing,
+                alarmRinging = Ringer.isRinging,
             )
-            noteShade("dismissed=$dismissed keyguardLocked=$keyguardLocked refocus=$refocus")
+            noteShade("dismissed=$dismissed keyguardLocked=$keyguardLocked inCall=$inCall refocus=$refocus")
             if (refocus) {
                 lockRefocuses += 1
                 runCatching {
