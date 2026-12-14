@@ -121,7 +121,12 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              // #1613 (Arabic Language & UI/UX Bureaus): hour:minute reads left to right in every locale,
+              // like a clock and Flutter's own time picker. A plain Row follows the ambient RTL direction
+              // and would draw the minute field on the left, so an Arabic row would read "30 : 22". The
+              // labels inside the fields and the period chips stay RTL.
               Row(
+                textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

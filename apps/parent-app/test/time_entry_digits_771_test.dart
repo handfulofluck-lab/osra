@@ -203,4 +203,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, const TimeOfDay(hour: 21, minute: 0));
   });
+
+  testWidgets('RTL (ar): the hour field stays left of the minute field, and the time still saves (24h and 12h)', (tester) async {
+    // #1613 Bureaus: a plain Row follows the ambient RTL direction and draws the minute on the left
+    // ('30 : 22'). Mutant: drop textDirection: TextDirection.ltr on the hour/minute Row -> hour.dx is
+    // greater than minute.dx and this fails.
+    for (final use24 in [true, false]) {
+      TimeOfDay? result;
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('ar')],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: use24),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showOsraTimeEntry(context, initial: const TimeOfDay(hour: 22, minute: 30));
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(2));
+      final ml = MaterialLocalizations.of(tester.element(fields.first));
+      expect(tester.widget<TextField>(fields.at(0)).decoration?.labelText, ml.timePickerHourLabel);
+      expect(tester.widget<TextField>(fields.at(1)).decoration?.labelText, ml.timePickerMinuteLabel);
+      final hour = tester.getCenter(fields.at(0));
+      final minute = tester.getCenter(fields.at(1));
+      expect(hour.dx, lessThan(minute.dx), reason: 'hour:minute reads left to right in Arabic too (use24=$use24)');
+
+      await tester.tap(find.text(ml.okButtonLabel));
+      await tester.pumpAndSettle();
+      expect(result, const TimeOfDay(hour: 22, minute: 30));
+    }
+  });
 }
