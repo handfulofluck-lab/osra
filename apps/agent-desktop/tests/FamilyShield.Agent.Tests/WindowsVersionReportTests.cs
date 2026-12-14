@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -158,6 +159,81 @@ public sealed class WindowsVersionReportTests : IDisposable
         var posted2 = await Task.WhenAny(api2.FirstPost.Task, Task.Delay(TimeSpan.FromSeconds(10)));
         await next.StopAsync(CancellationToken.None);
         Assert.Same(api2.FirstPost.Task, posted2);
+    }
+
+    /// <summary>
+    /// Makes only the build-receipt write fail, on the real store and the real file: a BEFORE trigger
+    /// that aborts any INSERT or UPDATE of the reported_build_v1 row and nothing else (Codex, #1887).
+    /// </summary>
+    private void InjectReceiptFailure()
+    {
+        using var conn = new SqliteConnection($"Data Source={_dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TRIGGER fail_reported_build_insert BEFORE INSERT ON agent_state
+            WHEN NEW.key = 'reported_build_v1'
+            BEGIN SELECT RAISE(ABORT, 'injected receipt failure'); END;
+            CREATE TRIGGER fail_reported_build_update BEFORE UPDATE ON agent_state
+            WHEN NEW.key = 'reported_build_v1'
+            BEGIN SELECT RAISE(ABORT, 'injected receipt failure'); END;
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public async Task AReceiptWriteFailureDoesNotHoldBackTheUsageAcknowledgment()
+    {
+        // Codex, #1887: the optional receipt used to be written before ClearPendingUsageBatch and without
+        // a guard, so a failing receipt write left an accepted usage window pending for resend. Mutant:
+        // restore that order without the try/catch - UploadOnce throws here and the window stays queued.
+        using var store = OpenStore();
+        InjectReceiptFailure();
+        var now = new DateTime(2026, 12, 13, 10, 5, 0, DateTimeKind.Utc);
+        store.AddAppMinutes("roblox", 4, "2026-12-13",
+            new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 13, 10, 4, 0, DateTimeKind.Utc));
+
+        var api = new FakeApi();
+        var uploader = new TelemetryUploader(NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-1" }, utcClock: () => now);
+
+        await uploader.UploadOnce(CancellationToken.None);   // must not throw on the failed receipt write
+
+        Assert.Single(api.Sent);
+        Assert.Single(api.Sent[0].UsageWindows!);
+        Assert.Null(store.LastReportedBuild());           // the receipt write failed...
+        Assert.True(uploader.ShouldReportOnStart());      // ...so the build stays retryable
+
+        // The accepted window is acknowledged: the next POST is a heartbeat with no windows.
+        await uploader.UploadOnce(CancellationToken.None);
+        Assert.Equal(2, api.Sent.Count);
+        Assert.Null(api.Sent[1].UsageWindows);
+    }
+
+    [Fact]
+    public async Task AFailedPostStillRetainsItsBatch()
+    {
+        // The other half of the same contract: a failed POST must keep the sealed batch for replay, and
+        // must not record the build either.
+        using var store = OpenStore();
+        var now = new DateTime(2026, 12, 13, 10, 5, 0, DateTimeKind.Utc);
+        store.AddAppMinutes("roblox", 4, "2026-12-13",
+            new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 13, 10, 4, 0, DateTimeKind.Utc));
+
+        var api = new FakeApi { Ok = false };
+        var uploader = new TelemetryUploader(NullLogger<TelemetryUploader>.Instance, store, api,
+            new AgentConfig { DeviceId = "dev-1" }, utcClock: () => now);
+
+        await uploader.UploadOnce(CancellationToken.None);
+        var first = Assert.Single(api.Sent[0].UsageWindows!);
+        Assert.Null(store.LastReportedBuild());
+
+        api.Ok = true;
+        await uploader.UploadOnce(CancellationToken.None);
+        var replay = Assert.Single(api.Sent[1].UsageWindows!);
+        Assert.Equal(first.WindowId, replay.WindowId);
     }
 
     public void Dispose()

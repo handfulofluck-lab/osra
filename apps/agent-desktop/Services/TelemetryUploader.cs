@@ -38,20 +38,18 @@ public sealed class TelemetryUploader : BackgroundService
     {
         // ADR-0060 (#1686): a freshly updated agent reports at once rather than at the first 5-minute
         // tick. The header already rides the first request that happens, but a quiet device makes none.
-        if (ShouldReportOnStart())
+        // The whole check sits inside the guard: reading the build name must not take the worker down.
+        try
         {
-            try
-            {
-                await UploadOnce(stoppingToken);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "TelemetryUploader start report failed");
-            }
+            if (ShouldReportOnStart()) await UploadOnce(stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "TelemetryUploader start report failed");
         }
 
         using var timer = new PeriodicTimer(UploadInterval);
@@ -118,16 +116,25 @@ public sealed class TelemetryUploader : BackgroundService
             return;
         }
 
-        // The server has now seen this build (the header rode the POST). Recorded only after a 2xx, so a
-        // failed start report is retried rather than remembered as done.
-        if (DesktopClientIdentity.Header is { } reportedBuild) _store.RecordReportedBuild(reportedBuild);
-
         // Clear the sealed usage batch immediately after /telemetry 2xx so an /activity failure
         // never re-posts already-committed usage windows; url_log rows stay buffered until
         // /activity also succeeds.
         if (sealedWindows.Count > 0)
         {
             _store.ClearPendingUsageBatch();
+        }
+
+        // The server has now seen this build (the header rode the POST). The receipt is optional and
+        // runs after the usage acknowledgment, in its own guard: a failure to record it must never
+        // leave an accepted batch pending for resend, and must leave the build retryable on the next
+        // start (Codex, #1887). Normal usage-store failures are not swallowed — only this write.
+        try
+        {
+            if (DesktopClientIdentity.Header is { } reportedBuild) _store.RecordReportedBuild(reportedBuild);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "could not record the reported build; the next start retries it");
         }
 
         // Drain any remaining >14-window backlog (bounded to MaxDrainBatchesPerFlush total POSTs).
