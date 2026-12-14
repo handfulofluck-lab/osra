@@ -45,8 +45,12 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     /// </summary>
     private readonly AppInstallReporter? _installs;
 
-    /// <summary>#1722 review: reassembles a chunked per-user inventory; nothing is applied until complete.</summary>
-    private readonly UserInstallAssembler _userInstallAssembler = new();
+    /// <summary>
+    /// #1722 review: reassembles a chunked per-user inventory, one per connected session so two live
+    /// sessions cannot discard each other's half-received transfer. Cleared when the session's slot is
+    /// replaced or dropped.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, UserInstallAssembler> _userAssemblers = new();
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
@@ -126,6 +130,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     {
                         existing.Dispose();
                         _slots.Remove(session.SessionId);
+                        // A reconnect starts a fresh transfer: a half-received one from the old
+                        // connection must not complete with the new session's parts.
+                        ForgetSession(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock);
                     if (pending is not null)
@@ -225,6 +232,13 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         Metadata = new Dictionary<string, object> { ["type"] = type },
     });
 
+    /// <summary>The transfer assembler for one connected session. Internal so the lifecycle has rows.</summary>
+    internal UserInstallAssembler AssemblerFor(int sessionId) =>
+        _userAssemblers.GetOrAdd(sessionId, _ => new UserInstallAssembler());
+
+    /// <summary>Drops a session's half-received transfer; called when its slot ends or is replaced.</summary>
+    internal void ForgetSession(int sessionId) => _userAssemblers.TryRemove(sessionId, out _);
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
@@ -267,7 +281,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     var transferId = inventory.TryGetProperty("transferId", out var transferElement) ? transferElement.GetString() : null;
                     var part = inventory.TryGetProperty("part", out var partElement) ? partElement.GetInt32() : 0;
                     var parts = inventory.TryGetProperty("parts", out var partsElement) ? partsElement.GetInt32() : 0;
-                    var complete = _userInstallAssembler.Add(transferId, part, parts, session, at, apps);
+                    var complete = AssemblerFor(sessionId).Add(transferId, part, parts, session, at, apps);
                     if (complete is not null)
                     {
                         // A validated, complete transfer is a complete read by construction: the tray sends

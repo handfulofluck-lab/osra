@@ -59,14 +59,22 @@ public sealed record UserInstallsComplete(IReadOnlyList<InstalledApp> Apps, int 
 /// </summary>
 public sealed class UserInstallAssembler
 {
+    /// <summary>Bound on the whole transfer, across parts, so a peer cannot grow the map without limit.</summary>
+    public const int MaxTotalApps = 5_000;
+
     private string? _transferId;
     private int _parts;
     private int _session;
+    private int _totalApps;
     private DateTimeOffset _at;
     private Dictionary<int, IReadOnlyList<InstalledApp>> _received = new();
 
     /// <summary>
     /// Adds one part. Returns the complete inventory when this part completes the transfer, else null.
+    ///
+    /// An identical part arriving twice is idempotent. A part index arriving with different content means
+    /// the sender and receiver disagree about the transfer, so the whole transfer is dropped rather than
+    /// stitched from two versions of the same snapshot.
     /// </summary>
     public UserInstallsComplete? Add(
         string? transferId,
@@ -84,19 +92,55 @@ public sealed class UserInstallAssembler
             _transferId = transferId;
             _parts = parts;
             _session = session;
+            _totalApps = 0;
             _received = new Dictionary<int, IReadOnlyList<InstalledApp>>();
+        }
+        if (_received.TryGetValue(part, out var prior))
+        {
+            if (Same(prior, apps)) return null;
+            Reset();
+            return null;
+        }
+        if (_totalApps + apps.Count > MaxTotalApps)
+        {
+            Reset();
+            return null;
         }
         _at = at;
         _received[part] = apps;
+        _totalApps += apps.Count;
         if (_received.Count != _parts) return null;
-        var all = new List<InstalledApp>();
+        var all = new List<InstalledApp>(_totalApps);
         for (var i = 0; i < _parts; i++)
         {
             if (!_received.TryGetValue(i, out var chunk)) return null;
             all.AddRange(chunk);
         }
-        _received.Clear();
-        _transferId = null;
+        Reset();
         return new UserInstallsComplete(all, session, _at);
+    }
+
+    private void Reset()
+    {
+        _transferId = null;
+        _parts = 0;
+        _session = 0;
+        _totalApps = 0;
+        _received = new Dictionary<int, IReadOnlyList<InstalledApp>>();
+    }
+
+    private static bool Same(IReadOnlyList<InstalledApp> a, IReadOnlyList<InstalledApp> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i].Id, b[i].Id, StringComparison.Ordinal) ||
+                !string.Equals(a[i].Label, b[i].Label, StringComparison.Ordinal) ||
+                !string.Equals(a[i].InstallPath, b[i].InstallPath, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }

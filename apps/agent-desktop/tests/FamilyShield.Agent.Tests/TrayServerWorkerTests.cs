@@ -134,6 +134,78 @@ public sealed class TrayServerWorkerTests
         }
     }
 
+    /// <summary>A worker with the minimum fakes, for the per-session transfer lifecycle rows.</summary>
+    private static TrayServerWorker NewWorker(out LocalRuleStore store, out string directory)
+    {
+        directory = Path.Combine(Path.GetTempPath(), "osra-tray-worker-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
+        return new TrayServerWorker(
+            new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
+            NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+            new ApiClient(new HttpClient(), new AgentConfig()), new AgentConfig(), new TrayServerEvents(),
+            new FakeProcessRegistry(42));
+    }
+
+    [Fact]
+    public void TwoInterleavedSessionsKeepTheirOwnTransfers()
+    {
+        // Codex #1722: one shared assembler let two live sessions discard each other's in-progress
+        // snapshot. Mutant: a single assembler field - session 2's complete transfer would reset
+        // session 1's half-received one, and the second Add for session 1 would never complete.
+        var worker = NewWorker(out var store, out var directory);
+        try
+        {
+            var at = new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+            var one = worker.AssemblerFor(1);
+            var two = worker.AssemblerFor(2);
+            Assert.NotSame(one, two);
+
+            Assert.Null(one.Add("t-1", 0, 2, 1, at, new[] { new InstalledApp("{a1}", "A1") }));
+            var completeTwo = two.Add("t-2", 0, 1, 2, at, new[] { new InstalledApp("{b1}", "B1") });
+            Assert.NotNull(completeTwo);
+            var completeOne = one.Add("t-1", 1, 2, 1, at, new[] { new InstalledApp("{a2}", "A2") });
+            Assert.NotNull(completeOne);
+            Assert.Equal(new[] { "{a1}", "{a2}" }, completeOne!.Apps.Select(app => app.Id));
+        }
+        finally
+        {
+            worker.Dispose();
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void ADisconnectDropsAHalfReceivedTransfer()
+    {
+        // Mutant: keep the assembler when the slot ends. A reconnect would then complete a snapshot that
+        // mixes the old connection's parts with the new one's.
+        var worker = NewWorker(out var store, out var directory);
+        try
+        {
+            var at = new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+            var before = worker.AssemblerFor(3);
+            Assert.Null(before.Add("t-3", 0, 2, 3, at, new[] { new InstalledApp("{c1}", "C1") }));
+
+            worker.ForgetSession(3);   // the slot ended, or was replaced on reconnect
+
+            var after = worker.AssemblerFor(3);
+            Assert.NotSame(before, after);
+            Assert.Null(after.Add("t-3", 1, 2, 3, at, new[] { new InstalledApp("{c2}", "C2") }));
+            var complete = after.Add("t-3", 0, 2, 3, at, new[] { new InstalledApp("{c1}", "C1") });
+            Assert.NotNull(complete);
+            Assert.Equal(new[] { "{c1}", "{c2}" }, complete!.Apps.Select(app => app.Id).OrderBy(id => id));
+        }
+        finally
+        {
+            worker.Dispose();
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (IOException) { }
+        }
+    }
+
     private sealed class FakeSessions(IReadOnlyList<InteractiveSession> sessions) : IInteractiveSessionSource
     {
         public IReadOnlyList<InteractiveSession> List() => sessions;

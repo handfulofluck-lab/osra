@@ -104,6 +104,42 @@ public sealed class UserInstallTransferTests
     }
 
     [Fact]
+    public void AnExactDuplicatePartIsIdempotentAndAConflictingOneDropsTheTransfer()
+    {
+        // Duplicate delivery is normal on a retried transfer; a *different* body for the same part index
+        // means the two sides disagree, and stitching them would mix two snapshots.
+        var at = new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+        var assembler = new UserInstallAssembler();
+        var p0 = new[] { new InstalledApp("{a1}", "A1") };
+        var p1 = new[] { new InstalledApp("{a2}", "A2") };
+
+        Assert.Null(assembler.Add("t", 0, 2, 1, at, p0));
+        Assert.Null(assembler.Add("t", 0, 2, 1, at, p0));   // exact duplicate: still waiting for part 1
+        var complete = assembler.Add("t", 1, 2, 1, at, p1);
+        Assert.NotNull(complete);
+        Assert.Equal(2, complete!.Apps.Count);
+
+        Assert.Null(assembler.Add("t2", 0, 2, 1, at, p0));
+        Assert.Null(assembler.Add("t2", 0, 2, 1, at, new[] { new InstalledApp("{evil}", "Evil") }));
+        Assert.Null(assembler.Add("t2", 1, 2, 1, at, p1));   // the transfer was dropped, not stitched
+    }
+
+    [Fact]
+    public void ATransferOverTheTotalBoundIsDropped()
+    {
+        // Bound on the whole transfer, not just one part: parts add up.
+        var at = new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+        var assembler = new UserInstallAssembler();
+        var big = LargeInventory(UserInstallAssembler.MaxTotalApps / 2 + 100);
+
+        Assert.Null(assembler.Add("big", 0, 2, 1, at, big.Take(big.Count).ToList()));
+        Assert.Null(assembler.Add("big", 1, 2, 1, at, big));
+        // Dropped: the two parts no longer complete anything.
+        Assert.Null(assembler.Add("big", 0, 2, 1, at, big));
+        Assert.NotNull(assembler.Add("small", 0, 1, 1, at, new[] { new InstalledApp("{ok}", "OK") }));
+    }
+
+    [Fact]
     public void AnEmptyInventoryIsOneEmptyPart()
     {
         // "Nothing is installed" is a complete snapshot and must be sent as one, not as zero parts.
