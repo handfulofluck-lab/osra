@@ -142,7 +142,8 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
  * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
  */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
-  const ruleSet = agentSchoolHours(agentBedtime(input));
+  const ruleSet = { ...agentSchoolHours(agentBedtime(input)) };
+  delete ruleSet.socialMonitoringOrigin;
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
@@ -224,6 +225,9 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      */
     siteNames: siteNamesEnabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),
+    socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
+      ? "seeded"
+      : row.socialMonitoringOrigin === "submitted" ? "submitted" : "unknown",
     contactAllowlist: (row.contactAllowlist as string[]) ?? [],
     updatedAt: row.updatedAt,
     // Issue #475: the version the parent app compares against what the device has applied. Older rows
