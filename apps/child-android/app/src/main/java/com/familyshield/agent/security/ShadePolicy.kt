@@ -92,7 +92,7 @@ object ShadePolicy {
      * and every later one were still refused, so the dismiss action never registers in that state. osra-security#161
      * refuses a global BACK (Android picks its recipient at dispatch). The last step is node-scoped instead: after a
      * refused post-re-sync dismissal, with every veto still clear and Lock showing, perform ACTION_COLLAPSE on the
-     * panel container inside SystemUI's focused window ([isPanelCollapseTarget]), found in one fresh read.
+     * marked panel inside SystemUI's focused window ([isPanelCollapseTarget]), found in one fresh read.
      */
     fun shouldCollapseShadeNode(dismissRefused: Boolean, vetoesClear: Boolean, lockShowing: Boolean): Boolean =
         dismissRefused && vetoesClear && lockShowing
@@ -101,11 +101,20 @@ object ShadePolicy {
     const val MIN_COLLAPSE_AREA_PCT = 50
 
     /**
-     * The collapse target is a SystemUI node that offers ACTION_COLLAPSE and covers at least [MIN_COLLAPSE_AREA_PCT]
-     * of the window: the panel container, not an expanded notification group.
+     * osra-security#161: the reviewed, stable identity of SystemUI's notification panel (AOSP `NotificationPanelView`,
+     * `status_bar_expanded.xml`). A build that names its panel differently has no marker here, and the collapse is
+     * skipped.
      */
-    fun isPanelCollapseTarget(offersCollapse: Boolean, areaPctOfWindow: Int, packageName: String?): Boolean =
-        offersCollapse && areaPctOfWindow >= MIN_COLLAPSE_AREA_PCT && packageName == SHADE_PACKAGE
+    val PANEL_MARKER_IDS: Set<String> = setOf("com.android.systemui:id/notification_panel")
+
+    fun isPanelMarker(viewIdResourceName: String?): Boolean = viewIdResourceName != null && viewIdResourceName in PANEL_MARKER_IDS
+
+    /**
+     * The collapse target is the marked panel ([isPanelMarker]) inside SystemUI, offering ACTION_COLLAPSE, covering at
+     * least [MIN_COLLAPSE_AREA_PCT] of the window. Package, action and size alone never qualify a node.
+     */
+    fun isPanelCollapseTarget(isMarkedPanel: Boolean, offersCollapse: Boolean, areaPctOfWindow: Int, packageName: String?): Boolean =
+        isMarkedPanel && offersCollapse && areaPctOfWindow >= MIN_COLLAPSE_AREA_PCT && packageName == SHADE_PACKAGE
 
     /** osra-security#163: a missing service or failed read (null) counts as a locked keyguard. */
     fun keyguardLockedOrUnknown(read: Boolean?): Boolean = read != false

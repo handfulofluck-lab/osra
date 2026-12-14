@@ -1648,15 +1648,18 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /**
      * #741 AL01 E06 / osra-security#161: one fresh read of the focused window. Only when it is SystemUI's system-type
-     * window, walk at most [ShadePolicy.MAX_COLLAPSE_SCAN_NODES] nodes breadth-first for a node that offers
-     * ACTION_COLLAPSE and covers at least [ShadePolicy.MIN_COLLAPSE_AREA_PCT] of the window (the panel container,
-     * not a notification group), and perform the action on that node. Returns a numeric trace entry only.
+     * window, search breadth-first for the node whose view id is a reviewed panel marker
+     * ([ShadePolicy.PANEL_MARKER_IDS]); an unknown marker skips the action. The collapse runs on that node alone, and
+     * only if it offers ACTION_COLLAPSE and covers at least [ShadePolicy.MIN_COLLAPSE_AREA_PCT] of the window. Every
+     * acquired handle (root, visited and queued) counts against [ShadePolicy.MAX_COLLAPSE_SCAN_NODES] and is recycled
+     * in one `finally`. Returns a numeric/boolean trace entry only.
      */
     private fun collapseShadePanelNode(): String {
         val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull() ?: return "collapse=noWindow"
-        val root = runCatching { focused.root }.getOrNull() ?: return "collapse=noRoot"
-        val visited = ArrayList<AccessibilityNodeInfo>()
+        val acquired = ArrayList<AccessibilityNodeInfo>()
         try {
+            val root = runCatching { focused.root }.getOrNull() ?: return "collapse=noRoot"
+            acquired.add(root)
             val isShade = runCatching {
                 ShadePolicy.isFocusedShadeWindow(
                     focused.type == AccessibilityWindowInfo.TYPE_SYSTEM,
@@ -1667,35 +1670,39 @@ class AccessibilityMonitorService : AccessibilityService() {
             val window = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
             val windowArea = (window.width().toLong() * window.height()).coerceAtLeast(1L)
             val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-            var offered = 0
-            var target: AccessibilityNodeInfo? = null
-            while (queue.isNotEmpty() && visited.size < ShadePolicy.MAX_COLLAPSE_SCAN_NODES && target == null) {
+            var panel: AccessibilityNodeInfo? = null
+            while (queue.isNotEmpty() && panel == null) {
                 val node = queue.removeFirst()
-                visited.add(node)
-                val offers = runCatching {
-                    node.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id }
-                }.getOrDefault(false)
-                if (offers) offered += 1
-                val box = android.graphics.Rect().also { runCatching { node.getBoundsInScreen(it) } }
-                val areaPct = (box.width().toLong() * box.height() * 100 / windowArea).toInt()
-                val pkg = runCatching { node.packageName?.toString() }.getOrNull()
-                if (ShadePolicy.isPanelCollapseTarget(offers, areaPct, pkg)) {
-                    target = node
-                } else {
-                    for (i in 0 until runCatching { node.childCount }.getOrDefault(0)) {
-                        runCatching { node.getChild(i) }.getOrNull()?.let { queue.add(it) }
+                val id = runCatching { node.viewIdResourceName }.getOrNull()
+                if (ShadePolicy.isPanelMarker(id)) {
+                    panel = node
+                    break
+                }
+                val kids = runCatching { node.childCount }.getOrDefault(0)
+                for (i in 0 until kids) {
+                    if (acquired.size >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break
+                    runCatching { node.getChild(i) }.getOrNull()?.let {
+                        acquired.add(it)
+                        queue.add(it)
                     }
                 }
             }
-            queue.forEach { runCatching { it.recycle() } }
-            val done = target?.let { node ->
-                runCatching {
-                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)
-                }.getOrDefault(false)
+            val target = panel ?: return "collapse=noMarker scanned=${acquired.size}"
+            val offers = runCatching {
+                target.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id }
+            }.getOrDefault(false)
+            val box = android.graphics.Rect().also { runCatching { target.getBoundsInScreen(it) } }
+            val areaPct = (box.width().toLong() * box.height() * 100 / windowArea).toInt()
+            val pkg = runCatching { target.packageName?.toString() }.getOrNull()
+            if (!ShadePolicy.isPanelCollapseTarget(true, offers, areaPct, pkg)) {
+                return "collapse=notTarget offers=$offers areaPct=$areaPct scanned=${acquired.size}"
             }
-            return "collapse=$done offered=$offered scanned=${visited.size}"
+            val done = runCatching {
+                target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)
+            }.getOrDefault(false)
+            return "collapse=$done scanned=${acquired.size}"
         } finally {
-            visited.forEach { runCatching { it.recycle() } }
+            acquired.forEach { runCatching { it.recycle() } }
         }
     }
 
@@ -1708,8 +1715,11 @@ class AccessibilityMonitorService : AccessibilityService() {
         val bounds = android.graphics.Rect().also { focused.getBoundsInScreen(it) }
         val screen = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val root = focused.root
-        val kids = root?.childCount ?: -1
-        runCatching { root?.recycle() }
+        val kids = try {
+            root?.childCount ?: -1
+        } finally {
+            runCatching { root?.recycle() }
+        }
         "heightPct=${bounds.height() * 100 / screen} kids=$kids"
     }.getOrDefault("facts=unreadable")
 
