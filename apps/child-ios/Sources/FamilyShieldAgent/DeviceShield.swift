@@ -120,20 +120,17 @@ public struct LiveDeviceShield: DeviceShielding {
         let store = set.store
         store.shield.applicationCategories = .all(except: exceptions)
         store.shield.webDomainCategories = .all()
-        if set == .internet {
-            // The domain-category shield alone leaves uncategorised sites open in Safari. The web filter closes
-            // that gap; it filters WebKit traffic, which is the honest meaning of "Pause internet" on iOS.
-            // #1811 (#617 7690918085): Pause and Pause Internet block helpline websites too — no `.all(except:)`
-            // helpline exemption. Phone calls stay reachable via `applicationCategories` essential-app exemptions.
-            store.webContent.blockedByFilter = .all()
-        }
+        // #1811 (#617 7690918085): apply WebKit `blockedByFilter = .all()` on BOTH `.lock` (`lock`/`pause`)
+        // and `.internet` (`pause_internet`) stores so uncategorized websites — including helplines — are
+        // blocked under every pause mode with zero `.all(except:)` helpline exemptions. Each `ShieldSet`
+        // writes to its own named `ManagedSettingsStore` (`osraLock` vs `osraPauseInternet`) so clearing
+        // one never disturbs the other, while Phone calls stay open via `applicationCategories` exemptions.
+        store.webContent.blockedByFilter = .all()
         // `ManagedSettingsStore` writes do not throw, so the only honest ack is a read-back. A store that did
-        // not take the policy reports the failure rather than claiming a lock the child never saw. Both shield
-        // halves must read back, and the internet pause must also prove its web filter took.
-        let webApplied = set != .internet || store.webContent.blockedByFilter != nil
+        // not take the policy reports the failure rather than claiming a lock the child never saw.
         let applied = store.shield.applicationCategories != nil
             && store.shield.webDomainCategories != nil
-            && webApplied
+            && store.webContent.blockedByFilter != nil
         guard applied else { return .failed("shield_not_applied") }
         return phoneMissing ? .appliedWithNote("phone_exception_missing") : .applied
     }
@@ -142,10 +139,9 @@ public struct LiveDeviceShield: DeviceShielding {
         let store = set.store
         store.clearAllSettings()
         // Clears every field of this store only; the child's own rules and the other store are untouched.
-        let webCleared = set != .internet || store.webContent.blockedByFilter == nil
         let cleared = store.shield.applicationCategories == nil
             && store.shield.webDomainCategories == nil
-            && webCleared
+            && store.webContent.blockedByFilter == nil
         // The safety interval stops only once the readback proves the store is clear (Codex, #1275): a failed
         // clear keeps the automatic lift as the way out.
         guard cleared else { return .failed("shield_still_applied") }

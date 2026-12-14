@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -147,16 +148,52 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         }
     }
 
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<(string Formatted, List<(string Key, string Value)> Properties)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var props = new List<(string Key, string Value)>();
+            if (state is IEnumerable<KeyValuePair<string, object?>> kvs)
+            {
+                foreach (var kv in kvs)
+                {
+                    props.Add((kv.Key, kv.Value?.ToString() ?? string.Empty));
+                }
+            }
+            Entries.Add((formatter(state, exception), props));
+        }
+    }
+
     // Mutants (#1811 / #617 7690918085):
     // - Check MatchHelpline before PauseGate → helpline returns AllowHelpline and posts alert while paused.
-    // - Log helpline URL via _store.LogUrl during PauseGate → unuploaded telemetry contains helpline URL.
+    // - Consult AllowedDomains before blocking matched helplines while paused → allowed helpline returns ContinueToWebFilter.
+    // - Log helpline host via _log.LogInformation or _store.LogUrl while paused → logger/history assertions fail.
     [Fact]
-    public async Task WebFilterProxyBlocksHelplinesDuringPauseInternetWithZeroAlertsAndZeroUrlLog()
+    public async Task WebFilterProxyBlocksHelplinesDuringPauseInternetWithZeroAlertsZeroLogsAndZeroUrlLog()
     {
         var dbPath = Path.Combine(_tempDir, "proxy-paused-blocks-helplines.db");
         var statusPath = Path.Combine(_tempDir, "proxy-paused-status.json");
         using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
         store.SetPaused(true);
+        store.Sync(new RuleSetDto
+        {
+            WebFilter = new WebFilterRuleDto
+            {
+                // Even if a helpline host is explicitly listed in AllowedDomains, Pause must still block it,
+                // while an ordinary unrelated allowed host remains reachable during Pause.
+                AllowedDomains = ["988lifeline.org", "allowed-school.example"],
+            },
+        });
         store.SyncBlocklists(new BlocklistPackDto
         {
             Version = 2,
@@ -188,10 +225,11 @@ public sealed class HelplinePolicy1811Tests : IDisposable
             DeviceJwt = "test-token",
         };
         var fakeApi = new CapturingApiClient(config);
-        var proxy = new WebFilterProxy(NullLogger<WebFilterProxy>.Instance, store, fakeApi, config);
+        var logger = new RecordingLogger<WebFilterProxy>();
+        var proxy = new WebFilterProxy(logger, store, fakeApi, config);
         var day1 = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
 
-        // 1. Helpline websites are BLOCKED during Pause Internet with 0 helpline alerts and 0 URL log.
+        // 1. Helpline WITH explicit AllowedDomains entry during Pause: still BLOCKED, 0 alerts, 0 URL log, 0 destination logs.
         var (rCrisis, tCrisis) = proxy.EvaluateHelplineOrPause(
             "chat.988lifeline.org",
             "https://chat.988lifeline.org/private-room?session=secret",
@@ -199,6 +237,7 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         await tCrisis;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rCrisis);
 
+        // 2. Helpline WITHOUT AllowedDomains entry during Pause: BLOCKED, 0 alerts, 0 URL log, 0 destination logs.
         var (rAbuse, tAbuse) = proxy.EvaluateHelplineOrPause(
             "www.childline.org.uk",
             "https://www.childline.org.uk/get-support/counsellor",
@@ -207,17 +246,36 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rAbuse);
         Assert.Empty(fakeApi.PostedAlerts);
         Assert.Empty(store.GetUnuploadedTelemetry().Urls);
+        foreach (var (formatted, props) in logger.Entries)
+        {
+            Assert.DoesNotContain("988lifeline", formatted, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("childline", formatted, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("private-room", formatted, StringComparison.OrdinalIgnoreCase);
+            Assert.All(props, p =>
+            {
+                Assert.DoesNotContain("988lifeline", p.Value, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("childline", p.Value, StringComparison.OrdinalIgnoreCase);
+            });
+        }
 
-        // 2. Control: ordinary site during Pause Internet is also blocked and logged.
+        // 3. Control: ordinary unrelated host in AllowedDomains still continues during Pause.
+        var (rAllowed, tAllowed) = proxy.EvaluateHelplineOrPause(
+            "portal.allowed-school.example",
+            "https://portal.allowed-school.example/homework",
+            day1.AddMinutes(2));
+        await tAllowed;
+        Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.ContinueToWebFilter, rAllowed);
+
+        // 4. Control: ordinary unallowed site during Pause Internet is blocked and logged.
         var (rOrdinary, tOrdinary) = proxy.EvaluateHelplineOrPause(
             "example.com",
             "https://example.com/page",
-            day1.AddMinutes(2));
+            day1.AddMinutes(3));
         await tOrdinary;
         Assert.Equal(WebFilterProxy.HelplineOrPauseOutcome.BlockPaused, rOrdinary);
         Assert.Single(store.GetUnuploadedTelemetry().Urls);
 
-        // 3. Once Pause Internet ends, helpline stays open and sends its deduped alert.
+        // 5. Once Pause Internet ends, helpline stays open and sends its deduped alert.
         store.SetPaused(false);
         var (rResumed, tResumed) = proxy.EvaluateHelplineOrPause(
             "988lifeline.org",

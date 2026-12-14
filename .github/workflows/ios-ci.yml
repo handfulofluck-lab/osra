@@ -205,7 +205,7 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testNothingButTheDailyLimitAloneDerivesATimeRequest",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
-              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
               # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
               "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",

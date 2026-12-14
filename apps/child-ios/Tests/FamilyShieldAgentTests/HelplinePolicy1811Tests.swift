@@ -26,6 +26,15 @@ final class HelplinePolicy1811Tests: XCTestCase {
     }
 
     func testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites() throws {
+        // 1. Pin both command routes and independent store clearing (`pause` -> `.lock`, `pause_internet` -> `.internet`).
+        XCTAssertEqual(CommandAction.forType("pause"), .shield(.lock))
+        XCTAssertEqual(CommandAction.forType("resume"), .unshield(.lock))
+        XCTAssertEqual(CommandAction.forType("lock"), .shield(.lock))
+        XCTAssertEqual(CommandAction.forType("unlock"), .unshield(.lock))
+        XCTAssertEqual(CommandAction.forType("pause_internet"), .shield(.internet))
+        XCTAssertEqual(CommandAction.forType("resume_internet"), .unshield(.internet))
+        XCTAssertNotEqual(ShieldSet.lock.rawValue, ShieldSet.internet.rawValue)
+
         let testFile = URL(fileURLWithPath: #filePath)
         let repoChildIos = testFile
             .deletingLastPathComponent() // FamilyShieldAgentTests
@@ -35,14 +44,19 @@ final class HelplinePolicy1811Tests: XCTestCase {
             .appendingPathComponent("Sources/FamilyShieldAgent/DeviceShield.swift")
         let source = try String(contentsOf: shieldPath, encoding: .utf8)
 
-        // Pause / Lock / Pause Internet must block all web domains with zero helpline exemptions.
+        // 2. Both `.lock` (Lock/Pause) and `.internet` (Pause Internet) unconditionally set
+        //    webDomainCategories = .all() and webContent.blockedByFilter = .all() with zero helpline exemptions,
+        //    and read back webContent.blockedByFilter on both shield and unshield.
         XCTAssertTrue(source.contains("store.shield.webDomainCategories = .all()"))
         XCTAssertTrue(source.contains("store.webContent.blockedByFilter = .all()"))
+        XCTAssertFalse(source.contains("if set == .internet"))
         XCTAssertFalse(source.contains("store.webContent.blockedByFilter = helplineDomains"))
         XCTAssertFalse(source.contains("pauseInternetExceptions"))
         XCTAssertFalse(source.contains("webDomainCategories = .all(except:"))
+        XCTAssertTrue(source.contains("&& store.webContent.blockedByFilter != nil"))
+        XCTAssertTrue(source.contains("&& store.webContent.blockedByFilter == nil"))
 
-        // Calls remain open: Phone bundle ID stays in essentialApps exempted from applicationCategories.
+        // 3. Calls remain open: Phone bundle ID stays in essentialApps exempted from applicationCategories.
         XCTAssertTrue(ShieldPolicy.essentialApps.contains("com.apple.mobilephone"))
         XCTAssertTrue(source.contains("store.shield.applicationCategories = .all(except: exceptions)"))
     }
