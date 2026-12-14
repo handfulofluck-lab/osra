@@ -185,7 +185,8 @@ class LockEscapeInstrumentedTest {
                     "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
                     "lockActive=${LockState.isActive(app)}, " +
                     "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
-                    "focus=[$focusDump], shade=[$shadeDump])",
+                    "focus=[$focusDump], shade=[$shadeDump], " +
+                    "serviceShadeTrace=[${com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()}])",
             )
         }
         assertTrue("LockState must stay active after notification shade", LockState.isActive(app))

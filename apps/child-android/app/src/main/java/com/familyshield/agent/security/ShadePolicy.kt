@@ -56,4 +56,14 @@ object ShadePolicy {
         if (eventPkg == SHADE_PACKAGE) eventClass else null
 
     fun shouldRecheck(locked: Boolean, callRinging: Boolean): Boolean = locked && !callRinging
+
+    /** #741 AL01: state-checked dismissals after the FINAL pulse, per shade episode (about 8 s more). */
+    const val MAX_SHADE_FOLLOWUPS = 8
+
+    /**
+     * After the fixed pulses, dismiss again only while the shade still holds focus, Lock is on, no call
+     * is ringing, and the episode's budget is not spent. The budget keeps it bounded, never a loop.
+     */
+    fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
+        shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
 }
