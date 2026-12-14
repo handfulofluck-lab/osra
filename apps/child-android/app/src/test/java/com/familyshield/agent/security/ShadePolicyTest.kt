@@ -496,6 +496,102 @@ class ShadePolicyTest {
         assertTrue("original 8-second E06 assertion stays intact", testSrc.contains("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L"))
     }
 
+    @Test
+    fun `AL01 E06 workflow - emulator script preserves Gradle exit status across runner line splitting and logcat states`() {
+        // Mutant M12 (#1902 Codex review 7701667242): split `script:` across multiple lines in
+        // child-android.yml (`script: |`) -> android-emulator-runner runs each line in a fresh shell,
+        // so `$rc` is lost before `exit $rc` and a Gradle exit 17 silently turns into exit 0.
+        val workflow = source(".github/workflows/child-android.yml")
+        val emulatorSection = workflow
+            .substringAfter("name: Run child-escape instrumentation tests on API 34 emulator")
+            .substringBefore("name: Verify non-zero instrumentation test execution")
+        val lines = emulatorSection.lines()
+        val scriptIdx = lines.indexOfFirst { it.trimStart().startsWith("script:") }
+        assertTrue("emulator step must define script:", scriptIdx >= 0)
+        val scriptLine = lines[scriptIdx]
+        val baseIndent = scriptLine.indexOf("script:")
+        val inlineValue = scriptLine.substringAfter("script:").trim()
+        val rawScript = if (inlineValue.isNotEmpty() && inlineValue != "|" && inlineValue != "|-" && inlineValue != ">") {
+            inlineValue
+        } else {
+            lines.drop(scriptIdx + 1)
+                .takeWhile { it.isBlank() || it.indexOfFirst { ch -> !ch.isWhitespace() } > baseIndent }
+                .joinToString("\n")
+        }
+        // Replicate reactivecircus/android-emulator-runner script-parser.ts:4-11 + main.ts:215-228:
+        // split by newline, trim, drop empty, execute each line in its own fresh `sh -c` process.
+        val runnerCommands = rawScript.split(Regex("\\r?\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        assertEquals("workflow script must stay a single runner line so rc stays in one shell", 1, runnerCommands.size)
+
+        val sh = listOf("/bin/sh", "C:\\Program Files\\Git\\bin\\sh.exe", "sh")
+            .firstOrNull { candidate -> candidate == "sh" || File(candidate).isFile }
+            ?: "sh"
+        val tmpDir = java.nio.file.Files.createTempDirectory("e06-workflow-script-test").toFile()
+        try {
+            val gradlew = File(tmpDir, "gradlew").apply {
+                writeText("#!/bin/sh\nexit \"\${FAKE_GRADLE_EXIT:-0}\"\n")
+                setExecutable(true)
+            }
+            File(tmpDir, "adb").apply {
+                writeText(
+                    "#!/bin/sh\n" +
+                        "case \"\${FAKE_ADB_MODE:-present}\" in\n" +
+                        "  present) printf 'I/OsraE06Trace( 1): AL01_E06_TRACE outcome=PASS trace=[1000 trigger:windowState dismissed=true]\\n'; exit 0 ;;\n" +
+                        "  absent) exit 0 ;;\n" +
+                        "  fail) exit 2 ;;\n" +
+                        "esac\n",
+                )
+                setExecutable(true)
+            }
+            assertTrue(gradlew.isFile)
+
+            fun runAsEmulatorRunner(gradleExit: Int, adbMode: String): Pair<Int, String> {
+                val out = StringBuilder()
+                for (cmd in runnerCommands) {
+                    val pb = ProcessBuilder(sh, "-c", cmd).directory(tmpDir).redirectErrorStream(true)
+                    val env = pb.environment()
+                    val existingPath = env["PATH"] ?: env["Path"] ?: ""
+                    val tmpPosix = tmpDir.absolutePath.replace('\\', '/')
+                    env["PATH"] = "$tmpPosix:$existingPath"
+                    env["FAKE_GRADLE_EXIT"] = gradleExit.toString()
+                    env["FAKE_ADB_MODE"] = adbMode
+                    val proc = pb.start()
+                    out.append(proc.inputStream.bufferedReader().readText())
+                    val code = proc.waitFor()
+                    if (code != 0) return code to out.toString()
+                }
+                return 0 to out.toString()
+            }
+
+            for (gradleExit in listOf(0, 17)) {
+                for (adbMode in listOf("present", "absent", "fail")) {
+                    val (exitCode, stdout) = runAsEmulatorRunner(gradleExit, adbMode)
+                    assertEquals(
+                        "gradleExit=$gradleExit adbMode=$adbMode must preserve exact exit status; out=$stdout",
+                        gradleExit,
+                        exitCode,
+                    )
+                    if (adbMode == "present") {
+                        assertTrue(
+                            "trace must survive stdout for gradleExit=$gradleExit; out=$stdout",
+                            stdout.contains("AL01_E06_TRACE outcome=PASS trace=[1000 trigger:windowState dismissed=true]"),
+                        )
+                    } else {
+                        assertFalse(
+                            "no phantom trace when adbMode=$adbMode; out=$stdout",
+                            stdout.contains("AL01_E06_TRACE "),
+                        )
+                    }
+                }
+            }
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+
+        // Verify the XML summary gate stays intact.
+        assertTrue(workflow.contains("if tests < 38 or failures != 0 or errors != 0 or skipped != 0:"))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
