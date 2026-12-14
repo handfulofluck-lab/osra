@@ -14,3 +14,10 @@ data class UpdateProgressReport(
     val lastResult: String,
     val failureCode: String? = null,
 )
+
+internal data class ReadyUpdateCard(
+    val targetVersion: Long,
+    val title: String,
+    val body: String,
+    val buttonLabel: String,
+)

@@ -353,7 +353,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA et de l’accorder.",
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -364,7 +364,7 @@
       }
     }
   },
-  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA et d’accorder l’accès à la localisation.",
+  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
   "@commandRefusedLocationPermission": {
     "placeholders": {
       "command": {
@@ -375,10 +375,12 @@
       }
     }
   },
-  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.",
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
+  "commandRefusedLockScreenIos": "Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».",
+  "commandRefusedLockScreenUnknownDevice": "Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.",
   "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
-  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA sur cet appareil et réessayez.",
-  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.",
+  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.",
   "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
   "@commandRefusedNotSupported": {
     "placeholders": {
@@ -605,7 +607,7 @@
   "commandConsentRevoked": "Consentement retiré",
   "statusConfirmed": "Confirmé par l’appareil",
   "statusDelivered": "Transmis — en attente de confirmation de l’appareil",
-  "statusFailed": "Échec sur l’appareil",
+  "statusFailed": "Non exécuté sur l’appareil",
   "statusExpired": "Expiré avant transmission",
   "statusPending": "En cours — en attente de l’appareil",
   "alertsTitle": "Alertes",
@@ -780,7 +782,7 @@
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
-  "appPickerIosEmptyBody": "Ouvrez OSRA sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
+  "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
   "installedAppsLoadFailed": "Impossible de charger les applications installées. Vérifiez votre connexion et réessayez.",
   "appNoLongerInstalled": "L’application n’est plus installée",
@@ -1049,7 +1051,7 @@
   },
   "pairClaimDenied": "Refusé. Générez un nouveau code pour associer un téléphone.",
   "pairClaimError": "L’opération a échoué. Réessayez.",
-  "pairClaimDataCleared": "Les données d’OSRA ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.",
+  "pairClaimDataCleared": "Les données d’OSRA Kids ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.",
   "appearanceTitle": "Apparence",
   "themeLabel": "Thème",
   "appearanceDesc": "« Système » suit le réglage de cet appareil. « Clair » ou « Sombre » le remplace uniquement pour OSRA.",
@@ -1319,7 +1321,7 @@
   "onboardingLeaveStay": "Rester",
   "onboardingLeaveConfirm": "Se déconnecter",
   "onboardingPairTitle": "Associer son appareil",
-  "onboardingPairIntro": "Ouvrez OSRA sur le téléphone de {childName} et choisissez Associer avec un code.",
+  "onboardingPairIntro": "Ouvrez OSRA Kids sur le téléphone de {childName} et choisissez Associer avec un code.",
   "@onboardingPairIntro": {
     "placeholders": {
       "childName": {
@@ -1377,7 +1379,7 @@
       }
     }
   },
-  "p06GuideBody": "Ouvrez OSRA sur l’appareil de {childName} et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.",
+  "p06GuideBody": "Ouvrez OSRA Kids sur l’appareil de {childName} et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.",
   "@p06GuideBody": {
     "placeholders": {
       "childName": {
@@ -1385,7 +1387,7 @@
       }
     }
   },
-  "p06BatteryWarning": "Ce téléphone peut arrêter OSRA pour économiser la batterie. Autorisez OSRA à fonctionner en arrière-plan.",
+  "p06BatteryWarning": "Ce téléphone peut arrêter OSRA Kids pour économiser la batterie. Autorisez OSRA Kids à fonctionner en arrière-plan.",
   "p06AdminWarning": "Le compte de {childName} sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.",
   "@p06AdminWarning": {
     "placeholders": {
@@ -1804,6 +1806,11 @@
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
   "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
+  "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
+  "alertActionBlockSite": "Bloquer ce site",
+  "alertActionBlockSiteDone": "Bloqué pour {childName}",
+  "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
   "blockedSiteDomainLine": "Site : {domain}",
   "@blockedSiteDomainLine": {
     "placeholders": {
@@ -1827,8 +1834,8 @@
   "@alertCallBypassNote": {
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
-  "alertTitleDataCleared": "Les données d’OSRA ont été effacées sur un téléphone",
-  "alertTitleAppUninstalled": "OSRA a été désinstallé",
+  "alertTitleDataCleared": "Les données d’OSRA Kids ont été effacées sur un téléphone",
+  "alertTitleAppUninstalled": "OSRA Kids a été désinstallé",
   "alertTitleProtectionRemovedForUninstall": "Protection OSRA désactivée",
   "alertTitleVpnDetected": "VPN détecté",
   "alertTitleInstallRequest": "Demande d’installation d’application",
@@ -1960,8 +1967,8 @@
   "grantPrivateDns": "DNS privé",
   "grantBattery": "Batterie : sans restriction",
   "grantUsbDebugging": "Débogage USB désactivé",
-  "grantInstallUpdates": "Autoriser OSRA à installer ses mises à jour",
-  "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.",
+  "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
+  "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",
   "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
@@ -1997,7 +2004,7 @@
   "setupMonitoringIntro": "OSRA vérifie les messages de ces apps pour repérer des signes de harcèlement, de sollicitation à des fins sexuelles ou d’automutilation. OSRA vous avertit si un message est préoccupant. Choisissez les apps à surveiller. Vous pouvez modifier cette sélection dans les règles.",
   "setupMonitoringConsent": "Un extrait de message signalé est conservé pendant 90 jours et une alerte pendant 12 mois. Rien n’est lu à partir d’une application que vous décochez.",
   "setupMonitoringContinue": "Poursuivre",
-  "appRuleHiddenOnIphone": "Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA.",
+  "appRuleHiddenOnIphone": "Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA Kids.",
   "@appRuleHiddenOnIphone": {
     "description": "ADR-0037 decision 3: under a blocked app rule when the child has an iPhone, where a blocked app id is hidden rather than shielded. Arabic is a draft pending Karim's review."
   },
@@ -2016,7 +2023,7 @@
   "alertBodyRingTimedOut": "La sonnerie s’est arrêtée d’elle-même au bout de 5 minutes.",
   "alertBodyRingAfterRestart": "La sonnerie s’est terminée après le redémarrage du téléphone.",
   "commandRefusedRingUnsupportedOs": "Cet iPhone ne peut pas encore sonner. Il a besoin d’iOS 26 ou version ultérieure.",
-  "commandRefusedRingAlarmPermission": "{device} n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA et d’activer la sonnerie dans Réglages.",
+  "commandRefusedRingAlarmPermission": "{device} n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.",
   "@commandRefusedRingAlarmPermission": {
     "placeholders": {
       "device": {
@@ -2258,7 +2265,7 @@
   "iphoneAppDetailsHowItWorks": "Comment ça marche",
   "screenTimeShownOnIphone": "Temps d’écran : affiché sur l’iPhone de {child}",
   "iphoneHowItWorksTitle": "Comment fonctionne le contrôle des applications sur iPhone",
-  "iphoneHowItWorksStep1": "Ouvrez OSRA sur l’iPhone de {child} et regroupez les applications que vous souhaitez gérer.",
+  "iphoneHowItWorksStep1": "Ouvrez OSRA Kids sur l’iPhone de {child} et regroupez les applications que vous souhaitez gérer.",
   "iphoneHowItWorksStep2": "Chaque groupe d’applications apparaît dans OSRA sur votre téléphone afin que vous puissiez le bloquer ou l’autoriser à tout moment.",
   "iphoneHowItWorksStep3": "Pour voir les minutes utilisées par application, ouvrez Réglages > Temps d’écran sur l’iPhone de {child}.",
   "appAboutThisApp": "À propos de cette application",
@@ -2296,6 +2303,8 @@
   },
   "socialNewAppsBanner": "Vous pouvez maintenant choisir YouTube, Telegram, Reddit et Messenger aussi.",
   "socialPrivacyLine": "OSRA ne signale que les messages préoccupants et ne vous affiche jamais toutes les discussions.",
+  "socialInAppSearchTitle": "Recherches dans d’autres applications",
+  "socialInAppSearchDesc": "Vérifier les recherches dans des applications comme les jeux, la vidéo et les achats. Les applications de cartes, de banque, de santé et d’assistance ne sont jamais vérifiées.",
   "selectAll": "Tout sélectionner",
   "socialAlertCountTitle": "{count, plural, =1{1 message préoccupant sur {app}} other{{count} messages préoccupants sur {app}}}",
   "@socialAlertCountTitle": {
@@ -2399,7 +2408,7 @@
       }
     }
   },
-  "alertBodyDataCleared": "OSRA a été réinstallé sur {model}. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.",
+  "alertBodyDataCleared": "OSRA Kids a été réinstallé sur {model}. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.",
   "@alertBodyDataCleared": {
     "placeholders": {
       "model": {
@@ -2407,7 +2416,7 @@
       }
     }
   },
-  "alertBodyAppUninstalled": "OSRA a été désinstallé de l’appareil {model} de {childName}.",
+  "alertBodyAppUninstalled": "OSRA Kids a été désinstallé de l’appareil {model} de {childName}.",
   "alertBodyProtectionRemovedForUninstall": "Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -3420,6 +3429,12 @@
       }
     }
   },
+  "alertBodySearchFlaggedInApp": "Une recherche inquiétante a été faite dans une application.",
+  "alertBodySearchFlaggedGoogleApp": "Une recherche inquiétante a été faite dans l’application Google.",
+  "alertBodySearchFlaggedBrowser": "Une recherche inquiétante a été faite dans le navigateur.",
+  "searchSourceGoogleApp": "Application Google",
+  "searchSourceInApp": "Recherche dans l’application",
+  "searchSourceBrowser": "Navigateur",
   "searchAlertSearchedLabel": "Terme recherché",
   "searchAlertMoreSearches": "{count, plural, =1{1 autre recherche pendant cette période} other{{count} autres recherches pendant cette période}}",
   "@searchAlertMoreSearches": {
@@ -3534,7 +3549,7 @@
   "socialMuteSenderMuted": "Les alertes répétées pour les messages écrits de cet expéditeur sont mises en sourdine.",
   "socialMuteTemplateSuppressed": "Les alertes pour les messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.",
   "socialMuteNone": "Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine.",
-  "alertTitleAgentUpdated": "OSRA a été mis à jour sur un téléphone",
+  "alertTitleAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone",
   "alertTitleDeviceSilent": "Un téléphone ne répond plus",
   "alertTitleProtectionOff": "La protection OSRA a été désactivée",
   "alertTitleAdminRemoved": "La protection contre la désinstallation a été désactivée",
@@ -3554,7 +3569,7 @@
   "alertBodySelfHarm": "Un risque potentiel d’automutilation a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyGrooming": "Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyTamper": "La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.",
-  "alertBodyAgentUpdated": "OSRA a été mis à jour sur un téléphone.",
+  "alertBodyAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone.",
   "alertBodyDeviceReplaced": "Un nouvel appareil {newModel} associé a remplacé l’enregistrement précédent de {replacedModel} et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.",
   "alertBodyVpnDetected": "Un VPN susceptible de contourner la protection OSRA a été détecté.",
   "alertBodyAppFirstUsed": "L’application {app} a été ouverte pour la première fois sur le téléphone de {child}.",
@@ -3586,10 +3601,10 @@
   "whatsappErrDisabled": "Les codes WhatsApp sont désactivés pour le moment.",
   "whatsappErrDeliveryFailed": "Impossible d'envoyer un code WhatsApp à ce numéro. Vérifiez-le et réessayez.",
   "whatsappErrWrongCode": "Ce code est incorrect. Vérifiez WhatsApp et réessayez.",
-  "alertCategoryUpdateDeclined": "Mise à jour OSRA",
-  "alertTitleUpdateDeclined": "Mise à jour OSRA non installée",
-  "alertTitleUpdateOverdue": "OSRA utilise une ancienne version",
-  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
+  "alertCategoryUpdateDeclined": "Mise à jour OSRA Kids",
+  "alertTitleUpdateDeclined": "Mise à jour OSRA Kids non installée",
+  "alertTitleUpdateOverdue": "OSRA Kids utilise une ancienne version",
+  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA Kids. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -3598,7 +3613,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La protection reste active entre-temps.",
+  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -3607,7 +3622,7 @@
       }
     }
   },
-  "alertTitleUpdateBlocked": "Mise à jour d’OSRA nécessaire sur le téléphone de {child}",
+  "alertTitleUpdateBlocked": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de {child}",
   "@alertTitleUpdateBlocked": {
     "description": "Immediate alert title when a phone blocks Child Full auto-update (#1704).",
     "placeholders": {
@@ -3616,10 +3631,12 @@
       }
     }
   },
-  "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA nécessaire sur le téléphone de votre enfant",
-  "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA automatiquement. Ouvrez OSRA sur ce téléphone et touchez la notification de mise à jour pour l’installer.",
+  "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant",
+  "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.",
+  "alertBodyUpdateNotificationsBlocked": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.",
+  "alertBodyUpdateVerificationRefused": "Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
-  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
+  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
   "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",
   "@playProtectUpdateWaitingTitle": {
     "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
@@ -3629,7 +3646,7 @@
       }
     }
   },
-  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».",
+  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».",
   "playProtectCurrentVersion": "Installée : #{version}",
   "@playProtectCurrentVersion": {
     "description": "Installed build badge on the update-waiting card (#1646).",
@@ -3712,7 +3729,7 @@
   "stWeekend": "Week-end",
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
-  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA et réglez la batterie sur « Aucune restriction ».",
+  "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
   "childLocationAtPlace": "À {place}",
   "childLocationNearPlace": "Près de {place}",
   "changePasswordMenu": "Modifier le mot de passe",
@@ -3824,5 +3841,59 @@
   "coachDefaultTip1": "Respirez profondément avant de commencer — le calme est contagieux.",
   "coachDefaultTip2": "Expliquez pourquoi vous tenez à sa sécurité, pas seulement la règle.",
   "coachDefaultTip3": "Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?",
-  "coachDefaultTip4": "Terminez par un plan sur lequel vous vous mettez d’accord ensemble."
+  "coachDefaultTip4": "Terminez par un plan sur lequel vous vous mettez d’accord ensemble.",
+  "languageAlwaysOn": "Langue toujours activée : {name}.",
+  "p01PreviewChild1Name": "Layla",
+  "p01PreviewChild1Initial": "L",
+  "p01PreviewChild2Name": "Omar",
+  "p01PreviewChild2Initial": "O",
+  "p01PreviewChild3Name": "Maya",
+  "p01PreviewChild3Initial": "M",
+  "p01PreviewChild4Name": "Zaïd",
+  "p01PreviewChild4Initial": "Z",
+  "notificationChannelAlertsName": "Alertes OSRA",
+  "notificationChannelAlertsDesc": "Alertes de verrouillage, de temps d’écran et de sécurité de votre famille",
+  "notificationChannelQuietName": "Alertes silencieuses OSRA",
+  "notificationChannelQuietDesc": "Alertes que vous avez choisi de recevoir en silence",
+  "privacyCopyEmailSubject": "Demande de copie des données",
+  "tzCityUtc": "UTC",
+  "tzCityDubai": "Dubaï",
+  "tzCityRiyadh": "Riyad",
+  "tzCityKuwait": "Koweït",
+  "tzCityDoha": "Doha",
+  "tzCityManama": "Manama",
+  "tzCityMuscat": "Mascate",
+  "tzCityAmman": "Amman",
+  "tzCityCairo": "Le Caire",
+  "tzCityLondon": "Londres",
+  "tzCityBerlin": "Berlin",
+  "tzCityParis": "Paris",
+  "tzCityIstanbul": "Istanbul",
+  "tzCityKarachi": "Karachi",
+  "tzCityMumbai": "Mumbai",
+  "tzCityJakarta": "Jakarta",
+  "tzCityKualaLumpur": "Kuala Lumpur",
+  "tzCitySingapore": "Singapour",
+  "tzCityTokyo": "Tokyo",
+  "tzCityNewYork": "New York",
+  "tzCityChicago": "Chicago",
+  "tzCityLosAngeles": "Los Angeles",
+  "tzCityBuenosAires": "Buenos Aires",
+  "socialAlertContentCountTitle": "{count, plural, =1{Contenu préoccupant sur {app}} other{Contenu préoccupant sur {app}}}",
+  "socialAlertMoreContentPush": "{count, plural, =1{Un autre contenu préoccupant pour {child} sur {app}} other{Autres contenus préoccupants pour {child} sur {app} ({count})}}",
+  "socialAlertLatestContentAt": "Dernier à {time}",
+  "socialContextFlaggedContentLabel": "Contenu signalé",
+  "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
+  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
+  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "@alertBodyHelplineVisit": {
+    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire"
 }

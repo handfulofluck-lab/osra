@@ -942,6 +942,7 @@ class RuleSet {
   /// field is absent, for older apps).
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
+  final int? rulesVersion;
 
   const RuleSet({
     this.id = '',
@@ -955,6 +956,7 @@ class RuleSet {
     this.alwaysAllowedApps = const [],
     this.appGroupRules = const [],
     this.updatedAt,
+    this.rulesVersion,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -992,6 +994,7 @@ class RuleSet {
           if (AppGroupRule.tryFromJson(m) case final rule?) rule,
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
+      rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
     );
   }
 
@@ -1804,6 +1807,25 @@ class Alert {
             null;
   }
 
+  /// #1798: true when this social alert describes video/content activity
+  /// (YouTube, YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`)
+  /// rather than chat messages. Falls back to known content app keys so legacy
+  /// alerts written without `source` or `contentKind` metadata stay accurate.
+  bool get isContentSocialAlert {
+    final explicit =
+        metadata['contentKind']?.toString().trim().toLowerCase() ?? '';
+    if (explicit == 'content') return true;
+    if (explicit == 'message') return false;
+    final videoId = metadata['videoId']?.toString().trim() ?? '';
+    if (videoId.isNotEmpty) return true;
+    final app = metadata['app']?.toString().trim().toLowerCase() ?? '';
+    return app == 'youtube' ||
+        app == 'youtube_kids' ||
+        app == 'com.google.android.youtube' ||
+        app == 'com.google.android.apps.youtube.kids' ||
+        app.startsWith('search:');
+  }
+
   /// Issue #672: the fix an SOS carried, or null. Every other category has none — this reads metadata
   /// only, so the getter is safe on any alert.
   AlertFix? get location => AlertFix.fromMetadata(metadata);
@@ -2323,6 +2345,50 @@ class UsageDay {
       );
 }
 
+/// #1842: optional pre-cutover partial UTC day returned alongside `series`
+/// (`GET /v1/reports/usage`) when a family switched from UTC to local calendar
+/// tracking mid-UTC-day. Always kept separate from local `series` days.
+@immutable
+class UsageArchiveTail {
+  final String utcDate;
+  final int minutes;
+  final List<UsageApp> apps;
+  final String basis;
+  final bool includedInSeries;
+
+  const UsageArchiveTail({
+    required this.utcDate,
+    this.minutes = 0,
+    this.apps = const [],
+    this.basis = 'utc',
+    this.includedInSeries = false,
+  });
+
+  factory UsageArchiveTail.fromJson(Map<String, dynamic> json) => UsageArchiveTail(
+        utcDate: _str(json['utcDate']),
+        minutes: _int(json['minutes']),
+        apps: [for (final m in _mapList(json['apps'])) UsageApp.fromJson(m)],
+        basis: _str(json['basis'], 'utc'),
+        includedInSeries: json['includedInSeries'] == true,
+      );
+}
+
+/// Full UTC archive day displaced from `series[]` by a post-cutover local row
+/// sharing the same calendar date (Claude Option A ruling 7668189904).
+@immutable
+class UsageArchiveOverlap {
+  final String day;
+  final int minutes;
+
+  const UsageArchiveOverlap({required this.day, this.minutes = 0});
+
+  factory UsageArchiveOverlap.fromJson(Map<String, dynamic> json) =>
+      UsageArchiveOverlap(
+        day: _str(json['day']),
+        minutes: _int(json['minutes']),
+      );
+}
+
 /// `GET /v1/reports/usage?childId&days=` — oldest first, one entry per
 /// requested day. The API already fills a day with no rows as 0 (see
 /// `usageSeries`), so the UI never invents padding; if a shorter series ever
@@ -2333,29 +2399,56 @@ class UsageReport {
   final int days;
   final int totalMinutes;
   final List<UsageDay> series;
+  final UsageArchiveTail? archiveTail;
+  final List<UsageArchiveOverlap> archiveOverlaps;
 
-  const UsageReport(
-      {required this.childId,
-      this.days = 0,
-      this.totalMinutes = 0,
-      this.series = const []});
+  const UsageReport({
+    required this.childId,
+    this.days = 0,
+    this.totalMinutes = 0,
+    this.series = const [],
+    this.archiveTail,
+    this.archiveOverlaps = const [],
+  });
 
   factory UsageReport.fromJson(Map<String, dynamic> json) {
     final series = [
       for (final m in _mapList(json['series'])) UsageDay.fromJson(m)
     ];
+    final rawTail = json['archiveTail'];
+    final tail = rawTail is Map<String, dynamic>
+        ? UsageArchiveTail.fromJson(rawTail)
+        : null;
+    final overlaps = [
+      for (final m in _mapList(json['archiveOverlaps']))
+        UsageArchiveOverlap.fromJson(m)
+    ].where((o) => o.day.isNotEmpty).toList();
+    final validTail = tail != null && tail.utcDate.isNotEmpty ? tail : null;
+    final computedTotal = series.fold<int>(0, (n, d) => n + d.minutes) +
+        (validTail != null && !validTail.includedInSeries
+            ? validTail.minutes
+            : 0) +
+        overlaps.fold<int>(0, (n, o) => n + o.minutes);
     return UsageReport(
       childId: _str(json['childId']),
       days: _int(json['days'], series.length),
-      totalMinutes: _int(
-          json['totalMinutes'], series.fold<int>(0, (n, d) => n + d.minutes)),
+      totalMinutes: _int(json['totalMinutes'], computedTotal),
       series: series,
+      archiveTail: validTail,
+      archiveOverlaps: overlaps,
     );
   }
 
-  /// Sum of the days actually returned — what the chart, the total and the
-  /// per-day list all agree on.
+  /// Sum of the days actually returned in `series[]`.
   int get seriesMinutes => series.fold<int>(0, (n, d) => n + d.minutes);
+
+  /// Sum across all rendered rows (series + non-included `archiveTail` + `archiveOverlaps`).
+  int get displayedTotalMinutes =>
+      seriesMinutes +
+      (archiveTail != null && !archiveTail!.includedInSeries
+          ? archiveTail!.minutes
+          : 0) +
+      archiveOverlaps.fold<int>(0, (n, o) => n + o.minutes);
 }
 
 /// One `WebVisit` row from `GET /v1/reports/web` (newest first). `blocked` is

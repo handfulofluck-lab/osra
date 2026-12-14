@@ -162,6 +162,7 @@ class AppearanceScreen extends ConsumerWidget {
                 key: const ValueKey('localeSelector'),
                 value: appLocaleName(locale),
                 isExpanded: true,
+                itemHeight: null,
                 items: [
                   DropdownMenuItem(value: 'system', child: Text(l10n.system)),
                   for (final code in kSupportedLanguageCodes)
@@ -185,7 +186,7 @@ class AppearanceScreen extends ConsumerWidget {
               'en' => l10n.englishAlwaysOn,
               'ar' => l10n.arabicAlwaysOn,
               final String code when kSupportedLanguageCodes.contains(code) =>
-                languageAutonym(code),
+                l10n.languageAlwaysOn(languageAutonym(code)),
               _ => l10n.followingLanguage(deviceLanguage),
             },
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),

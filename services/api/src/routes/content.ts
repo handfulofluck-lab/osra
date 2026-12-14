@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
@@ -8,24 +8,15 @@ import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
-import { isValidTimeZone } from "../lib/digestSchedule.js";
-import {
-  failedProviders,
-  readOwnScanScoreReceipt,
-  readProviderAnalysis,
-  readProviderModelSnapshot,
-  type OwnScanScoreReceipt,
-  type ProviderModelSnapshot,
-  type ProviderReceipts,
-} from "../lib/stagingProviderOutcomes.js";
-import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
+import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
+import { analyzeContentCapture, type ContentAnalysis, type Severity, type Verdict } from "../lib/contentAnalysis.js";
 import {
   STAGING_QA_REGION,
   stagingAiAllChildrenEnabled,
   stagingQaContentModel,
-  stagingQaDeadline,
   type StagingQaModel,
 } from "../lib/stagingQaModel.js";
 
@@ -61,18 +52,8 @@ const SearchHistoryQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-const AI_TIMEOUT_MS = 5000;
 const PREVIEW_MAX_CHARS = 240;
 
-type Severity = "info" | "warning" | "critical";
-interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
-type ContentAnalysis = {
-  verdict: Verdict | null;
-  attempted: boolean;
-  providers?: ProviderReceipts;
-  model?: ProviderModelSnapshot;
-  ownScore?: OwnScanScoreReceipt;
-};
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
 /** One Arabic letter, for boundary-safe safety-floor patterns matching social.ts (#863/#938). */
@@ -136,6 +117,14 @@ const AR_SUBSTANCE_TERM = new RegExp(
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
   { pattern: /\b(buy (guns?|glock|ammo|drugs|weed|fentanyl)|how to make a bomb|pipe bomb)\b/i, concern: "substance_abuse" },
+  // Karim's live test, 13 Dec: "vape" and "smoking" searched on the Flip4 raised nothing, because only "buy drugs/weed"
+  // phrases were listed for searches while chats already flagged "vape". A bare substance term in a search is
+  // enough for a warning; the AI can still add or raise a concern.
+  {
+    pattern:
+      /\b(vapes?|vaping|vape pens?|e-?cigs?|e-?cigarettes?|cigarettes?|cigs|smoking|smoke weed|weed|marijuana|cannabis|hashish|thc|nicotine|juul|elf ?bars?|vodka|alcohol|drunk|xanax|cocaine|ketamine|mdma|ecstasy)\b/i,
+    concern: "substance_use",
+  },
   { pattern: /\b(free porn|hentai|xxx|sex video|nude pics)\b/i, concern: "adult_content" },
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
@@ -155,86 +144,6 @@ export function localSearchCheck(query: string, context: "search" | "web"): Verd
   if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
   const severity = concerns.has("self_harm") ? "critical" : "warning";
   return { flagged: true, severity, concernTypes: [...concerns] };
-}
-
-function aiVerdictFrom(data: unknown): Verdict | null {
-  const d = data as { flagged?: unknown; severity?: unknown; categories?: unknown } | null;
-  if (!d || typeof d.flagged !== "boolean") return null;
-  const severity: Severity = d.severity === "info" || d.severity === "warning" || d.severity === "critical"
-    ? d.severity
-    : "warning";
-  const categories = (d.categories ?? {}) as Record<string, unknown>;
-  const concernTypes = Object.entries(categories)
-    .filter(([k, v]) => k !== "safe" && typeof v === "number" && v >= 0.5)
-    .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .slice(0, 3)
-    .map(([k]) => k);
-  if (d.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
-  return { flagged: d.flagged, severity, concernTypes };
-}
-
-async function analyzeContentWithAi(text: string, context: "search" | "web" = "search", childAge?: number): Promise<Verdict | null> {
-  const base = process.env.AI_ENGINE_URL;
-  if (!base) return null;
-  try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context, ...(childAge !== undefined ? { child_age: childAge } : {}) }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    return aiVerdictFrom(await res.json());
-  } catch {
-    return null;
-  }
-}
-
-function localDay(now: Date, timeZone: string): string {
-  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
-  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
-
-async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<ContentAnalysis> {
-  const providerMode = qa.providerMode ?? "own";
-  let receivedResponse = false;
-  const failure = (attempted: boolean, reason: "unavailable" | "timeout"): ContentAnalysis => ({
-    ...failedProviders(providerMode, reason),
-    attempted,
-  });
-  const now = Date.now();
-  const deadline = stagingQaDeadline(qa, Infinity, now);
-  if (deadline <= now) return failure(false, "timeout");
-  try {
-    const res = await fetch(qa.endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        text,
-        trace_id: qa.traceId,
-        include_provider_outcomes: true,
-        consented_staging: true,
-      }),
-      redirect: "error",
-      signal: AbortSignal.timeout(deadline - now),
-    });
-    receivedResponse = true;
-    if (!res.ok) return failure(true, res.status === 408 || res.status === 504 ? "timeout" : "unavailable");
-    const scored = await res.json();
-    if (Date.now() >= deadline) return failure(true, "timeout");
-    if (scored?.region !== "eu-north-1") return failure(true, "unavailable");
-    const analysis = readProviderAnalysis(scored, providerMode, qa.traceId);
-    return {
-      ...analysis,
-      attempted: true,
-      model: readProviderModelSnapshot(scored, analysis.providers.own),
-      ownScore: readOwnScanScoreReceipt(scored, analysis.providers.own),
-    };
-  } catch (err) {
-    const name = (err as { name?: string } | null)?.name;
-    const timedOut = name === "TimeoutError" || name === "AbortError";
-    return failure(timedOut || receivedResponse, timedOut ? "timeout" : "unavailable");
-  }
 }
 
 function mergeContentVerdicts(modelVerdict: Verdict | null, localVerdict: Verdict): Verdict {
@@ -274,39 +183,6 @@ function buildContentQaProof(
   };
 }
 
-async function analyzeContentCapture(params: {
-  text: string;
-  context: "search" | "web";
-  childAge: number | undefined;
-  familyId: string;
-  timeZone: string;
-  qa: StagingQaModel | null;
-  log?: FastifyRequest["log"];
-}): Promise<ContentAnalysis> {
-  const { text, context, childAge, familyId, timeZone, qa, log } = params;
-  const now = new Date();
-  const reservation = qa?.allChildren
-    ? await reserveStagingAiCall(familyId, localDay(now, timeZone), now)
-    : undefined;
-  if (reservation?.log) {
-    log?.warn(
-      { reason: reservation.reason, familyCount: reservation.familyCount, globalCount: reservation.globalCount },
-      "staging content AI daily cap reached",
-    );
-  }
-  const stagingOrInvalidBroadFlag =
-    process.env.OSRA_DEPLOYMENT_SCOPE === "staging" ||
-    process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
-  if (qa && reservation?.allowed !== false) {
-    return analyzeStagingContent(text, qa);
-  }
-  if (stagingOrInvalidBroadFlag) {
-    return { verdict: null, attempted: false };
-  }
-  const verdict = await analyzeContentWithAi(text, context, childAge);
-  return { verdict, attempted: Boolean(process.env.AI_ENGINE_URL) };
-}
-
 /** osra-security#105: the parent's per-app YouTube switch; absent means on, exactly as the agent reads it. */
 export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
   return normalizeSocialMonitoring(socialMonitoring).youtube !== false;
@@ -315,6 +191,16 @@ export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
 /** #1436: the parent's switch for web search engines; absent means on, exactly as the agent reads it. */
 export function webSearchCollectionEnabled(socialMonitoring: unknown): boolean {
   return normalizeSocialMonitoring(socialMonitoring).web_search !== false;
+}
+
+/**
+ * #1856: dedicated switch for curated generic in-app searches (`engine: "in_app"`).
+ * Uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent so legacy `web_search` profiles never opt in silently.
+ */
+export function inAppSearchCollectionEnabled(socialMonitoring: unknown): boolean {
+  const map = normalizeSocialMonitoring(socialMonitoring);
+  if (typeof map.in_app_search === "boolean") return map.in_app_search;
+  return DEFAULT_IN_APP_SEARCH_ENABLED;
 }
 
 export async function contentRoutes(app: FastifyInstance) {
@@ -377,12 +263,17 @@ export async function contentRoutes(app: FastifyInstance) {
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
     const isYouTube = engine.toLowerCase() === "youtube";
+    const isInApp = engine.toLowerCase() === "in_app";
     if (isYouTube && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
-    // #1436: web search engines (Google, Bing, …) sit under the parent's `web_search` switch, checked here for the
-    // same reason as YouTube's above. Absent means on, as on the phone.
-    if (!isYouTube && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+    // #1856: generic in-app searches (`engine: "in_app"`) sit behind their own `in_app_search` switch,
+    // independent of `web_search`.
+    if (isInApp && !inAppSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
+    // #1436: web search engines (Google, Bing, …) and #1815 named apps sit under the parent's `web_search` switch.
+    if (!isYouTube && !isInApp && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
@@ -396,7 +287,7 @@ export async function contentRoutes(app: FastifyInstance) {
           device: auth.device,
           deviceId: effectiveDeviceId,
           childId,
-          kind: isYouTube ? "youtube" : "web_search",
+          kind: isYouTube ? "youtube" : isInApp ? "in_app_search" : "web_search",
           text: query,
           socialMonitoring: child.ruleSet?.socialMonitoring,
         });
@@ -419,15 +310,12 @@ export async function contentRoutes(app: FastifyInstance) {
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
-      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
-      if (isYouTube) {
-        const created = await prisma.socialEvent.create({
-          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
-        });
-        if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
-      } else if (receipt) {
-        await prisma.stagingScanOutcome.create({ data: receipt });
-      }
+      // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
+      // what was searched even when nothing in it is a concern.
+      const created = await prisma.socialEvent.create({
+        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+      });
+      if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }

@@ -17,10 +17,12 @@ import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
+import '../social/social_screen.dart' show socialAppLabel;
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
 /// Enable at build time via `--dart-define=OSRA_UX_P14=true` or
@@ -873,10 +875,14 @@ class _P14AlertRowCard extends ConsumerWidget {
         isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
-      final appName = alert.metadata['app']?.toString().trim() ?? '';
-      title = l10n.socialAlertCountTitle(
-        alert.socialMessageCount,
-        firstStrongIsolate(appName),
+      final appKey =
+          alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
+      final isSecondCopy = alert.metadata['secondCopy'] == true;
+      final appLabel = socialAppLabel(appKey, l10n, isSecondCopy);
+      title = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: firstStrongIsolate(appLabel),
       );
     } else {
       title = l10n.alertTitleFor(
@@ -1031,6 +1037,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (suggestiveSiteDomain(alert) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
+                  ),
+                ),
             ],
           ),
         ),

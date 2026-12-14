@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,12 +41,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.LockSosReturnPolicy
+import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +83,7 @@ class SosActivity : ComponentActivity() {
     private var cycle by mutableStateOf(0)
     private var progress = SosDeliveryProgress()
     private var retry: (() -> Unit)? = null
+    private var markedVisible = false
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -87,9 +96,14 @@ class SosActivity : ComponentActivity() {
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
         )
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            finish()
+            closeSos()
             return
         }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                closeSos()
+            }
+        })
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
@@ -99,7 +113,7 @@ class SosActivity : ComponentActivity() {
                             progress = progress,
                             onFired = ::sendSos,
                             onRetry = { retry?.invoke() },
-                            onClose = { finish() },
+                            onClose = ::closeSos,
                         )
                     }
                 }
@@ -107,9 +121,71 @@ class SosActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Returns directly to [LockActivity] when Device Lock or scheduled bedtime is active so closing
+     * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
+     */
+    private fun returnToLockIfActive() {
+        val manual = LockState.mode(this)
+        val bedtime = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+        val returnMode = LockSosReturnPolicy.returnModeFor(
+            manualMode = manual,
+            bedtimeEffectiveMode = bedtime,
+        )
+        if (returnMode != null) {
+            runCatching {
+                startActivity(
+                    Intent(this, LockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(LockActivity.EXTRA_MODE, returnMode),
+                )
+            }
+        }
+    }
+
+    private fun closeSos() {
+        returnToLockIfActive()
+        finish()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
+        // and Location-off overlays never re-raise over SOS during task-switch transitions.
+        if (!markedVisible) {
+            markedVisible = true
+            onStartedVisible()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+    }
+
+    override fun onDestroy() {
+        if (markedVisible) {
+            markedVisible = false
+            onStoppedVisible()
+        }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            returnToLockIfActive()
             finish()
             return
         }
@@ -269,6 +345,17 @@ class SosActivity : ComponentActivity() {
 
         /** #672: how long the alert waits for the platform's last fix before going without one. */
         internal const val LAST_FIX_WAIT_MS: Long = 1_500L
+
+        /** #1852: tracks started SOS instances matching [com.familyshield.agent.commands.LockActivity.isShowing]. */
+        private val visible = VisibleScreens()
+
+        /** True while at least one instance of [SosActivity] is visible on screen. */
+        val isShowing: Boolean
+            get() = visible.isShowing
+
+        internal fun onStartedVisible() = visible.started()
+
+        internal fun onStoppedVisible() = visible.stopped()
     }
 }
 

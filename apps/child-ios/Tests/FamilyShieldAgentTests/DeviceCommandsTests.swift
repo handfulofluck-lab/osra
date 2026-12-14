@@ -185,6 +185,15 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertEqual(Set(allowed).count, allowed.count, "a bundle id appears once")
     }
 
+    // Mutant: pass OSRA Kids or drop Phone from the bundle IDs the live category policy resolves to tokens.
+    func testCommandShieldOnlyLooksUpTokensForExplicitExemptions() {
+        let explicit = ShieldSet.explicitExemptionBundleIdentifiers
+        XCTAssertFalse(explicit.contains("com.osratech.child"))
+        XCTAssertTrue(explicit.contains("com.apple.mobilephone"))
+        let expected = Set(ShieldSet.alwaysAllowedBundleIdentifiers).subtracting(["com.osratech.child"])
+        XCTAssertEqual(Set(explicit), expected)
+    }
+
     // #1089: a lock reaches a real Screen Time store, and a store that did not take the policy is acked
     // failed with its reason — the parent sees why the phone did not lock.
     func testALockAndAPauseInternetAckTheStoresOutcome() async {

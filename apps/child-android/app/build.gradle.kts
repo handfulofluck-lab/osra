@@ -136,6 +136,7 @@ android {
         applicationId = "com.osratech.child"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Play refuses a second upload under a versionCode it already has, so the number must rise with every
         // published build. CI sets `OSRA_VERSION_CODE` from its own run number, which only ever increases; the
         // literal below is the floor for a local build and the value a tester's APK reports.
@@ -429,6 +430,14 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+
+    // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
+    // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
@@ -438,6 +447,9 @@ dependencies {
 // disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    if (file("src/main/resources").isDirectory) {
+        inputs.dir("src/main/resources").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
     listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
         inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)

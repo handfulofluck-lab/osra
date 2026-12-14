@@ -1179,20 +1179,32 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedBackgroundLocation.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA and grant it.'**
+  /// **'{command} was not sent to {device}: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
   String commandRefusedBackgroundLocation(String command, String device);
 
   /// No description provided for @commandRefusedLocationPermission.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA and grant location.'**
+  /// **'{command} was not sent to {device}: the phone has no location permission. Ask your child to open OSRA Kids and grant location.'**
   String commandRefusedLocationPermission(String command, String device);
 
   /// No description provided for @commandRefusedLockScreen.
   ///
   /// In en, this message translates to:
-  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA\'s accessibility service there.'**
+  /// **'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.'**
   String get commandRefusedLockScreen;
+
+  /// No description provided for @commandRefusedLockScreenIos.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.'**
+  String get commandRefusedLockScreenIos;
+
+  /// No description provided for @commandRefusedLockScreenUnknownDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s device and finish the permission steps.'**
+  String get commandRefusedLockScreenUnknownDevice;
 
   /// No description provided for @commandRefusedWebFilter.
   ///
@@ -1203,13 +1215,13 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedWebFilterStart.
   ///
   /// In en, this message translates to:
-  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA there and try again.'**
+  /// **'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.'**
   String get commandRefusedWebFilterStart;
 
   /// No description provided for @commandRefusedUnsupportedCommand.
   ///
   /// In en, this message translates to:
-  /// **'This command needs a newer OSRA on your child\'s phone.'**
+  /// **'This command needs a newer OSRA Kids on your child\'s phone.'**
   String get commandRefusedUnsupportedCommand;
 
   /// No description provided for @commandRefusedNotSupported.
@@ -1857,7 +1869,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed on device'**
+  /// **'Couldn\'t run on device'**
   String get statusFailed;
 
   /// No description provided for @statusExpired.
@@ -2445,7 +2457,7 @@ abstract class AppLocalizations {
   /// No description provided for @appPickerIosEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {child}\'s iPhone and choose the apps you want to manage. They\'ll appear here.'**
+  /// **'Open OSRA Kids on {child}\'s iPhone and choose the apps you want to manage. They\'ll appear here.'**
   String appPickerIosEmptyBody(Object child);
 
   /// No description provided for @installedAppsNoMatch.
@@ -2799,7 +2811,7 @@ abstract class AppLocalizations {
   /// No description provided for @scanQr.
   ///
   /// In en, this message translates to:
-  /// **'Scan this QR code with the OSRA child app.'**
+  /// **'Scan this QR code with OSRA Kids.'**
   String get scanQr;
 
   /// No description provided for @typeSixDigit.
@@ -2919,7 +2931,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA\'s data was cleared on this phone, so it lost its protection. Allow it only if you expected this.'**
+  /// **'OSRA Kids\' data was cleared on this phone, so it lost its protection. Allow it only if you expected this.'**
   String get pairClaimDataCleared;
 
   /// No description provided for @appearanceTitle.
@@ -3951,7 +3963,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPairIntro.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {childName}\'s phone and choose Pair with a code.'**
+  /// **'Open OSRA Kids on {childName}\'s phone and choose Pair with a code.'**
   String onboardingPairIntro(String childName);
 
   /// No description provided for @onboardingPairSteps.
@@ -4071,13 +4083,13 @@ abstract class AppLocalizations {
   /// No description provided for @p06GuideBody.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {childName}\'s device and allow each item there. This screen updates by itself as each one is confirmed.'**
+  /// **'Open OSRA Kids on {childName}\'s device and allow each item there. This screen updates by itself as each one is confirmed.'**
   String p06GuideBody(String childName);
 
   /// No description provided for @p06BatteryWarning.
   ///
   /// In en, this message translates to:
-  /// **'This phone may stop OSRA to save battery. Allow OSRA to run in the background.'**
+  /// **'This phone may stop OSRA Kids to save battery. Allow OSRA Kids to run in the background.'**
   String get p06BatteryWarning;
 
   /// No description provided for @p06AdminWarning.
@@ -5340,6 +5352,36 @@ abstract class AppLocalizations {
   /// **'Blocked site attempted'**
   String get alertTitleBlockedSite;
 
+  /// No description provided for @alertTitleSuggestiveSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited a website that may not suit their age'**
+  String get alertTitleSuggestiveSite;
+
+  /// In-app alert body for an age-inappropriate site visit. The site is a hostname.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} opened {site}.'**
+  String alertBodySuggestiveSite(String childName, String site);
+
+  /// No description provided for @alertActionBlockSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Block this site'**
+  String get alertActionBlockSite;
+
+  /// Disabled action after the site is present in the child blocked-site rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked for {childName}'**
+  String alertActionBlockSiteDone(String childName);
+
+  /// No description provided for @alertActionBlockSiteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t block this site. Try again.'**
+  String get alertActionBlockSiteFailed;
+
   /// No description provided for @blockedSiteDomainLine.
   ///
   /// In en, this message translates to:
@@ -5421,13 +5463,13 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA\'s data was cleared on a phone'**
+  /// **'OSRA Kids\' data was cleared on a phone'**
   String get alertTitleDataCleared;
 
   /// No description provided for @alertTitleAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was uninstalled'**
+  /// **'OSRA Kids was uninstalled'**
   String get alertTitleAppUninstalled;
 
   /// No description provided for @alertTitleProtectionRemovedForUninstall.
@@ -5799,13 +5841,13 @@ abstract class AppLocalizations {
   /// No description provided for @grantInstallUpdates.
   ///
   /// In en, this message translates to:
-  /// **'Allow OSRA to install its updates'**
+  /// **'Allow OSRA Kids to install its updates'**
   String get grantInstallUpdates;
 
   /// No description provided for @phoneSetupUpdateStale.
   ///
   /// In en, this message translates to:
-  /// **'This phone could not check for the latest OSRA update.'**
+  /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
   /// No description provided for @grantNotificationListener.
@@ -5919,7 +5961,7 @@ abstract class AppLocalizations {
   /// ADR-0037 decision 3: under a blocked app rule when the child has an iPhone, where a blocked app id is hidden rather than shielded. Arabic is a draft pending Karim's review.
   ///
   /// In en, this message translates to:
-  /// **'On the iPhone, this app is hidden instead of showing the OSRA screen.'**
+  /// **'On the iPhone, this app is hidden instead of showing the OSRA Kids screen.'**
   String get appRuleHiddenOnIphone;
 
   /// No description provided for @alertTitleRing.
@@ -5967,7 +6009,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedRingAlarmPermission.
   ///
   /// In en, this message translates to:
-  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.'**
+  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA Kids there and turn ringing on in Settings.'**
   String commandRefusedRingAlarmPermission(String device);
 
   /// No description provided for @webSiteNamesOnlyNote.
@@ -6370,7 +6412,7 @@ abstract class AppLocalizations {
   /// #1046: step 1 in the How it works sheet.
   ///
   /// In en, this message translates to:
-  /// **'Open OSRA on {child}\'s iPhone and group the apps you want to manage.'**
+  /// **'Open OSRA Kids on {child}\'s iPhone and group the apps you want to manage.'**
   String iphoneHowItWorksStep1(String child);
 
   /// #1046: step 2 in the How it works sheet.
@@ -6444,6 +6486,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA only flags concerning messages. It never shows you every chat.'**
   String get socialPrivacyLine;
+
+  /// #1856: parent switch title for checking searches in other supported apps (in_app_search).
+  ///
+  /// In en, this message translates to:
+  /// **'Searches in other apps'**
+  String get socialInAppSearchTitle;
+
+  /// #1856: parent switch description for in_app_search naming the four excluded sensitive kinds.
+  ///
+  /// In en, this message translates to:
+  /// **'Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.'**
+  String get socialInAppSearchDesc;
 
   /// No description provided for @selectAll.
   ///
@@ -6538,13 +6592,13 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyDataCleared.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
+  /// **'OSRA Kids was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
 
   /// No description provided for @alertBodyAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  /// **'OSRA Kids was uninstalled from {childName}\'s {model}.'**
   String alertBodyAppUninstalled(String childName, String model);
 
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
@@ -8408,6 +8462,42 @@ abstract class AppLocalizations {
   /// **'A concerning search was made on {engine}.'**
   String alertBodySearchFlagged(String engine);
 
+  /// #1815: flagged-search alert body when the source is generic in-app search (never exposes a raw package name).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made inside an app.'**
+  String get alertBodySearchFlaggedInApp;
+
+  /// #1815: flagged-search alert body when the source is the Google Android app.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the Google app.'**
+  String get alertBodySearchFlaggedGoogleApp;
+
+  /// #1858: flagged-search alert body when the search came from a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made in the browser.'**
+  String get alertBodySearchFlaggedBrowser;
+
+  /// #1815: label for searches made in the Google Android app or home-screen Google search bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Google app'**
+  String get searchSourceGoogleApp;
+
+  /// #1815: label for searches made inside a third-party app without a dedicated named source key.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app search'**
+  String get searchSourceInApp;
+
+  /// #1858: source label for searches made in a browser with no known engine (engine == web).
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get searchSourceBrowser;
+
   /// No description provided for @searchAlertSearchedLabel.
   ///
   /// In en, this message translates to:
@@ -8573,7 +8663,7 @@ abstract class AppLocalizations {
   /// Tamper alert metadata.type 'replaced': the OSRA agent was reinstalled or updated. Informational, not an attack (Karim, 23 Nov).
   ///
   /// In en, this message translates to:
-  /// **'OSRA was updated on a phone'**
+  /// **'OSRA Kids was updated on a phone'**
   String get alertTitleAgentUpdated;
 
   /// Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed).
@@ -8693,7 +8783,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyAgentUpdated.
   ///
   /// In en, this message translates to:
-  /// **'OSRA was updated on a phone.'**
+  /// **'OSRA Kids was updated on a phone.'**
   String get alertBodyAgentUpdated;
 
   /// No description provided for @alertBodyDeviceReplaced.
@@ -8885,50 +8975,62 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryUpdateDeclined.
   ///
   /// In en, this message translates to:
-  /// **'OSRA update'**
+  /// **'OSRA Kids update'**
   String get alertCategoryUpdateDeclined;
 
   /// No description provided for @alertTitleUpdateDeclined.
   ///
   /// In en, this message translates to:
-  /// **'OSRA update not installed'**
+  /// **'OSRA Kids update not installed'**
   String get alertTitleUpdateDeclined;
 
   /// No description provided for @alertTitleUpdateOverdue.
   ///
   /// In en, this message translates to:
-  /// **'OSRA is on an old version'**
+  /// **'OSRA Kids is on an old version'**
   String get alertTitleUpdateOverdue;
 
   /// Immediate alert body when a child declines or cancels a Child Full update (#1646).
   ///
   /// In en, this message translates to:
-  /// **'{childName} didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.'**
+  /// **'{childName} didn\'t install the OSRA Kids update. Their phone stays on the old version until it\'s installed.'**
   String alertBodyUpdateDeclined(String childName);
 
   /// 24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).
   ///
   /// In en, this message translates to:
-  /// **'{childName}\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.'**
+  /// **'{childName}\'s phone is on an old OSRA Kids version. The old version keeps protecting meanwhile.'**
   String alertBodyUpdateOverdue(String childName);
 
   /// Immediate alert title when a phone blocks Child Full auto-update (#1704).
   ///
   /// In en, this message translates to:
-  /// **'OSRA update needed on {child}\'s phone'**
+  /// **'OSRA Kids update needed on {child}\'s phone'**
   String alertTitleUpdateBlocked(String child);
 
   /// No description provided for @alertTitleUpdateBlockedGeneric.
   ///
   /// In en, this message translates to:
-  /// **'OSRA update needed on your child\'s phone'**
+  /// **'OSRA Kids update needed on your child\'s phone'**
   String get alertTitleUpdateBlockedGeneric;
 
   /// No description provided for @alertBodyUpdateBlocked.
   ///
   /// In en, this message translates to:
-  /// **'The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.'**
+  /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
   String get alertBodyUpdateBlocked;
+
+  /// No description provided for @alertBodyUpdateNotificationsBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
+  String get alertBodyUpdateNotificationsBlocked;
+
+  /// No description provided for @alertBodyUpdateVerificationRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.'**
+  String get alertBodyUpdateVerificationRefused;
 
   /// No description provided for @playProtectPairingCardTitle.
   ///
@@ -8939,7 +9041,7 @@ abstract class AppLocalizations {
   /// No description provided for @playProtectPairingCardBody.
   ///
   /// In en, this message translates to:
-  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.'**
+  /// **'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.'**
   String get playProtectPairingCardBody;
 
   /// Card title when a Child Full update needs one tap on the child phone (#1646).
@@ -8951,7 +9053,7 @@ abstract class AppLocalizations {
   /// No description provided for @playProtectUpdateGuideBody.
   ///
   /// In en, this message translates to:
-  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.'**
+  /// **'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway.'**
   String get playProtectUpdateGuideBody;
 
   /// Installed build badge on the update-waiting card (#1646).
@@ -9305,7 +9407,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyBatteryExemptionLost.
   ///
   /// In en, this message translates to:
-  /// **'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".'**
+  /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
 
   /// No description provided for @changePasswordMenu.
@@ -9967,6 +10069,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End with a plan you agree on together.'**
   String get coachDefaultTip4;
+
+  /// Status line in Settings > Appearance when a specific app language is pinned.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is always on.'**
+  String languageAlwaysOn(String name);
+
+  /// First example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Layla'**
+  String get p01PreviewChild1Name;
+
+  /// Avatar initial for the first example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'L'**
+  String get p01PreviewChild1Initial;
+
+  /// Second example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Omar'**
+  String get p01PreviewChild2Name;
+
+  /// Avatar initial for the second example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'O'**
+  String get p01PreviewChild2Initial;
+
+  /// Third example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Maya'**
+  String get p01PreviewChild3Name;
+
+  /// Avatar initial for the third example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'M'**
+  String get p01PreviewChild3Initial;
+
+  /// Fourth example child name shown on the P-01 Welcome preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Zaid'**
+  String get p01PreviewChild4Name;
+
+  /// Avatar initial for the fourth example child on P-01 Welcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Z'**
+  String get p01PreviewChild4Initial;
+
+  /// Android notification channel name for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alerts'**
+  String get notificationChannelAlertsName;
+
+  /// Android notification channel description for standard OSRA family alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen, screen time and safety alerts from your family'**
+  String get notificationChannelAlertsDesc;
+
+  /// Android notification channel name for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA silent alerts'**
+  String get notificationChannelQuietName;
+
+  /// Android notification channel description for silent OSRA alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts you chose to receive silently'**
+  String get notificationChannelQuietDesc;
+
+  /// Email subject line prefilled when requesting a copy of family data.
+  ///
+  /// In en, this message translates to:
+  /// **'Data copy request'**
+  String get privacyCopyEmailSubject;
+
+  /// No description provided for @tzCityUtc.
+  ///
+  /// In en, this message translates to:
+  /// **'UTC'**
+  String get tzCityUtc;
+
+  /// No description provided for @tzCityDubai.
+  ///
+  /// In en, this message translates to:
+  /// **'Dubai'**
+  String get tzCityDubai;
+
+  /// No description provided for @tzCityRiyadh.
+  ///
+  /// In en, this message translates to:
+  /// **'Riyadh'**
+  String get tzCityRiyadh;
+
+  /// No description provided for @tzCityKuwait.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuwait'**
+  String get tzCityKuwait;
+
+  /// No description provided for @tzCityDoha.
+  ///
+  /// In en, this message translates to:
+  /// **'Doha'**
+  String get tzCityDoha;
+
+  /// No description provided for @tzCityManama.
+  ///
+  /// In en, this message translates to:
+  /// **'Manama'**
+  String get tzCityManama;
+
+  /// No description provided for @tzCityMuscat.
+  ///
+  /// In en, this message translates to:
+  /// **'Muscat'**
+  String get tzCityMuscat;
+
+  /// No description provided for @tzCityAmman.
+  ///
+  /// In en, this message translates to:
+  /// **'Amman'**
+  String get tzCityAmman;
+
+  /// No description provided for @tzCityCairo.
+  ///
+  /// In en, this message translates to:
+  /// **'Cairo'**
+  String get tzCityCairo;
+
+  /// No description provided for @tzCityLondon.
+  ///
+  /// In en, this message translates to:
+  /// **'London'**
+  String get tzCityLondon;
+
+  /// No description provided for @tzCityBerlin.
+  ///
+  /// In en, this message translates to:
+  /// **'Berlin'**
+  String get tzCityBerlin;
+
+  /// No description provided for @tzCityParis.
+  ///
+  /// In en, this message translates to:
+  /// **'Paris'**
+  String get tzCityParis;
+
+  /// No description provided for @tzCityIstanbul.
+  ///
+  /// In en, this message translates to:
+  /// **'Istanbul'**
+  String get tzCityIstanbul;
+
+  /// No description provided for @tzCityKarachi.
+  ///
+  /// In en, this message translates to:
+  /// **'Karachi'**
+  String get tzCityKarachi;
+
+  /// No description provided for @tzCityMumbai.
+  ///
+  /// In en, this message translates to:
+  /// **'Mumbai'**
+  String get tzCityMumbai;
+
+  /// No description provided for @tzCityJakarta.
+  ///
+  /// In en, this message translates to:
+  /// **'Jakarta'**
+  String get tzCityJakarta;
+
+  /// No description provided for @tzCityKualaLumpur.
+  ///
+  /// In en, this message translates to:
+  /// **'Kuala Lumpur'**
+  String get tzCityKualaLumpur;
+
+  /// No description provided for @tzCitySingapore.
+  ///
+  /// In en, this message translates to:
+  /// **'Singapore'**
+  String get tzCitySingapore;
+
+  /// No description provided for @tzCityTokyo.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokyo'**
+  String get tzCityTokyo;
+
+  /// No description provided for @tzCityNewYork.
+  ///
+  /// In en, this message translates to:
+  /// **'New York'**
+  String get tzCityNewYork;
+
+  /// No description provided for @tzCityChicago.
+  ///
+  /// In en, this message translates to:
+  /// **'Chicago'**
+  String get tzCityChicago;
+
+  /// No description provided for @tzCityLosAngeles.
+  ///
+  /// In en, this message translates to:
+  /// **'Los Angeles'**
+  String get tzCityLosAngeles;
+
+  /// No description provided for @tzCityBuenosAires.
+  ///
+  /// In en, this message translates to:
+  /// **'Buenos Aires'**
+  String get tzCityBuenosAires;
+
+  /// Alert title for flagged video/watch/browse content items such as YouTube (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Concerning content on {app}} other{Concerning content on {app}}}'**
+  String socialAlertContentCountTitle(int count, String app);
+
+  /// Follow-up summary wording for additional flagged video/watch/browse content items (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{More concerning content for {child} on {app}} other{More concerning content for {child} on {app} ({count})}}'**
+  String socialAlertMoreContentPush(int count, String child, String app);
+
+  /// Timestamp label for the latest flagged content item on a content app (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Latest {time}'**
+  String socialAlertLatestContentAt(String time);
+
+  /// Header label inside the alert detail preview box for flagged video/watch content (#1798).
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged content'**
+  String get socialContextFlaggedContentLabel;
+
+  /// No description provided for @alertCategoryHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help and crisis services'**
+  String get alertCategoryHelplineVisit;
+
+  /// No description provided for @alertTitleHelplineVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Help or crisis service visited'**
+  String get alertTitleHelplineVisit;
+
+  /// Alert body when a child visits a crisis or support helpline (#1811).
+  ///
+  /// In en, this message translates to:
+  /// **'{service} was visited. This service always stays open.'**
+  String alertBodyHelplineVisit(String service);
+
+  /// No description provided for @alertBodyHelplineVisitNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A help or crisis service was visited. This service always stays open.'**
+  String get alertBodyHelplineVisitNoName;
+
+  /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
+  ///
+  /// In en, this message translates to:
+  /// **'Before time zone update'**
+  String get usageArchiveTailLabel;
 }
 
 class _AppLocalizationsDelegate

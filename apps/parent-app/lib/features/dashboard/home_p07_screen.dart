@@ -571,13 +571,18 @@ class _ChildFilterChipsRow extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: ChoiceChip(
               key: ValueKey('homeFilterChip-${child.id}'),
-              avatar: CircleAvatar(
-                radius: 12,
-                child: Text(
-                  child.initials,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
+              // #1812 (UI/UX Bureau 7659133682): when selected, the Material check
+              // replaces the avatar in the same leading slot so the initial is never covered.
+              showCheckmark: true,
+              avatar: selectedChildId == child.id
+                  ? null
+                  : CircleAvatar(
+                      radius: 12,
+                      child: Text(
+                        child.initials,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
               label: Text(firstStrongIsolate(child.displayName)),
               selected: selectedChildId == child.id,
               onSelected: (_) => onSelect(child.id),
@@ -1393,8 +1398,10 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'gaming_chat' => l10n.alertCategoryGamingChat,
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
+        'helpline_visit' => l10n.alertCategoryHelplineVisit,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
+        'suggestive_site' => l10n.alertTitleSuggestiveSite,
         'vpn_detected' => l10n.alertCategoryVpnDetected,
         'geofence' => l10n.alertCategoryGeofence,
         'device_restarted' => l10n.alertCategoryDeviceRestarted,

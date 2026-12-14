@@ -44,9 +44,10 @@ class _TimezonePickerSheetState extends State<TimezonePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
     final filtered = [
       for (final tz in widget.options)
-        if (tz.matches(_query)) tz,
+        if (tz.matches(_query, languageCode: lang)) tz,
     ];
     final maxHeight = MediaQuery.sizeOf(context).height * 0.75;
     return Padding(

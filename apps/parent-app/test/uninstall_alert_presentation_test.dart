@@ -54,7 +54,7 @@ void main() {
       tamperType: alert.metadata['type']?.toString(),
     );
 
-    expect(enTitle, 'OSRA was uninstalled');
+    expect(enTitle, 'OSRA Kids was uninstalled');
     expect(enTitle, isNot(en.alertTitleTamper));
     expect(arTitle, 'أُزيل تطبيق أسرة');
     expect(arTitle, isNot(ar.alertTitleTamper));
@@ -65,7 +65,7 @@ void main() {
     final enBody = formatGeneralAlertBody(alert, l10n: en, localeName: 'en');
     final arBody = formatGeneralAlertBody(alert, l10n: ar, localeName: 'ar');
 
-    expect(enBody, contains('OSRA was uninstalled from'));
+    expect(enBody, contains('OSRA Kids was uninstalled from'));
     expect(enBody, contains('Lina'));
     expect(enBody, contains('Redmi Note 13'));
 
@@ -80,8 +80,8 @@ void main() {
     final enVisible = VisibleAlert.from(alert, l10n: en, isEnglish: true);
     final arVisible = VisibleAlert.from(alert, l10n: ar, isEnglish: false);
 
-    expect(enVisible.title, 'OSRA was uninstalled');
-    expect(enVisible.body, contains('OSRA was uninstalled from'));
+    expect(enVisible.title, 'OSRA Kids was uninstalled');
+    expect(enVisible.body, contains('OSRA Kids was uninstalled from'));
     expect(enVisible.body, contains('Lina'));
     expect(enVisible.body, contains('Redmi Note 13'));
 

@@ -359,6 +359,32 @@ void main() {
       expect(container.read(authProvider).isAuthenticated, isTrue);
     });
 
+    testWidgets('osra-security#168: an overlong or short pasted code is never sent, by Verify or otherwise', (tester) async {
+      // Mutant: the default truncating maxLength -> the field trims seven digits to six and Verify sends them.
+      final api = FakeApiClient(routes(login: smsLogin()));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      final field = find.byKey(const ValueKey('smsLoginCode'));
+
+      await tester.enterText(field, '۱۲۳۴۵۶۷');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '۱۲۳۴۵۶۷');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+      expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+
+      // A short paste is not sent either.
+      await tester.enterText(field, '۱۲۳۴۵');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+
+      // Six mixed-script digits clear the error and are sent once, normalised.
+      await tester.enterText(field, '٦٥4٣2١');
+      await tapKey(tester, 'smsLoginVerify');
+      final verify = api.calls('POST', '/v1/auth/login/sms-verify');
+      expect(verify.single.body, {'challengeId': 'login-ch', 'code': '654321'});
+    });
+
     testWidgets('a success that lands after "Start again" installs nothing and revokes its session',
         (tester) async {
       // osra-security#106. Mutant: drop the attempt check, and the late token is saved and the parent signed in.

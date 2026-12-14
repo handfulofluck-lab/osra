@@ -645,17 +645,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command was not sent to $device: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA and grant it.';
+    return '$command was not sent to $device: the phone has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command was not sent to $device: the phone has no location permission. Ask your child to open OSRA and grant location.';
+    return '$command was not sent to $device: the phone has no location permission. Ask your child to open OSRA Kids and grant location.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'The lock can\'t hold on your child\'s phone: turn on OSRA\'s accessibility service there.';
+      'The lock can\'t hold on your child\'s phone: turn on OSRA Kids\' accessibility service there.';
+
+  @override
+  String get commandRefusedLockScreenIos =>
+      'Open OSRA Kids on your child\'s iPhone and allow access to Screen Time.';
+
+  @override
+  String get commandRefusedLockScreenUnknownDevice =>
+      'Open OSRA Kids on your child\'s device and finish the permission steps.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -663,11 +671,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilterStart =>
-      'The internet pause couldn\'t start on your child\'s phone. Open OSRA there and try again.';
+      'The internet pause couldn\'t start on your child\'s phone. Open OSRA Kids there and try again.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'This command needs a newer OSRA on your child\'s phone.';
+      'This command needs a newer OSRA Kids on your child\'s phone.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -1036,7 +1044,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusDelivered => 'Delivered — awaiting device confirmation';
 
   @override
-  String get statusFailed => 'Failed on device';
+  String get statusFailed => 'Couldn\'t run on device';
 
   @override
   String get statusExpired => 'Expired before delivery';
@@ -1373,7 +1381,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String appPickerIosEmptyBody(Object child) {
-    return 'Open OSRA on $child\'s iPhone and choose the apps you want to manage. They\'ll appear here.';
+    return 'Open OSRA Kids on $child\'s iPhone and choose the apps you want to manage. They\'ll appear here.';
   }
 
   @override
@@ -1666,7 +1674,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get scanQr => 'Scan this QR code with the OSRA child app.';
+  String get scanQr => 'Scan this QR code with OSRA Kids.';
 
   @override
   String get typeSixDigit =>
@@ -1747,7 +1755,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairClaimDataCleared =>
-      'OSRA\'s data was cleared on this phone, so it lost its protection. Allow it only if you expected this.';
+      'OSRA Kids\' data was cleared on this phone, so it lost its protection. Allow it only if you expected this.';
 
   @override
   String get appearanceTitle => 'Appearance';
@@ -2355,7 +2363,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String onboardingPairIntro(String childName) {
-    return 'Open OSRA on $childName\'s phone and choose Pair with a code.';
+    return 'Open OSRA Kids on $childName\'s phone and choose Pair with a code.';
   }
 
   @override
@@ -2431,12 +2439,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String p06GuideBody(String childName) {
-    return 'Open OSRA on $childName\'s device and allow each item there. This screen updates by itself as each one is confirmed.';
+    return 'Open OSRA Kids on $childName\'s device and allow each item there. This screen updates by itself as each one is confirmed.';
   }
 
   @override
   String get p06BatteryWarning =>
-      'This phone may stop OSRA to save battery. Allow OSRA to run in the background.';
+      'This phone may stop OSRA Kids to save battery. Allow OSRA Kids to run in the background.';
 
   @override
   String p06AdminWarning(String childName) {
@@ -3209,6 +3217,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleBlockedSite => 'Blocked site attempted';
 
   @override
+  String get alertTitleSuggestiveSite =>
+      'Visited a website that may not suit their age';
+
+  @override
+  String alertBodySuggestiveSite(String childName, String site) {
+    return '$childName opened $site.';
+  }
+
+  @override
+  String get alertActionBlockSite => 'Block this site';
+
+  @override
+  String alertActionBlockSiteDone(String childName) {
+    return 'Blocked for $childName';
+  }
+
+  @override
+  String get alertActionBlockSiteFailed =>
+      'Couldn\'t block this site. Try again.';
+
+  @override
   String blockedSiteDomainLine(String domain) {
     return 'Site: $domain';
   }
@@ -3252,10 +3281,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The call app was blocked, but its call kept going under the block screen. OSRA can\'t end another app\'s call, so the screen stays blocked until the call ends.';
 
   @override
-  String get alertTitleDataCleared => 'OSRA\'s data was cleared on a phone';
+  String get alertTitleDataCleared => 'OSRA Kids\' data was cleared on a phone';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA was uninstalled';
+  String get alertTitleAppUninstalled => 'OSRA Kids was uninstalled';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3487,11 +3516,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantUsbDebugging => 'USB debugging off';
 
   @override
-  String get grantInstallUpdates => 'Allow OSRA to install its updates';
+  String get grantInstallUpdates => 'Allow OSRA Kids to install its updates';
 
   @override
   String get phoneSetupUpdateStale =>
-      'This phone could not check for the latest OSRA update.';
+      'This phone could not check for the latest OSRA Kids update.';
 
   @override
   String get grantNotificationListener => 'Notification access';
@@ -3555,7 +3584,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appRuleHiddenOnIphone =>
-      'On the iPhone, this app is hidden instead of showing the OSRA screen.';
+      'On the iPhone, this app is hidden instead of showing the OSRA Kids screen.';
 
   @override
   String get alertTitleRing => 'Phone ring';
@@ -3598,7 +3627,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.';
+    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA Kids there and turn ringing on in Settings.';
   }
 
   @override
@@ -3905,7 +3934,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String iphoneHowItWorksStep1(String child) {
-    return 'Open OSRA on $child\'s iPhone and group the apps you want to manage.';
+    return 'Open OSRA Kids on $child\'s iPhone and group the apps you want to manage.';
   }
 
   @override
@@ -3954,6 +3983,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get socialPrivacyLine =>
       'OSRA only flags concerning messages. It never shows you every chat.';
+
+  @override
+  String get socialInAppSearchTitle => 'Searches in other apps';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.';
 
   @override
   String get selectAll => 'Select all';
@@ -4052,12 +4088,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyDataCleared(String model) {
-    return 'OSRA was reinstalled on $model. Its protection was off until it was paired again.';
+    return 'OSRA Kids was reinstalled on $model. Its protection was off until it was paired again.';
   }
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA was uninstalled from $childName\'s $model.';
+    return 'OSRA Kids was uninstalled from $childName\'s $model.';
   }
 
   @override
@@ -5264,6 +5300,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertBodySearchFlaggedInApp =>
+      'A concerning search was made inside an app.';
+
+  @override
+  String get alertBodySearchFlaggedGoogleApp =>
+      'A concerning search was made in the Google app.';
+
+  @override
+  String get alertBodySearchFlaggedBrowser =>
+      'A concerning search was made in the browser.';
+
+  @override
+  String get searchSourceGoogleApp => 'Google app';
+
+  @override
+  String get searchSourceInApp => 'In-app search';
+
+  @override
+  String get searchSourceBrowser => 'Browser';
+
+  @override
   String get searchAlertSearchedLabel => 'Searched';
 
   @override
@@ -5366,7 +5423,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.';
 
   @override
-  String get alertTitleAgentUpdated => 'OSRA was updated on a phone';
+  String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
   String get alertTitleDeviceSilent => 'A phone stopped reporting';
@@ -5437,7 +5494,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA\'s protection needs attention. Open OSRA to review what happened.';
 
   @override
-  String get alertBodyAgentUpdated => 'OSRA was updated on a phone.';
+  String get alertBodyAgentUpdated => 'OSRA Kids was updated on a phone.';
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
@@ -5563,43 +5620,51 @@ class AppLocalizationsEn extends AppLocalizations {
       'That code isn\'t right. Check WhatsApp and try again.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'OSRA update';
+  String get alertCategoryUpdateDeclined => 'OSRA Kids update';
 
   @override
-  String get alertTitleUpdateDeclined => 'OSRA update not installed';
+  String get alertTitleUpdateDeclined => 'OSRA Kids update not installed';
 
   @override
-  String get alertTitleUpdateOverdue => 'OSRA is on an old version';
+  String get alertTitleUpdateOverdue => 'OSRA Kids is on an old version';
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.';
+    return '$childName didn\'t install the OSRA Kids update. Their phone stays on the old version until it\'s installed.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return '$childName\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.';
+    return '$childName\'s phone is on an old OSRA Kids version. The old version keeps protecting meanwhile.';
   }
 
   @override
   String alertTitleUpdateBlocked(String child) {
-    return 'OSRA update needed on $child\'s phone';
+    return 'OSRA Kids update needed on $child\'s phone';
   }
 
   @override
   String get alertTitleUpdateBlockedGeneric =>
-      'OSRA update needed on your child\'s phone';
+      'OSRA Kids update needed on your child\'s phone';
 
   @override
   String get alertBodyUpdateBlocked =>
-      'The phone could not update OSRA by itself. Open OSRA on that phone and tap the update notice to install it.';
+      'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.';
+
+  @override
+  String get alertBodyUpdateNotificationsBlocked =>
+      'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.';
+
+  @override
+  String get alertBodyUpdateVerificationRefused =>
+      'Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.';
 
   @override
   String get playProtectPairingCardTitle => 'If Google Play Protect asks';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.';
+      'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5608,7 +5673,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.';
+      'Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway.';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5827,7 +5892,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set battery to \"No restrictions\".';
+      'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
 
   @override
   String get changePasswordMenu => 'Change password';
@@ -6241,4 +6306,167 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coachDefaultTip4 => 'End with a plan you agree on together.';
+
+  @override
+  String languageAlwaysOn(String name) {
+    return '$name is always on.';
+  }
+
+  @override
+  String get p01PreviewChild1Name => 'Layla';
+
+  @override
+  String get p01PreviewChild1Initial => 'L';
+
+  @override
+  String get p01PreviewChild2Name => 'Omar';
+
+  @override
+  String get p01PreviewChild2Initial => 'O';
+
+  @override
+  String get p01PreviewChild3Name => 'Maya';
+
+  @override
+  String get p01PreviewChild3Initial => 'M';
+
+  @override
+  String get p01PreviewChild4Name => 'Zaid';
+
+  @override
+  String get p01PreviewChild4Initial => 'Z';
+
+  @override
+  String get notificationChannelAlertsName => 'OSRA alerts';
+
+  @override
+  String get notificationChannelAlertsDesc =>
+      'Lock screen, screen time and safety alerts from your family';
+
+  @override
+  String get notificationChannelQuietName => 'OSRA silent alerts';
+
+  @override
+  String get notificationChannelQuietDesc =>
+      'Alerts you chose to receive silently';
+
+  @override
+  String get privacyCopyEmailSubject => 'Data copy request';
+
+  @override
+  String get tzCityUtc => 'UTC';
+
+  @override
+  String get tzCityDubai => 'Dubai';
+
+  @override
+  String get tzCityRiyadh => 'Riyadh';
+
+  @override
+  String get tzCityKuwait => 'Kuwait';
+
+  @override
+  String get tzCityDoha => 'Doha';
+
+  @override
+  String get tzCityManama => 'Manama';
+
+  @override
+  String get tzCityMuscat => 'Muscat';
+
+  @override
+  String get tzCityAmman => 'Amman';
+
+  @override
+  String get tzCityCairo => 'Cairo';
+
+  @override
+  String get tzCityLondon => 'London';
+
+  @override
+  String get tzCityBerlin => 'Berlin';
+
+  @override
+  String get tzCityParis => 'Paris';
+
+  @override
+  String get tzCityIstanbul => 'Istanbul';
+
+  @override
+  String get tzCityKarachi => 'Karachi';
+
+  @override
+  String get tzCityMumbai => 'Mumbai';
+
+  @override
+  String get tzCityJakarta => 'Jakarta';
+
+  @override
+  String get tzCityKualaLumpur => 'Kuala Lumpur';
+
+  @override
+  String get tzCitySingapore => 'Singapore';
+
+  @override
+  String get tzCityTokyo => 'Tokyo';
+
+  @override
+  String get tzCityNewYork => 'New York';
+
+  @override
+  String get tzCityChicago => 'Chicago';
+
+  @override
+  String get tzCityLosAngeles => 'Los Angeles';
+
+  @override
+  String get tzCityBuenosAires => 'Buenos Aires';
+
+  @override
+  String socialAlertContentCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Concerning content on $app',
+      one: 'Concerning content on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertMoreContentPush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'More concerning content for $child on $app ($count)',
+      one: 'More concerning content for $child on $app',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertLatestContentAt(String time) {
+    return 'Latest $time';
+  }
+
+  @override
+  String get socialContextFlaggedContentLabel => 'Flagged content';
+
+  @override
+  String get alertCategoryHelplineVisit => 'Help and crisis services';
+
+  @override
+  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+
+  @override
+  String alertBodyHelplineVisit(String service) {
+    return '$service was visited. This service always stays open.';
+  }
+
+  @override
+  String get alertBodyHelplineVisitNoName =>
+      'A help or crisis service was visited. This service always stays open.';
+
+  @override
+  String get usageArchiveTailLabel => 'Before time zone update';
 }

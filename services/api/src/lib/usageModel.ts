@@ -5,8 +5,15 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
-import { hostOf, isExcludedSiteHost, siteVisitRetentionDays } from "./siteNames.js";
+import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
+import {
+  allocateMinutesProportionally,
+  localMidnightUtc,
+  splitIntervalAcrossLocalDays,
+  splitWindowAtCutover,
+  type ValidatedUsageWindow,
+} from "./usageWindows.js";
 
 /**
  * Phase 2c (ADR-0013): the durable usage model.
@@ -30,7 +37,7 @@ import { isValidTimeZone, localParts } from "./digestSchedule.js";
 export const DEVICE_TOTAL_APP = "*";
 
 /** A phone cannot sensibly report more apps than this in one tick; beyond it the payload is a bug. */
-const MAX_APP_USAGE_ENTRIES = 200;
+const MAX_APP_USAGE_ENTRIES = 300;
 
 /** Every minute of one day: a larger per-app figure is a broken counter, not a longer day. */
 const MAX_MINUTES_PER_DAY = 1440;
@@ -148,6 +155,36 @@ async function addMinutes(childId: string, deviceId: string, day: Date, app: str
 
 type DailyMinutes = { day: Date; app: string; minutes: number };
 
+export interface ResolvedUsageCutover {
+  startDay: Date | null;
+  cutoverAt: Date | null;
+}
+
+export async function resolveUsageCutoverInTx(
+  tx: Prisma.TransactionClient,
+  childId: string,
+  calendar: FamilyUsageCalendar,
+): Promise<ResolvedUsageCutover> {
+  if (calendar.startDay) {
+    return {
+      startDay: calendar.startDay,
+      cutoverAt: calendar.cutoverAt ?? localMidnightUtc(calendar.startDay, calendar.timeZone),
+    };
+  }
+  // Serialize first-time cutover establishment per child across all usage writers
+  // (`recordActivityUsage`, `recordUsageTelemetry`, `recordUsageTelemetryWindows`).
+  // Callers that also acquire a per-device lock (`usage-telemetry:${deviceId}`) MUST
+  // call this helper BEFORE acquiring the device lock (strict child -> device order).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-cutover:${childId}`}))`;
+  const freshChild = await tx.child.findUnique({
+    where: { id: childId },
+    select: { usageLocalStartDay: true, usageCutoverAt: true },
+  });
+  const startDay = freshChild?.usageLocalStartDay ?? null;
+  const cutoverAt = freshChild?.usageCutoverAt ?? (startDay ? localMidnightUtc(startDay, calendar.timeZone) : null);
+  return { startDay, cutoverAt };
+}
+
 async function addLocalMinutes(
   db: Prisma.TransactionClient,
   childId: string,
@@ -155,10 +192,14 @@ async function addLocalMinutes(
   day: Date,
   rows: Iterable<DailyMinutes>,
   column: "telemetryMinutes" | "activityMinutes",
+  cutoverAt?: Date | null,
 ): Promise<void> {
   await db.child.updateMany({
-    where: { id: childId, OR: [{ usageLocalStartDay: null }, { usageLocalStartDay: { gt: day } }] },
-    data: { usageLocalStartDay: day },
+    where: { id: childId, usageLocalStartDay: null, usageCutoverAt: null },
+    data: {
+      usageLocalStartDay: day,
+      ...(cutoverAt ? { usageCutoverAt: cutoverAt } : {}),
+    },
   });
   for (const { day: rowDay, app, minutes } of rows) {
     await db.appUsageLocalDaily.upsert({
@@ -204,23 +245,42 @@ export async function recordActivityUsage(
   childId: string,
   deviceId: string,
   events: IncomingEvent[],
-  options: { siteNames?: boolean; calendar?: FamilyUsageCalendar | null; at?: Date; tx?: Prisma.TransactionClient } = {},
+  options: {
+    siteNames?: boolean;
+    calendar?: FamilyUsageCalendar | null;
+    at?: Date;
+    tx?: Prisma.TransactionClient;
+    cutoverResolved?: boolean;
+  } = {},
 ): Promise<{ usageRows: number; visits: number }> {
   const { calendar } = options;
   const at = options.at ?? new Date();
   const dated = events.map((event) => ({ ...event, ts: event.ts ?? at.toISOString() }));
   const { usage, visits } = bucketEvents(dated, calendar?.timeZone);
   if (calendar && usage.size) {
-    const startDay = calendar.startDay ?? usageDay(at, calendar.timeZone);
-    const local = [...usage.values()].filter((row) => row.day >= startDay);
-    if (local.length) {
-      if (options.tx) await addLocalMinutes(options.tx, childId, deviceId, startDay, local, "activityMinutes");
-      else await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes"));
-    }
-    const historical = dated.filter((e) => usageDay(new Date(e.ts), calendar.timeZone) < startDay && utcDay(new Date(e.ts)) < startDay);
-    for (const { day, app, minutes } of bucketEvents(historical).usage.values()) {
-      await addMinutes(childId, deviceId, day, app, minutes, options.tx);
-    }
+    const applyActivityCalendar = async (tx: Prisma.TransactionClient) => {
+      const resolved = options.cutoverResolved
+        ? {
+            startDay: calendar.startDay,
+            cutoverAt:
+              calendar.cutoverAt ??
+              (calendar.startDay ? localMidnightUtc(calendar.startDay, calendar.timeZone) : null),
+          }
+        : await resolveUsageCutoverInTx(tx, childId, calendar);
+      const startDay = resolved.startDay ?? usageDay(at, calendar.timeZone);
+      const cutoverAt = resolved.cutoverAt ?? localMidnightUtc(startDay, calendar.timeZone);
+      const postCutoverEvents = dated.filter((e) => new Date(e.ts).getTime() >= cutoverAt.getTime());
+      const preCutoverEvents = dated.filter((e) => new Date(e.ts).getTime() < cutoverAt.getTime());
+      const local = [...bucketEvents(postCutoverEvents, calendar.timeZone).usage.values()];
+      if (local.length) {
+        await addLocalMinutes(tx, childId, deviceId, startDay, local, "activityMinutes", cutoverAt);
+      }
+      for (const { day, app, minutes } of bucketEvents(preCutoverEvents).usage.values()) {
+        await addMinutes(childId, deviceId, day, app, minutes, tx);
+      }
+    };
+    if (options.tx) await applyActivityCalendar(options.tx);
+    else await prisma.$transaction((tx) => applyActivityCalendar(tx));
   } else {
     for (const { day, app, minutes } of usage.values()) await addMinutes(childId, deviceId, day, app, minutes, options.tx);
   }
@@ -275,10 +335,197 @@ export async function recordUsageTelemetry(
   }
   if (!rows.length) return;
   if (calendar) {
-    await prisma.$transaction((tx) => addLocalMinutes(tx, childId, deviceId, day, rows, "telemetryMinutes"));
+    await prisma.$transaction(async (tx) => {
+      const resolved = await resolveUsageCutoverInTx(tx, childId, calendar);
+      const startDay = resolved.startDay ?? day;
+      const cutoverAt = resolved.cutoverAt ?? localMidnightUtc(startDay, calendar.timeZone);
+      if (at.getTime() >= cutoverAt.getTime()) {
+        await addLocalMinutes(tx, childId, deviceId, startDay, rows, "telemetryMinutes", cutoverAt);
+      } else {
+        const archiveDay = utcDay(at);
+        for (const row of rows) {
+          await addMinutes(childId, deviceId, archiveDay, row.app, row.minutes, tx);
+        }
+      }
+    });
   } else {
     for (const row of rows) await addMinutes(childId, deviceId, row.day, row.app, row.minutes);
   }
+}
+
+/** Process counter for #1729 overlapping-window refusals (counter-only observability, zero content). */
+let usageWindowOverlapRejectedCount = 0;
+
+export function getUsageWindowOverlapRejectedCount(): number {
+  return usageWindowOverlapRejectedCount;
+}
+
+export function resetUsageWindowOverlapRejectedCountForTest(): void {
+  usageWindowOverlapRejectedCount = 0;
+}
+
+export interface UsageWindowsIngestResult {
+  accepted: number;
+  duplicate: number;
+  overlapRejected: number;
+  acceptedTodayUtcMinutes: number;
+}
+
+function buildWindowDailyRows(
+  window: ValidatedUsageWindow,
+  timeZone?: string | null,
+): DailyMinutes[] {
+  const segments = splitIntervalAcrossLocalDays(window.startedAt, window.endedAt, timeZone);
+  const aggregated = new Map<string, DailyMinutes>();
+  const add = (day: Date, app: string, minutes: number) => {
+    if (minutes <= 0) return;
+    const key = `${dayKey(day)}|${app}`;
+    const existing = aggregated.get(key);
+    if (existing) existing.minutes += minutes;
+    else aggregated.set(key, { day, app, minutes });
+  };
+
+  if (window.totalMinutes > 0) {
+    const splitTotal = allocateMinutesProportionally(Math.min(Math.round(window.totalMinutes), MAX_MINUTES_PER_DAY), segments);
+    for (let i = 0; i < segments.length; i += 1) {
+      add(segments[i].day, DEVICE_TOTAL_APP, splitTotal[i]);
+    }
+  }
+
+  for (const entry of window.appUsage.slice(0, MAX_APP_USAGE_ENTRIES)) {
+    const app = typeof entry?.packageId === "string" ? entry.packageId.trim().slice(0, 200) : "";
+    const raw = typeof entry?.minutes === "number" && Number.isFinite(entry.minutes) ? Math.round(entry.minutes) : 0;
+    const minutes = Math.min(raw, MAX_MINUTES_PER_DAY);
+    if (!app || app === DEVICE_TOTAL_APP || !(minutes > 0)) continue;
+    const splitApp = allocateMinutesProportionally(minutes, segments);
+    for (let i = 0; i < segments.length; i += 1) {
+      add(segments[i].day, app, splitApp[i]);
+    }
+  }
+
+  return [...aggregated.values()];
+}
+
+/**
+ * #1729: ingests dated telemetry windows inside one transaction per batch with two server-side guards:
+ *  1. Exact `(deviceId, windowId)` idempotence (replays after dropped HTTP responses add 0 minutes).
+ *  2. Per-device overlap refusal (a window whose `[startedAt, endedAt)` overlaps an already-accepted
+ *     window for the same device is refused, adding 0 minutes and incrementing only a counter).
+ *
+ * Each accepted window is proportionally split across `calendar.timeZone` (or UTC when `calendar == null`)
+ * using millisecond overlap and largest-remainder rounding, then written in the same transaction as its
+ * `UsageTelemetryWindow` row.
+ */
+export async function recordUsageTelemetryWindows(
+  childId: string,
+  deviceId: string,
+  windows: ReadonlyArray<ValidatedUsageWindow>,
+  at: Date,
+  calendar: FamilyUsageCalendar | null,
+): Promise<UsageWindowsIngestResult> {
+  if (windows.length === 0) {
+    return { accepted: 0, duplicate: 0, overlapRejected: 0, acceptedTodayUtcMinutes: 0 };
+  }
+  const todayUtcKey = dayKey(utcDay(at));
+
+  return prisma.$transaction(async (tx) => {
+    // Serialize cross-device and mixed-writer cutover establishment per child before acquiring
+    // the per-device lock (strict child -> device lock order, deadlock-free) so concurrent
+    // writers reading `usageLocalStartDay = null` cannot move the cutover backward (Codex #1837).
+    const initialCutover = calendar
+      ? await resolveUsageCutoverInTx(tx, childId, calendar)
+      : { startDay: null, cutoverAt: null };
+    let activeStartDay = initialCutover.startDay;
+    let activeCutoverAt = initialCutover.cutoverAt;
+    // Serialize concurrent uploads from the same device so two parallel retries cannot race the overlap check.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage-telemetry:${deviceId}`}))`;
+
+    let accepted = 0;
+    let duplicate = 0;
+    let overlapRejected = 0;
+    let acceptedTodayUtcMinutes = 0;
+
+    for (const w of windows) {
+      const existingById = await tx.usageTelemetryWindow.findUnique({
+        where: { deviceId_windowId: { deviceId, windowId: w.windowId } },
+        select: { windowId: true },
+      });
+      if (existingById) {
+        duplicate += 1;
+        continue;
+      }
+
+      const overlapWhere =
+        w.startedAt.getTime() < w.endedAt.getTime()
+          ? { deviceId, startedAt: { lt: w.endedAt }, endedAt: { gt: w.startedAt } }
+          : { deviceId, startedAt: { lte: w.startedAt }, endedAt: { gte: w.startedAt } };
+      const overlapping = await tx.usageTelemetryWindow.findFirst({
+        where: overlapWhere,
+        select: { windowId: true },
+      });
+      if (overlapping) {
+        overlapRejected += 1;
+        usageWindowOverlapRejectedCount += 1;
+        continue;
+      }
+
+      await tx.usageTelemetryWindow.create({
+        data: {
+          deviceId,
+          windowId: w.windowId,
+          childId,
+          childLocalDate: w.childLocalDate,
+          startedAt: w.startedAt,
+          endedAt: w.endedAt,
+        },
+      });
+      accepted += 1;
+
+      if (calendar) {
+        if (activeStartDay && activeCutoverAt) {
+          // Claude ADR-0061 cutover rulings (7666042652 / 7667329465): split strictly against the
+          // stored immutable UTC cutover instant (never recompute from startDay + current zone).
+          // Pre-cutover goes to legacy `AppUsageDaily` split at UTC midnight (keyed by UTC date);
+          // at/after cutover goes to `AppUsageLocalDaily` split at family midnight in the current zone.
+          const { archive, local } = splitWindowAtCutover(w, activeCutoverAt);
+          if (archive) {
+            const archiveRows = buildWindowDailyRows(archive, "UTC");
+            for (const row of archiveRows) {
+              await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+            }
+          }
+          if (local) {
+            const localRows = buildWindowDailyRows(local, calendar.timeZone);
+            if (localRows.length > 0) {
+              await addLocalMinutes(tx, childId, deviceId, activeStartDay, localRows, "telemetryMinutes", activeCutoverAt);
+            }
+          }
+        } else {
+          const localRows = buildWindowDailyRows(w, calendar.timeZone);
+          if (localRows.length > 0) {
+            let earliestDay = localRows[0].day;
+            for (const row of localRows) {
+              if (row.day < earliestDay) earliestDay = row.day;
+            }
+            const establishedCutoverAt = localMidnightUtc(earliestDay, calendar.timeZone);
+            await addLocalMinutes(tx, childId, deviceId, earliestDay, localRows, "telemetryMinutes", establishedCutoverAt);
+            activeStartDay = earliestDay;
+            activeCutoverAt = establishedCutoverAt;
+          }
+        }
+      } else {
+        const rows = buildWindowDailyRows(w, "UTC");
+        for (const row of rows) {
+          await addMinutes(childId, deviceId, row.day, row.app, row.minutes, tx);
+          if (row.app === DEVICE_TOTAL_APP && dayKey(row.day) === todayUtcKey) {
+            acceptedTodayUtcMinutes += row.minutes;
+          }
+        }
+      }
+    }
+
+    return { accepted, duplicate, overlapRejected, acceptedTodayUtcMinutes };
+  });
 }
 
 /**
@@ -304,33 +551,83 @@ export interface UsageDay {
   apps: Array<{ app: string; minutes: number }>;
 }
 
+export interface UsageArchiveTail {
+  utcDate: string;
+  minutes: number;
+  apps: Array<{ app: string; minutes: number }>;
+  basis: "utc";
+  /** True when `utcDate` is already the `series[]` entry (no local row took that date). */
+  includedInSeries: boolean;
+}
+
+export interface UsageArchiveOverlap {
+  day: string;
+  minutes: number;
+}
+
+export interface UsageSeriesReport {
+  series: UsageDay[];
+  archiveTail: UsageArchiveTail | null;
+  archiveOverlaps: UsageArchiveOverlap[];
+  totalMinutes: number;
+}
+
 export interface FamilyUsageCalendar {
   timeZone: string;
   startDay: Date | null;
+  cutoverAt?: Date | null;
+}
+
+/**
+ * Returns the UTC calendar day of the single pre-cutover partial UTC day
+ * (`[00:00Z, cutoverAt)`) whenever a family's local cutover midnight does not fall
+ * on UTC midnight. Returns `null` when no cutover exists or cutover is UTC midnight.
+ */
+export function usageArchiveTailDay(calendar?: FamilyUsageCalendar | null): Date | null {
+  if (!calendar?.startDay) return null;
+  const cutoverAt = calendar.cutoverAt ?? localMidnightUtc(calendar.startDay, calendar.timeZone);
+  const cutoverUtcDay = utcDay(cutoverAt);
+  return cutoverAt.getTime() > cutoverUtcDay.getTime() ? cutoverUtcDay : null;
 }
 
 export async function readFamilyUsageCalendar(childId: string): Promise<FamilyUsageCalendar | null> {
   const child = await prisma.child.findUnique({
     where: { id: childId },
-    select: { usageLocalStartDay: true, family: { select: { timezone: true, timezoneSource: true } } },
+    select: {
+      usageLocalStartDay: true,
+      usageCutoverAt: true,
+      family: { select: { timezone: true, timezoneSource: true } },
+    },
   });
-  return familyUsageCalendar(child?.family?.timezone, child?.usageLocalStartDay, child?.family?.timezoneSource);
+  return familyUsageCalendar(
+    child?.family?.timezone,
+    child?.usageLocalStartDay,
+    child?.family?.timezoneSource,
+    child?.usageCutoverAt,
+  );
 }
 
 export function familyUsageCalendar(
   timeZone?: string | null,
   startDay?: Date | null,
   timezoneSource?: string,
+  cutoverAt?: Date | null,
 ): FamilyUsageCalendar | null {
   if (!startDay && timezoneSource === "default") return null;
   const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
   if (zone === "UTC" && !startDay && timezoneSource !== "parent" && timezoneSource !== "device") return null;
-  return { timeZone: zone, startDay: startDay ?? null };
+  const resolvedStart = startDay ?? null;
+  const resolvedCutover = cutoverAt ?? (resolvedStart ? localMidnightUtc(resolvedStart, zone) : null);
+  return resolvedCutover
+    ? { timeZone: zone, startDay: resolvedStart, cutoverAt: resolvedCutover }
+    : { timeZone: zone, startDay: resolvedStart };
 }
 
 export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receivedAt: Date): Date | null {
-  const day = usageDay(at, calendar.timeZone);
-  return day >= (calendar.startDay ?? usageDay(receivedAt, calendar.timeZone)) ? day : null;
+  const cutoverAt =
+    calendar.cutoverAt ??
+    localMidnightUtc(calendar.startDay ?? usageDay(receivedAt, calendar.timeZone), calendar.timeZone);
+  return at.getTime() >= cutoverAt.getTime() ? usageDay(at, calendar.timeZone) : null;
 }
 
 async function localUsageRows(childId: string, from: Date, to: Date) {
@@ -346,6 +643,142 @@ async function localUsageRows(childId: string, from: Date, to: Date) {
   }));
 }
 
+function aggregateUsageRows(
+  rows: ReadonlyArray<{ app: string; minutes: number }>,
+): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
+  const appTotals = new Map<string, number>();
+  let deviceTotal: number | null = null;
+  for (const r of rows) {
+    if (r.app === DEVICE_TOTAL_APP) {
+      deviceTotal = (deviceTotal ?? 0) + r.minutes;
+      continue;
+    }
+    if (r.minutes > 0) {
+      appTotals.set(r.app, (appTotals.get(r.app) ?? 0) + r.minutes);
+    }
+  }
+  const apps = [...appTotals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([app, minutes]) => ({ app, minutes }));
+  const perAppSum = apps.reduce((n, a) => n + a.minutes, 0);
+  return { minutes: deviceTotal !== null ? deviceTotal : perAppSum, apps };
+}
+
+function groupUsageByDay(
+  rows: ReadonlyArray<{ day: Date; app: string; minutes: number }>,
+): Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }> {
+  const grouped = new Map<string, Array<{ app: string; minutes: number }>>();
+  for (const r of rows) {
+    const d = dayKey(r.day);
+    const list = grouped.get(d);
+    if (list) list.push(r);
+    else grouped.set(d, [r]);
+  }
+  const out = new Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }>();
+  for (const [d, dayRows] of grouped) {
+    out.set(d, aggregateUsageRows(dayRows));
+  }
+  return out;
+}
+
+/**
+ * Per-day series for the trailing `days` days (today included), oldest first, following
+ * Option A (Claude ruling 7668189904):
+ *  - `series[]` ALWAYS has exactly one entry per calendar date (safe for installed Parent
+ *    clients that key rows/bars by date). When both a post-cutover local row and a pre-cutover
+ *    UTC archive row share a date, the local row takes the `series[]` slot.
+ *  - Every row in `AppUsageLocalDaily` was written strictly after `usageCutoverAt`, so local
+ *    rows are queried over `[from, today]` with NO `>= usageLocalStartDay` lower bound.
+ *  - `archiveTail` describes the partial cutover UTC day when present inside `[from, today]`,
+ *    with `includedInSeries: false` whenever a local row took that date (or `tailDay >= localFrom`).
+ *  - `archiveOverlaps` lists every full UTC archive day displaced from `series[]` by a local row
+ *    of the same date, oldest first (empty array when none).
+ *  - `totalMinutes` sums everything stored: `series` + non-included `archiveTail` + `archiveOverlaps`.
+ */
+export async function usageSeriesReport(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<UsageSeriesReport> {
+  const today = usageDay(at, calendar?.timeZone);
+  const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
+  const localFrom = calendar?.startDay ?? today;
+  const tailDay = usageArchiveTailDay(calendar);
+  const tailInRange = tailDay !== null && tailDay >= from && tailDay <= today;
+  const tailDayKey = tailDay ? dayKey(tailDay) : null;
+  const tailFetchedByLegacy = tailInRange && tailDay < localFrom;
+
+  type UsageRowLite = { day: Date; app: string; minutes: number };
+  const legacyDayFilter =
+    !calendar || localFrom > today
+      ? { gte: from, lte: today }
+      : { gte: from, lt: localFrom };
+  const legacyPromise: Promise<UsageRowLite[]> =
+    !calendar || localFrom > from
+      ? prisma.appUsageDaily.findMany({
+          where: { childId, day: legacyDayFilter },
+          select: { day: true, app: true, minutes: true },
+        })
+      : Promise.resolve([]);
+  const localPromise: Promise<UsageRowLite[]> = calendar
+    ? localUsageRows(childId, from, today)
+    : Promise.resolve([]);
+  const tailPromise: Promise<UsageRowLite[]> =
+    tailInRange && !tailFetchedByLegacy
+      ? prisma.appUsageDaily.findMany({
+          where: { childId, day: { gte: tailDay, lte: tailDay } },
+          select: { day: true, app: true, minutes: true },
+        })
+      : Promise.resolve([]);
+
+  const [legacy, local, fetchedTailRows] = await Promise.all([legacyPromise, localPromise, tailPromise]);
+  const utcByDay = groupUsageByDay(legacy ?? []);
+  const localByDay = groupUsageByDay(local ?? []);
+
+  const series: UsageDay[] = [];
+  const archiveOverlaps: UsageArchiveOverlap[] = [];
+  for (let i = 0; i < days; i += 1) {
+    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
+    const localEntry = localByDay.get(d);
+    const utcEntry = utcByDay.get(d);
+    if (localEntry) {
+      series.push({ day: d, minutes: localEntry.minutes, apps: localEntry.apps });
+      if (utcEntry && d !== tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
+        archiveOverlaps.push({ day: d, minutes: utcEntry.minutes });
+      }
+    } else if (utcEntry) {
+      series.push({ day: d, minutes: utcEntry.minutes, apps: utcEntry.apps });
+    } else {
+      series.push({ day: d, minutes: 0, apps: [] });
+    }
+  }
+
+  const tailRows = tailFetchedByLegacy
+    ? (legacy ?? []).filter((r) => r.day.getTime() === tailDay.getTime())
+    : fetchedTailRows;
+  let archiveTail: UsageArchiveTail | null = null;
+  if (tailDay && tailDayKey && tailRows && tailRows.length > 0) {
+    const agg = aggregateUsageRows(tailRows);
+    if (agg.minutes > 0 || agg.apps.length > 0) {
+      archiveTail = {
+        utcDate: tailDayKey,
+        minutes: agg.minutes,
+        apps: agg.apps,
+        basis: "utc",
+        includedInSeries: tailFetchedByLegacy && !localByDay.has(tailDayKey),
+      };
+    }
+  }
+
+  const totalMinutes =
+    series.reduce((n, d) => n + d.minutes, 0) +
+    (archiveTail && !archiveTail.includedInSeries ? archiveTail.minutes : 0) +
+    archiveOverlaps.reduce((n, o) => n + o.minutes, 0);
+
+  return { series, archiveTail, archiveOverlaps, totalMinutes };
+}
+
 /** Per-day series for the trailing `days` days (today included), oldest first; days with no data are 0. */
 export async function usageSeries(
   childId: string,
@@ -353,40 +786,8 @@ export async function usageSeries(
   at: Date = new Date(),
   calendar?: FamilyUsageCalendar | null,
 ): Promise<UsageDay[]> {
-  const today = usageDay(at, calendar?.timeZone);
-  const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
-  const localFrom = calendar?.startDay ?? today;
-  const [legacy, local] = await Promise.all([
-    !calendar || localFrom > from ? prisma.appUsageDaily.findMany({
-      where: { childId, day: { gte: from, ...(calendar ? { lt: localFrom } : { lte: today }) } },
-    }) : [],
-    calendar ? localUsageRows(childId, localFrom > from ? localFrom : from, today) : [],
-  ]);
-  const rows = [...(legacy ?? []), ...local];
-  const byDay = new Map<string, UsageDay>();
-  for (let i = 0; i < days; i += 1) {
-    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
-    byDay.set(d, { day: d, minutes: 0, apps: [] });
-  }
-  const appTotals = new Map<string, Map<string, number>>();
-  const deviceTotals = new Map<string, number>();
-  for (const r of rows) {
-    const d = dayKey(r.day);
-    if (r.app === DEVICE_TOTAL_APP) {
-      deviceTotals.set(d, (deviceTotals.get(d) ?? 0) + r.minutes);
-      continue;
-    }
-    const m = appTotals.get(d) ?? new Map<string, number>();
-    m.set(r.app, (m.get(r.app) ?? 0) + r.minutes);
-    appTotals.set(d, m);
-  }
-  for (const [d, entry] of byDay) {
-    const apps = [...(appTotals.get(d) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]).map(([app, minutes]) => ({ app, minutes }));
-    const perAppSum = apps.reduce((n, a) => n + a.minutes, 0);
-    entry.apps = apps;
-    entry.minutes = deviceTotals.has(d) ? deviceTotals.get(d)! : perAppSum;
-  }
-  return [...byDay.values()];
+  const { series } = await usageSeriesReport(childId, days, at, calendar);
+  return series;
 }
 
 /** Browsing history, newest first. */
@@ -486,6 +887,8 @@ export interface RetentionResult {
   socialEvents: number;
   locationPings: number;
   usageDays: number;
+  /** #1729: accepted telemetry window dedupe rows pruned under `RETENTION_DAYS`. */
+  usageTelemetryWindows: number;
   /** Play decision 10 B: alerts older than `ALERT_RETENTION_DAYS` (365, never raised). */
   alerts: number;
   /**
@@ -510,7 +913,10 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   const locationCutoff = new Date(at.getTime() - locationRetentionDays(env) * MS_PER_DAY);
   const rollupCutoff = utcDay(new Date(at.getTime() - rollupRetentionDays(env) * MS_PER_DAY));
   const alertCutoff = new Date(at.getTime() - alertRetentionDays(env) * MS_PER_DAY);
-  const [a, url, w, s, l, u, localUsage, al] = await Promise.all([
+  // #1729 (Ahmed 7666150601): keep at least 30 days matching MAX_WINDOW_AGE_MS so replay protection
+  // never expires while older windows are still accepted.
+  const usageWindowCutoff = new Date(at.getTime() - Math.max(retentionDays(env), 30) * MS_PER_DAY);
+  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
     prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
@@ -520,9 +926,18 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
     prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
     prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
+    // #1729: telemetry window dedupe rows follow `max(RETENTION_DAYS, 30 days)`.
+    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } }),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
-    prisma.alert.deleteMany({ where: { createdAt: { lt: alertCutoff } } }),
+    prisma.alert.deleteMany({
+      where: {
+        OR: [
+          { createdAt: { lt: alertCutoff } },
+          { category: SUGGESTIVE_SITE_CATEGORY, createdAt: { lt: visitCutoff } },
+        ],
+      },
+    }),
   ]);
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
@@ -550,6 +965,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     socialEvents: s.count,
     locationPings: l.count,
     usageDays: u.count + localUsage.count,
+    usageTelemetryWindows: tw?.count ?? 0,
     alerts: al.count,
     alertLocations,
   };
@@ -574,6 +990,7 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "webVisit",
   "appUsageDaily",
   "appUsageLocalDaily",
+  "usageTelemetryWindow",
   "device",
   "ruleSet",
   "geofence",
@@ -619,6 +1036,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.webVisit.deleteMany({ where: { childId } }),
     prisma.appUsageDaily.deleteMany({ where: { childId } }),
     prisma.appUsageLocalDaily.deleteMany({ where: { childId } }),
+    prisma.usageTelemetryWindow.deleteMany({ where: { childId } }),
     prisma.device.deleteMany({ where: { childId } }),
     prisma.ruleSet.deleteMany({ where: { childId } }),
     prisma.geofence.deleteMany({ where: { childId } }),

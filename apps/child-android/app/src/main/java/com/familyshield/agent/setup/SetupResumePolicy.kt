@@ -105,11 +105,28 @@ object SetupResumePolicy {
         activeStage: GuidedStage?,
         parentSettingsVisible: Boolean,
         returningFromOwnPrompt: Boolean,
+        restoredFromConfigChange: Boolean = false,
     ): PairedResumeAction = when {
         activeStage != null && activeStage != GuidedStage.STATUS -> PairedResumeAction.CONTINUE_SETUP
-        pinConfigured && parentSettingsVisible && returningFromOwnPrompt -> PairedResumeAction.KEEP_PARENT_SETTINGS
+        pinConfigured && parentSettingsVisible && (returningFromOwnPrompt || restoredFromConfigChange) ->
+            PairedResumeAction.KEEP_PARENT_SETTINGS
         else -> PairedResumeAction.RENDER_STAGE
     }
+
+    /**
+     * #1754: whether `onCreate` keeps Parent Settings (legacy status view) on display instead of
+     * routing through `renderStage(GuidedStage.STATUS)` -> `finishGuidedSetupAndShowStatus()`,
+     * which clears `forceLegacyStatusView` and draws Child Home.
+     *
+     * True only when a PIN is configured, the resolved paired stage is [GuidedStage.STATUS], and
+     * Parent Settings was explicitly authorized on this create pass (an in-process configuration
+     * change carry or a fresh single-use [DeviceSetupHandoffGate] approval).
+     */
+    fun shouldKeepParentSettingsOnCreate(
+        pinConfigured: Boolean,
+        stage: GuidedStage,
+        parentSettingsAuthorized: Boolean,
+    ): Boolean = pinConfigured && stage == GuidedStage.STATUS && parentSettingsAuthorized
 
     /**
      * osra-security#143: how long after this screen opened a prompt of its own a return may still find parent
@@ -274,5 +291,37 @@ object DeviceSetupHandoffGate {
 
     fun clear() {
         pending.set(null)
+    }
+}
+
+/**
+ * #1754: process-local, device-bound, single-use carry for keeping Parent Settings visible
+ * across an in-process configuration change (fold/rotation) only.
+ *
+ * Armed in `onSaveInstanceState` only when `isChangingConfigurations && legacyStatusVisible`,
+ * cleared on any non-config-change `onStop`, refused PIN, stale return, or launcher tap, and
+ * atomically consumed in `onCreate` when `savedInstanceState` also carries
+ * `KEY_LEGACY_STATUS_VISIBLE`. Process death starts a fresh process with no carry token,
+ * preserving `osra-security#143`.
+ */
+object ParentSettingsConfigChangeCarry {
+    private val pendingDeviceId = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun arm(deviceId: String?) {
+        pendingDeviceId.set(deviceId?.trim()?.takeIf { it.isNotEmpty() })
+        armed.set(true)
+    }
+
+    fun consume(currentDeviceId: String?): Boolean {
+        if (!armed.getAndSet(false)) return false
+        val expected = pendingDeviceId.getAndSet(null)
+        val normalizedCurrent = currentDeviceId?.trim()?.takeIf { it.isNotEmpty() }
+        return expected == null || expected == normalizedCurrent
+    }
+
+    fun clear() {
+        armed.set(false)
+        pendingDeviceId.set(null)
     }
 }

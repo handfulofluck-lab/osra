@@ -29,8 +29,9 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
+import 'suggestive_site_action.dart';
 import '../map/family_map_screen.dart'
-    show FamilyMapScreen, MapFocus, mapIsAvailable;
+    show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/sos_fix_text.dart';
 import '../social/social_direction.dart';
 
@@ -351,7 +352,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
-    if (alert.category == 'app_blocked' || alert.category == 'child_deleted') {
+    if (alert.category == 'app_blocked' ||
+        alert.category == 'child_deleted' ||
+        alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
         router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);
@@ -535,7 +538,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
             if (alert.category == 'sos' && alert.location != null)
               ...sosAlertActions(
                 l10n: l10n,
-                mapAvailable: mapIsAvailable(Theme.of(dialogContext).platform),
+                mapAvailable:
+                    ref.watch(mapAvailableProvider)(Theme.of(dialogContext).platform),
                 onShowOnMap: () {
                   final fix = alert.location!;
                   final text = SosFixText.of(alert, fix, DateTime.now());
@@ -611,16 +615,22 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       final res = await api.get('/v1/rules/${alert.childId}');
       final ruleSet =
           RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      final body = ruleSet.toJson();
       final pkg = '${alert.metadata['packageId'] ?? ''}'.trim();
       if (pkg.isEmpty)
         throw StateError('${alert.category} alert has no packageId');
-      (body['appRules'] as List).add({
-        'packageId': pkg,
-        'appName': '${alert.metadata['appName'] ?? pkg}',
-        'action': 'block',
+      final nextAppRules = [
+        for (final r in ruleSet.appRules) r.toJson(),
+        {
+          'packageId': pkg,
+          'appName': '${alert.metadata['appName'] ?? pkg}',
+          'action': 'block',
+        },
+      ];
+      // Narrow PATCH of appRules only (#1856 / osra-security#157): preserves concurrent updates
+      // to socialMonitoring (including in_app_search opt-outs) and all other rule sections.
+      await api.patch('/v1/rules/${alert.childId}', data: {
+        'appRules': nextAppRules,
       });
-      await api.put('/v1/rules/${alert.childId}', data: body);
       ref.invalidate(alertsProvider);
       ref.invalidate(rulesProvider(alert.childId));
       // Issue #475 follow-up: this screen writes rules, so the family snapshot must be refetched —

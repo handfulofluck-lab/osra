@@ -43,8 +43,9 @@ class FullUpdateResultReceiverTest {
             Mockito.any(Context::class.java) ?: context,
             Mockito.any(Intent::class.java) ?: confirmation,
             Mockito.eq(3L),
+            Mockito.eq(7),
         )
-        Mockito.doNothing().`when`(receiver).showInstallConfirmation(
+        Mockito.doReturn(true).`when`(receiver).showInstallConfirmation(
             Mockito.any(Context::class.java) ?: context,
             Mockito.any(Intent::class.java) ?: confirmation,
         )
@@ -59,10 +60,12 @@ class FullUpdateResultReceiverTest {
 
         val future = executor.submit {
             Mockito.mockStatic(IntentCompat::class.java).use { intentCompat ->
-                intentCompat.`when`<Intent> {
-                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                }.thenReturn(confirmation)
-                receiver.onReceive(context, intent)
+                Mockito.mockStatic(FullUpdateInstallActivity::class.java).use {
+                    intentCompat.`when`<Intent> {
+                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                    }.thenReturn(confirmation)
+                    receiver.onReceive(context, intent)
+                }
             }
         }
         try {
