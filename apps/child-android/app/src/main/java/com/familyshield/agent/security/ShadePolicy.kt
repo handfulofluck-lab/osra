@@ -116,6 +116,19 @@ object ShadePolicy {
     fun isPanelCollapseTarget(isMarkedPanel: Boolean, offersCollapse: Boolean, areaPctOfWindow: Int, packageName: String?): Boolean =
         isMarkedPanel && offersCollapse && areaPctOfWindow >= MIN_COLLAPSE_AREA_PCT && packageName == SHADE_PACKAGE
 
+    /** Most action ids kept in the E06 trace. */
+    const val MAX_TRACE_ACTION_IDS = 12
+
+    /**
+     * #741 E06 diagnostics: the platform action ids a node offers, sorted, at most [MAX_TRACE_ACTION_IDS], joined by
+     * "+". Integers only (no labels, which can carry app text); "none" for an empty list and "unreadable" for null.
+     */
+    fun actionIdsForTrace(ids: List<Int>?): String = when {
+        ids == null -> "unreadable"
+        ids.isEmpty() -> "none"
+        else -> ids.distinct().sorted().take(MAX_TRACE_ACTION_IDS).joinToString("+")
+    }
+
     /** osra-security#163: a missing service or failed read (null) counts as a locked keyguard. */
     fun keyguardLockedOrUnknown(read: Boolean?): Boolean = read != false
 
