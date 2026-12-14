@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3738,7 +3739,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4151,7 +4155,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -6469,4 +6476,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Before time zone update';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'On for this profile. You can change this any time in Social monitoring.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Off for this profile. You can change this any time in Social monitoring.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading => 'Checking current setting…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Could not load the current search setting.';
 }

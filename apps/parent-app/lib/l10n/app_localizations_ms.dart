@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3765,7 +3766,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4179,7 +4183,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor mengekalkan sekatan $app$timeSuffix';
   }
 
@@ -6527,4 +6534,19 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading => 'Menyemak tetapan semasa…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Tidak dapat memuatkan tetapan carian semasa.';
 }

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3758,7 +3759,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4174,7 +4178,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor, $app uygulamasını engelli bıraktı$timeSuffix';
   }
 
@@ -6514,4 +6521,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Mevcut ayar kontrol ediliyor…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Mevcut arama ayarı yüklenemedi.';
 }

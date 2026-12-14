@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3943,7 +3944,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4396,7 +4400,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -6809,4 +6816,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'مفعّل لهذا الملف الشخصي. يمكنك تغييره في أي وقت من «مراقبة التواصل».';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'متوقف لهذا الملف الشخصي. يمكنك تغييره في أي وقت من «مراقبة التواصل».';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'جارٍ التحقق من الإعداد الحالي…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'تعذّر تحميل إعداد البحث الحالي.';
 }
