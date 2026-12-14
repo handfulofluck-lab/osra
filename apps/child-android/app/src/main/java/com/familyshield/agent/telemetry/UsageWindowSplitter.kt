@@ -40,6 +40,8 @@ internal data class SealedUsageBatch(
     val hasMoreWindows: Boolean,
     val eventPackages: Set<String> = emptySet(),
     val continuationPkgAtBatchEnd: String? = null,
+    val eventTotalMinutes: Int = legacyTotalMinutes,
+    val backfillMinutes: Int = 0,
 )
 
 private data class LocalDaySlice(
@@ -251,7 +253,15 @@ internal fun splitUsageAcrossMidnight(
     )
 }
 
-/** Attaches today's UsageStatsManager backfill delta onto the latest (today's) slice of a sealed batch. */
+/**
+ * Attaches today's UsageStatsManager backfill metadata onto a sealed batch (#1865 / Codex 7678109845).
+ *
+ * Uploaded `totalMinutes` (both `UsageWindowDto.totalMinutes` and `legacyTotalMinutes`) stays
+ * strictly on the foreground-event definition so Parent's "time left" matches Child Home's
+ * `RuleRepository.totalMinutesUsedToday()` (`UsageCounters.totalMinutes`). Per-app backfill deltas
+ * are preserved in `appUsage` when an event window for today exists, while `backfillMinutes` is
+ * recorded on the sealed batch for the zero-PII upload INFO log.
+ */
 internal fun appendTodayBackfill(
     batch: SealedUsageBatch,
     windowStartMs: Long,
@@ -260,48 +270,40 @@ internal fun appendTodayBackfill(
     backfillPerApp: Map<String, Int>,
     backfillAddedMinutes: Int,
 ): SealedUsageBatch {
-    if (backfillAddedMinutes <= 0 && backfillPerApp.isEmpty()) return batch
+    val cleanBackfillMinutes = backfillAddedMinutes.coerceAtLeast(0)
+    if (cleanBackfillMinutes <= 0 && backfillPerApp.isEmpty()) return batch
     val cleanBackfill = backfillPerApp.filter { (pkg, mins) ->
         mins > 0 &&
             pkg != EssentialPackages.SCREEN_ON_HOME_BUCKET &&
             pkg != TOTAL_USAGE_REMAINDER_KEY
     }
-    if (backfillAddedMinutes <= 0 && cleanBackfill.isEmpty()) return batch
+    if (cleanBackfillMinutes <= 0 && cleanBackfill.isEmpty()) return batch
 
     val updatedWindows = batch.windows.toMutableList()
     val lastIdx = updatedWindows.indexOfLast { it.childLocalDate == todayLocalDate }
-    if (lastIdx >= 0) {
+    if (lastIdx >= 0 && cleanBackfill.isNotEmpty()) {
         val existing = updatedWindows[lastIdx]
         val mergedApps = existing.appUsage.associate { it.packageId to it.minutes }.toMutableMap()
         for ((pkg, mins) in cleanBackfill) {
             mergedApps[pkg] = ((mergedApps[pkg] ?: 0) + mins).coerceAtMost(1440)
         }
         updatedWindows[lastIdx] = existing.copy(
-            totalMinutes = (existing.totalMinutes + backfillAddedMinutes).coerceAtMost(1440),
+            // Keep totalMinutes strictly event-derived so Parent and Child Home stay aligned (#1865).
             appUsage = mergedApps.entries.sortedBy { it.key }.map { (p, m) -> AppUsageDto(p, m) },
-        )
-    } else if (updatedWindows.size < MAX_USAGE_WINDOWS_PER_BATCH) {
-        val sliceStart = maxOf(windowStartMs, nowMs - 60_000L).coerceAtMost(nowMs)
-        updatedWindows.add(
-            UsageWindowDto(
-                windowId = "android:$sliceStart-$nowMs",
-                startedAt = Instant.ofEpochMilli(sliceStart).toString(),
-                endedAt = Instant.ofEpochMilli(nowMs).toString(),
-                childLocalDate = todayLocalDate,
-                totalMinutes = backfillAddedMinutes.coerceAtMost(1440),
-                appUsage = cleanBackfill.entries.sortedBy { it.key }.map { (p, m) -> AppUsageDto(p, m) },
-            ),
         )
     }
 
     val mergedLegacy = batch.legacyAppUsage.associate { it.packageId to it.minutes }.toMutableMap()
-    for ((pkg, mins) in cleanBackfill) {
-        mergedLegacy[pkg] = ((mergedLegacy[pkg] ?: 0) + mins).coerceAtMost(1440)
+    if (lastIdx >= 0 && cleanBackfill.isNotEmpty()) {
+        for ((pkg, mins) in cleanBackfill) {
+            mergedLegacy[pkg] = ((mergedLegacy[pkg] ?: 0) + mins).coerceAtMost(1440)
+        }
     }
     return batch.copy(
         windows = updatedWindows,
-        legacyTotalMinutes = (batch.legacyTotalMinutes + backfillAddedMinutes).coerceAtMost(1440),
         legacyAppUsage = mergedLegacy.entries.sortedBy { it.key }.map { (p, m) -> AppUsageDto(p, m) },
+        eventTotalMinutes = batch.eventTotalMinutes,
+        backfillMinutes = batch.backfillMinutes + cleanBackfillMinutes,
     )
 }
 
@@ -377,9 +379,11 @@ internal class UsageTelemetryBatchCoordinator(
                         continue
                     }
                     else -> {
+                        val prunedTotal = eligibleWindows.sumOf { it.totalMinutes }.coerceAtMost(1440)
                         val pruned = rawPending.copy(
                             windows = eligibleWindows,
-                            legacyTotalMinutes = eligibleWindows.sumOf { it.totalMinutes }.coerceAtMost(1440),
+                            legacyTotalMinutes = prunedTotal,
+                            eventTotalMinutes = prunedTotal,
                             legacyAppUsage = eligibleWindows
                                 .flatMap { it.appUsage }
                                 .groupBy { it.packageId }
@@ -453,4 +457,24 @@ internal object ScreenTimeDiagnosticFormatter {
         dayType: String,
         childLocalDate: LocalDate,
     ): String = "limit=$limitMinutes used=$usedMinutes bonus=$bonusMinutes dayType=$dayType childDay=$childLocalDate"
+}
+
+/**
+ * #1865: Zero-PII INFO log line emitted on each successful usage telemetry upload (2xx only).
+ * Records upload timestamp, child local date, event-derived minutes, UsageStats backfill minutes,
+ * uploaded total minutes, handset counter minutes, and window count — never package names or IDs.
+ */
+internal object UsageUploadLogFormatter {
+    fun format(
+        uploadedAt: Instant,
+        childLocalDate: String,
+        eventMinutes: Int,
+        backfillMinutes: Int,
+        uploadedTotalMinutes: Int,
+        handsetCounterMinutes: Int,
+        windowCount: Int,
+    ): String =
+        "usage_upload ok at=$uploadedAt childDay=$childLocalDate eventMin=$eventMinutes " +
+            "backfillMin=$backfillMinutes uploadedTotalMin=$uploadedTotalMinutes " +
+            "handsetCounterMin=$handsetCounterMinutes windows=$windowCount"
 }

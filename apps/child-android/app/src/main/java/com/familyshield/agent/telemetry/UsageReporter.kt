@@ -312,6 +312,18 @@ class UsageReporter @Inject constructor(
                         usageWindows = batch.windows.takeIf { it.isNotEmpty() },
                     ),
                 )
+                Log.i(
+                    TAG,
+                    UsageUploadLogFormatter.format(
+                        uploadedAt = java.time.Instant.now(),
+                        childLocalDate = currentChildLocalDate,
+                        eventMinutes = batch.eventTotalMinutes,
+                        backfillMinutes = batch.backfillMinutes,
+                        uploadedTotalMinutes = batch.legacyTotalMinutes,
+                        handsetCounterMinutes = rules.totalMinutesUsedToday(),
+                        windowCount = batch.windows.size,
+                    ),
+                )
                 unlocksDelivered = true
                 lastUploadElapsedMs = SystemClock.elapsedRealtime()
                 // Issue #221: the periodic upload also counts as a report, so the expedited path does not
