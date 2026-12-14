@@ -1,0 +1,1 @@
+- Parent keeps routine restarts and routine app updates in Alerts without showing a notification when a different alert arrives. These entries no longer take a notification slot from an urgent alert in the same batch (#889, #1010). Verified with synthetic Flutter tests. Device confirmation is pending.

@@ -152,6 +152,57 @@ void main() {
           toVisible: passthrough,
         );
 
+    Alert notice(String id, String category, String severity, {String? type}) => Alert.fromJson({
+          'id': id,
+          'category': category,
+          'severity': severity,
+          'title': id,
+          'body': 'Synthetic',
+          'metadata': {if (type != null) 'type': type},
+          'createdAt': '2026-12-07T12:00:00.000Z',
+          'acknowledged': false,
+        });
+
+    // Mutant: relying only on the API's decision to skip a push replays both quiet rows
+    // when an unrelated wake fetches the unread page. Filtering all restarts loses C.
+    for (final grouped in [true, false]) {
+      test('an unrelated wake keeps routine restarts and updates in the feed only (grouped=$grouped)', () async {
+        final page = [
+          notice('A', 'device_restarted', 'info'),
+          notice('B', 'tamper', 'info', type: 'replaced'),
+          notice('C', 'device_restarted', 'warning'),
+          notice('D', 'tamper', 'info', type: 'device_replaced'),
+          notice('E', 'tamper', 'warning', type: 'replaced'),
+        ];
+        final handler = BackgroundAlertWake(
+          presentGroupedDeliveries: grouped,
+          readJwt: () async => 'fixture',
+          fetchAlerts: (_) async => AlertFetchOk(page),
+          notifier: notifier,
+          readShown: (_) async => {...stored},
+          writeShown: (ids) async => stored.addAll(ids),
+          toVisible: passthrough,
+        );
+        await handler.run();
+        await handler.run();
+        expect(notifier.shown.map((row) => row.alertId), ['C', 'D', 'E']);
+        expect(stored, {'C', 'D', 'E'});
+        expect(page.every((row) => !row.acknowledged), isTrue);
+      });
+    }
+
+    // Mutant: filtering after the five-row cap lets quiet updates displace a real SOS.
+    test('routine updates do not consume the notification budget', () {
+      final page = [
+        notice('A', 'sos', 'critical'),
+        for (var i = 0; i < 5; i++) notice('B$i', 'tamper', 'info', type: 'replaced'),
+      ];
+      final plan = planNotifications(alerts: page, alreadyShown: const {});
+      expect(plan.toShow.map((row) => row.key), ['A']);
+      expect(plan.remember, ['A']);
+      expect(notificationHistoryKeys(page), {'A'});
+    });
+
     test('shows nothing and fetches nothing when the parent is signed out', () async {
       var fetched = false;
       final w = BackgroundAlertWake(

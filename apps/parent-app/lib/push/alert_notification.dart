@@ -52,6 +52,14 @@ bool hasGroupedDeliveryMetadata(Alert alert) =>
 /// New grouped alerts carry a sequence even when no notification was sent.
 /// Older alerts without delivery metadata keep one notification per alert.
 Iterable<NotificationDelivery> _deliveriesFor(Alert alert) sync* {
+  // Match shouldPush in services/api/src/lib/push/notify.ts (#889, #1010).
+  // An unrelated wake reads the whole unread page. These feed-only events
+  // must consume neither notification slots nor presentation history.
+  if (alert.severity == 'info' &&
+      (alert.category == 'device_restarted' ||
+          (alert.category == 'tamper' && alert.metadata['type'] == 'replaced'))) {
+    return;
+  }
   final metadata = alert.metadata;
   final history = metadata['pushDeliveries'];
   final latestId = _nonEmptyString(metadata['pushDeliveryId']);
