@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Kebolehcapaian OSRA Kids</string>
-    <string name="accessibility_description">OSRA memantau penggunaan apl untuk menguatkuasakan peraturan masa skrin ibu bapa anda.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Kebolehcapaian untuk menyekat apl, menguatkuasakan had masa skrin, melindungi tetapannya sendiri, serta menyemak mesej dan carian yang dihidupkan oleh ibu bapa anda.</string>
     <string name="device_admin_label">Kawalan ibu bapa OSRA Kids</string>
     <string name="device_admin_description">Membenarkan OSRA mengunci peranti dan menghalang apl daripada dinyahpasang tanpa PIN ibu bapa.</string>
     <string name="reset_code_title">Kod untuk ibu bapa anda</string>
@@ -88,6 +88,8 @@
     <string name="c05_checks_location_subtitle">Supaya ibu bapa dapat mencari anda</string>
     <string name="c05_checks_messages_title">Mesej berisiko sahaja</string>
     <string name="c05_checks_messages_subtitle">Ibu bapa hanya melihat mesej yang kelihatan berisiko</string>
+    <string name="c05_checks_searches_title">Carian</string>
+    <string name="c05_checks_searches_subtitle">Dalam pelayar, dan dalam apl lain jika dihidupkan oleh ibu bapa anda. Tidak pernah pada peta, perbankan, kesihatan, atau talian bantuan.</string>
     <string name="c05_roadmap_heading">Seterusnya</string>
     <string name="c05_roadmap_step_1">1 · Benarkan beberapa perkara, satu demi satu. Setiap satunya diterangkan sebabnya.</string>
     <string name="c05_roadmap_step_2">2 · Sambungkan telefon anda dengan kod ibu bapa anda.</string>
@@ -119,7 +121,7 @@
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Sembang</string>
     <string name="c05_grant_accessibility_title">Kebolehcapaian</string>
-    <string name="c05_grant_accessibility_why">Membenarkan OSRA menyekat apl dan mengawal had masa. OSRA tidak dapat berfungsi tanpanya.</string>
+    <string name="c05_grant_accessibility_why">Membenarkan OSRA Kids menyekat apl, mengawal had masa, serta menyemak mesej dan carian yang dihidupkan oleh ibu bapa anda. OSRA Kids tidak dapat berfungsi tanpanya.</string>
     <string name="c05_grant_accessibility_button">Benarkan kebolehcapaian</string>
     <string name="setup_accessibility_settings_unavailable">Tetapan Kebolehcapaian tidak dapat dibuka. Buka Tetapan → Kebolehcapaian → Apl yang dimuat turun → OSRA Kids dan hidupkan OSRA Kids.</string>
     <string name="c05_grant_usage_title">Akses penggunaan</string>
@@ -189,7 +191,7 @@
     <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>
     <string name="setup_error_unfinished">gandingan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
-    <string name="onboarding_grant_accessibility_why">Menyekat apl, menguatkuasakan had masa dan melindungi skrin nyahpasang. Tiada ciri yang berfungsi tanpanya.</string>
+    <string name="onboarding_grant_accessibility_why">Menyekat apl, mengawal had masa, melindungi skrin nyahpasang, serta menyemak mesej dan carian yang dihidupkan oleh ibu bapa anda. Tiada apa-apa yang dapat berfungsi tanpanya.</string>
     <string name="restricted_settings_step_1">Ketik %1$s sekali. Android akan memaparkan \"Tetapan terhad\". Ketik OK.</string>
     <string name="restricted_settings_open_app_info">Buka maklumat apl</string>
     <string name="restricted_settings_step_2">Ketik ⋮ (kanan atas), kemudian \"Benarkan tetapan terhad\", lalu sahkan.</string>

@@ -4213,6 +4213,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا ينبّهك تطبيق أسرة للأطفال إلا إلى الرسائل التي تستدعي المراجعة، ولا يعرض لك كل المحادثات أبدًا.';
 
   @override
+  String get socialInAppSearchTitle => 'البحث في التطبيقات الأخرى';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'فحص عمليات البحث في تطبيقات مثل الألعاب والفيديو والتسوّق. لا تُفحص أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.';
+
+  @override
   String get selectAll => 'تحديد الكل';
 
   @override

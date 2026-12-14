@@ -93,6 +93,10 @@ describe("#1815: expanded fixed-enum search sources", () => {
   });
 
   it("stores and alerts google_app and in_app with exact fixed keys and strips url", async () => {
+    prismaMock.child.findUnique.mockResolvedValue({
+      ...CHILD,
+      ruleSet: { socialMonitoring: { web_search: true, in_app_search: true } },
+    });
     for (const engine of ["google_app", "instagram", "in_app"] as const) {
       prismaMock.socialEvent.create.mockClear();
       prismaMock.alert.create.mockClear();
@@ -133,10 +137,10 @@ describe("#1815: expanded fixed-enum search sources", () => {
     }
   });
 
-  it("gates all new non-youtube search sources under the web_search switch", async () => {
+  it("gates named non-youtube search sources under web_search and in_app under in_app_search", async () => {
     prismaMock.child.findUnique.mockResolvedValue({
       ...CHILD,
-      ruleSet: { socialMonitoring: { web_search: false, youtube: true } },
+      ruleSet: { socialMonitoring: { web_search: false, in_app_search: false, youtube: true } },
     });
 
     for (const engine of ["google_app", "whatsapp", "instagram", "in_app"] as const) {

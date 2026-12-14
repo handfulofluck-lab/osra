@@ -4052,6 +4052,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA ne signale que les messages préoccupants et ne vous affiche jamais toutes les discussions.';
 
   @override
+  String get socialInAppSearchTitle => 'Recherches dans d’autres applications';
+
+  @override
+  String get socialInAppSearchDesc =>
+      'Vérifier les recherches dans des applications comme les jeux, la vidéo et les achats. Les applications de cartes, de banque, de santé et d’assistance ne sont jamais vérifiées.';
+
+  @override
   String get selectAll => 'Tout sélectionner';
 
   @override

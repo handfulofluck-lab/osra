@@ -426,12 +426,36 @@ class AppAndGoogleSearch1815Test {
     }
 
     @Test
+    fun `each search switch drops only its own remembered texts, and pause drops all`() {
+        // #1866 folded onto #1863: web_search off forgets web texts (and the Google results memory) but keeps
+        // generic in-app texts, in_app_search off forgets only generic in-app texts, and pause forgets everything.
+        // Dropping a clear makes the matching accept() return false (the text was still remembered).
+        val tracker = AppSearchTracker()
+        val inApp = "${AppSearchPolicy.IN_APP_ENGINE}:com.example.app"
+        assertTrue(tracker.accept("google", "zzqx web", 1_000L))
+        assertTrue(tracker.accept(inApp, "zzqx inapp", 1_000L))
+
+        tracker.clearWebSearchDraft()
+        assertTrue("web text forgotten", tracker.accept("google", "zzqx web", 2_000L))
+        assertFalse("in-app text kept", tracker.accept(inApp, "zzqx inapp", 2_000L))
+
+        tracker.clearGenericInAppDraft()
+        assertTrue("in-app text forgotten", tracker.accept(inApp, "zzqx inapp", 3_000L))
+        assertFalse("web text kept", tracker.accept("google", "zzqx web", 3_000L))
+
+        tracker.clearAll()
+        assertTrue(tracker.accept("google", "zzqx web", 4_000L))
+        assertTrue(tracker.accept(inApp, "zzqx inapp", 4_000L))
+    }
+
+    @Test
     fun `every AppSearchTracker entry point is serialized against the consent listener reset`() {
         // #1866 (Codex 7679225027): clearAll() runs on the thread that withdrew consent while the accessibility
         // thread may be inside onScreenObserved, so each public call holds the tracker's monitor.
         val names = setOf(
             "consumeDeduped", "hasDraft", "hasDraftFor", "activeDraftQueryFor", "activeDraftViewIdFor",
-            "clearDraft", "clearAll", "onPackageChanged", "onClickSignal", "onScreenObserved", "accept",
+            "activeDraftEngineFor", "clearDraft", "clearAll", "clearWebSearchDraft", "clearGenericInAppDraft",
+            "onPackageChanged", "onClickSignal", "onScreenObserved", "accept",
         )
         val methods = AppSearchTracker::class.java.declaredMethods.filter { it.name in names }
         assertEquals(names, methods.map { it.name }.toSet())

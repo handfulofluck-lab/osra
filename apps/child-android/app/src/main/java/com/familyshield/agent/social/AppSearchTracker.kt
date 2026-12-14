@@ -36,6 +36,7 @@ class AppSearchTracker(
         val engine: String,
         val dedupeScope: String,
         val conservativeChatApp: Boolean,
+        val isGenericInApp: Boolean,
         val source: SearchCaptureDiagPolicy.CaptureSource,
         var query: String,
         var viewId: String?,
@@ -74,14 +75,18 @@ class AppSearchTracker(
         activeDraft?.takeIf { it.packageId == packageId }?.viewId
 
     @Synchronized
+    fun activeDraftEngineFor(packageId: String): String? =
+        activeDraft?.takeIf { it.packageId == packageId }?.engine
+
+    @Synchronized
     fun clearDraft() {
         activeDraft = null
     }
 
     /**
-     * Consent pause or `web_search` off (#1866, Ahmed): drops the draft AND every remembered search text (the
-     * 60-second dedupe keys and the Google results-page memory), so no search text stays in memory while
-     * monitoring is paused or off. A duplicate after resume is accepted.
+     * Consent pause (#1866, Ahmed): drops the draft AND every remembered search text (the 60-second dedupe keys
+     * and the Google results-page memory), so no search text stays in memory while monitoring is paused.
+     * A duplicate after resume is accepted.
      */
     @Synchronized
     fun clearAll() {
@@ -89,6 +94,29 @@ class AppSearchTracker(
         recent.clear()
         googleResultsSeen.clear()
         lastWasDeduped = false
+    }
+
+    /**
+     * `web_search` off (#1866 + #1863): drops a web (non-generic) draft and the web search texts kept for dedupe
+     * (every scope except generic in-app) and the Google results-page memory. Generic in-app memory stays, since
+     * `in_app_search` has its own switch.
+     */
+    @Synchronized
+    fun clearWebSearchDraft() {
+        if (activeDraft?.isGenericInApp == false) {
+            activeDraft = null
+        }
+        recent.keys.removeAll { !it.startsWith(IN_APP_SCOPE_PREFIX) }
+        googleResultsSeen.clear()
+    }
+
+    /** `in_app_search` off (#1863 + #1866): drops a generic in-app draft and the generic in-app dedupe texts. */
+    @Synchronized
+    fun clearGenericInAppDraft() {
+        if (activeDraft?.isGenericInApp == true) {
+            activeDraft = null
+        }
+        recent.keys.removeAll { it.startsWith(IN_APP_SCOPE_PREFIX) }
     }
 
     @Synchronized
@@ -143,8 +171,10 @@ class AppSearchTracker(
         val draftSource = when (target) {
             AppSearchPolicy.Target.GoogleApp -> SearchCaptureDiagPolicy.CaptureSource.GOOGLE_APP_DRAFT
             is AppSearchPolicy.Target.MonitoredApp -> SearchCaptureDiagPolicy.CaptureSource.MONITORED_APP
+            AppSearchPolicy.Target.GenericInApp -> SearchCaptureDiagPolicy.CaptureSource.GENERIC_IN_APP
             else -> return null
         }
+        val isGeneric = target is AppSearchPolicy.Target.GenericInApp
 
         lastWasDeduped = false
         // Expire stale drafts before inspecting the new screen.
@@ -185,6 +215,7 @@ class AppSearchTracker(
                         engine = engine,
                         dedupeScope = dedupeScope,
                         conservativeChatApp = conservative,
+                        isGenericInApp = isGeneric,
                         source = draftSource,
                         query = q,
                         viewId = observation.focusedSearchField.viewId,
@@ -372,6 +403,8 @@ class AppSearchTracker(
         const val CLICK_TTL_MS: Long = 3_000L
         const val MIN_QUERY_CHARS: Int = 2
         private const val MAX_RECENT = 128
+        /** Dedupe keys of generic in-app searches start with this ([AppSearchPolicy.dedupeScopeFor]). */
+        private const val IN_APP_SCOPE_PREFIX = "${AppSearchPolicy.IN_APP_ENGINE}:"
 
         /** How long an unchanged Google results page stays "already reported" after it was last seen. */
         const val GOOGLE_RESULTS_MEMORY_MS: Long = 30 * 60_000L
