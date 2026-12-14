@@ -524,6 +524,7 @@ model RuleSet {
   alwaysAllowedApps   String[] @default([])
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
+  socialMonitoringOrigin String?
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
