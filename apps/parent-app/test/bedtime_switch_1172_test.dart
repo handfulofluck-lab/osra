@@ -43,16 +43,20 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    // #1613: the time rows follow the phone's 24/12-hour clock. These #1172 rows read "21:00" on a
-    // 24-hour phone, so they pin 24-hour; B5 below covers the 12-hour clock, visible and hidden.
-    tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24Hour;
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => rules(bedtimeOn: bedtimeOn),
     });
+    // #1613: the time rows follow the phone's 24/12-hour clock. Wrap the screen inside the localized app so
+    // MediaQuery carries the clock setting for this pump (the same pattern as time_entry_digits_771_test).
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: localizedTestApp(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: use24Hour),
+          child: const RulesEditorScreen(childId: 'child-1'),
+        ),
+      )),
     ));
     await tester.pumpAndSettle();
     return api;
@@ -119,8 +123,6 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    // #1613: this helper's rows read "21:00" and "08:00", so they pin the 24-hour clock; B5 covers 12-hour.
-    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/rules/child-1': (_) => newChildRules(),
@@ -131,7 +133,12 @@ void main() {
         apiClientProvider.overrideWithValue(api),
         clockProvider.overrideWithValue(() => today),
       ],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: localizedTestApp(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: const RulesEditorScreen(childId: 'child-1'),
+        ),
+      )),
     ));
     await tester.pumpAndSettle();
     return api;
