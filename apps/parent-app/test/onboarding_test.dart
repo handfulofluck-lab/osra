@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/app.dart';
@@ -27,6 +28,7 @@ import 'test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late GoRouter router;
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -131,6 +133,8 @@ void main() {
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
+    router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+        .read(routerProvider);
   }
 
   /// The pairing screen owns a 1 s countdown, so `pumpAndSettle` cannot be

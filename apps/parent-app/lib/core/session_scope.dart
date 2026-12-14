@@ -1,0 +1,69 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class SessionScopeController extends ChangeNotifier {
+  int _generation = 0;
+
+  int get generation => _generation;
+
+  void advance() {
+    _generation++;
+    notifyListeners();
+  }
+}
+
+final sessionScopeControllerProvider = Provider<SessionScopeController>(
+  (ref) => SessionScopeController(),
+);
+
+class SessionScope extends StatefulWidget {
+  const SessionScope({
+    super.key,
+    required this.child,
+    this.overrides = const [],
+    this.controller,
+  });
+
+  final Widget child;
+  final List<Override> overrides;
+  final SessionScopeController? controller;
+
+  @override
+  State<SessionScope> createState() => _SessionScopeState();
+}
+
+class _SessionScopeState extends State<SessionScope> {
+  late final SessionScopeController _controller;
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? SessionScopeController();
+    _controller.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_changed);
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ProviderScope(
+      key: ValueKey(_controller.generation),
+      overrides: [
+        sessionScopeControllerProvider.overrideWithValue(_controller),
+        ...widget.overrides,
+      ],
+      child: widget.child,
+    );
+  }
+}

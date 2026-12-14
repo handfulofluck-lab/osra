@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/date_formatting.dart';
+import 'core/session_scope.dart';
 import 'push/foreground_push.dart';
 import 'push/local_notifier.dart';
 
@@ -19,5 +19,5 @@ Future<void> main() async {
   // #972: capture cold-start and warm notification taps so GoRouter opens `/alerts/:id`
   // after authentication finishes.
   unawaited(FlutterLocalNotifier.registerTapHandlers());
-  runApp(const ProviderScope(child: FamilyShieldApp()));
+  runApp(const SessionScope(child: FamilyShieldApp()));
 }

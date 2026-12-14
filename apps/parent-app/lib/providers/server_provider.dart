@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
+import '../core/session_scope.dart';
 import 'auth_provider.dart';
 
 /// Default API base used when no server URL is persisted. Intentionally blank:
@@ -52,7 +53,10 @@ String effectiveServerUrl({String? saved, String builtIn = kDefaultServerUrl}) =
 
 /// Effective server URL ([effectiveServerUrl]: the built-in server, else the persisted one).
 final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((ref) {
-  final notifier = ServerUrlNotifier(ref.watch(apiClientProvider));
+  final notifier = ServerUrlNotifier(
+    ref.watch(apiClientProvider),
+    sessionScope: ref.watch(sessionScopeControllerProvider),
+  );
   notifier.load();
   return notifier;
 });
@@ -61,9 +65,11 @@ final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((ref)
 class ServerUrlNotifier extends StateNotifier<String> {
   final ApiClient _api;
   final String _builtIn;
+  final SessionScopeController? _sessionScope;
 
-  ServerUrlNotifier(this._api, {String builtIn = kDefaultServerUrl})
+  ServerUrlNotifier(this._api, {String builtIn = kDefaultServerUrl, SessionScopeController? sessionScope})
       : _builtIn = builtIn,
+        _sessionScope = sessionScope,
         super(effectiveServerUrl(builtIn: builtIn));
 
   Future<void>? _loading;
@@ -98,12 +104,14 @@ class ServerUrlNotifier extends StateNotifier<String> {
     if (isServerLocked(_builtIn)) return;
     final normalized = normalizeServerUrl(url);
     if (normalized == null) return;
+    final changed = state != normalized;
     state = normalized;
     apply();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(kServerUrlKey, normalized);
     } catch (_) {}
+    if (changed) _sessionScope?.advance();
   }
 
   /// Points the shared Dio client at the current URL (idempotent).

@@ -63,7 +63,7 @@ void main() {
       child: const FamilyShieldApp(),
     ));
     await tester.pumpAndSettle();
-    router.go(socialRoute);
+    container.read(routerProvider).go(socialRoute);
     await tester.pumpAndSettle();
     expect(find.text('First sender'), findsOneWidget);
     expect(find.text('Recent sender'), findsNothing);
@@ -142,8 +142,8 @@ void main() {
     await handleFcmNotificationTap(const {'w': '1'},
         fetchAlerts: () async => []);
     await tester.pumpAndSettle();
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/alerts');
-    router.go(socialRoute);
+    expect(container.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/alerts');
+    container.read(routerProvider).go(socialRoute);
     await tester.pumpAndSettle();
     expect(find.text('Recent sender'), findsOneWidget);
   });

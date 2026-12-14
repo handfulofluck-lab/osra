@@ -190,7 +190,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/family', builder: (_, __) => const FamilyScreen()),
 ];
 
-final router = GoRouter(
+final routerProvider = Provider<GoRouter>((ref) {
+  final router = GoRouter(
   initialLocation: '/starting',
   // #1714: an Undo snackbar leaves the screen with the page it belongs to.
   observers: [UndoSnackBarRouteObserver()],
@@ -301,7 +302,10 @@ final router = GoRouter(
     return target;
   },
   routes: appRoutes,
-);
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
 
 /// Refresh cached concerns and the bell count after app-wide signals that may lack a child ID.
 ///
@@ -414,6 +418,7 @@ class FamilyShieldApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final badge = ref.watch(appWideRefreshProvider);
+    final router = ref.watch(routerProvider);
     ref.watch(notificationLifecycleSyncProvider);
     final mode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);

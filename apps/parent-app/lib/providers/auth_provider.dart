@@ -14,6 +14,7 @@ import '../api/push_api.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
 import '../core/owner_presence.dart';
+import '../core/session_scope.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
 import 'server_provider.dart';
@@ -108,6 +109,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final ApiClient _api;
   final FlutterSecureStorage _storage;
   final ServerUrlNotifier? _serverUrl;
+  final SessionScopeController _sessionScope;
 
   /// The push seam. Injectable so a test can supply a token source and see the
   /// forward happen; the default has no SDK behind it and therefore makes no
@@ -119,9 +121,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
     FlutterSecureStorage? storage,
     ServerUrlNotifier? serverUrl,
     PushRegistration? push,
+    SessionScopeController? sessionScope,
   })  : _storage = storage ?? const FlutterSecureStorage(),
         _serverUrl = serverUrl,
         _push = push,
+        _sessionScope = sessionScope ?? SessionScopeController(),
         super(const AuthState(restoring: true));
 
   PushRegistration get _pushRegistration =>
@@ -151,7 +155,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// after a scoped ProviderContainer is torn down (e.g. in tests).
   void _setState(AuthState next) {
     if (_disposed) return;
+    final previous = state;
     state = next;
+    final identityChanged = previous.isAuthenticated &&
+        (!next.isAuthenticated ||
+            previous.parent?.id != next.parent?.id ||
+            previous.family?.id != next.family?.id);
+    if (identityChanged) _sessionScope.advance();
     authRouterListenable.notify();
   }
 
@@ -583,6 +593,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final notifier = AuthNotifier(
     api,
     serverUrl: ref.watch(serverUrlProvider.notifier),
+    sessionScope: ref.watch(sessionScopeControllerProvider),
     push: PushRegistration(
       api: PushApi(api),
       source: ref.watch(pushTokenSourceProvider),

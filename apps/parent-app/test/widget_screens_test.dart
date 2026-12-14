@@ -6,7 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart' show kRecommendedCategories;
-import 'package:familyshield_parent/app.dart' show FamilyShieldApp, router;
+import 'package:familyshield_parent/app.dart' show FamilyShieldApp, routerProvider;
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -152,6 +152,8 @@ void main() {
       await tapSignIn(tester);
       await tester.pumpAndSettle();
 
+      final router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/');
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(find.text('Alex'), findsOneWidget);

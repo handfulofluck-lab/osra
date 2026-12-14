@@ -953,6 +953,8 @@ void main() {
       }
       expect(find.byType(DashboardScreen), findsOneWidget);
 
+      final router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
       router.go('/mfa/reset/approve'
           '?requestId=req-9&name=Mallory&role=owner&state=witness_passed'
           '&windowEndsAt=${windowEnd.toIso8601String()}');
