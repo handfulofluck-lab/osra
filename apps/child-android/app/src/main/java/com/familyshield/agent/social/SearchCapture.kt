@@ -67,6 +67,13 @@ class SearchCapture internal constructor(
     private val appTracker = AppSearchTracker()
     private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
+
+    /**
+     * #1866 (Codex osra-security#157): the consent pause epoch read at the start of the event being processed.
+     * A withdrawal during the scan moves it even if consent is granted again before the scan ends, so the
+     * scan and its queued upload are dropped. Accessibility thread only.
+     */
+    private var scanEpoch: Long = 0L
     private var lastBrowserReadAt = 0L
 
     /**
@@ -79,11 +86,31 @@ class SearchCapture internal constructor(
     /** Only a listed, visible foreground browser control can supply a visit for #1817. */
     @Volatile var onForegroundPageRead: ((address: String?) -> Unit)? = null
 
+    /**
+     * #1866: true (after clearing every remembered search text) when consent is paused, was withdrawn at any point
+     * since this event started (epoch moved, even if granted again), or `web_search` is off.
+     * Called after a scan wrote to [appTracker], so a pause that landed mid-scan leaves no text behind.
+     */
+    /**
+     * Consent withdrawn (or withdrawn and re-granted) while a scan ran: forget every search text and drop the result.
+     * The scan's own switch turned off meanwhile (`web_search` for web targets, `in_app_search` for generic in-app,
+     * #1863): forget that switch's texts and drop the result; the other switch is not involved.
+     */
+    private fun dropIfMonitoringStopped(switch: String = WEB_SEARCH_KEY): Boolean {
+        if (consent.pauseEpoch() != scanEpoch || consent.isPaused()) {
+            appTracker.clearAll()
+            return true
+        }
+        if (rules.socialMonitoringEnabled(switch)) return false
+        if (switch == IN_APP_SEARCH_KEY) appTracker.clearGenericInAppDraft() else appTracker.clearWebSearchDraft()
+        return true
+    }
+
     init {
         consent.addListener { paused ->
             if (paused) {
                 tracker.clear()
-                appTracker.clearDraft()
+                appTracker.clearAll()
             }
         }
     }
@@ -98,7 +125,7 @@ class SearchCapture internal constructor(
         foregroundPackage: String? = null,
     ) {
         if (consent.isPaused()) {
-            appTracker.clearDraft()
+            appTracker.clearAll()
             return
         }
         if (!appTracker.hasDraft()) return
@@ -134,6 +161,8 @@ class SearchCapture internal constructor(
             onViewClicked(event, nowMs = nowMs, foregroundPackage = foregroundPackage)
             return
         }
+        // Read before the pause check, so a withdrawal after this point is seen by the post-scan check.
+        scanEpoch = consent.pauseEpoch()
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val target = AppSearchPolicy.classifyPackage(
             packageId = pkg,
@@ -142,7 +171,7 @@ class SearchCapture internal constructor(
         val logPkg = if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_LOG_LABEL else pkg
         if (consent.isPaused()) {
             tracker.clear()
-            appTracker.clearDraft()
+            appTracker.clearAll()
             lastPackage = pkg
             if (target is AppSearchPolicy.Target.Browser ||
                 target is AppSearchPolicy.Target.YoutubeApp ||
@@ -591,6 +620,7 @@ class SearchCapture internal constructor(
                     googleDirectQuery = null,
                 )
                 appTracker.onScreenObserved(pkg, target, obs, isStateChange, nowMs)
+                dropIfMonitoringStopped(scanSwitch(target))
                 return
             }
             if (appTracker.hasDraftFor(pkg) || target is AppSearchPolicy.Target.GoogleApp) {
@@ -622,13 +652,27 @@ class SearchCapture internal constructor(
             } else {
                 rawObservation
             }
+            val hadDraft = appTracker.hasDraftFor(pkg)
             val captured = appTracker.onScreenObserved(
                 packageId = pkg,
                 target = target,
                 observation = observation,
                 isWindowStateChanged = isStateChange,
                 nowMs = nowMs,
-            ) ?: return
+            )
+            // Consent withdrawn or web_search turned off while this scan ran: the listener's reset may have run
+            // before the scan wrote to the tracker, so clear again and drop the result (#1866 review).
+            if (dropIfMonitoringStopped(scanSwitch(target))) return
+            if (captured == null) {
+                // A draft that disappears without a capture means the results screen wasn't
+                // recognised: log it (rate-limited, no query text) so a miss is visible on device.
+                if (appTracker.consumeDeduped()) {
+                    logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.DEDUPED, nowMs)
+                } else if (hadDraft && !appTracker.hasDraftFor(pkg)) {
+                    logSkipped(logPkg, SearchCaptureDiagPolicy.SkipReason.NOT_CONFIRMED, nowMs)
+                }
+                return
+            }
             Log.i(
                 TAG,
                 SearchCaptureDiagPolicy.formatCaptured(
@@ -710,6 +754,7 @@ class SearchCapture internal constructor(
         } else {
             tracker.accept(dedupeKey, nowMs)
         }
+        if (search.engine == GOOGLE_ENGINE && dropIfMonitoringStopped()) return
         if (accepted) {
             Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
             send(search.query, search.engine)
@@ -718,7 +763,7 @@ class SearchCapture internal constructor(
         }
     }
 
-    private fun send(query: String?, engine: String = YOUTUBE_ENGINE) {
+    private fun send(query: String?, engine: String = YOUTUBE_ENGINE, consentEpoch: Long = scanEpoch) {
         query ?: return
         scope.launch {
             val childId = settings.childId()
@@ -732,8 +777,8 @@ class SearchCapture internal constructor(
                 if (wait > 0) delay(wait)
                 // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
                 // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed(engine)) {
-                    val reason = if (consent.isPaused()) {
+                if (!collectionAllowed(engine) || consent.pauseEpoch() != consentEpoch) {
+                    val reason = if (consent.isPaused() || consent.pauseEpoch() != consentEpoch) {
                         SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED
                     } else {
                         SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF
@@ -810,6 +855,10 @@ class SearchCapture internal constructor(
     private fun collectionAllowed(engine: String): Boolean =
         !consent.isPaused() && rules.socialMonitoringEnabled(switchKey(engine))
 
+    /** The switch that governs an app scan's target: `in_app_search` for generic in-app, else `web_search`. */
+    private fun scanSwitch(target: AppSearchPolicy.Target): String =
+        if (target is AppSearchPolicy.Target.GenericInApp) IN_APP_SEARCH_KEY else WEB_SEARCH_KEY
+
     private fun switchKey(engine: String): String = when (engine) {
         YOUTUBE_ENGINE -> YOUTUBE_APP_KEY
         AppSearchPolicy.IN_APP_ENGINE -> IN_APP_SEARCH_KEY
@@ -837,7 +886,12 @@ class SearchCapture internal constructor(
         }
         const val MAX_DEPTH = 30
         const val MAX_TOOLBAR_DEPTH = 12
-        const val MAX_APP_DEPTH = 18
+        /**
+         * Google app 2026 results page (Redmi, osra-security#78 7677967955) puts the native query bar
+         * `googleapp_srp_search_box_text` at depth 19 and the results WebView at 22, so 18 cut both off
+         * and every Google app search was dropped silently. Node count stays bounded by [MAX_APP_NODES].
+         */
+        const val MAX_APP_DEPTH = 32
         const val MAX_APP_NODES = 160
         const val MAX_CANDIDATES = 40
         const val MAX_PAGE_DEPTH = 20
