@@ -2420,7 +2420,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 alwaysAllowedPackages = alwaysAllowed,
                 ownWindowClass = resolveOwnLockWindowClass(),
                 lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
-                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing,
+                protectedOwnScreenShowing = GuardGateState.showing,
                 callRinging = calls.isRinging(),
                 inCall = inCall,
                 alarmRinging = Ringer.isRinging,
@@ -2449,7 +2449,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing
+        val protectedOwnScreenShowing = GuardGateState.showing
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,

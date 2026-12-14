@@ -183,7 +183,6 @@ object LockEnforcementPolicy {
         "com.familyshield.agent.commands.ResetCodeActivity",
         "com.familyshield.agent.security.TamperGuardActivity",
         "com.familyshield.agent.security.TamperGuardTaskActivity",
-        "com.familyshield.agent.sos.SosActivity",
     )
 
     /**
