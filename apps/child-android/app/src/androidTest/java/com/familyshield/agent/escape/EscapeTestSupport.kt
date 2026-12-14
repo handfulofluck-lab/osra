@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -354,6 +355,8 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    val alertPostCount: AtomicInteger = AtomicInteger(0)
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -381,6 +384,9 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
+                    }
+                    if (requestLine.contains("/v1/alerts")) {
+                        alertPostCount.incrementAndGet()
                     }
                     val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)

@@ -360,9 +360,11 @@ class BlockEscapeInstrumentedTest {
         val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
+        val blockVisible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertTrue(
-            "BlockActivity must show while ${target.packageName} is blocked",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            "BlockActivity must show while ${target.packageName} is blocked " +
+                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+            blockVisible,
         )
 
         // 2. Unblock via rules refresh, dismiss BlockActivity, and verify the app opens and stays open.
