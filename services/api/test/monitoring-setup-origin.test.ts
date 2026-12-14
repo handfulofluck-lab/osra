@@ -370,3 +370,141 @@ describe("monitoring setup provenance transitions (#1899)", () => {
     await app.close();
   });
 });
+
+
+describe("first selection on a missing row (#1899)", () => {
+  beforeEach(() => resetFixtures());
+
+  async function statefulNoRowApp() {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    let stored: Record<string, unknown> | null = null;
+    prismaMock.child.findUnique.mockResolvedValue({ id: WRITE_CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockImplementation(async () => stored);
+    prismaMock.ruleSet.upsert.mockImplementation(async ({ create }: { create: Record<string, unknown> }) => {
+      stored = {
+        ...create,
+        id: "rules-write",
+        rulesVersion: 1,
+        updatedAt: "2026-12-14T00:01:00.000Z",
+      };
+      return stored;
+    });
+    prismaMock.device.findMany.mockResolvedValue([]);
+    return { app, stored: () => stored };
+  }
+
+  function firstSelectionPayload(method: "PUT" | "PATCH", expectedRulesVersion = 0) {
+    return {
+      ...(method === "PUT" ? fullRulesPayload() : {}),
+      ...selectionPayload({ ...DEFAULT_RULESET.socialMonitoring }),
+      expectedRulesVersion,
+    };
+  }
+
+  it.each(["PUT", "PATCH"] as const)("no-row GET derives version 0 for the first explicit %s save", async (method) => {
+    const { app } = await statefulNoRowApp();
+    try {
+      const read = await app.inject({
+        method: "GET",
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+      });
+      expect(read.statusCode).toBe(200);
+      expect(read.json().socialMonitoringOrigin).toBe("seeded");
+      expect(read.json()).not.toHaveProperty("rulesVersion");
+      expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+
+      const body = read.json();
+      const derivedVersion = body.socialMonitoringOrigin === "seeded" && !Object.hasOwn(body, "rulesVersion")
+        ? 0
+        : body.rulesVersion;
+      expect(derivedVersion).toBe(0);
+      const res = await app.inject({
+        method,
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+        payload: firstSelectionPayload(method, derivedVersion),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
+      expect(prismaMock.ruleSet.upsert.mock.calls[0][0].create.socialMonitoringOrigin).toBe("submitted");
+      expect(prismaMock.ruleSet.upsert.mock.calls[0][0].create.rulesVersion).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each(["PUT", "PATCH"] as const)("a competing create makes the stale initial %s save a 409 with no write or publish", async (method) => {
+    const { app, stored } = await statefulNoRowApp();
+    const redis = getRedis() as unknown as MockRedis;
+    try {
+      const first = await app.inject({
+        method,
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+        payload: firstSelectionPayload(method),
+      });
+      expect(first.statusCode).toBe(200);
+      expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
+      const firstChoice = structuredClone(stored());
+      const publishesAfterFirst = redis.publish.mock.calls.length;
+
+      const stale = await app.inject({
+        method,
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+        payload: firstSelectionPayload(method),
+      });
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json()).toMatchObject({ error: "rules_version_conflict", currentRulesVersion: 1 });
+      expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
+      expect(redis.publish.mock.calls).toHaveLength(publishesAfterFirst);
+      expect(stored()).toEqual(firstChoice);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each(["PUT", "PATCH"] as const)("a positive expected version with no row rejects %s without writing", async (method) => {
+    const { app } = await statefulNoRowApp();
+    const redis = getRedis() as unknown as MockRedis;
+    try {
+      const res = await app.inject({
+        method,
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+        payload: firstSelectionPayload(method, 1),
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ error: "rules_version_conflict" });
+      expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+      expect(redis.publish).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ["same", "seeded"],
+    ["changed", "unknown"],
+  ] as const)("an unmarked no-row PUT with a %s map creates %s origin", async (change, origin) => {
+    const { app } = await statefulNoRowApp();
+    try {
+      const socialMonitoring = {
+        ...DEFAULT_RULESET.socialMonitoring,
+        ...(change === "changed" ? { twitter: false } : {}),
+      };
+      const res = await app.inject({
+        method: "PUT",
+        url: `/v1/rules/${WRITE_CHILD_ID}`,
+        headers: authHeader(app),
+        payload: { ...fullRulesPayload(), socialMonitoring, expectedRulesVersion: 0 },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
+      expect(prismaMock.ruleSet.upsert.mock.calls[0][0].create.socialMonitoringOrigin).toBe(origin);
+    } finally {
+      await app.close();
+    }
+  });
+});

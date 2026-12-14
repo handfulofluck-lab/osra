@@ -1,0 +1,1 @@
+- Draft #1904 adds ADR-0066 and fail-first API and Parent fixtures for server-owned social monitoring provenance (#1899). The production schema, routes and Parent behavior are not implemented yet; the provenance fixtures intentionally remain red pending the R3 boundary review.

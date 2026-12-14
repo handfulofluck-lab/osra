@@ -31,6 +31,8 @@ A fresh default and a saved "X on" are therefore indistinguishable in the curren
    - Different values: `seeded` and `unknown` become `unknown`; `submitted` stays `submitted`.
 5. **Forward only.** Nothing writes `seeded` after creation. A forged marker can only move a row to `submitted`, which turns preselection off, never on.
 6. **Same write.** The origin changes in the same upsert as the rules, inside the existing transaction and Child-row lock. A stale revision-checked save gets 409 `rules_version_conflict` and writes nothing, origin included. The client keeps the parent's edits and reloads.
+
+6a. **First selection on a missing row.** A no-row GET returns `seeded` with no `rulesVersion`. A Parent that sees that combination sends `expectedRulesVersion: 0` with its first marked selection, and 0 means "no row expected". The server accepts 0 only while no row exists. If a row now exists, it returns 409 `rules_version_conflict` with no write or publish. A positive version must match the stored one and is rejected when no row exists. A response without `socialMonitoringOrigin` never yields 0. Reads, unmarked writes, device payloads and stored version numbering are unchanged. A row created by a marked write starts `submitted`. A row created by an unmarked write starts `seeded` if its map equals the no-row default, and `unknown` otherwise.
 7. **Device boundary.**
    - `GET /v1/rules/:childId` also serves devices, and the Redis rules publish goes to devices. `filterAgentRules` strips the field on both paths.
    - Guardians keep today's read and write permissions (`rules` for writes). No new permission.
