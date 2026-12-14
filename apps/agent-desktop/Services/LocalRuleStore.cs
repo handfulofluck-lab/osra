@@ -510,6 +510,44 @@ public sealed class LocalRuleStore : IDisposable
         command.ExecuteNonQuery();
     }
 
+    // ---- ADR-0060 (#1686): the build the server last saw -------------------------------------------
+    //
+    // The header rides every request, so the server learns a new build on the next call anyway. This is
+    // what lets a freshly updated agent report *at once* instead of waiting for its first 5-minute tick.
+
+    private const string ReportedBuildKey = "reported_build_v1";
+
+    /// <summary>The client header this agent last had accepted by the server, or null before the first.</summary>
+    public string? LastReportedBuild()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+            cmd.Parameters.AddWithValue("$k", ReportedBuildKey);
+            return cmd.ExecuteScalar() as string;
+        }
+    }
+
+    /// <summary>Remembers the build the server has now seen, so a restart on the same build stays quiet.</summary>
+    public void RecordReportedBuild(string header)
+    {
+        if (string.IsNullOrWhiteSpace(header)) return;
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            cmd.Parameters.AddWithValue("$k", ReportedBuildKey);
+            cmd.Parameters.AddWithValue("$v", header.Trim());
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     /// <summary>Appends a request to the local URL log.</summary>
     public void LogUrl(string host, string url, string? category, bool blocked)
     {

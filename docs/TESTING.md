@@ -2234,6 +2234,10 @@ flutter test test/p07_home_screen_test.dart
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
+## Android search capture in Full and Play (ADR-0039 R6)
+
+[ADR-0065](adr/0065-android-search-in-both-editions.md#r6-evidence) defines the signed-device evidence for Full and Play. Record capture, upload, Search safety and the configured Parent alert for synthetic searches, then check that paused consent stops collection. Named searches should still follow their own controls when the separate in-app switch is off. Track the signed Play artifact and live form readback in [#939](https://github.com/handfulofluck-lab/osra/issues/939).
+
 ## Android Child Full updater (#1425)
 
 Run the two Android JVM suites. The Full updater tests check detached Ed25519 signatures over the

@@ -343,6 +343,11 @@ class ShadePolicyTest {
         assertFalse("another package", ShadePolicy.isPanelCollapseTarget(true, true, 100, "com.example.other"))
         assertFalse("unreadable package", ShadePolicy.isPanelCollapseTarget(true, true, 100, null))
         assertEquals(40, ShadePolicy.MAX_COLLAPSE_SCAN_NODES)
+        // #741 E06 diagnostics: action ids only, sorted, de-duplicated and capped.
+        assertEquals("unreadable", ShadePolicy.actionIdsForTrace(null))
+        assertEquals("none", ShadePolicy.actionIdsForTrace(emptyList()))
+        assertEquals("4+8+4096", ShadePolicy.actionIdsForTrace(listOf(4096, 8, 4, 8)))
+        assertEquals(ShadePolicy.MAX_TRACE_ACTION_IDS, ShadePolicy.actionIdsForTrace((1..30).toList()).split("+").size)
         assertEquals(2, ShadePolicy.SHADE_RESYNC_FROM_FOLLOWUP)
         assertEquals(2, ShadePolicy.MAX_SHADE_RESYNCS)
 
@@ -384,6 +389,8 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("ShadePolicy.isPanelMarker(id)"))
         assertTrue(followUp.contains("val target = panel ?: return \"collapse=noMarker scanned=\${acquired.size}\""))
         assertTrue(followUp.contains("ShadePolicy.isPanelCollapseTarget(true, offers, areaPct, pkg)"))
+        assertTrue(followUp.contains("ShadePolicy.actionIdsForTrace(runCatching { target.actionList.map { it.id } }.getOrNull())"))
+        assertFalse("no action labels in the trace", followUp.contains("it.label"))
         assertTrue(followUp.contains("target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)"))
         // Every acquired handle (root, visited, queued) shares one budget and one cleanup.
         assertTrue(followUp.contains("if (acquired.size >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break"))
