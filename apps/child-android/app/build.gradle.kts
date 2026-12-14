@@ -379,12 +379,28 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     System.getProperties().forEach { key, value ->
         val property = key.toString()
         if (property.startsWith("osra.")) systemProperty(property, value.toString())
+        // A replacement at the same override path must invalidate the previous result too.
+        if (property.startsWith("osra.mergedManifest.") && value.toString().isNotBlank()) {
+            inputs.files(file(value.toString())).withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
+    // #753: task ordering alone does not invalidate a cached test. The locator reads all four
+    // merges, even on a single-flavour run. Track only the XML under those variant directories.
     for (flavor in listOf("Play", "Full")) {
         for (buildType in listOf(variant.groupValues[2], "Release")) {
             dependsOn("process$flavor${buildType}Manifest")
+            val merged = "intermediates/merged_manifests/${flavor.lowercase()}$buildType"
+            inputs.files(layout.buildDirectory.dir(merged).map { dir ->
+                dir.asFileTree.matching { include("**/AndroidManifest.xml") }
+            }).withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
+    // Gradle compares content, so a timestamp-only edit of a source manifest needs a separate input.
+    val manifests = fileTree("src") { include("*/AndroidManifest.xml") }
+    inputs.files(manifests).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("sourceManifestTimes", providers.provider {
+        manifests.files.associate { it.parentFile.name to it.lastModified() }
+    })
 }
 
 dependencies {
