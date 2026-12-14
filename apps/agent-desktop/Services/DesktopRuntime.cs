@@ -15,6 +15,12 @@ public static class DesktopRuntime
         services.AddSingleton<DesktopCapabilitiesStore>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
+        // #1066 part C: first-use decisions run beside the tray server, because the samples arrive there.
+        // The foreground read happens in the user session (`AddTray`), never in this host.
+        services.AddSingleton(provider => new AppFirstRunReporter(
+            provider.GetRequiredService<LocalRuleStore>(),
+            provider.GetRequiredService<ApiClient>(),
+            provider.GetRequiredService<AgentConfig>()));
         services.AddSingleton<TrayServerWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayServerWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayServerWorker>());
@@ -59,7 +65,7 @@ public static class DesktopRuntime
         services.AddHostedService<AppInstallMonitor>();
         // #1066 part C: the foreground watcher for "first use", a separate service so its path
         // resolution cannot couple to the enforcement loop.
-        services.AddHostedService<AppFirstRunMonitor>();
+
         return services;
     }
 

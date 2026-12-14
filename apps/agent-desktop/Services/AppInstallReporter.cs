@@ -45,17 +45,26 @@ public sealed class AppInstallReporter
     public async Task<int> RunOnceAsync(string selfPackageId, CancellationToken ct = default)
     {
         var installed = _source.Read();
+        var present = installed.Select(app => app.Id).Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
 
         if (!_store.InstallSeedRecorded())
         {
-            _store.RecordInstallSeed(installed.Select(app => app.Id));
+            _store.RecordInstallSeed(present);
+            _store.RecordInstallScan(present);
             return 0;
         }
 
+        // An install is an appearance, not a presence: an app in both scans has not been installed, so it
+        // is never news however long it stays. Codex's finding 2 on #1722 — without this, a continuously
+        // present app alerts again once the throttle window expires.
+        var previousScan = _store.InstallPreviousScan();
+
         var alerted = 0;
+        var unsettled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var app in installed)
         {
             if (string.IsNullOrWhiteSpace(app.Id)) continue;
+            if (previousScan.Contains(app.Id)) continue;
             // Seeded apps are never news. An app that alerted is *not* skipped here: the throttle below
             // decides whether its reinstall is a new event.
             if (_store.InstallSeededKnown(app.Id)) continue;
@@ -101,7 +110,9 @@ public sealed class AppInstallReporter
 
             if (!sent)
             {
-                // Not remembered: a failed POST is retried on the next pass rather than lost.
+                // Not remembered, and not recorded as seen in this scan either: a failed POST is retried
+                // on the next pass rather than lost.
+                unsettled.Add(app.Id);
                 continue;
             }
 
@@ -109,6 +120,9 @@ public sealed class AppInstallReporter
             alerted++;
         }
 
+        // Recorded after the loop, minus anything whose POST failed: those must look new again on the
+        // next pass so the alert is retried rather than silently dropped.
+        _store.RecordInstallScan(present.Where(id => !unsettled.Contains(id)));
         return alerted;
     }
 }

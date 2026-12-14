@@ -601,6 +601,63 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    // ---- #1066 part C: the previous install scan -------------------------------------------------
+    //
+    // What the last pass actually saw. An install is an *appearance*: an app present in both scans has
+    // not been installed, however long it stays. Without this, an app that never disappears alerts again
+    // once the 24 h throttle expires — Codex's finding 2 on #1722.
+
+    private const string InstallScanKey = "install_scan_v1";
+
+    /// <summary>The ids the previous pass saw. Empty before the first recorded scan.</summary>
+    public IReadOnlySet<string> InstallPreviousScan()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+            cmd.Parameters.AddWithValue("$k", InstallScanKey);
+            var raw = cmd.ExecuteScalar() as string;
+            if (string.IsNullOrWhiteSpace(raw)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<List<string>>(raw, JsonOptions) ?? new List<string>();
+                return new HashSet<string>(
+                    parsed.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            catch (JsonException)
+            {
+                // A corrupt row means "we do not know what was there", which can only make the next
+                // pass quieter than it should be — never noisier.
+                return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    /// <summary>Records what this pass saw, replacing the previous scan.</summary>
+    public void RecordInstallScan(IEnumerable<string> packageIds)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var ids = packageIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            cmd.Parameters.AddWithValue("$k", InstallScanKey);
+            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(ids, JsonOptions));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     // ---- #1066 part C: first-run state -----------------------------------------------------------
     //
     // A second set of seen identities, for foreground executables rather than installs. Kept apart from

@@ -32,6 +32,12 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly IDesktopSessionFallback _fallback;
     private readonly Func<DateTime> _clock;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    /// <summary>
+    /// #1066 part C: the first-use decision, fed by the samples the user session sends. Null in hosts
+    /// that do not run the watcher, so every existing construction stays valid.
+    /// </summary>
+    private readonly AppFirstRunReporter? _firstRun;
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
@@ -42,7 +48,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         ILogger<TrayServerWorker> log, ForegroundActivityAccumulator activity, ApiClient api,
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
-        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        AppFirstRunReporter? firstRun = null)
     {
         _sessions = sessions;
         _factory = factory;
@@ -55,6 +62,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _restrictions = restrictions ?? new DesktopRestrictionState();
         _restrictions.PersistenceFailed += ReportPersistenceFailure;
         _fallback = fallback ?? new WtsSessionFallback();
+        _firstRun = firstRun;
         _clock = clock ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
     }
@@ -212,7 +220,19 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         switch (message.Kind)
         {
             case TrayMessageKind.foreground_sample:
-                _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
+                var payload = message.Payload!.Value;
+                var processName = payload.GetProperty("processName").GetString()!;
+                _activity.AddSample(sessionId, processName, DateTime.UtcNow);
+                // #1066 part C: the same sample decides first use, using the path and label the user
+                // session resolved. Codex's review (finding 1): a service-hosted GetForegroundWindow
+                // would observe the service desktop, so the sample has to come from here.
+                if (_firstRun is not null)
+                {
+                    var appPath = payload.TryGetProperty("appPath", out var pathElement) ? pathElement.GetString() : null;
+                    var appDisplay = payload.TryGetProperty("appDisplay", out var displayElement) ? displayElement.GetString() : null;
+                    var fileName = string.IsNullOrWhiteSpace(appPath) ? processName + ".exe" : Path.GetFileName(appPath);
+                    await _firstRun.ObserveAsync(appPath, fileName, appDisplay, cancellationToken).ConfigureAwait(false);
+                }
                 break;
             case TrayMessageKind.sos:
                 var now = _clock();

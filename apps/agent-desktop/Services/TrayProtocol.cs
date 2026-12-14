@@ -121,6 +121,12 @@ public static class TrayProtocol
                     ?? throw new InvalidDataException("Invalid foreground sample.");
                 if (string.IsNullOrWhiteSpace(sample.ProcessName) || sample.ProcessName.Trim().Length > 260)
                     throw new InvalidDataException("Invalid foreground process name.");
+                // The optional first-use fields are bounded like the name: a caller must not be able to
+                // push an unbounded path or label through the pipe.
+                if (sample.AppPath is { Length: > 512 })
+                    throw new InvalidDataException("Foreground app path is too long.");
+                if (sample.AppDisplay is { Length: > 200 })
+                    throw new InvalidDataException("Foreground app label is too long.");
                 break;
             case TrayMessageKind.rules:
                 _ = payload.Deserialize<RuleSetDto>(RulePayloadOptions)
@@ -174,5 +180,11 @@ public static class TrayProtocol
     private sealed class ForegroundSamplePayload
     {
         public string? ProcessName { get; set; }
+
+        /// <summary>#1066 part C: the executable's full path, resolved in the user's session.</summary>
+        public string? AppPath { get; set; }
+
+        /// <summary>#1066 part C: product name or file description, falling back to the file name.</summary>
+        public string? AppDisplay { get; set; }
     }
 }

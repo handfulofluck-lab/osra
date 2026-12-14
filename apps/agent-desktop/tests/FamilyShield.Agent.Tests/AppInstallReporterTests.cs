@@ -154,7 +154,70 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.DoesNotContain(api.Posted, a => a.Metadata!["packageId"] as string == "{nameless}");
     }
 
+    [Fact]
+    public async Task AnAppThatStaysInstalledNeverAlertsTwiceHoweverLongItStays()
+    {
+        // Codex's finding 2 on #1722: the decision used to be made from the current inventory alone, so an
+        // app that never disappeared re-alerted once the 24 h throttle expired. An install is an
+        // appearance, not a presence.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));
+
+        // Nothing changes on the machine for two days.
+        now = now.AddDays(2);
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.Single(api.Posted);
+    }
+
+    [Fact]
+    public async Task AReinstallAfterAnAbsenceIsNewsAgainOnceTheThrottleHasPassed()
+    {
+        // The other side of the same rule: absence then presence *is* an install, so the throttle decides.
+        using var store = OpenStore();
+        var now = new DateTimeOffset(2026, 12, 12, 3, 0, 0, TimeSpan.Zero);
+        var source = new FakeSource();
+        source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
+        var api = new FakeApi();
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig(), () => now);
+        await reporter.RunOnceAsync("OSRA.Agent");
+
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));
+
+        // Gone for a day, then back: a real reinstall, outside the window.
+        source.Apps.RemoveAll(a => a.Id == "{firefox}");
+        Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));
+        now = now.AddHours(25);
+        source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
+        Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));
+        Assert.Equal(2, api.Posted.Count);
+    }
+
+    [Fact]
+    public void TheRecordedScanSurvivesAReopen()
+    {
+        using (var store = OpenStore())
+        {
+            store.RecordInstallScan(new[] { "{edge}", "{firefox}" });
+        }
+
+        using var reopened = OpenStore();
+        var previous = reopened.InstallPreviousScan();
+        Assert.Contains("{edge}", previous);
+        Assert.Contains("{firefox}", previous);
+        Assert.True(reopened.InstallPreviousScan().Contains("{EDGE}")); // case-insensitive
+    }
+
     public void Dispose()
+
     {
         try
         {
