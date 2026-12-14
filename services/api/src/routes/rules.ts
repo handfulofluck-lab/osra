@@ -93,6 +93,9 @@ const RuleSetInputSchema = z.object({
   // contactAllowlist holds normalized phone numbers that bypass social scanning (#27).
   socialMonitoring: z.record(z.boolean()).default({}),
   contactAllowlist: z.array(z.string()).default([]),
+  // #1856 / osra-security#157: optional optimistic concurrency check so a stale full-ruleset PUT
+  // cannot silently overwrite another guardian's opt-out.
+  expectedRulesVersion: z.number().int().min(1).optional(),
 });
 
 const RuleSetPatchSchema = z.object({
@@ -106,6 +109,28 @@ const RuleSetPatchSchema = z.object({
   socialMonitoring: z.record(z.boolean()).optional(),
   contactAllowlist: z.array(z.string()).optional(),
 });
+
+/** The parent switch for searches in other apps (#1856); see [withStoredInAppSearch]. */
+export const IN_APP_SEARCH_KEY = "in_app_search";
+
+/**
+ * #1863 / osra-security#157 (lead decision 7682011421): a write that is not revision-checked (an unversioned full
+ * `PUT`, which every Parent build before #1856 sends, or the section `PATCH`) keeps the stored `in_app_search`
+ * exactly as it is: it cannot turn it on, turn it off or create it. Only the guarded `PUT` with
+ * `expectedRulesVersion` changes it. An absent stored key stays absent and still reads as off
+ * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
+ * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
+ * Codex's no-row finding in osra-security#157).
+ */
+export function withStoredInAppSearch(
+  next: Record<string, boolean>,
+  stored: Record<string, boolean>,
+): Record<string, boolean> {
+  const out = { ...next };
+  delete out[IN_APP_SEARCH_KEY];
+  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  return out;
+}
 
 /** Convert "HH:MM" to minutes since midnight. */
 export function toMinutes(hhmm: string): number {
@@ -250,22 +275,47 @@ export async function rulesRoutes(app: FastifyInstance) {
       const previous = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
         : { childId, ...DEFAULT_RULESET };
+      if (parsed.data.expectedRulesVersion !== undefined && existing) {
+        const currentRulesVersion = (existing.rulesVersion as number | undefined) ?? 1;
+        if (currentRulesVersion !== parsed.data.expectedRulesVersion) {
+          return {
+            ok: false as const,
+            status: 409 as const,
+            body: {
+              error: "rules_version_conflict",
+              currentRulesVersion,
+            },
+          };
+        }
+      }
+      // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
+      // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
+      const input =
+        parsed.data.expectedRulesVersion === undefined && existing
+          ? {
+              ...parsed.data,
+              socialMonitoring: withStoredInAppSearch(
+                parsed.data.socialMonitoring,
+                previous.socialMonitoring as Record<string, boolean>,
+              ),
+            }
+          : parsed.data;
       // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
       // them is checked against the routines actually in force.
-      const effective = withEffectiveSwitches(parsed.data, previous.screenTime);
+      const effective = withEffectiveSwitches(input, previous.screenTime);
       const overlap = overlapError(effective);
-      if (overlap) return { ok: false as const, body: overlap };
+      if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
       const row = await tx.ruleSet.upsert({
         where: { childId },
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
         create: toRow(effective, childId),
-        update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+        update: { ...toRow(input, childId), rulesVersion: { increment: 1 } },
       });
-      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: parsed.data });
+      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
     });
-    if (!outcome.ok) return reply.code(400).send(outcome.body);
+    if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
     const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
     await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
@@ -295,7 +345,20 @@ export async function rulesRoutes(app: FastifyInstance) {
         routines: patch.routines ?? current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
-        socialMonitoring: patch.socialMonitoring ?? current.socialMonitoring,
+        // #1863 / osra-security#157: the section PATCH is not revision-checked, so it keeps the stored
+        // in_app_search (withStoredInAppSearch); only the versioned PUT changes it.
+        socialMonitoring:
+          patch.socialMonitoring !== undefined
+            ? existing
+              ? withStoredInAppSearch(
+                  {
+                    ...(current.socialMonitoring as Record<string, boolean>),
+                    ...(patch.socialMonitoring as Record<string, boolean>),
+                  },
+                  current.socialMonitoring as Record<string, boolean>,
+                )
+              : patch.socialMonitoring
+            : current.socialMonitoring,
         contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
       };
       const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
