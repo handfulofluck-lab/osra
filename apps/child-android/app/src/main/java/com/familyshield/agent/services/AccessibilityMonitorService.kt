@@ -258,6 +258,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
     private var shadeFollowUp: Runnable? = null
     private var shadeFollowUps = 0
+    /** #741 AL01 E06: panel re-syncs in this shade episode and the pending dismiss; see [ShadePolicy.shouldResyncShade]. */
+    private var shadeResyncs = 0
+    private var shadeResyncDismiss: Runnable? = null
     /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
     private val shadeTrace = ArrayDeque<String>()
     @Volatile private var shadeTraceSnapshot = ""
@@ -760,6 +763,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeContentRecheck = null
         shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeFollowUp = null
+        shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeResyncDismiss = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
         IncomingRingWindow.unbindCallbacks()
@@ -1563,13 +1568,78 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "systemUiFocused=$systemUiFocused lockUnfocused=$lockUnfocused",
             )
             if (!go) return@Runnable
+            if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             shadeFollowUps += 1
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            // A missing service or failed read counts as locked (no re-sync); no read here can stop the follow-up chain.
+            val keyguardLocked = shadeKeyguardLocked()
+            // A fresh read of the focused window, after the dismissal; any failure leaves the facts null (no match).
+            val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull()
+            val focusedIsSystemType = runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull()
+            val focusedRootPackage = runCatching { focused?.root?.packageName?.toString() }.getOrNull()
+            val focusedShadeWindow = ShadePolicy.isFocusedShadeWindow(focusedIsSystemType, focusedRootPackage)
+            val audioModeNormal = shadeAudioModeNormal()
+            val inCall = ShadePolicy.callBlocksShadeResync(audioModeNormal = audioModeNormal, ringing = ringing)
+            val resync = ShadePolicy.shouldResyncShade(
+                followUpsDone = shadeFollowUps,
+                dismissed = dismissed,
+                focusedShadeWindow = focusedShadeWindow,
+                lockShowing = LockActivity.isShowing,
+                keyguardLocked = keyguardLocked,
+                resyncsDone = shadeResyncs,
+                sosShowing = SosActivity.isShowing,
+                inCall = inCall,
+                pinGateShowing = GuardGateState.showing,
+                alarmRinging = Ringer.isRinging,
+            )
+            noteShade(
+                "dismissed=$dismissed keyguardLocked=$keyguardLocked focusedShadeWindow=$focusedShadeWindow " +
+                    "(systemType=$focusedIsSystemType rootIsSystemUi=${focusedRootPackage == ShadePolicy.SHADE_PACKAGE}) " +
+                    "audioModeNormal=$audioModeNormal " +
+                    "inCall=$inCall resync=$resync",
+            )
+            if (resync) {
+                shadeResyncs += 1
+                val expanded = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                noteShade("resync expand=$expanded")
+                shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
+                shadeResyncDismiss = null
+                if (expanded) {
+                    val dismissAfter = Runnable {
+                        shadeResyncDismiss = null
+                        // Fresh state at run time: any veto that became active since the expand stops the dismissal.
+                        val nowRinging = calls.isRinging()
+                        val go2 = ShadePolicy.shouldDismissAfterResync(
+                            expandAccepted = true,
+                            locked = isEffectiveLockActive(),
+                            keyguardLocked = shadeKeyguardLocked(),
+                            sosShowing = SosActivity.isShowing,
+                            inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), nowRinging),
+                            pinGateShowing = GuardGateState.showing,
+                            alarmRinging = Ringer.isRinging,
+                        )
+                        val again = if (go2) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
+                        noteShade("resync dismiss=$again go=$go2")
+                    }
+                    shadeResyncDismiss = dismissAfter
+                    ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
+                }
+            }
             scheduleShadeFollowUp()
         }
         shadeFollowUp = task
         ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)
     }
+
+    /** #741 AL01 E06 / osra-security#163: keyguard state for the shade re-sync; missing or failed reads are "locked". */
+    private fun shadeKeyguardLocked(): Boolean = ShadePolicy.keyguardLockedOrUnknown(
+        runCatching { getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked }.getOrNull(),
+    )
+
+    /** osra-security#160: true for the normal audio mode, false for any call or ringtone mode, null when unreadable. */
+    private fun shadeAudioModeNormal(): Boolean? = runCatching {
+        getSystemService(android.media.AudioManager::class.java)?.mode
+    }.getOrNull()?.let { it == android.media.AudioManager.MODE_NORMAL }
 
     /**
      * #741 AL01 E06 (failed again at the folded head, with focus on NotificationShade for the test's
