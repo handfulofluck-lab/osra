@@ -109,7 +109,7 @@ the gates on 2026-10-18), so a row below is the floor, not the gate:
 
 | Suite | The step CI adds |
 |---|---|
-| API | `pnpm --filter @familyshield/api exec prisma generate` **before** `pnpm --filter @familyshield/api run build` and `run test` (`api.yml`) — CI's own step comment records that `pnpm install` did not create the client (`api.yml:68`), so the generate is a step, not an assumption. In a fresh worktree, generate first, every time — **and build the workspace packages first**: `pnpm --filter @familyshield/crypto --filter @familyshield/shared-types build` before the suite, or 18 of the 39 test files fail to *load* (`Cannot find package '@familyshield/crypto'`) and the run looks like a red tree with 235 of 510 tests collected. Measured on `main@78cca79` from a clean worktree on 2026-10-23: without the build, 18 files failed to load; with it, 510/510 |
+| API | Run the workspace builds and Prisma generation in [API gate in a fresh worktree](#api-gate-in-a-fresh-worktree) before the API build and tests. On `main@78cca79` (2026-10-23), 18 of 39 files failed to load without the workspace build and 510/510 tests passed with it. |
 | Flutter | the row's three commands are `parent-app.yml:46-48`; CI then runs `flutter build appbundle --release` and greps the AAB manifest for `android.permission.INTERNET` (`:73-78`) |
 | Android JVM | the two test tasks plus `assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease` in one invocation (`child-android.yml:65`), then **`node scripts/check-merged-manifest-gate.mjs`** (`:72` — fails the job if the merged-manifest gate skipped, failed or lost a named assertion), then `aapt2 dump badging` of **both** release APKs (`apk/<flavour>/release/app-<flavour>-release.apk`) for `targetSdkVersion:'35'` and both network-security configs (`:76-94`); each check fails the job, and so does an APK upload that finds no files (`:103`). Until #361 that step read `apk/release/app-release.apk`, which has not existed since the flavours landed, and its `grep -q … && echo` guards could not fail, so it passed while checking nothing. The gate reads `app/build/intermediates/merged_manifests/<flavor>Debug/**/AndroidManifest.xml` **and** `<flavor>Release/**/AndroidManifest.xml`; the test tasks depend on all four merges (`app/build.gradle.kts`). Since #170 the release half asserts that `android:testOnly` is absent |
 | Windows | Tests in both Debug and Release, then publishes `src/OSRA.Service` and `src/OSRA` co-located as self-contained win-x64 hosts. `actions/upload-artifact@v4` uploads `OSRA.Windows-W1-unsigned` with `if-no-files-found: error`; a separate step requires `OSRA.Service.exe`, `OSRA.exe` and `OSRA.Agent.dll`. See §4's W1 build guide below |
@@ -255,6 +255,23 @@ creates one protected alert with `setupCompletedAt`. From `apps/parent-app`, run
 `flutter test test/phone_setup_section_test.dart test/setup_alerts_test.dart`; they prove the server
 timestamp, incomplete/protected/repair states, EN/AR body keys, grant labels, ICU plurals, malformed
 params and generic lock-screen bodies. These are software gates, not a handset run.
+
+### API gate in a fresh worktree
+
+Run these from the repository root to use the same workspace build sequence as `.github/workflows/api.yml`:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm -r --filter "./packages/*" run build
+pnpm --filter @familyshield/api exec prisma generate
+pnpm --filter @familyshield/api run build
+pnpm --filter @familyshield/api run test
+```
+
+The workspace build includes `@familyshield/shared-types`, `@familyshield/crypto`, and
+`@familyshield/consent-sdk`. If Vitest reports `Failed to resolve entry` for a workspace package
+in a fresh checkout, build the packages before re-running the suite. Prisma generation is an
+explicit step before the API build and tests.
 
 ## 2. Prerequisites (dev machine)
 

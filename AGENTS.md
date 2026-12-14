@@ -80,8 +80,9 @@ as such and the row goes to the human or stays open; it does not quietly become 
       and the acceptance checks for your item now pass** (env: `INTERNAL_HMAC_SECRET`).
 - [ ] `services/api`: `node scripts/e2e.mjs` still 50/50 against a live stack.
 - [ ] Client suites green for the platform you touched:
-      `apps/parent-app` → `flutter test` · `apps/child-android` → `./gradlew testDebugUnitTest`
-      (`ANDROID_HOME` required) · `apps/agent-desktop` → `dotnet test` ·
+      `apps/parent-app` → `flutter test` · `apps/child-android` →
+      `./gradlew testPlayDebugUnitTest testFullDebugUnitTest` (`ANDROID_HOME` required) ·
+      `apps/agent-desktop` → `dotnet test` ·
       `services/ai-engine` → `pytest tests`.
 - [ ] New/changed behaviour has a test in the same suite that failed before the fix — **and, for a gate or an
       assertion about a gate, the mutant that would break it, stated beside the test.** A test that cannot fail is
