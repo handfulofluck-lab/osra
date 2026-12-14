@@ -28,11 +28,15 @@ public sealed class WindowsVersionReportTests : IDisposable
     {
         public bool Ok { get; set; } = true;
         public List<TelemetryBatchDto> Sent { get; } = [];
+
+        /// <summary>Completes on the first telemetry POST, so a startup row never waits for a tick.</summary>
+        public TaskCompletionSource<bool> FirstPost { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public FakeApi() : base(new HttpClient(), new AgentConfig()) { }
 
         internal override Task<bool> PostTelemetry(string deviceId, TelemetryBatchDto payload, CancellationToken ct = default)
         {
             Sent.Add(payload);
+            FirstPost.TrySetResult(true);
             return Task.FromResult(Ok);
         }
 
@@ -93,6 +97,67 @@ public sealed class WindowsVersionReportTests : IDisposable
 
         using var reopened = OpenStore();
         Assert.Equal(DesktopClientIdentity.Header, reopened.LastReportedBuild());
+    }
+
+    [Fact]
+    public async Task StartingTheWorkerReportsANewBuildImmediately()
+    {
+        // Codex, #1887: the rows below must fail if the startup call in TelemetryUploader.ExecuteAsync is
+        // deleted. Mutant: remove that call - this row never sees a POST and times out at the signal.
+        using var store = OpenStore();
+        var api = new FakeApi();
+        var uploader = Uploader(store, api);
+
+        await uploader.StartAsync(CancellationToken.None);
+        var posted = await Task.WhenAny(api.FirstPost.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        await uploader.StopAsync(CancellationToken.None);
+
+        Assert.Same(api.FirstPost.Task, posted);
+        Assert.Single(api.Sent);
+        Assert.Equal(DesktopClientIdentity.Header, store.LastReportedBuild());
+
+        // ...and the accepted build is on disk, so a restart after this run reads it back.
+        using var reopened = OpenStore();
+        Assert.Equal(DesktopClientIdentity.Header, reopened.LastReportedBuild());
+    }
+
+    [Fact]
+    public async Task ARestartOnTheSameBuildSendsNothingOnStart()
+    {
+        // Mutant: drop the stored-build comparison. Then every restart sends an unasked-for heartbeat.
+        using var store = OpenStore();
+        store.RecordReportedBuild(DesktopClientIdentity.Header!);
+        var api = new FakeApi();
+        var uploader = Uploader(store, api);
+
+        await uploader.StartAsync(CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        await uploader.StopAsync(CancellationToken.None);
+
+        Assert.Empty(api.Sent);
+    }
+
+    [Fact]
+    public async Task AFailedStartReportLeavesTheBuildUnrecordedForTheNextStart()
+    {
+        using var store = OpenStore();
+        var api = new FakeApi { Ok = false };
+        var uploader = Uploader(store, api);
+
+        await uploader.StartAsync(CancellationToken.None);
+        var posted = await Task.WhenAny(api.FirstPost.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        await uploader.StopAsync(CancellationToken.None);
+
+        Assert.Same(api.FirstPost.Task, posted);
+        Assert.Null(store.LastReportedBuild());
+
+        // The next start retries because the failed one was not recorded as seen.
+        var api2 = new FakeApi();
+        var next = Uploader(store, api2);
+        await next.StartAsync(CancellationToken.None);
+        var posted2 = await Task.WhenAny(api2.FirstPost.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        await next.StopAsync(CancellationToken.None);
+        Assert.Same(api2.FirstPost.Task, posted2);
     }
 
     public void Dispose()
