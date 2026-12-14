@@ -1695,7 +1695,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             val areaPct = (box.width().toLong() * box.height() * 100 / windowArea).toInt()
             val pkg = runCatching { target.packageName?.toString() }.getOrNull()
             if (!ShadePolicy.isPanelCollapseTarget(true, offers, areaPct, pkg)) {
-                return "collapse=notTarget offers=$offers areaPct=$areaPct scanned=${acquired.size}"
+                // #741 E06 on main 556ad72d: the marked panel offered no collapse. Record the platform action ids it
+                // does offer (integers only) so the next step can be chosen from evidence.
+                val ids = ShadePolicy.actionIdsForTrace(runCatching { target.actionList.map { it.id } }.getOrNull())
+                return "collapse=notTarget offers=$offers areaPct=$areaPct ids=$ids scanned=${acquired.size}"
             }
             val done = runCatching {
                 target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE.id)
