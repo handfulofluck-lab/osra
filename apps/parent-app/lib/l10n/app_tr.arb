@@ -1818,5 +1818,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
-  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce"
+  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce",
+  "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
+  "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
+  "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
 }

@@ -3895,5 +3895,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
-  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire"
+  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
+  "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
+  "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
+  "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
+  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel."
 }
