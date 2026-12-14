@@ -376,7 +376,10 @@ jobs:
           bash ../../scripts/build-child-staging-apk.sh
 
   child-android-emulator:
-    # Issue #741: on-emulator child-escape instrumentation tests (PIN gate, Ring, Lock AL01, Block AB01).
+    # Issue #741: on-emulator child-escape instrumentation tests (PIN gate, Ring, Lock AL01, Block AB01,
+    # cross-gate AB05, Ring edge AR06, Bedtime AT01, App Info guard AS01/AS05/AS06, SOS AQ01,
+    # Ring audio/rotation AR04/E14, PIN brute-force AG02/AG03, Dev Options AS11, Offline/Battery AO01/AO02,
+    # and paired Child Home setup/re-pair PIN gate AY01).
     # Runs in parallel with `child-android` so emulator boot never delays `publish-staging`,
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
@@ -442,8 +445,8 @@ jobs:
                       print(f"  PASS {name}")
 
           print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if tests < 20 or failures != 0 or errors != 0 or skipped != 0:
-              print("::error::Expected >=20 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
+          if tests < 38 or failures != 0 or errors != 0 or skipped != 0:
+              print("::error::Expected >=38 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
 

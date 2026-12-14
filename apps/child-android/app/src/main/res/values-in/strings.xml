@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
-    <string name="accessibility_description">OSRA memantau penggunaan aplikasi untuk menjalankan aturan durasi layar dari orang tuamu.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu.</string>
     <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
     <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
@@ -88,6 +88,8 @@
     <string name="c05_checks_location_subtitle">Supaya orang tuamu bisa menemukanmu</string>
     <string name="c05_checks_messages_title">Hanya pesan berisiko</string>
     <string name="c05_checks_messages_subtitle">Orang tua hanya melihat pesan yang tampak berisiko</string>
+    <string name="c05_checks_searches_title">Pencarian</string>
+    <string name="c05_checks_searches_subtitle">Di browser, dan di aplikasi lain jika diaktifkan orang tuamu. Tidak pernah di peta, perbankan, kesehatan, atau saluran bantuan.</string>
     <string name="c05_roadmap_heading">Berikutnya</string>
     <string name="c05_roadmap_step_1">1 · Izinkan beberapa hal satu per satu. Semuanya disertai penjelasannya.</string>
     <string name="c05_roadmap_step_2">2 · Hubungkan ponselmu dengan kode dari orang tuamu.</string>
@@ -119,7 +121,7 @@
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Obrolan</string>
     <string name="c05_grant_accessibility_title">Aksesibilitas</string>
-    <string name="c05_grant_accessibility_why">Memungkinkan OSRA memblokir aplikasi dan menjaga batas waktu. OSRA tidak bisa bekerja tanpanya.</string>
+    <string name="c05_grant_accessibility_why">Memungkinkan OSRA Kids memblokir aplikasi, menjaga batas waktu, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu. OSRA Kids tidak bisa bekerja tanpanya.</string>
     <string name="c05_grant_accessibility_button">Izinkan aksesibilitas</string>
     <string name="setup_accessibility_settings_unavailable">Pengaturan Aksesibilitas tidak dapat dibuka. Buka Pengaturan → Aksesibilitas → Aplikasi yang diunduh → OSRA Kids lalu aktifkan OSRA Kids.</string>
     <string name="c05_grant_usage_title">Akses penggunaan</string>
@@ -189,7 +191,7 @@
     <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>
     <string name="setup_error_unfinished">pemasangan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
-    <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjalankan batas waktu, dan menjaga layar pencopotan. Semua fitur tidak berfungsi tanpanya.</string>
+    <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu. Tidak ada yang bisa bekerja tanpanya.</string>
     <string name="restricted_settings_step_1">Ketuk %1$s sekali. Android akan menampilkan \"Pengaturan terbatas\". Ketuk OK.</string>
     <string name="restricted_settings_open_app_info">Buka info aplikasi</string>
     <string name="restricted_settings_step_2">Ketuk ⋮ (kanan atas), lalu \"Izinkan pengaturan terbatas\", lalu konfirmasi.</string>

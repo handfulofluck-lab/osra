@@ -122,13 +122,14 @@ Once it is set up, OSRA Kids sends the following to the parent's OSRA account:
 • the phone's location, also while the app is closed, so the parent can locate the phone and get place alerts;
 • which apps are used and for how long, and the list of installed apps;
 • text shown on screen in the chat and social apps the parent selects, such as WhatsApp, Instagram, Snapchat and TikTok (OSRA is not affiliated with these companies). It is checked for warning signs such as self-harm, bullying or grooming. Phone numbers and email addresses inside messages are masked on the phone before sending; the chat partner's name or number is sent so the parent knows who the conversation was with. Only flagged excerpts are kept, encrypted;
+• search queries in browsers, YouTube, the Google app and monitored social apps, and, when the parent turns on "Searches in other apps", in reviewed apps such as games, video, music and shopping apps. Maps and navigation, banking and finance, health and medical, and crisis or helpline apps are never checked. Phone numbers and email addresses are masked on the phone before sending, and queries are kept encrypted for the parent to review;
 • alerts: SOS, access requests, new app installs, and attempts to switch protection off.
 
 It does not read SMS, call logs or notifications, and it does not record the screen or use the microphone. The camera is used only to scan the pairing QR code.
 
 WHAT IT USES ON THE PHONE
-• Accessibility service: to block apps, apply limits and bedtime, show the lock screen, guard the settings that would switch OSRA off, and read on-screen text in the chat apps the parent selected. OSRA explains this on a separate screen and asks for agreement first.
-• VPN (on the phone only): filters websites by address. Browsing history is not sent to OSRA.
+• Accessibility service: to block apps, apply limits and bedtime, show the lock screen, guard the settings that would switch OSRA off, read on-screen text in the chat apps the parent selected, check searches in browsers, YouTube and the Google app, and, only when the parent turns on "Searches in other apps", check searches in reviewed apps (never in maps, banking, health or helpline apps). OSRA explains this on a separate screen and asks for agreement first.
+• VPN (on the phone only): filters websites by address on the phone itself. In this release the names of the websites your child visits are not sent to OSRA; if that changes, this listing and our privacy notice will say so before it happens.
 • Device admin: lets the parent lock the phone, and stops OSRA being removed without the parent PIN.
 • Location "allow all the time", usage access and display over other apps.
 

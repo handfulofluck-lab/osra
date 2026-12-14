@@ -440,6 +440,8 @@ class FirstRunOrderPolicyTest {
             "c05_checks_location_subtitle",
             "c05_checks_messages_title",
             "c05_checks_messages_subtitle",
+            "c05_checks_searches_title",
+            "c05_checks_searches_subtitle",
             "c05_roadmap_heading",
             "c05_roadmap_step_1",
             "c05_roadmap_step_2",

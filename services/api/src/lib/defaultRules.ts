@@ -1,6 +1,13 @@
 import { DEFAULT_BLOCKED_CATEGORIES } from "@familyshield/shared-types";
 
 /**
+ * #1856: Single default constant for curated generic in-app search capture (`in_app_search`).
+ * Flipping this constant switches the default for both new rule sets and legacy profiles where
+ * `in_app_search` is absent.
+ */
+export const DEFAULT_IN_APP_SEARCH_ENABLED = false;
+
+/**
  * Default ruleset applied to every new child (Feature #1); categories come from shared-types.
  *
  * #1172: no routine runs until a parent turns it on. Bedtime and School hours are both saved off; their times
@@ -44,6 +51,7 @@ export const DEFAULT_RULESET = {
     reddit: true,
     messenger: true,
     sms: true,
+    in_app_search: DEFAULT_IN_APP_SEARCH_ENABLED,
   } as Record<string, boolean>,
   contactAllowlist: [] as string[],
 };

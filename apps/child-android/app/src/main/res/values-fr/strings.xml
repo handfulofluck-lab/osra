@@ -5,7 +5,7 @@
     <string name="lock_emergency_note">Les appels d’urgence restent possibles.</string>
     <string name="sos_tile_label">SOS OSRA</string>
     <string name="accessibility_service_label">Accessibilité OSRA Kids</string>
-    <string name="accessibility_description">OSRA suit l’utilisation des apps pour appliquer les règles de temps d’écran de votre parent.</string>
+    <string name="accessibility_description">OSRA Kids utilise l’accessibilité pour bloquer des applications, appliquer les limites de temps d’écran, protéger ses propres paramètres et vérifier les messages et les recherches activés par votre parent.</string>
     <string name="device_admin_label">Contrôle parental OSRA Kids</string>
     <string name="device_admin_description">Permet à OSRA de verrouiller cet appareil et empêche de supprimer l’app sans le code parental.</string>
     <string name="reset_code_title">Un code pour votre parent</string>
@@ -97,6 +97,8 @@
     <string name="c05_checks_location_subtitle">Pour qu’un parent puisse vous retrouver</string>
     <string name="c05_checks_messages_title">Messages risqués uniquement</string>
     <string name="c05_checks_messages_subtitle">Les parents ne voient que les messages qui semblent risqués</string>
+    <string name="c05_checks_searches_title">Recherches</string>
+    <string name="c05_checks_searches_subtitle">Dans les navigateurs, et dans d’autres applications si votre parent l’active. Jamais les cartes, la banque, la santé ou les lignes d’assistance.</string>
     <string name="c05_roadmap_heading">Suivant</string>
     <string name="c05_roadmap_step_1">1 · Accordez quelques autorisations, une par une. Chacune explique pourquoi.</string>
     <string name="c05_roadmap_step_2">2 · Connectez votre téléphone avec le code de votre parent.</string>
@@ -136,7 +138,7 @@
     <string name="c05_cat_social_media">Réseaux sociaux</string>
     <string name="c05_cat_chat">Chat</string>
     <string name="c05_grant_accessibility_title">Accessibilité</string>
-    <string name="c05_grant_accessibility_why">Permet à OSRA de bloquer des applications et d’appliquer les limites. OSRA ne peut pas fonctionner sans cette autorisation.</string>
+    <string name="c05_grant_accessibility_why">Permet à OSRA Kids de bloquer des applications, d’appliquer les limites et de vérifier les messages et les recherches activés par votre parent. OSRA Kids ne peut pas fonctionner sans cette autorisation.</string>
     <string name="c05_grant_accessibility_button">Autoriser l’accessibilité</string>
     <string name="setup_accessibility_settings_unavailable">Impossible d’ouvrir les paramètres d’accessibilité. Ouvrez Paramètres → Accessibilité → Applications téléchargées → OSRA Kids, puis activez OSRA Kids.</string>
     <string name="c05_grant_usage_title">Accès aux données d’utilisation</string>
@@ -210,7 +212,7 @@
         <item quantity="other">Terminer la protection (%1$d à accorder)</item>
     </plurals>
     <string name="onboarding_grant_accessibility_title">Service d’accessibilité</string>
-    <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites et protège les écrans de désinstallation. Rien ne fonctionne sans ce service.</string>
+    <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites, protège les écrans de désinstallation et vérifie les messages et les recherches activés par votre parent. Rien ne fonctionne sans ce service.</string>
     <string name="restricted_settings_step_1">Appuyez une fois sur %1$s. Android dira « Paramètres restreints ». Appuyez sur OK.</string>
     <string name="restricted_settings_open_app_info">Ouvrir les informations sur l’application</string>
     <string name="restricted_settings_step_2">Appuyez sur ⋮ (en haut à droite), puis sur « Autoriser les paramètres restreints », puis confirmez.</string>

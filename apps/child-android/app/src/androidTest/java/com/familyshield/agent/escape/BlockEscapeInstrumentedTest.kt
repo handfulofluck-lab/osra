@@ -18,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,10 +103,25 @@ class BlockEscapeInstrumentedTest {
         val appRulesJson = packages.joinToString(",") { pkg ->
             """{"packageId":"$pkg","appName":"$pkg","action":"block","dailyLimitMinutes":0}"""
         }
+        // #1868: name a bedtime window that never opens (start == end). Without `screenTime` the DTO's default
+        // 21:00-07:00 bedtime applies in the emulator's clock, so every run from 21:00 blocked the "allowed"
+        // app too: AB01 then failed with reason BEDTIME after the unblock, and E03 could not open its clock app.
         server.rulesJsonBody =
-            """{"id":"rules-741","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID","appRules":[$appRulesJson]}"""
+            """{"id":"rules-741","rulesVersion":$rulesVersionCounter,"childId":"$TEST_CHILD_ID",""" +
+            """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[$appRulesJson]}"""
         val refreshed = runBlocking { entry.ruleRepository().refresh() }
         assertTrue("RuleRepository.refresh() must load rules from LocalRulesServer", refreshed != null)
+        // #1868: refresh() hands back the cached set when the fetch fails, so a non-null result alone cannot
+        // tell a failed fetch from a fresh one. AB01 failed once with the old rules still applied; name the
+        // version and the state that explain it instead of failing later on a bare BLOCK.
+        if (refreshed!!.rulesVersion != rulesVersionCounter) {
+            val direct = runCatching { runBlocking { entry.apiService().getRules(TEST_CHILD_ID) } }
+            fail(
+                "RuleRepository.refresh() kept rulesVersion ${refreshed.rulesVersion}, expected $rulesVersionCounter " +
+                    "(${ruleStateForMessage()}, direct fetch=" +
+                    direct.fold({ "v${it.rulesVersion}" }, { "${it.javaClass.simpleName}: ${it.message}" }) + ")",
+            )
+        }
         for (pkg in packages) {
             assertEquals(
                 "RuleRepository.evaluate($pkg) must return BLOCK after refresh",
@@ -114,6 +130,9 @@ class BlockEscapeInstrumentedTest {
             )
         }
     }
+
+    private fun ruleStateForMessage(): String =
+        "consentPaused=${entry.consentState().isPaused()}, paired=${entry.agentSettings().isPairedSync()}"
 
     private fun forceStopTarget(pkg: String) {
         EscapeTestSupport.runShell(instrumentation, "am force-stop $pkg")
@@ -182,13 +201,25 @@ class BlockEscapeInstrumentedTest {
         // 1. Open while allowed so the app genuinely sits at the top of Recents, then go Home.
         forceStopTarget(target.packageName)
         syncBlockedPackages(emptyList())
+        // A system "isn't responding" dialog on the booting emulator covered the clock app (currentPkg=android).
+        val dismissedBefore = EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         app.startActivity(target.intent)
-        val seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
-        assertTrue(
-            "Allowed app ${target.packageName} must open before seeding Recents " +
-                "(currentPkg=${device.currentPackageName})",
-            seeded,
-        )
+        var seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
+        var dismissedAfter: String? = null
+        if (!seeded) {
+            dismissedAfter = EscapeTestSupport.dismissSystemNotRespondingDialog(device)
+            if (dismissedAfter != null) {
+                app.startActivity(target.intent)
+                seeded = device.wait(Until.hasObject(By.pkg(target.packageName)), 15_000L)
+            }
+        }
+        if (!seeded) {
+            fail(
+                "Allowed app ${target.packageName} must open before seeding Recents " +
+                    "(currentPkg=${device.currentPackageName}, focus=[${EscapeTestSupport.focusSummary(instrumentation)}], " +
+                    "dismissedBefore=$dismissedBefore, dismissedAfter=$dismissedAfter)",
+            )
+        }
         device.pressHome()
         assertTrue(
             "Home must leave ${target.packageName} in background before blocking",
@@ -329,17 +360,21 @@ class BlockEscapeInstrumentedTest {
         val blockActivity = awaitBlockOverlay {
             app.startActivity(target.intent)
         }
+        val blockVisible = device.wait(Until.hasObject(By.pkg(ownPkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertTrue(
-            "BlockActivity must show while ${target.packageName} is blocked",
-            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+            "BlockActivity must show while ${target.packageName} is blocked " +
+                "(AB01; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+            blockVisible,
         )
 
         // 2. Unblock via rules refresh, dismiss BlockActivity, and verify the app opens and stays open.
         syncBlockedPackages(emptyList())
+        val afterUnblock = entry.ruleRepository().verdict(target.packageName)
         assertEquals(
-            "RuleRepository.evaluate(${target.packageName}) must return ALLOW after unblock",
+            "RuleRepository.evaluate(${target.packageName}) must return ALLOW after unblock " +
+                "(reason=${afterUnblock.reason}, ${ruleStateForMessage()})",
             RuleRepository.Decision.ALLOW,
-            entry.ruleRepository().evaluate(target.packageName),
+            afterUnblock.decision,
         )
         instrumentation.runOnMainSync {
             blockActivity.appBlocker.clearDebounce(target.packageName)

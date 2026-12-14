@@ -30,6 +30,7 @@ class AppAndGoogleSearch1815Test {
         webSearchEnabled: () -> Boolean = { true },
         youtubeEnabled: () -> Boolean = { true },
         consentPaused: () -> Boolean = { false },
+        pauseEpoch: () -> Long = { 0L },
     ): SearchCapture {
         val api = java.lang.reflect.Proxy.newProxyInstance(
             ApiService::class.java.classLoader,
@@ -47,6 +48,7 @@ class AppAndGoogleSearch1815Test {
         val rules = Mockito.mock(RuleRepository::class.java)
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused() }
+        Mockito.`when`(consent.pauseEpoch()).thenAnswer { pauseEpoch() }
         Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenAnswer { webSearchEnabled() }
         Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenAnswer { youtubeEnabled() }
         kotlinx.coroutines.runBlocking {
@@ -132,6 +134,434 @@ class AppAndGoogleSearch1815Test {
             assertEquals("google_app", posted[0].engine)
             assertEquals("vape", posted[0].query)
         }
+    }
+
+    /** Wraps [leaf] in [levels] plain FrameLayouts so it sits at depth [levels] below the root. */
+    private fun nestedAt(pkg: String, levels: Int, vararg leaves: AccessibilityNodeInfo): AccessibilityNodeInfo {
+        var node = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = leaves.toList())
+        repeat(levels - 1) {
+            node = mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(node))
+        }
+        return node
+    }
+
+    @Test
+    fun `google app 2026 results page at Redmi depth captures typed search through the native results bar`() {
+        // Mirrors the Redmi dumps on osra-security#78 (7677967955): the focused input box sits at depth 17,
+        // the results-page query bar at depth 19 and an untitled WebView at depth 22. MAX_APP_DEPTH = 18 cut
+        // the results page off and the search was dropped silently (M1: depth back to 18 fails this test).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+
+            val inputBox = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_search_box",
+                className = "android.widget.EditText",
+                text = "zzqx test",
+                focused = true,
+                editable = true,
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, source = inputBox),
+                { nestedAt(pkg, 17, inputBox) },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            assertEquals("typing alone never posts", 0, posted.size)
+
+            val srpText = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = "zzqx test",
+            )
+            val untitledWebView = mockNode(pkg = pkg, className = "android.webkit.WebView")
+            val resultsRoot = mockNode(
+                pkg = pkg,
+                className = "android.widget.FrameLayout",
+                children = listOf(
+                    nestedAt(pkg, 18, srpText),
+                    nestedAt(pkg, 21, untitledWebView),
+                ),
+            )
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { resultsRoot },
+                nowMs = 2_500L,
+                foregroundPackage = pkg,
+            )
+            assertTrue("expected the Google app results page to commit the search", latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("zzqx test", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `google app results page reached without a draft captures from the native results bar, untitled WebView`() {
+        // Widget / Discover path: no typed draft was seen. The WebView carries no title, so only the
+        // results-page bar identifies the search (M2: dropping the googleapp_srp_search_box_text rule fails this).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(1)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val srpText = mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = "zzqx widget",
+            )
+            val untitledWebView = mockNode(pkg = pkg, className = "android.webkit.WebView")
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED),
+                { mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(srpText, untitledWebView)) },
+                nowMs = 5_000L,
+                foregroundPackage = pkg,
+            )
+            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+            assertEquals("google_app", posted[0].engine)
+            assertEquals("zzqx widget", posted[0].query)
+        }
+    }
+
+    private fun srpScreen(pkg: String, query: String): AccessibilityNodeInfo = mockNode(
+        pkg = pkg,
+        className = "android.widget.FrameLayout",
+        children = listOf(
+            mockNode(
+                pkg = pkg,
+                viewId = "$pkg:id/googleapp_srp_search_box_text",
+                className = "android.widget.TextView",
+                text = query,
+            ),
+            mockNode(pkg = pkg, className = "android.webkit.WebView"),
+        ),
+    )
+
+    private fun editingOverResults(pkg: String, typed: String, previous: String): Pair<AccessibilityNodeInfo, AccessibilityNodeInfo> {
+        val box = mockNode(
+            pkg = pkg,
+            viewId = "$pkg:id/googleapp_search_box",
+            className = "android.widget.EditText",
+            text = typed,
+            focused = true,
+            editable = true,
+        )
+        val previousBar = mockNode(
+            pkg = pkg,
+            viewId = "$pkg:id/googleapp_srp_search_box_text",
+            className = "android.widget.TextView",
+            text = previous,
+        )
+        return box to mockNode(pkg = pkg, className = "android.widget.FrameLayout", children = listOf(previousBar, box))
+    }
+
+    @Test
+    fun `google app abandoned edit over an earlier results page never re-emits the earlier query`() {
+        // #1866 review (Codex 7678352394), M3: the earlier results bar is still on screen while a different
+        // query is edited; the edit is abandoned and the same bar returns. Expected: no new event.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val first = CountDownLatch(1)
+            val capture = buildCapture(posted, first)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            assertTrue(first.await(2, TimeUnit.SECONDS))
+            assertEquals(1, posted.size)
+
+            // Past the 60 s dedupe window, so only the new guard can keep this silent.
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 71_000L, foregroundPackage = pkg)
+            assertEquals("unchanged results bar after an abandoned edit must not emit", 1, posted.size)
+
+            // Same for an edit that leaves the text as it was and closes (stale exact echo).
+            val (sameBox, sameEditing) = editingOverResults(pkg, typed = "zzqx old", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = sameBox), { sameEditing }, nowMs = 140_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 141_000L, foregroundPackage = pkg)
+            assertEquals("re-showing the same results without a submit must not emit", 1, posted.size)
+        }
+    }
+
+    private fun awaitPosted(posted: CopyOnWriteArrayList<SearchEventDto>, count: Int) {
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (posted.size < count && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(count, posted.size)
+    }
+
+    @Test
+    fun `google app unchanged results page stays silent on later redraws while a new results page still emits`() {
+        // #1866 re-review (Codex 7678644102), M6: after an abandoned edit the first return is silent, and a later
+        // content redraw of the same unchanged page, past the 60 s dedupe window, must stay silent too (removing
+        // the results-page memory in AppSearchTracker fails this). Controls: a genuine new results page reached
+        // directly still emits once, and its own later redraws stay silent.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val capture = buildCapture(posted, CountDownLatch(2))
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 71_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx old") }, nowMs = 73_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx old") }, nowMs = 140_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("redraws of the unchanged page after an abandoned edit must not emit", 1, posted.size)
+
+            // Control: a genuine new results page reached directly (widget / Discover) emits once.
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx cold") }, nowMs = 150_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 2)
+            assertEquals("zzqx cold", posted[1].query)
+            assertEquals("google_app", posted[1].engine)
+
+            // Its own redraw after the 60 s dedupe window is the same page, not a new search.
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx cold") }, nowMs = 220_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("a redraw of a reported results page must not emit again", 2, posted.size)
+        }
+    }
+
+    @Test
+    fun `consent pause and web_search off drop every remembered search text`() {
+        // #1866 (Ahmed 7679133992), M7: pause and switch-off must empty the dedupe keys and the Google results-page
+        // memory, not just the draft. Proof: the same page right after resume, inside the 60 s dedupe window and
+        // the 30 min page memory, emits again (it could not if either still held the text). Using clearDraft()
+        // on either path fails this.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var paused = false
+            var webSearch = true
+            val capture = buildCapture(posted, CountDownLatch(3), webSearchEnabled = { webSearch }, consentPaused = { paused })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 1_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 3_000L, foregroundPackage = pkg)
+            Thread.sleep(50)
+            assertEquals("control: the remembered page stays silent while monitoring is on", 1, posted.size)
+
+            paused = true
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 5_000L, foregroundPackage = pkg)
+            paused = false
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 7_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 2)
+
+            webSearch = false
+            capture.onAccessibilityEvent(mockEvent(pkg), { srpScreen(pkg, "zzqx held") }, nowMs = 9_000L, foregroundPackage = pkg)
+            webSearch = true
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx held") }, nowMs = 11_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 3)
+            assertTrue(posted.all { it.query == "zzqx held" })
+        }
+    }
+
+    @Test
+    fun `a pause that lands mid-scan drops the result and leaves no search text behind`() {
+        // #1866 (Codex osra-security#157 7679225027), M8: consent is withdrawn on another thread after the scan
+        // passed its early pause check. The scan must not post, and must not leave the query in the tracker:
+        // after resume the same page emits again inside the 60 s dedupe window. Removing the post-scan
+        // dropIfMonitoringStopped() call fails the resume assertion (the send-side check alone still blocks the post).
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var paused = false
+            val capture = buildCapture(posted, CountDownLatch(1), consentPaused = { paused })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = stateChange),
+                { paused = true; srpScreen(pkg, "zzqx midscan") },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            Thread.sleep(50)
+            assertEquals("a scan that crossed a pause must not post", 0, posted.size)
+
+            paused = false
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx midscan") }, nowMs = 3_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            assertEquals("zzqx midscan", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `a withdrawal and re-grant inside one scan drops the result and leaves no search text`() {
+        // #1866 (Codex osra-security#157 7679304331), M9: consent is withdrawn and granted again while the scan
+        // runs, so the final pause flag is false but the pause epoch moved. The scan must not post or keep the
+        // query: the same page emits on the next event inside the 60 s dedupe window. Dropping the epoch
+        // comparison from dropIfMonitoringStopped() fails the resume assertion; dropping it from send() as well
+        // also fails the first.
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            var epoch = 4L
+            val capture = buildCapture(posted, CountDownLatch(1), pauseEpoch = { epoch })
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(
+                mockEvent(pkg, eventType = stateChange),
+                { epoch += 1; srpScreen(pkg, "zzqx epoch") },
+                nowMs = 1_000L,
+                foregroundPackage = pkg,
+            )
+            Thread.sleep(50)
+            assertEquals("a scan that crossed a withdrawal must not post", 0, posted.size)
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx epoch") }, nowMs = 3_000L, foregroundPackage = pkg)
+            awaitPosted(posted, 1)
+            assertEquals("zzqx epoch", posted[0].query)
+        }
+    }
+
+    @Test
+    fun `each search switch drops only its own remembered texts, and pause drops all`() {
+        // #1866 folded onto #1863: web_search off forgets web texts (and the Google results memory) but keeps
+        // generic in-app texts, in_app_search off forgets only generic in-app texts, and pause forgets everything.
+        // Dropping a clear makes the matching accept() return false (the text was still remembered).
+        val tracker = AppSearchTracker()
+        val inApp = "${AppSearchPolicy.IN_APP_ENGINE}:com.example.app"
+        assertTrue(tracker.accept("google", "zzqx web", 1_000L))
+        assertTrue(tracker.accept(inApp, "zzqx inapp", 1_000L))
+
+        tracker.clearWebSearchDraft()
+        assertTrue("web text forgotten", tracker.accept("google", "zzqx web", 2_000L))
+        assertFalse("in-app text kept", tracker.accept(inApp, "zzqx inapp", 2_000L))
+
+        tracker.clearGenericInAppDraft()
+        assertTrue("in-app text forgotten", tracker.accept(inApp, "zzqx inapp", 3_000L))
+        assertFalse("web text kept", tracker.accept("google", "zzqx web", 3_000L))
+
+        tracker.clearAll()
+        assertTrue(tracker.accept("google", "zzqx web", 4_000L))
+        assertTrue(tracker.accept(inApp, "zzqx inapp", 4_000L))
+    }
+
+    @Test
+    fun `every AppSearchTracker entry point is serialized against the consent listener reset`() {
+        // #1866 (Codex 7679225027): clearAll() runs on the thread that withdrew consent while the accessibility
+        // thread may be inside onScreenObserved, so each public call holds the tracker's monitor.
+        val names = setOf(
+            "consumeDeduped", "hasDraft", "hasDraftFor", "activeDraftQueryFor", "activeDraftViewIdFor",
+            "activeDraftEngineFor", "clearDraft", "clearAll", "clearWebSearchDraft", "clearGenericInAppDraft",
+            "onPackageChanged", "onClickSignal", "onScreenObserved", "accept",
+        )
+        val methods = AppSearchTracker::class.java.declaredMethods.filter { it.name in names }
+        assertEquals(names, methods.map { it.name }.toSet())
+        methods.forEach {
+            assertTrue("${it.name} must be @Synchronized", java.lang.reflect.Modifier.isSynchronized(it.modifiers))
+        }
+    }
+
+    @Test
+    fun `google app edit over an earlier results page captures when the results bar changes to the submitted query`() {
+        Mockito.mockStatic(Log::class.java).use {
+            val posted = CopyOnWriteArrayList<SearchEventDto>()
+            val latch = CountDownLatch(2)
+            val capture = buildCapture(posted, latch)
+            val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+            val stateChange = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx old") }, nowMs = 1_000L, foregroundPackage = pkg)
+            val (box, editing) = editingOverResults(pkg, typed = "zzqx new", previous = "zzqx old")
+            capture.onAccessibilityEvent(mockEvent(pkg, source = box), { editing }, nowMs = 70_000L, foregroundPackage = pkg)
+            capture.onAccessibilityEvent(mockEvent(pkg, eventType = stateChange), { srpScreen(pkg, "zzqx new") }, nowMs = 71_000L, foregroundPackage = pkg)
+
+            assertTrue(latch.await(2, TimeUnit.SECONDS))
+            assertEquals(2, posted.size)
+            assertEquals("zzqx new", posted[1].query)
+            assertEquals("google_app", posted[1].engine)
+        }
+    }
+
+    @Test
+    fun `google app search confirmed but deduplicated is reported as dedupe, not as a missed confirmation`() {
+        // #1866 review: after Chrome already uploaded the query, the Google app confirmation is dropped by the
+        // shared 60 s dedupe. The tracker must say so, so SearchCapture logs `dedupe` and not `not_confirmed` (M4).
+        val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+        val tracker = AppSearchTracker()
+        assertTrue(tracker.accept("google", "zzqx", 500L))
+
+        val typing = AppSearchPolicy.observeScreen(
+            target = AppSearchPolicy.Target.GoogleApp,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_search_box",
+                    className = "android.widget.EditText",
+                    text = "zzqx",
+                    isEditable = true,
+                    isFocused = true,
+                ),
+            ),
+            activeDraftViewId = null,
+        )
+        assertNull(tracker.onScreenObserved(pkg, AppSearchPolicy.Target.GoogleApp, typing, isWindowStateChanged = false, nowMs = 1_000L))
+        assertFalse(tracker.consumeDeduped())
+
+        val results = AppSearchPolicy.observeScreen(
+            target = AppSearchPolicy.Target.GoogleApp,
+            nodes = listOf(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.TextView",
+                    text = "zzqx",
+                ),
+                AppSearchPolicy.NodeSnapshot(className = "android.webkit.WebView"),
+            ),
+            activeDraftViewId = tracker.activeDraftViewIdFor(pkg),
+        )
+        assertNull(tracker.onScreenObserved(pkg, AppSearchPolicy.Target.GoogleApp, results, isWindowStateChanged = true, nowMs = 2_000L))
+        assertTrue("confirmed-but-deduplicated must be reported", tracker.consumeDeduped())
+        assertFalse("the flag is read once", tracker.consumeDeduped())
+        assertFalse(tracker.hasDraftFor(pkg))
+    }
+
+    @Test
+    fun `google app results bar rule ignores placeholders, editable boxes and other ids`() {
+        val pkg = AppSearchPolicy.GOOGLE_APP_PACKAGE
+        fun direct(vararg nodes: AppSearchPolicy.NodeSnapshot) = AppSearchPolicy.googleAppDirectSearch(nodes.toList())
+        assertEquals(
+            "zzqx",
+            direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_srp_search_box_text", className = "android.widget.TextView", text = "zzqx")),
+        )
+        // Placeholder text on an empty bar.
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_srp_search_box_text", className = "android.widget.TextView", text = "Search")))
+        // An editable box is the input screen, never a results page.
+        assertNull(
+            direct(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.EditText",
+                    text = "zzqx",
+                    isEditable = true,
+                ),
+            ),
+        )
+        // The Discover pill and suggestion rows are not the results bar.
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "$pkg:id/googleapp_search_box", className = "android.widget.TextView", text = "zzqx")))
+        assertNull(direct(AppSearchPolicy.NodeSnapshot(viewId = "android:id/text1", className = "android.widget.TextView", text = "zzqx")))
+        // Hidden nodes never count.
+        assertNull(
+            direct(
+                AppSearchPolicy.NodeSnapshot(
+                    viewId = "$pkg:id/googleapp_srp_search_box_text",
+                    className = "android.widget.TextView",
+                    text = "zzqx",
+                    isVisibleToUser = false,
+                ),
+            ),
+        )
     }
 
     @Test

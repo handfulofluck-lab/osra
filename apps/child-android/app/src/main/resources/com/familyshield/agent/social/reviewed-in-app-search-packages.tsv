@@ -1,0 +1,86 @@
+# OSRA Kids (#1856) — Reviewed third-party packages eligible for opt-in generic in-app search capture.
+#
+# Governance (Claude 7674387782):
+# - Eligibility requires BOTH a row in this file AND a matching safe Android ApplicationInfo.category.
+# - Hard exclusions (maps/navigation, banking/finance, health/medical, crisis/helpline, password managers,
+#   authenticators, system/IME/launchers, browsers, YouTube, Google app, named social apps) ALWAYS run first.
+# - Any unlisted package — even one declaring SOCIAL, AUDIO, VIDEO, or GAME — stays Excluded (emits 0).
+# - Every addition or edit requires security review by Ahmed before merge.
+#
+# Format (TSV, 3 tab-separated columns):
+# package	expectedCategory	reason
+# Allowed expectedCategory values: GAME, AUDIO, VIDEO, IMAGE, SOCIAL, NEWS, UNDEFINED
+# (UNDEFINED is used only for reviewed shopping, education, reference, and app-store packages because
+# Android's ApplicationInfo.category defines no dedicated constant for those Play categories.)
+
+# --- Games (GAME) ---
+com.mojang.minecraftpe	GAME	Minecraft sandbox game with in-game marketplace search (global)
+com.supercell.brawlstars	GAME	Brawl Stars multiplayer game with club and player search (global)
+com.supercell.clashroyale	GAME	Clash Royale strategy game with clan search (global)
+com.supercell.clashofclans	GAME	Clash of Clans strategy game with clan search (global)
+com.innersloth.spacemafia	GAME	Among Us party game with room and friend search (global)
+com.dts.freefireth	GAME	Garena Free Fire game popular across MENA, ID, MY, TR, and PK
+com.tencent.ig	GAME	PUBG Mobile game popular across MENA, TR, PK, MY, and ID
+com.mobile.legends	GAME	Mobile Legends: Bang Bang game popular in ID and MY
+com.miHoYo.GenshinImpact	GAME	Genshin Impact RPG with player and co-op search (global)
+com.kiloo.subwaysurf	GAME	Subway Surfers runner game for children (global)
+com.kitkagames.fallbuddies	GAME	Stumble Guys party game for children (global)
+com.ea.gp.fifamobile	GAME	EA SPORTS FC Mobile football game with player and market search (global, FR, TR, MENA)
+com.activision.callofduty.shooter	GAME	Call of Duty Mobile game with friend and clan search (global)
+
+# --- Video & streaming (VIDEO) ---
+com.netflix.mediaclient	VIDEO	Netflix video streaming catalog search (global)
+com.disney.disneyplus	VIDEO	Disney+ family video streaming catalog search (EN, FR, TR)
+com.amazon.avod.thirdpartyclient	VIDEO	Amazon Prime Video streaming catalog search (global)
+tv.twitch.android.app	VIDEO	Twitch live gaming and video stream search (global)
+com.crunchyroll.crunchyroid	VIDEO	Crunchyroll anime video catalog search (global)
+net.mbc.shahid	VIDEO	Shahid Arabic video streaming catalog search (AR / MENA)
+com.starzplay.android	VIDEO	STARZPLAY video streaming catalog search (AR / UAE / MENA)
+com.vidio.android	VIDEO	Vidio streaming video catalog search (ID)
+com.viu.phone	VIDEO	Viu Asian drama and video catalog search (ID, MY, MENA)
+com.blutv.android	VIDEO	BluTV Turkish video streaming catalog search (TR)
+com.exxen.android	VIDEO	Exxen Turkish video streaming catalog search (TR)
+fr.francetv.pluzz	VIDEO	france.tv French public television catalog search (FR)
+com.molotovtv.android	VIDEO	Molotov French television catalog search (FR)
+com.tamasha.android	VIDEO	Tamasha Pakistani video and live cricket streaming search (UR / PK)
+
+# --- Music & audio (AUDIO; meditation/therapy apps stay hard-excluded) ---
+com.spotify.music	AUDIO	Spotify music and podcast catalog search (global)
+com.google.android.apps.youtube.music	AUDIO	YouTube Music audio catalog search (global)
+com.apple.android.music	AUDIO	Apple Music audio catalog search (global)
+com.soundcloud.android	AUDIO	SoundCloud music and creator audio search (global)
+deezer.android.app	AUDIO	Deezer music streaming search (FR, global)
+com.anghami	AUDIO	Anghami Arabic and international music catalog search (AR / MENA)
+com.tencent.ibg.joox	AUDIO	JOOX music streaming search (MY, ID)
+com.turkcell.gncplay	AUDIO	fizy Turkish music streaming search (TR)
+
+# --- Visual discovery (IMAGE) ---
+com.pinterest	IMAGE	Pinterest visual discovery and ideas search (global)
+
+# --- Retail shopping (UNDEFINED; password, PIN, card, and checkout fields stay hard-excluded) ---
+com.amazon.mShop.android.shopping	UNDEFINED	Amazon retail catalog search (global, UAE, FR, TR)
+com.ebay.mobile	UNDEFINED	eBay retail catalog search (EN, FR)
+com.alibaba.aliexpresshd	UNDEFINED	AliExpress retail catalog search (global)
+com.einnovation.temu	UNDEFINED	Temu retail catalog search (global)
+com.zzkko	UNDEFINED	SHEIN retail fashion catalog search (global, MENA, FR)
+com.noon.buyerapp	UNDEFINED	Noon retail catalog search (AR / UAE / KSA)
+com.shopee.id	UNDEFINED	Shopee Indonesia retail catalog search (ID)
+com.shopee.my	UNDEFINED	Shopee Malaysia retail catalog search (MY)
+com.tokopedia.tkpd	UNDEFINED	Tokopedia retail catalog search (ID)
+com.lazada.android	UNDEFINED	Lazada retail catalog search (MY, ID)
+trendyol.com	UNDEFINED	Trendyol retail catalog search (TR)
+com.pozitron.hepsiburada	UNDEFINED	Hepsiburada retail catalog search (TR)
+com.daraz.android	UNDEFINED	Daraz retail catalog search (UR / PK)
+fr.leboncoin	UNDEFINED	leboncoin French classifieds and shopping search (FR)
+com.vinted	UNDEFINED	Vinted secondhand clothing catalog search (FR, EN)
+
+# --- Education, reference & app store (UNDEFINED) ---
+com.duolingo	UNDEFINED	Duolingo language-learning catalog search (global)
+org.khanacademy.android	UNDEFINED	Khan Academy school lessons and topics search (global)
+com.quizlet.quizletandroid	UNDEFINED	Quizlet study flashcard and set search (global)
+com.brainly	UNDEFINED	Brainly homework Q&A search (global, ID, FR, TR)
+com.ruangguru.livestudents	UNDEFINED	Ruangguru Indonesian student learning catalog search (ID)
+org.wikipedia	UNDEFINED	Wikipedia encyclopedia search (global)
+com.goodreads	UNDEFINED	Goodreads book catalog search (global)
+wp.wattpad	UNDEFINED	Wattpad reading catalog search (global, ID, MY, FR, TR)
+com.android.vending	UNDEFINED	Google Play Store app and game catalog search (global)

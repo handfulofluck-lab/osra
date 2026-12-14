@@ -2303,6 +2303,8 @@
   },
   "socialNewAppsBanner": "Vous pouvez maintenant choisir YouTube, Telegram, Reddit et Messenger aussi.",
   "socialPrivacyLine": "OSRA ne signale que les messages préoccupants et ne vous affiche jamais toutes les discussions.",
+  "socialInAppSearchTitle": "Recherches dans d’autres applications",
+  "socialInAppSearchDesc": "Vérifier les recherches dans des applications comme les jeux, la vidéo et les achats. Les applications de cartes, de banque, de santé et d’assistance ne sont jamais vérifiées.",
   "selectAll": "Tout sélectionner",
   "socialAlertCountTitle": "{count, plural, =1{1 message préoccupant sur {app}} other{{count} messages préoccupants sur {app}}}",
   "@socialAlertCountTitle": {
