@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/settings/notification_levels_screen.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -465,6 +466,41 @@ void main() {
       expect(parsed.decidedInAppOnly('geofence', DateTime.parse('2026-12-06T10:06:00Z')), isFalse);
       // Unknown creation time: notify (never silent by guess).
       expect(parsed.decidedInAppOnly('geofence', null), isFalse);
+    });
+  });
+
+  group('#1646 fallback category parity', () {
+    // Mutant: dropping `update_declined`, `helpline_visit`, or `suggestive_site` from
+    // `kNotificationCategories` leaves the offline fallback missing that row and causes
+    // `notificationLevelsCustomProvider` to ignore a muted preference for it.
+    test('kNotificationCategories covers every settable serverAlertCategory and every entry has a dedicated icon', () {
+      for (final category in serverAlertCategories.where((c) => c != 'ring')) {
+        expect(
+          kNotificationCategories,
+          contains(category),
+          reason: 'offline fallback kNotificationCategories is missing settable server alert category "$category"',
+        );
+      }
+      expect(kNotificationCategories, containsAll(<String>['helpline_visit', 'suggestive_site', 'update_declined']));
+      expect(kNotificationCategories, hasLength(21));
+      for (final category in kNotificationCategories) {
+        expect(
+          NotificationLevelsScreen.iconFor(category),
+          isNot(Icons.notifications_outlined),
+          reason: 'category "$category" must have a dedicated icon rather than the generic bell fallback',
+        );
+      }
+    });
+
+    // Mutant: removing `update_declined` from `kNotificationCategories` makes
+    // `notificationLevelsCustomProvider` report "All on" (false) when only `update_declined` is silenced.
+    test('notificationLevelsCustomProvider detects muted update_declined in cached preferences', () async {
+      SharedPreferences.setMockInitialValues({
+        kNotificationLevelsKey: '{"update_declined":"quiet"}',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(await container.read(notificationLevelsCustomProvider.future), isTrue);
     });
   });
 }

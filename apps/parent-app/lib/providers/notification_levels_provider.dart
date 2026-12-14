@@ -45,11 +45,13 @@ const kNotificationLevelsKey = 'notify.levels';
 /// Always "alert", whatever is stored: an SOS or a removed protection must always wake the parent.
 const kLockedNotificationCategories = {'sos', 'tamper'};
 
-/// The rows the screen shows when the server has not answered yet, in the server's order.
+/// The rows the screen shows when the server has not answered yet, in the server's order
+/// (`services/api/src/lib/notificationLevels.ts`).
 const kNotificationCategories = [
   'sos',
   'tamper',
   'self_harm',
+  'helpline_visit',
   'grooming',
   'cyberbullying',
   'ai_concern',
@@ -57,9 +59,11 @@ const kNotificationCategories = [
   'gaming_chat',
   'unknown_contact',
   'web_threat',
+  'suggestive_site',
   'app_blocked',
   'install_request',
   'app_first_used',
+  'update_declined',
   'vpn_detected',
   'screen_time_exceeded',
   'geofence',

@@ -1,0 +1,1 @@
+- **Parent app (`#1646`):** Aligned `kNotificationCategories` in `apps/parent-app/lib/providers/notification_levels_provider.dart` with the server's 21 `NOTIFICATION_CATEGORIES` (adding `update_declined`, `helpline_visit`, and `suggestive_site`) so the offline fallback list and the Settings "All on / Custom" indicator cover all three categories.
