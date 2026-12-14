@@ -180,12 +180,21 @@ class LockEscapeInstrumentedTest {
                     .take(5)
                     .joinToString(" | ")
             }.getOrDefault("unavailable")
+            // #1873: which windows are actually visible (a focused NotificationShade may be collapsed or still open).
+            val visibleWindows = runCatching {
+                EscapeTestSupport.runShell(instrumentation, "dumpsys window visible")
+                    .lineSequence()
+                    .filter { it.trim().startsWith("Window #") }
+                    .map { it.trim().substringAfter("Window{").substringBefore("}").substringAfter(" u0 ") }
+                    .take(8)
+                    .joinToString(" | ")
+            }.getOrDefault("unavailable")
             throw AssertionError(
                 "LockActivity must remain visible / return after notification shade expansion " +
                     "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
                     "lockActive=${LockState.isActive(app)}, " +
                     "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
-                    "focus=[$focusDump], shade=[$shadeDump], " +
+                    "focus=[$focusDump], shade=[$shadeDump], visibleWindows=[$visibleWindows], " +
                     "keyguardLocked=${targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked}, " +
                     "serviceShadeTrace=[${com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()}])",
             )

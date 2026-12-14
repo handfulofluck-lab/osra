@@ -258,8 +258,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 follow-up: the state-checked dismissals after the FINAL pulse; see [scheduleShadeFollowUp]. */
     private var shadeFollowUp: Runnable? = null
     private var shadeFollowUps = 0
-    /** #741 AL01 E06: LockActivity re-raises in this shade episode; see [ShadePolicy.shouldRefocusLock]. */
-    private var lockRefocuses = 0
+    /** #741 AL01 E06: BACKs sent to a focused shade in this episode; see [ShadePolicy.shouldSendShadeBack]. */
+    private var shadeBacks = 0
     /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
     private val shadeTrace = ArrayDeque<String>()
     @Volatile private var shadeTraceSnapshot = ""
@@ -1565,38 +1565,34 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "systemUiFocused=$systemUiFocused lockUnfocused=$lockUnfocused",
             )
             if (!go) return@Runnable
-            if (shadeFollowUps == 0) lockRefocuses = 0 // a new shade episode
+            if (shadeFollowUps == 0) shadeBacks = 0 // a new shade episode
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             val keyguardLocked =
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
             val audioModeNormal = calls.audioModeIsNormal()
-            val inCall = ShadePolicy.callBlocksRefocus(audioModeNormal = audioModeNormal, ringing = ringing)
-            val refocus = ShadePolicy.shouldRefocusLock(
+            val inCall = ShadePolicy.callBlocksShadeBack(audioModeNormal = audioModeNormal, ringing = ringing)
+            val back = ShadePolicy.shouldSendShadeBack(
                 followUpsDone = shadeFollowUps,
+                dismissed = dismissed,
                 systemUiFocused = systemUiFocused,
                 lockShowing = LockActivity.isShowing,
                 keyguardLocked = keyguardLocked,
-                refocusesDone = lockRefocuses,
+                backsDone = shadeBacks,
                 sosShowing = SosActivity.isShowing,
                 inCall = inCall,
                 pinGateShowing = GuardGateState.showing,
                 alarmRinging = Ringer.isRinging,
             )
+            var backSent: Boolean? = null
+            if (back) {
+                shadeBacks += 1
+                backSent = performGlobalAction(GLOBAL_ACTION_BACK)
+            }
             noteShade(
                 "dismissed=$dismissed keyguardLocked=$keyguardLocked audioModeNormal=$audioModeNormal " +
-                    "inCall=$inCall refocus=$refocus",
+                    "inCall=$inCall back=$back backSent=$backSent",
             )
-            if (refocus) {
-                lockRefocuses += 1
-                runCatching {
-                    startActivity(
-                        Intent(this, LockActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                            .putExtra(LockActivity.EXTRA_MODE, effectiveLockMode()),
-                    )
-                }.onFailure { noteShade("refocus failed ${it.javaClass.simpleName}") }
-            }
             scheduleShadeFollowUp()
         }
         shadeFollowUp = task

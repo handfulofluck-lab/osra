@@ -68,35 +68,40 @@ object ShadePolicy {
         shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
 
     /**
-     * #741 AL01 E06 (hosted emulator, #1871 at 5f901196): 16 dismissals over 7 s, and a SystemUI window still held
-     * focus after every one while LockActivity stayed showing. Dismissing does not give the focus back, so from the
-     * second follow-up on, bring LockActivity to the front, at most [MAX_LOCK_REFOCUS] times per episode. Never while
-     * the keyguard is locked (LockActivity defers to it, #87 / osra-security#95) or when Lock is not on screen.
-     * Like every other Lock raise in the service (#1852/#1854, `shouldRaiseOnUserPresent`), never while SOS, a call
-     * (ringing, placed/answered, or call state unknown: [callBlocksRefocus]), the PIN gate or the Ring alarm is showing: `LockActivity.isShowing` counts
-     * "started", not "in front", so `REORDER_TO_FRONT` must not depend on timing to stay behind those screens.
+     * #741 AL01 E06 (hosted emulator): on #1871 at 5f901196, 16 dismissals over 7 s left a SystemUI window focused
+     * over a showing LockActivity. On #1873 at 4bde32bf the trace showed why: every
+     * `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned false (SystemUI registers that action only while it counts
+     * the panel as expanded), while its NotificationShade window kept input focus, and bringing LockActivity to the
+     * front changed nothing because Lock was already the focused app. So when the dismissal is refused and SystemUI
+     * still holds focus, from the second follow-up on, send BACK, which goes to that focused SystemUI window and
+     * closes the shade through its own back handling. At most [MAX_SHADE_BACKS] per episode.
+     *
+     * Never while the keyguard is locked (#87 / osra-security#95), and, like every Lock raise in the service
+     * (#1852/#1854, `shouldRaiseOnUserPresent`), never while SOS, a call ([callBlocksShadeBack]), the PIN gate or
+     * the Ring alarm is showing: a BACK must not reach any of those screens if one opened over the shade.
      */
+    const val SHADE_BACK_FROM_FOLLOWUP = 2
+    const val MAX_SHADE_BACKS = 2
+
     /**
-     * osra-security#160: a call blocks the refocus when the platform reports one (any audio mode but normal) or the
+     * osra-security#160: a call blocks the BACK when the platform reports one (any audio mode but normal) or the
      * ringing check sees one, and also when the audio mode cannot be read: an unknown call state never counts as idle.
      */
-    fun callBlocksRefocus(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
+    fun callBlocksShadeBack(audioModeNormal: Boolean?, ringing: Boolean): Boolean = audioModeNormal != true || ringing
 
-    const val LOCK_REFOCUS_FROM_FOLLOWUP = 2
-    const val MAX_LOCK_REFOCUS = 2
-
-    fun shouldRefocusLock(
+    fun shouldSendShadeBack(
         followUpsDone: Int,
+        dismissed: Boolean,
         systemUiFocused: Boolean,
         lockShowing: Boolean,
         keyguardLocked: Boolean,
-        refocusesDone: Int,
+        backsDone: Int,
         sosShowing: Boolean,
         inCall: Boolean,
         pinGateShowing: Boolean,
         alarmRinging: Boolean,
     ): Boolean =
-        followUpsDone >= LOCK_REFOCUS_FROM_FOLLOWUP && systemUiFocused && lockShowing && !keyguardLocked &&
-            refocusesDone < MAX_LOCK_REFOCUS &&
+        followUpsDone >= SHADE_BACK_FROM_FOLLOWUP && !dismissed && systemUiFocused && lockShowing && !keyguardLocked &&
+            backsDone < MAX_SHADE_BACKS &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 }
