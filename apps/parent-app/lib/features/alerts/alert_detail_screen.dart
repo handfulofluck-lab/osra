@@ -425,11 +425,17 @@ enum SocialPreviewAvailability {
 
 /// Formats an alert's local timestamp using the #889 / U45 calendar-day keys without seconds,
 /// keeping Western digits in Arabic and falling back safely for unsupported `intl` locales.
+///
+/// #1575: server creation timestamps (`Alert.createdAt` / `SocialEvent.createdAt`) represent when
+/// OSRA recorded the event, not when a message was originally sent, so [sent] defaults to `false`
+/// (`alertDetailRecorded`). Pass `sent: true` only for child-initiated requests (`time_request`,
+/// `access_request`) where `createdAt` genuinely reflects when the child sent the request.
 String formatAlertLocalTime(
   DateTime at, {
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+  bool sent = false,
 }) {
   final local = at.toLocal();
   final ref = (now ?? DateTime.now()).toLocal();
@@ -447,7 +453,7 @@ String formatAlertLocalTime(
         hm,
       ),
   };
-  return l10n.alertDetailSent(when);
+  return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 
 /// Classifies preview availability from the child's authorized [socialEventsProvider] state.
@@ -1285,6 +1291,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     l10n: l10n,
                     localeName: context.localeName,
                     now: nowProvider?.call(),
+                    sent: isAccessRequestAlert(alert),
                   ),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
