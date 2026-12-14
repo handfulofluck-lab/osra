@@ -137,7 +137,7 @@ object ServiceRecovery {
         val accessibilityWasEnabled = runCatching {
             kotlinx.coroutines.runBlocking { settings.accessibilityWasEnabled() }
         }.getOrNull()
-        val delaySeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
+        val remainingGraceSeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(stampedAt, nowMs)
         val action = ServiceRecoveryPolicy.accessibilityGapAction(
             isPaired = true,
             setupCompleted = true,
@@ -146,7 +146,7 @@ object ServiceRecovery {
             stampedDisabledAtMs = stampedAt,
             nowMs = nowMs,
             bindingState = bindingState,
-            remainingUnboundGraceSeconds = delaySeconds,
+            remainingUnboundGraceSeconds = remainingGraceSeconds,
         )
         if (action == ServiceRecoveryPolicy.AccessibilityGapAction.NONE) return
         if (stampedAt <= 0L) {
@@ -163,37 +163,38 @@ object ServiceRecovery {
         } else {
             ""
         }
-        when (action) {
-            ServiceRecoveryPolicy.AccessibilityGapAction.DEFER_UNBOUND_RECHECK -> {
-                com.familyshield.agent.security.TamperAlertWorker.enqueue(
-                    context = context,
-                    type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                    detail = "The OSRA accessibility service was turned off on this device",
-                    eventAtMs = eventAtMs,
-                    accessibilityState = accessibilityState,
-                    recoveryRoute = recoveryRoute,
-                    initialDelaySeconds = delaySeconds,
-                    recheckBeforeSend = true,
-                )
-                com.familyshield.agent.security.TamperState.setPendingAccessibilityOffWorkName(
-                    context,
-                    com.familyshield.agent.security.TamperAlertWorker.uniqueWorkName(
-                        com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                        eventAtMs,
-                    ),
-                )
-            }
-            ServiceRecoveryPolicy.AccessibilityGapAction.ALERT_NOW -> {
-                com.familyshield.agent.security.TamperAlertWorker.enqueueAndPostImmediately(
-                    context = context,
-                    type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                    detail = "The OSRA accessibility service was turned off on this device",
-                    eventAtMs = eventAtMs,
-                    accessibilityState = accessibilityState,
-                    recoveryRoute = recoveryRoute,
-                )
-            }
-            ServiceRecoveryPolicy.AccessibilityGapAction.NONE -> Unit
+        val delaySeconds = if (action == ServiceRecoveryPolicy.AccessibilityGapAction.DEFER_UNBOUND_RECHECK) {
+            remainingGraceSeconds
+        } else {
+            0L
+        }
+        if (delaySeconds > 0L) {
+            com.familyshield.agent.security.TamperAlertWorker.enqueue(
+                context = context,
+                type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                detail = "The OSRA accessibility service was turned off on this device",
+                eventAtMs = eventAtMs,
+                accessibilityState = accessibilityState,
+                recoveryRoute = recoveryRoute,
+                initialDelaySeconds = delaySeconds,
+                recheckBeforeSend = true,
+            )
+            com.familyshield.agent.security.TamperState.setPendingAccessibilityOffWorkName(
+                context,
+                com.familyshield.agent.security.TamperAlertWorker.uniqueWorkName(
+                    com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                    eventAtMs,
+                ),
+            )
+        } else {
+            com.familyshield.agent.security.TamperAlertWorker.enqueueAndPostImmediately(
+                context = context,
+                type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                detail = "The OSRA accessibility service was turned off on this device",
+                eventAtMs = eventAtMs,
+                accessibilityState = accessibilityState,
+                recoveryRoute = recoveryRoute,
+            )
         }
     }
 

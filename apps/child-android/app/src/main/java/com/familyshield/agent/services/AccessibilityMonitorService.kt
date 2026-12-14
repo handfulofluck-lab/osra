@@ -2110,7 +2110,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #227: one alert per five-minute window. The window start and count are persisted
         // before enqueueing, so a failed POST cannot lose the attempt and the next guard retry
         // increments from the stored count instead of opening a new alert.
-        val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screenKey)
+        val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screen.name.lowercase())
         TamperState.setGuardAttemptWindow(this, attempt.state)
         // Ahmed's 1499 fail 5: the queued job alone never ran while WorkManager's network constraint was stuck
         // (osra-security#78 7410978228). Same enqueue, plus the bounded direct POST that shares its dedupe key.
