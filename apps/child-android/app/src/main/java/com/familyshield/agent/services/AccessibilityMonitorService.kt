@@ -1571,8 +1571,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            val keyguardLocked =
+            // An unreadable keyguard state counts as locked (no re-sync); no read here can stop the follow-up chain.
+            val keyguardLocked = runCatching {
                 getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+            }.getOrDefault(true)
             // A fresh read of the focused window, after the dismissal; any failure leaves the facts null (no match).
             val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull()
             val focusedIsSystemType = runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull()
@@ -1596,7 +1598,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
             noteShade(
                 "dismissed=$dismissed keyguardLocked=$keyguardLocked focusedShadeWindow=$focusedShadeWindow " +
-                    "(systemType=$focusedIsSystemType root=$focusedRootPackage) audioModeNormal=$audioModeNormal " +
+                    "(systemType=$focusedIsSystemType rootIsSystemUi=${focusedRootPackage == ShadePolicy.SHADE_PACKAGE}) " +
+                    "audioModeNormal=$audioModeNormal " +
                     "inCall=$inCall resync=$resync",
             )
             if (resync) {

@@ -319,6 +319,11 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
         assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
         assertTrue(followUp.contains("android.media.AudioManager.MODE_NORMAL"))
+        // osra-security#162: the shipping trace holds no window title or other app's package name, and an
+        // unreadable keyguard counts as locked.
+        assertFalse(followUp.contains("title="))
+        assertFalse(followUp.contains("root=\$focusedRootPackage"))
+        assertTrue(followUp.contains("}.getOrDefault(true)"))
         assertFalse("no READ_PHONE_STATE read (osra-security#160)", followUp.contains("isInCall"))
         assertFalse("no untargeted BACK (osra-security#161)", followUp.contains("GLOBAL_ACTION_BACK"))
         assertFalse("no Lock re-raise", followUp.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
