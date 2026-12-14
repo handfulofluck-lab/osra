@@ -1,0 +1,1 @@
+- Parent uses the family date returned by the API for Home and Screen time. The owner’s Parent app can fill a family’s unset timezone from the phone after sign-in or app restart. A configured timezone stays in effect. (#1731)

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app_messenger.dart';
+import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/command_in_flight.dart';
@@ -14,6 +16,7 @@ import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
 import 'command_messages.dart';
 import '../../providers/auth_provider.dart';
@@ -30,15 +33,22 @@ import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
+import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
 import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
+import 'child_platform.dart';
+import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
+import 'about_device_sheet.dart';
+import 'rename_device_sheet.dart';
+import '../social/social_direction.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -60,8 +70,12 @@ class ChildDetailScreen extends ConsumerWidget {
     // #935: keep the live /v1/ws channel subscribed so `command_acked` updates delivery status immediately.
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final rulesBehind = child != null &&
         child.rulesVersion != null &&
         child.appliedRulesVersion != null &&
@@ -201,8 +215,15 @@ class _OverviewTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
+    final iphoneOnly = isIphoneOnlyChild(devices);
+    final rules = ref.watch(rulesProvider(childId)).valueOrNull;
+    final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
@@ -261,31 +282,88 @@ class _OverviewTab extends ConsumerWidget {
                           'ios' => Icons.apple,
                           _ => Icons.devices_other,
                         }),
-                        title: Text(d.model),
-                        subtitle: Text(switch (formatDevicePlatformLabel(
-                            d.platform, d.osVersion)) {
-                          '' => _statusLabel(context, d),
-                          final platformLabel =>
-                            '$platformLabel · ${_statusLabel(context, d)}',
-                        }),
-                        trailing: canManageDevices
-                            ? PopupMenuButton<String>(
+                        title: Text(
+                          d.effectiveName,
+                          key: ValueKey('deviceCardTitle-${d.id}'),
+                        ),
+                        subtitle: Text(
+                          formatDeviceCardSubtitle(
+                            device: d,
+                            platformLabel: formatDevicePlatformLabel(
+                                d.platform, d.osVersion),
+                            statusLabel: _statusLabel(context, d),
+                          ),
+                          key: ValueKey('deviceCardSubtitle-${d.id}'),
+                        ),
+                        // #1687: every parent who sees the card reaches "About this device"; the
+                        // manage entries appear only for a parent who can manage devices.
+                        trailing: PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
-                                tooltip: l10n.removeDevice,
+                                tooltip: MaterialLocalizations.of(context)
+                                    .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'remove') {
+                                  if (value == 'about') {
+                                    showAboutDeviceSheet(context, d);
+                                  } else if (value == 'rename') {
+                                    _renameDevice(context, ref, d);
+                                  } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
                                 },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'remove',
-                                    child: Text(l10n.removeDevice),
-                                  ),
-                                ],
-                              )
-                            : null,
+                                itemBuilder: (menuContext) {
+                                  final errorColor = Theme.of(menuContext)
+                                      .colorScheme
+                                      .error;
+                                  return <PopupMenuEntry<String>>[
+                                    if (canManageDevices)
+                                    PopupMenuItem(
+                                      key: ValueKey('renameDeviceMenuItem-${d.id}'),
+                                      value: 'rename',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.edit_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.renameDevice)),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      key: ValueKey('aboutDeviceMenuItem-${d.id}'),
+                                      value: 'about',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.info_outline, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.aboutDeviceMenu)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (canManageDevices) const PopupMenuDivider(),
+                                    if (canManageDevices)
+                                    PopupMenuItem(
+                                      key: ValueKey('removeDeviceMenuItem-${d.id}'),
+                                      value: 'remove',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.delete_outline,
+                                              size: 20, color: errorColor),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(
+                                            child: Text(
+                                              l10n.removeDevice,
+                                              style: TextStyle(color: errorColor),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ];
+                                },
+                              ),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
@@ -316,6 +394,17 @@ class _OverviewTab extends ConsumerWidget {
                         ),
                       ),
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
+                      // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
+                      // with current vs ready version directly on the device card.
+                      if (d.setup?.pendingUpdate case final pending?)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                              AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
+                          child: PlayProtectUpdateCard.updateWaiting(
+                            childName: child?.displayName,
+                            pendingUpdate: pending,
+                          ),
+                        ),
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the
@@ -325,8 +414,7 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xxs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.model),
+                          child: _DeviceDeliverySummary(device: d),
                         ),
                       ),
                       Padding(
@@ -366,6 +454,12 @@ class _OverviewTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+            // #1290: owed after a skipped "Daily routine" step; renders nothing otherwise. Below the devices,
+            // which stay first on Overview (Karim, 5 Dec).
+            if (child != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              SetupRoutineCard(childId: childId, childName: child.displayName),
+            ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
               Card(
@@ -375,6 +469,51 @@ class _OverviewTab extends ConsumerWidget {
                   subtitle: Text(l10n.bornYear(child.birthYear)),
                 ),
               ),
+              if (iphoneOnly) ...[
+                const SizedBox(height: AppSpace.sm),
+                // #1046 (UI/UX Bureau 7120870405): on the child profile, show the plain iPhone
+                // screen-time line and keep the daily limit visible.
+                Card(
+                  key: const ValueKey('childProfileIphoneScreenTimeCard'),
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_iphone,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.screenTimeShownOnIphone(firstStrongIsolate(child.displayName)),
+                                key: const ValueKey('childProfileIphoneScreenTime'),
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              if (dailyLimit > 0) ...[
+                                const SizedBox(height: AppSpace.xxs),
+                                Text(
+                                  l10n.appStateLimit(formatAppLimit(l10n, dailyLimit)),
+                                  key: const ValueKey('childProfileDailyLimit'),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpace.sm),
               FilledButton.tonal(
                 key: const ValueKey('overviewEditRulesButton'),
@@ -407,6 +546,19 @@ class _OverviewTab extends ConsumerWidget {
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
+            // above moves and main's owner-only remove-child block stays last.
+            Card(
+              child: ListTile(
+                key: const ValueKey('screenTimeScreenTile'),
+                leading: const Icon(Icons.hourglass_bottom),
+                title: Text(l10n.screenTime),
+                subtitle: Text(l10n.screenTimeOpenDesc),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
+                onTap: () => context.push('/child/$childId/screen-time'),
               ),
             ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
@@ -676,14 +828,12 @@ class _DeviceActionsSection extends ConsumerWidget {
 }
 
 class _DeviceDeliverySummary extends ConsumerWidget {
-  final String deviceId;
-  final String deviceModel;
-  const _DeviceDeliverySummary(
-      {required this.deviceId, required this.deviceModel});
+  final Device device;
+  const _DeviceDeliverySummary({required this.device});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(deviceCommandHistoryProvider(deviceId));
+    final history = ref.watch(deviceCommandHistoryProvider(device.id));
     final style = Theme.of(context).textTheme.bodySmall;
     final l10n = context.l10n;
     return history.when(
@@ -710,11 +860,12 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             // place the parent ever sees why the command did not take effect.
             if (reason != null)
               Text(
-                commandRefusalText(l10n, latest.type, deviceModel, reason),
+                commandRefusalText(
+                  l10n, latest.type, device.effectiveName, reason,
+                  devicePlatform: latest.deviceId == device.id ? device.platform : null,
+                ),
                 style:
                     style?.copyWith(color: Theme.of(context).colorScheme.error),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
               ),
           ],
         );
@@ -960,15 +1111,19 @@ Future<void> _postCommand(
     // the same older fix — a wasted request dressed up as a refresh. The fresh fix arrives when the phone
     // publishes its ping: the `location` message on `/v1/ws` calls `invalidateLocation` (`family_provider.dart`
     // `applyRealtimeMessage`), which is what a parent sees the tab update on.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(
-              l10n.commandQueued(l10n.commandType(command), device.model))),
+    // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+    showCommandQueuedSnackBar(
+      context,
+      deviceId: device.id,
+      responseBody: body,
+      queuedText: l10n.commandQueued(l10n.commandType(command), device.effectiveName),
     );
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.model, e))));
+          content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -984,7 +1139,9 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.model, reason);
+    commandRefusalText(
+      l10n, command, device.effectiveName, reason, devicePlatform: device.platform,
+    );
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -996,8 +1153,9 @@ class _AppsTab extends ConsumerWidget {
     final rules = ref.watch(rulesProvider(childId));
     final overview = ref.watch(familyProvider).valueOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
-    final childHasIphone = devices.any((d) => d.platform == 'ios');
-    final childHasAndroid = devices.any((d) => d.platform == 'android');
+    final childHasIphone = hasIphoneDevice(devices);
+    final childHasAndroid = hasAndroidDevice(devices);
+    final iphoneOnly = isIphoneOnlyChild(devices);
     // U40 (#953): headings exist only for a child who has both phones. With one platform the tab is
     // about one list, and a heading over the only list says nothing a parent cannot see.
     final mixedFamily = childHasAndroid && childHasIphone;
@@ -1054,39 +1212,24 @@ class _AppsTab extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(height: AppSpace.sm),
-            ] else if (childHasIphone) ...[
-              // U42 (#953): the iPhone empty state, so a parent is never told about a PIN or where a
-              // group was made. The child's name is isolated because it is Latin inside an Arabic line.
-              Card(
-                key: const ValueKey('appsTabIphoneSetupCard'),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(l10n.appPickerIosEmptyTitle,
-                          style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(l10n.appPickerIosEmptyBody(ltrIsolate(childName)),
-                          style: Theme.of(context).textTheme.bodySmall),
-                      // P-09 (Fix 8): the iPhone app list is not read from the phone yet, and a parent must
-                      // be told that here rather than discover an empty list and guess why.
-                      const SizedBox(height: AppSpace.sm),
-                      Row(
-                        key: const ValueKey('appsTabIphoneNotYet'),
-                        children: [
-                          Icon(Icons.schedule, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          const SizedBox(width: AppSpace.xs),
-                          Flexible(
-                            child: Text(l10n.appsNotYetOnIphone,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+              if (iphoneOnly) ...[
+                // #1046 (UI/UX Bureau 7120870405): keep the plain explanation visible beneath the
+                // iPhone app groups so an iPhone-only child never reads as missing a per-app list.
+                IphoneAppDetailsCard(
+                  key: const ValueKey('appsTabIphoneSetupCard'),
+                  childName: childName,
+                  showNotYetNote: true,
                 ),
+                const SizedBox(height: AppSpace.sm),
+              ],
+            ] else if (childHasIphone) ...[
+              // #1046 (UI/UX Bureau 7120870405): neutral iPhone empty-state card with phone_iphone
+              // icon, surfaceContainer colour, "How it works" 3-step sheet (no PIN copy, U42),
+              // and P-09 Fix 8 "Not yet available on iPhone" note.
+              IphoneAppDetailsCard(
+                key: const ValueKey('appsTabIphoneSetupCard'),
+                childName: childName,
+                showNotYetNote: true,
               ),
               const SizedBox(height: AppSpace.sm),
             ],
@@ -1125,7 +1268,7 @@ class _AppsTab extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
                 child: Center(child: Text(l10n.noPerAppRules)),
               )
-            else if (ruleSet.appRules.isNotEmpty)
+            else if (canManagePerAppRules && ruleSet.appRules.isNotEmpty)
               for (final r in ruleSet.appRules)
                 ListTile(
                   leading: Icon(switch (r.action) {
@@ -1224,9 +1367,12 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
     // F2 (review 7039886009): a child can have more than one phone. One unlabelled button wired to the first
     // device would leave every other device unreachable, and the parent could not tell which phone was asked,
     // so there is one button per device and each names its phone when there is more than one.
-    final devices =
-        ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
-            const <Device>[];
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+    final devices = [
+      for (final d in ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
+          const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final locate = devices.isEmpty
         ? null
         : Wrap(
@@ -1245,7 +1391,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
                       ? l10n.commandLocateNow
-                      : '${l10n.commandLocateNow} (${ltrIsolate(d.model)})'),
+                      : '${l10n.commandLocateNow} (${isolateDeviceLabel(d.effectiveName)})'),
                 ),
             ],
           );
@@ -1411,24 +1557,182 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
   }
 }
 
-class _AlertsTab extends ConsumerWidget {
+class _AlertsTab extends ConsumerStatefulWidget {
   final String childId;
   const _AlertsTab({required this.childId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AlertsTab> createState() => _AlertsTabState();
+}
+
+class _AlertsTabState extends ConsumerState<_AlertsTab> {
+  final List<Alert> _olderItems = [];
+  final Map<String, ProviderSubscription<AsyncValue<AlertLookupResult>>>
+      _olderDetailSubscriptions = {};
+  int _loadedPage = 1;
+  int? _latestTotal;
+  bool _loadingMore = false;
+  bool _exhausted = false;
+  String? _loadMoreError;
+  int _loadGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshIfAlreadyCached(widget.childId);
+  }
+
+  @override
+  void dispose() {
+    _closeOlderDetailSubscriptions();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlertsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId != widget.childId) {
+      _resetPagination();
+      _refreshIfAlreadyCached(widget.childId);
+    }
+  }
+
+  void _closeOlderDetailSubscriptions() {
+    for (final sub in _olderDetailSubscriptions.values) {
+      sub.close();
+    }
+    _olderDetailSubscriptions.clear();
+  }
+
+  void _resetPagination() {
+    _closeOlderDetailSubscriptions();
+    _olderItems.clear();
+    _loadedPage = 1;
+    _latestTotal = null;
+    _loadingMore = false;
+    _exhausted = false;
+    _loadMoreError = null;
+    _loadGeneration++;
+  }
+
+  /// #1801: `alertsProvider` is non-autoDispose, so reopening a child's Alerts
+  /// tab later in the day would otherwise render an hours-old cached page.
+  /// Refresh automatically when a prior snapshot is already cached while
+  /// keeping cold mounts to a single fetch.
+  void _refreshIfAlreadyCached(String childId) {
+    final provider = alertsProvider(AlertFilter(childId: childId));
+    if (!ref.exists(provider)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(provider);
+    });
+  }
+
+  void _markOlderItemAcknowledged(String alertId) {
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (!mounted) return;
+    setState(() {
+      _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
+    });
+  }
+
+  void _watchOlderDetailReconciliation(String alertId) {
+    final idx = _olderItems.indexWhere((item) => item.id == alertId);
+    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    final current = ref.read(alertByIdProvider(alertId));
+    if (current.asData?.value.alert?.acknowledged == true) {
+      _markOlderItemAcknowledged(alertId);
+      return;
+    }
+    if (_olderDetailSubscriptions.containsKey(alertId)) return;
+    _olderDetailSubscriptions[alertId] =
+        ref.listenManual<AsyncValue<AlertLookupResult>>(
+      alertByIdProvider(alertId),
+      (previous, next) {
+        if (next.asData?.value.alert?.acknowledged == true) {
+          _markOlderItemAcknowledged(alertId);
+        }
+      },
+    );
+  }
+
+  Future<void> _loadOlderAlerts(AlertFilter filter) async {
+    if (_loadingMore || _exhausted) return;
+    final generation = _loadGeneration;
+    final targetChildId = widget.childId;
+    final nextPage = _loadedPage + 1;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final res = await ref.read(apiClientProvider).raw.get(
+        '/v1/alerts',
+        queryParameters: {'page': nextPage, 'limit': 50, ...filter.toQuery()},
+      );
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      final nextData = AlertsPage.fromJson(res.data);
+      final matching = [
+        for (final a in nextData.items)
+          if (a.childId.isEmpty || a.childId == targetChildId) a,
+      ];
+      setState(() {
+        _loadedPage = nextPage;
+        _latestTotal = nextData.total;
+        if (nextData.items.isEmpty) {
+          _exhausted = true;
+        } else {
+          final existingIds = {for (final a in _olderItems) a.id};
+          for (final a in matching) {
+            if (existingIds.add(a.id)) _olderItems.add(a);
+          }
+        }
+      });
+    } on DioException catch (e) {
+      if (!mounted ||
+          generation != _loadGeneration ||
+          widget.childId != targetChildId) {
+        return;
+      }
+      setState(() {
+        _loadMoreError = friendlyErrorText(
+          context.l10n,
+          e,
+          () => context.l10n.alertsLoadFailed,
+        );
+      });
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loadingMore = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final alerts = ref.watch(alertsProvider(AlertFilter(childId: childId)));
+    final filter = AlertFilter(childId: widget.childId);
+    final alerts = ref.watch(alertsProvider(filter));
+    ref.listen<({String alertId, int seq})?>(
+      lastAcknowledgedAlertProvider,
+      (_, next) {
+        if (next != null) _markOlderItemAcknowledged(next.alertId);
+      },
+    );
     return alerts.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ErrorRetryView(
         message: friendlyErrorText(l10n, e, () => l10n.alertsLoadFailed),
-        onRetry: () =>
-            ref.invalidate(alertsProvider(AlertFilter(childId: childId))),
+        onRetry: () => ref.invalidate(alertsProvider(filter)),
       ),
       data: (page) {
         Future<void> refreshAlerts() async {
-          final filter = AlertFilter(childId: childId);
+          setState(_resetPagination);
           ref.invalidate(alertsProvider(filter));
           await ref.read(alertsProvider(filter).future);
         }
@@ -1447,34 +1751,113 @@ class _AlertsTab extends ConsumerWidget {
             ),
           );
         }
-        final items = [...page.items]..sort((a, b) {
-            final aPinned = isParentDecisionAlert(a) && !a.acknowledged;
-            final bPinned = isParentDecisionAlert(b) && !b.acknowledged;
+        final mergedById = <String, Alert>{};
+        for (final a in page.items) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById[a.id] = a;
+          }
+        }
+        for (final a in _olderItems) {
+          if (a.childId.isEmpty || a.childId == widget.childId) {
+            mergedById.putIfAbsent(a.id, () => a);
+          }
+        }
+        final items = mergedById.values.toList()
+          ..sort((a, b) {
+            final aPinned =
+                isParentDecisionAlert(a) && isPendingParentRequest(a);
+            final bPinned =
+                isParentDecisionAlert(b) && isPendingParentRequest(b);
             if (aPinned != bPinned) return aPinned ? -1 : 1;
             final aTime = a.effectiveTimestamp;
             final bTime = b.effectiveTimestamp;
-            if (aTime == null && bTime == null) return 0;
+            if (aTime == null && bTime == null) return b.id.compareTo(a.id);
             if (aTime == null) return 1;
             if (bTime == null) return -1;
-            return bTime.compareTo(aTime);
+            final byTime = bTime.compareTo(aTime);
+            return byTime != 0 ? byTime : b.id.compareTo(a.id);
           });
+        final effectiveTotal =
+            _loadedPage > 1 && _latestTotal != null ? _latestTotal! : page.total;
+        final hasMore =
+            !_exhausted && page.items.isNotEmpty && items.length < effectiveTotal;
         return RefreshIndicator(
           onRefresh: refreshAlerts,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              for (final a in items.take(10))
+              for (final a in items)
                 AlertTile(
                   alert: a,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AlertDetailScreen(alertId: a.id, initialAlert: a),
-                    ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AlertDetailScreen(alertId: a.id, initialAlert: a),
+                      ),
+                    );
+                    if (!mounted) return;
+                    _watchOlderDetailReconciliation(a.id);
+                  },
+                  onAck: () async {
+                    await acknowledgeAlertOnServer(
+                      ProviderScope.containerOf(context, listen: false),
+                      a.id,
+                    );
+                    _markOlderItemAcknowledged(a.id);
+                  },
+                ),
+              if (_loadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpace.lg),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_loadMoreError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
                   ),
-                  onAck: () => acknowledgeAlertOnServer(
-                    ProviderScope.containerOf(context, listen: false),
-                    a.id,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _loadMoreError!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      TextButton(
+                        key: const ValueKey('child-alerts-load-more'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => _loadOlderAlerts(filter),
+                        child: Text(
+                          l10n.loadMore,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (hasMore)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Center(
+                    child: TextButton(
+                      key: const ValueKey('child-alerts-load-more'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _loadOlderAlerts(filter),
+                      child: Text(
+                        l10n.loadMore,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -1619,23 +2002,35 @@ class AlertTile extends ConsumerWidget {
     final String titleText;
     final contactName = alert.socialContactName;
     final socialContactLine = isSocialAlertCategory(alert.category)
-        ? l10n.socialAlertFromContactOnly(contactName == null
-            ? l10n.socialAlertUnknownContact
-            : firstStrongIsolate(contactName))
+        ? (alert.isContentSocialAlert
+            ? (contactName == null ? null : firstStrongIsolate(contactName))
+            // #1735: this row has only the alert; "From" is said only when the alert says the line was received.
+            : socialContactHeaderLine(
+                l10n,
+                alertFlaggedDirection(alert),
+                contactName == null
+                    ? l10n.socialAlertUnknownContact
+                    : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
     final String? genericSubtitleText;
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n));
-      titleText =
-          l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
+      final isSecondCopy = alert.metadata['secondCopy'] == true;
+      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
+      titleText = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: appLabel,
+      );
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
           : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
-      socialLatestLine = latestClock.isEmpty ? null : l10n.socialAlertLatestAt(latestClock);
+      socialLatestLine = latestClock.isEmpty
+          ? null
+          : l10n.socialAlertLatestAtFor(alert, latestClock);
       genericSubtitleText = null;
     } else {
       final when = alert.createdAt == null
@@ -1673,15 +2068,23 @@ class AlertTile extends ConsumerWidget {
                   alert.title,
                   isEnglish: context.localeName.startsWith('en'),
                   tamperType: alert.metadata['type']?.toString(),
+                  childName: child?.displayName ??
+                      (alert.metadata['bodyParams'] as Map?)?['childName']
+                          ?.toString(),
                 );
       socialLatestLine = null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
           : l10n.alertCategory(alert.category);
-      final ringLine = alert.category == 'ring' ? alertBodyFor(alert, l10n) : '';
-      genericSubtitleText = ringLine.isEmpty
+      final detail = switch (alert.category) {
+        'ring' => alertBodyFor(alert, l10n),
+        suggestiveSiteCategory =>
+          formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
+        _ => '',
+      };
+      genericSubtitleText = detail.isEmpty
           ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
-          : (when.isEmpty ? ringLine : '$ringLine · $when');
+          : (when.isEmpty ? detail : '$detail · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0
@@ -1706,7 +2109,7 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || newBadge != null) {
+    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1723,7 +2126,8 @@ class AlertTile extends ConsumerWidget {
                     style: mutedStyle,
                   ),
                 ),
-                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+                if (!alert.isContentSocialAlert && alert.contactUncertain)
+                  const ChatIdentityUncertaintyMarker(),
               ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
@@ -1741,7 +2145,7 @@ class AlertTile extends ConsumerWidget {
       );
     } else {
       subtitleContent = Text(
-        genericSubtitleText!,
+        genericSubtitleText ?? '',
         maxLines: alert.category == 'ring' ? 2 : null,
       );
     }
@@ -1790,6 +2194,22 @@ class AlertTile extends ConsumerWidget {
                     buttonKey: ValueKey('alert-ack-${alert.id}'),
                     alert: alert,
                     onAckOverride: onAck,
+                  ),
+                ),
+              ),
+            if (suggestiveSiteDomain(alert) != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpace.lg,
+                  0,
+                  AppSpace.lg,
+                  AppSpace.md,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
                   ),
                 ),
               ),
@@ -1852,10 +2272,93 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
 bool shouldUseFullScreenRemoveDevice(Size size, TextScaler textScaler) =>
     size.width < 360 || textScaler.scale(1.0) >= 2.0;
 
+/// #1574: opens the Rename device bottom sheet, updates the device card at once,
+/// and shows a 4 s Undo snackbar on success or rolls back on failure.
+Future<void> _renameDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  final api = ref.read(apiClientProvider).raw;
+  final overridesNotifier = ref.read(deviceDisplayNameOverridesProvider.notifier);
+
+  final result = await showRenameDeviceSheet(context, device: device);
+  if (result == null) return;
+
+  final previousDisplayName = device.displayName;
+  final nextDisplayName = result.displayName;
+  final hadPreviousOverride =
+      overridesNotifier.state.containsKey(device.id);
+  final previousOverrideValue = overridesNotifier.state[device.id];
+
+  void setOverride(String? value) {
+    overridesNotifier.state = {
+      ...overridesNotifier.state,
+      device.id: value,
+    };
+  }
+
+  void restoreOverride() {
+    final next = Map<String, String?>.from(overridesNotifier.state);
+    if (hadPreviousOverride) {
+      next[device.id] = previousOverrideValue;
+    } else {
+      next.remove(device.id);
+    }
+    overridesNotifier.state = next;
+  }
+
+  setOverride(nextDisplayName);
+  try {
+    await api.patch(
+      '/v1/devices/${device.id}',
+      data: {'displayName': nextDisplayName},
+    );
+    ref.invalidate(familyProvider);
+    if (!context.mounted) return;
+    // #1714: times out after the undo window and leaves with this screen (it used to stay until
+    // dismissed and follow the parent to Home).
+    showUndoSnackBar(
+      messenger,
+      duration: kRenameDeviceUndoWindow,
+      message: l10n.renameDeviceSuccess,
+      undoLabel: l10n.undo,
+      onUndo: () {
+        setOverride(previousDisplayName);
+        unawaited(() async {
+          try {
+            await api.patch(
+              '/v1/devices/${device.id}',
+              data: {'displayName': previousDisplayName},
+            );
+            ref.invalidate(familyProvider);
+          } catch (e) {
+            setOverride(nextDisplayName);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                ),
+              ),
+            );
+          }
+        }());
+      },
+    );
+  } catch (e) {
+    restoreOverride();
+    if (context.mounted) {
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+      );
+    }
+  }
+}
+
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
-  final isolatedModel = firstStrongIsolate(device.model);
+  final isolatedModel = firstStrongIsolate(device.effectiveName);
   final mq = MediaQuery.of(context);
   final fullScreen = shouldUseFullScreenRemoveDevice(mq.size, mq.textScaler);
   final removed = fullScreen
@@ -2313,8 +2816,11 @@ class _NonBreakingTitle extends StatelessWidget {
 /// newly claimed device shows up in the Overview tab.
 Future<void> _pairDevice(
     BuildContext context, WidgetRef ref, String childId) async {
+  // #1290: a child still owed the "Daily routine" step gets it first; no pairing with an unconfirmed limit.
   await Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => PairingQrScreen(childId: childId)),
+    MaterialPageRoute(
+      builder: (_) => RoutineBeforePairing(childId: childId, child: PairingQrScreen(childId: childId)),
+    ),
   );
   ref.invalidate(familyProvider);
 }

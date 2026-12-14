@@ -13,6 +13,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'onboarding_messages.dart';
+import 'setup_routine_screen.dart';
 
 /// Wizard step 2: add the child with the consent the API requires. The legacy
 /// form uses name + birth year; P-04 uses the shared name + age form. Existing
@@ -49,9 +50,18 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     super.dispose();
   }
 
-  void _continueWithExisting(String childId) {
-    ref.read(onboardingProvider.notifier).childAdded(childId);
-    context.go('/setup/pair');
+  /// #1290 (Codex on #1672): a child that already existed keeps its rules, so it goes straight to
+  /// pairing. Only a child created on this phone whose routine step was left unfinished returns to it.
+  Future<void> _continueWithExisting(String childId) async {
+    final owed = await isSetupRoutineOwed(childId);
+    if (!mounted) return;
+    if (owed) {
+      await ref.read(onboardingProvider.notifier).childAdded(childId);
+      if (mounted) context.go('/setup/routine');
+    } else {
+      await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
+      if (mounted) context.go('/setup/pair');
+    }
   }
 
   Future<void> _createChild() async {
@@ -91,9 +101,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
       final childId = (child['id'] ?? data['id'])?.toString() ?? '';
       ref.invalidate(familyProvider);
+      await setSetupRoutineOwed(childId, true);
       if (!mounted) return;
       ref.read(onboardingProvider.notifier).childAdded(childId);
-      context.go('/setup/pair');
+      context.go('/setup/routine');
     } on DioException catch (e) {
       if (mounted) setState(() => _error = onboardingChildError(l10n, e));
     } catch (_) {

@@ -140,6 +140,7 @@ object SetupCompletionStore {
     private const val KEY_UPGRADE_SEEDED_DEVICE_ID = "upgrade_seeded_device_id"
     private const val KEY_ALERTED_DEVICE_ID = "alerted_device_id"
     private const val KEY_ALERTED_MISSING_FP = "alerted_missing_fp"
+    private const val KEY_FINAL_PAGE_PENDING_DEVICE_ID = "final_page_pending_device_id"
 
     fun isCompletedForDevice(context: Context, deviceId: String?): Boolean {
         val current = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
@@ -209,6 +210,34 @@ object SetupCompletionStore {
             .apply()
     }
 
+    /**
+     * #1647 Item A: marks that the final setup page (Step 3 of 3, "Your family rules") has been shown
+     * for [deviceId] and not yet dismissed with "Done, let's start".
+     */
+    fun markFinalPagePending(context: Context, deviceId: String?) {
+        val current = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        prefs(context).edit()
+            .putString(KEY_FINAL_PAGE_PENDING_DEVICE_ID, current)
+            .apply()
+    }
+
+    /** #1647 Item A: clears the unfinished final-page marker once the parent taps "Done, let's start". */
+    fun markFinalPageFinished(context: Context, deviceId: String?) {
+        val current = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        val p = prefs(context)
+        val stored = p.getString(KEY_FINAL_PAGE_PENDING_DEVICE_ID, null)?.trim()
+        if (current == null || stored == current) {
+            p.edit().remove(KEY_FINAL_PAGE_PENDING_DEVICE_ID).apply()
+        }
+    }
+
+    /** #1647 Item A: true when Step 3 of 3 was shown for [deviceId] and left unfinished. */
+    fun isFinalPagePendingForDevice(context: Context, deviceId: String?): Boolean {
+        val current = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val stored = prefs(context).getString(KEY_FINAL_PAGE_PENDING_DEVICE_ID, null)?.trim()
+        return stored == current
+    }
+
     /** Clears per-pairing state on unpair/re-pair while keeping the one-time upgrade migration flag. */
     fun clear(context: Context) {
         prefs(context).edit()
@@ -216,6 +245,7 @@ object SetupCompletionStore {
             .remove(KEY_UPGRADE_SEEDED_DEVICE_ID)
             .remove(KEY_ALERTED_DEVICE_ID)
             .remove(KEY_ALERTED_MISSING_FP)
+            .remove(KEY_FINAL_PAGE_PENDING_DEVICE_ID)
             .putBoolean(KEY_UPGRADE_MIGRATED, true)
             .apply()
     }

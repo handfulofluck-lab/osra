@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 import 'test_app.dart';
 
 /// Issue #475 & #1157: rules freshness states ("waiting for first apply", "phone hasn't picked this change
@@ -164,6 +165,7 @@ void main() {
       expect(find.byKey(const ValueKey('rules-behind-banner')), findsNothing);
 
       childJson['rulesVersion'] = 8; // the PUT bumped it; the phone still has 7
+      await dirtyRulesDraft(tester); // #1221: Save needs a changed form
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 

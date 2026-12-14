@@ -28,6 +28,10 @@ const ScreenTimeSchema = z.object({
   weekendLimitMinutes: z.number().int().min(0).max(MINUTES_PER_DAY),
   bedtimeStart: z.string().regex(HHMM),
   bedtimeEnd: z.string().regex(HHMM),
+  // #1172: optional so an older parent app that sends a full ruleset without it leaves the stored value alone.
+  bedtimeEnabled: z.boolean().optional(),
+  // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
+  schoolHoursEnabled: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -89,6 +93,9 @@ const RuleSetInputSchema = z.object({
   // contactAllowlist holds normalized phone numbers that bypass social scanning (#27).
   socialMonitoring: z.record(z.boolean()).default({}),
   contactAllowlist: z.array(z.string()).default([]),
+  // #1856 / osra-security#157: optional optimistic concurrency check so a stale full-ruleset PUT
+  // cannot silently overwrite another guardian's opt-out.
+  expectedRulesVersion: z.number().int().min(1).optional(),
 });
 
 const RuleSetPatchSchema = z.object({
@@ -102,6 +109,28 @@ const RuleSetPatchSchema = z.object({
   socialMonitoring: z.record(z.boolean()).optional(),
   contactAllowlist: z.array(z.string()).optional(),
 });
+
+/** The parent switch for searches in other apps (#1856); see [withStoredInAppSearch]. */
+export const IN_APP_SEARCH_KEY = "in_app_search";
+
+/**
+ * #1863 / osra-security#157 (lead decision 7682011421): a write that is not revision-checked (an unversioned full
+ * `PUT`, which every Parent build before #1856 sends, or the section `PATCH`) keeps the stored `in_app_search`
+ * exactly as it is: it cannot turn it on, turn it off or create it. Only the guarded `PUT` with
+ * `expectedRulesVersion` changes it. An absent stored key stays absent and still reads as off
+ * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
+ * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
+ * Codex's no-row finding in osra-security#157).
+ */
+export function withStoredInAppSearch(
+  next: Record<string, boolean>,
+  stored: Record<string, boolean>,
+): Record<string, boolean> {
+  const out = { ...next };
+  delete out[IN_APP_SEARCH_KEY];
+  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  return out;
+}
 
 /** Convert "HH:MM" to minutes since midnight. */
 export function toMinutes(hhmm: string): number {
@@ -149,6 +178,8 @@ function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
     weekendLimitMinutes: data.screenTime.weekendLimitMinutes,
     bedtimeStart: data.screenTime.bedtimeStart,
     bedtimeEnd: data.screenTime.bedtimeEnd,
+    ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
+    ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -180,12 +211,35 @@ function overlapError(data: z.infer<typeof RuleSetInputSchema>): ScheduleOverlap
   if (data.allowOverlap) return null;
   const { bedtimeStart, bedtimeEnd, schoolHours } = data.screenTime;
   if (schoolHours.days.length === 0) return null;
+  // #1172: a Bedtime that is switched off cannot collide with anything.
+  if (data.screenTime.bedtimeEnabled === false) return null;
+  // #1172: nor can School hours that are switched off, whatever days they keep.
+  if (data.screenTime.schoolHoursEnabled === false) return null;
   if (!windowsOverlap(bedtimeStart, bedtimeEnd, schoolHours.start, schoolHours.end)) return null;
   return {
     error: "schedule_overlap",
     windows: {
       bedtime: { start: bedtimeStart, end: bedtimeEnd },
       schoolHours,
+    },
+  };
+}
+
+/**
+ * #1172 review (Codex, 7533423647): the switches a full save leaves in force. An older parent app sends a full
+ * ruleset without them, so each one is the request's value, else the stored row's, else (no row yet) the same
+ * off default the read path shows for a new child. Overlap is checked against these, and an insert writes them.
+ */
+function withEffectiveSwitches(
+  data: z.infer<typeof RuleSetInputSchema>,
+  stored: { bedtimeEnabled: boolean; schoolHoursEnabled: boolean },
+): z.infer<typeof RuleSetInputSchema> {
+  return {
+    ...data,
+    screenTime: {
+      ...data.screenTime,
+      bedtimeEnabled: data.screenTime.bedtimeEnabled ?? stored.bedtimeEnabled,
+      schoolHoursEnabled: data.screenTime.schoolHoursEnabled ?? stored.schoolHoursEnabled,
     },
   };
 }
@@ -210,8 +264,6 @@ export async function rulesRoutes(app: FastifyInstance) {
   app.put("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const parsed = RuleSetInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const overlap = overlapError(parsed.data);
-    if (overlap) return reply.code(400).send(overlap);
     const { childId } = req.params as { childId: string };
     const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
@@ -223,14 +275,47 @@ export async function rulesRoutes(app: FastifyInstance) {
       const previous = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
         : { childId, ...DEFAULT_RULESET };
+      if (parsed.data.expectedRulesVersion !== undefined && existing) {
+        const currentRulesVersion = (existing.rulesVersion as number | undefined) ?? 1;
+        if (currentRulesVersion !== parsed.data.expectedRulesVersion) {
+          return {
+            ok: false as const,
+            status: 409 as const,
+            body: {
+              error: "rules_version_conflict",
+              currentRulesVersion,
+            },
+          };
+        }
+      }
+      // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
+      // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
+      const input =
+        parsed.data.expectedRulesVersion === undefined && existing
+          ? {
+              ...parsed.data,
+              socialMonitoring: withStoredInAppSearch(
+                parsed.data.socialMonitoring,
+                previous.socialMonitoring as Record<string, boolean>,
+              ),
+            }
+          : parsed.data;
+      // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
+      // them is checked against the routines actually in force.
+      const effective = withEffectiveSwitches(input, previous.screenTime);
+      const overlap = overlapError(effective);
+      if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(parsed.data, childId),
-        update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+        // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
+        // writes only the switches the request sent, so an omitted one keeps its stored value.
+        create: toRow(effective, childId),
+        update: { ...toRow(input, childId), rulesVersion: { increment: 1 } },
       });
-      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: parsed.data });
-      return { row, resolvedAlerts };
+      const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
+      return { ok: true as const, row, resolvedAlerts };
     });
+    if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
     const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
     await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
@@ -260,7 +345,20 @@ export async function rulesRoutes(app: FastifyInstance) {
         routines: patch.routines ?? current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
-        socialMonitoring: patch.socialMonitoring ?? current.socialMonitoring,
+        // #1863 / osra-security#157: the section PATCH is not revision-checked, so it keeps the stored
+        // in_app_search (withStoredInAppSearch); only the versioned PUT changes it.
+        socialMonitoring:
+          patch.socialMonitoring !== undefined
+            ? existing
+              ? withStoredInAppSearch(
+                  {
+                    ...(current.socialMonitoring as Record<string, boolean>),
+                    ...(patch.socialMonitoring as Record<string, boolean>),
+                  },
+                  current.socialMonitoring as Record<string, boolean>,
+                )
+              : patch.socialMonitoring
+            : current.socialMonitoring,
         contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
       };
       const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
@@ -270,7 +368,8 @@ export async function rulesRoutes(app: FastifyInstance) {
       // Only validate when the patch actually changes a bedtime/school window.
       const sp = parsed.data.screenTime;
       const windowsTouched =
-        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined;
+        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined ||
+        sp?.bedtimeEnabled !== undefined || sp?.schoolHoursEnabled !== undefined;
       if (windowsTouched) {
         const overlap = overlapError(validated.data);
         if (overlap) return { ok: false as const, status: 400 as const, body: overlap };

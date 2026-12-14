@@ -4,6 +4,7 @@ import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
 import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
+import { deviceDisplayName } from "../deviceDisplayName.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
 
 /**
@@ -43,7 +44,12 @@ export function shouldPush(alert: Pick<AlertLike, "severity" | "category" | "met
   // Issue #889 (UI/UX Bureau ruling): routine `info` restarts (< 30 min gap) stay in the Alerts list
   // and unread badge without waking the parent's phone; `warning` restarts (>= 30 min gap) still push.
   if (alert.category === "device_restarted" && sev === "info") return false;
-  // SOS and tamper always wake the parent regardless of the floor.
+  // #1010: the informational agent-update notice stays in Alerts without waking the phone.
+  // Other informational tamper rows, such as setup completion, keep their established delivery policy.
+  const tamperType = typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
+    ? (alert.metadata as Record<string, unknown>).type
+    : undefined;
+  if (alert.category === "tamper" && sev === "info" && tamperType === "replaced") return false;
   if (alert.category === "sos" || alert.category === "tamper") return true;
   return SEVERITY_RANK[sev] >= SEVERITY_RANK[min];
 }
@@ -715,6 +721,7 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
         status: true,
         childId: true,
         model: true,
+        displayName: true,
         child: { select: { familyId: true, displayName: true } },
       },
     });
@@ -767,7 +774,7 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
               childId: device.childId,
               familyId: device.child!.familyId,
               childName: device.child!.displayName ?? "your child",
-              model: device.model ?? "device",
+              model: deviceDisplayName(device, "device"),
               signal: "push_unregistered",
               discriminator: tokenFingerprint(device.pushToken!),
             },

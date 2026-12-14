@@ -1,0 +1,1 @@
+- Fixed flagged YouTube and video/watch alert wording across API and all 7 Parent app locales to describe concerning content rather than messages while keeping chat apps on message wording (#1798).

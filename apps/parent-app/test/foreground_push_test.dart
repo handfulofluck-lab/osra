@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/providers/notification_levels_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/foreground_push.dart';
@@ -63,11 +64,9 @@ void main() {
             readJwt: () async => 'jwt-token',
             fetchAlerts: (_) async => AlertFetchOk(page),
             notifier: notifier,
-            readShown: () async => Set<String>.from(shownStore),
+            readShown: (_) async => Set<String>.from(shownStore),
             writeShown: (ids) async {
-              shownStore
-                ..clear()
-                ..addAll(ids);
+              shownStore.addAll(ids);
             },
             toVisible: _toVisible,
             claimer: claimer,
@@ -101,7 +100,7 @@ void main() {
             readJwt: () async => 'jwt-token',
             fetchAlerts: (_) async => AlertFetchOk(page),
             notifier: notifier,
-            readShown: () async {
+            readShown: (_) async {
               final snapshot = Set<String>.from(shownStore);
               readCount++;
               if (readCount <= 2) {
@@ -113,9 +112,7 @@ void main() {
               return snapshot;
             },
             writeShown: (ids) async {
-              shownStore
-                ..clear()
-                ..addAll(ids);
+              shownStore.addAll(ids);
             },
             toVisible: _toVisible,
             claimer: claimer,
@@ -134,6 +131,38 @@ void main() {
       expect(notifier.shown.map((v) => v.alertId), ['alert-overlap-1']);
     });
 
+    test('a delayed wake rechecks an alert after the first presenter releases it', () async {
+      // A claim alone is insufficient after the faster wake has saved the ID and released it.
+      final notifier = _RecordingNotifier();
+      final stored = <String>{};
+      final claimer = AlertPresentationClaimer();
+      final startedSlowRead = Completer<void>();
+      final finishSlowRead = Completer<WakeNotificationLevels>();
+      BackgroundAlertWake wake({bool delayed = false}) => BackgroundAlertWake(
+            readJwt: () async => 'synthetic-session',
+            fetchAlerts: (_) async => AlertFetchOk([_alert('same-alert')]),
+            notifier: notifier,
+            readShown: (_) async => {...stored},
+            writeShown: (ids) async => stored.addAll(ids),
+            toVisible: _toVisible,
+            claimer: claimer,
+            readLevels: delayed
+                ? (_) {
+                    startedSlowRead.complete();
+                    return finishSlowRead.future;
+                  }
+                : null,
+          );
+
+      final slow = wake(delayed: true).run();
+      await startedSlowRead.future;
+      expect(await wake().run(), WakeOutcome.shown);
+      finishSlowRead.complete(WakeNotificationLevels.none);
+
+      expect(await slow, WakeOutcome.nothingNew);
+      expect(notifier.shown.map((item) => item.alertId), ['same-alert']);
+    });
+
     test('failed presentation releases claim and allows the next wake to retry and show once', () async {
       // Mutant: failing to call claimer.releaseAll on notifier.show error permanently blocks retry.
       final notifier = _FlakyNotifier();
@@ -145,11 +174,9 @@ void main() {
             readJwt: () async => 'jwt-token',
             fetchAlerts: (_) async => AlertFetchOk(page),
             notifier: notifier,
-            readShown: () async => Set<String>.from(shownStore),
+            readShown: (_) async => Set<String>.from(shownStore),
             writeShown: (ids) async {
-              shownStore
-                ..clear()
-                ..addAll(ids);
+              shownStore.addAll(ids);
             },
             toVisible: _toVisible,
             claimer: claimer,

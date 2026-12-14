@@ -6,11 +6,14 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../children/child_platform.dart';
+import '../children/iphone_app_details_card.dart';
 import '../social/social_screen.dart' show CallsSmsSection;
 import 'insights_v2_view.dart';
 
@@ -73,6 +76,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final overview = ref.watch(familyProvider).valueOrNull;
+    final devices = overview?.devicesFor(widget.childId) ?? const <Device>[];
+    final iphoneOnly = isIphoneOnlyChild(devices);
+    final childName = overview?.children
+            .where((c) => c.id == widget.childId)
+            .firstOrNull
+            ?.displayName ??
+        '';
     final query = (childId: widget.childId, days: _days);
     final insightsAsync = ref.watch(childInsightsProvider(query));
     if (insightsAsync.valueOrNull != null && !_insightsAvailable) {
@@ -127,6 +138,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
         data: (insights) {
           if (insights != null) {
+            if (iphoneOnly) {
+              // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage chart
+              // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
+              return ListView(
+                controller: _scrollController,
+                padding: const EdgeInsets.all(AppSpace.lg),
+                children: [
+                  _callsAndTexts(context),
+                  const SizedBox(height: AppSpace.lg),
+                  IphoneAppDetailsCard(childName: childName),
+                  if (insights.summary.blockedDomainsVisible) ...[
+                    const SizedBox(height: AppSpace.lg),
+                    _WebSection(summary: insights.summary),
+                  ],
+                  if (!insights.summary.isEmpty) ...[
+                    const SizedBox(height: AppSpace.lg),
+                    _SocialSection(summary: insights.summary),
+                  ],
+                ],
+              );
+            }
             return InsightsV2View(
               insights: insights,
               days: _days,
@@ -153,22 +185,39 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               message: friendlyErrorText(l10n, e, () => l10n.reportLoadFailed),
               onRetry: _refresh,
             ),
-            data: (data) => ListView(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              children: [
-                _callsAndTexts(context),
-                const SizedBox(height: AppSpace.lg),
-                if (data.isEmpty)
-                  Center(child: Text(l10n.noActivityDays(_days)))
-                else ...[
-                  _UsageSection(summary: data, days: _days),
-                  const SizedBox(height: AppSpace.lg),
-                  _WebSection(summary: data),
-                  const SizedBox(height: AppSpace.lg),
-                  _SocialSection(summary: data),
-                ],
-              ],
-            ),
+            data: (data) => iphoneOnly
+                // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage list
+                // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
+                ? ListView(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    children: [
+                      _callsAndTexts(context),
+                      const SizedBox(height: AppSpace.lg),
+                      IphoneAppDetailsCard(childName: childName),
+                      if (!data.isEmpty) ...[
+                        const SizedBox(height: AppSpace.lg),
+                        _WebSection(summary: data),
+                        const SizedBox(height: AppSpace.lg),
+                        _SocialSection(summary: data),
+                      ],
+                    ],
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    children: [
+                      _callsAndTexts(context),
+                      const SizedBox(height: AppSpace.lg),
+                      if (data.isEmpty)
+                        Center(child: Text(l10n.noActivityDays(_days)))
+                      else ...[
+                        _UsageSection(summary: data, days: _days),
+                        const SizedBox(height: AppSpace.lg),
+                        _WebSection(summary: data),
+                        const SizedBox(height: AppSpace.lg),
+                        _SocialSection(summary: data),
+                      ],
+                    ],
+                  ),
           );
         },
       ),

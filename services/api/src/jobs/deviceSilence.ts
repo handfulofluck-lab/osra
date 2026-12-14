@@ -5,6 +5,7 @@ import { raiseAlert } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
 import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
+import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -347,7 +348,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   const cutoff = new Date(now.getTime() - shortest * 60_000);
   const devices = await prisma.device.findMany({
     where: { status: "online", lastSeen: { lt: cutoff } },
-    select: { id: true, status: true, lastSeen: true, childId: true, model: true, platform: true, child: { select: { familyId: true, displayName: true } } },
+    select: { id: true, status: true, lastSeen: true, childId: true, model: true, displayName: true, platform: true, child: { select: { familyId: true, displayName: true } } },
   });
   const alerted: string[] = [];
   for (const d of devices) {
@@ -381,7 +382,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
               childId: d.childId,
               familyId: d.child.familyId,
               childName: d.child.displayName,
-              model: d.model,
+              model: deviceDisplayName(d, d.model),
               signal: "admin_removed_then_silent",
               discriminator: d.lastSeen.toISOString(),
             },
@@ -416,9 +417,9 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
       // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
       // number they will act on. The window goes in the metadata, where the test and the audit read it.
-      body: `${d.model} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
       bodyKey: "alertBodyDeviceSilent",
-      params: { model: d.model, minutes: elapsedMinutes },
+      params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
       metadata: {
         type: "device_silent",
         // The app and the reports can tell the two apart without a schema change (#705 review).

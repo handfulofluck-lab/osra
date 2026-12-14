@@ -181,6 +181,8 @@ Future<void> _pumpScreen(
 }
 
 Future<void> _save(WidgetTester tester) async {
+  // #1221: let the edit rebuild the footer, which enables Save only for a changed form.
+  await tester.pump();
   await tester.tap(find.byKey(const ValueKey('rules-save-button')));
   await tester.pumpAndSettle();
 }

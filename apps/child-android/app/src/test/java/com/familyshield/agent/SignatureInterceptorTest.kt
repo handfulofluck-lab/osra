@@ -77,13 +77,13 @@ class SignatureInterceptorTest {
     }
 
     @Test
-    fun `intercept signs alerts internal, social scan, and content search routes with v2 headers`() {
+    fun `intercept signs alerts internal, social scan, social context, and content search routes with v2 headers`() {
         val bodyJson = "{\"items\":[]}"
         val interceptor = SignatureInterceptor { "device-secret-1" }.apply {
             clock = { 1800000000L }
             nonceProvider = { "nonce-0123456789abcdef" }
         }
-        for (path in listOf("v1/alerts/internal", "v1/social/scan", "v1/content/search-event", "v1/content/youtube-watch")) {
+        for (path in listOf("v1/alerts/internal", "v1/social/scan", "v1/social/context", "v1/content/search-event", "v1/content/youtube-watch")) {
             val captured = runIntercept(interceptor, "https://api.staging.osratech.com/$path", bodyJson)
             assertEquals("1800000000", captured.header(SignatureInterceptor.HEADER_TIMESTAMP))
             assertEquals("nonce-0123456789abcdef", captured.header(SignatureInterceptor.HEADER_NONCE))
@@ -93,6 +93,25 @@ class SignatureInterceptorTest {
             )
             assertEquals("must sign $path", expectedSig, captured.header(SignatureInterceptor.HEADER))
         }
+    }
+
+    @Test
+    fun `suggestive site sends the path device and signs only the hostname body`() {
+        // Mutant: omit the device header or derive it from the domain-only body.
+        val body = """{"domain":"example.com"}"""
+        val interceptor = SignatureInterceptor { "device-secret-1" }.apply {
+            clock = { 1800000000L }
+            nonceProvider = { "nonce-0123456789abcdef" }
+        }
+        val captured = runIntercept(
+            interceptor, "https://api.staging.osratech.com/v1/devices/dev-1/suggestive-site-visit", body,
+        )
+        val expected = SignatureInterceptor.hmacSha256Hex(
+            "device-secret-1",
+            SignatureInterceptor.signingBytes("1800000000", "nonce-0123456789abcdef", body.toByteArray()),
+        )
+        assertEquals("dev-1", captured.header(SignatureInterceptor.HEADER_DEVICE_ID))
+        assertEquals(expected, captured.header(SignatureInterceptor.HEADER))
     }
 
     @Test
@@ -106,6 +125,11 @@ class SignatureInterceptorTest {
         }
         assertFalse(SignatureInterceptor.shouldSign(listOf("v1", "devices", "dev-1", "telemetry")))
         assertNotNull(SignatureInterceptor.shouldSign(listOf("v1", "social", "scan")))
+        // #1479: the context upload goes through the same authenticateInternalRequest as /scan.
+        assertEquals(
+            SignatureInterceptor.SignedRouteCode.SOCIAL_CONTEXT,
+            SignatureInterceptor.classifySignedRoute(listOf("v1", "social", "context")),
+        )
     }
 
     @Test

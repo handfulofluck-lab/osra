@@ -7,7 +7,7 @@ import { aiImprovementVisible, consentCopyFor } from "../src/lib/consentCopy.js"
 import { buildApp } from "./helpers.js";
 
 /**
- * ADR-0043 D3 / #846 part A: `GET /v1/consent-copy?locale=` is the one place the sign-up wording lives.
+ * ADR-0059 D3 / #846 part A: `GET /v1/consent-copy?locale=` is the one place the sign-up wording lives.
  *
  * The two texts below are pinned literals, the same way the Arabic ARB pins are: counsel's A1 English and
  * the Arabic Language Bureau's line from #846 (comment 6923432616), byte for byte, with the two Arabic
@@ -20,7 +20,7 @@ const ENGLISH_BOX =
 const ARABIC_BOX =
   "أُقرّ بأنني بلغت سن الرشد، وبأنني أحد والدَي كل طفل أضيفه إلى تطبيق أسرة أو وصيّه القانوني أو شخص آخر مخوّل قانونًا برعايته. وأقبل [شروط استخدام تطبيق أسرة](https://osratech.com/terms)، وقد قرأت [سياسة الخصوصية](https://osratech.com/privacy).";
 
-/** ADR-0043 box 2, the legal pack's sign-up variant (#1305 F1), pinned the same way. */
+/** ADR-0059 box 2, the legal pack's sign-up variant (#1305 F1), pinned the same way. */
 const AI_IMPROVEMENT_BOX =
   "Help make OSRA's safety alerts better. OSRA may keep short parts of your children's chats, at most 240 characters each, with names and other personal details replaced, for up to 24 months, to train OSRA's own safety model. The parts kept are still personal data. We keep only lines your children wrote, never what friends wrote, and never anything sexual, any image, voice note or video. We use nothing from before today. This is optional. Saying no changes nothing else in OSRA. You can switch it off at any time in Settings, and we then delete what we kept within 30 days.";
 
@@ -111,7 +111,7 @@ describe("GET /v1/consent-copy", () => {
   it("offers only the one purpose the amendment kept", async () => {
     const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" })).json();
     const keys = body.purposes.map((purpose: { key: string }) => purpose.key);
-    // The marketing purpose was removed and the training one is parked (ADR-0043 amendment, A2/A8):
+    // The marketing purpose was removed and the training one is parked (ADR-0059 amendment, A2/A8):
     // a copy that offered them would describe choices the server refuses.
     expect(keys).toEqual(["terms_privacy"]);
     expect(JSON.stringify(body)).not.toContain("marketing");

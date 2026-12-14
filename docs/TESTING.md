@@ -13,10 +13,26 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | Live end-to-end | `node scripts/e2e.mjs` | The intended user journey (pair → rules → alerts → commands → export) | Wiring breaks on a real stack |
 | Flutter | `cd apps/parent-app && flutter pub get && flutter analyze && flutter test` (needs `C:\KARIM\tools\flutter\bin` on `PATH` — §2) | Dashboard, rules editor, providers, light/dark design tokens and contrast, layout at 320×568, English/Arabic localization (ARB key parity + every translated screen in Arabic/RTL at 320×568) | UI/contract regressions, a missing Arabic string, an RTL overflow |
 | Android JVM | `cd apps/child-android && ./gradlew testPlayDebugUnitTest testFullDebugUnitTest` (ADR-0016: two flavors, both must stay green) | Rule engine, counters, monitored apps, HMAC signing logic, flavor manifest difference, **the merged manifest** of both flavours (ADR-0021) | Agent logic regressions, a Play build that gained the notification permission or any Play-forbidden permission **through a dependency's manifest** |
+| Android emulator escape | `cd apps/child-android && ./gradlew :app:connectedPlayDebugAndroidTest` (CI job `child-android-emulator`, API 34 KVM, #741) | On-device child-escape instrumentation tests for the Parent PIN gate (`PinGateEscapeInstrumentedTest`, 5 tests), Ring (`RingEscapeInstrumentedTest`, 4 tests), Device Lock (`LockEscapeInstrumentedTest` row `AL01`, 6 tests), Blocked App (`BlockEscapeInstrumentedTest` row `AB01`, 5 tests), Cross-Gate Handoff (`CrossGateEscapeInstrumentedTest` row `AB05`, 2 tests), Ring Edge Cases (`RingEdgeEscapeInstrumentedTest` row `AR06`, 2 tests), Bedtime Lock (`BedtimeEscapeInstrumentedTest` row `AT01`, 2 tests), Settings App Info Tamper Guard (`TamperGuardEscapeInstrumentedTest` rows `AS01`/`AS05`/`AS06`, 2 tests), Child SOS (`SosEscapeInstrumentedTest` row `AQ01`, 1 test), Ring Audio & Rotation (`RingAudioEscapeInstrumentedTest` rows `AR04`/`E14`, 2 tests), PIN Brute-Force & Auto-Clicker (`PinBruteForceEscapeInstrumentedTest` rows `AG02`/`AG03`, 2 tests), Developer Options (`DeveloperOptionsEscapeInstrumentedTest` row `AS11`, 2 tests), Offline & Low-Battery Survival (`OfflineAndBatteryEscapeInstrumentedTest` rows `AO01`/`AO02`, 2 tests), and Paired Child Home / Re-pair PIN Gate (`PairingTamperEscapeInstrumentedTest` row `AY01`, 1 test) | Any child-escape regression in `TamperGuardActivity`, `PinLockout`, `RingActivity`, `Ringer`, `LockActivity`, `BlockActivity`, `SosActivity`, `PairingActivity`, `RuleRepository`, or `AccessibilityMonitorService`, or fewer than 38 executed tests |
 | Windows (xunit) | `cd apps/agent-desktop && dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo && dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo` | Configuration isolation, service/tray supervision, per-session pipe, proxy/process/screen-time/tamper logic, pairing and capabilities | Agent logic regressions |
 | AI engine | `cd services/ai-engine && pytest tests -q` | Classifier + API smoke (skips what is absent) | Classification/API regressions |
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
+
+For persistent visible-chat continuity (#1800, ADR-0064), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
+
+```bash
+./gradlew.bat testFullDebugUnitTest testPlayDebugUnitTest \
+  --tests 'com.familyshield.agent.social.PersistentCaptureStateTest' \
+  --tests 'com.familyshield.agent.social.PersistentCaptureAdmissionTest' \
+  --tests 'com.familyshield.agent.social.ConversationCapturePolicyTest' \
+  --tests 'com.familyshield.agent.social.SocialCaptureTest' \
+  --tests 'com.familyshield.agent.social.GenericWindowContinuity1721Test' \
+  --tests 'com.familyshield.agent.SocialScanQueueFlushTest' \
+  --tests 'com.familyshield.agent.NotificationCapturePolicyTest'
+```
+
+These cases cover restart redraws, appended identical messages, different contacts and days, scroll-by-one repeats, post-restart repeated last lines, active-batch and queue-lock invalidation races, corrupt storage, 200/5,000/7-day/32 retention bounds, pause/opt-out/re-pair invalidation, permanent-marker routing, durable-admission ordering, and tombstone failure recovery. `ConversationCaptureFileStore` takes the target **file**, not its parent directory; integration fixtures must pass the same `visible-capture-v1.bin` path they assert. Anonymous-window records are deliberately not restored because Android window IDs and process-local generations are not durable visit identities; their possible restart duplicates are a fail-open control. JVM tests inject deterministic HMAC, file fakes, and suspension controls: they do not prove real Android Keystore behavior, real chat accessibility trees, actual process death, or handset performance. Claude must schedule a separate leased-device row for those claims; do not convert a green JVM run into handset evidence. The double-write-failure fixture proves in-process re-admission only: pause/opt-out has no durable generation, so a restart after both tombstone and blanking fail remains a documented recovery limit.
 
 For the 12-app Social monitoring catalog (#1037), run `flutter test test/social_screen_test.dart test/setup_monitoring_test.dart`. The tests pin the shared Android package mapping, missing-key ON behavior, installed-first grouping, usable collapsed controls, onboarding preselection, Select all, and one-time banner persistence. To generate the UI/UX Bureau's 320 px / 200% EN and AR frames, set `OSRA_FRAME_DIR` to a scratch output directory and run the same command; `test/frame_capture.dart` writes `social-*.png` and `onboarding-*.png` only when that variable is set, so ordinary test runs have no filesystem side effects.
 
@@ -28,6 +44,14 @@ The fixture checks title wrapping, the Screen time label, both clock settings, l
 clock direction, and 48 dp tap targets. For device evidence, send an Android daily-limit request
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
+
+For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
+`OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
+The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
+durable totals in Home, Screen time and Insights. It checks the default UTC family's automatic
+fill through login and through the authenticated, owner-only app-start setter, plus
+UTC history, custom school days and reset before the first upload of the new day.
+The companion client tests and device comparison are tracked in #1731.
 
 Run the iOS launch classifier fixtures with
 `bash apps/child-ios/scripts/test-classify-launch-failure.sh`. A failure log that contains
@@ -65,6 +89,18 @@ shared/staging/production URL. Without the variable the file skips locally; with
 Production application of 0043 belongs only in the approved post-snapshot apply window, documented in the
 PR; this local procedure performs no AWS operation.
 
+For flagged chat direction (#1708), the same PostgreSQL suite verifies migration
+`0066_social_event_direction`: older rows remain null, inbound and outbound can be
+stored, and PostgreSQL rejects other values. In `test/social.test.ts` verify single
+and batched agent scans and the authorized Social Events response. Only an explicit
+inbound or outbound value sets `flaggedDirection`. An older client, an unknown value
+or an older row still returns a flagged line with null direction. Each grouped
+event has its own direction. In `test/social-alert-window.test.ts`, the alert's
+metadata keeps the direction when all flagged lines agree and uses null when
+any line is unknown or the group is mixed, including deferred observations.
+Run this migration in its own staging cut after
+`0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
@@ -91,6 +127,21 @@ test proves missing rows never become "A parent" or "the your". Plant the raw ro
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
 
+For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
+test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
+test/blocked-attempt-grouping-1222.test.ts test/device-setup-one-notice-1208.test.ts
+test/device-repair-and-status.test.ts test/device-setup-transitions.test.ts`. The rows prove that explicit
+valid keys win, unkeyed categories receive a Parent-owned default, English compatibility bodies survive,
+malformed explicit keys still cost only the key, and device replacement/setup notices retain their required
+params on both insert and in-place update. The blocked-attempt row plants a client search key on an app-blocked
+alert: creation and the next grouped update must both restore the server key. The AST row plants `title` or
+`body` on any `PushMessage`: it must fail even when the value is `alert.title` rather than a string literal.
+The push rows distinguish the quiet informational agent-update notice from setup completion and
+warning/critical tamper. These tests do not prove translated rendering: run the Parent seven-catalog parity,
+iOS `PUSH_ALERT_TITLE`/`PUSH_ALERT_BODY` resource and localized alert-detail suites from the Parent integration
+before treating the end-to-end localization row as complete. No real push, mail, handset or production data is
+used.
+
 For bedtime/school-hours overlap validation (#642), run `pnpm --filter @familyshield/api test --
 test/rules-overlap.test.ts test/rules.test.ts`. The five focused fixtures plus the existing rules suite
 prove that 21:00–06:30 does not meet 08:00–15:00 on weekdays; 09:00–10:00 against weekend school hours is
@@ -114,6 +165,11 @@ nonzero-offset host. The existing API route row in `services/api/test/geofence.t
 covers accepted UTC/Z history bounds. These are fictional transport fixtures, not evidence that a
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
+
+For the child card’s saved-place labels and pin action (#984), run
+`flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
+from `apps/parent-app`. The widget checks cover the exact reported pin, expiry of saved-place labels,
+permission refusal, the fallback address, and distinct saved and live map pins at large text sizes. Device map tiles and provider availability require a separate handset check.
 
 For composite numeric values in Arabic RTL, run `flutter test test/ltr_isolates_test.dart` from
 `apps/parent-app` (#751). It renders the real latest-location, location-history (with and without a
@@ -323,6 +379,16 @@ that pairs a device does all three steps as the parent it already logs in as: `c
 `qa-probe.mjs` and `e2e.mjs`, and `live-api.mjs approve` in the iOS live job, which runs alongside the
 simulator and allows only the simulator's own claim. A script that still expects `201` from the claim
 itself is out of date.
+
+**When the iOS live job fails on a slow runner (#1749).** `live-api.mjs setup` tries each seeding call
+once more on a 503 or no answer, never a third time. `live-api.mjs approve` watches for the claim as long
+as the pairing code lives (600 s), keeps watching through a 5xx, a 429 or a dropped connection, writes a
+line every 30 s, and names the number of polls and the last answer when it stops. The job prints
+`approve.log` however the test step ends, and on failure prints the API log through
+`apps/child-ios/scripts/show-live-api-logs.sh api`, which leaves out the claim polls answered 202 so the
+cause is not pushed out of view. Rows: `node --test apps/child-ios/scripts/live-api.test.mjs` and
+`bash apps/child-ios/scripts/test-show-live-api-logs.sh` (both run in the workflow-lint job). No product
+limit is changed for the test.
 
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
@@ -861,12 +927,13 @@ swift test list
 swift test
 ```
 
-The discovery step requires 360 macOS tests and names one case each from pairing, HMAC signing, rule
-interpretation and both localisation string suites. Five iOS-only authorization tests remain behind
-`#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
-and client tests still run. Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
-turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
-changes only when the package deliberately adds or removes tests.
+The discovery step requires 479 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
+helpline sync tests from #1828 and the four Screen Time capability reporting tests from #1805. Removing
+a named test fails discovery even if another test restores the total.
+Five authorization tests use `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is only
+available on iOS. The other location and client tests still run on macOS. The expected count changes only
+when the package deliberately adds or removes tests.
 
 ### The Mac agent daemon (roadmap 5.9 step ii, #775)
 
@@ -1305,6 +1372,17 @@ other children's legacy state. Before rolling forward again, retire the pre-roll
 those children and preserve the command history so the latest legacy action remains visible until
 the next durable request. Confirm the cutover and rollback steps on staging before wider rollout.
 
+
+### Suggestive website alert and block action (#1817)
+
+Use an isolated API with synthetic domains and model responses. Keep the environment flags off in non-local builds until the rollout review. In the local fixture, enable both `SITE_NAMES_ENABLED=true` and `SUGGESTIVE_SITE_ALERTS_ENABLED=true` only for the rows that need collection.
+
+- Show that each disabled flag, consent withdrawal, an ordinary hostname, and a missing or unrelated device credential produces no alert. Verify that a valid Android fixture sends only a normalized hostname. Focused or unlisted address controls and background DNS must produce no candidate. Browser UI that supplies only a site label is tracked separately from a readable address.
+- Submit a catalog match and a high-confidence web-model match, plus a model failure and a low-confidence result. Verify one warning per child, hostname and family-local day on repeated or concurrent visits, including visits from two paired devices.
+- From the warning card and detail, use a caregiver with rule-write access and press **Block this site**. Confirm the child's blocked list and rule revision, then read rule delivery on each supported paired device. Another child must stay unaffected. A repeated tap should return the current block without adding duplicates. Check an existing allow rule, recovery after a failed save, and undo in the web filter.
+- Review the warning text and labels in all seven locales. Check Arabic directionality and a long hostname. Record the response, actual policy application and app versions separately in signed device evidence.
+
+
 ## 5d. Guided onboarding on hardware (plan 1.6)
 
 Fresh install, pair, set the PIN, then revoke one required grant at a time and confirm the agent
@@ -1488,12 +1566,17 @@ In both Parent apps, use **Mark all as read** on a child with ordinary safety al
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
-Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart`
+Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart test/notification_history_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs
 differ for the first three deliveries and the summary. Each local tap payload should still be
 the original alert ID. The fixture also covers a critical fourth delivery, a coalesced wake,
-a silent update on an existing card, and a new card with no issued delivery.
+a silent update on an existing card, and a new card with no issued delivery. The #1802 tests
+verify that history keeps at most 512 current delivery keys and that a corrupt or unreadable
+history still allows fresh deliveries. For the old-unread regression, the
+history fixture keeps an unread alert quiet after 51 newer notifications and
+a fresh history reader. It also checks that history written by earlier Parent
+builds still suppresses previously handled deliveries.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
@@ -1510,6 +1593,16 @@ cases cover the exact Android header from `ApiClient`, the same header on the ba
 one cached package-info read across two iOS requests. The expected values use the existing API parser's
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
+
+## Family timezone hint on Parent (#1731)
+
+For the family timezone hint (#1731), run
+`flutter test test/auth_provider_test.dart test/p07_home_screen_test.dart` in
+`apps/parent-app`. Verify that a default family can sign in and use Parent while the hint
+is pending, a late response cannot restore a logged-out session, and an older API keeps
+the loaded session. On a leased synthetic device, verify the native hint from sign-in
+and cold start. Compare Child Home and Parent on the same family date. The optional
+`OsraScreenTime` Android debug line gives the child's used minutes, limit, and bonus.
 
 ## 5k. The iOS child agent on an iPhone (roadmap 5.5)
 
@@ -1533,7 +1626,19 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    parent side. An older bundle-id rule still hides its app. **Re-pair** also asks for the PIN.
 
 7. **Daily limits and bonus minutes.** Run the [signed iPhone checks](../apps/child-ios/QA-IOS.md#daily-screen-time-and-bonus-minutes-1179)
-   when daily thresholds, bonus delivery or the Screen Time monitor change.
+   when daily thresholds, bonus delivery or the Screen Time monitor change. In the child's `DailyScreenTime` log
+   the row needs two lines in this order: `daily_limit_threshold snapshot_written` (the writer saved the spent
+   limit), then `daily_limit_shield exhausted` (the block screen read it). `snapshot_written` without the second
+   line, the second line first, or `daily_limit_threshold state_unavailable` fails the row (#1607, #1720).
+
+8. **Lock, Pause and Pause internet (#1089).** Use a signed build on the leased synthetic iPhone with Screen Time
+   approved. For each command, record the apply acknowledgment, check that Calculator is shielded, and open
+   OSRA Kids from its Home Screen icon. Repeat the Kids launch after force-quitting it. For Pause internet, also
+   check a neutral site in Safari. Verify Phone and emergency-dialer reachability without placing a call. Send the
+   matching release command, verify its acknowledgment, and open Calculator before handing back the phone.
+   Record the device OS and build, whether the failsafe registered, and whether the Screen Time rules that were
+   already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
+   exemption for Kids on the handset.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
@@ -1822,6 +1927,7 @@ rows skipped. That run is **not** staging evidence; it only shows the harness me
 4. For an approved inference window set `allow_read = true` and arm the staging analyzer. Inspect the plan for the task-role read on exactly the pinned objects and the regional S3 inputs on the analyzer. Verify all pinned checkpoints load in the serving process and run the positive and harmless synthetic controls.
    The task preloads only pinned tags and allows five minutes for startup health checks. Verify space for the image, both archives and their extracted contents against the 20 GiB default ephemeral storage. Record peak usage before adding another checkpoint. Confirm the collector accepts the actual serving region before sending either control.
 5. Disarm and confirm the task loses the object reads and archive inputs. Keep the storage configuration in place to retain the two objects between approved windows.
+6. When a serving slot serves a checkpoint stored under another name, set `staging_qa_model_archives.s3_keys` for that slot. Since 9 Dec 2026 that is `{ v11b = "own-model/r14b.tar.gz" }`: the v11b slot serves r14b for en/id/tr/ur. The task-role read and `OSRA_OWN_MODEL_<SLOT>_S3_KEY` both follow the override, and the slot's default key is dropped from the read policy. Pin the slot's archive and weights digests to the r14b archive as usual. Without the override, a plan reverts the live engine to `own-model/v11b.tar.gz`.
 
 ## Bedrock staging test with operator-chosen wording (#962)
 
@@ -1859,6 +1965,25 @@ The [staging acceptance procedure](QA/staging-model-smoke.md) describes the priv
 ## Staging own-model region verification (#962)
 
 For an approved Stockholm CPU-only window, verify the scored receipt identifies Stockholm for both the concerning and harmless controls. Check the matching parent alert metadata for the same region and confirm the harmless control produces no alert. A Stockholm response must be rejected in Bedrock and combined-provider modes.
+
+For #1654, run `pytest -q tests/test_staging_qa.py -k uncalibrated_without_outage` in `services/ai-engine`
+and `pnpm --filter @familyshield/api exec vitest run test/stagingProviderOutcomes.test.ts test/staging-ai-social-route.test.ts`
+from the repository root. Emoji, digits and Cyrillic without a calibrated route produce an
+`uncertain` receipt without a checkpoint score. The API records `fallback: false` and still runs
+local rules. A malformed receipt or a failed provider continues to count as unavailable.
+
+### Daily extra time on Windows and in Insights (#1700)
+
+Run the Windows agent unit suite with `dotnet test tests/FamilyShield.Agent.Tests` from
+`apps/agent-desktop`. Check that a full-day grant lifts only today's daily cap, bedtime still
+locks the workstation, and a replay after reopening the local store produces one grant and one
+retryable receipt.
+
+Run `pnpm --filter @familyshield/api exec vitest run test/insights-daily-extra-time-db.test.ts`
+on the dedicated loopback `OSRA_TEST_DATABASE_URL`. Its synthetic Dubai family crosses midnight
+while the UTC date is unchanged. The regression checks that Insights counts only this day's
+acknowledged grants from the primary device. It also checks that a Windows bonus-only poll
+replays the grant while leaving other delivered commands alone.
 
 ## 6. Traps that have cost real time here
 
@@ -2109,6 +2234,10 @@ flutter test test/p07_home_screen_test.dart
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
+## Android search capture in Full and Play (ADR-0039 R6)
+
+[ADR-0065](adr/0065-android-search-in-both-editions.md#r6-evidence) defines the signed-device evidence for Full and Play. Record capture, upload, Search safety and the configured Parent alert for synthetic searches, then check that paused consent stops collection. Named searches should still follow their own controls when the separate in-app switch is off. Track the signed Play artifact and live form readback in [#939](https://github.com/handfulofluck-lab/osra/issues/939).
+
 ## Android Child Full updater (#1425)
 
 Run the two Android JVM suites. The Full updater tests check detached Ed25519 signatures over the
@@ -2136,6 +2265,14 @@ approved second signed manifest. Record whether Android shows its confirmation, 
 increases, and that pairing, protection and command delivery survive the restart. With install
 permission off, verify that the child is asked to open system Settings and the Parent Phone setup
 screen reports the missing grant. The local tests do not cover device timing or the rolling release.
+
+### Retained update recovery and blocked notifications (#1809)
+
+Begin on a signed, paired Full staging build that contains the retry code and select a strictly newer signed target. Keep Android package verification and OEM security enabled. Record the installed version, target and channel at the first callback, plus the post-upgrade build and pairing result. An ADB install establishes a new baseline only.
+
+- Exercise boot, unlock with the accessibility service active, foreground, and a normal periodic check. For the same currently signed manifest, the next eligible attempt re-verifies and reuses the private retained APK. Expect one outstanding installer session per package and a 15-minute same-target retry floor. A changed target or a restored install permission does not inherit that floor. On Android 12 or newer, confirm an inactive, uncommitted OSRA session older than five minutes can be discarded while an active or committed session survives. Wait through an eligible retry and ensure the worker makes no second APK transfer. With no reachable signed manifest, the automatic retry waits for the feed.
+- Run with app notifications enabled, disabled at the app level, and blocked only for the `full_update` channel. On the paired Child Home, verify the installer action is available without the notification when Android requests confirmation. Parent distinguishes unavailable notices, definite verifier rejection and a generic refusal. After an explicit rejection, verify the explanation remains visible and Continue re-verifies the retained APK before opening Android’s ordinary installer. Android still decides whether installation can continue. Install notices reuse the six-hour same-target throttle. The Parent feed keeps the first blocked reason once per enrollment and target version.
+- Keep the automatic-install, system-confirmed install, and OS-refusal results separate. On each device check that the same pairing survives and the device reports the newer installed version before accepting OTA. Record the installer/initiator and exact callback on the private test trace. Run the same rows on Samsung and MIUI without assuming the refusals have the same cause.
 
 ### One-phone staging update test (#1534)
 
@@ -2167,3 +2304,27 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+## Which build is a device on (ADR-0060, #1683)
+
+The server keeps each device's current build, the previous one, when it changed, and the last 50 builds
+(`DeviceClientBuild`). Nobody asks it over HTTP: the ops tool runs as a **one-off ECS task from the API image with
+the API's own task role**, so who may run it is AWS IAM (Claude and Codex only, the team's AWS rule).
+
+1. Run task: the environment's API task definition, the API service's subnets and security group, container
+   command override `["node","dist/ops/client-versions-cli.js","--device","<deviceId>"]` (or `--child <id>`,
+   `--family <id>`, `--census`).
+2. Read the one JSON line in the task's log stream (`api/api/<taskId>`): `client_version_lookup` lists per device
+   `app, version, build, flavour, osVersion, lastSeen, changedAt, previousVersion, previousBuild`, the Full
+   updater's last check (`update`) and the last 10 history rows; `client_version_census` gives counts per
+   app/edition/version/build split by last seen (24 h, 1-7 d, 7-30 d, older), plus pending and never-reported.
+3. Read `lastSeen` beside the build: an offline device shows its last known build, not a current one.
+
+Output is ids, build facts and counts only (no names, emails, labels, hardware model, location or content), read
+in a READ ONLY transaction. Each API environment also logs one `client_version_census` line a day (hourly tick,
+one Redis claim per UTC day), so Logs Insights can chart builds over time:
+`fields @timestamp, devices.total, devices.neverReported | filter msg = "client_version_census"`.
+A build change logs `client_build_changed` (info) with `deviceId, app, flavour, fromBuild, toBuild`.
+
+Tests: `services/api/test/device-build-history-1683-db.test.ts` (real Postgres, needs `OSRA_TEST_DATABASE_URL`),
+`device-build-1683.test.ts`, `client-versions-ops-1683.test.ts`.

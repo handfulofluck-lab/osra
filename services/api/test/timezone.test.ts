@@ -32,7 +32,7 @@ describe("family timezone source (ADR-0020)", () => {
         fn({
           family: { create: familyCreate },
           parent: { create: vi.fn(async () => ({ id: "parent-1", email: "parent@example.com" })) },
-          // ADR-0043: the account and its acceptance row are written in the same transaction.
+          // ADR-0059: the account and its acceptance row are written in the same transaction.
           parentConsentEvent: { create: vi.fn(async () => ({ id: "pce-1" })) },
         }),
       );

@@ -38,7 +38,9 @@ class UsageReportCountersWiringTest {
 
     @Test
     fun `the report is built from those rows`() {
-        assertTrue(reporter.contains("computePerAppMinutes(events,"))
+        // #1729: aggregateAndUpload splits the Room events across child-local midnights.
+        assertTrue(reporter.contains("splitUsageAcrossMidnight("))
+        assertTrue(reporter.contains("events,"))
     }
 
     @Test

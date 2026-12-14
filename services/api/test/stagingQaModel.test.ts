@@ -176,6 +176,8 @@ describe("consented staging own-model scoring", () => {
     { OSRA_OWN_MODEL_REGION: "eu-central-1" },
     { AWS_REGION: "eu-central-1" },
     { OSRA_STAGING_QA_ANALYZER_URL: "http://qa.local" },
+    { OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" },
+    { OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "true" },
   ])("fails closed when the broad deployment setting is invalid: %j", (override) => {
     expect(stagingQaModel(sample, { ...broad, ...override }, now)).toBeNull();
   });
@@ -241,4 +243,16 @@ describe("OSRA_STAGING_QA_SCREEN_APPS allowlist (#1305 item 6 fallback)", () => 
       expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification", socialMonitoring: { whatsapp: true } }, crossBad, now)?.fixtureNumber).toBe(1);
     },
   );
+});
+
+describe("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED window gating", () => {
+  it("enables hybridSecondLook only for expiring own-mode fixture windows and fails closed on invalid values", () => {
+    // Mutants: enabling hybridSecondLook by default, outside own mode, or on invalid flag values breaks this.
+    const ownEnv = { ...env, OSRA_STAGING_QA_ENGINE: "own" };
+    expect(stagingQaModel(capture, ownEnv, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "0" }, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" }, now)?.hybridSecondLook).toBe(true);
+    expect(stagingQaModel(capture, { ...env, OSRA_STAGING_QA_ENGINE: "both", OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" }, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "yes" }, now)).toBeNull();
+  });
 });

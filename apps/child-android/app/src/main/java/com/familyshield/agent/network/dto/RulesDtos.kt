@@ -36,6 +36,7 @@ data class RuleSetDto(
      * does not send the field, and the default is off on purpose.
      */
     val siteNames: Boolean = false,
+    val suggestiveSiteAlerts: Boolean = false,
     /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
     val adultNames: List<String> = emptyList(),
     val parentCall: ParentCallDto = ParentCallDto(),
@@ -71,6 +72,13 @@ data class ScreenTimeRuleDto(
     val bedtimeStart: String = "21:00",
     val bedtimeEnd: String = "07:00",
     val schoolHours: SchoolHoursDto = SchoolHoursDto(),
+    /**
+     * #1202: family's configured school/weekday list (1=Mon..7=Sun) preserved by the API even when
+     * `schoolHoursEnabled` is false (which clears `schoolHours.days` to disable the blocking window).
+     * When empty (older server or school hours enabled), `RuleEngine.isWeekend` reads `schoolHours.days`
+     * and falls back to Saturday/Sunday when neither is populated.
+     */
+    val schoolDays: List<Int> = emptyList(),
 )
 
 /** School-hours window; [days] uses 1=Monday .. 7=Sunday. */

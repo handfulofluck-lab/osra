@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,11 +44,17 @@ const _familyMe = {
 /// else → 401). Records the last login body in [loginBody].
 class FakeApiClient extends ApiClient {
   Map<String, dynamic>? loginBody;
+  Map<String, dynamic>? timezoneBody;
+  String? timezoneSource;
+  String parentRole = 'owner';
+  bool supportsDeviceTimezone = true;
+  Completer<void>? timezoneRequestStarted;
+  Future<void>? timezoneResponseGate;
 
   @override
   Dio get raw {
     final dio = Dio(BaseOptions(baseUrl: 'http://testserver'));
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
       if (options.path == '/v1/auth/login') {
         loginBody = Map<String, dynamic>.from((options.data as Map?) ?? const {});
         final password = loginBody!['password'];
@@ -72,7 +81,39 @@ class FakeApiClient extends ApiClient {
           ));
         }
       } else if (options.path == '/v1/family/me') {
-        handler.resolve(Response(requestOptions: options, data: _familyMe));
+        handler.resolve(Response(requestOptions: options, data: {
+          ..._familyMe,
+          'parent': {
+            ..._familyMe['parent'] as Map<String, dynamic>,
+            'role': parentRole,
+          },
+          'family': {
+            ..._familyMe['family'] as Map<String, dynamic>,
+            if (timezoneSource != null) 'timezoneSource': timezoneSource,
+          },
+        }));
+      } else if (options.path == '/v1/family/me/device-timezone') {
+        timezoneBody = Map<String, dynamic>.from(options.data as Map);
+        final started = timezoneRequestStarted;
+        if (started != null && !started.isCompleted) started.complete();
+        final gate = timezoneResponseGate;
+        if (gate != null) await gate;
+        if (!supportsDeviceTimezone) {
+          handler.reject(DioException(
+            requestOptions: options,
+            response: Response(requestOptions: options, statusCode: 404),
+            type: DioExceptionType.badResponse,
+          ));
+          return;
+        }
+        handler.resolve(Response(requestOptions: options, data: {
+          'family': {
+            'id': 'fam-1',
+            'timezone': 'Asia/Dubai',
+            'timezoneSource': 'device',
+            'utcOffsetMinutes': 240,
+          },
+        }));
       } else {
         handler.reject(DioException(
           requestOptions: options,
@@ -106,6 +147,94 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
   }
+
+  for (final supportsHint in [true, false]) {
+    test('stored session handles the device timezone hint (API support: $supportsHint)', () async {
+      const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'ianaTimezone');
+        return 'Asia/Dubai';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'stored-token'});
+      api.timezoneSource = 'default';
+      api.supportsDeviceTimezone = supportsHint;
+      final requestStarted = Completer<void>();
+      api.timezoneRequestStarted = requestStarted;
+
+      container.read(authProvider);
+      await requestStarted.future.timeout(const Duration(seconds: 5));
+      await settle();
+
+      // Mutants: skip the device hint on a stored session, or fail sign-in on an older API's 404.
+      expect(api.timezoneBody, {'familyId': 'fam-1', 'timezone': 'Asia/Dubai'});
+      final state = container.read(authProvider);
+      expect(state.isAuthenticated, isTrue);
+      expect(state.family?.timezoneSource, supportsHint ? 'device' : 'default');
+      expect(state.family?.utcOffsetMinutes, supportsHint ? 240 : null);
+    });
+  }
+
+  for (final scenario in [
+    (role: 'co-parent', source: 'default'),
+    (role: 'owner', source: 'parent'),
+  ]) {
+    test('device timezone stays untouched for ${scenario.role} with ${scenario.source} source', () async {
+      const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => 'Asia/Dubai');
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      api.parentRole = scenario.role;
+      api.timezoneSource = scenario.source;
+      final requestStarted = Completer<void>();
+      api.timezoneRequestStarted = requestStarted;
+
+      final auth = container.read(authProvider.notifier);
+      await settle();
+      await auth.login('demo@osratech.com', 'good-password');
+
+      // The background fill crosses the platform channel before it reaches Dio.
+      // Removing either guard makes this signal arrive before the timeout.
+      await expectLater(
+        requestStarted.future.timeout(const Duration(milliseconds: 500)),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(api.timezoneBody, isNull);
+      final state = container.read(authProvider);
+      expect(state.isAuthenticated, isTrue);
+      expect(state.parent?.role, scenario.role);
+      expect(state.family?.timezoneSource, scenario.source);
+    });
+  }
+
+  test('a slow device timezone hint leaves sign-in usable and cannot restore a logged-out session', () async {
+    const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => 'Asia/Dubai');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    api.timezoneSource = 'default';
+    final started = Completer<void>();
+    final response = Completer<void>();
+    api.timezoneRequestStarted = started;
+    api.timezoneResponseGate = response.future;
+
+    final auth = container.read(authProvider.notifier);
+    await settle();
+    final signIn = auth.login('demo@osratech.com', 'good-password');
+    await started.future;
+    try {
+      // Mutants: await the optional PATCH before publishing the session, or apply its response after logout.
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      await auth.logout();
+    } finally {
+      response.complete();
+      await signIn;
+    }
+    await settle();
+    expect(container.read(authProvider).isAuthenticated, isFalse);
+    expect(container.read(authProvider).family, isNull);
+  });
 
   test('initial state is logged out', () async {
     await settle();
@@ -148,11 +277,11 @@ void main() {
     expect(api.loginBody!['code'], '123456');
   });
 
-  test('401 with an mfa error shows Invalid authentication code', () async {
+  test('#1259: 401 mfa_required is passed through so the sign-in screen can open its code step', () async {
     await container.read(authProvider.notifier).login('demo@osratech.com', 'mfa-password');
     final state = container.read(authProvider);
     expect(state.isAuthenticated, isFalse);
-    expect(state.error, 'Invalid authentication code');
+    expect(state.error, kAuthMfaRequired);
   });
 
   test('#183: mfa_reenroll_required is reported as a missing authenticator, not a wrong code', () async {

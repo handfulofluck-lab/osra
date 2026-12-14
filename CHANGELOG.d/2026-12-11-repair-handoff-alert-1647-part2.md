@@ -1,0 +1,5 @@
+### Child Android, API & Parent app — Re-pair confirm dialog, immediate parent disconnect alert, and undelivered Lock/Ring handling (#1647 Part 2)
+- Child Android: Re-pair now asks for explicit confirmation after the parent passcode gate, stating that protection and remote control stop until reconnected, and posts an immediate `unpaired_by_parent_pin` alert before clearing local credentials.
+- API: `unpaired_by_parent_pin` marks the device offline/disconnected, backfills a missing hardware fingerprint for legacy enrollments so same-phone re-pair retires the superseded record cleanly, strips the fingerprint from alert payloads, and raises a critical parent alert.
+- API: Retiring a superseded enrollment on re-pair explicitly marks un-acked pending Lock/Ring commands as `expired` with `result.reason = "not_delivered"` (instead of leaving them silently pending) and reports any undelivered count on the parent replacement notice.
+- Parent app: Localizes the `unpaired_by_parent_pin` title and body across all 7 languages.

@@ -1,0 +1,3 @@
+/* والدین کی ایپ کے Info.plist متن (ur)۔ کیز کے نام Runner/Info.plist کے عین مطابق رکھیں۔ */
+"NSLocationWhenInUseUsageDescription" = "OSRA آپ کی لوکیشن استعمال نہیں کرتا۔ فیملی نقشہ صرف یہ دکھاتا ہے کہ آپ کے بچے کا فون کہاں ہے۔";
+"NSFaceIDUsageDescription" = "آپ کے خاندان کی سیٹنگز تبدیل کرنے سے پہلے آپ کی شناخت کی تصدیق کے لیے OSRA فیس آئی ڈی (Face ID) استعمال کرتا ہے۔";

@@ -6,6 +6,8 @@ internal data class ConversationScope(
     val appPackage: String,
     /** A verified chat key or a device-only pseudonym for an uncertain source. */
     val verifiedChatKey: String,
+    /** #1642: Android user profile id (`0` = primary, `> 0` = Dual Messenger / Dual Apps clone). */
+    val profileUserId: Int = 0,
 )
 
 enum class Direction { INBOUND, OUTBOUND, UNKNOWN }

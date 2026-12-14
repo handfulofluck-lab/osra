@@ -8,11 +8,12 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+// #742: local_auth needs a FragmentActivity for BiometricPrompt.
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "dev.familyshield.parent/notifications"
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
@@ -23,6 +24,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.familyshield.parent/family_timezone")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "ianaTimezone") {
+                    result.success(java.util.TimeZone.getDefault().id)
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

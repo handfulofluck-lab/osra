@@ -1,0 +1,1 @@
+- Keep decided screen-time requests read without sending a delayed reminder. Social alert summaries notify parents about new observations after their last recorded review, and still send when older alerts have no review record. Existing delivery windows and immediate severity alerts are unchanged. (#1711)
