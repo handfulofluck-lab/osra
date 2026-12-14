@@ -1208,5 +1208,151 @@ void main() {
         isNotNull,
       );
     });
+
+    for (final invalidCase in <String, Map<String, dynamic>>{
+      'missing childId': {
+        'id': 'rs-bad',
+        'screenTime': {
+          'dailyLimitMinutes': 120,
+          'schoolDayLimitMinutes': 120,
+          'weekendLimitMinutes': 300,
+          'schoolDays': [1, 2, 3, 4, 5],
+        },
+        'webFilter': {
+          'blockedCategories': <String>[],
+          'blockedDomains': <String>[],
+          'allowedDomains': <String>[],
+          'safeSearch': true,
+        },
+        'appRules': <Object>[],
+        'routines': <Object>[],
+        'socialMonitoring': apiSocialMap(inAppSearch: true),
+        'contactAllowlist': <String>[],
+        'alwaysAllowedApps': <String>[],
+        'updatedAt': '2026-12-14T10:00:00.000Z',
+      },
+      'empty childId': {
+        ...ruleSetPayload('child-1',
+            socialMonitoring: apiSocialMap(inAppSearch: true)),
+        'childId': '',
+      },
+      'mismatched childId': ruleSetPayload('child-999',
+          socialMonitoring: apiSocialMap(inAppSearch: true)),
+    }.entries) {
+      testWidgets(
+          'delayed rules response with ${invalidCase.key} routes to error+Retry, preserves checkbox edits, and recovers on Retry (#1903#7701771547)',
+          (tester) async {
+        // Mutant: accepting missing/empty childId as fresh, or leaving mismatched childId stuck in
+        // loading without Retry, fails this test.
+        var attempt = 0;
+        final firstLoad = Completer<Object?>();
+        final api = FakeApiClient({
+          ...standardRoutes(),
+          'GET /v1/rules/child-1': (_) {
+            attempt += 1;
+            if (attempt == 1) return FakeDeferred(firstLoad.future);
+            return ruleSetPayload('child-1',
+                socialMonitoring: apiSocialMap(inAppSearch: false));
+          },
+          'GET /v1/devices/dev-1/apps': (_) =>
+              installedAppsPayload(apps: socialInventory({'whatsapp', 'youtube'}, false)),
+          'PATCH /v1/rules/child-1': (_) => {'ok': true},
+        });
+        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            theme: withFrameFonts(AppTheme.light),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const SetupMonitoringScreen(childId: 'child-1'),
+          ),
+        ));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        // Parent edits checkbox while rules are still in flight.
+        await tester.tap(find.byKey(const ValueKey('setupMonitoring_whatsapp')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                  find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+              .value,
+          isFalse,
+        );
+
+        // Settled invalid response arrives: must show error + Retry (NOT status, NOT eternal loading),
+        // keep Continue disabled, and emit zero PATCHes on tap.
+        firstLoad.complete(invalidCase.value);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchState')),
+            findsNothing,
+            reason: '${invalidCase.key} must never render an ON/OFF status');
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchLoading')),
+            findsNothing,
+            reason: '${invalidCase.key} must not stay stuck in loading');
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchError')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')),
+            findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('setupMonitoringContinue')))
+              .onPressed,
+          isNull,
+          reason: '${invalidCase.key} must keep Continue disabled',
+        );
+        await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')),
+            warnIfMissed: false);
+        await tester.pump();
+        expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+
+        // Retry fetches matching child-1 profile, preserves parent's checkbox choice, and enables Continue.
+        await tester
+            .tap(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(
+                  find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+              .data,
+          'Off',
+        );
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                  find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+              .value,
+          isFalse,
+          reason: 'parent checkbox choice must survive Retry',
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('setupMonitoringContinue')))
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+        await tester.pumpAndSettle();
+        final patches = api.calls('PATCH', '/v1/rules/child-1');
+        expect(patches, hasLength(1));
+        final sm = Map<String, dynamic>.from(
+            (patches.single.body as Map)['socialMonitoring'] as Map);
+        expect(sm['whatsapp'], isFalse);
+        expect(sm.containsKey('in_app_search'), isFalse);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
   });
 }

@@ -218,17 +218,17 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     );
   }
 
-  /// #1856 / #1882 (#1882#7700893926): for a real child, require fresh (non-loading, non-refreshing,
-  /// non-error) rules matching this childId before disclosing ON/OFF or enabling Continue. Stale data
-  /// carried by Riverpod during a refresh or after a failed refresh never counts as fresh.
+  /// #1856 / #1882 (#1882#7700893926, #1903#7701771547): for a real child, require fresh
+  /// (non-loading, non-refreshing, non-error) rules whose returned `childId` strictly equals the
+  /// selected `childId` before disclosing ON/OFF or enabling Continue. Missing, empty, or mismatched
+  /// `childId` values and stale data carried by Riverpod during a refresh never count as fresh.
   bool _hasFreshRulesForChild(String? childId, AsyncValue<RuleSet>? rules) {
     if (childId == null) return true;
     if (rules == null) return false;
     if (rules.isLoading || rules.isRefreshing || rules.hasError || !rules.hasValue) {
       return false;
     }
-    final ruleSet = rules.requireValue;
-    return ruleSet.childId.isEmpty || ruleSet.childId == childId;
+    return rules.requireValue.childId == childId;
   }
 
   /// Read-only setup disclosure for `socialMonitoring.in_app_search` (#617#7690680184, #1882#7700893926).
@@ -292,7 +292,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       );
     }
 
-    if (rules != null && rules.hasError && !rules.isLoading && !rules.isRefreshing) {
+    // Settled non-fresh response: either a transport/HTTP error or a completed payload with a
+    // missing, empty, or mismatched childId (#1903#7701771547). Always route through recoverable Retry.
+    if (rules != null && !rules.isLoading && !rules.isRefreshing) {
       return Card(
         key: const ValueKey('setupMonitoringInAppSearchDisclosure'),
         child: Padding(
