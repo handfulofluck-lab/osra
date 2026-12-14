@@ -1003,6 +1003,7 @@
   "alertYesterdayAtTime": "کل بوقت {time}",
   "alertOnDateAtTime": "{date}، بوقت {time}",
   "alertDetailSent": "ارسال: {when}",
+  "alertDetailRecorded": "OSRA ریکارڈ: {when}",
   "alertDeviceRestartedBodyMinutes": "{device} {when} دوبارہ شروع ہوا اور {minutes, plural, =0{ایک منٹ سے کم وقت میں} =1{1 منٹ بعد} other{{minutes} منٹ بعد}} واپس آ گیا۔",
   "alertDeviceRestartedBodyHours": "{device} {when} دوبارہ شروع ہوا اور تقریباً {hours, plural, =1{1 گھنٹے} other{{hours} گھنٹے}} بعد واپس آ گیا۔",
   "alertTitleSocialConcern": "سوشل تحفظ کا الرٹ",

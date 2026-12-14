@@ -2110,6 +2110,14 @@
       }
     }
   },
+  "alertDetailRecorded": "Enregistré par OSRA {when}",
+  "@alertDetailRecorded": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDeviceRestartedBodyMinutes": "{device} a redémarré {when} et est revenu en ligne {minutes, plural, =0{en moins d’une minute} =1{après 1 minute} other{après {minutes} minutes}}.",
   "@alertDeviceRestartedBodyMinutes": {
     "placeholders": {

@@ -488,18 +488,25 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   if (childName != null && childName.isNotEmpty)
                     Text(l10n.alertChildLabel(childName)),
                   Text(l10n.categoryLabel(l10n.alertCategory(alert.category))),
-                  if (alert.createdAt != null)
-                    Text(
-                      l10n.alertDetailSent(
-                        formatAlertDetailTime(
+                  if (alert.createdAt != null) ...[
+                    Builder(
+                      builder: (_) {
+                        final formatted = formatAlertDetailTime(
                           alert.createdAt!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
                           now: widget.nowProvider?.call(),
-                        ),
-                      ),
-                      key: const ValueKey('alert-detail-time'),
+                        );
+                        return Text(
+                          isAccessRequestAlert(alert) ||
+                                  alert.requestedScreenTimeMinutes != null
+                              ? l10n.alertDetailSent(formatted)
+                              : l10n.alertDetailRecorded(formatted),
+                          key: const ValueKey('alert-detail-time'),
+                        );
+                      },
                     ),
+                  ],
                   if (coachCard != null) ...[
                     const Divider(),
                     CoachCardSection(card: coachCard, compact: true),

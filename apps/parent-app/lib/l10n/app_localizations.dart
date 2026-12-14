@@ -6156,6 +6156,12 @@ abstract class AppLocalizations {
   /// **'Sent {when}'**
   String alertDetailSent(String when);
 
+  /// Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded by OSRA {when}'**
+  String alertDetailRecorded(String when);
+
   /// No description provided for @alertDeviceRestartedBodyMinutes.
   ///
   /// In en, this message translates to:

@@ -3771,6 +3771,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'OSRA ریکارڈ: $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(

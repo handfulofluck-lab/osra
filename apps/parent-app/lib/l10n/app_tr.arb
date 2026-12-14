@@ -1003,6 +1003,7 @@
   "alertYesterdayAtTime": "dün saat {time}",
   "alertOnDateAtTime": "{date} saat {time}",
   "alertDetailSent": "Gönderildi: {when}",
+  "alertDetailRecorded": "OSRA kaydı: {when}",
   "alertDeviceRestartedBodyMinutes": "{device} yeniden başlatıldı ({when}) ve {minutes, plural, =0{1 dakikadan kısa sürede} =1{1 dakika sonra} other{{minutes} dakika sonra}} tekrar çevrimiçi oldu.",
   "alertDeviceRestartedBodyHours": "{device} yeniden başlatıldı ({when}) ve yaklaşık {hours, plural, =1{1 saat} other{{hours} saat}} sonra tekrar çevrimiçi oldu.",
   "alertTitleSocialConcern": "Sosyal güvenlik uyarısı",
