@@ -3757,6 +3757,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'OSRA kaydetti: $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
@@ -6514,4 +6519,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Mevcut ayar kontrol ediliyor…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Mevcut arama ayarı yüklenemedi.';
 }

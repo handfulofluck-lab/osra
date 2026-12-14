@@ -1003,6 +1003,7 @@
   "alertYesterdayAtTime": "dün saat {time}",
   "alertOnDateAtTime": "{date} saat {time}",
   "alertDetailSent": "Gönderildi: {when}",
+  "alertDetailRecorded": "OSRA kaydetti: {when}",
   "alertDeviceRestartedBodyMinutes": "{device} yeniden başlatıldı ({when}) ve {minutes, plural, =0{1 dakikadan kısa sürede} =1{1 dakika sonra} other{{minutes} dakika sonra}} tekrar çevrimiçi oldu.",
   "alertDeviceRestartedBodyHours": "{device} yeniden başlatıldı ({when}) ve yaklaşık {hours, plural, =1{1 saat} other{{hours} saat}} sonra tekrar çevrimiçi oldu.",
   "alertTitleSocialConcern": "Sosyal güvenlik uyarısı",
@@ -1818,5 +1819,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
-  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce"
+  "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce",
+  "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
+  "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
+  "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
 }
