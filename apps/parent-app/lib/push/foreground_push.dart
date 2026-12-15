@@ -18,6 +18,8 @@ import 'notification_tap.dart';
 
 final _foregroundAlertWakes = ValueNotifier(0);
 
+int _defaultNativeSessionGeneration() => 0;
+
 /// A foreground notification indicates the authenticated activity cache may be stale.
 Listenable get foregroundAlertWakes => _foregroundAlertWakes;
 
@@ -142,13 +144,17 @@ class ForegroundPushBridge {
     this.isApplePlatform = false,
     this.nativeForegroundPresentationEnabled = false,
     Future<void> Function(String alertId)? markAlertIdShown,
+    int? Function()? readSessionGeneration,
   })  : _runWake = runWake,
-        _markAlertIdShown = markAlertIdShown;
+        _markAlertIdShown = markAlertIdShown,
+        _readSessionGeneration =
+            readSessionGeneration ?? _defaultNativeSessionGeneration;
 
   final Future<WakeOutcome> Function() _runWake;
   final bool isApplePlatform;
   final bool nativeForegroundPresentationEnabled;
   final Future<void> Function(String alertId)? _markAlertIdShown;
+  final int? Function() _readSessionGeneration;
   Future<WakeOutcome> _queue =
       Future<WakeOutcome>.value(WakeOutcome.nothingNew);
 
@@ -165,10 +171,14 @@ class ForegroundPushBridge {
     );
     final alertId =
         presentedNatively ? data['alertId']?.toString().trim() ?? '' : '';
-    final nativeGeneration =
-        presentedNatively && alertId.isNotEmpty && _markAlertIdShown == null
-            ? readNotificationSessionGeneration()
-            : null;
+    int? nativeGeneration;
+    if (presentedNatively && alertId.isNotEmpty && _markAlertIdShown == null) {
+      try {
+        nativeGeneration = _readSessionGeneration();
+      } catch (_) {
+        nativeGeneration = null;
+      }
+    }
     final next = _queue.then((_) async {
       try {
         if (presentedNatively) {
@@ -180,7 +190,7 @@ class ForegroundPushBridge {
               await markShown(alertId);
             } else if (!await _persistShownAlertId(
               alertId,
-              await nativeGeneration,
+              nativeGeneration,
             )) {
               return WakeOutcome.superseded;
             }
@@ -232,6 +242,7 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
   @visibleForTesting bool Function(T message)? hasNotificationPayload,
   @visibleForTesting Map<String, dynamic> Function(T message)? extractData,
   @visibleForTesting Future<void> Function(String alertId)? markAlertIdShown,
+  int? Function()? readSessionGeneration,
   @visibleForTesting NotificationTapController? tapController,
   @visibleForTesting Future<List<Alert>?> Function()? fetchAlertsForTap,
   @visibleForTesting Future<WakeOutcome> Function()? runWake,
@@ -333,6 +344,7 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     isApplePlatform: apple,
     nativeForegroundPresentationEnabled: nativePresentationEnabled,
     markAlertIdShown: markAlertIdShown,
+    readSessionGeneration: readSessionGeneration,
   );
   final stream =
       foregroundMessages ?? (FirebaseMessaging.onMessage as Stream<T>);

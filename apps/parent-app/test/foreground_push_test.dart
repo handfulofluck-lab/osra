@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
@@ -59,6 +60,26 @@ class _FlakyNotifier implements LocalNotifier {
 
   @override
   Future<void> dismiss(VisibleAlert alert) async {}
+}
+
+class _GatedGenerationReadStore extends InMemorySharedPreferencesStore {
+  _GatedGenerationReadStore.withData(super.data) : super.withData();
+
+  final readStarted = Completer<void>();
+  final resumeRead = Completer<void>();
+  var _gateNextRead = false;
+
+  void gateNextRead() => _gateNextRead = true;
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    if (_gateNextRead) {
+      _gateNextRead = false;
+      readStarted.complete();
+      await resumeRead.future;
+    }
+    return super.getAll();
+  }
 }
 
 VisibleAlert _toVisible(Alert a) => VisibleAlert(
@@ -276,6 +297,7 @@ void main() {
       });
       final firstWakeStarted = Completer<void>();
       final finishFirstWake = Completer<WakeOutcome>();
+      var authoritativeGeneration = 1;
       final bridge = ForegroundPushBridge(
         runWake: () {
           if (!firstWakeStarted.isCompleted) firstWakeStarted.complete();
@@ -283,6 +305,7 @@ void main() {
         },
         isApplePlatform: true,
         nativeForegroundPresentationEnabled: true,
+        readSessionGeneration: () => authoritativeGeneration,
       );
 
       final first = bridge.handleMessage();
@@ -294,6 +317,7 @@ void main() {
       await pumpEventQueue();
 
       final prefs = await SharedPreferences.getInstance();
+      authoritativeGeneration = 2;
       await prefs.setInt(kSessionGenerationPreferenceKey, 2);
       await prefs.setInt(kSessionGenerationPendingPreferenceKey, 2);
       finishFirstWake.complete(WakeOutcome.shown);
@@ -306,6 +330,74 @@ void main() {
         isNot(contains('push.presented.g2.alert-native-a')),
       );
       expect(nativeOutcome, WakeOutcome.superseded);
+    });
+
+    test('a gated initial durable read cannot select B for A’s native alert',
+        () async {
+      // Mutant: defer generation selection to an async durable read that resolves
+      // after A→B and permits push.presented.g2.alert-native-a.
+      final store = _GatedGenerationReadStore.withData({
+        'flutter.$kSessionGenerationPreferenceKey': 1,
+        'flutter.$kSessionGenerationPendingPreferenceKey': 1,
+      });
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+      var authoritativeGeneration = 1;
+      final bridge = ForegroundPushBridge(
+        runWake: () async => WakeOutcome.nothingNew,
+        isApplePlatform: true,
+        nativeForegroundPresentationEnabled: true,
+        readSessionGeneration: () => authoritativeGeneration,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      store.gateNextRead();
+      final native = bridge.handleMessage(
+        hasNotificationPayload: true,
+        data: const {'alertId': 'alert-native-a'},
+      );
+      await store.readStarted.future;
+      authoritativeGeneration = 2;
+      await prefs.setInt(kSessionGenerationPreferenceKey, 2);
+      await prefs.setInt(kSessionGenerationPendingPreferenceKey, 2);
+      store.resumeRead.complete();
+      final outcome = await native;
+
+      expect(
+        await SharedPreferencesAsync().getKeys(),
+        isNot(contains('push.presented.g2.alert-native-a')),
+      );
+      expect(outcome, WakeOutcome.superseded);
+    });
+
+    test('the default native writer records a same-generation alert', () async {
+      SharedPreferences.setMockInitialValues({
+        kSessionGenerationPreferenceKey: 1,
+        kSessionGenerationPendingPreferenceKey: 1,
+      });
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+      final bridge = ForegroundPushBridge(
+        runWake: () async => WakeOutcome.nothingNew,
+        isApplePlatform: true,
+        nativeForegroundPresentationEnabled: true,
+        readSessionGeneration: () => 1,
+      );
+
+      final outcome = await bridge.handleMessage(
+        hasNotificationPayload: true,
+        data: const {'alertId': 'alert-native-current'},
+      );
+
+      expect(outcome, WakeOutcome.shown);
+      expect(
+        await SharedPreferencesAsync().getKeys(),
+        contains('push.presented.g1.alert-native-current'),
+      );
     });
 
     test(
