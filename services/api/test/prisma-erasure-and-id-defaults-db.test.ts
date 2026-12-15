@@ -4,8 +4,9 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   assertDistinctDatabases,
+  assertShadowRequirement,
   createOwnedSchema,
-  redactUrls,
+  formatPrismaFailure,
   requireDataUrl,
   requireShadowUrl,
   resolvePrismaCli,
@@ -38,7 +39,7 @@ if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
 }
 
 const target = requireDataUrl(databaseUrl);
-const shadowTarget = requireShadowUrl(process.env.OSRA_SHADOW_DATABASE_URL);
+const shadowTarget = target ? requireShadowUrl(process.env.OSRA_SHADOW_DATABASE_URL) : undefined;
 assertDistinctDatabases(
   target,
   shadowTarget,
@@ -92,12 +93,16 @@ vi.mock("../src/lib/push/notify.js", () => ({
 const { prisma } = await import("../src/db.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
 
-function runMigrateDeploy() {
-  return execFileAsync(process.execPath, [resolvePrismaCli(), "migrate", "deploy"], {
-    cwd: apiRoot,
-    env: { ...process.env, DATABASE_URL: schemaUrl },
-    maxBuffer: 8 * 1024 * 1024,
-  });
+async function runMigrateDeploy() {
+  try {
+    await execFileAsync(process.execPath, [resolvePrismaCli(), "migrate", "deploy"], {
+      cwd: apiRoot,
+      env: { ...process.env, DATABASE_URL: schemaUrl },
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  } catch (error) {
+    throw formatPrismaFailure("deploy", error);
+  }
 }
 
 async function rawOne<T>(sql: string, ...params: unknown[]): Promise<T> {
@@ -218,10 +223,45 @@ describe("opt-in test URL validation and schema ownership (no connection)", () =
     expect(calls.filter((sql) => sql.startsWith("DROP"))).toHaveLength(1);
   });
 
-  it("error text redacts database URLs", () => {
-    const msg = redactUrls("failed postgres://postgres@127.0.0.1:5432/osra_test_x?schema=s secret");
-    expect(msg).not.toContain("postgres://");
-    expect(msg).toContain("[redacted-url]");
+  it("failed DROP is not marked done; a later drop retries and succeeds", async () => {
+    const calls: string[] = [];
+    let dropAttempts = 0;
+    const stub = {
+      $executeRawUnsafe: async (sql: string) => {
+        calls.push(sql);
+        if (sql.startsWith("DROP")) {
+          dropAttempts += 1;
+          if (dropAttempts === 1) throw new Error("transient drop failure");
+        }
+      },
+    };
+    const owned = await createOwnedSchema(stub, "owned_schema");
+    await expect(owned.drop()).rejects.toThrow("transient drop failure");
+    await owned.drop();
+    await owned.drop();
+    expect(calls.filter((sql) => sql.startsWith("DROP"))).toHaveLength(2);
+  });
+
+  it("requires a shadow URL under OSRA_REQUIRE_DATABASE_TESTS=1, and accepts it when present", () => {
+    expect(() => assertShadowRequirement(undefined, true)).toThrow(/OSRA_SHADOW_DATABASE_URL is required/);
+    expect(() => assertShadowRequirement(undefined, false)).not.toThrow();
+    const shadow = requireShadowUrl("postgres://postgres@127.0.0.1:5432/osra_shadow_unit");
+    expect(() => assertShadowRequirement(shadow, true)).not.toThrow();
+  });
+
+  it("Prisma failure formatting keeps credentials and URLs out of the error text", () => {
+    const rawError = {
+      code: 1,
+      stdout: "connect postgres://postgres:supersecret@127.0.0.1:5432/osra_test_unit?schema=abc\n",
+      stderr: "auth failed for postgresql://user:anothersecret@localhost/osra_shadow_unit\n",
+    };
+    for (const kind of ["deploy", "diff-failed", "diff-drift"] as const) {
+      const formatted = formatPrismaFailure(kind, rawError).message;
+      expect(formatted).not.toMatch(/postgres(?:ql)?:\/\//);
+      expect(formatted).not.toContain("supersecret");
+      expect(formatted).not.toContain("anothersecret");
+      expect(formatted).toContain("[redacted-url]");
+    }
   });
 });
 
@@ -239,7 +279,7 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     } finally {
       await prisma.$disconnect();
     }
-  });
+  }, 60_000);
 
   it("eraseChildData leaves zero rows for a linked child and an unrelated family untouched", async () => {
     const a = await seedFamily("ErasureA");

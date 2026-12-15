@@ -57,6 +57,24 @@ export function redactUrls(text: string): string {
   return text.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, "[redacted-url]");
 }
 
+export function formatPrismaFailure(kind: "deploy" | "diff-failed" | "diff-drift", error: unknown): Error {
+  const e = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+  const stage =
+    kind === "deploy"
+      ? "prisma migrate deploy failed"
+      : kind === "diff-failed"
+        ? "prisma migrate diff failed"
+        : "prisma migrate diff reported drift";
+  const detail = redactUrls(`${e.stdout ?? ""}${e.stderr ?? ""}${e.message ?? ""}`);
+  return new Error(`${stage} (exit ${String(e.code)}):\n${detail}`);
+}
+
+export function assertShadowRequirement(shadowTarget: URL | undefined, requireDatabaseTests: boolean): void {
+  if (requireDatabaseTests && !shadowTarget) {
+    throw new Error("OSRA_SHADOW_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+  }
+}
+
 export interface RawExecutor {
   $executeRawUnsafe(sql: string): Promise<unknown>;
 }
@@ -74,8 +92,8 @@ export async function createOwnedSchema(
   return {
     async drop() {
       if (dropped) return;
-      dropped = true;
       await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      dropped = true;
     },
   };
 }

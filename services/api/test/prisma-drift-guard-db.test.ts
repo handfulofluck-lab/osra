@@ -2,7 +2,14 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { assertDistinctDatabases, redactUrls, requireDataUrl, requireShadowUrl, resolvePrismaCli } from "./prisma-test-urls.js";
+import {
+  assertDistinctDatabases,
+  assertShadowRequirement,
+  formatPrismaFailure,
+  requireDataUrl,
+  requireShadowUrl,
+  resolvePrismaCli,
+} from "./prisma-test-urls.js";
 
 /**
  * osra-security#180: opt-in, no-allow-list guard for schema drift between the applied migrations
@@ -28,7 +35,8 @@ import { assertDistinctDatabases, redactUrls, requireDataUrl, requireShadowUrl, 
 const execFileAsync = promisify(execFile);
 
 const shadowTarget = requireShadowUrl(process.env.OSRA_SHADOW_DATABASE_URL);
-const testTarget = requireDataUrl(process.env.OSRA_TEST_DATABASE_URL);
+assertShadowRequirement(shadowTarget, process.env.OSRA_REQUIRE_DATABASE_TESTS === "1");
+const testTarget = shadowTarget ? requireDataUrl(process.env.OSRA_TEST_DATABASE_URL) : undefined;
 assertDistinctDatabases(
   shadowTarget,
   testTarget,
@@ -40,15 +48,17 @@ const describeShadow = shadowTarget ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function runPrisma(args: string[]) {
+  const { DATABASE_URL: _drop, ...childEnv } = process.env;
   return execFileAsync(process.execPath, [resolvePrismaCli(), ...args], {
     cwd: apiRoot,
-    env: { ...process.env },
+    env: childEnv,
     maxBuffer: 8 * 1024 * 1024,
   });
 }
 
 describeShadow("Prisma model matches applied migrations via shadow diff (osra-security#180)", () => {
   it("migrate diff --from-migrations --to-schema-datamodel reports zero differences on all tables", async () => {
+    let output: string;
     try {
       const { stdout, stderr } = await runPrisma([
         "migrate",
@@ -61,16 +71,11 @@ describeShadow("Prisma model matches applied migrations via shadow diff (osra-se
         shadowUrl!,
         "--exit-code",
       ]);
-      expect(`${stdout}${stderr}`.trim()).not.toMatch(
-        /(AlterTable|DropForeignKey|AddForeignKey|SetDefault|DropDefault|CREATE|ALTER)/,
-      );
+      output = `${stdout}${stderr}`.trim();
     } catch (error) {
-      const e = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
-      throw new Error(
-        `prisma migrate diff reported drift (exit ${String(e.code)}):\n${redactUrls(
-          `${e.stdout ?? ""}${e.stderr ?? ""}${e.message ?? ""}`,
-        )}`,
-      );
+      const code = Number((error as { code?: number | string }).code);
+      throw formatPrismaFailure(code === 2 ? "diff-drift" : "diff-failed", error);
     }
+    expect(output).not.toMatch(/(AlterTable|DropForeignKey|AddForeignKey|SetDefault|DropDefault|CREATE|ALTER)/);
   }, 180_000);
 });
