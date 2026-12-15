@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -15,6 +17,7 @@ class FaultingPreferences implements SharedPreferences {
     Map<String, Object?> initial, {
     this.falseRemovals = const {},
     this.failIdentityMarker = false,
+    this.gateIdentityRead = false,
   })  : durable = Map.of(initial),
         cache = Map.of(initial);
 
@@ -22,12 +25,19 @@ class FaultingPreferences implements SharedPreferences {
   Map<String, Object?> cache;
   final Set<String> falseRemovals;
   final bool failIdentityMarker;
+  final bool gateIdentityRead;
+  final identityRead = Completer<void>();
+  final resumeIdentityRead = Completer<void>();
+  var _identityGateArmed = true;
 
   @override
   Set<String> getKeys() => cache.keys.toSet();
 
   @override
   String? getString(String key) => cache[key] as String?;
+
+  @override
+  bool? getBool(String key) => cache[key] as bool?;
 
   @override
   bool containsKey(String key) => cache.containsKey(key);
@@ -52,6 +62,11 @@ class FaultingPreferences implements SharedPreferences {
 
   @override
   Future<void> reload() async {
+    if (gateIdentityRead && _identityGateArmed) {
+      _identityGateArmed = false;
+      identityRead.complete();
+      await resumeIdentityRead.future;
+    }
     cache = Map.of(durable);
   }
 
@@ -119,11 +134,12 @@ void main() {
 
   testWidgets('auth activation publishes B only after durable cleanup and marker success',
       (tester) async {
-    for (final failure in ['healthy', 'remove', 'marker']) {
+    for (final failure in ['healthy', 'unmarked', 'remove', 'marker']) {
       final preferences = FaultingPreferences(
         {
           kServerUrlKey: 'http://testserver',
-          kLastSessionIdentityPreferenceKey: 'http://testserver|par-1|fam-1',
+          if (failure != 'unmarked')
+            kLastSessionIdentityPreferenceKey: 'http://testserver|par-1|fam-1',
           'onboarding_child_id': 'child-a',
         },
         falseRemovals: failure == 'remove' ? {'onboarding_child_id'} : const {},
@@ -155,7 +171,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       final auth = container.read(authProvider);
-      if (failure == 'healthy') {
+      if (failure == 'healthy' || failure == 'unmarked') {
         expect(auth.parent?.id, 'parent-b');
         expect(preferences.durable['onboarding_child_id'], isNull);
         expect(preferences.durable[kLastSessionIdentityPreferenceKey],
@@ -167,5 +183,69 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('a gated stale bootstrap cannot clean or overwrite the successor identity',
+      (tester) async {
+    // Mutant: remove the generation check after isDifferentSessionIdentity;
+    // the resumed A bootstrap removes child-b and writes parent-a's marker.
+    final preferences = FaultingPreferences(
+      {
+        kServerUrlKey: 'http://testserver',
+        kLastSessionIdentityPreferenceKey:
+            'http://testserver|parent-old|fam-old',
+        'onboarding_child_id': 'child-old',
+      },
+      gateIdentityRead: true,
+    );
+    FlutterSecureStorage.setMockInitialValues(
+        {'jwt': 'token-a', 'refresh': 'refresh-a'});
+    final familyA = emptyFamilyB();
+    familyA['family'] = {
+      ...Map<String, dynamic>.from(familyA['family'] as Map),
+      'id': 'fam-a',
+    };
+    familyA['parent'] = {
+      ...Map<String, dynamic>.from(familyA['parent'] as Map),
+      'id': 'parent-a',
+      'familyId': 'fam-a',
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => familyA,
+    });
+    final sessionController = SessionScopeController(
+      tokenStore: api.sessionTokenStore,
+    );
+    await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionPreferencesProvider.overrideWithValue(() async => preferences),
+      ],
+      child: Consumer(builder: (context, ref, _) {
+        ref.watch(authProvider);
+        return const SizedBox.shrink();
+      }),
+    ));
+    for (var i = 0; i < 40 && !preferences.identityRead.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(preferences.identityRead.isCompleted, isTrue);
+
+    api.sessionTokenStore.advanceGeneration();
+    const successor = 'http://testserver|parent-b|fam-b';
+    await recordLastSessionIdentity(successor, preferences: preferences);
+    preferences.durable['onboarding_child_id'] = 'child-b';
+    preferences.cache['onboarding_child_id'] = 'child-b';
+    preferences.resumeIdentityRead.complete();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(preferences.durable[kLastSessionIdentityPreferenceKey], successor);
+    expect(preferences.durable['onboarding_child_id'], 'child-b');
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

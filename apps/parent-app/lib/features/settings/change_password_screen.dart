@@ -84,10 +84,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     });
     final String token;
     final String? refreshToken;
+    late final int generation;
     // Only the request itself can fail the change. Once a token comes back the server has changed the
     // password and ended the other sessions, so nothing after this block may say "wasn't changed".
     try {
-      final res = await ref.read(apiClientProvider).raw.post('/v1/auth/password', data: {
+      final api = ref.read(apiClientProvider);
+      generation = api.sessionTokenStore.generation;
+      final res = await api.raw.post('/v1/auth/password', data: {
         'currentPassword': _current.text,
         'newPassword': _next.text,
         if (mfa) 'code': _code.text.trim(),
@@ -118,7 +121,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       return;
     }
     try {
-      await ref.read(authProvider.notifier).adoptSession(token, refreshToken);
+      await ref.read(authProvider.notifier).adoptSession(
+        token,
+        refreshToken,
+        generation: generation,
+      );
     } catch (e) {
       // The change stands; without the new pair this phone signs in again with the new password.
       logParentError(e);

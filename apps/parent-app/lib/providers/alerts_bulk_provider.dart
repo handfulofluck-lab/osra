@@ -102,11 +102,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     Future<SharedPreferences> Function()? preferencesLoader,
   })  : _logEnabled = logEnabled,
         _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
         _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
         super(AlertsBulkState.empty);
 
   final bool _logEnabled;
   final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
   final Future<SharedPreferences> Function() _preferencesLoader;
   bool _disposed = false;
   bool _userUpdated = false;
@@ -132,7 +134,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
   }
 
   Future<void> _persist(AlertsBulkState next) async {
-    final generation = _tokenStore.generation;
+    final generation = _ownerGeneration;
     try {
       final prefs = await _preferencesLoader();
       await _tokenStore.writePreferences(
@@ -207,7 +209,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
   Future<void> clear() async {
     _userUpdated = true;
     state = AlertsBulkState.empty;
-    final generation = _tokenStore.generation;
+    final generation = _ownerGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
       await _tokenStore.writePreferences(

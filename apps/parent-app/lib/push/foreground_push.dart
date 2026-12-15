@@ -72,6 +72,16 @@ Future<void> handleFcmNotificationTap(
   final epoch = target.epoch;
   final alertId = data['alertId']?.toString().trim();
   if (alertId != null && alertId.isNotEmpty) {
+    try {
+      final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
+      if (target.epoch != epoch) return;
+      if (alerts != null && !alerts.any((alert) => alert.id == alertId)) {
+        return;
+      }
+    } catch (_) {
+      if (target.epoch == epoch) target.recordAlertsFeedTap();
+      return;
+    }
     target.recordTap(alertId);
     return;
   }

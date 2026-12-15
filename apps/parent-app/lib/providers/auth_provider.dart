@@ -257,10 +257,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// #716: stores the token pair a password change hands back. The change revoked every earlier session,
   /// this device's included, so the old pair must be replaced before the next request.
-  Future<void> adoptSession(String token, String? refreshToken) async {
-    final generation = _api.sessionTokenStore.generation;
+  Future<void> adoptSession(
+    String token,
+    String? refreshToken, {
+    int? generation,
+  }) async {
+    final sessionGeneration = generation ?? _api.sessionTokenStore.generation;
     final stored = await _api.sessionTokenStore.writeSession(
-      generation,
+      sessionGeneration,
       token,
       refreshToken,
     );
@@ -270,7 +274,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     // a token was registered before, so no permission prompt can appear here.
     final push = _push;
     if (!_disposed &&
-        _api.sessionTokenStore.isCurrent(generation) &&
+        _api.sessionTokenStore.isCurrent(sessionGeneration) &&
         push != null &&
         push.registeredToken != null) {
       unawaited(push.register());
@@ -444,11 +448,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
       final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
       final preferences = await _sessionPreferences();
-      if (await isDifferentSessionIdentity(identity, preferences: preferences)) {
+      if (superseded()) return false;
+      final differentIdentity =
+          await isDifferentSessionIdentity(identity, preferences: preferences);
+      if (superseded()) return false;
+      if (differentIdentity) {
         await _api.sessionTokenStore.serialized(() async {
+          if (superseded()) return;
           await clearDifferentIdentityState(preferences: preferences);
           await recordLastSessionIdentity(identity, preferences: preferences);
         });
+        if (superseded()) return false;
         if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
           throw StateError('session_identity_activation_failed');
         }
@@ -457,7 +467,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return true;
         }
       } else {
-        await recordLastSessionIdentity(identity, preferences: preferences);
+        await _api.sessionTokenStore.serialized(() async {
+          if (superseded()) return;
+          await recordLastSessionIdentity(identity, preferences: preferences);
+        });
+        if (superseded()) return false;
       }
       _setState(session);
       unawaited(_fillDeviceTimezone(session));

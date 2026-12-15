@@ -335,6 +335,7 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await Future<void>.delayed(Duration.zero);
       }
+      await container.read(notificationLevelsProvider.notifier).load();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(kNotificationLevelsKey), isNull);
     });

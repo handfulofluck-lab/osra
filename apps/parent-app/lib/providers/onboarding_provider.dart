@@ -112,10 +112,12 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
     SessionTokenStore? tokenStore,
     Future<SharedPreferences> Function()? preferencesLoader,
   })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
         _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
         super(const OnboardingState());
 
   final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
   final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
@@ -228,7 +230,7 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       loaded: true,
     );
     _set(next);
-    final generation = _tokenStore.generation;
+    final generation = _ownerGeneration;
     try {
       final prefs = await _preferencesLoader();
       await _tokenStore.writePreferences(generation, () async {

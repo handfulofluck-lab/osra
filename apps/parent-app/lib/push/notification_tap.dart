@@ -34,6 +34,15 @@ class NotificationTapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void recordLocalTap(String? payload) {
+    final trimmed = payload?.trim();
+    if (trimmed == null) return;
+    final parts = trimmed.split(':');
+    if (parts.length != 3 || parts[0] != 'v1') return;
+    if (int.tryParse(parts[1]) != _epoch) return;
+    recordTap(parts[2]);
+  }
+
   /// Records a generic alert notification tap (e.g. shipping `{w: "1"}` wake with no
   /// single unambiguous alert id) so the router opens `/alerts` after authentication.
   void recordAlertsFeedTap() {

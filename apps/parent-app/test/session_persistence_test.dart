@@ -1,4 +1,5 @@
 import 'package:familyshield_parent/api/mfa_reset_store.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,6 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_history_test.dart' show MemoryEntries;
+
+class NoopMfaStore extends MfaResetStore {
+  const NoopMfaStore();
+
+  @override
+  Future<void> clear() async {}
+}
+
+class NoopHistory extends NotificationHistory {
+  NoopHistory(SharedPreferencesAsync storage) : super(storage: storage);
+
+  @override
+  Future<void> clear() async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -87,5 +102,36 @@ void main() {
       MfaResetStore.emailKey: 'a@example.test',
     });
     expect(await const MfaResetStore().read(), isNull);
+  });
+
+  test('a late MFA save remains bound to its originating generation', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SessionTokenStore();
+    final resume = MfaResetStore.withSession(store);
+    store.advanceGeneration();
+    await resume.save(requestId: 'request-a', email: 'a@example.test');
+    expect(await resume.read(), isNull);
+  });
+
+  test('strict cleanup rejects a surviving MFA record', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      MfaResetStore.recordKey: '{"requestId":"request-a","email":"a@example.test"}',
+    });
+    await expectLater(
+      clearDifferentIdentityState(mfaResetStore: const NoopMfaStore()),
+      throwsStateError,
+    );
+  });
+
+  test('strict cleanup rejects surviving notification history', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final entries = MemoryEntries();
+    entries.entries['push.presented.alert-a'] = 1;
+    await expectLater(
+      clearDifferentIdentityState(history: NoopHistory(entries)),
+      throwsStateError,
+    );
   });
 }

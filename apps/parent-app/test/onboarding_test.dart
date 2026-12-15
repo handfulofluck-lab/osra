@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/app.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
@@ -127,10 +128,24 @@ void main() {
     for (var i = 0; i < frames; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    if (find.byType(FamilyShieldApp).evaluate().isNotEmpty) {
+      router = ProviderScope.containerOf(
+              tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
+    }
+  }
+
+  Future<void> restoreMarkedSession() async {
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('server_url', 'http://testserver');
+    await prefs.setString(
+        'parent_last_session_identity_v1', 'http://testserver|par-1|fam-1');
   }
 
   Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
-    await tester.pumpWidget(ProviderScope(
+    await tester.pumpWidget(SessionScope(
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: const FamilyShieldApp(),
     ));
@@ -241,7 +256,7 @@ void main() {
     testWidgets('a completed setup with a stored session opens the dashboard',
         (tester) async {
       SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [deviceJson('dev-1', 'child-1')],
@@ -251,6 +266,8 @@ void main() {
 
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(currentPath(), '/');
+      await flush(tester);
+      await unmount(tester);
     });
   });
 
@@ -283,7 +300,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [],
@@ -307,7 +324,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
       await pumpApp(tester, api);
       await tester.pumpAndSettle();
@@ -325,7 +342,7 @@ void main() {
         kOnboardingStepKey: 'add_child',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
       await pumpApp(tester, api);
       await flush(tester);
@@ -347,7 +364,7 @@ void main() {
         kServerUrlKey: 'http://testserver',
         'setup_routine_owed:child-1': true,
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
       await pumpApp(tester, api);
       await flush(tester);
@@ -369,7 +386,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient({
         ...onboardingRoutes(
           children: [childJson('child-1', 'Alex')],
@@ -447,7 +464,7 @@ void main() {
       kOnboardingStepKey: 'pair',
       kOnboardingChildIdKey: 'child-1',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient(onboardingRoutes(
       children: [childJson('child-1', 'Alex')],
       devices: [],
@@ -502,7 +519,7 @@ void main() {
       kOnboardingChildIdKey: 'child-1',
       'setup_routine_owed:child-1': true,
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     var fail = true;
     final api = FakeApiClient({
       ...onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []),
@@ -714,13 +731,13 @@ void main() {
       };
     }
 
-    void p06Prefs() {
+    Future<void> p06Prefs() async {
       SharedPreferences.setMockInitialValues({
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'done',
         kOnboardingChildIdKey: 'child-1',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
     }
 
     Future<void> pumpStep(
@@ -729,7 +746,7 @@ void main() {
 
     testWidgets('only explicit grants turn rows green and Done stays gated',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -756,7 +773,7 @@ void main() {
     });
 
     testWidgets('all seven Play grants unlock Done', (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device()],
@@ -779,7 +796,7 @@ void main() {
     testWidgets(
         'Full lists eight required grants and waits for notification access',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -796,7 +813,7 @@ void main() {
     });
 
     testWidgets('all eight Full grants unlock Done', (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(flavour: 'full')],
@@ -809,7 +826,7 @@ void main() {
     testWidgets('unknown or differently-cased flavours never unlock Done',
         (tester) async {
       for (final flavour in ['bogus', 'FULL']) {
-        p06Prefs();
+        await p06Prefs();
         final api = FakeApiClient(onboardingRoutes(
           children: [childJson('child-1', 'Alex')],
           devices: [
@@ -827,7 +844,7 @@ void main() {
 
     testWidgets('Show me how opens the child-side instructions',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -850,7 +867,7 @@ void main() {
     });
 
     testWidgets('iPhone lists and counts only real iOS grants', (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(platform: 'ios')],
@@ -865,7 +882,7 @@ void main() {
     testWidgets(
         'multiple devices for one child do not guess which setup to complete',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(id: 'dev-old'), p06Device(id: 'dev-new')],
@@ -877,7 +894,7 @@ void main() {
 
     testWidgets('another child\'s device cannot complete this setup',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(childId: 'child-other')],
@@ -929,7 +946,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final routes = onboardingRoutes(
         children: [],
         devices: [],
@@ -976,7 +993,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       Map<String, dynamic>? sent;
       final routes = onboardingRoutes(
         children: [],
@@ -1040,7 +1057,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [],
@@ -1199,7 +1216,7 @@ void main() {
       kOnboardingCompleteKey: false,
       kOnboardingStepKey: 'add_child',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
     await pumpApp(tester, api);
     await tester.pumpAndSettle();
@@ -1225,7 +1242,7 @@ void main() {
       kOnboardingCompleteKey: false,
       kOnboardingStepKey: 'add_child',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient({
       ...onboardingRoutes(children: [], devices: []),
       'POST /v1/auth/logout': (_) => {'ok': true},
@@ -1272,6 +1289,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     preferences.complete(prefs);
     await pending;
+    await notifier.childAdded('late-child-a');
     expect(prefs.getString(kOnboardingStepKey), isNull);
     expect(prefs.getString(kOnboardingChildIdKey), isNull);
   });

@@ -223,7 +223,7 @@ class FlutterLocalNotifier implements LocalNotifier {
         ),
       ),
       onDidReceiveNotificationResponse: (response) {
-        notificationTapController.recordTap(response.payload);
+        notificationTapController.recordLocalTap(response.payload);
       },
     );
     _ready = true;
@@ -249,14 +249,14 @@ class FlutterLocalNotifier implements LocalNotifier {
           ),
         ),
         onDidReceiveNotificationResponse: (response) {
-          tapController.recordTap(response.payload);
+          tapController.recordLocalTap(response.payload);
         },
       );
       final launch = await p.getNotificationAppLaunchDetails();
       if (tapController.epoch == epoch &&
           launch != null &&
           launch.didNotificationLaunchApp) {
-        tapController.recordTap(launch.notificationResponse?.payload);
+        tapController.recordLocalTap(launch.notificationResponse?.payload);
       }
     } catch (_) {
       // Headless test environments or unsupported desktop platforms have no plugin channel.
@@ -271,7 +271,7 @@ class FlutterLocalNotifier implements LocalNotifier {
       title: alert.title,
       body: alert.body,
       notificationDetails: notificationDetailsFor(alert),
-      payload: alert.alertId,
+      payload: 'v1:${notificationTapController.epoch}:${alert.alertId}',
     );
   }
 

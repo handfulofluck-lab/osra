@@ -262,10 +262,12 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
     SessionTokenStore? tokenStore,
     Future<SharedPreferences> Function()? preferencesLoader,
   })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
         _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
         super(AlertsSeenState.empty);
 
   final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
   final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
@@ -292,7 +294,7 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   }
 
   Future<void> _persist(AlertsSeenState next) async {
-    final generation = _tokenStore.generation;
+    final generation = _ownerGeneration;
     try {
       final prefs = await _preferencesLoader();
       await _tokenStore.writePreferences(
@@ -387,7 +389,7 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   Future<void> clear() async {
     _userUpdated = true;
     state = AlertsSeenState.empty;
-    final generation = _tokenStore.generation;
+    final generation = _ownerGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
       await _tokenStore.writePreferences(

@@ -939,7 +939,11 @@ void main() {
 
     testWidgets('a crafted link cannot name the requester or hide Approve', (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: true,
+        'server_url': 'http://testserver',
+        'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      });
       final api = FakeApiClient(resetRoutes(
         pending: (_) => {
           'requests': [pendingRequest(requestId: 'req-9', name: 'Fatima', role: 'co-parent')],

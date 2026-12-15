@@ -29,6 +29,7 @@ const _accountPreferencePrefixes = [
 
 Future<void> clearDifferentIdentityState({
   NotificationHistory? history,
+  MfaResetStore? mfaResetStore,
   SharedPreferences? preferences,
 }) async {
   final prefs = preferences ?? await SharedPreferences.getInstance();
@@ -51,8 +52,8 @@ Future<void> clearDifferentIdentityState({
             _accountPreferencePrefixes.any((prefix) => key.startsWith(prefix)),
       );
   if (remaining.isNotEmpty) throw StateError('session_cleanup_failed');
-  await const MfaResetStore().clear();
-  await (history ?? NotificationHistory()).clear();
+  await (mfaResetStore ?? const MfaResetStore()).clearAndVerify();
+  await (history ?? NotificationHistory()).clearAndVerify();
 }
 
 Future<String?> readLastSessionIdentity({SharedPreferences? preferences}) async {
@@ -79,6 +80,26 @@ Future<bool> isDifferentSessionIdentity(
   String identity, {
   SharedPreferences? preferences,
 }) async {
-  final previous = await readLastSessionIdentity(preferences: preferences);
-  return previous != null && previous != identity;
+  final prefs = preferences ?? await SharedPreferences.getInstance();
+  final previous = await readLastSessionIdentity(preferences: prefs);
+  if (previous != null) return previous != identity;
+
+  if (prefs.getBool('onboarding_complete') == true) return true;
+  if ((prefs.getString('onboarding_child_id') ?? '').isNotEmpty) return true;
+  final step = prefs.getString('onboarding_step');
+  if (step != null && step != 'welcome' && step != 'sign_in') return true;
+  if (prefs.getBool('pairing_pending') == true) return true;
+  const accountKeys = {
+    'alerts_bulk_state_v1',
+    'alerts_seen_state_v1',
+    'notify.levels',
+    'push.shownAlertIds',
+  };
+  if (accountKeys.any(prefs.containsKey)) return true;
+  if (prefs.getKeys().any((key) =>
+      key.startsWith('setup_routine_card:') ||
+      key.startsWith('setup_routine_owed:'))) {
+    return true;
+  }
+  return await const MfaResetStore().read() != null;
 }

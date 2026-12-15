@@ -199,6 +199,7 @@ void main() {
   testWidgets('server change clears account state and preserves device preferences', (tester) async {
     SharedPreferences.setMockInitialValues({
       kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
       'onboarding_complete': true,
       'onboarding_child_id': 'child-a',
       'setup_routine_owed:child-a': true,
@@ -279,7 +280,11 @@ void main() {
   testWidgets(
       'the shipped router discards account A routes before account B renders',
       (tester) async {
-    SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
     var account = 'a@example.test';
     final api = FakeApiClient({
       ...standardRoutes(),

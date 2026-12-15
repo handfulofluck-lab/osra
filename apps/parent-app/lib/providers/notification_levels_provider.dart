@@ -298,8 +298,8 @@ Future<void> writeCachedNotificationLevels(Map<String, NotificationLevel> levels
 
 final notificationLevelsCacheWriterProvider = Provider<NotificationLevelsCacheWriter>((ref) {
   final store = ref.watch(sessionScopeControllerProvider).tokenStore;
+  final generation = store.generation;
   return (levels) async {
-    final generation = store.generation;
     final written = await store.writePreferences(
       generation,
       () => writeCachedNotificationLevels(levels),
@@ -325,15 +325,17 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
     required this.writeCache,
     SessionTokenStore? tokenStore,
   })  : _tokenStore = tokenStore,
+        _ownerGeneration = tokenStore?.generation,
         super(const NotificationLevelsState());
 
   final NotificationLevelsApi api;
   final NotificationLevelsCacheWriter writeCache;
   final SessionTokenStore? _tokenStore;
+  final int? _ownerGeneration;
 
   Future<void> load() async {
     state = state.copyWith(loading: true, loadFailed: false);
-    final generation = _tokenStore?.generation;
+    final generation = _ownerGeneration;
     try {
       final result = await api.fetch();
       if (generation != null && !_tokenStore!.isCurrent(generation)) return;
@@ -375,7 +377,7 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
   /// the screen can say so.
   Future<bool> setLevel(String category, NotificationLevel level) {
     if (state.isLocked(category)) return Future.value(false);
-    final generation = _tokenStore?.generation;
+    final generation = _ownerGeneration;
     final seq = ++_seq;
     _pending[category] = (seq: seq, level: level);
     state = state.copyWith(levels: {...state.levels, category: level});

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -511,4 +512,24 @@ void main() {
       }
     }
   }
+
+  test('stale routine writes cannot recreate card or owed state', () async {
+    final store = SessionTokenStore();
+    store.advanceGeneration();
+    final prefs = await SharedPreferences.getInstance();
+    await setSetupRoutineOwed(
+      'child-a',
+      true,
+      tokenStore: store,
+      generation: 0,
+    );
+    await setSetupRoutineCardPending(
+      'child-a',
+      true,
+      tokenStore: store,
+      generation: 0,
+    );
+    expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+    expect(prefs.getBool('setup_routine_card:child-a'), isNull);
+  });
 }

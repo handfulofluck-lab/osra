@@ -457,6 +457,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     preferences.complete(prefs);
     await pending;
+    await notifier.markRead([Alert.fromJson(_alert(id: 'late-account-a-alert'))]);
     expect(prefs.getString(kAlertsBulkStateKey), isNull);
   });
 

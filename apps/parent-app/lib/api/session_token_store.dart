@@ -30,14 +30,23 @@ Map<String, Object?>? _decodePair(String? raw) {
   }
 }
 
-Future<String?> readSessionAccessToken(FlutterSecureStorage storage) async {
+Future<String?> readSessionAccessToken(
+  FlutterSecureStorage storage, {
+  int? expectedGeneration,
+}) async {
   try {
     final raw = await storage.read(key: _sessionPairKey);
     if (raw != null) {
       final pair = _decodePair(raw);
-      if (pair == null || pair.isEmpty) return null;
+      if (pair == null ||
+          pair.isEmpty ||
+          (expectedGeneration != null &&
+              pair['generation'] != expectedGeneration)) {
+        return null;
+      }
       return pair['access'] as String?;
     }
+    if (expectedGeneration != null && expectedGeneration != 0) return null;
     return await storage.read(key: 'jwt');
   } catch (_) {
     return null;

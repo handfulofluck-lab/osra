@@ -129,4 +129,23 @@ void main() {
     expect(entries.entries.keys.where((key) => key.startsWith('push.presented.')), isEmpty);
     expect(entries.entries['parent_session_generation_v1'], 4);
   });
+
+  test('default storage strictly clears history without an async platform',
+      () async {
+    // Mutant: constructing SharedPreferencesAsync without this adapter throws
+    // before cleanup and leaves both presentation keys behind.
+    SharedPreferences.setMockInitialValues({
+      'push.presented.a': 1,
+      'push.presented.b': 2,
+      'parent_session_generation_v1': 4,
+    });
+
+    await NotificationHistory().clearAndVerify();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+        prefs.getKeys().where((key) => key.startsWith('push.presented.')),
+        isEmpty);
+    expect(prefs.getInt('parent_session_generation_v1'), 4);
+  });
 }

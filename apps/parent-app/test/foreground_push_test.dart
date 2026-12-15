@@ -301,6 +301,7 @@ void main() {
         extractData: (_) => const {'alertId': 'alert-ios-fg'},
         markAlertIdShown: (_) async {},
         tapController: tapController,
+        fetchAlertsForTap: () async => [_alert('alert-ios-tap-1')],
         runWake: () async => WakeOutcome.nothingNew,
       );
       addTearDown(() async => sub?.cancel());
@@ -364,6 +365,33 @@ void main() {
       openedController.add(const {'w': '1'});
       await Future<void>.delayed(Duration.zero);
       expect(tapController.consumePendingDestination(), '/alerts');
+    });
+
+    test('an FCM alert id must belong to the current account', () async {
+      final tapController = NotificationTapController();
+      await handleFcmNotificationTap(
+        const {'alertId': 'alert-a'},
+        controller: tapController,
+        fetchAlerts: () async => [_alert('alert-b')],
+      );
+      expect(tapController.pendingDestination, isNull);
+      await handleFcmNotificationTap(
+        const {'alertId': 'alert-b'},
+        controller: tapController,
+        fetchAlerts: () async => [_alert('alert-b')],
+      );
+      expect(tapController.pendingDestination, '/alerts/alert-b');
+    });
+
+    test('a local tap requires the current epoch tag', () {
+      final tapController = NotificationTapController();
+      tapController.recordLocalTap('v1:0:alert-a');
+      expect(tapController.pendingDestination, '/alerts/alert-a');
+      tapController.clear();
+      tapController.recordLocalTap('v1:0:alert-a');
+      expect(tapController.pendingDestination, isNull);
+      tapController.recordLocalTap('alert-a');
+      expect(tapController.pendingDestination, isNull);
     });
 
     test('a delayed notification resolution cannot repopulate a cleared session queue', () async {

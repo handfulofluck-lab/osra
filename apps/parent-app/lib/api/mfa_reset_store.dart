@@ -30,13 +30,15 @@ class MfaResetStore {
   const MfaResetStore([
     this._storage = const FlutterSecureStorage(),
     this._tokenStore,
+    this._ownerGeneration,
   ]);
 
-  const MfaResetStore.withSession(SessionTokenStore tokenStore)
-      : this(const FlutterSecureStorage(), tokenStore);
+  MfaResetStore.withSession(SessionTokenStore tokenStore)
+      : this(const FlutterSecureStorage(), tokenStore, tokenStore.generation);
 
   final FlutterSecureStorage _storage;
   final SessionTokenStore? _tokenStore;
+  final int? _ownerGeneration;
 
   static const requestIdKey = 'mfa_reset_request_id';
   static const emailKey = 'mfa_reset_email';
@@ -65,7 +67,7 @@ class MfaResetStore {
   Future<void> save({required String requestId, required String email}) async {
     if (requestId.isEmpty || email.isEmpty) return;
     final store = _tokenStore;
-    final generation = store?.generation;
+    final generation = _ownerGeneration ?? store?.generation;
     try {
       Future<void> write() async {
         await _storage.write(
@@ -85,7 +87,7 @@ class MfaResetStore {
 
   Future<void> clear() async {
     final store = _tokenStore;
-    final generation = store?.generation;
+    final generation = _ownerGeneration ?? store?.generation;
     try {
       Future<void> clear() async {
         await _storage.delete(key: recordKey);
@@ -98,5 +100,20 @@ class MfaResetStore {
         await clear();
       }
     } catch (_) {}
+  }
+
+  Future<void> clearAndVerify() async {
+    await clear();
+    try {
+      final record = await _storage.read(key: recordKey);
+      final requestId = await _storage.read(key: requestIdKey);
+      final email = await _storage.read(key: emailKey);
+      if (record != null || requestId != null || email != null) {
+        throw StateError('session_cleanup_failed');
+      }
+    } catch (e) {
+      if (e is StateError) rethrow;
+      throw StateError('session_cleanup_failed');
+    }
   }
 }

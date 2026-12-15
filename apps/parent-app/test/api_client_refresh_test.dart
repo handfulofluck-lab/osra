@@ -532,5 +532,32 @@ void main() {
       expect(await store.readRefresh(1), 'refresh-b');
     });
 
+    test('stale session adoption cannot write either token field', () async {
+      for (final refresh in ['late-refresh', null]) {
+        final store = SessionTokenStore();
+        final client = ApiClient(sessionTokenStore: store);
+        await store.writeSession(0, 'token-a', 'refresh-a');
+        store.advanceGeneration();
+        await expectLater(
+          client.storeSession('late-token', refresh, generation: 0),
+          throwsStateError,
+        );
+        expect(await store.readAccess(1), isNull);
+        expect(await store.readRefresh(1), isNull);
+      }
+    });
+    test('background access rejects a pair from the previous generation', () async {
+      const storage = FlutterSecureStorage();
+      final store = SessionTokenStore();
+      await store.writeSession(0, 'token-a', 'refresh-a');
+      expect(
+        await readSessionAccessToken(storage, expectedGeneration: 1),
+        isNull,
+      );
+      expect(
+        await readSessionAccessToken(storage, expectedGeneration: 0),
+        'token-a',
+      );
+    });
   });
 }

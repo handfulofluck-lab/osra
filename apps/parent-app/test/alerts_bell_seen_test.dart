@@ -280,6 +280,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       preferences.complete(prefs);
       await pending;
+      await notifier.markAcknowledged('late-account-a-alert');
       expect(prefs.getString(kAlertsSeenStateKey), isNull);
     });
   });
