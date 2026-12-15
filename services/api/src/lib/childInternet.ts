@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
+import { effectiveCommandStatus, toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
 
 const targetsSchema = z.array(z.object({
   deviceId: z.string(),
@@ -81,13 +81,48 @@ export async function latestChildInternet(childId: string) {
         type,
         device: { childId, pairedAt: { not: null } },
       },
-      select: { id: true, deviceId: true, type: true, status: true, expiresAt: true },
+      select: { id: true, deviceId: true, type: true, status: true, expiresAt: true, createdAt: true },
     }),
   ]);
   const deviceIds = new Set([...targetIds.keys(), ...devices.map(({ id }) => id)]);
   const connectedIds = new Set(devices.map(({ id }) => id));
   const byId = new Map(commands.map((command) => [command.id, command]));
   const now = Date.now();
+
+  // #969 A2: superseding is computed at read time, never written. One extra read covers only this
+  // child's still-paired target devices; "newer" means strictly later createdAt (no UUID ordering).
+  const pairedTargets = [...targetIds.entries()].flatMap(([deviceId, commandId]) => {
+    const command = connectedIds.has(deviceId) ? byId.get(commandId) : undefined;
+    if (!command || command.deviceId !== deviceId || command.type !== type || !(command.createdAt instanceof Date)) return [];
+    return [{ deviceId, command }];
+  });
+  const newerByDevice = new Map<string, (typeof commands)[number]>();
+  if (pairedTargets.length > 0) {
+    const newerRows = await prisma.deviceCommand.findMany({
+      where: {
+        device: { childId, pairedAt: { not: null } },
+        OR: pairedTargets.map(({ deviceId, command }) => ({
+          deviceId,
+          type: { in: ["pause_internet", "resume_internet"] },
+          createdAt: { gt: command.createdAt },
+        })),
+      },
+      select: { id: true, deviceId: true, type: true, status: true, expiresAt: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const targetByDevice = new Map(pairedTargets.map(({ deviceId, command }) => [deviceId, command] as const));
+    for (const candidate of newerRows) {
+      const target = targetByDevice.get(candidate.deviceId);
+      if (!target || !(candidate.createdAt instanceof Date)) continue;
+      if (candidate.createdAt.getTime() <= target.createdAt.getTime()) continue;
+      if (candidate.type !== "pause_internet" && candidate.type !== "resume_internet") continue;
+      const existing = newerByDevice.get(candidate.deviceId);
+      if (!existing || candidate.createdAt.getTime() > existing.createdAt.getTime()) {
+        newerByDevice.set(candidate.deviceId, candidate);
+      }
+    }
+  }
+
   return {
     paused: operation.desiredPaused,
     internetRequest: {
@@ -101,11 +136,19 @@ export async function latestChildInternet(childId: string) {
         if (!command || command.deviceId !== deviceId || command.type !== type) {
           return { deviceId, commandId, status: "unknown" };
         }
-        const expired = command.expiresAt.getTime() <= now;
-        const status = command.status === "pending" && expired ? "expired"
-          : command.status === "delivered" && expired ? "unconfirmed"
-          : command.status;
-        return { deviceId, commandId, status };
+        const status = effectiveCommandStatus(command.status, command.expiresAt, now);
+        const newer = newerByDevice.get(deviceId);
+        if (!newer) return { deviceId, commandId, status };
+        return {
+          deviceId,
+          commandId,
+          status,
+          supersededBy: {
+            commandId: newer.id,
+            type: newer.type,
+            status: effectiveCommandStatus(newer.status, newer.expiresAt, now),
+          },
+        };
       }),
     },
   };
