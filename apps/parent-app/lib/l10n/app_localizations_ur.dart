@@ -446,8 +446,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get pauseInternetBody => 'تعلیمی ایپس کام کرتی رہیں گی۔';
 
   @override
+  String get internetRetryPause =>
+      'تمام آلات کو دوبارہ روکنے کی درخواست بھیجیں';
+
+  @override
+  String get internetRetryResume =>
+      'تمام آلات کو دوبارہ بحالی کی درخواست بھیجیں';
+
+  @override
   String get resumeInternetBody =>
-      'تمام ایپس اور ویب سائٹس دوبارہ کام کریں گی۔';
+      'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
   @override
   String get pause => 'روکیں';

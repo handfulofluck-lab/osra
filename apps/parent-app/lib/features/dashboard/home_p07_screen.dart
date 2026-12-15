@@ -41,7 +41,7 @@ import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
 import 'child_location_row.dart';
-import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, openAddChildFlow;
+import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, internetRetryButton, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
 ///
@@ -1691,7 +1691,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildInternet(bool currentlyPaused) async {
-    if (_busyInternet) return;
+    if (_busyInternet || ref.read(internetPostingProvider(widget.child.id))) return;
     final l10n = context.l10n;
     setState(() => _busyInternet = true);
     try {
@@ -2000,7 +2000,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               iosInternetReady: iosInternetReady,
               hasDevices: lockableDevices.isNotEmpty,
               bonusBusy: _pendingBonusMinutes != null || _grantingBonus,
-              internetBusy: _busyInternet,
+              internetBusy: _busyInternet || ref.watch(internetPostingProvider(child.id)),
               internetPaused: internetPaused,
               lockBusy: _busyLock,
               isLocked: isLocked,
@@ -2040,6 +2040,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 ),
               ),
               InternetReceiptDetails(status: internetStatus, devices: devices),
+              if (!_busyInternet && internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: internetRetryButton(context, ref, child, internetStatus, devices),
+                ),
               if (internetStatus.state == InternetState.partial)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -2238,7 +2243,7 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 /// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
 /// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
 /// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
-@visibleForTesting
+/// The legacy dashboard uses the same capability rule for retries.
 bool deviceRunsControl(Device device, String feature) =>
     device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
 

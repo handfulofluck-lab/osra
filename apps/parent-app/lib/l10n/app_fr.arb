@@ -185,7 +185,9 @@
     }
   },
   "pauseInternetBody": "Les apps éducatives restent accessibles.",
-  "resumeInternetBody": "Toutes les apps et tous les sites sont à nouveau accessibles.",
+  "internetRetryPause": "Renvoyer la demande de pause à tous les appareils",
+  "internetRetryResume": "Renvoyer la demande de reprise à tous les appareils",
+  "resumeInternetBody": "Les règles définies pour les applications et les sites restent en vigueur.",
   "pause": "Mettre en pause",
   "resume": "Reprendre",
   "internetChangeFailed": "Impossible de changer l’accès à Internet. Vérifiez votre connexion et réessayez.",

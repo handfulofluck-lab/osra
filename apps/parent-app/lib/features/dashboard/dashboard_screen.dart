@@ -666,6 +666,28 @@ class InternetReceiptDetails extends StatelessWidget {
   }
 }
 
+/// Retry the original action across the child’s devices. An acknowledgement
+/// for an old request must never become a retry for the opposite action.
+Widget internetRetryButton(
+  BuildContext context,
+  WidgetRef ref,
+  Child child,
+  ChildInternetStatus status,
+  Iterable<Device> devices,
+) {
+  if (status.state != InternetState.partial ||
+      (status.requestId ?? '').isEmpty ||
+      !devices.any((d) => deviceRunsControl(d, 'pause_internet'))) {
+    return const SizedBox.shrink();
+  }
+  final l10n = context.l10n;
+  return TextButton(
+    key: ValueKey('retryInternet-${child.id}'),
+    onPressed: () => toggleInternetWithConfirm(context, ref, child, !status.paused, retry: status),
+    child: Text(status.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+  );
+}
+
 /// Shows the outcome of the latest child-wide pause or resume request.
 class InternetPill extends ConsumerWidget {
   final Child child;
@@ -687,7 +709,9 @@ class InternetPill extends ConsumerWidget {
     };
     final pill = InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => toggleInternetWithConfirm(context, ref, child, status.paused),
+      onTap: ref.watch(internetPostingProvider(child.id))
+          ? null
+          : () => toggleInternetWithConfirm(context, ref, child, status.paused),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.xs),
         decoration: BoxDecoration(
@@ -712,6 +736,7 @@ class InternetPill extends ConsumerWidget {
       children: [
         pill,
         InternetReceiptDetails(status: status, devices: devices),
+        internetRetryButton(context, ref, child, status, devices),
         if (status.state == InternetState.partial)
           TextButton(
             onPressed: () => context.push('/child/${child.id}/commands'),
@@ -724,21 +749,36 @@ class InternetPill extends ConsumerWidget {
 
 /// Family Link style confirm dialog for the internet pill; POSTs the toggle
 /// only on confirm.
-Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Child child, bool paused) async {
+Future<void> toggleInternetWithConfirm(
+  BuildContext context, WidgetRef ref, Child child, bool paused, {ChildInternetStatus? retry}
+) async {
   final l10n = context.l10n;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
       title: Text(paused ? l10n.resumeInternetTitle(child.displayName) : l10n.pauseInternetTitle(child.displayName)),
-      content: Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+        ],
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.cancel)),
         FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(paused ? l10n.resume : l10n.pause)),
       ],
     ),
   );
-  if (confirmed != true || !context.mounted) return;
+  if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
+  if (retry != null) {
+    final current = ref.read(childInternetStatusProvider(child.id));
+    if (current.isLoading || current.hasError ||
+        current.valueOrNull?.requestId != retry.requestId ||
+        current.valueOrNull?.action != retry.action) return;
+  }
   try {
     if (paused) {
       await resumeInternet(ref, child.id);

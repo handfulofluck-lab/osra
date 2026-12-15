@@ -858,10 +858,22 @@ abstract class AppLocalizations {
   /// **'Educational apps keep working.'**
   String get pauseInternetBody;
 
+  /// No description provided for @internetRetryPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again'**
+  String get internetRetryPause;
+
+  /// No description provided for @internetRetryResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again'**
+  String get internetRetryResume;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'All apps and sites work again.'**
+  /// **'Saved app and website rules still apply.'**
   String get resumeInternetBody;
 
   /// No description provided for @pause.

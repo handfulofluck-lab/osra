@@ -445,8 +445,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
 
   @override
+  String get internetRetryPause =>
+      'Duraklatma isteğini tüm cihazlara yeniden gönder';
+
+  @override
+  String get internetRetryResume =>
+      'Devam etme isteğini tüm cihazlara yeniden gönder';
+
+  @override
   String get resumeInternetBody =>
-      'Tüm uygulamalar ve siteler yeniden çalışır.';
+      'Kayıtlı uygulama ve site kuralları geçerliliğini korur.';
 
   @override
   String get pause => 'Duraklat';

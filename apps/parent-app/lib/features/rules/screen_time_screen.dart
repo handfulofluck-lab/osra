@@ -393,7 +393,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   OutlinedButton.icon(
                     key: const ValueKey('screenTimePause'),
                     style: buttonStyle,
-                    onPressed: _pausing ? null : () => _togglePause(paused),
+                    onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
+                        ? null
+                        : () => _togglePause(paused),
                     icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
                     label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
                   ),

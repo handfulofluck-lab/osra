@@ -1689,6 +1689,59 @@ void main() {
     });
   });
 
+  // Mutant: fixed-height receipt rows or a non-wrapping retry action clip
+  // a translated child-wide action before the parent can reach it.
+  for (final lang in ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur']) {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      for (final scale in [2.0, if (lang == 'en' || lang == 'ar') 1.0]) {
+        final label = 'receipt_${lang}_${mode.name}_${(scale * 100).round()}';
+        testWidgets('internet receipt layout $label', (tester) async {
+          final size = scale == 1 ? const Size(390, 844) : const Size(320, 568);
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final api = FakeApiClient({
+            ...p07Routes(familyMe: familyMeMixedDevices()),
+            'GET /v1/controls/children/child-1/status': (_) => {
+              'paused': false,
+              'internetRequest': {
+                'id': 'resume-1',
+                'action': 'resume',
+                'devices': [
+                  {'deviceId': 'dev-1', 'commandId': 'one', 'status': 'acked'},
+                  {'deviceId': 'dev-3', 'commandId': null, 'status': 'unknown'},
+                ],
+              },
+            },
+          });
+          await tester.pumpWidget(buildP07App(
+            api: api, size: size, locale: Locale(lang), themeMode: mode, textScale: scale,
+          ));
+          await flushHttp(tester);
+          await tester.pumpAndSettle();
+          final retry = find.byKey(const ValueKey('retryInternet-child-1'));
+          await tester.scrollUntilVisible(retry, 100, scrollable: homeVerticalScrollable());
+          await Scrollable.ensureVisible(tester.element(retry), alignment: 0.65);
+          await tester.pumpAndSettle();
+          expect(retry.hitTestable(), findsOneWidget);
+          expect(drainExceptions(tester), isEmpty, reason: label);
+          final dir = Platform.environment['OSRA_RECEIPT_FRAMES_DIR'];
+          if (dir != null && dir.isNotEmpty && (lang == 'en' || lang == 'ar')) {
+            final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frameBoundaryKey));
+            await tester.runAsync(() async {
+              final image = await boundary.toImage(pixelRatio: 1);
+              final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+              image.dispose();
+              Directory(dir).createSync(recursive: true);
+              File('$dir/$label.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+            });
+          }
+        });
+      }
+    }
+  }
+
   group('P-07 + P-07-RTL layout & Arabic Bureau compliance matrix', () {
     for (final locale in const [Locale('en'), Locale('ar')]) {
       for (final mode in const [ThemeMode.light, ThemeMode.dark]) {

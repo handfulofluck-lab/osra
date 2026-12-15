@@ -208,7 +208,9 @@
     }
   },
   "pauseInternetBody": "Educational apps keep working.",
-  "resumeInternetBody": "All apps and sites work again.",
+  "internetRetryPause": "Send pause to all devices again",
+  "internetRetryResume": "Send resume to all devices again",
+  "resumeInternetBody": "Saved app and website rules still apply.",
   "pause": "Pause",
   "resume": "Resume",
   "internetChangeFailed": "Couldn't change internet access. Check your connection and try again.",

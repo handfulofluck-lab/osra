@@ -449,8 +449,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
 
   @override
+  String get internetRetryPause =>
+      'Renvoyer la demande de pause à tous les appareils';
+
+  @override
+  String get internetRetryResume =>
+      'Renvoyer la demande de reprise à tous les appareils';
+
+  @override
   String get resumeInternetBody =>
-      'Toutes les apps et tous les sites sont à nouveau accessibles.';
+      'Les règles définies pour les applications et les sites restent en vigueur.';
 
   @override
   String get pause => 'Mettre en pause';

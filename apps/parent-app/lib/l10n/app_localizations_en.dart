@@ -444,7 +444,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseInternetBody => 'Educational apps keep working.';
 
   @override
-  String get resumeInternetBody => 'All apps and sites work again.';
+  String get internetRetryPause => 'Send pause to all devices again';
+
+  @override
+  String get internetRetryResume => 'Send resume to all devices again';
+
+  @override
+  String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
   String get pause => 'Pause';

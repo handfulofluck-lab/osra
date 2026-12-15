@@ -446,7 +446,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get pauseInternetBody => 'Apl pendidikan terus berfungsi.';
 
   @override
-  String get resumeInternetBody => 'Semua apl dan laman berfungsi semula.';
+  String get internetRetryPause =>
+      'Hantar semula permintaan jeda kepada semua peranti';
+
+  @override
+  String get internetRetryResume =>
+      'Hantar semula permintaan sambung semula kepada semua peranti';
+
+  @override
+  String get resumeInternetBody =>
+      'Peraturan aplikasi dan laman web yang disimpan masih berkuat kuasa.';
 
   @override
   String get pause => 'Henti sementara';

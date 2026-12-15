@@ -10,9 +10,16 @@ import 'auth_provider.dart';
 /// pause/resume POST is in flight (Feature #11).
 final _pauseOverridesProvider = StateProvider<Map<String, bool>>((ref) => const {});
 
+/// Share in-flight state across the dashboard and Screen Time. A queued
+/// request on the server can be reversed once the POST has completed.
+final internetPostingProvider = Provider.autoDispose.family<bool, String>((ref, childId) {
+  return ref.watch(_pauseOverridesProvider.select((m) => m.containsKey(childId)));
+});
+
 class ChildInternetStatus {
   const ChildInternetStatus({
     this.action,
+    this.requestId,
     this.receipts = const {},
     this.excludedDevices = const {},
     this.hasServerRequest = false,
@@ -47,6 +54,7 @@ class ChildInternetStatus {
       }
       return ChildInternetStatus(
         action: request['action'] as String,
+        requestId: request['id'] is String ? request['id'] as String : null,
         hasServerRequest: true,
         receipts: receipts,
         excludedDevices: excluded,
@@ -57,6 +65,7 @@ class ChildInternetStatus {
   }
 
   final String? action;
+  final String? requestId;
   final Map<String, String> receipts;
   final Set<String> excludedDevices;
   List<String> get deviceStatuses => receipts.values.toList(growable: false);
@@ -68,11 +77,13 @@ class ChildInternetStatus {
     final current = ids.toSet();
     return ChildInternetStatus(
       action: action,
+      requestId: requestId,
       hasServerRequest: true,
       receipts: {for (final id in current) id: receipts[id] ?? 'unknown'},
       excludedDevices: excludedDevices.intersection(current),
     );
   }
+
   final bool hasServerRequest;
 
   bool get paused => action == 'pause';
@@ -131,7 +142,7 @@ Future<void> _setPaused(WidgetRef ref, String childId, bool paused) async {
     rethrow;
   }
   overrides.update((m) => {...m}..remove(childId));
-  ref.invalidate(childInternetStatusProvider(childId));
+  if (ref.context.mounted) ref.invalidate(childInternetStatusProvider(childId));
 }
 
 /// Issue #437 A2: a pause/resume the server refused, with the original exception intact.

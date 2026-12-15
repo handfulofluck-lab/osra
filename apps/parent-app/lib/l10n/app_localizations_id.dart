@@ -445,8 +445,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
 
   @override
+  String get internetRetryPause =>
+      'Kirim ulang permintaan jeda ke semua perangkat';
+
+  @override
+  String get internetRetryResume =>
+      'Kirim ulang permintaan melanjutkan internet ke semua perangkat';
+
+  @override
   String get resumeInternetBody =>
-      'Semua aplikasi dan situs dapat digunakan kembali.';
+      'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
   @override
   String get pause => 'Jeda';
