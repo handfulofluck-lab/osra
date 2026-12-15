@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/children/child_detail_screen.dart' show AlertTile;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -33,6 +34,45 @@ void main() {
       routerConfig: router,
     );
   }
+
+  // #1905 mutant: an unguarded legacy swipe would also close the unseen third line.
+  testWidgets('gaming swipe sends the visible count and refreshes on conflict', (tester) async {
+    var count = 2;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (_) => {
+        'items': [
+          {
+            ...alertJson('g1', 'warning', 'gaming_chat', 'Chat', DateTime.now().toUtc()),
+            'attemptCount': count,
+            'acknowledged': false,
+          },
+        ],
+        'meta': {'total': 1, 'page': 1, 'limit': 20},
+      },
+      'POST /v1/alerts/g1/ack': (_) {
+        count = 3;
+        return const FakeHttpError(409, {'error': 'alert_changed'});
+      },
+    });
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => const AlertsScreen()),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: buildRouterApp(router: router),
+    ));
+    await tester.pumpAndSettle();
+    final row = find.byType(Dismissible);
+    await tester.drag(row, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/v1/alerts/g1/ack').single.body, {'seenCount': 2});
+    expect(find.text('Retry'), findsNothing);
+    expect(tester.widget<AlertTile>(find.descendant(of: row, matching: find.byType(AlertTile))).alert.attemptCount, 3);
+  });
 
   group('#936 notifications bell seen state', () {
     testWidgets(

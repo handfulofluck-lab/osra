@@ -1802,7 +1802,7 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                   onAck: () async {
                     await acknowledgeAlertOnServer(
                       ProviderScope.containerOf(context, listen: false),
-                      a.id,
+                      a,
                     );
                     _markOlderItemAcknowledged(a.id);
                   },
