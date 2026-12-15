@@ -2,7 +2,7 @@
 
 Status: proposed for #1912. The design and review are recorded on the issue: K31-Mac's design and revisions
 (`7723732023`, `7724015515`, `7724291395`), Codex's lending rule (`7724133228`) and Claude's conditional
-approval (`7724177155`). Revision 2 answers Codex's review on #1914 (`7724514898`). This ADR records that approval. It authorises no build, schema change, capability
+approval (`7724177155`). Revisions 2 and 3 answer Codex's reviews on #1914 (`7724514898`, `7724707867`). This ADR records that approval. It authorises no build, schema change, capability
 switch or deployment. Ahmed's privacy review is required before any persistent storage or transport ships.
 
 ## Context
@@ -81,6 +81,14 @@ enrollment and base URL, and cleared on unpair.
 `POST /v2/devices/{id}/activity` uses the same authentication as v1: a device token, the device's own row,
 and current consent.
 
+The request and reply below form one runnable synthetic pair:
+- The server time is `now = 2026-12-15T05:01:00.000Z`.
+- The lock-period ID was stored by an earlier request.
+- The third URL is one millisecond older than `now − 7d`.
+
+An ID that appears in a reply but was never submitted is a separate negative test (settlement matrix,
+fixture 10), not part of this example.
+
 ```json
 {
   "events": [
@@ -88,7 +96,9 @@ and current consent.
       "payload": { "host": "example.com", "blocked": false } },
     { "eventId": "4ef68229-8a67-4e83-af9c-261c54b0de7e", "ts": "2026-12-15T04:40:00.000Z", "type": "lock_period",
       "payload": { "startedAt": "2026-12-15T04:10:00.000Z", "endedAt": "2026-12-15T04:40:00.000Z",
-                   "attempts": 2, "mode": "locked" } }
+                   "attempts": 2, "mode": "locked" } },
+    { "eventId": "0c7d9a52-3b1e-4f6a-9d2c-8e5f4a1b7c30", "ts": "2026-12-08T05:00:59.999Z", "type": "url",
+      "payload": { "host": "example.org", "blocked": true } }
   ],
   "counters": { "seq": 17, "droppedUrl": 0, "droppedLock": 0, "expiredUrl": 3, "expiredLock": 0 }
 }
@@ -156,7 +166,8 @@ The reply is 200:
    - `ts > now + 300,000 ms` is `discarded`/`future`. So `ts = now + 5 min` is stored with that exact
      `ts`, and `ts = now + 5 min + 1 ms` is discarded. A phone clock more than 5 minutes fast therefore
      loses its v2 events rather than having them re-dated; v1 clamped them instead.
-   - Every other new ID is stored with its original `ts`.
+   - Every other new ID is stored with its original `ts` **only if the current policy allows it**.
+     `site_disabled` and `excluded` are terminal discards even when `ts` is in range.
    - A policy discard keeps no payload. Its receipt records only the outcome and reason.
 6. Raw `ActivityEvent` rows and every usage and web rollup are written for newly stored IDs only, on both
    the calendar and no-calendar paths, in the same transaction. The counter batch is applied in the same
@@ -292,8 +303,13 @@ clock change cannot defeat it:
   more than 7 days, so it is `discarded`/`stale` and never stored a second time.
 - This holds whatever the phone's clock does. A rolled-back clock can make the phone keep retrying, but
   each such retry is stale.
-- A discarded receipt that expires is harmless too. A replay is judged afresh, and a policy discard can
-  only be discarded again or turn stale.
+- These guarantees cover **stored events and `stale` discards**. A `discarded` decision of any other kind
+  is guaranteed only while its receipt lives (8 days). After the receipt expires, a replay is judged
+  afresh under the current clock and policy.
+  - Example: an event with `ts = S + 8d + 2h` is `future` at `S`. A replay at `S + 8d + 3h`, after
+    cleanup, is in range and can be stored.
+  - The same applies when the site-name policy changes. That is a first store, never a second, because
+    nothing was stored the first time.
 - For a phone with a steady clock, the window is also comfortable. Its last send is by
   `occurredAt + 7d − 60s`, which is at most about `S + 7d` (with `S ≥` the real occurrence time). That
   leaves about a day of margin on the 8-day receipt.
@@ -334,7 +350,7 @@ one outstanding batch.
 - Android visits and lock periods survive an outage only while two conditions hold:
   - each event is younger than `7d − 60s` on the phone's clock when it is finally sent, and the server
     still sees it as no more than 7 days old and no more than 5 minutes in the future;
-  - fewer than 2,000 URL rows and 500 lock rows pile up.
+  - at most 2,000 URL rows and at most 500 lock rows are queued at once.
 
   Anything beyond those limits is expired, evicted or discarded. The phone counts expiry and eviction as a
   gap and reports it. The server knows its own `stale` and `future` discards.
@@ -401,8 +417,12 @@ Added in revision 2:
     A mutant that clamps fails.
 19. **Expiry checked again before a send.** A row that expires during a backoff is not sent on the retry.
     It is counted as expired. A mutant that checks only at the start of a worker pass fails.
-20. **Replay of a discarded ID.** The reply is `discarded` with the original reason and no `storedTs`,
-    even after the site-name policy has changed.
+20. **Replay of a discarded ID.**
+    - While the receipt lives, the reply is `discarded` with the original reason and no `storedTs`, even
+      after the site-name policy has changed.
+    - After the receipt expires, the replay is judged under the current clock and policy. A `future`
+      discard whose `ts` is now in range is stored once.
+    - A `stale` discard stays `stale`.
 21. **A `retry` leaves no receipt.** The same ID in a later request is judged afresh and can be stored.
     A transaction failure after the receipt insert leaves no receipt.
 22. **Concurrent counters.** Two to eight parallel counters-only requests with the same `seq` against
