@@ -713,4 +713,192 @@ void main() {
     expect(prefs.getString('onboarding_child_id'), 'child-a');
     expect(prefs.getBool('setup_routine_owed:child-a'), isTrue);
   });
+
+  testWidgets(
+      'two failed cancellations on successive fresh login attempts keep B unpublished, then third succeeds',
+      (tester) async {
+    // Mutant: recording parent_last_session_identity before cancelNotifications
+    // makes attempt 2 skip the different-identity branch and authenticate B at generation 0.
+    const server = 'http://testserver';
+    const identityA = '$server|par-1|fam-1';
+    const identityB = '$server|parent-b|fam-b';
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: server,
+      'parent_last_session_identity_v1': identityA,
+    });
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'POST /v1/auth/login': (_) => {
+            'token': 'token-b',
+            'refreshToken': 'refresh-b',
+          },
+      'GET /v1/family/me': (_) => emptyFamilyB(),
+      'POST /v1/auth/logout': (_) => {'ok': true},
+    });
+    final sessionController =
+        SessionScopeController(tokenStore: api.sessionTokenStore);
+    var cancellations = 0;
+    var failCancellation = true;
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+          if (failCancellation) throw StateError('cancel failed');
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: const FamilyShieldApp(),
+    ));
+    await flush(tester);
+    ProviderContainer currentContainer() =>
+        ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)));
+    final containerA = currentContainer();
+    final publishedB = <AuthState>[];
+    containerA.listen(authProvider, (_, next) {
+      if (next.parent?.id == 'parent-b') publishedB.add(next);
+    });
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('parent_last_session_identity_v1'), identityA);
+
+    for (final attempt in [1, 2]) {
+      final login = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      await flush(tester);
+      await login;
+      await flush(tester);
+      expect(cancellations, attempt, reason: 'attempt $attempt');
+      expect(containerA.read(authProvider).isAuthenticated, isFalse,
+          reason: 'attempt $attempt');
+      expect(containerA.read(authProvider).parent, isNull,
+          reason: 'attempt $attempt');
+      expect(sessionController.generation, 0, reason: 'attempt $attempt');
+      expect(identical(currentContainer(), containerA), isTrue,
+          reason: 'attempt $attempt');
+      expect(prefs.getString('parent_last_session_identity_v1'), identityA,
+          reason: 'attempt $attempt');
+      expect(publishedB, isEmpty, reason: 'attempt $attempt');
+      expect(find.byType(DashboardScreen), findsNothing,
+          reason: 'attempt $attempt');
+    }
+
+    failCancellation = false;
+    final login3 = containerA
+        .read(authProvider.notifier)
+        .login('b@example.test', 'good-password');
+    await flush(tester);
+    await login3;
+    await flush(tester);
+    expect(cancellations, 3);
+    expect(sessionController.generation, 1);
+    expect(identical(currentContainer(), containerA), isFalse);
+    final containerB = currentContainer();
+    expect(containerB.read(authProvider).isAuthenticated, isTrue);
+    expect(containerB.read(authProvider).parent?.id, 'parent-b');
+    expect(prefs.getString('parent_last_session_identity_v1'), identityB);
+    expect(await api.sessionTokenStore.readAccess(1), 'token-b');
+  });
+
+  testWidgets(
+      'isolated server-change Undo controller closes before a suspended cancellation settles',
+      (tester) async {
+    // Mutant: removing closeUndoSnackBars() from ServerUrlNotifier.setServerUrl
+    // leaves this controller open (closed reason null) while cancellation is suspended.
+    const serverA = 'http://testserver';
+    const serverB = 'http://server-b';
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      kServerUrlKey: serverA,
+      'parent_last_session_identity_v1': '$serverA|par-1|fam-1',
+    });
+    final api = FakeApiClient(standardRoutes());
+    final sessionController =
+        SessionScopeController(tokenStore: api.sessionTokenStore);
+    await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+    final cancellationStarted = Completer<void>();
+    final finishCancellation = Completer<void>();
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          if (!cancellationStarted.isCompleted) cancellationStarted.complete();
+          await finishCancellation.future;
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: MaterialApp(
+        scaffoldMessengerKey: appMessengerKey,
+        home: const Scaffold(body: SizedBox.shrink()),
+      ),
+    ));
+    await flush(tester);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
+    container.read(serverUrlProvider);
+    await flush(tester);
+    await notificationTapController.recordLocalTap(
+      'v1:0:account-a-isolated-undo-alert',
+      fetchAlerts: () async => [
+        Alert.fromJson(alertJson(
+          'account-a-isolated-undo-alert',
+          'warning',
+          'sos',
+          'Account A alert',
+          DateTime.utc(2026, 12, 15),
+        )),
+      ],
+    );
+    expect(notificationTapController.pendingDestination,
+        '/alerts/account-a-isolated-undo-alert');
+    final controller = showUndoSnackBar(
+      appMessengerKey.currentState!,
+      message: 'Account A isolated undo',
+      undoLabel: 'Undo',
+      onUndo: () {},
+    );
+    SnackBarClosedReason? closedReason;
+    unawaited(controller.closed.then((reason) => closedReason = reason));
+    await tester.pump();
+    expect(find.text('Account A isolated undo'), findsOneWidget);
+
+    final changed = container
+        .read(serverUrlProvider.notifier)
+        .setServerUrl(serverB);
+    for (var i = 0; i < 20 && !cancellationStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await cancellationStarted.future;
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Account A isolated undo'), findsNothing,
+        reason: 'Undo closes before the cancellation future settles');
+    expect(closedReason, SnackBarClosedReason.remove);
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(sessionController.generation, 0,
+        reason: 'OS cancellation must finish before generation advancement');
+    expect(container.read(serverUrlProvider), serverA);
+    expect(api.raw.options.baseUrl, serverA);
+    expect(identical(
+        ProviderScope.containerOf(tester.element(find.byType(Scaffold))),
+        container), isTrue);
+
+    final failure = expectLater(changed, throwsStateError);
+    finishCancellation.completeError(StateError('cancel failed'));
+    await failure;
+    await flush(tester);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kServerUrlKey), serverA);
+    expect(container.read(serverUrlProvider), serverA);
+    expect(api.raw.options.baseUrl, serverA);
+    expect(sessionController.generation, 0);
+    expect(find.text('Account A isolated undo'), findsNothing);
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(await api.sessionTokenStore.readAccess(0), isNull);
+  });
 }

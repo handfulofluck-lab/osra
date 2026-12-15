@@ -460,16 +460,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
             isCurrent: () => !superseded(),
           );
           if (superseded()) return;
+        });
+        if (superseded()) return false;
+        notificationTapController.clear();
+        closeUndoSnackBars();
+        await _cancelNotifications();
+        if (superseded()) return false;
+        await _api.sessionTokenStore.serialized(() async {
+          if (superseded()) return;
           await recordLastSessionIdentity(identity, preferences: preferences);
         });
         if (superseded()) return false;
         if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
           throw StateError('session_identity_activation_failed');
         }
-        notificationTapController.clear();
-        closeUndoSnackBars();
-        await _cancelNotifications();
-        if (superseded()) return false;
         await _sessionScope.advance();
         return true;
       } else {
