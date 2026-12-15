@@ -428,7 +428,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'الأجهزة التي أكّدت الطلب: $done من $total';
+    return 'الأجهزة التي أكّدت الطلب: $done من $total';
   }
 
   @override
@@ -465,16 +465,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
 
   @override
-  String get internetRetryPause =>
-      'إعادة إرسال طلب إيقاف الإنترنت إلى جميع الأجهزة';
+  String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
 
   @override
-  String get internetRetryResume =>
-      'إعادة إرسال طلب استئناف الإنترنت إلى جميع الأجهزة';
+  String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
 
   @override
   String get resumeInternetBody =>
-      'تبقى قواعد التطبيقات والمواقع المحفوظة سارية.';
+      'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
   @override
   String get pause => 'إيقاف مؤقت';
