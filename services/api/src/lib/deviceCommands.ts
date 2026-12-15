@@ -17,6 +17,19 @@ import { wakeDeviceDetached } from "./push/notify.js";
  */
 
 export type CommandStatus = "pending" | "delivered" | "acked" | "failed" | "expired";
+export type EffectiveCommandStatus = CommandStatus | "unconfirmed";
+
+/**
+ * #969 A1: one read-time status mapping for every reader. Stored rows are never rewritten.
+ * At and after `expiresAt`, a pending command reads `expired` and a delivered one reads `unconfirmed`;
+ * every other status is reported as stored.
+ */
+export function effectiveCommandStatus(status: string, expiresAt: Date, now: number): EffectiveCommandStatus {
+  const expired = expiresAt.getTime() <= now;
+  if (status === "pending" && expired) return "expired";
+  if (status === "delivered" && expired) return "unconfirmed";
+  return status as EffectiveCommandStatus;
+}
 
 /** The wire shape agents receive. `type` and `payload` are the original contract; the rest is additive. */
 export interface DeviceCommandMessage {
@@ -421,11 +434,11 @@ export async function listDeviceCommands(deviceId: string, limit = 20) {
     take: Math.min(Math.max(limit, 1), 100),
   });
   const now = Date.now();
-  // Report expiry even before a drain has swept the row.
+  // Report expiry even before a drain has swept the row, through the same #969 mapping as the receipt.
   return rows.map((r) => ({
     ...r,
     // The row still proves the command was queued and what happened to it; the payload does not travel.
     payload: DEVICE_ONLY_PAYLOAD_TYPES.has(r.type) ? {} : r.payload,
-    status: r.status === "pending" && r.expiresAt.getTime() <= now ? "expired" : r.status,
+    status: effectiveCommandStatus(r.status, r.expiresAt, now),
   }));
 }

@@ -2402,3 +2402,18 @@ A build change logs `client_build_changed` (info) with `deviceId, app, flavour, 
 
 Tests: `services/api/test/device-build-history-1683-db.test.ts` (real Postgres, needs `OSRA_TEST_DATABASE_URL`),
 `device-build-1683.test.ts`, `client-versions-ops-1683.test.ts`.
+
+## Child-wide internet receipt status contract (#969)
+
+Run `pnpm --filter @familyshield/api exec vitest run test/child-internet-status-969.test.ts`. It checks
+the shared read-time mapping (`pending`/`delivered` at or after `expiresAt` → `expired`/`unconfirmed`) in
+both `latestChildInternet` and `listDeviceCommands`, read-time `supersededBy` for strictly later
+`pause_internet`/`resume_internet` commands on the same paired target (equal timestamps never supersede,
+removed/unpaired or unmatched devices stay `unknown`), the single extra read limited to the child's
+paired target devices, the exact expiry boundary and the single timestamp taken after the last awaited
+read, plus the older per-device command negative control. Related suites used locally alongside it:
+`controls.test.ts`, `commands.test.ts`, `devices.test.ts`, `command-status-item27.test.ts`.
+
+Local evidence note: on the Windows development host the focused suites passed; a full API suite
+attempt ended in a process exit 139 (segfault) with no assertion failure shown, so the full-suite
+evidence is the hosted CI `api` job on the PR.
