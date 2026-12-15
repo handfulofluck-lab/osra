@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import { controlsRoutes } from "../src/routes/controls.js";
 import { enqueueDeviceCommand } from "../src/lib/deviceCommands.js";
+import { wakeDeviceDetached } from "../src/lib/push/notify.js";
 import { authHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -107,7 +108,16 @@ const RETRY_BODY = { retryOf: { requestId: "op-1", generation: 1 } };
 describe("#969 conditional group retry and capability flags", () => {
   beforeEach(() => {
     resetPrismaMock();
+    // Freeze Date at T0 so fixed fixture expiries never age with the real clock; ordering tests
+    // set their own explicit times and afterEach restores real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+    vi.mocked(wakeDeviceDetached).mockClear();
+  });
+
+  afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it.each([
@@ -210,11 +220,11 @@ describe("#969 conditional group retry and capability flags", () => {
   });
 
   it.each(["/pause", "/pause-internet", "/resume", "/resume-internet"])(
-    "%s: stale retry returns 409 retry_stale with zero writes and no wakeup",
+    "%s: generation-only mismatch returns 409 retry_stale with zero writes and no wakeup",
     async (path) => {
       const paused = path.includes("pause");
       wire({
-        operation: operation({ id: "op-2", generation: 2, desiredPaused: !paused }),
+        operation: operation({ id: "op-1", generation: 2, desiredPaused: paused }),
         targetCommands: [target({ type: paused ? "pause_internet" : "resume_internet" })],
       });
       const app = await buildApp();
@@ -229,6 +239,73 @@ describe("#969 conditional group retry and capability flags", () => {
         expect(res.json()).toEqual({ error: "retry_stale" });
         expect(prismaMock.deviceCommand.createManyAndReturn).not.toHaveBeenCalled();
         expect(prismaMock.childInternetOperation.upsert).not.toHaveBeenCalled();
+        expect(wakeDeviceDetached).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it.each([
+    ["ID-only mismatch with matching action", { operation: operation({ id: "op-2", generation: 1, desiredPaused: true }), path: "/pause", body: { retryOf: { requestId: "op-1", generation: 1 } } }],
+    ["generation-only mismatch", { operation: operation({ id: "op-1", generation: 2, desiredPaused: true }), path: "/pause", body: { retryOf: { requestId: "op-1", generation: 1 } } }],
+    ["wrong action with matching ID and generation", { operation: operation({ id: "op-1", generation: 1, desiredPaused: true }), path: "/resume", body: { retryOf: { requestId: "op-1", generation: 1 } } }],
+  ])("stale alias: %s returns 409 with zero writes and zero wake calls", async (_label, spec: any) => {
+    wire({
+      operation: spec.operation,
+      targetCommands: [target({ type: spec.path.includes("resume") ? "resume_internet" : "pause_internet" })],
+    });
+    const app = await buildApp();
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: `/v1/controls/children/child-1${spec.path}`,
+        headers: authHeader(app),
+        payload: spec.body,
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "retry_stale" });
+      expect(prismaMock.deviceCommand.createManyAndReturn).not.toHaveBeenCalled();
+      expect(prismaMock.childInternetOperation.upsert).not.toHaveBeenCalled();
+      expect(wakeDeviceDetached).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    { stored: "delivered", expiredStatus: "unconfirmed" },
+    { stored: "pending", expiredStatus: "expired" },
+  ])(
+    "retry eligibility transitions exactly at expiry for $stored -> $expiredStatus with new generation on success",
+    async ({ stored }) => {
+      const expiresAt = at(60_000);
+      wire({
+        operation: operation(),
+        targetCommands: [target({ status: stored, expiresAt })],
+      });
+      const app = await buildApp();
+      try {
+        vi.setSystemTime(expiresAt.getTime() - 1);
+        const before = await app.inject({
+          method: "POST",
+          url: "/v1/controls/children/child-1/pause",
+          headers: authHeader(app),
+          payload: RETRY_BODY,
+        });
+        expect(before.statusCode).toBe(409);
+        expect(wakeDeviceDetached).not.toHaveBeenCalled();
+
+        vi.setSystemTime(expiresAt.getTime());
+        const atExpiry = await app.inject({
+          method: "POST",
+          url: "/v1/controls/children/child-1/pause",
+          headers: authHeader(app),
+          payload: RETRY_BODY,
+        });
+        expect(atExpiry.statusCode).toBe(200);
+        expect(atExpiry.json()).toMatchObject({ retryChecked: true, generation: 2 });
+        expect(prismaMock.deviceCommand.createManyAndReturn).toHaveBeenCalledTimes(1);
       } finally {
         await app.close();
       }
