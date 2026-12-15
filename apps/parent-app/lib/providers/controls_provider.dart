@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/children/internet_state.dart';
@@ -69,6 +70,23 @@ class ChildInternetStatus {
   final Map<String, String> receipts;
   final Set<String> excludedDevices;
   List<String> get deviceStatuses => receipts.values.toList(growable: false);
+
+  // The server retains removed targets as unknown. An excluded device is
+  // paired but has no command in this request. Compare both sets separately.
+  Set<String> get _knownTargets => {
+    for (final row in receipts.entries)
+      if (row.value != 'unknown') row.key,
+  };
+
+  /// Compare the dialog's visible scope to both independently refreshed lists.
+  /// Neither the request ID nor the number of devices identifies that scope.
+  bool canRepeatOn(ChildInternetStatus latest, Set<String> paired) =>
+      requestId != null && requestId == latest.requestId && action == latest.action &&
+      setEquals(receipts.keys.toSet(), paired) &&
+      latest.receipts.keys.toSet().containsAll(paired) &&
+      setEquals(excludedDevices, latest.excludedDevices) &&
+      setEquals(_knownTargets, latest._knownTargets) &&
+      latest.forDevices(paired).state == InternetState.partial;
 
   // The family and command responses can arrive in either order. Never grant
   // a newly paired device an older device's receipt or count removed targets.

@@ -1406,6 +1406,14 @@ that the older confirmation sends nothing. A child with no eligible device gets 
 Confirm during an in-flight status refresh. The same request sends once after the response,
 a newer request sends nothing, and a failed refresh reports the error without sending.
 In `internet_pill_current_request_test.dart`, check the live label and tap on the same node.
+Run `flutter test test/internet_pill_current_request_test.dart --plain-name "retry roster"`
+from `apps/parent-app`. For pause and resume, keep the request ID fixed. Add, remove, replace or
+exclude a device while the dialog is open. Also try updating the family before the receipt and
+having all devices confirm before retry. Each case must send zero requests to change the control
+and show no new progress or success message. Reordering the same devices must send the original
+action once. Removing the membership checks must fail the changed-device tests. This UI check
+covers what Home can see before sending. A concurrent change after that read still needs a
+conditional check by the server.
 With no realtime updates, a pending request refreshes after 15, 30, 60, 120 and 240 seconds,
 then every five minutes. A new request starts at 15 seconds and a terminal result stops polling.
 From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the

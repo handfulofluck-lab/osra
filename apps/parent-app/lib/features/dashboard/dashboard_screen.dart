@@ -782,11 +782,16 @@ Future<void> toggleInternetWithConfirm(
   if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
   try {
     if (retry != null) {
-      // A refresh can start while the dialog is open. Wait for that result
-      // instead of silently dropping confirmation or replaying stale state.
-      final current = await ref.read(childInternetStatusProvider(child.id).future);
-      if (!context.mounted || ref.read(internetPostingProvider(child.id)) ||
-          current.requestId != retry.requestId || current.action != retry.action) return;
+      // Join an active read or check again even if no live update arrived.
+      final provider = childInternetStatusProvider(child.id);
+      final current = await (ref.read(provider).isLoading
+          ? ref.read(provider.future)
+          : ref.refresh(provider.future));
+      if (!context.mounted || ref.read(internetPostingProvider(child.id))) return;
+      final family = ref.exists(familyProvider) ? ref.read(familyProvider) : null;
+      if (family != null && (family.isLoading || !family.hasValue || family.hasError)) return;
+      final paired = family?.requireValue.devicesFor(child.id).map((device) => device.id).toSet();
+      if (!retry.canRepeatOn(current, paired ?? retry.receipts.keys.toSet())) return;
     }
     if (paused) {
       await resumeInternet(ref, child.id);

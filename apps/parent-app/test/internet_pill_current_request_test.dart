@@ -5,6 +5,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/controls_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,72 @@ void main() {
       child: localizedTestApp(Scaffold(body: InternetPill(child: child, devices: devices)), theme: AppTheme.light),
     ));
     await tester.pumpAndSettle();
+  }
+
+  // Mutants: compare just the request/action, count devices instead of
+  // matching IDs, trust a cached receipt, or ignore changed exclusions.
+  for (final action in ['pause', 'resume']) {
+    for (final change in ['add', 'remove', 'swap', 'exclude', 'family first', 'confirmed', 'reorder']) {
+      testWidgets('retry roster / $action / $change', (tester) async {
+        var changed = false;
+        final api = FakeApiClient({
+          'GET /v1/family/me': (_) => {
+            'devices': [
+              for (final id in changed ? ['one', 'three'] : ['one', 'two'])
+                {'id': id, 'childId': child.id, 'platform': 'android', 'model': id},
+            ],
+          },
+          'GET $route/status': (_) {
+            final removed = changed && (change == 'remove' || change == 'swap');
+            final excluded = changed && change == 'exclude';
+            final done = changed && change == 'confirmed';
+            final rows = [
+              {'deviceId': 'one', 'commandId': 'c1', 'status': done ? 'acked' : 'failed'},
+              {
+                'deviceId': 'two',
+                'commandId': excluded ? null : 'c2',
+                'status': removed || change == 'exclude' ? 'unknown' : (done ? 'acked' : 'expired'),
+              },
+              if (changed && (change == 'add' || change == 'swap'))
+                {'deviceId': 'three', 'commandId': null, 'status': 'unknown'},
+            ];
+            return {
+              'internetRequest': {
+                'id': 'r1',
+                'action': action,
+                'devices': changed && change == 'reorder' ? rows.reversed.toList() : rows,
+              },
+            };
+          },
+          'POST $route/$action': (_) => {'ok': true},
+        });
+        await showPill(tester, api);
+        final retry = find.byKey(const ValueKey('retryInternet-child-1'));
+        final scope = ProviderScope.containerOf(tester.element(retry), listen: false);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        changed = true;
+        if (change == 'family first') {
+          scope.read(familyProvider);
+          await tester.pumpAndSettle();
+          final devices = scope.read(familyProvider).requireValue.devicesFor(child.id);
+          expect(devices.map((device) => device.id), ['one', 'three']);
+        }
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+        final posts = api.requests.where((request) => request.method == 'POST');
+        if (change == 'reorder') {
+          expect(posts.map((request) => request.path), ['$route/$action']);
+        } else {
+          expect(posts, isEmpty);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(find.text('Pausing internet…'), findsNothing);
+          expect(find.text('Resuming internet…'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   // Mutants: drop a confirmed retry during a refresh, use the stale value
