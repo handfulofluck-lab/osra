@@ -2417,3 +2417,18 @@ read, plus the older per-device command negative control. Related suites used lo
 Local evidence note: on the Windows development host the focused suites passed; a full API suite
 attempt ended in a process exit 139 (segfault) with no assertion failure shown, so the full-suite
 evidence is the hosted CI `api` job on the PR.
+
+### Conditional group retry write follow-up (#969)
+
+Run `pnpm --filter @familyshield/api exec vitest run test/child-internet-retry-969.test.ts` for the
+route/unit rows (400 malformed `retryOf`, 409 `retry_stale` across all four pause/resume aliases, the
+eligibility matrix, `retryChecked` response, flag-gated `conditionalRetry: 1`, reject-all switch and
+group/per-device timestamps). With a dedicated loopback `OSRA_TEST_DATABASE_URL` and
+`OSRA_REQUIRE_DATABASE_TESTS=1`, run `test/child-internet-retry-969-db.test.ts` for the synthetic
+PostgreSQL rows: strictly increasing group/per-device timestamps with a backwards clock, a retry
+serialized behind the child row lock while the roster changes (stale, no rows), a per-device enqueue
+that refuses after unpair while waiting, and reject-all writing nothing. The database suite creates
+and drops its own schema. Rollout: turn `INTERNET_CONDITIONAL_RETRY_ADVERTISE=1` on only after every
+API task runs the enforcing build; `INTERNET_CONDITIONAL_RETRY_REJECT_ALL=1` is the emergency 409
+switch to turn on before turning advertisement off. Both flags are classified in
+`scripts/check-production-taskdef.mjs` (`"0"`/`"1"`, absent = off).
