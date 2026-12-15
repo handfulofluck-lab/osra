@@ -7,6 +7,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/push/foreground_push.dart';
 import 'package:familyshield_parent/push/notification_tap.dart';
 
 /// Issue #1056, the wiring rows. `AlertsBadgeRefresh` is tested on its own in `alerts_badge_refresh_test.dart`;
@@ -133,7 +134,7 @@ void main() {
         reason: 'mutant: omitting alertsProvider from badge refresh leaves child alerts stale on push wake',
       );
 
-      notificationTapController.recordAlertsFeedTap();
+      recordFcmNotificationTap(const {'w': '1'}, notificationTapController);
       await tester.pump(const Duration(milliseconds: 10));
       expect(
         childAlertReads,

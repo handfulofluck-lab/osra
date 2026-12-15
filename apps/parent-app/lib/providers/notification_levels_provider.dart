@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/permission_errors.dart' show logParentError;
+import '../api/session_token_store.dart';
+import '../core/session_scope.dart';
 import 'auth_provider.dart';
 
 /// Settings > Notifications: how this parent's phone tells them about each alert category.
@@ -294,31 +296,49 @@ Future<void> writeCachedNotificationLevels(Map<String, NotificationLevel> levels
   }
 }
 
-final notificationLevelsCacheWriterProvider = Provider<NotificationLevelsCacheWriter>((ref) => (levels) async {
-      await writeCachedNotificationLevels(levels);
-      ref.read(notificationLevelsCacheRevisionProvider.notifier).state++;
-    });
+final notificationLevelsCacheWriterProvider = Provider<NotificationLevelsCacheWriter>((ref) {
+  final store = ref.watch(sessionScopeControllerProvider).tokenStore;
+  final generation = store.generation;
+  return (levels) async {
+    final written = await store.writePreferences(
+      generation,
+      () => writeCachedNotificationLevels(levels),
+    );
+    if (written) ref.read(notificationLevelsCacheRevisionProvider.notifier).state++;
+  };
+});
 
 final notificationLevelsProvider =
     StateNotifierProvider.autoDispose<NotificationLevelsNotifier, NotificationLevelsState>((ref) {
   final notifier = NotificationLevelsNotifier(
     api: ref.watch(notificationLevelsApiProvider),
     writeCache: ref.watch(notificationLevelsCacheWriterProvider),
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
   );
   notifier.load();
   return notifier;
 });
 
 class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> {
-  NotificationLevelsNotifier({required this.api, required this.writeCache}) : super(const NotificationLevelsState());
+  NotificationLevelsNotifier({
+    required this.api,
+    required this.writeCache,
+    SessionTokenStore? tokenStore,
+  })  : _tokenStore = tokenStore,
+        _ownerGeneration = tokenStore?.generation,
+        super(const NotificationLevelsState());
 
   final NotificationLevelsApi api;
   final NotificationLevelsCacheWriter writeCache;
+  final SessionTokenStore? _tokenStore;
+  final int? _ownerGeneration;
 
   Future<void> load() async {
     state = state.copyWith(loading: true, loadFailed: false);
+    final generation = _ownerGeneration;
     try {
       final result = await api.fetch();
+      if (generation != null && !_tokenStore!.isCurrent(generation)) return;
       _confirmed = result.levels;
       await writeCache(result.levels);
       if (!mounted) return;
@@ -357,6 +377,7 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
   /// the screen can say so.
   Future<bool> setLevel(String category, NotificationLevel level) {
     if (state.isLocked(category)) return Future.value(false);
+    final generation = _ownerGeneration;
     final seq = ++_seq;
     _pending[category] = (seq: seq, level: level);
     state = state.copyWith(levels: {...state.levels, category: level});
@@ -365,6 +386,10 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
     _saveQueue = _saveQueue.then((_) async {
       try {
         final saved = await api.save(category, level);
+        if (generation != null && !_tokenStore!.isCurrent(generation)) {
+          result.complete(false);
+          return;
+        }
         if (_pending[category]?.seq == seq) _pending.remove(category);
         _confirmed = saved;
         // Cache first: the parent may already have left the screen (autoDispose), and the Settings row and a
