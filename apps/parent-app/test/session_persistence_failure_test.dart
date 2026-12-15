@@ -4,6 +4,7 @@ import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/main.dart' as parent;
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -160,6 +161,35 @@ Map<String, dynamic> emptyFamilyB() => {
       'devices': <dynamic>[],
     };
 
+
+class _GenerationFaults {
+  bool failPendingWrite = false;
+  bool failNextCommit = false;
+}
+
+class _MemoryGenerationPreferences implements SharedPreferencesAsync {
+  final Map<String, Object?> entries = {};
+  final faults = _GenerationFaults();
+
+  @override
+  Future<int?> getInt(String key) async => entries[key] as int?;
+
+  @override
+  Future<void> setInt(String key, int value) async {
+    if (key == kSessionGenerationPendingPreferenceKey &&
+        faults.failPendingWrite) {
+      throw StateError('session_generation_pending_write_failed');
+    }
+    if (key == kSessionGenerationPreferenceKey && faults.failNextCommit) {
+      faults.failNextCommit = false;
+      throw StateError('session_generation_commit_failed');
+    }
+    entries[key] = value;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FaultingActivationStore extends SessionTokenStore {
   bool failRebind = false;
@@ -889,4 +919,282 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  for (final failure in ['rebind', 'advance']) {
+    testWidgets(
+        'unmarked upgraded A: failed $failure keeps B out of the old container and retry advances in a fresh one',
+        (tester) async {
+      // Mutant: rolling back to a removed marker when there was no previous
+      // identity lets retry take the same-account branch in A's container at gen 0.
+      const server = 'http://testserver';
+      const identityB = '$server|parent-b|fam-b';
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'onboarding_complete': true,
+        kServerUrlKey: server,
+      });
+      final store = _FaultingActivationStore();
+      if (failure == 'rebind') {
+        store.failRebind = true;
+      } else {
+        store.failAdvance = true;
+      }
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'POST /v1/auth/login': (_) => {
+              'token': 'token-b',
+              'refreshToken': 'refresh-b',
+            },
+        'GET /v1/family/me': (_) => emptyFamilyB(),
+        'POST /v1/auth/logout': (_) => {'ok': true},
+      }, tokenStore: store);
+      final sessionController = SessionScopeController(tokenStore: store);
+      var cancellations = 0;
+      late ProviderContainer current;
+      await tester.pumpWidget(SessionScope(
+        controller: sessionController,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            cancellations++;
+          }),
+        ],
+        child: Consumer(builder: (context, ref, _) {
+          current = ProviderScope.containerOf(context);
+          ref.watch(authProvider);
+          return const SizedBox.shrink();
+        }),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final containerA = current;
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), isNull);
+
+      final first = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await first;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(cancellations, 1, reason: failure);
+      expect(containerA.read(authProvider).isAuthenticated, isFalse,
+          reason: failure);
+      expect(containerA.read(authProvider).parent, isNull, reason: failure);
+      expect(sessionController.generation, 0, reason: failure);
+      expect(identical(current, containerA), isTrue, reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), isNotNull,
+          reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), isNot(identityB),
+          reason: failure);
+
+      store.failRebind = false;
+      store.failAdvance = false;
+      final retry = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await retry;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(cancellations, 2, reason: failure);
+      expect(sessionController.generation, 1, reason: failure);
+      expect(identical(current, containerA), isFalse, reason: failure);
+      expect(current.read(authProvider).isAuthenticated, isTrue,
+          reason: failure);
+      expect(current.read(authProvider).parent?.id, 'parent-b',
+          reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityB,
+          reason: failure);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final failure in ['pending', 'commit']) {
+    testWidgets(
+        'real $failure preference write failure leaves a responsive sign-in screen and retry advances in a fresh container',
+        (tester) async {
+      // Mutant: skipping the error state when the failed advance already
+      // superseded the request leaves authProvider loading forever; identity
+      // rollback without the sentinel lets retry reuse A's container at gen 0.
+      const server = 'http://testserver';
+      const identityA = '$server|par-1|fam-1';
+      const identityB = '$server|parent-b|fam-b';
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'onboarding_complete': true,
+        kServerUrlKey: server,
+        kLastSessionIdentityPreferenceKey: identityA,
+      });
+      final generationPrefs = _MemoryGenerationPreferences();
+      if (failure == 'pending') {
+        generationPrefs.faults.failPendingWrite = true;
+      } else {
+        generationPrefs.faults.failNextCommit = true;
+      }
+      final store = SessionTokenStore(preferences: generationPrefs);
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'POST /v1/auth/login': (_) => {
+              'token': 'token-b',
+              'refreshToken': 'refresh-b',
+            },
+        'GET /v1/family/me': (_) => emptyFamilyB(),
+        'POST /v1/auth/logout': (_) => {'ok': true},
+      }, tokenStore: store);
+      final sessionController = SessionScopeController(tokenStore: store);
+      var cancellations = 0;
+      await tester.pumpWidget(SessionScope(
+        controller: sessionController,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            cancellations++;
+          }),
+        ],
+        child: localizedTestApp(
+          const LoginScreen(debug: true, builtIn: ''),
+        ),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final containerA = ProviderScope.containerOf(
+          tester.element(find.byType(LoginScreen)));
+      final prefs = await SharedPreferences.getInstance();
+      final first = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await first;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final failedAuth = containerA.read(authProvider);
+      expect(cancellations, 1, reason: failure);
+      expect(failedAuth.isAuthenticated, isFalse, reason: failure);
+      expect(failedAuth.parent, isNull, reason: failure);
+      expect(failedAuth.loading, isFalse, reason: failure);
+      expect(failedAuth.error, 'unexpected_error', reason: failure);
+      expect(sessionController.generation, 1, reason: failure);
+      expect(
+          identical(
+              ProviderScope.containerOf(
+                  tester.element(find.byType(LoginScreen))),
+              containerA),
+          isTrue,
+          reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityA,
+          reason: failure);
+      final signIn = find.widgetWithText(FilledButton, 'Sign in');
+      expect(tester.widget<FilledButton>(signIn).onPressed, isNotNull,
+          reason: '$failure must leave the sign-in action responsive');
+
+      generationPrefs.faults.failPendingWrite = false;
+      generationPrefs.faults.failNextCommit = false;
+      final retry = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await retry;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final containerB = ProviderScope.containerOf(
+          tester.element(find.byType(LoginScreen)));
+      expect(cancellations, 2, reason: failure);
+      expect(identical(containerB, containerA), isFalse, reason: failure);
+      expect(containerB.read(authProvider).isAuthenticated, isTrue,
+          reason: failure);
+      expect(containerB.read(authProvider).parent?.id, 'parent-b',
+          reason: failure);
+      expect(sessionController.generation, 2, reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityB,
+          reason: failure);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets(
+      'real commit-write failure leaves pending markers that restart recovery rolls forward signed out',
+      (tester) async {
+    // Mutant: leave pending=1 and committed=0 committed without roll-forward;
+    // the restarted app must not stay wedged or expose B's credentials.
+    const server = 'http://testserver';
+    const identityA = '$server|par-1|fam-1';
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'onboarding_complete': true,
+      kServerUrlKey: server,
+      kLastSessionIdentityPreferenceKey: identityA,
+    });
+    final generationPrefs = _MemoryGenerationPreferences()
+      ..faults.failNextCommit = true;
+    final store = SessionTokenStore(preferences: generationPrefs);
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'POST /v1/auth/login': (_) => {
+            'token': 'token-b',
+            'refreshToken': 'refresh-b',
+          },
+      'GET /v1/family/me': (_) => emptyFamilyB(),
+      'POST /v1/auth/logout': (_) => {'ok': true},
+    }, tokenStore: store);
+    final sessionController = SessionScopeController(tokenStore: store);
+    late ProviderContainer current;
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+      ],
+      child: Consumer(builder: (context, ref, _) {
+        current = ProviderScope.containerOf(context);
+        ref.watch(authProvider);
+        return const SizedBox.shrink();
+      }),
+    ));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    final first = current
+        .read(authProvider.notifier)
+        .login('b@example.test', 'good-password');
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await first;
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(current.read(authProvider).loading, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityA);
+    expect(generationPrefs.entries[kSessionGenerationPendingPreferenceKey], 1);
+    expect(generationPrefs.entries[kSessionGenerationPreferenceKey], isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final restartedStore = SessionTokenStore(preferences: generationPrefs);
+    await parent.restoreStartupSession(
+      restartedStore,
+      cancelNotifications: () async {},
+    );
+    expect(restartedStore.generation, 1);
+    expect(generationPrefs.entries[kSessionGenerationPreferenceKey], 1);
+    expect(generationPrefs.entries[kSessionGenerationPendingPreferenceKey], 1);
+    expect(await restartedStore.readAccess(1), isNull);
+    expect(await restartedStore.readRefresh(1), isNull);
+  });
 }

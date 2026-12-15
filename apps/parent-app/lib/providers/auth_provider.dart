@@ -453,6 +453,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
           await isDifferentSessionIdentity(identity, preferences: preferences);
       if (superseded()) return false;
       if (differentIdentity) {
+        final previousIdentity =
+            await readLastSessionIdentity(preferences: preferences);
+        if (superseded()) return false;
+        final rollbackIdentity = previousIdentity ?? '';
+        if (previousIdentity == null) {
+          await _api.sessionTokenStore.serialized(() async {
+            if (superseded()) return;
+            await recordLastSessionIdentity(rollbackIdentity,
+                preferences: preferences);
+          });
+          if (superseded()) return false;
+        }
         await _api.sessionTokenStore.serialized(() async {
           if (superseded()) return;
           await clearDifferentIdentityState(
@@ -466,10 +478,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         closeUndoSnackBars();
         await _cancelNotifications();
         if (superseded()) return false;
-        final previousIdentity =
-            await readLastSessionIdentity(preferences: preferences);
-        if (superseded()) return false;
         var recordedSuccessor = false;
+        var attemptedAdvance = false;
         try {
           if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
             throw StateError('session_identity_activation_failed');
@@ -477,28 +487,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
           if (superseded()) return false;
           await _api.sessionTokenStore.serialized(() async {
             if (superseded()) return;
-            await recordLastSessionIdentity(identity, preferences: preferences);
             recordedSuccessor = true;
+            await recordLastSessionIdentity(identity, preferences: preferences);
           });
           if (superseded()) return false;
+          attemptedAdvance = true;
           await _sessionScope.advance();
         } catch (_) {
           if (recordedSuccessor) {
             await _api.sessionTokenStore.serialized(() async {
-              if (previousIdentity == null) {
-                if (!await preferences.remove(kLastSessionIdentityPreferenceKey)) {
-                  throw StateError('session_identity_rollback_failed');
-                }
-              } else {
-                await recordLastSessionIdentity(previousIdentity,
-                    preferences: preferences);
-              }
-              await preferences.reload();
-              if (preferences.getString(kLastSessionIdentityPreferenceKey) !=
-                  previousIdentity) {
-                throw StateError('session_identity_rollback_failed');
-              }
+              await recordLastSessionIdentity(rollbackIdentity,
+                  preferences: preferences);
             });
+          }
+          if (attemptedAdvance && !_disposed && confirmationSession == null) {
+            _setState(const AuthState(error: 'unexpected_error'));
           }
           rethrow;
         }
