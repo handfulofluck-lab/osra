@@ -1629,19 +1629,22 @@ one cached package-info read across two iOS requests. The expected values use th
 From `apps/parent-app`, run:
 
 ```sh
-flutter test --no-pub test/session_scope_isolation_test.dart test/api_client_refresh_test.dart
+flutter test --no-pub test/session_scope_isolation_test.dart test/session_persistence_test.dart \
+  test/api_client_refresh_test.dart
+flutter test --no-pub test/background_push_test.dart test/foreground_push_test.dart \
+  test/notification_history_test.dart test/notification_levels_test.dart
+flutter test --no-pub test/alerts_bell_seen_test.dart test/alerts_bulk_actions_test.dart \
+  test/onboarding_test.dart test/mfa_reset_screens_test.dart
 flutter test --no-pub test/auth_provider_test.dart test/m2_sign_out_in_test.dart \
   test/p22_signout_everywhere_test.dart test/change_password_716_test.dart \
   test/forgot_password_and_mfa_session_test.dart test/realtime_refresh_test.dart \
-  test/command_status_item27_test.dart
+  test/command_status_item27_test.dart test/social_activity_refresh_test.dart
 ```
 
-The session controls prove immediate and delayed A→B isolation, a discarded router stack, and unchanged
-same-account bootstrap/token adoption. The real Dio interceptor controls prove zero refresh or retry from
-a replaced generation, including a delayed original 401, late refresh success/refusal, same-session token
-adoption during refresh, and a boundary while the retry token read is pending. Mutants are respectively:
-keep the root generation unchanged on sign-out; sample generation only in the 401 handler; omit the
-compare-and-set refresh-token check; and omit the second stale-generation check after the retry token read.
+The session controls prove immediate and delayed A→B isolation, A→B→A fresh reads, a discarded router stack, process recreation, server changes and direct A→A onboarding/routine preservation. The real Dio interceptor controls prove zero refresh or retry from a replaced generation, including a delayed original 401, late refresh success/refusal, same-session token adoption during refresh, and a boundary while the retry token read is pending. Push controls prove delayed tap invalidation, exact dismissal of a superseded background post, and no history write. Persistence controls prove the keep/clear inventory and suppress delayed alert-seen, bulk-alert, onboarding and notification-level writes; MFA-reset writes share the same serialized store.
+
+Mutants are respectively: keep the root generation unchanged on sign-out; sample generation only in the 401 handler; omit the compare-and-set refresh-token check; omit the second stale-generation check after the retry token read; omit the post-show generation check; capture generation only when a delayed response reaches its cache writer; and bypass the shared store during identity cleanup. A widget-harness trap is also covered: a store created in `setUp` outside the test's fake-async zone previously stalled the lock chain before the first token read. `_serialized` deliberately bridges through a future created in the caller's zone; do not replace that bridge with an arbitrary sleep or remove it because ordinary real-async tests stay green.
+
 All controls are synthetic and require no account, server, device or deployment.
 
 ## Family timezone hint on Parent (#1731)
