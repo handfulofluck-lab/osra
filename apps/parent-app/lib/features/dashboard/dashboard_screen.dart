@@ -727,7 +727,6 @@ class InternetPill extends ConsumerWidget {
             const SizedBox(width: AppSpace.xs),
             Flexible(
               child: Semantics(
-                container: true,
                 liveRegion: status.state != InternetState.inactive,
                 child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
               ),
@@ -781,13 +780,14 @@ Future<void> toggleInternetWithConfirm(
     ),
   );
   if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
-  if (retry != null) {
-    final current = ref.read(childInternetStatusProvider(child.id));
-    if (current.isLoading || current.hasError ||
-        current.valueOrNull?.requestId != retry.requestId ||
-        current.valueOrNull?.action != retry.action) return;
-  }
   try {
+    if (retry != null) {
+      // A refresh can start while the dialog is open. Wait for that result
+      // instead of silently dropping confirmation or replaying stale state.
+      final current = await ref.read(childInternetStatusProvider(child.id).future);
+      if (!context.mounted || ref.read(internetPostingProvider(child.id)) ||
+          current.requestId != retry.requestId || current.action != retry.action) return;
+    }
     if (paused) {
       await resumeInternet(ref, child.id);
     } else {

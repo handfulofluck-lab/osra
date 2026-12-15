@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
@@ -14,6 +15,111 @@ import 'test_app.dart';
 
 void main() {
   final child = Child.fromJson({'id': 'child-1', 'displayName': 'Test child', 'birthYear': 2015});
+
+  const route = '/v1/controls/children/child-1';
+  Map<String, Object> receipt(String id, {String status = 'pending'}) => {
+    'paused': true,
+    'internetRequest': {
+      'id': id,
+      'action': 'pause',
+      'devices': [
+        {'deviceId': 'one', 'commandId': 'c1', 'status': 'failed'},
+        {'deviceId': 'two', 'commandId': 'c2', 'status': status},
+      ],
+    },
+  };
+
+  Future<void> showPill(WidgetTester tester, FakeApiClient api) async {
+    final devices = [
+      for (final id in ['one', 'two'])
+        Device.fromJson({'id': id, 'childId': child.id, 'platform': 'android', 'model': id}),
+    ];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: localizedTestApp(Scaffold(body: InternetPill(child: child, devices: devices)), theme: AppTheme.light),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  // Mutants: drop a confirmed retry during a refresh, use the stale value
+  // after an error or replacement, or send before the refresh completes.
+  for (final outcome in ['same', 'newer', 'failed']) {
+    testWidgets('retry waits for an in-flight refresh / $outcome', (tester) async {
+      final refresh = Completer<Object?>();
+      var reads = 0;
+      final api = FakeApiClient({
+        'GET $route/status': (_) => ++reads == 2 ? FakeDeferred(refresh.future) : receipt('r1'),
+        'POST $route/pause': (_) => {'ok': true},
+      });
+      await showPill(tester, api);
+      await tester.tap(find.byKey(const ValueKey('retryInternet-child-1')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle(const Duration(milliseconds: 1));
+      expect(reads, 2);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '$route/pause'), isEmpty);
+      refresh.complete(outcome == 'failed' ? const FakeHttpError(503) : receipt(outcome == 'same' ? 'r1' : 'r2'));
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '$route/pause'), hasLength(outcome == 'same' ? 1 : 0));
+      expect(api.calls('POST', '$route/resume'), isEmpty);
+      if (outcome == 'failed') expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle(const Duration(milliseconds: 1));
+    });
+  }
+
+  // Mutants: poll every 15 seconds indefinitely, keep slowing down after
+  // five minutes, carry the delay into a new request or poll after expiry.
+  testWidgets('offline refresh backs off per request and stops on expiry', (tester) async {
+    var id = 'r1';
+    var status = 'pending';
+    var reads = 0;
+    final api = FakeApiClient({
+      'GET $route/status': (_) {
+        reads++;
+        return receipt(id, status: status);
+      },
+    });
+    await showPill(tester, api);
+    expect(reads, 1);
+    Future<void> expectNext(int seconds) async {
+      final before = reads;
+      await tester.pump(Duration(seconds: seconds - 1));
+      await tester.pumpAndSettle(const Duration(milliseconds: 1));
+      expect(reads, before);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(reads, before + 1);
+    }
+
+    for (final seconds in [15, 30, 60, 120, 240, 300, 300]) {
+      await expectNext(seconds);
+    }
+    id = 'r2';
+    status = 'delivered';
+    final scope = ProviderScope.containerOf(tester.element(find.byType(InternetPill)), listen: false);
+    final fresh = scope.refresh(childInternetStatusProvider(child.id).future);
+    await tester.pumpAndSettle();
+    expect((await fresh).requestId, id);
+    expect(reads, 9);
+    status = 'expired';
+    await expectNext(15);
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pumpAndSettle();
+    expect(reads, 10);
+  });
+
+  // Mutant: isolate the live label from the node that has the tap action.
+  testWidgets('the tappable pill announces its current state', (tester) async {
+    final api = FakeApiClient({'GET $route/status': (_) => receipt('r1', status: 'acked')});
+    await showPill(tester, api);
+    final node = tester.getSemantics(find.text('Paused on some devices'));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(node.label, 'Paused on some devices');
+    expect(node.flagsCollection.isLiveRegion, isTrue);
+  });
 
   // Mutant: an optimistic rebuild removes the retry button's ref and permits
   // a second command through the pill while the retry POST is still in flight.

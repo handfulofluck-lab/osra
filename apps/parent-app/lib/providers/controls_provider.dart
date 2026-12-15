@@ -95,8 +95,28 @@ class ChildInternetStatus {
   );
 }
 
+// Keep the schedule across status refreshes, scoped to this child's visible
+// controls. A new request starts at 15s even if the previous one was offline.
+final _internetPollProvider = Provider.autoDispose.family<_InternetPoll, String>((ref, _) => _InternetPoll());
+
+class _InternetPoll {
+  String? _requestId;
+  int _seconds = 15;
+
+  Duration next(String? requestId) {
+    if (_requestId != requestId) {
+      _requestId = requestId;
+      _seconds = 15;
+    }
+    final delay = Duration(seconds: _seconds);
+    _seconds = (_seconds * 2).clamp(15, 300);
+    return delay;
+  }
+}
+
 /// Reads the latest child-wide request and each device's result for that request.
 final childInternetStatusProvider = FutureProvider.autoDispose.family<ChildInternetStatus, String>((ref, childId) async {
+  final poll = ref.watch(_internetPollProvider(childId));
   final override = ref.watch(_pauseOverridesProvider)[childId];
   if (override != null) return ChildInternetStatus(action: override ? 'pause' : 'resume');
   final api = ref.watch(apiClientProvider);
@@ -111,7 +131,7 @@ final childInternetStatusProvider = FutureProvider.autoDispose.family<ChildInter
     final status = ChildInternetStatus.fromResponse(res.data);
     if (!disposed && status.deviceStatuses.any((device) => device == 'pending' || device == 'delivered')) {
       // Refresh server expiry even when an offline handset cannot send an acknowledgement.
-      refresh = Timer(const Duration(seconds: 15), ref.invalidateSelf);
+      refresh = Timer(poll.next(status.requestId), ref.invalidateSelf);
     }
     return status;
   } on DioException catch (e) {

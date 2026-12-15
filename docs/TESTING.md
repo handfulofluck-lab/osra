@@ -1403,6 +1403,11 @@ For a partial result, cancel the retry dialog once. Then confirm and hold the PO
 No second request should be possible while it is pending. A retry repeats the original
 action for all paired devices. Change the request ID while the dialog is open and verify
 that the older confirmation sends nothing. A child with no eligible device gets no retry.
+Confirm during an in-flight status refresh. The same request sends once after the response,
+a newer request sends nothing, and a failed refresh reports the error without sending.
+In `internet_pill_current_request_test.dart`, check the live label and tap on the same node.
+With no realtime updates, a pending request refreshes after 15, 30, 60, 120 and 240 seconds,
+then every five minutes. A new request starts at 15 seconds and a terminal result stops polling.
 From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the
 repository and run `flutter test test/p07_home_screen_test.dart --plain-name "internet receipt layout"`
 to capture synthetic light and dark screens in all seven languages. At 320 × 568 with text
