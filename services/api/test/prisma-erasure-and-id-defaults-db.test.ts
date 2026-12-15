@@ -5,34 +5,63 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * osra-security#180: opt-in synthetic DB tests for the corrected model and applied migrations.
- * Runs only with a loopback, trust-only osra_test_* database (OSRA_TEST_DATABASE_URL), in its own
- * schema; no shared database, no real data.
+ * Runs only with a loopback, trust-only PostgreSQL URL in OSRA_TEST_DATABASE_URL (no connection
+ * options), in a unique schema created and owned by this run; it never pre-drops a schema.
  *
- * Covers: eraseChildData leaves zero rows for the child and an unrelated family untouched;
- * a family with a live child is refused under NO ACTION; the inline-consent transaction reuses the
- * DB-generated child id; omitted-ID createMany writes get DB-generated canonical UUIDv4 ids.
+ * Covers: eraseChildData leaves zero rows for the child and an unrelated family untouched; each
+ * NO ACTION edge is refused in isolation (Parent.familyId, Child.familyId, ConsentRecord.parentId);
+ * direct child and device deletes measure the actual cascades; the inline-consent transaction
+ * reuses the DB-generated child id; omitted-ID createMany writes get DB-generated ids; an
+ * explicit-ID control keeps its supplied id; the nine ID column defaults are confirmed from
+ * information_schema (independent of UUID format, which a client generator could also satisfy).
  *
- * Mutants: reverting ConsentRecord.childId/Device.childId/Geofence.childId/LocationPing.childId/
- * LocationPing.deviceId/RuleSet.childId/Alert.childId from Cascade to the Prisma defaults breaks
- * the zero-row erasure assertions; reverting Child.familyId to Cascade lets the family delete
- * succeed instead of throwing P2003; reverting the nine defaults leaves omitted-ID writes without
- * a canonical UUID.
+ * Mutants: reverting any of Alert.childId, ConsentRecord.childId, Device.childId,
+ * Geofence.childId, LocationPing.childId, LocationPing.deviceId or RuleSet.childId from Cascade
+ * breaks the direct child/device cascade assertions; reverting Child.familyId, Parent.familyId or
+ * ConsentRecord.parentId from NO ACTION lets the isolated delete succeed instead of throwing
+ * P2003; reverting a model default fails prisma-drift-guard.test.ts, and any database default
+ * change fails the information_schema check.
  */
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
-const SCHEMA = "prisma_erasure_180";
 if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
   throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
 }
-const target = databaseUrl ? new URL(databaseUrl) : undefined;
-if (
-  target &&
-  (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
-    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) ||
-    target.password)
-) {
-  throw new Error("The erasure DB tests require a dedicated, trust-only osra_test_* database on loopback");
+
+const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+function parseTrustUrl(raw: string | undefined, label: string) {
+  if (!raw) return undefined;
+  const url = new URL(raw);
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new Error(`${label} must use the postgres:// or postgresql:// scheme`);
+  }
+  if (!LOOPBACK_NAMES.has(url.hostname.toLowerCase())) {
+    throw new Error(`${label} must point at loopback`);
+  }
+  if (url.password) throw new Error(`${label} must be trust-only without a password`);
+  if (url.search || raw.includes("?")) {
+    throw new Error(`${label} must not carry connection options`);
+  }
+  return url;
 }
+
+const target = parseTrustUrl(databaseUrl, "OSRA_TEST_DATABASE_URL");
+const shadowTarget = parseTrustUrl(process.env.OSRA_SHADOW_DATABASE_URL, "OSRA_SHADOW_DATABASE_URL");
+function dbKey(url: URL): string {
+  const host = LOOPBACK_NAMES.has(url.hostname.toLowerCase()) ? "loopback" : url.hostname.toLowerCase();
+  const port = url.port || "5432";
+  return `${host}:${port}/${url.pathname.replace(/^\//, "").toLowerCase()}`;
+}
+if (target && shadowTarget && dbKey(target) === dbKey(shadowTarget)) {
+  throw new Error("OSRA_TEST_DATABASE_URL must not alias the shadow database (OSRA_SHADOW_DATABASE_URL)");
+}
+
+const SCHEMA = `prisma_erasure_180_${process.pid.toString(36)}_${Date.now().toString(36)}_${Math.floor(
+  Math.random() * 0xffffff,
+)
+  .toString(36)
+  .padStart(4, "0")}`;
+if (!/^[a-z0-9_]+$/.test(SCHEMA) || SCHEMA.length > 63) throw new Error("invalid test schema name");
 const schemaUrl = target
   ? (() => {
       const u = new URL(target.toString());
@@ -46,13 +75,14 @@ const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+process.env.OSRA_TEST_SCHEMA_180 = SCHEMA;
 vi.mock("../src/db.js", async () => {
   const { PrismaClient } = await import("@prisma/client");
   const raw = process.env.OSRA_TEST_DATABASE_URL;
   let url = "postgresql://postgres@127.0.0.1:5432/osra_test_unused";
   if (raw) {
     const u = new URL(raw);
-    u.searchParams.set("schema", "prisma_erasure_180");
+    u.searchParams.set("schema", process.env.OSRA_TEST_SCHEMA_180 ?? "prisma_erasure_180_missing");
     url = u.toString();
   }
   return { prisma: new PrismaClient({ datasources: { db: { url } } }) };
@@ -85,78 +115,89 @@ function runMigrateDeploy() {
   );
 }
 
+async function rawOne<T>(sql: string, ...params: unknown[]): Promise<T> {
+  const rows = await prisma.$queryRawUnsafe<T[]>(sql, ...params);
+  return rows[0];
+}
+
 async function seedFamily(label: string) {
-  const [family] = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+  const family = await rawOne<{ id: string }>(
     `INSERT INTO "Family" ("name","region") VALUES ($1,'EU') RETURNING "id"`,
     `Family ${label}`,
   );
-  const [parent] = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+  const parent = await rawOne<{ id: string }>(
     `INSERT INTO "Parent" ("familyId","email","passwordHash","displayName") VALUES ($1,$2,'h','Parent') RETURNING "id"`,
     family.id,
     `parent-${label}-${family.id}@example.com`,
   );
-  const [child] = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+  const child = await rawOne<{ id: string }>(
     `INSERT INTO "Child" ("familyId","displayName","birthYear") VALUES ($1,$2,2015) RETURNING "id"`,
     family.id,
     `Child ${label}`,
   );
-  const [device] = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+  const device = await rawOne<{ id: string }>(
     `INSERT INTO "Device" ("childId","platform","model","osVersion") VALUES ($1,'android','Test','14') RETURNING "id"`,
     child.id,
   );
   return { familyId: family.id, parentId: parent.id, childId: child.id, deviceId: device.id };
 }
 
+async function seedLinkedChild(seed: { familyId: string; parentId: string; childId: string; deviceId: string }, tag: string) {
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "LocationPing" ("childId","deviceId","lat","lng","accuracyM") VALUES ($1,$2,1,1,5)`,
+    seed.childId,
+    seed.deviceId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "Geofence" ("childId","label","lat","lng","radiusM") VALUES ($1,$2,1,1,100)`,
+    seed.childId,
+    `Geo ${tag}`,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "Alert" ("childId","familyId","severity","category","title","body") VALUES ($1,$2,'warning','app_blocked',$3,'body')`,
+    seed.childId,
+    seed.familyId,
+    `Alert ${tag}`,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "ConsentRecord" ("childId","parentId","method","jurisdiction") VALUES ($1,$2,'parent_consent','EU')`,
+    seed.childId,
+    seed.parentId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "RuleSet" ("childId","blockedCategories","allowedDomains","blockedDomains") VALUES ($1,'{}','{}','{}')`,
+    seed.childId,
+  );
+}
+
+async function countFor(table: string, column: string, id: string): Promise<number> {
+  const row = await rawOne<{ n: bigint }>(`SELECT COUNT(*)::bigint AS n FROM "${table}" WHERE "${column}" = $1`, id);
+  return Number(row.n);
+}
+
 describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (osra-security#180)", () => {
   beforeAll(async () => {
-    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await prisma.$executeRawUnsafe(`CREATE SCHEMA "${SCHEMA}"`);
     await runMigrateDeploy();
   }, 180_000);
 
   afterAll(async () => {
-    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => {});
-    await prisma.$disconnect();
+    try {
+      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    } finally {
+      await prisma.$disconnect();
+    }
   });
 
   it("eraseChildData leaves zero rows for a linked child and an unrelated family untouched", async () => {
     const a = await seedFamily("ErasureA");
     const b = await seedFamily("ErasureB");
-
-    for (const [seed, tag] of [[a, "A"], [b, "B"]] as const) {
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO "LocationPing" ("childId","deviceId","lat","lng","accuracyM") VALUES ($1,$2,1,1,5)`,
-        seed.childId,
-        seed.deviceId,
-      );
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO "Geofence" ("childId","label","lat","lng","radiusM") VALUES ($1,$2,1,1,100)`,
-        seed.childId,
-        `Geo ${tag}`,
-      );
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO "Alert" ("childId","familyId","severity","category","title","body") VALUES ($1,$2,'warning','app_blocked',$3,'body')`,
-        seed.childId,
-        seed.familyId,
-        `Alert ${tag}`,
-      );
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO "ConsentRecord" ("childId","parentId","method","jurisdiction") VALUES ($1,$2,'parent_consent','EU')`,
-        seed.childId,
-        seed.parentId,
-      );
-    }
+    await seedLinkedChild(a, "A");
+    await seedLinkedChild(b, "B");
 
     await eraseChildData(a.childId, 60);
 
-    const countFor = async (table: string, column: string, id: string) => {
-      const rows = await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(
-        `SELECT COUNT(*)::bigint AS n FROM "${table}" WHERE "${column}" = $1`,
-        id,
-      );
-      return Number(rows[0].n);
-    };
-    for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord"]) {
+    for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord", "RuleSet"]) {
       expect(await countFor(table, "childId", a.childId), `${table} child A`).toBe(0);
     }
     expect(await countFor("Child", "id", a.childId)).toBe(0);
@@ -167,18 +208,82 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     expect(await countFor("Geofence", "childId", b.childId)).toBe(1);
     expect(await countFor("Alert", "childId", b.childId)).toBe(1);
     expect(await countFor("ConsentRecord", "childId", b.childId)).toBe(1);
+    expect(await countFor("RuleSet", "childId", b.childId)).toBe(1);
   });
 
-  it("deleting a family that still has a child is refused under NO ACTION", async () => {
-    const c = await seedFamily("NoActionC");
-    await expect(prisma.family.delete({ where: { id: c.familyId } })).rejects.toMatchObject({
-      code: "P2003",
-    });
-    const rows = await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(
-      `SELECT COUNT(*)::bigint AS n FROM "Child" WHERE "id" = $1`,
-      c.childId,
+  it("direct child delete cascades to the child's linked rows (FK actions measured without eraseChildData)", async () => {
+    const seed = await seedFamily("ChildCascade");
+    await seedLinkedChild(seed, "Cascade");
+    await prisma.child.delete({ where: { id: seed.childId } });
+    for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord", "RuleSet"]) {
+      expect(await countFor(table, "childId", seed.childId), `${table} cascade`).toBe(0);
+    }
+    expect(await countFor("Family", "id", seed.familyId)).toBe(1);
+    expect(await countFor("Parent", "id", seed.parentId)).toBe(1);
+  });
+
+  it("direct device delete cascades to its location pings", async () => {
+    const seed = await seedFamily("DeviceCascade");
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "LocationPing" ("childId","deviceId","lat","lng","accuracyM") VALUES ($1,$2,1,1,5)`,
+      seed.childId,
+      seed.deviceId,
     );
-    expect(Number(rows[0].n)).toBe(1);
+    await prisma.device.delete({ where: { id: seed.deviceId } });
+    expect(await countFor("LocationPing", "deviceId", seed.deviceId)).toBe(0);
+    expect(await countFor("Child", "id", seed.childId)).toBe(1);
+  });
+
+  it("NO ACTION: Parent.familyId refuses deleting a family with only a parent", async () => {
+    const family = await rawOne<{ id: string }>(
+      `INSERT INTO "Family" ("name","region") VALUES ('ParentOnly','EU') RETURNING "id"`,
+    );
+    const parent = await rawOne<{ id: string }>(
+      `INSERT INTO "Parent" ("familyId","email","passwordHash","displayName") VALUES ($1,$2,'h','Parent') RETURNING "id"`,
+      family.id,
+      `parent-only-${family.id}@example.com`,
+    );
+    await expect(prisma.family.delete({ where: { id: family.id } })).rejects.toMatchObject({ code: "P2003" });
+    expect(await countFor("Parent", "id", parent.id)).toBe(1);
+    expect(await countFor("Family", "id", family.id)).toBe(1);
+  });
+
+  it("NO ACTION: Child.familyId refuses deleting a family with only a child", async () => {
+    const family = await rawOne<{ id: string }>(
+      `INSERT INTO "Family" ("name","region") VALUES ('ChildOnly','EU') RETURNING "id"`,
+    );
+    const child = await rawOne<{ id: string }>(
+      `INSERT INTO "Child" ("familyId","displayName","birthYear") VALUES ($1,'ChildOnly',2015) RETURNING "id"`,
+      family.id,
+    );
+    await expect(prisma.family.delete({ where: { id: family.id } })).rejects.toMatchObject({ code: "P2003" });
+    expect(await countFor("Child", "id", child.id)).toBe(1);
+    expect(await countFor("Family", "id", family.id)).toBe(1);
+  });
+
+  it("NO ACTION: ConsentRecord.parentId refuses deleting a parent with a consent record", async () => {
+    const seed = await seedFamily("ConsentParent");
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ConsentRecord" ("childId","parentId","method","jurisdiction") VALUES ($1,$2,'parent_consent','EU')`,
+      seed.childId,
+      seed.parentId,
+    );
+    await expect(prisma.parent.delete({ where: { id: seed.parentId } })).rejects.toMatchObject({ code: "P2003" });
+    expect(await countFor("ConsentRecord", "parentId", seed.parentId)).toBe(1);
+    expect(await countFor("Parent", "id", seed.parentId)).toBe(1);
+  });
+
+  it("nine ID columns are backed by the database gen_random_uuid() default", async () => {
+    const rows = await prisma.$queryRawUnsafe<Array<{ table_name: string; column_default: string | null }>>(
+      `SELECT table_name, column_default FROM information_schema.columns
+       WHERE table_schema = $1 AND column_name = 'id'
+         AND table_name IN ('Alert','Child','ConsentRecord','Device','Family','Geofence','LocationPing','Parent','RuleSet')`,
+      SCHEMA,
+    );
+    expect(rows).toHaveLength(9);
+    for (const row of rows) {
+      expect(row.column_default, row.table_name).toMatch(/gen_random_uuid\(\)/);
+    }
   });
 
   it("inline-consent transaction returns a DB-generated child id and reuses it for consent and rules", async () => {

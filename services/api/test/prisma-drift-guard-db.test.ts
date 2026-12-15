@@ -8,9 +8,10 @@ import { describe, expect, it } from "vitest";
  * and prisma/schema.prisma.
  *
  * Runs only when a dedicated, disposable shadow database URL is supplied in
- * OSRA_SHADOW_DATABASE_URL (loopback, trust-only, dedicated osra_shadow_* database). It is never
- * pointed at the shared test-data database: an alias with OSRA_TEST_DATABASE_URL is rejected before
- * Prisma is invoked. The shadow URL is passed only as --shadow-database-url, never as the data URL.
+ * OSRA_SHADOW_DATABASE_URL (PostgreSQL, loopback, trust-only, no connection options, dedicated
+ * osra_shadow_* database). It is never pointed at the shared test-data database: any alias of
+ * OSRA_TEST_DATABASE_URL — including localhost vs 127.0.0.1 and an implicit vs explicit 5432 port —
+ * is rejected before Prisma is invoked. The shadow URL is passed only as --shadow-database-url.
  *
  * Command (Prisma 5.22):
  *   prisma migrate diff --from-migrations prisma/migrations \
@@ -23,34 +24,45 @@ import { describe, expect, it } from "vitest";
  * one of the ten `onDelete` actions makes `--exit-code` return 2 and fails this test.
  */
 const execFileAsync = promisify(execFile);
-const shadowUrl = process.env.OSRA_SHADOW_DATABASE_URL;
-const testDatabaseUrl = process.env.OSRA_TEST_DATABASE_URL;
 
-function parseLoopbackTrustUrl(raw: string | undefined, label: string) {
+const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function parseTrustUrl(raw: string | undefined, label: string) {
   if (!raw) return undefined;
   const url = new URL(raw);
-  if (
-    !["127.0.0.1", "localhost", "::1"].includes(url.hostname) ||
-    url.password
-  ) {
-    throw new Error(`${label} must be a loopback, trust-only URL without a password`);
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new Error(`${label} must use the postgres:// or postgresql:// scheme`);
+  }
+  if (!LOOPBACK_NAMES.has(url.hostname.toLowerCase())) {
+    throw new Error(`${label} must point at loopback`);
+  }
+  if (url.password) throw new Error(`${label} must be trust-only without a password`);
+  if (url.search || raw.includes("?")) {
+    throw new Error(`${label} must not carry connection options`);
   }
   return url;
 }
 
-const shadowTarget = parseLoopbackTrustUrl(shadowUrl, "OSRA_SHADOW_DATABASE_URL");
-const testTarget = parseLoopbackTrustUrl(testDatabaseUrl, "OSRA_TEST_DATABASE_URL");
+function dbKey(url: URL): string {
+  const host = LOOPBACK_NAMES.has(url.hostname.toLowerCase()) ? "loopback" : url.hostname.toLowerCase();
+  const port = url.port || "5432";
+  return `${host}:${port}/${url.pathname.replace(/^\//, "").toLowerCase()}`;
+}
+
+function redactUrls(text: string): string {
+  return text.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, "[redacted-url]");
+}
+
+const shadowTarget = parseTrustUrl(process.env.OSRA_SHADOW_DATABASE_URL, "OSRA_SHADOW_DATABASE_URL");
+const testTarget = parseTrustUrl(process.env.OSRA_TEST_DATABASE_URL, "OSRA_TEST_DATABASE_URL");
 if (shadowTarget && !/^\/osra_shadow_[a-z0-9_]+$/.test(shadowTarget.pathname)) {
   throw new Error("OSRA_SHADOW_DATABASE_URL must name a dedicated disposable osra_shadow_* database");
 }
-if (shadowTarget && testTarget) {
-  const sameHostPort = shadowTarget.hostname === testTarget.hostname && shadowTarget.port === testTarget.port;
-  const sameDatabase = shadowTarget.pathname === testTarget.pathname;
-  if (sameHostPort && sameDatabase) {
-    throw new Error("OSRA_SHADOW_DATABASE_URL must not alias the shared test-data database (OSRA_TEST_DATABASE_URL)");
-  }
+if (shadowTarget && testTarget && dbKey(shadowTarget) === dbKey(testTarget)) {
+  throw new Error("OSRA_SHADOW_DATABASE_URL must not alias the shared test-data database (OSRA_TEST_DATABASE_URL)");
 }
 
+const shadowUrl = shadowTarget ? process.env.OSRA_SHADOW_DATABASE_URL : undefined;
 const describeShadow = shadowUrl ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
@@ -78,11 +90,15 @@ describeShadow("Prisma model matches applied migrations via shadow diff (osra-se
         shadowUrl!,
         "--exit-code",
       ]);
-      expect(`${stdout}${stderr}`.trim()).not.toMatch(/(AlterTable|DropForeignKey|AddForeignKey|SetDefault|DropDefault|CREATE|ALTER)/);
+      expect(`${stdout}${stderr}`.trim()).not.toMatch(
+        /(AlterTable|DropForeignKey|AddForeignKey|SetDefault|DropDefault|CREATE|ALTER)/,
+      );
     } catch (error) {
       const e = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
       throw new Error(
-        `prisma migrate diff reported drift (exit ${String(e.code)}):\n${e.stdout ?? ""}${e.stderr ?? ""}${e.message ?? ""}`,
+        `prisma migrate diff reported drift (exit ${String(e.code)}):\n${redactUrls(
+          `${e.stdout ?? ""}${e.stderr ?? ""}${e.message ?? ""}`,
+        )}`,
       );
     }
   }, 180_000);
