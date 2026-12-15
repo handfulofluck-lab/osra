@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../api/models.dart';
@@ -116,6 +117,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final ServerUrlNotifier? _serverUrl;
   final SessionScopeController _sessionScope;
   final Future<void> Function() _cancelNotifications;
+  final Future<SharedPreferences> Function() _sessionPreferences;
 
   /// The push seam. Injectable so a test can supply a token source and see the
   /// forward happen; the default has no SDK behind it and therefore makes no
@@ -128,10 +130,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     PushRegistration? push,
     SessionScopeController? sessionScope,
     Future<void> Function()? cancelNotifications,
+    Future<SharedPreferences> Function()? sessionPreferences,
   })  : _serverUrl = serverUrl,
         _push = push,
         _sessionScope = sessionScope ?? SessionScopeController(),
         _cancelNotifications = cancelNotifications ?? FlutterLocalNotifier.cancelAll,
+        _sessionPreferences = sessionPreferences ?? SharedPreferences.getInstance,
         super(const AuthState(restoring: true));
 
   PushRegistration get _pushRegistration =>
@@ -439,17 +443,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _loggingOut = false;
       final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
       final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
-      if (await isDifferentSessionIdentity(identity)) {
+      final preferences = await _sessionPreferences();
+      if (await isDifferentSessionIdentity(identity, preferences: preferences)) {
         await _api.sessionTokenStore.serialized(() async {
-          await clearDifferentIdentityState();
-          await recordLastSessionIdentity(identity);
+          await clearDifferentIdentityState(preferences: preferences);
+          await recordLastSessionIdentity(identity, preferences: preferences);
         });
         if (!state.isAuthenticated) {
           _sessionScope.advance();
           return true;
         }
       } else {
-        await recordLastSessionIdentity(identity);
+        await recordLastSessionIdentity(identity, preferences: preferences);
       }
       _setState(session);
       unawaited(_fillDeviceTimezone(session));
@@ -658,6 +663,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     serverUrl: ref.watch(serverUrlProvider.notifier),
     sessionScope: sessionScope,
     cancelNotifications: cleanupNotifications,
+    sessionPreferences: ref.watch(sessionPreferencesProvider),
     push: PushRegistration(
       api: PushApi(api),
       source: ref.watch(pushTokenSourceProvider),
