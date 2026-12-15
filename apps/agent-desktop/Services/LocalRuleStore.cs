@@ -3,6 +3,10 @@ using Microsoft.Data.Sqlite;
 
 namespace FamilyShield.Agent.Services;
 
+public enum EnrollmentBoundaryKind { SameEnrollment, Upgrade, FreshClaim }
+
+public sealed record EnrollmentBoundaryResult(EnrollmentBoundaryKind Kind, string CutoverOutcome);
+
 /// <summary>SQLite-backed store for the synced rule set, blocklists, URL log and per-app usage counters.</summary>
 public sealed class LocalRuleStore : IDisposable
 {
@@ -517,34 +521,38 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string ReportedBuildKey = "reported_build_v1";
 
+    /// <summary>
+    /// Internal test seam invoked immediately before acquiring <see cref="_gate"/> in fenced
+    /// read/mutation methods so interleaving tests can deterministically commit enrollment B
+    /// between any unlocked pre-check and the SQLite lock/transaction.
+    /// </summary>
+    internal Action? BeforeFencedLockForTests { get; set; }
+
     /// <summary>The client header this agent last had accepted by the server, or null before the first.</summary>
-    public string? LastReportedBuild()
+    public string? LastReportedBuild(string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
-            using var cmd = _db!.CreateCommand();
-            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
-            cmd.Parameters.AddWithValue("$k", ReportedBuildKey);
-            return cmd.ExecuteScalar() as string;
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return null;
+            return ReadAgentState(ReportedBuildKey, tx);
         }
     }
 
     /// <summary>Remembers the build the server has now seen, so a restart on the same build stays quiet.</summary>
-    public void RecordReportedBuild(string header)
+    public void RecordReportedBuild(string header, string? expectedEnrollmentId = null)
     {
         if (string.IsNullOrWhiteSpace(header)) return;
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
-            using var cmd = _db!.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO agent_state (key, value) VALUES ($k, $v)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-                """;
-            cmd.Parameters.AddWithValue("$k", ReportedBuildKey);
-            cmd.Parameters.AddWithValue("$v", header.Trim());
-            cmd.ExecuteNonQuery();
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return;
+            WriteAgentState(ReportedBuildKey, header.Trim(), tx);
+            tx.Commit();
         }
     }
 
@@ -646,6 +654,122 @@ public sealed class LocalRuleStore : IDisposable
     private const string PendingUsageBatchStateKey = "pending_usage_batch";
     private const string LastSealedUsageEndMsStateKey = "last_sealed_usage_end_ms";
     private const string LegacyUsageMigratedStateKey = "usage_windows_v1_migrated";
+    private const string CommittedEnrollmentIdStateKey = "local_enrollment_id";
+    private const string EnrollmentUpgradeIntentStateKey = "enrollment_upgrade_intent";
+    private const string EnrollmentCutoverStateKey = "enrollment_cutover";
+
+    public string? CommittedEnrollmentId()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadAgentState(CommittedEnrollmentIdStateKey);
+    }
+
+    public bool EnrollmentMatches(string? expectedEnrollmentId)
+    {
+        EnsureOpen();
+        lock (_gate) return EnrollmentMatchesLocked(expectedEnrollmentId, transaction: null);
+    }
+
+    private bool EnrollmentMatchesLocked(string? expectedEnrollmentId, SqliteTransaction? transaction)
+    {
+        var committed = ReadAgentState(CommittedEnrollmentIdStateKey, transaction);
+        if (committed is null) return expectedEnrollmentId is null;
+        return expectedEnrollmentId is not null &&
+               string.Equals(committed, expectedEnrollmentId, StringComparison.Ordinal);
+    }
+
+    public string? EnrollmentUpgradeIntent()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadAgentState(EnrollmentUpgradeIntentStateKey);
+    }
+
+    public string? GetOrCreateEnrollmentUpgradeIntent(string proposedId)
+    {
+        if (string.IsNullOrWhiteSpace(proposedId)) throw new ArgumentException("Enrollment ID is required", nameof(proposedId));
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            if (ReadAgentState(CommittedEnrollmentIdStateKey, tx) is not null) return null;
+            var existing = ReadAgentState(EnrollmentUpgradeIntentStateKey, tx);
+            if (existing is not null) return existing;
+            WriteAgentState(EnrollmentUpgradeIntentStateKey, proposedId, tx);
+            tx.Commit();
+            return proposedId;
+        }
+    }
+
+    public EnrollmentBoundaryResult CommitEnrollmentBoundary(string configEnrollmentId, bool hasFractionalCarry)
+    {
+        if (string.IsNullOrWhiteSpace(configEnrollmentId))
+            throw new ArgumentException("Enrollment ID is required", nameof(configEnrollmentId));
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            var committed = ReadAgentState(CommittedEnrollmentIdStateKey, tx);
+            var intent = ReadAgentState(EnrollmentUpgradeIntentStateKey, tx);
+            if (string.Equals(committed, configEnrollmentId, StringComparison.Ordinal))
+            {
+                if (intent is not null) DeleteAgentState(EnrollmentUpgradeIntentStateKey, tx);
+                var existingOutcome = ReadAgentState(EnrollmentCutoverStateKey, tx) ?? "nothing";
+                tx.Commit();
+                return new EnrollmentBoundaryResult(EnrollmentBoundaryKind.SameEnrollment, existingOutcome);
+            }
+
+            var kind = committed is null && string.Equals(intent, configEnrollmentId, StringComparison.Ordinal)
+                ? EnrollmentBoundaryKind.Upgrade
+                : EnrollmentBoundaryKind.FreshClaim;
+            var hasAccruals = false;
+            using (var read = _db.CreateCommand())
+            {
+                read.Transaction = tx;
+                read.CommandText = "SELECT EXISTS(SELECT 1 FROM usage_window_accrual LIMIT 1)";
+                hasAccruals = Convert.ToInt32(read.ExecuteScalar()) != 0;
+            }
+            var outcome = hasFractionalCarry || hasAccruals ||
+                          !string.IsNullOrEmpty(ReadAgentState(PendingUsageBatchStateKey, tx))
+                ? "ambiguous"
+                : "nothing";
+
+            void Run(string sql)
+            {
+                using var cmd = _db.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+
+            Run("DELETE FROM usage_window_accrual");
+            DeleteAgentState(PendingUsageBatchStateKey, tx);
+            DeleteAgentState(LastSealedUsageEndMsStateKey, tx);
+            if (kind == EnrollmentBoundaryKind.FreshClaim)
+            {
+                Run("DELETE FROM app_usage");
+                Run("DELETE FROM url_log");
+                Run("DELETE FROM ruleset");
+                Run("DELETE FROM blocklist_domains WHERE category = 'custom'");
+                Run("DELETE FROM blocklist_categories");
+                Run("DELETE FROM agent_state WHERE key LIKE 'bonusMinutes:%'");
+                Run("UPDATE bonus_command_receipts SET pending = 0");
+                DeleteAgentState(ReportedBuildKey, tx);
+                WriteAgentState("paused", "0", tx);
+            }
+            WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
+            WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
+            DeleteAgentState(EnrollmentUpgradeIntentStateKey, tx);
+            tx.Commit();
+
+            if (kind == EnrollmentBoundaryKind.FreshClaim)
+            {
+                _current = null;
+                _paused = false;
+                AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+            }
+            return new EnrollmentBoundaryResult(kind, outcome);
+        }
+    }
 
     /// <summary>
     /// Claude #1838 Point 2 ruling (7671866994) + Codex 7671579681: pre-#1729 SQLite stores carry
@@ -692,7 +816,7 @@ public sealed class LocalRuleStore : IDisposable
     /// Expired windows older than <see cref="UsageWindowSplitter.MaxClientUsageWindowAge"/> are pruned
     /// so an offline batch past the server's 30-day horizon never wedges newer usage.
     /// </summary>
-    public List<UsageWindowDto> SealOrGetPendingUsageBatch(DateTime nowUtc)
+    public List<UsageWindowDto> SealOrGetPendingUsageBatch(DateTime nowUtc, string? expectedEnrollmentId = null)
     {
         var now = UsageWindowSplitter.EnsureUtc(nowUtc);
         var nowMs = new DateTimeOffset(now).ToUnixTimeMilliseconds();
@@ -703,6 +827,7 @@ public sealed class LocalRuleStore : IDisposable
         lock (_gate)
         {
             using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return [];
 
             // 1. Reuse existing sealed batch verbatim (same windowIds, timestamps, minutes) on retry.
             var existingJson = ReadAgentState(PendingUsageBatchStateKey, tx);
@@ -897,24 +1022,30 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>Clears the sealed usage-window batch after `POST /v1/devices/:id/telemetry` returns 2xx.</summary>
-    public void ClearPendingUsageBatch()
+    public void ClearPendingUsageBatch(string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
             using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return;
             DeleteAgentState(PendingUsageBatchStateKey, tx);
             tx.Commit();
         }
     }
 
     /// <summary>True when additional unsealed usage-window accrual rows remain (e.g. >14-day backlog).</summary>
-    public bool HasPendingUsageAccruals()
+    public bool HasPendingUsageAccruals(string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
-            using var cmd = _db!.CreateCommand();
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return false;
+            using var cmd = _db.CreateCommand();
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM usage_window_accrual LIMIT 1)";
             return Convert.ToInt32(cmd.ExecuteScalar()) != 0;
         }
@@ -952,14 +1083,18 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>Returns all buffered (not yet uploaded) URL log and app usage rows.</summary>
-    public TelemetryBatchDto GetUnuploadedTelemetry()
+    public TelemetryBatchDto GetUnuploadedTelemetry(string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return new TelemetryBatchDto();
             var batch = new TelemetryBatchDto();
-            using (var cmd = _db!.CreateCommand())
+            using (var cmd = _db.CreateCommand())
             {
+                cmd.Transaction = tx;
                 cmd.CommandText = "SELECT id, ts, host, url, category, blocked FROM url_log WHERE uploaded = 0 ORDER BY id";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
@@ -977,6 +1112,7 @@ public sealed class LocalRuleStore : IDisposable
             }
             using (var cmd = _db.CreateCommand())
             {
+                cmd.Transaction = tx;
                 cmd.CommandText = "SELECT day, process, minutes FROM app_usage WHERE uploaded = 0 ORDER BY day, process";
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
@@ -994,12 +1130,19 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>Marks buffered local app_usage rows as uploaded once /telemetry 2xx has committed their usageWindows.</summary>
-    public void MarkAppUsageUploaded()
+    public void MarkAppUsageUploaded(string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
-            Exec("UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0");
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return;
+            using var cmd = _db.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0";
+            cmd.ExecuteNonQuery();
+            tx.Commit();
         }
     }
 
@@ -1008,20 +1151,30 @@ public sealed class LocalRuleStore : IDisposable
     /// <paramref name="maxUrlLogId"/>) plus all buffered app usage rows as uploaded. Rows logged
     /// after the batch was read keep uploaded = 0 and go out with the next cycle.
     /// </summary>
-    public void MarkTelemetryUploaded(long maxUrlLogId)
+    public void MarkTelemetryUploaded(long maxUrlLogId, string? expectedEnrollmentId = null)
     {
         EnsureOpen();
+        BeforeFencedLockForTests?.Invoke();
         lock (_gate)
         {
-            using (var cmd = _db!.CreateCommand())
+            using var tx = _db!.BeginTransaction();
+            if (!EnrollmentMatchesLocked(expectedEnrollmentId, tx)) return;
+            using (var cmd = _db.CreateCommand())
             {
+                cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE url_log SET uploaded = 1 WHERE uploaded = 0 AND id <= $id";
                 cmd.Parameters.AddWithValue("$id", maxUrlLogId);
                 cmd.ExecuteNonQuery();
             }
             // app_usage rows re-flag themselves (uploaded = 0) when new minutes accrue, so
             // marking all of them here cannot lose data.
-            Exec("UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0");
+            using (var cmd = _db.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE app_usage SET uploaded = 1 WHERE uploaded = 0";
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
         }
     }
 
