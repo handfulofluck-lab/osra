@@ -20,14 +20,19 @@ When both sources report the same message, only one scan should be admitted. Tod
   truncated to 64 bits.
 - Receipts are kept for `DEDUPE_WINDOW_MS` = 10 minutes, measured with `abs(now − at)`, with at most 512
   hashes.
-- Since #1453, a copy from the other source consumes one unclaimed receipt one-to-one, so a genuine repeat
-  with the same text is still admitted.
+- Since #1453, a copy from the other source that has an occurrence ID consumes one unclaimed receipt
+  one-to-one, so a genuine repeat with the same text is still admitted. A copy **without** an occurrence ID
+  takes an earlier branch (`ScanDedupeTracker.kt` lines 24–32 at `c449c603c9`): it is refused if any receipt
+  exists from the same source, or from the other source within the window. It never consumes a receipt.
 
-In Beta A, two messages arrived by notification only. The child opened the chat 16 to 21 minutes later, and
-the parent got a second alert for each message. The receipts had already been pruned. They would also have
-been lost on any process restart. There is a second clock problem: notification rows use `postedAt` as their
-time while screen rows use capture time, so a late or reposted notification can fall outside the window even
-when the screen copy appears a minute later.
+The Beta A report is the reason for this ADR, but its evidence is limited (#1575 comment 7703765158). Ahmed
+opened a conversation about 16 minutes after the last synthetic message. In the same minute, the staging API
+recorded two new positive outcomes and one delivery. The earlier incoming pair was 21 and 16 minutes old.
+This is a correlation by minute only. No per-message match was made, and pruning was not shown to be the
+cause. What the code does show is that a notification receipt older than 10 minutes, or one lost in a
+process restart, cannot stop a screen copy from being admitted again. There is a second clock problem:
+notification rows use `postedAt` as their time while screen rows use capture time, so a late or reposted
+notification can fall outside the window even when the screen copy appears a minute later.
 
 Two related things are **not** this ADR:
 
@@ -51,6 +56,11 @@ failure is a duplicate alert, never a missed message.
    source consumes the oldest unclaimed unit with the same key, if one is live; otherwise it is admitted.
    Consuming is idempotent for the same consumer occurrence. The rule is symmetric: a notification that
    arrives after its screen copy consumes the screen's unit. Same-source dedupe is unchanged.
+   - **Copies without an occurrence ID are outside the counted contract.** Without an ID, a redraw cannot be
+     told from a second copy, so counting would be a guess. Such copies keep today's in-memory branch
+     unchanged: refused by any same-source receipt, or any other-source receipt inside the window. When
+     admitted they record a receipt, but they never consume a unit. Their receipts are never persisted. Row Z1 pins this. Any
+     path that wants counted matching must supply an occurrence ID.
 3. **Attribution: match only on a known, equal contact.**
    - A unit can be consumed only if both sides carry the same non-blank normalised contact, plus the same
      app, profile and normalised text.
@@ -60,19 +70,23 @@ failure is a duplicate alert, never a missed message.
    - So an uncertain case is admitted (a possible duplicate), and the result never depends on which of
      several possible assignments is chosen.
    - Cross-app copies never match, because the app is part of the key. An SMS copy and a WhatsApp copy are
-     two alerts; folding those is sender-mute's job.
+     two admissions; folding their alerts is sender-mute's job.
 4. **One clock.** Both sources age by their **admission time** on the device's wall clock. `postedAt` is
    never used for matching.
    - In memory, ages are exact milliseconds. A unit is live while `0 ≤ now − at ≤ bound`, which keeps
      today's inclusive boundary and its 599,999 / 600,000 / 600,001 ms rows.
-   - If the wall clock goes backwards (`now < at`), the unit is treated as expired and the copy is admitted.
+   - In memory, a backwards wall clock (`now < at`) is always detected: the unit is treated as expired and
+     the copy is admitted.
 5. **Conservative rounding for persisted units** (only if persistence is approved).
    - The admission time is stored floored to the minute, `atMin = floor(at / 60,000) × 60,000`.
    - After a restore, a unit is live only while `0 ≤ now − atMin < bound`.
-   - Because flooring can only overstate a unit's age, matching after a restart stops **early, never late**.
-     The earliest stop is a true age of `bound − 59,999 ms`, when the unit was admitted at the last
-     millisecond of a minute. A unit admitted at `T0 + 30,000 ms` stops matching at a true age of
-     `bound − 30,000 ms`.
+   - **While the wall clock does not go backwards**, flooring can only overstate a unit's age, so matching
+     after a restart stops **early, never late**. The earliest stop is a true age of `bound − 59,999 ms`,
+     when the unit was admitted at the last millisecond of a minute (1,740,001 ms for a 30-minute bound). A
+     unit admitted at `T0 + 30,000 ms` stops matching at a true age of `bound − 30,000 ms`.
+   - **Limit after a restore.** A backwards jump is detected only when it goes below `atMin`. A unit admitted
+     at `T0 + 30,000 ms` and restored at `T0 + 29,999 ms` still matches, because the stored minute cannot
+     show that the clock went back. The same jump in memory is detected (row C8a against C8b).
    - Units still held in memory keep their exact millisecond time until the process ends.
 6. **What a persisted unit may contain** (only if persistence is approved). It holds:
    - an HMAC-SHA256 of (app, normalised contact, normalised text, profile), under #1846's pairing-bound key;
@@ -87,12 +101,18 @@ failure is a duplicate alert, never a missed message.
 
 ## Lifetime and persistence compared
 
-| Option | Survives a process restart | Beta A first open after 16–21 min | Exposure to a missed genuine repeat | New on-device retention |
+The middle column counts **admissions to the scan queue**, assuming the same known contact on both sides and
+a first open 16 to 21 minutes after notification-only delivery (the Beta A shape, inferred, not measured
+per message). An admission is a scan. Whether it becomes an alert depends on scoring and the server's
+delivery rules, which this ADR does not change.
+
+| Option | Survives a process restart | Screen admissions, same contact, open after 16–21 min | Exposure to a missed genuine repeat | Retention |
 |---|---|---|---|---|
-| Today: memory, 10 min | no | second alert | up to 10 min, while the process lives | none |
-| Persisted, 10 min | yes | second alert | up to 10 min | up to 10 min of keyed units |
-| Persisted, 30 min | yes | **one alert** (about 9 min margin) | up to 30 min | up to 30 min of keyed units |
-| Persisted, 24 h | yes | one alert | up to 24 h | up to 24 h of keyed units |
+| Today: memory, 10 min | no | 1 extra (receipt already aged out) | up to 10 min, while the process lives | none on disk |
+| Memory, 30 min | no | 0 extra if the process lived throughout; 1 extra after a restart | up to 30 min, while the process lives | none on disk; 30 min in memory |
+| Persisted, 10 min | yes | 1 extra | up to 10 min | up to 10 min of keyed units |
+| Persisted, 30 min | yes | 0 extra | up to 30 min | up to 30 min of keyed units |
+| Persisted, 24 h | yes | 0 extra | up to 24 h | up to 24 h of keyed units |
 
 A genuine repeat can be suppressed only in this case:
 - a second identical message from the same known contact reaches the device by screen only, with no
@@ -103,15 +123,22 @@ A genuine repeat can be suppressed only in this case:
 If both copies are visible, the first consumes the unit and the second is admitted (row R1). The exposure
 grows with the lifetime, and short replies such as "ok" make it more likely.
 
-**Shortest workable lifetime: persisted, 30 minutes.** It is the smallest round bound above the only
-measured delay (21 minutes). A longer bound should wait for evidence of later first opens. Persistence alone
-at 10 minutes fixes restart duplicates but not the Beta A case.
+**Shortest bound for the observed shape.** With exactly 21 minutes elapsed, a 22-minute bound already
+covers the floor rounding after a restore, assuming a forward clock and the same known contact. **30
+minutes is a proposed margin over that, not a derived value.** A longer bound should wait for evidence of
+later first opens.
+
+**Memory before persistence.** Lengthening the in-memory window to 30 minutes covers the same shape whenever
+the process stays alive, and it writes nothing to disk. Persistence adds only the restart case. Which of the
+two is needed depends on how often the capture process restarts between a notification and the first open.
+There is no measurement of that yet, so memory-only should be tried or measured first.
 
 ## Decision needed (Karim, through Codex)
 
-- **D-P1:** whether the cross-source ledger may be persisted at all (today it is memory only).
-- **D-P2:** its lifetime. The proposal is 30 minutes. Lengthening the current 10 minutes is a retention
-  change, and limits need Karim's agreement.
+- **D-P1:** the lifetime of the cross-source record. The options are today's 10 minutes, or a longer bound
+  with 30 minutes proposed as a margin over the 22-minute minimum. Lengthening it is a retention change, and
+  limits need Karim's agreement.
+- **D-P2:** whether the record may be persisted to survive a process restart, or stays in memory (today).
 
 Until both are decided, the acceptance rows below are written for the in-memory behaviour, with the bound as
 a parameter.
@@ -124,10 +151,13 @@ contact in two apps gives 2 admissions.
 | Row | Steps | Admissions |
 |---|---|---|
 | S1 one event, notification first | N(X, t) → restart → S(X, t) | 1 (2 if not persisted: today's red row) |
-| S2 one event, screen first, late notification | S(X, t) → N(X, t) with an older `postedAt` | 1 |
-| R1 genuine repeat, one notified | N(X, t) → S(X, t), S(X, t) as two visible copies | 2 |
+| S2 one event, screen first, late notification | S(X, t) admitted at T0 → N(X, t) admitted at T0 + 60,000 ms with `postedAt` = T0 − (bound + 1) ms | 1 |
+| R1 genuine repeat, later one screen-only | N(X, t) → S(X, t), S(X, t) as two visible copies | 2 |
 | R2 genuine repeat, both notified | N(X, t) ×2 with distinct occurrence IDs → S(X, t) ×2 | 2 |
 | R3 genuine repeat, reverse order | S(X, t) ×2 → N(X, t) | 2 |
+| R4 genuine repeat, later one notification-only | S(X, t) one visible copy → N(X, t) ×2 with distinct occurrence IDs | 2 |
+| P1 same consumer replayed after a restart | N(X, t) → S(X, t, occurrence o) → restart → S(X, t, occurrence o) | 1 persisted; 2 memory-only (in the product, ADR-0064's tracker suppresses that redraw before it reaches the ledger) |
+| Z1 copy without an occurrence ID | N(X, t) → S(X, t, no ID) inside the window; then S(X, t, no ID) again | 1 (today's branch, unchanged) |
 | U1 notification without a contact | N(blank, t) → S(X, t) | 2 |
 | U2 different known contacts | N(X, t) → S(Y, t) | 2 |
 | U3 screen without a verified chat key | N(X, t) → S(blank, t) | 2 |
@@ -135,19 +165,23 @@ contact in two apps gives 2 admissions.
 | C1–C3 in-memory boundary | unit age bound − 1 / bound / bound + 1 ms | match / match / no match |
 | C4–C6 restore, admitted at T0 + 30,000 ms | true age bound − 30,001 / bound − 30,000 / bound + 1 ms | match / no match / no match |
 | C7 restore, admitted at T0 + 59,999 ms | true age bound − 60,000 / bound − 59,999 ms | match / no match |
-| C8 clock moved back | `now < at` | no match (admitted) |
+| C8a clock moved back, in memory | admitted at T0 + 30,000 ms, now = T0 + 29,999 ms | no match (admitted) |
+| C8b clock moved back, after restore | admitted at T0 + 30,000 ms, restored, now = T0 + 29,999 ms | match (documented limit) |
+| C8c clock moved back below the stored minute | admitted at T0 + 30,000 ms, restored, now = T0 − 1 ms | no match (admitted) |
 
 `N(c, t)` is a notification and `S(c, t)` a screen copy, with contact `c` and text `t`.
 
 | Mutant | Rows it fails |
 |---|---|
-| presence instead of count | R1 |
-| receipt not consumed | R1 |
-| memory only (for the persisted variant) | S1 |
+| presence instead of count | R1, R4 |
+| receipt not consumed | R1, R4 |
+| consumption not idempotent for one occurrence | P1 (persisted) |
+| memory only (for the persisted variant) | S1, P1 |
 | `postedAt` clock | S2 |
 | blank or unequal contacts matched | U1–U4 |
 | ceiling instead of floor | C5, C7 |
-| `abs()` age | C8 |
+| `abs()` age | C8a, C8c |
+| counting copies without an ID | Z1 |
 
 **Precondition.** The screen source must report each visible copy separately. If a capture path collapses
 identical adjacent lines, R1 is red for that path and the fix belongs there.
@@ -162,7 +196,7 @@ same two entry points.
 | whatsapp (incl. Business) | NotificationCaptureService | ConversationCapturePolicy | yes |
 | instagram, tiktok, snapchat, twitter, discord, roblox, line, youtube (incl. Kids), telegram, reddit, messenger, facebook, facebook_lite | NotificationCaptureService | GenericWindowContinuity | yes |
 
-Each app gets one alert only when its notification and its screen give the same text and the same known
+Each app gets one admission only when its notification and its screen give the same text and the same known
 contact. When they don't, both copies are admitted. Examples are a group title that differs from the chat
 key, or a notification summary that differs from the message text. That is the deliberate duplicate bias,
 not a miss. Group chats are the most likely source of remaining duplicates, so they get a per-app fixture
@@ -183,8 +217,12 @@ outside this ADR: it uses permanent markers on real message IDs (ADR-0064 §5) a
 
 ## Consequences
 
-- If persistence is not approved, the Beta A case and the restart case keep producing a second alert. The
-  design still fixes the mixed clock and removes the blank-contact match.
+- With today's 10-minute bound, a first open more than 10 minutes after notification-only delivery still
+  admits the screen copy again. A longer in-memory bound covers that only while the process lives. The
+  design still fixes the mixed clock and removes the blank-contact match. Whether a second admission
+  becomes a second alert is decided by scoring and delivery, not here.
+- After a restore, a backwards clock jump inside the same minute cannot be detected (row C8b), so the
+  "never late" property holds only for a wall clock that does not go backwards.
 - Not matching blank or unequal contacts may add duplicates where today's string-equal match folded them,
   mainly for group notifications. This is accepted under the duplicate bias.
 - A persisted ledger adds local writes on the capture path. Those are bounded by the 512-unit cap and
