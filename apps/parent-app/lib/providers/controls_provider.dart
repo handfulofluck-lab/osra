@@ -11,21 +11,45 @@ import 'auth_provider.dart';
 final _pauseOverridesProvider = StateProvider<Map<String, bool>>((ref) => const {});
 
 class ChildInternetStatus {
-  const ChildInternetStatus({this.action, this.deviceStatuses = const [], this.hasServerRequest = false});
+  const ChildInternetStatus({
+    this.action,
+    this.receipts = const {},
+    this.excludedDevices = const {},
+    this.hasServerRequest = false,
+  });
 
   factory ChildInternetStatus.fromResponse(Object? response) {
     if (response is! Map) return const ChildInternetStatus();
     final request = response['internetRequest'];
     if (request is Map && (request['action'] == 'pause' || request['action'] == 'resume')) {
       final devices = request['devices'];
+      final receipts = <String, String>{};
+      final excluded = <String>{};
+      if (devices is List) {
+        for (final device in devices) {
+          if (device is! Map) continue;
+          final id = device['deviceId'];
+          if (id is! String || id.isEmpty) continue;
+          final command = device['commandId'];
+          final status = device['status'];
+          if (receipts.containsKey(id)) {
+            receipts[id] = 'unknown';
+            excluded.remove(id);
+          } else if (command is String && command.isNotEmpty && status is String) {
+            receipts[id] = status;
+          } else {
+            receipts[id] = 'unknown';
+            if (device.containsKey('commandId') && command == null && status == 'unknown') {
+              excluded.add(id);
+            }
+          }
+        }
+      }
       return ChildInternetStatus(
         action: request['action'] as String,
         hasServerRequest: true,
-        deviceStatuses: [
-          if (devices is List)
-            for (final device in devices)
-              device is Map && device['status'] is String ? device['status'] as String : 'unknown',
-        ],
+        receipts: receipts,
+        excludedDevices: excluded,
       );
     }
     // Older staging servers carry the requested pause Boolean and no evidence of delivery.
@@ -33,7 +57,22 @@ class ChildInternetStatus {
   }
 
   final String? action;
-  final List<String> deviceStatuses;
+  final Map<String, String> receipts;
+  final Set<String> excludedDevices;
+  List<String> get deviceStatuses => receipts.values.toList(growable: false);
+
+  // The family and command responses can arrive in either order. Never grant
+  // a newly paired device an older device's receipt or count removed targets.
+  ChildInternetStatus forDevices(Iterable<String> ids) {
+    if (!hasServerRequest) return this;
+    final current = ids.toSet();
+    return ChildInternetStatus(
+      action: action,
+      hasServerRequest: true,
+      receipts: {for (final id in current) id: receipts[id] ?? 'unknown'},
+      excludedDevices: excludedDevices.intersection(current),
+    );
+  }
   final bool hasServerRequest;
 
   bool get paused => action == 'pause';

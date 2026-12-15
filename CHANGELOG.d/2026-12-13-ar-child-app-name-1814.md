@@ -1,0 +1,2 @@
+### Fixed
+- **Arabic localization — child app naming rule across Child Android and Parent (#1814):** Updated the 14 Child Android `values-ar` strings (`full_update_strings.xml` + `strings.xml`) and the 5 Parent `app_ar.arb` / `app_localizations_ar.dart` alert strings (`7659608432`) verbatim per Arabic Language Bureau ruling so every child-app reference uses «تطبيق أسرة للأطفال» (and «التطبيق» on repeat mention) rather than bare «تطبيق أسرة» / «أسرة».

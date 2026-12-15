@@ -5,6 +5,8 @@ import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/content_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../alerts/search_alert_words_section.dart'
+    show formatSearchEngineLabel;
 import '../social/social_screen.dart' show formatRelativeTime;
 import 'snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
@@ -12,10 +14,22 @@ import '../../api/permission_errors.dart';
 /// Icon for search engines or platforms.
 IconData searchEngineIcon(String engine) => switch (engine.toLowerCase()) {
       'youtube' => Icons.smart_display_outlined,
-      'google' => Icons.travel_explore,
+      'google' || 'google_app' => Icons.travel_explore,
       'bing' => Icons.search,
-      'duckduckgo' => Icons.shield_outlined,
-      'yahoo' => Icons.language,
+      'duckduckgo' || 'startpage' => Icons.shield_outlined,
+      'yahoo' || 'yandex' || 'ecosia' || 'brave' || 'baidu' => Icons.language,
+      'whatsapp' => Icons.chat,
+      'instagram' => Icons.photo_camera_outlined,
+      'tiktok' => Icons.music_note,
+      'snapchat' => Icons.bolt,
+      'twitter' => Icons.alternate_email,
+      'discord' => Icons.headset_mic_outlined,
+      'line' => Icons.message_outlined,
+      'telegram' => Icons.send_outlined,
+      'reddit' => Icons.forum_outlined,
+      'messenger' => Icons.chat_bubble_outline,
+      'facebook' => Icons.facebook,
+      'in_app' => Icons.apps,
       _ => Icons.search,
     };
 
@@ -133,9 +147,7 @@ class _SearchEventCard extends StatelessWidget {
     final l10n = context.l10n;
     final sevColor = searchSeverityColor(item.severity, context);
     final sevText = context.tokens.severityText(item.severity);
-    final engineLabel = item.engine.isEmpty
-        ? l10n.searchSafetyEngineFallback
-        : item.engine[0].toUpperCase() + item.engine.substring(1);
+    final engineLabel = formatSearchEngineLabel(item.engine, l10n);
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpace.md),

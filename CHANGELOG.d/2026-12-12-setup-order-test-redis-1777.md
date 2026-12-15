@@ -1,0 +1,2 @@
+### Fixed
+- Tests: `services/api/test/device-setup-order-db.test.ts` no longer depends on a live Redis (#1777). The stale-retry row needs the setup-notice wait key in Redis, so it passed in CI (which runs Redis) and failed on a seat without one, where the documented no-Redis fallback answered instead. The file now uses an in-memory Redis stand-in, and a new row pins that fallback (Redis unreachable: terminal drop, nothing written). Test-only; no product change.

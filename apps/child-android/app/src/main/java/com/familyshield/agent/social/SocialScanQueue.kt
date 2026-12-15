@@ -148,6 +148,7 @@ class SocialScanQueue @Inject constructor(
         redactedText: String,
         consentPaused: Boolean,
         observedAtElapsedMs: Long? = null,
+        userId: Int = 0,
     ) {
         runCatching {
             if (!contextEnabled || appPackage.isBlank() || !rules.socialMonitoringEnabled(appKey)) return@runCatching
@@ -172,6 +173,10 @@ class SocialScanQueue @Inject constructor(
                     append(generation)
                     append('\u0000')
                     append(appPackage)
+                    if (userId != 0) {
+                        append('\u0000')
+                        append("u$userId")
+                    }
                     append('\u0000')
                     append(source)
                 }
@@ -179,7 +184,7 @@ class SocialScanQueue @Inject constructor(
             }
             stagedContextSink.onLine(
                 StagedChatLine(
-                    scope = ConversationScope(generation, appPackage, scopeKey),
+                    scope = ConversationScope(generation, appPackage, scopeKey, profileUserId = userId),
                     occurrenceId = occurrenceId,
                     observedAtElapsedMs = observedAtElapsedMs ?: elapsedClock(),
                     direction = direction,
@@ -204,17 +209,29 @@ class SocialScanQueue @Inject constructor(
         source: String = ScanQueuePolicy.SOURCE_SCREEN,
         occurrenceId: String? = null,
         contactUncertain: Boolean = false,
+        userId: Int = 0,
+        direction: Direction? = null,
     ) {
         if (text.isBlank()) return
         scope.launch {
-            enqueueDurable(app, contact, text, nowMs, source, occurrenceId, contactUncertain)
+            enqueueDurable(
+                app,
+                contact,
+                text,
+                nowMs,
+                source,
+                occurrenceId,
+                contactUncertain,
+                userId = userId,
+                direction = direction,
+            )
         }
     }
 
     /**
-     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
-     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
-     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
+     * is durably inserted into Room or its occurrence was already admitted (including after a restart),
+     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
      * hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
@@ -226,10 +243,14 @@ class SocialScanQueue @Inject constructor(
         occurrenceId: String? = null,
         contactUncertain: Boolean = false,
         markerTimestampMs: Long = nowMs,
+        userId: Int = 0,
+        direction: Direction? = null,
+        isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock true
+            if (!isValid()) return@withLock false
+            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
@@ -241,10 +262,12 @@ class SocialScanQueue @Inject constructor(
                 source = source,
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
+                secondCopy = userId > 0,
+                direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
+                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)
@@ -255,7 +278,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId)
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
@@ -314,6 +337,8 @@ class SocialScanQueue @Inject constructor(
                         text = row.text,
                         source = row.source,
                         contactUncertain = row.contactUncertain,
+                        secondCopy = if (row.secondCopy) true else null,
+                        direction = row.direction,
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
@@ -495,10 +520,18 @@ class SocialScanQueue @Inject constructor(
         /** Max in-memory occurrence mappings held between enqueue and batch flush. */
         private const val MAX_PENDING_OCCURRENCES: Int = 128
 
+        /** #1708: wire encoding for `POST /v1/social/scan` (`"inbound"` | `"outbound"` | `null` when unknown). */
+        fun directionToScanWire(direction: Direction?): String? = when (direction) {
+            Direction.INBOUND -> "inbound"
+            Direction.OUTBOUND -> "outbound"
+            Direction.UNKNOWN, null -> null
+        }
+
         /** Content hash used for dedupe (SHA-256, first 16 hex chars — collisions only drop a scan). */
-        fun dedupeHash(app: String, contact: String?, text: String): String {
+        fun dedupeHash(app: String, contact: String?, text: String, userId: Int = 0): String {
+            val profileSuffix = if (userId == 0) "" else "\u0000u$userId"
             val digest = MessageDigest.getInstance("SHA-256")
-                .digest("$app\u0000${contact ?: ""}\u0000$text".toByteArray(Charsets.UTF_8))
+                .digest("$app\u0000${contact ?: ""}\u0000$text$profileSuffix".toByteArray(Charsets.UTF_8))
             val sb = StringBuilder(16)
             for (i in 0 until 8) sb.append(String.format("%02x", digest[i]))
             return sb.toString()

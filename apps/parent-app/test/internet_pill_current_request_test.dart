@@ -69,14 +69,23 @@ void main() {
           'paused': action == 'pause',
           'internetRequest': {
             'action': action,
-            'devices': [for (final status in statuses) {'status': status}],
+            'devices': [
+              for (final (i, status) in statuses.indexed)
+                {'deviceId': 'dev-${1 + 2 * i}', 'commandId': 'cmd-$i', 'status': status},
+            ],
           },
         },
       });
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(api)],
         child: localizedTestApp(
-          Scaffold(body: InternetPill(child: child)),
+          Scaffold(body: InternetPill(
+            child: child,
+            devices: [
+              for (final i in statuses.asMap().keys)
+                Device.fromJson({'id': 'dev-${1 + 2 * i}', 'childId': child.id, 'model': 'Phone $i'}),
+            ],
+          )),
           theme: AppTheme.light,
         ),
       ));

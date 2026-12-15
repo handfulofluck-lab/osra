@@ -2,6 +2,8 @@ import type { FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { storeAlertOnce, type AlertStore } from "./alerts.js";
+import { deviceLifecycleLockKey } from "./deviceCommands.js";
+import { deviceDisplayName } from "./deviceDisplayName.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 
 /** Internal rollback sentinel thrown inside `$transaction` when a guarded delete matches 0 rows. */
@@ -16,6 +18,7 @@ export interface RetirementCandidate {
   childId: string;
   platform: string;
   model: string;
+  displayName?: string | null;
   pairedAt: Date | string | null;
   deviceFingerprint: string | null;
 }
@@ -25,6 +28,7 @@ export interface NewlyPairedDevice {
   childId: string;
   platform: string;
   model: string;
+  displayName?: string | null;
   pairedAt: Date | string | null;
   deviceFingerprint: string | null;
 }
@@ -108,6 +112,7 @@ export async function retireSupersededDevices(
       childId: true,
       platform: true,
       model: true,
+      displayName: true,
       pairedAt: true,
       deviceFingerprint: true,
       child: { select: { familyId: true, displayName: true } },
@@ -128,6 +133,7 @@ export async function retireSupersededDevices(
       childId: true,
       platform: true,
       model: true,
+      displayName: true,
       pairedAt: true,
       deviceFingerprint: true,
     },
@@ -151,6 +157,12 @@ export async function retireSupersededDevices(
       };
 
       const txResult = await prisma.$transaction(async (tx) => {
+        // #1647 follow-up (osra-security#139 point 1): acquire the same per-device lifecycle lock
+        // held by `enqueueDeviceCommand` so no command can be enqueued on `old.id` mid-retirement.
+        if (typeof tx.$executeRaw === "function") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(old.id)}))`;
+        }
+
         // Re-verify inside the transaction that `current` itself has not been superseded by a newer
         // concurrent proof before migrating history onto it.
         const stillCurrent = await tx.device.findUnique({
@@ -165,12 +177,60 @@ export async function retireSupersededDevices(
           data: { deviceId: current.id },
         });
 
-        // Preserve command history while ensuring un-acked commands from the retired enrollment
-        // never fire on the freshly paired phone.
-        await tx.deviceCommand.updateMany({
+        // #1647 Part 2 (Item D) + follow-up (osra-security#139 point 1): expire any un-acked
+        // commands on the retired row with `reason: "not_delivered"` and derive the parent-notice
+        // count/types strictly from the rows that actually transitioned to `expired` (never from
+        // an unchecked earlier read if a concurrent device ack settled one in between).
+        const candidatesRaw =
+          typeof tx.deviceCommand.findMany === "function"
+            ? await tx.deviceCommand.findMany({
+                where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
+                select: { id: true, type: true },
+              })
+            : [];
+        const candidates = Array.isArray(candidatesRaw)
+          ? candidatesRaw.filter((c): c is { id: string; type: string } => typeof c?.id === "string" && c.id.length > 0)
+          : [];
+        const expiredResultPayload = {
+          reason: "not_delivered",
+          cause: "device_repaired",
+          supersededDeviceId: old.id,
+        };
+        let expiredRows: Array<{ id: string; type: string }> = [];
+        if (candidates.length > 0) {
+          const candidateIds = candidates.map((c) => c.id);
+          const expiredRes = await tx.deviceCommand.updateMany({
+            where: {
+              deviceId: old.id,
+              id: { in: candidateIds },
+              status: { in: ["pending", "delivered"] },
+            },
+            data: {
+              status: "expired",
+              result: expiredResultPayload,
+            },
+          });
+          const transitionedCount = typeof expiredRes?.count === "number" ? expiredRes.count : 0;
+          if (transitionedCount === candidates.length) {
+            expiredRows = candidates;
+          } else if (transitionedCount > 0) {
+            const confirmedRaw = await tx.deviceCommand.findMany({
+              where: { deviceId: old.id, id: { in: candidateIds }, status: "expired" },
+              select: { id: true, type: true },
+            });
+            expiredRows = Array.isArray(confirmedRaw) ? confirmedRaw : [];
+          }
+        }
+        const sweepRes = await tx.deviceCommand.updateMany({
           where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
-          data: { status: "expired" },
+          data: {
+            status: "expired",
+            result: expiredResultPayload,
+          },
         });
+        const sweepCount = typeof sweepRes?.count === "number" ? sweepRes.count : 0;
+        const notDeliveredCount = expiredRows.length + sweepCount;
+        const notDeliveredTypes = Array.from(new Set(expiredRows.map((c) => c.type).filter(Boolean)));
         await tx.deviceCommand.updateMany({
           where: { deviceId: old.id },
           data: { deviceId: current.id },
@@ -187,8 +247,13 @@ export async function retireSupersededDevices(
         let dispatch: (() => Promise<void>) | null = null;
         const familyId = current.child?.familyId;
         if (familyId) {
-          const replacedName = old.model.trim() || "previous device";
-          const newName = current.model.trim() || "new device";
+          const replacedName = deviceDisplayName(old, "previous device");
+          const newName = deviceDisplayName(current, "new device");
+          const typesNote = notDeliveredTypes.length > 0 ? ` (${notDeliveredTypes.join(", ")})` : "";
+          const notDeliveredSuffix =
+            notDeliveredCount > 0
+              ? ` ${notDeliveredCount} pending command${notDeliveredCount === 1 ? "" : "s"}${typesNote} were not delivered before re-pair.`
+              : "";
           const stored = await storeAlertOnce(
             {
               childId: current.childId,
@@ -197,13 +262,19 @@ export async function retireSupersededDevices(
               severity: "warning",
               category: "tamper",
               title: "Device enrollment replaced",
-              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.`,
+              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.${notDeliveredSuffix}`,
               metadata: {
                 type: "device_replaced",
                 replacedDeviceId: old.id,
                 replacedModel: replacedName,
                 newDeviceId: current.id,
                 newModel: newName,
+                ...(notDeliveredCount > 0
+                  ? {
+                      notDeliveredCommandCount: notDeliveredCount,
+                      ...(notDeliveredTypes.length > 0 ? { notDeliveredCommandTypes: notDeliveredTypes } : {}),
+                    }
+                  : {}),
               },
               dedupeKey: `device_replaced|${current.id}|${old.id}`,
               childName: current.child?.displayName,

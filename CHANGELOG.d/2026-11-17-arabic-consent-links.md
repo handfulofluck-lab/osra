@@ -7,5 +7,5 @@
 - New row: every link in the served copy (both locales, links object and markdown) must resolve to a
   `site/<path>/index.html` we ship. Mutant: putting `/ar/terms` back fails it — measured, 2 rows red.
 - **The hash moves** — the text served to Arabic parents changed — so `textHash` differs from what earlier
-  rows recorded. `textVersion` stays `signup-v1`: a link target is not a change of meaning (ADR-0043 D4), and
+  rows recorded. `textVersion` stays `signup-v1`: a link target is not a change of meaning (ADR-0059 D4), and
   a bump would force every existing account through the re-accept screen.

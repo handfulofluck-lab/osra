@@ -90,6 +90,7 @@ async function main() {
       allowedDomains: [],
       blockedDomains: [],
       safeSearchEnforced: true,
+      socialMonitoringOrigin: "seeded",
       appRules: [],
       routines: [],
     },
@@ -106,9 +107,18 @@ async function main() {
   }
 
   const sampleAlerts = [
-    { severity: "info", category: "geofence", title: "Arrived at School", body: "Alex entered geofence \"School\"." },
-    { severity: "warning", category: "screen_time_exceeded", title: "Screen time limit reached", body: "Alex exceeded the daily screen time limit." },
-    { severity: "critical", category: "self_harm", title: "Potential self-harm content detected", body: "AI engine flagged a message for review." },
+    {
+      severity: "info", category: "geofence", title: "Arrived at School", body: "Alex entered geofence \"School\".",
+      metadata: { bodyKey: "alertBodyGeofenceEnter", bodyParams: { label: "School", radiusM: 200 } },
+    },
+    {
+      severity: "warning", category: "screen_time_exceeded", title: "Screen time limit reached", body: "Alex exceeded the daily screen time limit.",
+      metadata: { bodyKey: "alertBodyScreenTimeExceeded", bodyParams: {} },
+    },
+    {
+      severity: "critical", category: "self_harm", title: "Potential self-harm content detected", body: "AI engine flagged a message for review.",
+      metadata: { bodyKey: "alertBodySelfHarm", bodyParams: {} },
+    },
   ];
   for (const alert of sampleAlerts) {
     const existing = await prisma.alert.findFirst({

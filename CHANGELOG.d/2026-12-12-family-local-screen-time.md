@@ -1,0 +1,1 @@
+- The API uses the family’s local date for today’s limits and usage in Home, Screen time and Insights. Current UTC defaults and historical totals are preserved. Local checks cover UTC+3, UTC+4 and UTC+8 across midnight. Device parity and the companion Parent change are pending. (#1712, #1731)

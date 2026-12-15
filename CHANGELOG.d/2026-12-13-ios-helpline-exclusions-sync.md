@@ -1,0 +1,1 @@
+- iPhone Kids loads helpline exclusions during rule sync so saved web rules and Pause Internet can use them. An empty response or download error keeps the previously saved list. Consent withdrawal and device removal clear the list. (#1828) The regular web filter uses the complete saved list. The 50-domain limit applies only during an internet pause.

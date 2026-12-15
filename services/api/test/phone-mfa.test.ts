@@ -380,6 +380,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       mfaSmsEnabled: false,
       phoneVerified: true,
       maskedPhone: "***33",
+      otpChannel: "sms",
     });
     expect(status.body).not.toContain("501112233");
 
@@ -637,6 +638,74 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error).toBe("invalid_or_expired_challenge");
 
+    // osra-security#151: a credential change that commits after this sign-in read the account (and after the
+    // code is spent, so the change's own challenge invalidation is too late) must leave it with no session.
+    // Mutant: drop the snapshot/version comparison in sms-verify AND mint from the post-spend row instead of the
+    // snapshot (each guard alone catches it), and this answers 200 with a fresh session.
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login"); // a second text right away; the cooldown is not under test
+    const loginStep2 = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(loginStep2.json().error).toBe("mfa_sms_required");
+    const secondCode = extractSixDigitCode(sms.sent.at(-1)!.body);
+    let reads = 0;
+    prismaMock.parent.findUnique.mockImplementation(async () => {
+      const copy = { ...parentRow };
+      if (++reads === 1) parentRow.sessionVersion += 1; // the change commits right after the snapshot read
+      return copy;
+    });
+    const raced = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login/sms-verify",
+      payload: { challengeId: loginStep2.json().challengeId, code: secondCode },
+    });
+    expect(raced.statusCode).toBe(401);
+    expect(raced.json()).toEqual({ error: "invalid_or_expired_challenge" });
+
+    // osra-security#151 (Codex 7648110141): the challenge carries the version its password check saw. A change
+    // that commits after the challenge was created (here without its challenge invalidation, to isolate this
+    // guard) leaves the snapshot and the post-spend row agreeing, so only the stored version catches it.
+    // Mutant: drop the parentSessionVersion comparison in sms-verify and this answers 200.
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parentRow }));
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login");
+    const loginStep3 = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(loginStep3.json().error).toBe("mfa_sms_required");
+    const thirdCode = extractSixDigitCode(sms.sent.at(-1)!.body);
+    parentRow.sessionVersion += 1;
+    const afterChange = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login/sms-verify",
+      payload: { challengeId: loginStep3.json().challengeId, code: thirdCode },
+    });
+    expect(afterChange.statusCode).toBe(401);
+    expect(afterChange.json()).toEqual({ error: "invalid_or_expired_challenge" });
+
+    // The challenge itself is only created while the row still has the checked version: a change that commits
+    // between the password check and the challenge write gets the neutral refusal, and no text is sent.
+    // Mutant: drop the locked-version check before the challenge create and a text goes out (sent grows).
+    await phoneMfaLib.releaseSmsCooldown("parent-sms", "login");
+    const sentBefore = sms.sent.length;
+    let emailReads = 0;
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { email?: string } }) => {
+      const copy = { ...parentRow };
+      if (where?.email && ++emailReads === 1) parentRow.sessionVersion += 1; // commits right after the check's read
+      return copy;
+    });
+    const staleLogin = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "sms@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(staleLogin.statusCode).toBe(401);
+    expect(staleLogin.json()).toEqual({ error: "invalid_credentials" });
+    expect(sms.sent).toHaveLength(sentBefore);
+
     await app.close();
   });
 
@@ -745,7 +814,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      const makeParent = (id: string, email: string) => ({
+      const makeParent = (id: string, email: string, phoneNumber: string) => ({
         id,
         familyId: "fam-1",
         email,
@@ -754,13 +823,13 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
         role: "owner",
         mfaEnabled: true,
         mfaSecret: null,
-        phoneNumber: "+971501112233",
+        phoneNumber,
         phoneVerifiedAt: new Date("2026-11-28T00:00:00Z"),
         mfaSmsEnabled: true,
         sessionVersion: 0,
       });
 
-      const p1 = makeParent("p-cap-1", "p1@example.invalid");
+      const p1 = makeParent("p-cap-1", "p1@example.invalid", "+971501112233");
       prismaMock.parent.findUnique.mockResolvedValue(p1);
 
       // 2 login sends consume p1's daily cap=2.
@@ -785,12 +854,12 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       expect(thirdP1.json().error).toBe("sms_daily_limit_reached");
 
       // Other parents push global daily count to 5 (triggering spike threshold=5), then 6th hits global cap.
-      for (const [id, email] of [
-        ["p-cap-2", "p2@example.invalid"],
-        ["p-cap-3", "p3@example.invalid"],
-        ["p-cap-4", "p4@example.invalid"],
+      for (const [id, email, phone] of [
+        ["p-cap-2", "p2@example.invalid", "+971501112234"],
+        ["p-cap-3", "p3@example.invalid", "+971501112235"],
+        ["p-cap-4", "p4@example.invalid", "+971501112236"],
       ]) {
-        prismaMock.parent.findUnique.mockResolvedValue(makeParent(id, email));
+        prismaMock.parent.findUnique.mockResolvedValue(makeParent(id, email, phone));
         const r = await app.inject({
           method: "POST",
           url: "/v1/auth/login",
@@ -801,7 +870,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       }
 
       // 6th global send -> 429 sms_global_limit_reached.
-      prismaMock.parent.findUnique.mockResolvedValue(makeParent("p-cap-5", "p5@example.invalid"));
+      prismaMock.parent.findUnique.mockResolvedValue(makeParent("p-cap-5", "p5@example.invalid", "+971501112237"));
       const globalBlocked = await app.inject({
         method: "POST",
         url: "/v1/auth/login",
@@ -851,6 +920,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(disabledLogin.json()).toEqual({
       error: "mfa_sms_unavailable",
       deliveryStatus: "disabled",
+      channel: "sms",
       recoveryOptions: ["recovery_code", "mfa_reset"],
     });
 

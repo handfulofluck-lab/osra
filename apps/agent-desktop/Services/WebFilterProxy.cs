@@ -12,7 +12,7 @@ public sealed class WebFilterProxy : BackgroundService
 {
     private const int Port = 8877;
     private const string RegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    private const string BlockPageHtml = "<html><body><h1>Blocked by OSRA</h1></body></html>";
+    private const string BlockPageContentType = "text/html; charset=utf-8";
 
     private readonly ILogger<WebFilterProxy> _log;
     private readonly LocalRuleStore _store;
@@ -23,6 +23,7 @@ public sealed class WebFilterProxy : BackgroundService
     private object? _previousProxyServer;
     private DateTime _lastBlockAlertUtc = DateTime.MinValue;
     private DateTime _lastProxyFailedAlertUtc = DateTime.MinValue;
+    private readonly HelplineAlertTracker _helplineTracker = new();
 
     /// <summary>Creates the proxy service.</summary>
     public WebFilterProxy(ILogger<WebFilterProxy> log, LocalRuleStore store, ApiClient api, AgentConfig config)
@@ -140,6 +141,13 @@ public sealed class WebFilterProxy : BackgroundService
         }
     }
 
+    internal enum HelplineOrPauseOutcome
+    {
+        AllowHelpline,
+        BlockPaused,
+        ContinueToWebFilter,
+    }
+
     private async Task OnBeforeRequest(object sender, SessionEventArgs e)
     {
         try
@@ -149,18 +157,16 @@ public sealed class WebFilterProxy : BackgroundService
             var url = request.RequestUri?.AbsoluteUri ?? request.Url;
             if (string.IsNullOrWhiteSpace(host)) return;
 
-            // Feature #11: while paused, sinkhole everything except the rule set's allowedDomains.
-            // NOTE: this gate sees plain HTTP and (with inspection on) decrypted HTTPS; opaque
-            // CONNECT tunnels still pass while decryptSsl is off — pausing is fail-open for
-            // HTTPS unless FS_HTTPS_INSPECT=1. Browsers are not killed; the block page is the
-            // enforcement (ProcessMonitor is untouched).
-            if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
+            var (gateOutcome, _) = EvaluateHelplineOrPause(host, url, DateTime.UtcNow);
+            if (gateOutcome == HelplineOrPauseOutcome.AllowHelpline)
             {
-                _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
-                _store.LogUrl(host, url, null, true);
-                e.Ok(BlockPageHtml, new Dictionary<string, HttpHeader>
+                return;
+            }
+            if (gateOutcome == HelplineOrPauseOutcome.BlockPaused)
+            {
+                e.Ok(AgentStrings.BuildBlockPageHtml(), new Dictionary<string, HttpHeader>
                 {
-                    ["Content-Type"] = new HttpHeader("Content-Type", "text/html"),
+                    ["Content-Type"] = new HttpHeader("Content-Type", BlockPageContentType),
                 });
                 return;
             }
@@ -210,9 +216,9 @@ public sealed class WebFilterProxy : BackgroundService
                 _log.LogInformation("Blocked request to {Host}{Path}", host, request.RequestUri?.PathAndQuery);
                 RaiseBlockAlert(host, url, category);
                 // NOTE: spec asks for a 200 text/html response on the block page.
-                e.Ok(BlockPageHtml, new Dictionary<string, HttpHeader>
+                e.Ok(AgentStrings.BuildBlockPageHtml(), new Dictionary<string, HttpHeader>
                 {
-                    ["Content-Type"] = new HttpHeader("Content-Type", "text/html"),
+                    ["Content-Type"] = new HttpHeader("Content-Type", BlockPageContentType),
                 });
             }
         }
@@ -222,6 +228,54 @@ public sealed class WebFilterProxy : BackgroundService
         }
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// #1811: Precedence 0 helpline check followed by PauseGate (#11). Exposed `internal` so direct
+    /// proxy unit tests can exercise real PauseGate + helpline alerting/dedupe + zero-URL-log behavior.
+    /// The helpline alert POST is fired in the background (returned in <c>AlertTask</c> for tests) and
+    /// NEVER awaited on the request path so a slow or hung API can never delay loading a helpline page.
+    /// </summary>
+    internal (HelplineOrPauseOutcome Outcome, Task AlertTask) EvaluateHelplineOrPause(string host, string url, DateTime utcNow)
+    {
+        var helplineServiceId = _store.MatchHelpline(host, url);
+        if (helplineServiceId is not null)
+        {
+            var alertTask = RaiseHelplineAlertAsync(helplineServiceId, utcNow);
+            return (HelplineOrPauseOutcome.AllowHelpline, alertTask);
+        }
+
+        if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
+        {
+            _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
+            _store.LogUrl(host, url, null, true);
+            return (HelplineOrPauseOutcome.BlockPaused, Task.CompletedTask);
+        }
+
+        return (HelplineOrPauseOutcome.ContinueToWebFilter, Task.CompletedTask);
+    }
+
+    /// <summary>
+    /// #1811 / #1827: Raises at most one deduped helpline_visit warning alert per service per UTC day
+    /// (zero URL/path). Marks the day's key only after `PostAlert` returns true so transient failures retry.
+    /// </summary>
+    private Task RaiseHelplineAlertAsync(string serviceId, DateTime utcNow)
+    {
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Task.CompletedTask;
+        return _helplineTracker.TrySendOnceAsync(
+            serviceId,
+            utcNow,
+            key => _api.PostAlert(new AlertDto
+            {
+                ChildId = _config.ChildId,
+                DeviceId = _config.DeviceId,
+                Severity = "warning",
+                Category = "helpline_visit",
+                Title = "Help or crisis service visited",
+                Body = "A help or crisis service was visited. This service always stays open.",
+                Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
+                DedupeKey = key,
+            }));
     }
 
     /// <summary>Raises a throttled web_threat alert so blocked sites appear in the parent app.</summary>

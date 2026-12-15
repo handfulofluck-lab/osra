@@ -10,7 +10,7 @@ public struct ShieldText: Equatable {
     public var title: String
     /// The window line, or nil when no window holds the app.
     public var subtitle: String?
-    /// "Request access": keeps the shield up and tells the parent.
+    /// The primary action is Request access or, on supported command shields, Open OSRA Kids.
     public var primaryButton: String
     /// "Close app" (U10, was "Exit to Home screen"): closes the blocked app.
     public var secondaryButton: String
@@ -77,7 +77,34 @@ public struct ShieldText: Equatable {
         return nil
     }
 
-    /// The screen's text for `window` in `language` ("en" or "ar"; anything else falls back to English).
+    /// #1787: whether a time window (any routine, or bedtime) is running right now for **some** app.
+    ///
+    /// The tap side does not know the app, so it cannot ask `activeWindow`. When nothing is running at all, a
+    /// window cannot be what the shield shows; when anything is, the tap must not assume the daily limit.
+    public static func anyWindowActive(now: Date, timeZone: TimeZone, bedtimeStart: String?, bedtimeEnd: String?,
+                                       routines: [RuleStore.RoutineSchedule]) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute, .weekday], from: now)
+        // Unknown time: assume a window may hold the app, so the tap never invents a time request.
+        guard let hour = parts.hour, let minute = parts.minute, let weekday = parts.weekday else { return true }
+        let nowMinutes = hour * 60 + minute
+        let yesterday = weekday == 1 ? 7 : weekday - 1
+        for routine in routines {
+            guard let start = minutes(routine.startTime), let end = minutes(routine.endTime),
+                  let startedOn = startDay(now: nowMinutes, start: start, end: end, today: weekday, yesterday: yesterday),
+                  routine.swiftWeekdays.contains(startedOn) else { continue }
+            return true
+        }
+        if let startText = bedtimeStart, let endText = bedtimeEnd,
+           let start = minutes(startText), let end = minutes(endText),
+           startDay(now: nowMinutes, start: start, end: end, today: weekday, yesterday: yesterday) != nil {
+            return true
+        }
+        return false
+    }
+
+    /// The screen's text for `window` in `language` (any code in `SharedLanguage.supportedLanguages`; anything else falls back to English).
     public static func make(window: Window?, language: String) -> ShieldText {
         let table = strings(for: language)
         var subtitle: String?
@@ -99,6 +126,14 @@ public struct ShieldText: Equatable {
         }
         return ShieldText(title: table("block_title_blocked"), subtitle: subtitle,
                           primaryButton: table("block_request_access"), secondaryButton: table("block_exit_home"))
+    }
+
+    static func openOSRAButton(language: String) -> String {
+        strings(for: language)("block_open_osra")
+    }
+
+    func primaryButtonLabel(for tap: ShieldTapPolicy.Tap, language: String) -> String {
+        tap == .openOSRA ? Self.openOSRAButton(language: language) : primaryButton
     }
 
     /// U105: the shield's text for a [`Situation`], including the daily limit. The reset time is formatted as a
@@ -207,7 +242,7 @@ public struct ShieldText: Equatable {
     /// there kept the language from before a system language change until a reboot (iPhone 13, 13 Nov), so the
     /// list comes from `freshPreferredLanguages`, which re-reads the system's preferences first.
     public static func preferredLanguage(preferences: () -> [String] = freshPreferredLanguages) -> String {
-        Bundle.preferredLocalizations(from: ["en", "ar"], forPreferences: preferences()).first ?? "en"
+        Bundle.preferredLocalizations(from: SharedLanguage.supportedLanguages, forPreferences: preferences()).first ?? "en"
     }
 
     /// #732, second attempt: the language the shield uses. On a real iPhone the extension's own view of the language
@@ -217,7 +252,7 @@ public struct ShieldText: Equatable {
     /// the extension's own read is the fallback for a phone whose app has not run since pairing.
     public static func resolvedLanguage(stored: String? = SharedLanguage.stored(),
                                         fallback: () -> String = { preferredLanguage() }) -> String {
-        if let stored, ["en", "ar"].contains(stored) { return stored }
+        if let stored, SharedLanguage.supportedLanguages.contains(stored) { return stored }
         return fallback()
     }
 

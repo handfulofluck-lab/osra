@@ -147,14 +147,25 @@ export async function recordFlaggedSearchAlert(
 
   const createFreshAlert = async (db: Prisma.TransactionClient): Promise<RecordFlaggedSearchAlertOutcome> => {
     const sourceEventIds = input.sourceEventId ? [input.sourceEventId] : [];
+    const isInApp = engineLower === "in_app";
+    const isGoogleApp = engineLower === "google_app";
+    const engineFallbackLabel = isGoogleApp ? "Google app" : input.engine;
     const stored = await storeAlertOnce({
       childId: input.childId,
       familyId: input.familyId,
       deviceId: input.deviceId,
       severity: input.severity,
       category: normalizedConcerns.includes("self_harm") ? "self_harm" : "ai_concern",
-      title: `Search query concern on ${input.engine}`,
-      body: `A concerning search was conducted on ${input.engine}`,
+      title: isInApp
+        ? "Search query concern inside an app"
+        : isGoogleApp
+          ? "Search query concern in the Google app"
+          : `Search query concern on ${engineFallbackLabel}`,
+      body: isInApp
+        ? "A concerning search was made inside an app."
+        : isGoogleApp
+          ? "A concerning search was made in the Google app."
+          : `A concerning search was conducted on ${engineFallbackLabel}`,
       bodyKey: "alertBodySearchFlagged",
       params: { engine: input.engine },
       metadata: {

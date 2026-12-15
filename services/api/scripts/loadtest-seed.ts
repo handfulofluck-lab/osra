@@ -84,7 +84,7 @@ async function main() {
         rules.push({
           childId: child, dailyLimitMinutes: 180, weekendLimitMinutes: 300, bedtimeStart: "21:00", bedtimeEnd: "07:00",
           blockedCategories: [...DEFAULT_BLOCKED_CATEGORIES], allowedDomains: [], blockedDomains: ["blocked.example"],
-          safeSearchEnforced: true, appRules: [], routines: [],
+          safeSearchEnforced: true, socialMonitoringOrigin: "seeded", appRules: [], routines: [],
         });
         fences.push({ childId: child, label: "Home", lat: home.lat, lng: home.lng, radiusM: 150 });
         fences.push({ childId: child, label: "School", lat: home.lat + 0.01, lng: home.lng + 0.01, radiusM: 200 });

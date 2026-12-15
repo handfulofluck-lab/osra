@@ -11,7 +11,7 @@ feedback for model improvement, and exporting a monthly training batch that skip
 than 2,000 eligible new votes.
 
 This must coexist with ADR-0044 (unconsented parents keep counts-only votes with no message copy),
-ADR-0043 / `#1305` F1 (`ai_improvement` opt-in consent and zero training on US under-13 data), and
+ADR-0059 / `#1305` F1 (`ai_improvement` opt-in consent and zero training on US under-13 data), and
 ADR-0013 / `#442` (explicit, countable erasure on vote withdrawal, consent withdrawal, child deletion,
 parent deletion, family deletion, and vault retention).
 

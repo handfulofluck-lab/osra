@@ -67,7 +67,7 @@ void main() {
             'paused': true,
             'internetRequest': {
               'action': 'pause',
-              'devices': [{'status': status}],
+              'devices': [{'deviceId': 'dev-1', 'commandId': 'c1', 'status': status}],
             },
           },
     });

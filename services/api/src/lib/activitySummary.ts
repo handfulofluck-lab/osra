@@ -43,7 +43,7 @@ function asRecord(payload: unknown): Record<string, unknown> {
 /**
  * Pure JS aggregation over a window of ActivityEvents (spec: compute in JS, not SQL).
  *
- * `includeUnblockedUrls` is the site-name flag (ADR-0043's sibling decision, #830/#841): while it is off,
+ * `includeUnblockedUrls` is the site-name flag (ADR-0059's sibling decision, #830/#841): while it is off,
  * an unblocked `url` row is not browsing history anyone may see — not in the web report, not in the
  * activity report, and not counted into this summary either. Blocked attempts stay; they are the parent's
  * own rule reporting itself.

@@ -11,12 +11,13 @@ import '../api/client_identity.dart';
 import '../api/models.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
-import '../providers/locale_provider.dart' show kAppLocaleKey;
+import '../providers/locale_provider.dart' show appLocaleFromName, kAppLocaleKey;
 import '../providers/notification_levels_provider.dart'
     show NotificationLevel, WakeNotificationLevels, notificationLevelFor, parseWakeNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
+import 'notification_history.dart';
 
 /// What a wake did. Every path returns one; none throws, because a background
 /// isolate that throws is a wake the OS may stop scheduling.
@@ -121,8 +122,9 @@ class BackgroundAlertWake {
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
   final LocalNotifier notifier;
-  final Future<Set<String>> Function() readShown;
-  final Future<void> Function(Set<String>) writeShown;
+  final Future<Set<String>> Function(Set<String> candidates) readShown;
+  /// Adds presentation keys without replacing earlier history.
+  final Future<void> Function(Set<String> keys) writeShown;
   final AlertPresentationClaimer claimer;
   final bool presentGroupedDeliveries;
 
@@ -158,13 +160,21 @@ class BackgroundAlertWake {
         throw ArgumentError('unexpected fetch result: $other');
     }
 
-    final shown = await readShown();
-    final plan = planNotifications(
-      alerts: alerts,
-      alreadyShown: shown,
-      presentGroupedDeliveries: presentGroupedDeliveries,
-    );
-    if (plan.isEmpty) return WakeOutcome.nothingNew;
+    final candidates = notificationHistoryKeys(alerts);
+    final shown = await _tryReadHistory(candidates) ?? <String>{};
+    NotificationPlan planFor(Set<String> history, WakeNotificationLevels settings) =>
+        planNotifications(
+          alerts: alerts,
+          alreadyShown: history,
+          presentGroupedDeliveries: presentGroupedDeliveries,
+          inAppOnly: (delivery) =>
+              notificationLevelFor(settings.levels, delivery.alert.category) == NotificationLevel.appOnly ||
+              settings.decidedInAppOnly(delivery.alert.category, delivery.createdAt),
+        );
+
+    // Avoid a settings request for an empty or already handled page.
+    final initial = planFor(shown, WakeNotificationLevels.none);
+    if (initial.isEmpty) return WakeOutcome.nothingNew;
 
     WakeNotificationLevels wakeLevels = WakeNotificationLevels.none;
     final reader = readLevels;
@@ -177,82 +187,63 @@ class BackgroundAlertWake {
     }
     final levels = wakeLevels.levels;
 
-    // "In the app only": nothing is posted, but the delivery is remembered as handled, so it does not pop
-    // up later when another alert wakes the app. An alert made while its category was "in the app only" keeps
-    // that decision even if the parent has turned the category back on since (Codex review, #1512): the server
-    // sent no wake for it, and a later unrelated wake must not post it.
-    final silenced = <String>{
-      for (final delivery in plan.toShow)
-        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly ||
-            wakeLevels.decidedInAppOnly(delivery.alert.category, delivery.createdAt))
-          delivery.rememberKey,
-    };
+    final plan = reader == null ? initial : planFor(shown, wakeLevels);
 
-    final claimedToShow = <NotificationDelivery>[];
-    for (final delivery in plan.toShow) {
-      if (silenced.contains(delivery.rememberKey)) continue;
-      if (claimer.tryClaim(delivery.key)) {
-        claimedToShow.add(delivery);
-      }
-    }
-    if (claimedToShow.isEmpty) {
-      if (silenced.isNotEmpty) {
-        final latestShown = await readShown();
-        final shownNow = plan.toShow.map((d) => d.rememberKey).toSet();
-        final merged = {
-          ...latestShown,
-          ...shown,
-          ...plan.remember.where((id) => !shownNow.contains(id) || silenced.contains(id)),
-        };
-        await writeShown(compactShownNotificationKeys(merged, limit: maxRememberedIds));
-      }
-      return WakeOutcome.nothingNew;
-    }
-
-    final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
+    // A surplus or app-only entry may be another presenter's pending post.
+    // Claim it by delivery key before writing any sequence progress for it.
+    final owned = plan.fresh.where((delivery) => claimer.tryClaim(delivery.key)).toList(growable: false);
+    if (owned.isEmpty) return WakeOutcome.nothingNew;
+    final claimedIds = owned.map((delivery) => delivery.key).toSet();
     try {
+      final claimedToShow = plan.toShow.where((delivery) => claimedIds.contains(delivery.key));
+      final toShowKeys = plan.toShow.map((delivery) => delivery.key).toSet();
+      final handled = {
+        for (final delivery in owned)
+          if (!toShowKeys.contains(delivery.key)) delivery.rememberKey,
+      };
+      // A wake that was reading settings while another presenter posted may
+      // acquire the claim after that presenter has released it. Check only the
+      // current page again so a stale plan cannot post that delivery twice.
+      final latest = await _tryReadHistory(candidates) ?? shown;
+      final stillFresh = planFor(latest, wakeLevels).toShow.map((delivery) => delivery.key).toSet();
+      var didShow = false;
       for (final delivery in claimedToShow) {
+        if (!stillFresh.contains(delivery.key)) continue;
         final quiet = notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.quiet;
         await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet));
+        handled.add(delivery.rememberKey);
+        didShow = true;
       }
+      if (handled.isNotEmpty) await writeShown(handled);
+      return didShow ? WakeOutcome.shown : WakeOutcome.nothingNew;
     } catch (_) {
-      // A post failed: release claims and write nothing, so the next wake
-      // retries these alerts cleanly (#395 review F5, #1028).
-      claimer.releaseAll(claimedIds);
+      // A post failed. Releasing claims allows the next wake to retry.
       return WakeOutcome.failed;
-    }
-
-    try {
-      // Re-read shown before merging so concurrent handlers never clobber
-      // each other's persisted ids.
-      final latestShown = await readShown();
-      final claimedSet = claimedToShow.map((delivery) => delivery.rememberKey).toSet();
-      final toShowSet = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-      final remember =
-          plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
-      final merged = {...latestShown, ...shown, ...remember};
-      // Bounded so the store cannot grow without limit across months of wakes.
-      final bounded = compactShownNotificationKeys(merged, limit: maxRememberedIds);
-      await writeShown(bounded);
     } finally {
       claimer.releaseAll(claimedIds);
     }
-    return WakeOutcome.shown;
   }
 
-  /// How many shown-alert ids are kept. A wake reads at most a page of alerts,
-  /// so this only has to cover recent history, not everything ever shown.
-  static const maxRememberedIds = 50;
+  Future<Set<String>?> _tryReadHistory(Set<String> candidates) async {
+    try {
+      return await readShown(candidates);
+    } catch (_) {
+      // Notification history is best effort. A repeat is preferable to a missed alert.
+      return null;
+    }
+  }
 }
 
-/// Which language a lock-screen row speaks (#395 review).
+/// Which language a lock-screen row speaks (#395 review, #1148 7-locale rollout).
 ///
-/// The parent's stored choice wins; `system` or an unknown value follows the
-/// device; and anything that is not Arabic becomes English, because the app
-/// ships those two and English beats a title the app cannot render.
+/// The parent's stored choice wins when it is one of the seven shipped locales;
+/// `system` or an unknown value follows the device when supported, and falls
+/// back to English otherwise so an unsupported locale never breaks rendering.
 String resolveAlertLanguage(String? stored, Locale deviceLocale) {
-  if (stored == 'en' || stored == 'ar') return stored!;
-  return deviceLocale.languageCode == 'ar' ? 'ar' : 'en';
+  final storedLocale = appLocaleFromName(stored);
+  if (storedLocale != null) return storedLocale.languageCode;
+  final deviceSupported = appLocaleFromName(deviceLocale.languageCode);
+  return deviceSupported?.languageCode ?? 'en';
 }
 
 /// The base URL a wake talks to (#395 review).
@@ -287,8 +278,6 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await (await buildWake()).run();
 }
 
-const _shownKey = 'push.shownAlertIds';
-
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
 Future<BackgroundAlertWake> buildWake({
@@ -296,6 +285,7 @@ Future<BackgroundAlertWake> buildWake({
   HttpClientAdapter? httpClientAdapter,
 }) async {
   const storage = FlutterSecureStorage();
+  final history = NotificationHistory();
   final prefs = await SharedPreferences.getInstance();
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
@@ -346,19 +336,8 @@ Future<BackgroundAlertWake> buildWake({
       }
     },
     notifier: FlutterLocalNotifier(),
-    readShown: () async {
-      final p = await SharedPreferences.getInstance();
-      // #1028: reload so the foreground isolate sees alert ids persisted by the
-      // background isolate (and vice versa), preventing duplicate notifications.
-      try {
-        await p.reload();
-      } catch (_) {}
-      return (p.getStringList(_shownKey) ?? const []).toSet();
-    },
-    writeShown: (ids) async {
-      final p = await SharedPreferences.getInstance();
-      await p.setStringList(_shownKey, ids.toList(growable: false));
-    },
+    readShown: history.read,
+    writeShown: history.record,
     toVisible: (alert) => VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en'),
   );
 }

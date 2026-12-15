@@ -25,12 +25,16 @@ internal class ConversationIdentity(
     private var keyGeneration: String? = null
     private var keyBytes: ByteArray? = null
 
-    fun onWindowStateChanged(packageId: String) = synchronized(lock) {
-        windowGenerations[packageId] = (windowGenerations[packageId] ?: 0L) + 1L
+    private fun scopeKey(packageId: String, userId: Int): String =
+        if (userId == 0) packageId else "$packageId\u0000u$userId"
+
+    fun onWindowStateChanged(packageId: String, userId: Int = 0) = synchronized(lock) {
+        val k = scopeKey(packageId, userId)
+        windowGenerations[k] = (windowGenerations[k] ?: 0L) + 1L
     }
 
-    fun windowGeneration(packageId: String): Long = synchronized(lock) {
-        windowGenerations[packageId] ?: 0L
+    fun windowGeneration(packageId: String, userId: Int = 0): Long = synchronized(lock) {
+        windowGenerations[scopeKey(packageId, userId)] ?: 0L
     }
 
     fun assess(
@@ -41,6 +45,7 @@ internal class ConversationIdentity(
         windowGenerationAfter: Long,
         rereadHeader: String?,
         pairingGeneration: String?,
+        userId: Int = 0,
     ): ChatAssessment = synchronized(lock) {
         if (keyGeneration != pairingGeneration) {
             keyGeneration = pairingGeneration
@@ -50,7 +55,8 @@ internal class ConversationIdentity(
 
         val headers = nodes.filter { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
         val contact = headers.firstOrNull()?.text?.trim().orEmpty()
-        val previousVisit = visits[packageId]
+        val visitKey = scopeKey(packageId, userId)
+        val previousVisit = visits[visitKey]
         val epoch = if (
             previousVisit == null ||
             previousVisit.title != contact ||
@@ -60,7 +66,7 @@ internal class ConversationIdentity(
         } else {
             previousVisit.epoch
         }
-        visits[packageId] = Visit(contact, windowGenerationAfter, epoch)
+        visits[visitKey] = Visit(contact, windowGenerationAfter, epoch)
 
         val headerWindow = headers.singleOrNull()?.windowId
         val capturedRows = nodes.filter { matches(it.viewIdResourceName, "message_text", packageId) }
@@ -85,17 +91,21 @@ internal class ConversationIdentity(
 
         val key = if (certain) {
             val bytes = keyBytes ?: randomBytes(KEY_BYTES).also { keyBytes = it }
-            hmacKey(bytes, packageId, contact, epoch)
+            hmacKey(bytes, packageId, contact, epoch, userId)
         } else {
             null
         }
         ChatAssessment(contact, contactUncertain = !certain, verifiedChatKey = key)
     }
 
-    private fun hmacKey(key: ByteArray, packageId: String, title: String, visitEpoch: Long): String {
+    private fun hmacKey(key: ByteArray, packageId: String, title: String, visitEpoch: Long, userId: Int = 0): String {
         val normalized = Normalizer.normalize(title.trim(), Normalizer.Form.NFC)
         val payload = buildString {
             append(packageId)
+            if (userId != 0) {
+                append('\u0000')
+                append("u$userId")
+            }
             append('\u0000')
             append(normalized)
             append('\u0000')

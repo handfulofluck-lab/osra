@@ -13,7 +13,12 @@ import { ackDeviceCommand, claimDeviceCommand, claimPendingCommands, enqueueDevi
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
-import { protectionOffAt } from "../lib/deviceSetup.js";
+import {
+  PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
+  protectionOffAt,
+  UNPAIRED_BY_PARENT_PIN_STICKY_MS,
+} from "../lib/deviceSetup.js";
+import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -26,8 +31,23 @@ import {
 } from "../lib/pollCadence.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
-import { gateActivityEvents, recordActivityUsage, recordAppUsage, recordDeviceTotal } from "../lib/usageModel.js";
-import { siteNamesEnabled } from "../lib/siteNames.js";
+import {
+  activityUsageDay,
+  gateActivityEvents,
+  readFamilyUsageCalendar,
+  recordActivityUsage,
+  recordUsageTelemetry,
+  recordUsageTelemetryWindows,
+  resolveUsageCutoverInTx,
+} from "../lib/usageModel.js";
+import {
+  ISO_LOCAL_DATE_RE,
+  MAX_USAGE_WINDOWS_PER_BATCH,
+  validateUsageWindows,
+} from "../lib/usageWindows.js";
+import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import { authenticateInternalRequest, HEADER_SIGNATURE, registerRawBodyParser } from "../lib/internalAuth.js";
+import { recordSuggestiveSiteVisit, suggestiveSiteVisitSchema } from "../lib/suggestiveSite.js";
 import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEADER } from "../lib/stagingUpdateChannel.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
@@ -38,6 +58,7 @@ import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
+import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
   alertMissingPermissionsFromReport,
   completeDeviceSetupIfReady,
@@ -45,6 +66,7 @@ import {
   type SetupTransitionDevice,
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -177,8 +199,43 @@ const TelemetrySchema = z
     // whole upload. Typed `unknown` here on purpose — putting the strict schema in this object would make
     // one bad report reject the telemetry beside it.
     capabilities: z.unknown().optional(),
+    // ADR-0060 decision 7 (#1683): the OS version as the phone reads it now, so `Device.osVersion` does not stay
+    // at its pairing value after an OS update. Cleaned like the claim's (`cleanDeviceText`); typed `unknown`
+    // like `capabilities` so a bad value is dropped and never rejects the upload beside it.
+    osVersion: z.unknown().optional(),
+    // #1729: child's local calendar date at upload time (informational/diagnostic only; Family.timezone remains
+    // the single reporting calendar per ADR-0061) and optional midnight-split usage windows.
+    childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD").optional(),
+    usageWindows: z
+      .array(
+        z.object({
+          windowId: z.string().min(1).max(120),
+          startedAt: z.string().datetime(),
+          endedAt: z.string().datetime(),
+          childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD"),
+          totalMinutes: z.number().int().min(0).max(1440),
+          appUsage: z
+            .array(
+              z.object({
+                packageId: z.string().min(1).max(200),
+                minutes: z.number().int().min(0).max(1440),
+              }),
+            )
+            .max(300)
+            .default([]),
+        }),
+      )
+      .max(MAX_USAGE_WINDOWS_PER_BATCH)
+      .optional(),
   })
   .passthrough();
+
+/** ADR-0060: a reported OS version after the claim's cleaning, or null when there is nothing usable. */
+function reportedOsVersion(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 1000) return null;
+  const cleaned = cleanDeviceText(raw);
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 /** What `GET /v1/devices/:id` returns from the stored telemetry: the named fields and `receivedAt`. */
 const TELEMETRY_READ_FIELDS = new Set<string>([...Object.keys(TelemetrySchema.shape), "receivedAt"]);
@@ -232,6 +289,18 @@ function activityEventTs(ts: string | undefined, now: Date = new Date()): Date {
   const earliest = now.getTime() - ACTIVITY_MAX_AGE_MS;
   const latest = now.getTime() + ACTIVITY_CLOCK_SKEW_MS;
   return new Date(Math.min(Math.max(millis, earliest), latest));
+}
+
+/**
+ * #1853: `app_usage` events older than `ACTIVITY_MAX_AGE_MS` (7 days) must be refused rather than
+ * clamped to the 7-day floor — clamping shifts old minutes onto the bound's calendar day.
+ * Events without `ts` default to receipt time (`now`) and remain in-bound.
+ */
+function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): boolean {
+  if (event.type !== "app_usage" || !event.ts) return false;
+  const millis = Date.parse(event.ts);
+  if (Number.isNaN(millis)) return false;
+  return millis < now.getTime() - ACTIVITY_MAX_AGE_MS;
 }
 
 /**
@@ -582,8 +651,31 @@ export async function deviceRoutes(app: FastifyInstance) {
     // cannot prove it has no way to ask the server to remove its own row — so it stays offline and
     // invisible to the parent until `middleware/pairedAt.ts` clears pending on its first accepted
     // request. `jobs/pendingDevices.ts` removes it if that never comes.
+    // ADR-0060 decision 2 (#1683): the build the claim's report named becomes the device's build and its first
+    // history row, so a freshly paired device is never "unknown". Read through the same strict parser as at
+    // claim time; a claim without a report (an older client) leaves both empty until its first request.
+    const claimedClient =
+      record.capabilities !== undefined ? parseCapabilities(record.capabilities, record.platform) : null;
+    const firstBuild = claimedClient?.ok ? claimedClient.value.client : null;
     const device = await prisma.device.create({
       data: {
+        ...(firstBuild
+          ? {
+              clientApp: firstBuild.app,
+              clientVersion: firstBuild.version,
+              clientBuild: firstBuild.build,
+              clientFlavour: firstBuild.flavour,
+              clientBuilds: {
+                create: {
+                  app: firstBuild.app,
+                  version: firstBuild.version,
+                  build: firstBuild.build,
+                  flavour: firstBuild.flavour,
+                  osVersion: record.osVersion,
+                },
+              },
+            }
+          : {}),
         platform: record.platform as z.infer<typeof PLATFORM>,
         model: record.deviceName ?? record.model,
         osVersion: record.osVersion,
@@ -710,8 +802,40 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0034 decision 3: the same setup projection as the list, on the device the parent opened.
     const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true } });
     const setup = setupFor({ capabilities: storedDevice?.capabilities ?? null, capabilitiesReportedAt: storedDevice?.capabilitiesReportedAt ?? null });
-    return { device: sanitizeDevice(device), telemetry, setup };
+    const sanitized = sanitizeDevice(device);
+    if (user.role === "device" && "displayName" in sanitized) {
+      const { displayName: _hiddenFromChild, ...forChild } = sanitized as Record<string, unknown>;
+      return { device: forChild, telemetry, setup };
+    }
+    return { device: sanitized, telemetry, setup };
   });
+
+  /**
+   * #1574: Set or clear the parent-chosen display label for an enrolled device in the family.
+   * Family-scoped and gated on the `devices` permission; pending devices answer 404.
+   * Passing `{ displayName: null }` resets to the hardware `model`.
+   */
+  const RenameDeviceSchema = z.object({ displayName: z.string().nullable() }).strict();
+
+  app.patch(
+    "/:id",
+    { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device", hidePending: true })] },
+    async (req, reply) => {
+      const parsed = RenameDeviceSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+      const { id } = req.params as { id: string };
+      const target = (req as unknown as { device: { id: string; model?: string | null } }).device;
+      const checked = validateDeviceDisplayName(parsed.data.displayName, target?.model ?? null);
+      if (!checked.ok) {
+        return reply.code(400).send({ error: `invalid_display_name_${checked.code}` });
+      }
+      const updated = await prisma.device.update({
+        where: { id },
+        data: { displayName: checked.value },
+      });
+      return sanitizeDevice(updated);
+    },
+  );
 
   /**
    * Roadmap 3.4: the parent-facing view of a device's installed-launchable-app inventory, used by
@@ -874,9 +998,12 @@ export async function deviceRoutes(app: FastifyInstance) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup timeout evaluation failed (command poll)"));
     }
-    const ackCapable = (req.query as { ack?: string })?.ack === "1";
+    const ack = (req.query as { ack?: string })?.ack;
+    const ackCapable = ack === "1";
     const peek = (req.query as { peek?: string })?.peek === "1";
-    const commands = peek ? await peekPendingCommands(id) : await claimPendingCommands(id, { ackCapable });
+    const commands = peek
+      ? await peekPendingCommands(id)
+      : await claimPendingCommands(id, { ackCapable, bonusAckCapable: ack === "bonus_time" });
     if (!peek && commands.length > 0) {
       // #1305 item 27: status-only fetch logging (no payloads, reset codes, or PII) and
       // best-effort `command_delivered` family event so parent apps move off "Pending" right away.
@@ -1064,6 +1191,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         lastBootAt?: Date | null;
         lastBootCount?: number | null;
         protectionRemovedAt?: Date | null;
+        protectionRemovedReason?: string | null;
         child?: { familyId?: string; displayName?: string };
       };
     }).device;
@@ -1160,45 +1288,82 @@ export async function deviceRoutes(app: FastifyInstance) {
       }
     }
 
+    // #1729: validate dated usage windows before caching or mutating rollups.
+    let validatedUsageWindows = null;
+    if (parsed.data.usageWindows && parsed.data.usageWindows.length > 0) {
+      const checked = validateUsageWindows(parsed.data.usageWindows, now);
+      if (!checked.ok) {
+        return reply.status(400).send({ error: "invalid_usage_window", reason: checked.reason });
+      }
+      validatedUsageWindows = checked.windows;
+    }
+
     // `bootedAt`/`bootCount` are device state, not the latest payload: they live on `Device.lastBootAt` /
     // `Device.lastBootCount` (written below) and are read back there, so copying them into the cached blob
     // would be a second source of truth — and a clock-ahead report that was dropped would keep reappearing.
-    const { capabilities: rawCapabilities, bootedAt: _bootedAt, bootCount: _bootCount, ...telemetryFields } = parsed.data;
+    // `usageWindows` is stripped from the Redis snapshot so multi-day offline batches never bloat the cache.
+    const {
+      capabilities: rawCapabilities,
+      bootedAt: _bootedAt,
+      bootCount: _bootCount,
+      osVersion: rawOsVersion,
+      usageWindows: _usageWindows,
+      ...telemetryFields
+    } = parsed.data;
+    const osVersion = reportedOsVersion(rawOsVersion);
     await setJson(`device:${id}:telemetry`, { ...telemetryFields, receivedAt: new Date().toISOString() }, 86400);
 
-    // Accumulate daily usage per child (Issue #31: delta windows must accumulate, not overwrite)
-    if (parsed.data.totalMinutes && parsed.data.totalMinutes > 0 && device?.childId) {
-      const today = new Date().toISOString().slice(0, 10);
-      const childUsageKey = `usage:child:${device.childId}:${today}`;
-      const redis = getRedis();
-      await redis.incrby(childUsageKey, parsed.data.totalMinutes);
-      await redis.expire(childUsageKey, 86400 * 2);
-      // Phase 2c: the same delta into the durable day total, so "today" survives a Redis flush.
+    // Issue #830/S1 & #1729: when `usageWindows` is present and non-empty, ingest usage exclusively from
+    // `usageWindows` (ignoring top-level `totalMinutes`/`appUsage`/`perAppMinutes` so dual-sending clients
+    // never double-count). If persistence fails before commit, return retryable 503 so the child device
+    // retains its sealed pending batch instead of advancing its watermark on a false 2xx (Codex #1837).
+    // Legacy clients omitting `usageWindows` keep the existing best-effort receipt-date path unchanged.
+    if (device?.childId && validatedUsageWindows) {
+      let calendar;
+      let result;
       try {
-        await recordDeviceTotal(device.childId, id, parsed.data.totalMinutes);
+        calendar = await readFamilyUsageCalendar(device.childId);
+        result = await recordUsageTelemetryWindows(device.childId, id, validatedUsageWindows, now, calendar);
       } catch (err) {
-        req.log.warn({ err }, "usage rollup write failed (telemetry)");
+        req.log.warn({ err }, "usage window rollup write failed (telemetry)");
+        return reply.code(503).send({ error: "usage_window_persistence_failed" });
       }
-    }
-
-    // Issue #830/S1: the per-app split the same uploads already carry. Without this the parent's usage
-    // report has a total and no breakdown on every device, because the only other per-app writer is fed
-    // by persistent activity events and the agent's are all `live` (filtered above by BUG-002).
-    // Precedence, not addition: a transitional client that ever sends both shapes must not have its minutes
-    // written twice. `appUsage` is the array shape this PR first targeted; `perAppMinutes` is what the
-    // Android agent has always sent, and it is the one that reaches a real phone.
-    const appUsageEntries =
-      parsed.data.appUsage && parsed.data.appUsage.length > 0
-        ? parsed.data.appUsage
-        : Object.entries(parsed.data.perAppMinutes ?? {}).map(([packageId, minutes]) => ({ packageId, minutes }));
-    if (appUsageEntries.length > 0 && device?.childId) {
-      try {
-        await recordAppUsage(device.childId, id, appUsageEntries);
-      } catch (err) {
-        // Best-effort, like the total: the phone's next tick re-reports the same minutes and the row is
-        // an increment, not a snapshot — a lost write under-counts one app for one day, it does not lie.
-        req.log.warn({ err }, "per-app usage rollup write failed (telemetry)");
-
+      if (result.overlapRejected > 0) {
+        // Claude #1729 ruling: counter-only observability (zero content).
+        req.log.warn(
+          { metric: "telemetry_usage_window_overlap_rejected", count: result.overlapRejected },
+          "telemetry usage window overlap rejected",
+        );
+      }
+      if (!calendar && result.acceptedTodayUtcMinutes > 0) {
+        try {
+          const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
+          const redis = getRedis();
+          await redis.incrby(childUsageKey, result.acceptedTodayUtcMinutes);
+          await redis.expire(childUsageKey, 86400 * 2);
+        } catch (err) {
+          req.log.warn({ err }, "usage redis cache increment failed after durable window commit");
+        }
+      }
+    } else {
+      const appUsageEntries =
+        parsed.data.appUsage && parsed.data.appUsage.length > 0
+          ? parsed.data.appUsage
+          : Object.entries(parsed.data.perAppMinutes ?? {}).map(([packageId, minutes]) => ({ packageId, minutes }));
+      const totalMinutes = parsed.data.totalMinutes ?? 0;
+      if (device?.childId && (totalMinutes > 0 || appUsageEntries.length > 0)) {
+        try {
+          const calendar = await readFamilyUsageCalendar(device.childId);
+          if (!calendar && totalMinutes > 0) {
+            const childUsageKey = `usage:child:${device.childId}:${now.toISOString().slice(0, 10)}`;
+            const redis = getRedis();
+            await redis.incrby(childUsageKey, totalMinutes);
+            await redis.expire(childUsageKey, 86400 * 2);
+          }
+          await recordUsageTelemetry(device.childId, id, totalMinutes, appUsageEntries, now, calendar);
+        } catch (err) {
+          req.log.warn({ err }, "usage rollup write failed (telemetry)");
+        }
       }
     }
 
@@ -1209,7 +1374,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
     const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
-    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
+    const priorRemovedReason =
+      (device as unknown as { protectionRemovedReason?: string | null }).protectionRemovedReason ?? null;
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted, priorRemovedReason, now);
     // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
     // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
     // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
@@ -1220,6 +1387,8 @@ export async function deviceRoutes(app: FastifyInstance) {
       data: {
         lastSeen: now,
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
+        // ADR-0060 decision 7: in the write this upload already makes, so it costs no extra statement.
+        ...(osVersion !== null ? { osVersion } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
         // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
@@ -1254,18 +1423,34 @@ export async function deviceRoutes(app: FastifyInstance) {
         where: { id, protectionRemovedAt: { not: null } },
         data: { status: "offline" },
       });
-    } else {
-      // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
-      // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
-      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+    } else if (adminGranted && priorRemovedAt !== null) {
+      // #1419 + #1647 + osra-security#115: Device Admin granted again ends a `parent_pin` suppression
+      // ONLY when `protectionRemovedAt` still equals `priorRemovedAt` at write time AND either the
+      // row is not `unpaired_by_parent_pin` OR the bounded 60 s handoff window has elapsed (proving
+      // the phone kept its credentials because unpair did not finish).
+      const stickyCutoff = new Date(now.getTime() - UNPAIRED_BY_PARENT_PIN_STICKY_MS);
       await prisma.device.updateMany({
-        where: { id, protectionRemovedAt: adminGranted ? priorRemovedAt : null },
+        where: {
+          id,
+          protectionRemovedAt: priorRemovedAt,
+          OR: [
+            { protectionRemovedReason: null },
+            { protectionRemovedReason: { not: PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN } },
+            { protectionRemovedAt: { lte: stickyCutoff } },
+          ],
+        },
         data: {
           status: "online",
-          ...(adminGranted && priorRemovedAt !== null
-            ? { protectionRemovedAt: null, protectionRemovedReason: null }
-            : {}),
+          protectionRemovedAt: null,
+          protectionRemovedReason: null,
         },
+      });
+    } else {
+      // #1419 + osra-security#115: without adminGranted (or when no prior removal existed),
+      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: null },
+        data: { status: "online" },
       });
     }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
@@ -1276,6 +1461,27 @@ export async function deviceRoutes(app: FastifyInstance) {
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
       await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
+      if (
+        capabilitiesParsed.client.app === "child-android" &&
+        capabilitiesParsed.client.flavour === "full" &&
+        capabilitiesParsed.client.build > 0
+      ) {
+        await clearOpenUpdateBlockedAlertsForBuild(id, capabilitiesParsed.client.build, now)
+          .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
+      }
+      const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      if (
+        recoveryFamilyId &&
+        capabilitiesParsed.grants.accessibility === "granted" &&
+        capabilitiesParsed.features.app_blocking === "ready"
+      ) {
+        await markOpenAccessibilityOffAlertsRestored({
+          deviceId: id,
+          familyId: recoveryFamilyId,
+          restoredAt: now,
+          source: "telemetry",
+        }).catch((err) => req.log.warn({ err, deviceId: id }, "accessibility recovery metadata stamp failed (telemetry)"));
+      }
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window
@@ -1286,7 +1492,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         const family = await prisma.family.findUnique({ where: { id: bootFamilyId }, select: { timezone: true } });
         const familyTimeZone = family?.timezone?.trim() || "UTC";
         const utcOffsetMinutes = zonedUtcOffsetMinutes(boot.bootedAt, familyTimeZone);
-        const rawModel = device.model?.trim() ?? "";
+        const rawModel = deviceDisplayName(device);
         await raiseAlertOnce({
           childId: device.childId,
           familyId: bootFamilyId,
@@ -1335,6 +1541,36 @@ export async function deviceRoutes(app: FastifyInstance) {
     return reply.code(202).send({ accepted: true });
   });
 
+  // Keep the raw-body parser local. The site report is a device request that can page the
+  // parent, so it requires both the own-device JWT and the same device's v2 HMAC signer.
+  app.register(async (siteReports) => {
+    registerRawBodyParser(siteReports);
+    siteReports.post("/:id/suggestive-site-visit", {
+      bodyLimit: 1024,
+      preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()],
+    }, async (req, reply) => {
+      const device = (req as unknown as {
+        device?: { id: string; childId: string; platform: string; pairedAt: Date | null; protectionRemovedAt: Date | null };
+      }).device;
+      if (!suggestiveSiteAlertsEnabled() || !device || device.platform !== "android" || !device.pairedAt || device.protectionRemovedAt) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      const parsed = suggestiveSiteVisitSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_site_domain" });
+      const signature = await authenticateInternalRequest(
+        (req as { rawBody?: string }).rawBody, req.headers[HEADER_SIGNATURE], req.headers,
+      );
+      if (!signature.valid || signature.version !== 2 ||
+          signature.device?.id !== device.id || signature.device.childId !== device.childId) {
+        return reply.code(401).send({ error: "invalid_signature" });
+      }
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
+      if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+      if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+      return reply.code(202).send({ accepted: true });
+    });
+  });
+
   /** Ingest a batch of activity events (urls, app usage, calls, SMS) from a device agent (#4). */
   // Same rule as /telemetry: device tokens only (plan 2.7 F2), and only their own row.
   app.post("/:id/activity", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
@@ -1344,37 +1580,88 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    const at = new Date();
+    // #1853: refuse (never clamp) `app_usage` rows older than ACTIVITY_MAX_AGE_MS (7 days) so no
+    // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
+    const acceptedInputEvents: typeof parsed.data.events = [];
+    let refusedStaleAppUsage = 0;
+    for (const event of parsed.data.events) {
+      if (isStaleAppUsageEvent(event, at)) {
+        refusedStaleAppUsage++;
+        continue;
+      }
+      acceptedInputEvents.push(event);
+    }
+    if (refusedStaleAppUsage > 0) {
+      req.log.warn(
+        { metric: "activity_stale_app_usage_refused", count: refusedStaleAppUsage },
+        "refused app_usage activity events older than bound",
+      );
+    }
     // Filter out live-activity heartbeat snapshots from persistent historical log (BUG-002), then apply
     // the site-name gate before anything is stored: a `url` event that may not be kept is dropped here,
     // and a kept one carries only its host, so the raw log never holds a path or query (#841 Fable B1).
     const siteNames = siteNamesEnabled();
     const persistentEvents = gateActivityEvents(
-      parsed.data.events.filter(
+      acceptedInputEvents.filter(
         (e) => !(e.type === "app_usage" && (e.payload as Record<string, unknown>)?.live === true),
       ) as Array<{ ts?: string; type: string; payload: Record<string, unknown> }>,
       siteNames,
     );
     if (persistentEvents.length > 0) {
-      await prisma.activityEvent.createMany({
-        data: persistentEvents.map((e) => ({
+      const calendar = await readFamilyUsageCalendar(device.childId);
+      const datedEvents = persistentEvents.map((event) => ({
+        ...event, ts: activityEventTs(event.ts, at).toISOString(),
+      }));
+      if (calendar) {
+        // Retain the assigned calendar date alongside each raw event and commit both writes together.
+        // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
+        // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
+        await prisma.$transaction(async (tx) => {
+          const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
+          const resolvedCalendar = resolvedCutover.startDay
+            ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
+            : calendar;
+          const rawRows = datedEvents.map((e) => {
+            const ts = new Date(e.ts);
+            const usageLocalDay = e.type === "app_usage" ? activityUsageDay(ts, resolvedCalendar, at) : null;
+            return {
+              childId: device.childId,
+              deviceId: id,
+              ts,
+              type: e.type,
+              payload: e.payload as Prisma.InputJsonValue,
+              ...(usageLocalDay ? { usageLocalDay } : {}),
+            };
+          });
+          await tx.activityEvent.createMany({ data: rawRows });
+          await recordActivityUsage(device.childId, id, datedEvents, {
+            siteNames,
+            calendar: resolvedCalendar,
+            at,
+            tx,
+            cutoverResolved: true,
+          });
+        });
+      } else {
+        const rawRows = datedEvents.map((e) => ({
           childId: device.childId,
           deviceId: id,
-          ts: activityEventTs(e.ts),
+          ts: new Date(e.ts),
           type: e.type,
           payload: e.payload as Prisma.InputJsonValue,
-        })),
-      });
-      // Phase 2c: fold the batch into AppUsageDaily / WebVisit. A failure here must not reject the
-      // batch (the raw log is the source of truth; the nightly rollup reconciles from it).
-      try {
-        await recordActivityUsage(device.childId, id, persistentEvents, { siteNames });
-      } catch (err) {
-        req.log.warn({ err }, "usage rollup write failed (activity)");
+        }));
+        await prisma.activityEvent.createMany({ data: rawRows });
+        try {
+          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+        } catch (err) {
+          req.log.warn({ err }, "usage rollup write failed (activity)");
+        }
       }
     }
-    // Live activity (#29): broadcast the latest app_usage event of the batch so the
-    // parent dashboard's live chip updates without polling.
-    const latestAppUsage = [...parsed.data.events].reverse().find((e) => e.type === "app_usage");
+    // Live activity (#29): broadcast the latest accepted app_usage event of the batch so the
+    // parent dashboard's live chip updates without polling (never broadcast a refused stale row).
+    const latestAppUsage = [...acceptedInputEvents].reverse().find((e) => e.type === "app_usage");
     const familyId = (device as { child?: { familyId?: string } }).child?.familyId;
     if (latestAppUsage && familyId) {
       const payload = latestAppUsage.payload as Record<string, unknown>;
@@ -1396,7 +1683,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     // #1454 item 1: live-activity heartbeats and call/SMS batches prove the phone is alive.
     await touchLastSeen(device);
-    return reply.code(202).send({ accepted: parsed.data.events.length });
+    return reply.code(202).send({
+      accepted: acceptedInputEvents.length,
+      ...(refusedStaleAppUsage > 0
+        ? {
+            refused: refusedStaleAppUsage,
+            refusedReasons: { stale_app_usage_timestamp: refusedStaleAppUsage },
+          }
+        : {}),
+    });
   });
 
   /**

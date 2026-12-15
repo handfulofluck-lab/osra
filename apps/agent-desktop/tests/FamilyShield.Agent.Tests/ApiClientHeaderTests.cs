@@ -42,15 +42,21 @@ public sealed class ApiClientHeaderTests : IDisposable
     [Fact]
     public async Task EveryRequestCarriesTheClientHeader()
     {
+        // Mutant: remove the default header at ApiClient.cs:27. Every row below loses its header.
         var handler = new RecordingHandler();
         var client = Client(handler, Config());
 
         await client.GetRules("child-unit");
+        await client.GetBlocklists();
         await client.GetCommands("device-unit");
         await client.PostTelemetry("device-unit", new TelemetryBatchDto());
+        await client.PostActivityEvents("device-unit", new ActivityEventBatchDto());
+        await client.PostAlert(new AlertDto { DeviceId = "device-unit", ChildId = "child-unit", Title = "test" });
+        await client.PostBonusReceipt("device-unit", "cmd-1", applied: true, CancellationToken.None);
 
-        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal(7, handler.Requests.Count);
         Assert.All(handler.Requests, request => Assert.Equal(DesktopClientIdentity.Header, request.ClientHeader));
+        Assert.NotNull(DesktopClientIdentity.Header);
     }
 
     [Fact]

@@ -58,6 +58,23 @@ final class RingRecoveryTests: XCTestCase {
         for _ in 0..<8 { await Task.yield() }
     }
 
+    /// #1744: waits for an outcome instead of a fixed number of yields. The backend and audio fakes are
+    /// not main-actor types, so a stop that runs through them leaves the main actor and comes back; how
+    /// many yields that takes depends on the machine. Yields first, then short real sleeps, about two
+    /// seconds in all, and a failure that names what never happened.
+    private func waitUntil(_ what: String, file: StaticString = #filePath, line: UInt = #line,
+                           _ reached: () -> Bool) async {
+        for attempt in 0..<2_000 {
+            if reached() { return }
+            if attempt < 50 {
+                await Task.yield()
+            } else {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+        XCTFail("timed out waiting for \(what)", file: file, line: line)
+    }
+
     private func waitForGate(_ opened: () -> Bool) async {
         for _ in 0..<20 {
             if opened() { return }
@@ -87,7 +104,7 @@ final class RingRecoveryTests: XCTestCase {
         backend.stopError = nil
         uptime += 300
         clockDriving = true
-        await flushTasks()
+        await waitUntil("the deadline to stop and report the ring") { controller.state == nil }
         XCTAssertEqual(backend.stopCalls, [id])
         XCTAssertEqual(reporter.calls.map(\.state), [.timedOut])
         XCTAssertNil(controller.state)
@@ -105,7 +122,7 @@ final class RingRecoveryTests: XCTestCase {
         backend.stopError = nil
         uptime += 300
         clockDriving = true
-        await flushTasks()
+        await waitUntil("the replacement ring to time out and report") { controller.state == nil }
         XCTAssertEqual(backend.stopCalls, [replacement])
         XCTAssertEqual(reporter.calls.map(\.state), [.timedOut])
     }
@@ -153,8 +170,9 @@ final class RingRecoveryTests: XCTestCase {
         XCTAssertFalse(extensionSource.contains("RingPushDrainer"))
         XCTAssertFalse(extensionSource.contains("AlarmKit"))
         XCTAssertFalse(extensionSource.contains("AlarmManager"))
-        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_title\")"))
-        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_body\")"))
+        XCTAssertTrue(extensionSource.contains("ShieldText.resolvedLanguage()"))
+        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_title\", language: language)"))
+        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_body\", language: language)"))
     }
 
     func testAppEntitlementsIncludeTimeSensitiveCapability() throws {
@@ -177,7 +195,7 @@ final class RingRecoveryTests: XCTestCase {
         backend.stopCalls = []
         uptime += 300
         clockDriving = true
-        await flushTasks()
+        await waitUntil("the deadline to stop and report the ring") { !self.reporter.calls.isEmpty }
         XCTAssertEqual(backend.stopCalls, [id])
         XCTAssertEqual(reporter.calls.map(\.state), [.timedOut])
     }
@@ -241,9 +259,50 @@ final class RingRecoveryTests: XCTestCase {
                       "an offline reboot must schedule the alarm again")
         clockDriving = true
         uptime += 300
-        await flushTasks()
+        // #1744: this row failed now and then on the macOS runner with the stop half done (state still
+        // there with `stopSource: timeout`, one report). It waits for the outcome, not for eight yields.
+        await waitUntil("the second timed-out report to be delivered") { controller.state == nil }
         XCTAssertNil(controller.state)
         XCTAssertEqual(reporter.calls.map(\.state), [.timedOut, .timedOut])
+    }
+
+    /// #1744: a ring that times out through the in-app deadline must report "timed out" then, not at
+    /// the next resume. The sender here does what `URLSession.data(for:)` does: it refuses a request
+    /// made from a cancelled task. Before the fix the deadline task cancelled itself on its way into
+    /// `stop()` (`cancelDeadline()` cancelled the task that was running it), so this sender threw, the
+    /// report came back pending, and the ring stayed stored with `stopSource: timeout`.
+    ///
+    /// Mutant: remove `self.deadlineTask = nil` from the deadline task in `armDeadline()`; the report
+    /// is then sent from a cancelled task and every assertion after the wait fails.
+    func testDeadlineTimeoutReportIsDeliveredNotLeftPending() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: AgentIdentityStore.suiteName))
+        pairForTransport()
+        let sends = RingSendRecorder()
+        let transport = RingAlertReporter(
+            defaults: defaults,
+            reporter: AlertReporter(apiBaseURL: URL(string: "https://api.example.invalid")!, hmacSecret: "hmac"),
+            sender: { _ in
+                sends.total += 1
+                if Task.isCancelled {
+                    sends.fromCancelledTask += 1
+                    throw CancellationError()
+                }
+                return (201, Data())
+            })
+        let controller = controller(reporter: transport)
+        await controller.start(id)
+        uptime += 300
+        clockDriving = true
+        await waitUntil("the timed-out report to be sent") { sends.total > 0 }
+        await waitUntil("the ring to be cleared after a delivered report") { controller.state == nil }
+        XCTAssertEqual(sends.fromCancelledTask, 0,
+                       "the timed-out report must not be sent from a cancelled task")
+        XCTAssertEqual(sends.total, 1)
+        XCTAssertNil(controller.state)
+        XCTAssertNil(store.load())
+        XCTAssertTrue(transport.pendingEvents().isEmpty,
+                      "a ring that timed out must be reported then, not left for the next resume")
+        XCTAssertEqual(backend.stopCalls, [id])
     }
 
     func testLateStopResponseCannotClearReplacement() async {
@@ -332,4 +391,10 @@ final class RingRecoveryTests: XCTestCase {
         XCTAssertEqual(controller.state?.dismissalCount, 1)
         XCTAssertEqual(reporter.calls.map(\.state), [.childDismissed])
     }
+}
+
+/// #1744: what the cancellation-aware sender saw. A class, so the sender closure only holds a reference.
+private final class RingSendRecorder {
+    var total = 0
+    var fromCancelledTask = 0
 }

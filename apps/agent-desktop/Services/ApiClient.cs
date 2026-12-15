@@ -124,13 +124,28 @@ public class ApiClient
     {
         try
         {
-            using var res = await _http.GetAsync($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands", ct);
+            using var res = await _http.GetAsync($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time", ct);
             if (!res.IsSuccessStatusCode) return [];
             return await res.Content.ReadFromJsonAsync<List<DeviceCommandDto>>(JsonOptions, ct) ?? [];
         }
         catch (Exception)
         {
             return [];
+        }
+    }
+
+    internal async Task<bool> PostBonusReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await _http.PostAsJsonAsync(
+                $"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands/{Uri.EscapeDataString(commandId)}/ack",
+                new { status = applied ? "ok" : "failed" }, JsonOptions, ct);
+            return response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return false;
         }
     }
 }

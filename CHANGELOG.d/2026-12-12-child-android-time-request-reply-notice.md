@@ -1,0 +1,3 @@
+- **Android child — notice when parent answers a "more time" request (`#1710`):**
+  - Routes existing server-projected `recentRequestDecisions` (`grant` and `decline` from `ruleSync.ts`, no new command type) to a de-duplicated child notification (`TimeRequestNoticePolicy` / `TimeRequestReplyNotice`) whenever `AskParentActivity` is not in front, covering requests sent from both C-03 (`AskParentActivity`) and C-01 Child Home (`PairingActivity`).
+  - Uses exact Bureau wording across all 7 locales (`values`, `ar`, `fr`, `in`, `ms`, `tr`, `ur`) with the child app's existing duration format (`c01_hours` / `c01_minutes` / `c01_hours_and_minutes`, Western digits), firing at most once per server decision and clearing tracked state on unpair/re-pair.
