@@ -73,6 +73,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0064](0064-persistent-capture-state.md) | Visible-chat redraw suppression restores bounded keyed occurrence state before capture; permanent queue markers remain limited to unique SMS and timestamped-notification IDs | accepted |
 | [0065](0065-android-search-in-both-editions.md) | Full and Play use shared Android search capture. R6 verifies both editions, and Play release beyond internal testing requires approval of the updated disclosure | accepted |
 | [0066](0066-social-monitoring-origin.md) | A server-owned `socialMonitoringOrigin` (`seeded`, `submitted`, `unknown`) decides whether setup may preselect monitored apps; only an explicit, revision-checked selection write marks a choice, and legacy rows stay unknown without backfill | proposed |
+| [0068](0068-android-durable-activity-queue.md) | Android keeps site visits and lock periods in a bounded Room queue (2,000 URL / 500 lock rows, 7 days − 60 s, lending fair drain, in-flight rows never evicted) and sends them on a negotiated `/v2/devices/:id/activity` with per-event UUIDs and per-ID results; server receipts (8 days) decide duplicates in one transaction; gap counters travel as one immutable, sequence-acknowledged batch per enrollment; never falls back to v1 (#1912) | proposed |
 
 ## Writing a new ADR
 
