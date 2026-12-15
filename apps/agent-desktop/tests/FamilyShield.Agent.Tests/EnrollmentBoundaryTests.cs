@@ -153,6 +153,83 @@ public sealed class EnrollmentBoundaryTests : IDisposable
     }
 
     [Fact]
+    public async Task EnvOnlyDebugIdentityUploadsOnceThroughDefaultPersistedProviderWithoutConfigFile()
+    {
+        // Env-only debug mode keeps uploading via one
+        // shared derivation helper without writing agent.config.json.
+        // Mutant: reading only AgentConfig.Load(...)?.LocalEnrollmentId in TelemetryUploader's
+        // default provider compares null against the derived ID and sends 0 POSTs.
+        var saved = new Dictionary<string, string?>
+        {
+            ["DEVICE_JWT"] = Environment.GetEnvironmentVariable("DEVICE_JWT"),
+            ["DEVICE_ID"] = Environment.GetEnvironmentVariable("DEVICE_ID"),
+            ["CHILD_ID"] = Environment.GetEnvironmentVariable("CHILD_ID"),
+        };
+        try
+        {
+            Environment.SetEnvironmentVariable("DEVICE_JWT", "env-jwt");
+            Environment.SetEnvironmentVariable("DEVICE_ID", "env-device");
+            Environment.SetEnvironmentVariable("CHILD_ID", "env-child");
+            using var store = OpenStore();
+            var config = new EnrollmentStartupGate(store, _dir, allowEnvironmentOverrides: true).LoadAndCommit();
+            Assert.NotNull(config);
+            Assert.False(File.Exists(Path.Combine(_dir, AgentConfig.FileName)));
+
+            var api = new RecordingTelemetryApi();
+            var uploader = new TelemetryUploader(
+                NullLogger<TelemetryUploader>.Instance,
+                store,
+                api,
+                config!,
+                utcClock: () => Now,
+                timeZone: TimeZoneInfo.Utc,
+                configDir: _dir);
+
+            await uploader.UploadOnce(CancellationToken.None);
+
+            Assert.Single(api.TelemetryBatches);
+            Assert.False(File.Exists(Path.Combine(_dir, AgentConfig.FileName)));
+            // Release mode (allowEnvironmentOverrides=false) never derives an env-only ID without a file.
+            Assert.Null(EnrollmentStartupGate.ResolvePersistedEnrollmentId(_dir, allowEnvironmentOverrides: false));
+
+            // Negative control: once a different config file is persisted, uploads stop immediately.
+            new AgentConfig
+            {
+                DeviceJwt = "file-jwt-b",
+                DeviceId = "device-b",
+                ChildId = "child-b",
+                LocalEnrollmentId = "enroll-file-b",
+            }.Save(_dir);
+            await uploader.UploadOnce(CancellationToken.None);
+            Assert.Single(api.TelemetryBatches);
+        }
+        finally
+        {
+            foreach (var (key, value) in saved) Environment.SetEnvironmentVariable(key, value);
+        }
+    }
+
+    [Fact]
+    public void SameEnrollmentBeforeAnyCutoverReturnsNothingAndNeverNone()
+    {
+        // enrollment_cutover keeps only the two documented values
+        // ("nothing" / "ambiguous"); same-ID with no stored cutover row returns "nothing", never "none".
+        using var store = OpenStore();
+        Execute("INSERT INTO agent_state (key, value) VALUES ('local_enrollment_id', 'same-no-cutover')");
+
+        var result = store.CommitEnrollmentBoundary("same-no-cutover", hasFractionalCarry: false);
+
+        Assert.Equal(EnrollmentBoundaryKind.SameEnrollment, result.Kind);
+        Assert.Equal("nothing", result.CutoverOutcome);
+        Assert.NotEqual("none", result.CutoverOutcome);
+
+        Execute("INSERT INTO agent_state (key, value) VALUES ('enrollment_cutover', 'ambiguous')");
+        var withStored = store.CommitEnrollmentBoundary("same-no-cutover", hasFractionalCarry: false);
+        Assert.Equal(EnrollmentBoundaryKind.SameEnrollment, withStored.Kind);
+        Assert.Equal("ambiguous", withStored.CutoverOutcome);
+    }
+
+    [Fact]
     public void UnreadableConfigHoldsTwoStartsWithoutStoreMutationThenARealClaimResets()
     {
         using var store = OpenStore();
@@ -349,6 +426,18 @@ public sealed class EnrollmentBoundaryTests : IDisposable
     private void DeleteDb()
     {
         _dbPath = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".db");
+    }
+
+    private sealed class RecordingTelemetryApi : ApiClient
+    {
+        public List<TelemetryBatchDto> TelemetryBatches { get; } = [];
+        public RecordingTelemetryApi() : base(new HttpClient(), new AgentConfig()) { }
+
+        internal override Task<bool> PostTelemetry(string deviceId, TelemetryBatchDto payload, CancellationToken ct = default)
+        {
+            TelemetryBatches.Add(payload);
+            return Task.FromResult(true);
+        }
     }
 
     public void Dispose()

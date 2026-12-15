@@ -24,7 +24,8 @@ public sealed class TelemetryUploader : BackgroundService
         DesktopCapabilitiesStore? capabilities = null,
         Func<DateTime>? utcClock = null,
         TimeZoneInfo? timeZone = null,
-        Func<string?>? persistedEnrollmentId = null)
+        Func<string?>? persistedEnrollmentId = null,
+        string? configDir = null)
     {
         _log = log;
         _store = store;
@@ -33,8 +34,9 @@ public sealed class TelemetryUploader : BackgroundService
         _capabilities = capabilities;
         _utcClock = utcClock ?? (() => DateTime.UtcNow);
         _timeZone = timeZone ?? TimeZoneInfo.Local;
+        var effectiveConfigDir = configDir ?? AppContext.BaseDirectory;
         _persistedEnrollmentId = persistedEnrollmentId ?? (() =>
-            AgentConfig.Load(AppContext.BaseDirectory, config.AllowEnvironmentOverrides)?.LocalEnrollmentId);
+            EnrollmentStartupGate.ResolvePersistedEnrollmentId(effectiveConfigDir, config.AllowEnvironmentOverrides));
     }
 
     /// <summary>Uploads batches until the worker stops; failures are logged and retried next cycle.</summary>

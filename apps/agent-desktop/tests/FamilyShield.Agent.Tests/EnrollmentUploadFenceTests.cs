@@ -77,6 +77,162 @@ public sealed class EnrollmentUploadFenceTests : IDisposable
         Assert.Equal(0, ScalarInt("SELECT uploaded FROM url_log"));
     }
 
+    // ---- Deterministic A-check -> B-commit -> A-SQL interleaving tests -------------------------
+    // Mutant: moving EnrollmentMatches back outside lock (_gate) / the SQLite transaction in any of
+    // these seven methods makes its matching test fail deterministically when B commits in the gap.
+
+    [Fact]
+    public void InterleavedCommitBlocksLateLastReportedBuild()
+    {
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.RecordReportedBuild("build-b", "enroll-b");
+        };
+
+        var readByA = store.LastReportedBuild("enroll-a");
+
+        Assert.Null(readByA);
+        Assert.Equal("build-b", store.LastReportedBuild("enroll-b"));
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateRecordReportedBuild()
+    {
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.RecordReportedBuild("build-b", "enroll-b");
+        };
+
+        store.RecordReportedBuild("build-a", "enroll-a");
+
+        Assert.Equal("build-b", store.LastReportedBuild("enroll-b"));
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateClearPendingUsageBatch()
+    {
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.AddAppMinutes("app-a", 1, "2026-12-15", Now.AddMinutes(-1), Now);
+        store.SealOrGetPendingUsageBatch(Now, "enroll-a");
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.AddAppMinutes("app-b", 2, "2026-12-15", Now.AddMinutes(-2), Now);
+            Assert.Single(store.SealOrGetPendingUsageBatch(Now, "enroll-b"));
+        };
+
+        store.ClearPendingUsageBatch("enroll-a");
+
+        var batchJson = State("pending_usage_batch");
+        Assert.NotNull(batchJson);
+        Assert.Contains("app-b", batchJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateHasPendingUsageAccruals()
+    {
+        // Seed a B accrual so a stale unlocked read from A is observable.
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.AddAppMinutes("app-b", 2, "2026-12-15", Now.AddMinutes(-2), Now);
+        };
+
+        var seenByA = store.HasPendingUsageAccruals("enroll-a");
+
+        Assert.False(seenByA);
+        Assert.True(store.HasPendingUsageAccruals("enroll-b"));
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateGetUnuploadedTelemetry()
+    {
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.AddAppMinutes("app-b", 3, "2026-12-15", Now.AddMinutes(-3), Now);
+            store.LogUrl("b.example", "https://b.example/", null, false);
+        };
+
+        var batchForA = store.GetUnuploadedTelemetry("enroll-a");
+
+        Assert.Empty(batchForA.Urls);
+        Assert.Empty(batchForA.AppUsage);
+        var batchForB = store.GetUnuploadedTelemetry("enroll-b");
+        Assert.Single(batchForB.Urls);
+        Assert.Single(batchForB.AppUsage);
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateMarkAppUsageUploaded()
+    {
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.AddAppMinutes("app-b", 4, "2026-12-15", Now.AddMinutes(-4), Now);
+        };
+
+        store.MarkAppUsageUploaded("enroll-a");
+
+        Assert.Equal(0, ScalarInt("SELECT uploaded FROM app_usage WHERE process = 'app-b'"));
+    }
+
+    [Fact]
+    public void InterleavedCommitBlocksLateMarkTelemetryUploadedAcrossBothTables()
+    {
+        // Keep the original A URL cutoff (AUTOINCREMENT leaves B's URL id > cursorA)
+        // and seed B with nonempty unuploaded app_usage + url_log, asserting both tables independently.
+        using var store = OpenStore();
+        store.CommitEnrollmentBoundary("enroll-a", hasFractionalCarry: false);
+        store.LogUrl("a.example", "https://a.example/", null, false);
+        var cursorA = ScalarLong("SELECT MAX(id) FROM url_log");
+        long cursorB = 0;
+
+        store.BeforeFencedLockForTests = () =>
+        {
+            store.BeforeFencedLockForTests = null;
+            store.CommitEnrollmentBoundary("enroll-b", hasFractionalCarry: false);
+            store.AddAppMinutes("app-b", 5, "2026-12-15", Now.AddMinutes(-5), Now);
+            store.LogUrl("b.example", "https://b.example/", null, false);
+            cursorB = ScalarLong("SELECT MAX(id) FROM url_log");
+        };
+
+        store.MarkTelemetryUploaded(cursorA, "enroll-a");
+
+        Assert.True(cursorB > cursorA);
+        Assert.Equal(0, ScalarInt("SELECT uploaded FROM app_usage WHERE process = 'app-b'"));
+        Assert.Equal(0, ScalarInt("SELECT uploaded FROM url_log WHERE id = " + cursorB));
+
+        // Also assert a stale cutoff >= cursorB cannot flip B's url_log or app_usage either.
+        store.MarkTelemetryUploaded(cursorB, "enroll-a");
+        Assert.Equal(0, ScalarInt("SELECT uploaded FROM app_usage WHERE process = 'app-b'"));
+        Assert.Equal(0, ScalarInt("SELECT uploaded FROM url_log WHERE id = " + cursorB));
+
+        // Positive control: enrollment B marks both tables uploaded.
+        store.MarkTelemetryUploaded(cursorB, "enroll-b");
+        Assert.Equal(1, ScalarInt("SELECT uploaded FROM app_usage WHERE process = 'app-b'"));
+        Assert.Equal(1, ScalarInt("SELECT uploaded FROM url_log WHERE id = " + cursorB));
+    }
+
     private LocalRuleStore OpenStore()
     {
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,

@@ -6,17 +6,39 @@ public sealed class EnrollmentStartupGate(
     string exeDir,
     bool allowEnvironmentOverrides)
 {
+    /// <summary>
+    /// Resolves the effective enrollment ID from <paramref name="exeDir"/> without creating or
+    /// mutating a config file: returns the persisted <see cref="AgentConfig.LocalEnrollmentId"/>
+    /// when present, or derives the stable in-memory debug ID only when no config file exists and
+    /// <paramref name="allowEnvironmentOverrides"/> is true.
+    /// </summary>
+    public static string? ResolvePersistedEnrollmentId(string exeDir, bool allowEnvironmentOverrides)
+    {
+        var config = AgentConfig.Load(exeDir, allowEnvironmentOverrides);
+        if (config is null) return null;
+        return ResolveEffectiveEnrollmentId(config, exeDir, allowEnvironmentOverrides);
+    }
+
+    internal static string? ResolveEffectiveEnrollmentId(
+        AgentConfig config,
+        string exeDir,
+        bool allowEnvironmentOverrides)
+    {
+        if (!string.IsNullOrWhiteSpace(config.LocalEnrollmentId)) return config.LocalEnrollmentId;
+        if (!allowEnvironmentOverrides || File.Exists(Path.Combine(exeDir, AgentConfig.FileName))) return null;
+        var identity = System.Text.Encoding.UTF8.GetBytes($"{config.DeviceId}\n{config.ChildId}");
+        var hash = System.Security.Cryptography.SHA256.HashData(identity);
+        return new Guid(hash[..16]).ToString();
+    }
+
     public AgentConfig? LoadForTransition()
     {
         var config = AgentConfig.Load(exeDir, allowEnvironmentOverrides);
         if (config is null) return null;
-        if (!string.IsNullOrWhiteSpace(config.LocalEnrollmentId)) return config;
-
-        if (allowEnvironmentOverrides && !File.Exists(Path.Combine(exeDir, AgentConfig.FileName)))
+        var effectiveId = ResolveEffectiveEnrollmentId(config, exeDir, allowEnvironmentOverrides);
+        if (!string.IsNullOrWhiteSpace(effectiveId))
         {
-            var identity = System.Text.Encoding.UTF8.GetBytes($"{config.DeviceId}\n{config.ChildId}");
-            var hash = System.Security.Cryptography.SHA256.HashData(identity);
-            config.LocalEnrollmentId = new Guid(hash[..16]).ToString();
+            config.LocalEnrollmentId = effectiveId;
             return config;
         }
 
