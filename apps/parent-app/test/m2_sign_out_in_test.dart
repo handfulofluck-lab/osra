@@ -31,6 +31,7 @@ void main() {
       kOnboardingCompleteKey: true,
       // The sign-in form refuses to submit without a server; the fake client answers on this one.
       kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
     });
   });
 

@@ -1,6 +1,18 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/session_token_store.dart';
 import '../providers/onboarding_provider.dart';
+
+Future<int?> readNotificationSessionGeneration() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// #972, #1028: holds an alert destination tapped from an OS notification (cold start or
 /// warm start) until authentication and startup checks finish, then hands it to [GoRouter]
@@ -28,18 +40,24 @@ class NotificationTapController extends ChangeNotifier {
   void recordTap(String? payload) {
     final trimmed = payload?.trim();
     if (trimmed == null || trimmed.isEmpty) return;
-    if (trimmed.contains('/') || trimmed.contains('?') || trimmed.contains('#')) return;
+    if (trimmed.contains('/') || trimmed.contains('?') || trimmed.contains('#'))
+      return;
     _pendingAlertId = trimmed;
     _pendingAlertsFeed = false;
     notifyListeners();
   }
 
-  void recordLocalTap(String? payload) {
+  Future<void> recordLocalTap(String? payload) async {
     final trimmed = payload?.trim();
     if (trimmed == null) return;
     final parts = trimmed.split(':');
     if (parts.length != 3 || parts[0] != 'v1') return;
-    if (int.tryParse(parts[1]) != _epoch) return;
+    final payloadGeneration = int.tryParse(parts[1]);
+    if (payloadGeneration == null) return;
+    final callbackEpoch = _epoch;
+    final currentGeneration = await readNotificationSessionGeneration();
+    if (callbackEpoch != _epoch || currentGeneration != payloadGeneration)
+      return;
     recordTap(parts[2]);
   }
 

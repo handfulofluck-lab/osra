@@ -23,6 +23,11 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 
+const _sameAccountRestore = <String, Object>{
+  'server_url': 'http://testserver',
+  'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+};
+
 class _FakePermissionPlatform extends NotificationPermissionPlatform {
   _FakePermissionPlatform({
     this.enabled = false,
@@ -271,6 +276,7 @@ void main() {
     test('never prompts on cold start or mid-onboarding; prompts once right after setup completes and posts token', () async {
       FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({
+        ..._sameAccountRestore,
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'welcome',
       });
@@ -327,7 +333,7 @@ void main() {
     /// on the same app run skips `POST /v1/me/push-token`.
     test('offline logout still clears _registeredToken so a subsequent sign-in re-registers', () async {
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final api = FakeApiClient({
         ...pushRoutes(),
         'DELETE /v1/me/push-token': (_) =>
@@ -368,6 +374,7 @@ void main() {
     test('token refresh respects onboarding readiness and non-prompting OS notification setting, then posts once eligible', () async {
       FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({
+        ..._sameAccountRestore,
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'welcome',
       });
@@ -443,7 +450,7 @@ void main() {
     test('logout during in-flight registration never leaves a token attached to a departed session', () async {
       // Subcase A: logout while PushTokenSource.token() is suspended.
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-1'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final apiA = FakeApiClient(pushRoutes());
       final platformA = _FakePermissionPlatform(enabled: true, requestResult: true);
       final suspendingSource = _SuspendingPushSource();
@@ -473,7 +480,7 @@ void main() {
 
       // Subcase B: logout while POST /v1/me/push-token is in flight on the wire.
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-2'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final serverActiveTokens = <String>{};
       var serverSessionRevoked = false;
       final postGate = Completer<void>();
@@ -549,7 +556,7 @@ void main() {
     test('sign-out after completed rotation or during in-flight rotation removes both initial and rotated registrations', () async {
       // Case 1: sign-in -> initial registration -> completed token rotation -> sign-out
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-rot-1'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final activeOnServer1 = <String>{};
       var revoked1 = false;
 
@@ -601,7 +608,7 @@ void main() {
 
       // Case 2: sign-in -> initial registration -> rotation POST in-flight during sign-out
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-2'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final activeOnServer2 = <String>{};
       var revoked2 = false;
       final rotationGate = Completer<void>();
@@ -676,7 +683,7 @@ void main() {
     test('sign-out removes server-committed registrations whose response was lost in-flight or prior to sign-out', () async {
       // Subcase 1: in-flight registration commits on server, then response drops during sign-out.
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-loss-1'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final activeInFlightLoss = <String>{};
       var revokedInFlightLoss = false;
       final dropGate = Completer<void>();
@@ -737,7 +744,7 @@ void main() {
       // Subcase 2: registration commits on server, response fails BEFORE sign-out (e.g. network drop / 502),
       // then parent signs out later without a retry succeeding.
       FlutterSecureStorage.setMockInitialValues({'refresh': 'rt-loss-2'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final activePriorLoss = <String>{};
       var revokedPriorLoss = false;
 
@@ -797,7 +804,7 @@ void main() {
     /// on sign-in to an existing account, and `POST /v1/me/push-token` stays empty.
     test('sign-in to an existing account prompts once immediately, posts token, and does not re-prompt', () async {
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final api = FakeApiClient(pushRoutes());
       final platform = _FakePermissionPlatform(enabled: false, requestResult: true);
       final pushSource = _FakePushSource();
@@ -846,7 +853,7 @@ void main() {
     /// or fails to POST `/v1/me/push-token`.
     testWidgets('denied permission shows Home banner, Turn on alerts opens Settings, and resume clears banner + posts token', (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final api = FakeApiClient(pushRoutes());
       final platform =
           _FakePermissionPlatform(enabled: false, requestResult: false);
@@ -921,6 +928,7 @@ void main() {
 
             FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
             SharedPreferences.setMockInitialValues({
+              ..._sameAccountRestore,
               kOnboardingCompleteKey: true,
               kPushPermissionPromptedKey: true,
             });

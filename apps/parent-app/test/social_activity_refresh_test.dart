@@ -29,7 +29,11 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({'jwt': 'fixture-session'});
-    SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      'server_url': 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
     notificationTapController.clear();
     hasNewConcern = false;
     Map<String, String> concern(String id, String contact) => {

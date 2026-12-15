@@ -455,7 +455,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (differentIdentity) {
         await _api.sessionTokenStore.serialized(() async {
           if (superseded()) return;
-          await clearDifferentIdentityState(preferences: preferences);
+          await clearDifferentIdentityState(
+            preferences: preferences,
+            isCurrent: () => !superseded(),
+          );
+          if (superseded()) return;
           await recordLastSessionIdentity(identity, preferences: preferences);
         });
         if (superseded()) return false;

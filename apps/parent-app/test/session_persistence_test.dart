@@ -15,11 +15,9 @@ class NoopMfaStore extends MfaResetStore {
   Future<void> clear() async {}
 }
 
-class NoopHistory extends NotificationHistory {
-  NoopHistory(SharedPreferencesAsync storage) : super(storage: storage);
-
+class NoClearEntries extends MemoryEntries {
   @override
-  Future<void> clear() async {}
+  Future<void> clear({Set<String>? allowList}) async {}
 }
 
 void main() {
@@ -104,6 +102,37 @@ void main() {
     expect(await const MfaResetStore().read(), isNull);
   });
 
+  test('unmarked split MFA fields count as account-owned state', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      MfaResetStore.requestIdKey: 'request-a',
+      MfaResetStore.emailKey: 'a@example.test',
+    });
+
+    expect(await isDifferentSessionIdentity('server-a|parent-a|family-a'),
+        isTrue);
+  });
+
+  test('an unmarked malformed MFA record still counts as account-owned state',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      MfaResetStore.recordKey: '{not-json',
+    });
+
+    expect(await isDifferentSessionIdentity('server-a|parent-a|family-a'),
+        isTrue);
+  });
+
+  test('unmarked current notification history counts as account-owned state',
+      () async {
+    SharedPreferences.setMockInitialValues({'push.presented.alert-a': 1});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    expect(await isDifferentSessionIdentity('server-a|parent-a|family-a'),
+        isTrue);
+  });
+
   test('a late MFA save remains bound to its originating generation', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final store = SessionTokenStore();
@@ -127,10 +156,11 @@ void main() {
   test('strict cleanup rejects surviving notification history', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    final entries = MemoryEntries();
+    final entries = NoClearEntries();
     entries.entries['push.presented.alert-a'] = 1;
     await expectLater(
-      clearDifferentIdentityState(history: NoopHistory(entries)),
+      clearDifferentIdentityState(
+          history: NotificationHistory(storage: entries)),
       throwsStateError,
     );
   });

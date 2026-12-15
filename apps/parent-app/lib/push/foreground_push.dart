@@ -3,7 +3,12 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show Listenable, TargetPlatform, ValueNotifier, defaultTargetPlatform, visibleForTesting;
+    show
+        Listenable,
+        TargetPlatform,
+        ValueNotifier,
+        defaultTargetPlatform,
+        visibleForTesting;
 
 import '../api/models.dart';
 import 'alert_notification.dart';
@@ -24,7 +29,9 @@ bool isPresentedNativelyInForeground({
   required bool nativeForegroundPresentationEnabled,
   required bool hasNotificationPayload,
 }) =>
-    isApplePlatform && nativeForegroundPresentationEnabled && hasNotificationPayload;
+    isApplePlatform &&
+    nativeForegroundPresentationEnabled &&
+    hasNotificationPayload;
 
 /// #1028: Returns true when [data] matches the shipping generic parent wake shape
 /// (`services/api/src/lib/push/notify.ts`: `{ w: "1" }`) or came from a visible
@@ -36,8 +43,9 @@ bool isGenericAlertWakeData(
     data['w']?.toString().trim() == '1' || hasNotificationPayload;
 
 /// #1028: Synchronously routes a tap on a native FCM/APNs notification into
-/// [NotificationTapController]. Uses `/alerts/:id` when `alertId` is present,
-/// or falls back to `/alerts` for the shipping generic wake payload (`{ w: "1" }`).
+/// [NotificationTapController]. Without an authenticated alert snapshot, both
+/// an explicit `alertId` and the generic wake payload (`{ w: "1" }`) can only
+/// route to `/alerts`; [handleFcmNotificationTap] validates detail routes.
 void recordFcmNotificationTap(
   Map<String, dynamic> data, [
   NotificationTapController? controller,
@@ -46,10 +54,11 @@ void recordFcmNotificationTap(
   final target = controller ?? notificationTapController;
   final alertId = data['alertId']?.toString().trim();
   if (alertId != null && alertId.isNotEmpty) {
-    target.recordTap(alertId);
+    target.recordAlertsFeedTap();
     return;
   }
-  if (isGenericAlertWakeData(data, hasNotificationPayload: hasNotificationPayload)) {
+  if (isGenericAlertWakeData(data,
+      hasNotificationPayload: hasNotificationPayload)) {
     target.recordAlertsFeedTap();
   }
 }
@@ -57,11 +66,13 @@ void recordFcmNotificationTap(
 /// #1028: Resolves a native FCM/APNs notification tap against the authenticated
 /// alerts feed when the shipping server wake payload (`{ w: "1" }`) carries no
 /// `alertId`:
-/// - If `data['alertId']` is present, routes directly to `/alerts/:id`.
+/// - If `data['alertId']` is present in a non-null authenticated alert snapshot,
+///   routes to `/alerts/:id`.
 /// - Otherwise, fetches `/v1/alerts` with the stored session; if there is
 ///   exactly one unacknowledged alert, routes to `/alerts/:id`.
 /// - If unauthenticated, errored, empty, or ambiguous (2+ unacknowledged alerts),
-///   routes to `/alerts` so the parent can select the right card.
+///   routes to `/alerts` so the parent can select the right card. An explicit
+///   alert ID absent from a valid snapshot is rejected without a destination.
 Future<void> handleFcmNotificationTap(
   Map<String, dynamic> data, {
   bool hasNotificationPayload = false,
@@ -75,9 +86,11 @@ Future<void> handleFcmNotificationTap(
     try {
       final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
       if (target.epoch != epoch) return;
-      if (alerts != null && !alerts.any((alert) => alert.id == alertId)) {
+      if (alerts == null) {
+        target.recordAlertsFeedTap();
         return;
       }
+      if (!alerts.any((alert) => alert.id == alertId)) return;
     } catch (_) {
       if (target.epoch == epoch) target.recordAlertsFeedTap();
       return;
@@ -85,14 +98,16 @@ Future<void> handleFcmNotificationTap(
     target.recordTap(alertId);
     return;
   }
-  if (!isGenericAlertWakeData(data, hasNotificationPayload: hasNotificationPayload)) {
+  if (!isGenericAlertWakeData(data,
+      hasNotificationPayload: hasNotificationPayload)) {
     return;
   }
   try {
     final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
     if (target.epoch != epoch) return;
     if (alerts != null) {
-      final unacked = alerts.where((a) => !a.acknowledged).toList(growable: false);
+      final unacked =
+          alerts.where((a) => !a.acknowledged).toList(growable: false);
       if (unacked.length == 1) {
         target.recordTap(unacked.single.id);
         return;
@@ -134,7 +149,8 @@ class ForegroundPushBridge {
   final bool isApplePlatform;
   final bool nativeForegroundPresentationEnabled;
   final Future<void> Function(String alertId) _markAlertIdShown;
-  Future<WakeOutcome> _queue = Future<WakeOutcome>.value(WakeOutcome.nothingNew);
+  Future<WakeOutcome> _queue =
+      Future<WakeOutcome>.value(WakeOutcome.nothingNew);
 
   /// Handles one foreground push event. Never throws, matching [BackgroundAlertWake.run].
   Future<WakeOutcome> handleMessage({
@@ -145,8 +161,10 @@ class ForegroundPushBridge {
       try {
         if (isPresentedNativelyInForeground(
           isApplePlatform: isApplePlatform,
-          nativeForegroundPresentationEnabled: nativeForegroundPresentationEnabled,
-          hasNotificationPayload: hasNotificationPayload || isNativeGroupedWakeData(data),
+          nativeForegroundPresentationEnabled:
+              nativeForegroundPresentationEnabled,
+          hasNotificationPayload:
+              hasNotificationPayload || isNativeGroupedWakeData(data),
         )) {
           // Single presenter on iOS: APNs already shows the foreground banner & sound.
           // Record the alert id so a subsequent background wake does not duplicate it.
@@ -187,7 +205,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
   @visibleForTesting Future<void> Function()? configureForegroundPresentation,
   @visibleForTesting Stream<T>? foregroundMessages,
   @visibleForTesting Stream<Map<String, dynamic>>? openedMessageData,
-  @visibleForTesting Future<Map<String, dynamic>?> Function()? readInitialMessageData,
+  @visibleForTesting
+  Future<Map<String, dynamic>?> Function()? readInitialMessageData,
   @visibleForTesting bool? isApplePlatform,
   @visibleForTesting bool Function(T message)? hasNotificationPayload,
   @visibleForTesting Map<String, dynamic> Function(T message)? extractData,
@@ -213,7 +232,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   }
 
-  final apple = isApplePlatform ?? (defaultTargetPlatform == TargetPlatform.iOS);
+  final apple =
+      isApplePlatform ?? (defaultTargetPlatform == TargetPlatform.iOS);
   var nativePresentationEnabled = false;
 
   // #1028: On iPhone, enable native foreground presentation options so visible
@@ -223,7 +243,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
       await configureForegroundPresentation();
       nativePresentationEnabled = true;
     } else if (apple) {
-      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
         sound: true,
@@ -292,7 +313,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     nativeForegroundPresentationEnabled: nativePresentationEnabled,
     markAlertIdShown: markAlertIdShown,
   );
-  final stream = foregroundMessages ?? (FirebaseMessaging.onMessage as Stream<T>);
+  final stream =
+      foregroundMessages ?? (FirebaseMessaging.onMessage as Stream<T>);
   return stream.listen((msg) {
     final hasNotif = hasNotificationPayload != null
         ? hasNotificationPayload(msg)
@@ -304,6 +326,7 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
         (data['alertId']?.toString().trim().isNotEmpty ?? false)) {
       _foregroundAlertWakes.value++;
     }
-    unawaited(bridge.handleMessage(hasNotificationPayload: hasNotif, data: data));
+    unawaited(
+        bridge.handleMessage(hasNotificationPayload: hasNotif, data: data));
   });
 }

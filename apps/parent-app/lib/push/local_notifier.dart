@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../api/models.dart';
-import '../features/alerts/alert_detail_screen.dart' show formatAppUninstalledBody;
+import '../features/alerts/alert_detail_screen.dart'
+    show formatAppUninstalledBody;
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
@@ -78,14 +80,18 @@ class VisibleAlert {
   /// app's own translated **category** title ([alertTitleFor]), never the
   /// server's text, and the body is one generic sentence: the details are one
   /// tap away in the app, where the content is already behind the parent's PIN.
-  factory VisibleAlert.from(Alert alert, {required AppLocalizations l10n, required bool isEnglish, DateTime? now}) {
+  factory VisibleAlert.from(Alert alert,
+      {required AppLocalizations l10n,
+      required bool isEnglish,
+      DateTime? now}) {
     final fix = alert.category == 'sos' ? alert.location : null;
     // #672 UI/UX review: the lock screen says a location exists and how old it is — **no coordinates**.
     // #889 UI/UX & Arabic Bureau: a warning restart notification uses the localized restart sentence
     // (which carries only device model + time/gap, never the server's English).
     final String body;
     if (fix != null) {
-      body = SosFixText.of(alert, fix, now ?? DateTime.now()).notificationBody(l10n);
+      body = SosFixText.of(alert, fix, now ?? DateTime.now())
+          .notificationBody(l10n);
     } else if (alert.category == 'device_restarted') {
       body = RestartAlertText.tryFormat(
             alert,
@@ -94,8 +100,10 @@ class VisibleAlert {
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;
-    } else if (alert.category == 'tamper' && alert.metadata['type'] == 'app_uninstalled') {
-      body = formatAppUninstalledBody(alert, l10n: l10n) ?? l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' &&
+        alert.metadata['type'] == 'app_uninstalled') {
+      body = formatAppUninstalledBody(alert, l10n: l10n) ??
+          l10n.alertPushBodyGeneric;
     } else if (alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall') {
       body = l10n.alertBodyProtectionRemovedForUninstall;
@@ -150,7 +158,13 @@ class UnavailableNotifier implements LocalNotifier {
 /// duplicate rule in `planNotifications` is not the only thing standing between
 /// the parent and a wall of identical rows.
 class FlutterLocalNotifier implements LocalNotifier {
-  FlutterLocalNotifier({FlutterLocalNotificationsPlugin? plugin}) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  FlutterLocalNotifier({
+    FlutterLocalNotificationsPlugin? plugin,
+    int? sessionGeneration,
+  })  : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+        _sessionGeneration = sessionGeneration;
+
+  final int? _sessionGeneration;
 
   static const channelId = 'osra_alerts';
 
@@ -165,12 +179,17 @@ class FlutterLocalNotifier implements LocalNotifier {
   }
 
   static AppLocalizations _l10nFor(String? localeCode) =>
-      lookupAppLocalizations(appLocaleFromName(localeCode) ?? const Locale('en'));
+      lookupAppLocalizations(
+          appLocaleFromName(localeCode) ?? const Locale('en'));
 
-  static String channelNameFor(String? localeCode) => _l10nFor(localeCode).notificationChannelAlertsName;
-  static String channelDescriptionFor(String? localeCode) => _l10nFor(localeCode).notificationChannelAlertsDesc;
-  static String quietChannelNameFor(String? localeCode) => _l10nFor(localeCode).notificationChannelQuietName;
-  static String quietChannelDescriptionFor(String? localeCode) => _l10nFor(localeCode).notificationChannelQuietDesc;
+  static String channelNameFor(String? localeCode) =>
+      _l10nFor(localeCode).notificationChannelAlertsName;
+  static String channelDescriptionFor(String? localeCode) =>
+      _l10nFor(localeCode).notificationChannelAlertsDesc;
+  static String quietChannelNameFor(String? localeCode) =>
+      _l10nFor(localeCode).notificationChannelQuietName;
+  static String quietChannelDescriptionFor(String? localeCode) =>
+      _l10nFor(localeCode).notificationChannelQuietDesc;
 
   /// Builds localized Android/iOS notification channel details for [alert] (#1148).
   static NotificationDetails notificationDetailsFor(VisibleAlert alert) {
@@ -223,7 +242,7 @@ class FlutterLocalNotifier implements LocalNotifier {
         ),
       ),
       onDidReceiveNotificationResponse: (response) {
-        notificationTapController.recordLocalTap(response.payload);
+        unawaited(notificationTapController.recordLocalTap(response.payload));
       },
     );
     _ready = true;
@@ -249,14 +268,15 @@ class FlutterLocalNotifier implements LocalNotifier {
           ),
         ),
         onDidReceiveNotificationResponse: (response) {
-          tapController.recordLocalTap(response.payload);
+          unawaited(tapController.recordLocalTap(response.payload));
         },
       );
       final launch = await p.getNotificationAppLaunchDetails();
       if (tapController.epoch == epoch &&
           launch != null &&
           launch.didNotificationLaunchApp) {
-        tapController.recordLocalTap(launch.notificationResponse?.payload);
+        await tapController
+            .recordLocalTap(launch.notificationResponse?.payload);
       }
     } catch (_) {
       // Headless test environments or unsupported desktop platforms have no plugin channel.
@@ -266,12 +286,14 @@ class FlutterLocalNotifier implements LocalNotifier {
   @override
   Future<void> show(VisibleAlert alert) async {
     await _ensureInitialised();
+    final generation =
+        _sessionGeneration ?? await readNotificationSessionGeneration() ?? 0;
     await _plugin.show(
       id: _idFor(pushNotificationKey(alert.alertId, alert.deliveryId)),
       title: alert.title,
       body: alert.body,
       notificationDetails: notificationDetailsFor(alert),
-      payload: 'v1:${notificationTapController.epoch}:${alert.alertId}',
+      payload: 'v1:$generation:${alert.alertId}',
     );
   }
 

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'fake_api_client.dart';
 
@@ -18,6 +19,7 @@ class FaultingPreferences implements SharedPreferences {
     this.falseRemovals = const {},
     this.failIdentityMarker = false,
     this.gateIdentityRead = false,
+    this.gateRemovalKey,
   })  : durable = Map.of(initial),
         cache = Map.of(initial);
 
@@ -26,9 +28,13 @@ class FaultingPreferences implements SharedPreferences {
   final Set<String> falseRemovals;
   final bool failIdentityMarker;
   final bool gateIdentityRead;
+  final String? gateRemovalKey;
   final identityRead = Completer<void>();
   final resumeIdentityRead = Completer<void>();
+  final removalStarted = Completer<void>();
+  final resumeRemoval = Completer<void>();
   var _identityGateArmed = true;
+  var _removalGateArmed = true;
 
   @override
   Set<String> getKeys() => cache.keys.toSet();
@@ -47,6 +53,11 @@ class FaultingPreferences implements SharedPreferences {
     cache.remove(key);
     if (falseRemovals.contains(key)) return false;
     durable.remove(key);
+    if (gateRemovalKey == key && _removalGateArmed) {
+      _removalGateArmed = false;
+      removalStarted.complete();
+      await resumeRemoval.future;
+    }
     return true;
   }
 
@@ -74,6 +85,46 @@ class FaultingPreferences implements SharedPreferences {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FaultingPreferencesStore extends SharedPreferencesStorePlatform {
+  FaultingPreferencesStore(this.preferences);
+
+  final FaultingPreferences preferences;
+
+  String _plainKey(String key) =>
+      key.startsWith('flutter.') ? key.substring('flutter.'.length) : key;
+
+  @override
+  Future<Map<String, Object>> getAll() async => {
+        for (final entry in preferences.durable.entries)
+          if (entry.value != null) 'flutter.${entry.key}': entry.value!,
+      };
+
+  @override
+  Future<bool> remove(String key) => preferences.remove(_plainKey(key));
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    final plainKey = _plainKey(key);
+    if (value is String) return preferences.setString(plainKey, value);
+    preferences.cache[plainKey] = value;
+    preferences.durable[plainKey] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> clear() async {
+    preferences.cache.clear();
+    preferences.durable.clear();
+    return true;
+  }
+}
+
+void useFaultingPreferences(FaultingPreferences preferences) {
+  SharedPreferences.resetStatic();
+  SharedPreferencesStorePlatform.instance =
+      FaultingPreferencesStore(preferences);
+}
+
 Map<String, dynamic> emptyFamilyB() => {
       'family': {
         'id': 'fam-b',
@@ -97,10 +148,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({kServerUrlKey: 'http://testserver'});
+    SharedPreferences.setMockInitialValues(
+        {kServerUrlKey: 'http://testserver'});
   });
 
-  test('false removals fail closed and preserve durable account state', () async {
+  test('false removals fail closed and preserve durable account state',
+      () async {
     for (final key in [
       'alerts_bulk_state_v1',
       'onboarding_child_id',
@@ -119,7 +172,8 @@ void main() {
     }
   });
 
-  test('a false identity marker write fails closed after durable reload', () async {
+  test('a false identity marker write fails closed after durable reload',
+      () async {
     final preferences = FaultingPreferences(
       {kLastSessionIdentityPreferenceKey: 'identity-a'},
       failIdentityMarker: true,
@@ -129,10 +183,12 @@ void main() {
       throwsStateError,
     );
     await preferences.reload();
-    expect(preferences.getString(kLastSessionIdentityPreferenceKey), 'identity-a');
+    expect(
+        preferences.getString(kLastSessionIdentityPreferenceKey), 'identity-a');
   });
 
-  testWidgets('auth activation publishes B only after durable cleanup and marker success',
+  testWidgets(
+      'auth activation publishes B only after durable cleanup and marker success',
       (tester) async {
     for (final failure in ['healthy', 'unmarked', 'remove', 'marker']) {
       final preferences = FaultingPreferences(
@@ -145,7 +201,8 @@ void main() {
         falseRemovals: failure == 'remove' ? {'onboarding_child_id'} : const {},
         failIdentityMarker: failure == 'marker',
       );
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'token-b', 'refresh': 'refresh-b'});
+      FlutterSecureStorage.setMockInitialValues(
+          {'jwt': 'token-b', 'refresh': 'refresh-b'});
       final api = FakeApiClient({
         ...standardRoutes(),
         'GET /v1/family/me': (_) => emptyFamilyB(),
@@ -179,13 +236,15 @@ void main() {
       } else {
         expect(auth.isAuthenticated, isFalse, reason: failure);
         expect(preferences.durable[kLastSessionIdentityPreferenceKey],
-            'http://testserver|par-1|fam-1', reason: failure);
+            'http://testserver|par-1|fam-1',
+            reason: failure);
       }
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
 
-  testWidgets('a gated stale bootstrap cannot clean or overwrite the successor identity',
+  testWidgets(
+      'a gated stale bootstrap cannot clean or overwrite the successor identity',
       (tester) async {
     // Mutant: remove the generation check after isDifferentSessionIdentity;
     // the resumed A bootstrap removes child-b and writes parent-a's marker.
@@ -246,6 +305,193 @@ void main() {
 
     expect(preferences.durable[kLastSessionIdentityPreferenceKey], successor);
     expect(preferences.durable['onboarding_child_id'], 'child-b');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a false removal keeps credentials and the persisted URL on server A',
+      (tester) async {
+    // Mutant: apply or persist server B before strict cleanup; a rejected
+    // removal then leaves server A's credentials pointed at server B.
+    const serverA = 'http://server-a';
+    const serverB = 'http://server-b';
+    final preferences = FaultingPreferences(
+      {
+        kServerUrlKey: serverA,
+        kLastSessionIdentityPreferenceKey: '$serverA|parent-a|fam-a',
+        'onboarding_child_id': 'child-a',
+      },
+      falseRemovals: {'onboarding_child_id'},
+    );
+    useFaultingPreferences(preferences);
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = FakeApiClient(standardRoutes());
+    final sessionController = SessionScopeController(
+      tokenStore: api.sessionTokenStore,
+    );
+    await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+    late ProviderContainer container;
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+      ],
+      child: Consumer(builder: (context, ref, _) {
+        container = ProviderScope.containerOf(context);
+        return const SizedBox.shrink();
+      }),
+    ));
+    final notifier = container.read(serverUrlProvider.notifier);
+    await notifier.ensureApplied();
+
+    final changed = notifier.setServerUrl(serverB);
+    final failure = expectLater(changed, throwsStateError);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await failure;
+
+    expect(container.read(serverUrlProvider), serverA);
+    expect(api.raw.options.baseUrl, serverA);
+    expect(preferences.durable[kServerUrlKey], serverA);
+    expect(await api.sessionTokenStore.readAccess(0), 'token-a');
+    expect(sessionController.generation, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a gated server change cannot clean or advance a replacement root',
+      (tester) async {
+    // Mutant: sample the generation after an await or omit the post-cleanup
+    // fence; the resumed server A call removes B state and advances B's root.
+    const serverA = 'http://server-a';
+    const serverB = 'http://server-b';
+    final preferences = FaultingPreferences(
+      {
+        kServerUrlKey: serverA,
+        kLastSessionIdentityPreferenceKey: '$serverA|parent-a|fam-a',
+        'onboarding_complete': true,
+        'onboarding_child_id': 'child-a',
+      },
+      gateRemovalKey: 'onboarding_complete',
+    );
+    useFaultingPreferences(preferences);
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = FakeApiClient(standardRoutes());
+    final sessionController = SessionScopeController(
+      tokenStore: api.sessionTokenStore,
+    );
+    late ProviderContainer container;
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+      ],
+      child: Consumer(builder: (context, ref, _) {
+        container = ProviderScope.containerOf(context);
+        return const SizedBox.shrink();
+      }),
+    ));
+    await container.read(serverUrlProvider.notifier).ensureApplied();
+    final changed =
+        container.read(serverUrlProvider.notifier).setServerUrl(serverB);
+    for (var i = 0; i < 40 && !preferences.removalStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(preferences.removalStarted.isCompleted, isTrue);
+
+    sessionController.advance();
+    await tester.pump();
+    const successor = '$serverB|parent-b|fam-b';
+    await recordLastSessionIdentity(successor, preferences: preferences);
+    preferences.durable['onboarding_child_id'] = 'child-b';
+    preferences.cache['onboarding_child_id'] = 'child-b';
+    preferences.durable['alerts_seen_state_v1'] = '{"alert-b":true}';
+    preferences.cache['alerts_seen_state_v1'] = '{"alert-b":true}';
+    preferences.resumeRemoval.complete();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await changed;
+
+    expect(sessionController.generation, 1);
+    expect(api.raw.options.baseUrl, serverA);
+    expect(preferences.durable[kServerUrlKey], serverA);
+    expect(preferences.durable[kLastSessionIdentityPreferenceKey], successor);
+    expect(preferences.durable['onboarding_child_id'], 'child-b');
+    expect(preferences.durable['alerts_seen_state_v1'], '{"alert-b":true}');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'a removal-gated identity change writes neither stale cleanup nor marker',
+      (tester) async {
+    // Mutant: omit the cleanup predicate or the check between cleanup and the
+    // marker; resumed A cleanup removes B values or overwrites B's marker.
+    final preferences = FaultingPreferences(
+      {
+        kServerUrlKey: 'http://testserver',
+        kLastSessionIdentityPreferenceKey:
+            'http://testserver|parent-old|fam-old',
+        'onboarding_complete': true,
+        'onboarding_child_id': 'child-old',
+        'alerts_seen_state_v1': '{"alert-old":true}',
+      },
+      gateRemovalKey: 'onboarding_complete',
+    );
+    FlutterSecureStorage.setMockInitialValues({});
+    final familyA = emptyFamilyB();
+    familyA['family'] = {
+      ...Map<String, dynamic>.from(familyA['family'] as Map),
+      'id': 'fam-a',
+    };
+    familyA['parent'] = {
+      ...Map<String, dynamic>.from(familyA['parent'] as Map),
+      'id': 'parent-a',
+      'familyId': 'fam-a',
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => familyA,
+    });
+    final sessionController = SessionScopeController(
+      tokenStore: api.sessionTokenStore,
+    );
+    await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionPreferencesProvider.overrideWithValue(() async => preferences),
+      ],
+      child: Consumer(builder: (context, ref, _) {
+        ref.watch(authProvider);
+        return const SizedBox.shrink();
+      }),
+    ));
+    for (var i = 0; i < 40 && !preferences.removalStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(preferences.removalStarted.isCompleted, isTrue);
+
+    sessionController.advance();
+    await tester.pump();
+    const successor = 'http://testserver|parent-b|fam-b';
+    await recordLastSessionIdentity(successor, preferences: preferences);
+    preferences.durable['onboarding_child_id'] = 'child-b';
+    preferences.cache['onboarding_child_id'] = 'child-b';
+    preferences.durable['alerts_seen_state_v1'] = '{"alert-b":true}';
+    preferences.cache['alerts_seen_state_v1'] = '{"alert-b":true}';
+    preferences.resumeRemoval.complete();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(preferences.durable[kLastSessionIdentityPreferenceKey], successor);
+    expect(preferences.durable['onboarding_child_id'], 'child-b');
+    expect(preferences.durable['alerts_seen_state_v1'], '{"alert-b":true}');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

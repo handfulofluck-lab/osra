@@ -115,30 +115,47 @@ class ServerUrlNotifier extends StateNotifier<String> {
   /// Persists [url] (normalized) and applies it to the shared Dio client.
   /// Invalid input is ignored, keeping the current URL, and so is any input in a locked build.
   Future<void> setServerUrl(String url) async {
+    final generation = _api.sessionTokenStore.generation;
+    bool current() =>
+        !_disposed && _api.sessionTokenStore.isCurrent(generation);
     // F3: a locked build never changes server, whatever is typed.
     if (isServerLocked(_builtIn)) return;
     final normalized = normalizeServerUrl(url);
     if (normalized == null) return;
     final changed = state != normalized;
-    state = normalized;
-    apply();
+    var hasSession = false;
+    if (changed) {
+      final previousIdentity = await readLastSessionIdentity();
+      if (!current()) return;
+      final hasAccountState =
+          previousIdentity != null || await isDifferentSessionIdentity('');
+      if (!current()) return;
+      hasSession = hasAccountState ||
+          await _api.sessionTokenStore.readAccess(generation) != null;
+      if (!current()) return;
+      if (hasAccountState) {
+        await _api.sessionTokenStore.serialized(() async {
+          if (!current()) return;
+          await clearDifferentIdentityState(isCurrent: current);
+        });
+        if (!current()) return;
+      }
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!current()) return;
       await prefs.setString(kServerUrlKey, normalized);
-    } catch (_) {}
+      if (!current()) return;
+    } catch (_) {
+      if (!current()) return;
+    }
+    state = normalized;
+    if (!current()) return;
+    apply();
     if (changed) {
       notificationTapController.clear();
       unawaited(_cancelNotifications());
-      final previousIdentity = await readLastSessionIdentity();
-      final hasAccountState = previousIdentity != null ||
-          await isDifferentSessionIdentity('');
-      final generation = _api.sessionTokenStore.generation;
-      final hasSession = hasAccountState ||
-          await _api.sessionTokenStore.readAccess(generation) != null;
-      if (hasAccountState) {
-        await _api.sessionTokenStore.serialized(clearDifferentIdentityState);
-      }
-      if (hasSession) _sessionScope?.advance();
+      if (hasSession && current()) _sessionScope?.advance();
     }
   }
 

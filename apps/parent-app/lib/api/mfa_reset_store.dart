@@ -23,9 +23,10 @@ class StoredMfaReset {
 /// The persistent half of [StoredMfaReset], in `flutter_secure_storage` beside
 /// the session tokens (`jwt`, `refresh` in `AuthNotifier` / `ApiClient`).
 ///
-/// Every read and write swallows a storage failure: a keyboard or keystore
-/// problem must not break the reset flow, it only costs the resume. Nothing
-/// here is a credential.
+/// Resume reads and ordinary writes are best-effort: a keyboard or keystore
+/// problem costs the resume rather than breaking the reset flow. Strict
+/// identity cleanup is the exception and fails closed when removal cannot be
+/// verified. Nothing here is a credential.
 class MfaResetStore {
   const MfaResetStore([
     this._storage = const FlutterSecureStorage(),
@@ -43,6 +44,19 @@ class MfaResetStore {
   static const requestIdKey = 'mfa_reset_request_id';
   static const emailKey = 'mfa_reset_email';
   static const recordKey = 'mfa_reset_record_v1';
+
+  Future<bool> hasAnyStoredState() async {
+    try {
+      final values = await Future.wait([
+        _storage.read(key: recordKey),
+        _storage.read(key: requestIdKey),
+        _storage.read(key: emailKey),
+      ]);
+      return values.any((value) => value != null);
+    } catch (_) {
+      return true;
+    }
+  }
 
   Future<StoredMfaReset?> read() async {
     try {

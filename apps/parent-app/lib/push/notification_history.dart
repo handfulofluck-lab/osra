@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/session_token_store.dart';
+
 /// Device-local presentation history shared by the two push presenters.
 /// Each entry is written separately so overlapping wakes cannot overwrite
 /// each other's history. A still-unread alert can outlive many later alerts.
@@ -20,29 +22,48 @@ class NotificationHistory {
 
   static const _legacyKey = 'push.shownAlertIds';
   static const _entryPrefix = 'push.presented.';
+
+  static String _generationPrefix(int generation) =>
+      generation == 0 ? _entryPrefix : '${_entryPrefix}g$generation.';
+
+  Future<int?> _readGeneration() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      return prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // Keep well beyond the original 50 deliveries. A very old unread item can
   // reappear after eviction, which is safer than dropping a new notification.
   static const _maxEntries = 512;
 
   Future<Set<String>> read(Set<String> candidates) async {
     if (candidates.isEmpty) return {};
+    final generation = await _readGeneration();
+    if (generation == null) return {};
+    final entryPrefix = _generationPrefix(generation);
     final shown = <String>{};
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      // Older versions kept plain IDs and packed delivery sequences together.
-      shown.addAll(prefs.getStringList(_legacyKey) ?? const <String>[]);
-    } catch (_) {
-      // A corrupt legacy value must not prevent reading current history.
+    if (generation == 0) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        // Older versions kept plain IDs and packed delivery sequences together.
+        shown.addAll(prefs.getStringList(_legacyKey) ?? const <String>[]);
+      } catch (_) {
+        // A corrupt legacy value must not prevent reading current history.
+      }
     }
     try {
       final stored = await _entries.getAll(
-        allowList: {for (final key in candidates) '$_entryPrefix$key'},
+        allowList: {for (final key in candidates) '$entryPrefix$key'},
       );
       for (final entry in stored.entries) {
         final key = entry.key;
-        if (key.startsWith(_entryPrefix) &&
+        if (key.startsWith(entryPrefix) &&
             _presentationTime(entry.value) >= 0) {
-          shown.add(key.substring(_entryPrefix.length));
+          shown.add(key.substring(entryPrefix.length));
         }
       }
     } catch (_) {
@@ -53,10 +74,15 @@ class NotificationHistory {
 
   Future<void> record(Set<String> keys) async {
     if (keys.isEmpty) return;
+    final generation = await _readGeneration();
+    if (generation == null) {
+      throw StateError('notification_history_generation_unavailable');
+    }
+    final entryPrefix = _generationPrefix(generation);
     final prefs = _entries;
     final presentedAt = DateTime.now().microsecondsSinceEpoch;
     for (final key in keys) {
-      await prefs.setInt('$_entryPrefix$key', presentedAt);
+      await prefs.setInt('$entryPrefix$key', presentedAt);
     }
 
     final historyKeys = (await prefs.getKeys())
@@ -74,6 +100,24 @@ class NotificationHistory {
     await prefs.clear(allowList: oldestFirst.take(overflow).toSet());
   }
 
+  Future<bool> hasAnyStoredState() async {
+    try {
+      final legacy = await SharedPreferences.getInstance();
+      if (legacy.containsKey(_legacyKey) ||
+          legacy.getKeys().any((key) => key.startsWith(_entryPrefix))) {
+        return true;
+      }
+    } catch (_) {
+      return true;
+    }
+    try {
+      final keys = await _entries.getKeys();
+      return keys.any((key) => key.startsWith(_entryPrefix));
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> clear() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -89,13 +133,22 @@ class NotificationHistory {
   }
 
   Future<void> clearAndVerify() async {
-    await clear();
     final legacy = await SharedPreferences.getInstance();
-    if (legacy.getStringList(_legacyKey) != null) {
+    if (legacy.containsKey(_legacyKey) && !await legacy.remove(_legacyKey)) {
       throw StateError('session_cleanup_failed');
     }
-    final remaining = (await _entries.getKeys())
-        .where((key) => key.startsWith(_entryPrefix));
+    final prefs = _entries;
+    final keys = (await prefs.getKeys())
+        .where((key) => key.startsWith(_entryPrefix))
+        .toSet();
+    if (keys.isNotEmpty) await prefs.clear(allowList: keys);
+
+    await legacy.reload();
+    if (legacy.containsKey(_legacyKey)) {
+      throw StateError('session_cleanup_failed');
+    }
+    final remaining =
+        (await prefs.getKeys()).where((key) => key.startsWith(_entryPrefix));
     if (remaining.isNotEmpty) throw StateError('session_cleanup_failed');
   }
 
@@ -119,7 +172,8 @@ class _LegacyNotificationEntries implements SharedPreferencesAsync {
   Future<Map<String, Object?>> getAll({Set<String>? allowList}) async {
     final prefs = await SharedPreferences.getInstance();
     return {
-      for (final key in await getKeys(allowList: allowList)) key: prefs.get(key),
+      for (final key in await getKeys(allowList: allowList))
+        key: prefs.get(key),
     };
   }
 

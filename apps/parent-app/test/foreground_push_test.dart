@@ -1,7 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
@@ -54,12 +59,16 @@ class _FlakyNotifier implements LocalNotifier {
   Future<void> dismiss(VisibleAlert alert) async {}
 }
 
-VisibleAlert _toVisible(Alert a) =>
-    VisibleAlert(alertId: a.id, title: 'title:${a.category}', body: 'generic:${a.id}');
+VisibleAlert _toVisible(Alert a) => VisibleAlert(
+    alertId: a.id, title: 'title:${a.category}', body: 'generic:${a.id}');
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('ForegroundPushBridge & cross-handler claim dedupe (#1028)', () {
-    test('a foreground message shows once via toVisible -> LocalNotifier.show and persists shown id', () async {
+    test(
+        'a foreground message shows once via toVisible -> LocalNotifier.show and persists shown id',
+        () async {
       // Mutant: omitting writeShown or skipping notifier.show in foreground wakes breaks this test.
       final notifier = _RecordingNotifier();
       final shownStore = <String>{};
@@ -90,7 +99,9 @@ void main() {
       expect(notifier.shown.length, 1);
     });
 
-    test('overlapping background wake and foreground wake held at readShown present once (Finding 1)', () async {
+    test(
+        'overlapping background wake and foreground wake held at readShown present once (Finding 1)',
+        () async {
       // Mutant: removing AlertPresentationClaimer.tryClaim lets both handlers read an empty shownStore
       // and both call notifier.show, producing 2 notifications instead of 1.
       final notifier = _RecordingNotifier();
@@ -137,7 +148,9 @@ void main() {
       expect(notifier.shown.map((v) => v.alertId), ['alert-overlap-1']);
     });
 
-    test('a delayed wake rechecks an alert after the first presenter releases it', () async {
+    test(
+        'a delayed wake rechecks an alert after the first presenter releases it',
+        () async {
       // A claim alone is insufficient after the faster wake has saved the ID and released it.
       final notifier = _RecordingNotifier();
       final stored = <String>{};
@@ -169,7 +182,9 @@ void main() {
       expect(notifier.shown.map((item) => item.alertId), ['same-alert']);
     });
 
-    test('failed presentation releases claim and allows the next wake to retry and show once', () async {
+    test(
+        'failed presentation releases claim and allows the next wake to retry and show once',
+        () async {
       // Mutant: failing to call claimer.releaseAll on notifier.show error permanently blocks retry.
       final notifier = _FlakyNotifier();
       final shownStore = <String>{};
@@ -203,7 +218,9 @@ void main() {
   });
 
   group('Single presenter on iOS & native tap routing (Finding 2, #1028)', () {
-    test('iOS with native foreground presentation skips local show for visible APNs alert and records id', () async {
+    test(
+        'iOS with native foreground presentation skips local show for visible APNs alert and records id',
+        () async {
       // Mutant: always calling runWake() on iOS even when hasNotificationPayload == true causes
       // double banners and double sound on iPhone.
       var wakeCalls = 0;
@@ -239,13 +256,16 @@ void main() {
         nativeForegroundPresentationEnabled: true,
       );
 
-      final outcome = await bridge.handleMessage(data: const {'w': '1', 'g': '1'});
+      final outcome =
+          await bridge.handleMessage(data: const {'w': '1', 'g': '1'});
 
       expect(outcome, WakeOutcome.shown);
       expect(wakeCalls, 0);
     });
 
-    test('iOS data-only foreground push (no APNs alert) still uses local presenter', () async {
+    test(
+        'iOS data-only foreground push (no APNs alert) still uses local presenter',
+        () async {
       // Mutant: suppressing all iOS foreground pushes would drop data-only wakes.
       var wakeCalls = 0;
       final bridge = ForegroundPushBridge(
@@ -262,7 +282,9 @@ void main() {
       expect(wakeCalls, 1);
     });
 
-    test('Android always uses local presenter in foreground even when notification payload is present', () async {
+    test(
+        'Android always uses local presenter in foreground even when notification payload is present',
+        () async {
       // Mutant: suppressing local show on Android when notification != null leaves foreground silent on Android.
       var wakeCalls = 0;
       final bridge = ForegroundPushBridge(
@@ -279,7 +301,9 @@ void main() {
       expect(wakeCalls, 1);
     });
 
-    test('tapping a native APNs/FCM notification routes alertId to NotificationTapController', () async {
+    test(
+        'tapping a native APNs/FCM notification routes alertId to NotificationTapController',
+        () async {
       // Mutant: omitting onMessageOpenedApp / getInitialMessage leaves native banner taps unopened.
       final tapController = NotificationTapController();
       final openedController = StreamController<Map<String, dynamic>>();
@@ -311,7 +335,9 @@ void main() {
       expect(tapController.consumePendingAlertId(), 'alert-ios-tap-1');
     });
 
-    test('shipping generic wake payload {w: "1"} routes synchronously to /alerts (never null)', () {
+    test(
+        'shipping generic wake payload {w: "1"} routes synchronously to /alerts (never null)',
+        () {
       // Mutant: requiring data['alertId'] in recordFcmNotificationTap leaves pendingDestination null
       // for the shipping server wake payload (`services/api/src/lib/push/notify.ts`: { w: "1" }).
       final tapController = NotificationTapController();
@@ -329,7 +355,9 @@ void main() {
       expect(tapController.pendingDestination, isNull);
     });
 
-    test('warm tap with shipping generic wake {w: "1"} opens /alerts/:id when 1 unacked, /alerts when ambiguous', () async {
+    test(
+        'warm tap with shipping generic wake {w: "1"} opens /alerts/:id when 1 unacked, /alerts when ambiguous',
+        () async {
       // Mutant: skipping authenticated alerts fetch or failing to fall back to /alerts on 2+ unacked alerts
       // either opens null or guesses the wrong alert card.
       final tapController = NotificationTapController();
@@ -358,7 +386,8 @@ void main() {
       // Single unambiguous unacknowledged alert -> opens /alerts/:id
       openedController.add(const {'w': '1'});
       await Future<void>.delayed(Duration.zero);
-      expect(tapController.consumePendingDestination(), '/alerts/only-unacked-1');
+      expect(
+          tapController.consumePendingDestination(), '/alerts/only-unacked-1');
 
       // Ambiguous (2 unacknowledged alerts) -> opens /alerts so parent picks the right card
       fetched = [_alert('unacked-a'), _alert('unacked-b')];
@@ -383,18 +412,101 @@ void main() {
       expect(tapController.pendingDestination, '/alerts/alert-b');
     });
 
-    test('a local tap requires the current epoch tag', () {
+    test(
+        'a synchronous FCM tap without an account snapshot opens only the alerts feed',
+        () {
+      // Mutant: recordTap(alertId) here bypasses the authenticated snapshot requirement.
       final tapController = NotificationTapController();
-      tapController.recordLocalTap('v1:0:alert-a');
-      expect(tapController.pendingDestination, '/alerts/alert-a');
-      tapController.clear();
-      tapController.recordLocalTap('v1:0:alert-a');
-      expect(tapController.pendingDestination, isNull);
-      tapController.recordLocalTap('alert-a');
-      expect(tapController.pendingDestination, isNull);
+      recordFcmNotificationTap(
+          const {'alertId': 'unvalidated-alert'}, tapController);
+      expect(tapController.pendingDestination, '/alerts');
     });
 
-    test('a delayed notification resolution cannot repopulate a cleared session queue', () async {
+    test(
+        'an FCM alert id with a null account snapshot opens only the alerts feed',
+        () async {
+      // Mutant: treating an unavailable snapshot as validation routes directly to an untrusted id.
+      final tapController = NotificationTapController();
+      await handleFcmNotificationTap(
+        const {'alertId': 'unvalidated-alert'},
+        controller: tapController,
+        fetchAlerts: () async => null,
+      );
+      expect(tapController.pendingDestination, '/alerts');
+    });
+
+    test(
+        'an FCM alert id with a failed account snapshot opens only the alerts feed',
+        () async {
+      final tapController = NotificationTapController();
+      await handleFcmNotificationTap(
+        const {'alertId': 'unvalidated-alert'},
+        controller: tapController,
+        fetchAlerts: () async => throw StateError('unauthorized'),
+      );
+      expect(tapController.pendingDestination, '/alerts');
+    });
+
+    test('local payloads use the durable generation, not a process epoch',
+        () async {
+      // Mutants: encoding notificationTapController.epoch or comparing against it after reconstruction.
+      SharedPreferences.setMockInitialValues(
+          {kSessionGenerationPreferenceKey: 7});
+      final firstProcess = NotificationTapController();
+      firstProcess.clear();
+      firstProcess.recordLocalTap('v1:7:alert-a');
+      await Future<void>.delayed(Duration.zero);
+      expect(firstProcess.pendingDestination, '/alerts/alert-a');
+
+      final reconstructed = NotificationTapController();
+      reconstructed.clear();
+      reconstructed.clear();
+      reconstructed.recordLocalTap('v1:7:alert-restarted');
+      await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
+
+      reconstructed.recordLocalTap('v1:8:other-generation');
+      await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
+      reconstructed.recordLocalTap('alert-untagged-legacy');
+      await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
+    });
+
+    test('local notification production captures the durable generation',
+        () async {
+      // Mutant: taking the payload tag from the process-global tap controller emits v1:0 here.
+      SharedPreferences.setMockInitialValues(
+          {kSessionGenerationPreferenceKey: 7});
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      const channel =
+          MethodChannel('dexterous.com/flutter/local_notifications');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final posts = <Map<Object?, Object?>>[];
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'initialize') return true;
+        if (call.method == 'show') {
+          posts.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      await FlutterLocalNotifier().show(
+        const VisibleAlert(alertId: 'alert-a', title: 'Alert', body: 'Generic'),
+      );
+
+      expect(posts.single['payload'], 'v1:7:alert-a');
+    });
+
+    test(
+        'a delayed notification resolution cannot repopulate a cleared session queue',
+        () async {
       for (final fails in [false, true]) {
         final tapController = NotificationTapController();
         final fetched = Completer<List<Alert>?>();
@@ -411,11 +523,14 @@ void main() {
           fetched.complete([_alert('late-account-a')]);
         }
         await pending;
-        expect(tapController.pendingDestination, isNull, reason: 'fails=$fails');
+        expect(tapController.pendingDestination, isNull,
+            reason: 'fails=$fails');
       }
     });
 
-    test('cold tap with shipping generic wake {w: "1"} survives auth gate and opens /alerts after sign-in', () async {
+    test(
+        'cold tap with shipping generic wake {w: "1"} survives auth gate and opens /alerts after sign-in',
+        () async {
       // Mutant: dropping getInitialMessage generic wake or consuming before auth loses the cold-start tap.
       final tapController = NotificationTapController();
       final fgController = StreamController<String>();
@@ -462,7 +577,9 @@ void main() {
       expect(tapController.pendingDestination, isNull);
     });
 
-    test('cold tap with shipping generic wake {w: "1"} when signed in resolves single unacked alert to /alerts/:id', () async {
+    test(
+        'cold tap with shipping generic wake {w: "1"} when signed in resolves single unacked alert to /alerts/:id',
+        () async {
       // Mutant: ignoring fetchAlertsForTap on getInitialMessage opens /alerts even when 1 alert is unambiguous.
       final tapController = NotificationTapController();
       final fgController = StreamController<String>();
@@ -496,7 +613,9 @@ void main() {
   });
 
   group('enablePushAlerts (#317 three-shape rule)', () {
-    test('no Firebase config means no listener, no background handler, and no crash (#317)', () async {
+    test(
+        'no Firebase config means no listener, no background handler, and no crash (#317)',
+        () async {
       // Mutant: registering onMessage or presentation options outside the Firebase init guard
       // throws or subscribes when Firebase config is absent.
       var backgroundRegistered = false;
@@ -505,9 +624,11 @@ void main() {
       addTearDown(controller.close);
 
       final sub = await enablePushAlerts<String>(
-        ensureFirebaseInitialized: () async => throw StateError('No Firebase config'),
+        ensureFirebaseInitialized: () async =>
+            throw StateError('No Firebase config'),
         registerBackgroundHandler: () => backgroundRegistered = true,
-        configureForegroundPresentation: () async => presentationConfigured = true,
+        configureForegroundPresentation: () async =>
+            presentationConfigured = true,
         foregroundMessages: controller.stream,
         openedMessageData: const Stream.empty(),
         readInitialMessageData: () async => null,
@@ -520,7 +641,9 @@ void main() {
       expect(controller.hasListener, isFalse);
     });
 
-    test('presentation option error falls back to local presentation and keeps onMessage active', () async {
+    test(
+        'presentation option error falls back to local presentation and keeps onMessage active',
+        () async {
       // Mutant: letting configureForegroundPresentation throw out of enablePushAlerts drops onMessage.
       final wakeDone = Completer<void>();
       final controller = StreamController<String>();
@@ -529,7 +652,8 @@ void main() {
       final sub = await enablePushAlerts<String>(
         ensureFirebaseInitialized: () async {},
         registerBackgroundHandler: () {},
-        configureForegroundPresentation: () async => throw UnsupportedError('not iOS'),
+        configureForegroundPresentation: () async =>
+            throw UnsupportedError('not iOS'),
         foregroundMessages: controller.stream,
         openedMessageData: const Stream.empty(),
         readInitialMessageData: () async => null,

@@ -31,21 +31,32 @@ Future<void> clearDifferentIdentityState({
   NotificationHistory? history,
   MfaResetStore? mfaResetStore,
   SharedPreferences? preferences,
+  bool Function()? isCurrent,
 }) async {
+  bool current() => isCurrent?.call() ?? true;
   final prefs = preferences ?? await SharedPreferences.getInstance();
+  if (!current()) return;
   await prefs.reload();
+  if (!current()) return;
   Future<void> remove(String key) async {
-    if (!await prefs.remove(key)) throw StateError('session_cleanup_failed');
+    if (!current()) return;
+    final removed = await prefs.remove(key);
+    if (!removed && current()) throw StateError('session_cleanup_failed');
   }
+
   for (final key in _accountPreferenceKeys) {
+    if (!current()) return;
     await remove(key);
   }
   for (final key in prefs.getKeys()) {
+    if (!current()) return;
     if (_accountPreferencePrefixes.any((prefix) => key.startsWith(prefix))) {
       await remove(key);
     }
   }
+  if (!current()) return;
   await prefs.reload();
+  if (!current()) return;
   final remaining = prefs.getKeys().where(
         (key) =>
             _accountPreferenceKeys.contains(key) ||
@@ -53,6 +64,7 @@ Future<void> clearDifferentIdentityState({
       );
   if (remaining.isNotEmpty) throw StateError('session_cleanup_failed');
   await (mfaResetStore ?? const MfaResetStore()).clearAndVerify();
+  if (!current()) return;
   await (history ?? NotificationHistory()).clearAndVerify();
 }
 
@@ -98,8 +110,10 @@ Future<bool> isDifferentSessionIdentity(
   if (accountKeys.any(prefs.containsKey)) return true;
   if (prefs.getKeys().any((key) =>
       key.startsWith('setup_routine_card:') ||
-      key.startsWith('setup_routine_owed:'))) {
+      key.startsWith('setup_routine_owed:') ||
+      key.startsWith('push.presented.'))) {
     return true;
   }
-  return await const MfaResetStore().read() != null;
+  if (await const MfaResetStore().hasAnyStoredState()) return true;
+  return NotificationHistory().hasAnyStoredState();
 }

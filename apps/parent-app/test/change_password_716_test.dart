@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -90,6 +92,27 @@ void main() {
     expect(await storage.read(key: 'jwt'), 'new-jwt');
     expect(await storage.read(key: 'refresh'), 'new-refresh');
     expect(find.byKey(const ValueKey('cpError')), findsNothing);
+  });
+
+  testWidgets('a delayed password change cannot replace a successor session',
+      (tester) async {
+    // Mutants: capture generation after the response, or omit generation when
+    // ChangePasswordScreen calls adoptSession; either replaces successor-jwt.
+    final response = Completer<Object?>();
+    final client = api(onChange: (_) => FakeDeferred(response.future));
+    await pump(tester, client);
+    await fill(tester);
+    await tester.tap(find.byKey(const ValueKey('cpSubmit')));
+    await tester.pump(const Duration(milliseconds: 100));
+    client.sessionTokenStore.advanceGeneration();
+    await client.sessionTokenStore.writeSession(
+        1, 'successor-jwt', 'successor-refresh');
+    response.complete({'token': 'old-password-jwt', 'refreshToken': 'old-password-refresh'});
+    await tester.pumpAndSettle();
+
+    const storage = FlutterSecureStorage();
+    expect(await storage.read(key: 'jwt'), 'successor-jwt');
+    expect(await storage.read(key: 'refresh'), 'successor-refresh');
   });
 
   testWidgets('C2 the button stays off until the new password has 12 characters', (tester) async {
