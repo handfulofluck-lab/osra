@@ -99,6 +99,19 @@ failure is a duplicate alert, never a missed message.
    the #1846 store under its tombstones and pairing generation, capped at 512, and are deleted on expiry,
    unpair, re-pair, pause and app opt-out. Corrupt or unreadable state fails open: the copy is admitted.
 
+   Ahmed's privacy conditions (#1920, 7753372215) are part of this decision if persistence is approved:
+   - **No backup or transfer.** The store sits in app-private storage and is excluded from cloud backup and
+     device-to-device transfer (backup and data-extraction rules). A test proves the exclusion.
+   - **Deletion.** Units are deleted on unpair, pairing-generation change, consent revocation and app data
+     clear. The HMAC key never leaves the device and changes with the pairing generation.
+   - **Never off the device.** Units never go to the server, logs, crash reports or diagnostics, including
+     the E06 debug trace.
+   - **Capped lifetime.** The lifetime is capped at the D-P1 bound (at most 30 minutes unless a measured
+     need is shown), and expired units are deleted, not just ignored.
+
+   If memory only is chosen, nothing is persisted. Persistence stays out of the implementation, and these
+   conditions carry over to any future proposal to persist.
+
 ## Lifetime and persistence compared
 
 The middle column counts **admissions to the scan queue**, assuming the same known contact on both sides and
@@ -139,6 +152,10 @@ There is no measurement of that yet, so memory-only should be tried or measured 
   with 30 minutes proposed as a margin over the 22-minute minimum. Lengthening it is a retention change, and
   limits need Karim's agreement.
 - **D-P2:** whether the record may be persisted to survive a process restart, or stays in memory (today).
+
+Ahmed's privacy read (7753372215) prefers a 30-minute bound in memory only, the least-data option. Codex
+recommended the same to Karim (7753447196). A persisted 24-hour record is a retention increase that Ahmed
+would not sign without a stated need. Both decisions stay open until Karim decides.
 
 Until both are decided, the acceptance rows below are written for the in-memory behaviour, with the bound as
 a parameter.
