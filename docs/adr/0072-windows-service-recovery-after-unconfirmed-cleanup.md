@@ -187,6 +187,19 @@ silence alert.
   - a normal start with 3/3 stored history still enforcing;
   - a non-admin write to the history store being refused;
   - server rejection of any value outside the enum or timestamp.
+- The review names **22 cases**. Every one is **planned until run**. Variants of a case, such as two stop
+  outcomes, are counted separately and are not added to the 22. Three fixture rules, checked against
+  `RuntimeCoordinator.cs` and `RuntimeCoordinatorRecoveryTests.cs` at `94dbde253e`:
+  - **T-A1 and T-A2 take different paths:** the completed-stop path (lines 505–513) and the asynchronous
+    path (lines 526–536). T-A2 waits until the injected timeout delay is registered before completing the
+    stop task. That proves the asynchronous path ran without relying on wall time.
+  - **T-A3 extends the existing failed-start check** (test lines 352–387) through the next attempt and
+    asserts zero replacement factory calls. A successful stop and an asynchronous stop fault are separate
+    variants.
+  - **T-A4 must reach the uncertain-host branch** (lines 315–342). The first failed start uses a failed
+    stop and a successful disposal. Disposal then fails on the second call only. The test asserts that
+    call count, and no replacement on the following attempt, for both retry stop outcomes (lines
+    428–485). An always-throwing fixture could pass without ever reaching the retry.
 - **A disposable Windows instance with no family data:**
   - an intentional stop stays stopped;
   - exit 42 restarts to a new process ID;
