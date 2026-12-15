@@ -134,8 +134,13 @@ void main() {
         ...standardRoutes(),
         'GET /v1/family/me': (_) => emptyFamilyB(),
       });
+      final sessionController = SessionScopeController(
+        tokenStore: api.sessionTokenStore,
+      );
+      await api.sessionTokenStore.writeSession(0, 'token-b', 'refresh-b');
       late ProviderContainer container;
       await tester.pumpWidget(SessionScope(
+        controller: sessionController,
         overrides: [
           apiClientProvider.overrideWithValue(api),
           sessionPreferencesProvider.overrideWithValue(() async => preferences),

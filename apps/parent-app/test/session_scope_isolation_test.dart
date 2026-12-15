@@ -92,6 +92,7 @@ void main() {
       late ProviderContainer container;
       var cancellations = 0;
       await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
         overrides: [
           apiClientProvider.overrideWithValue(api),
           sessionNotificationCleanupProvider.overrideWithValue(() async {
@@ -206,6 +207,7 @@ void main() {
     final api = FakeApiClient(standardRoutes());
     var cancellations = 0;
     await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         sessionNotificationCleanupProvider.overrideWithValue(() async {
@@ -254,6 +256,7 @@ void main() {
     });
     late ProviderContainer container;
     await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: Consumer(builder: (context, ref, _) {
         container = ProviderScope.containerOf(context);
@@ -289,6 +292,7 @@ void main() {
       'POST /v1/auth/logout': (_) => {'ok': true},
     });
     await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         wsProvider.overrideWith((ref) async => null),
@@ -342,6 +346,7 @@ void main() {
     late ProviderContainer container;
     var cancellations = 0;
     await tester.pumpWidget(SessionScope(
+        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         sessionNotificationCleanupProvider.overrideWithValue(() async {

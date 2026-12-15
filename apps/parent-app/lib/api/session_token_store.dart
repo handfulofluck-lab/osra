@@ -174,6 +174,24 @@ class SessionTokenStore {
         return isCurrent(generation);
       });
 
+  Future<bool> rebindPairToNextGeneration(int generation) =>
+      _serialized(() async {
+        if (!isCurrent(generation)) return false;
+        final pair = await _readPair(generation);
+        final access = pair?['access'];
+        if (!isCurrent(generation) ||
+            access is! String ||
+            access.isEmpty) {
+          return false;
+        }
+        await _writePair(
+          generation + 1,
+          access,
+          pair?['refresh'] as String?,
+        );
+        return isCurrent(generation);
+      });
+
   Future<bool> clear(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return false;
         await _writePair(generation, null, null);

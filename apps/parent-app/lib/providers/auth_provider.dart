@@ -449,6 +449,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
           await clearDifferentIdentityState(preferences: preferences);
           await recordLastSessionIdentity(identity, preferences: preferences);
         });
+        if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
+          throw StateError('session_identity_activation_failed');
+        }
         if (!state.isAuthenticated) {
           _sessionScope.advance();
           return true;
