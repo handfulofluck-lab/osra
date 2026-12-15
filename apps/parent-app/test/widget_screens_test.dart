@@ -22,9 +22,11 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     // These tests exercise the normal login/dashboard routing; the first-run
     // wizard has its own suite (test/onboarding_test.dart).

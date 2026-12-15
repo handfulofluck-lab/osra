@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/l10n/l10n.dart';
 
@@ -12,6 +13,7 @@ class _NoopLocalNotificationsPlatform extends FlutterLocalNotificationsPlatform 
 }
 
 void installNoopLocalNotifications() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   FlutterLocalNotificationsPlatform.instance =
       _NoopLocalNotificationsPlatform();
 }

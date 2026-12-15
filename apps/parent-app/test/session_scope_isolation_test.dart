@@ -304,6 +304,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     await cancellationStarted.future;
+    await tester.pumpAndSettle();
+    expect(find.text('Account A server undo'), findsNothing,
+        reason: 'Undo closes before the cancellation future settles');
     expect(notificationTapController.pendingDestination, isNull);
     expect(sessionController.generation, 0,
         reason: 'OS cancellation must finish before generation advancement');

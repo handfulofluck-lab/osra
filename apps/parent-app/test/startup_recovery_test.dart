@@ -240,6 +240,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('failed notification cancellation renders Retry and blocks recovery',
+      (tester) async {
+    // Mutant: swallow or stop awaiting cancellation, allowing committed state
+    // and the first session frame after delivered notifications were not removed.
+    final generation = _MemoryGenerationPreferences({
+      kSessionGenerationPreferenceKey: 0,
+      kSessionGenerationPendingPreferenceKey: 1,
+    });
+    final store = SessionTokenStore(preferences: generation);
+    final controller = SessionScopeController(tokenStore: store);
+    addTearDown(controller.dispose);
+    var readyCalls = 0;
+
+    await tester.pumpWidget(parent.ParentStartup(
+      controller: controller,
+      restore: () => parent.restoreStartupSession(
+        store,
+        cancelNotifications: () async =>
+            throw StateError('notification cancellation failed'),
+      ),
+      onReady: () => readyCalls++,
+      child: const Text('must not mount'),
+    ));
+    await flush(tester);
+
+    expect(find.byType(ErrorRetryView), findsOneWidget);
+    expect(readyCalls, 0);
+    expect(store.generation, 0);
+    expect(generation.entries[kSessionGenerationPreferenceKey], 0);
+    expect(generation.entries[kSessionGenerationPendingPreferenceKey], 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   final invalidMarkers = <String, Map<String, int>>{
     'negative committed': {
       kSessionGenerationPreferenceKey: -1,
