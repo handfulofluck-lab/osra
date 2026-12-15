@@ -66,7 +66,7 @@ function relationOnDelete(model: string, field: string): string | undefined {
     new RegExp(`^\\s+${field}\\s+\\S+\\??\\s+@relation\\(`).test(stripTrailingComment(l)),
   );
   if (!line) throw new Error(`relation ${model}.${field} not found`);
-  return line.match(/onDelete:\s*(\w+)/)?.[1];
+  return stripTrailingComment(line).match(/onDelete:\s*(\w+)/)?.[1];
 }
 
 function idLine(model: string): string {

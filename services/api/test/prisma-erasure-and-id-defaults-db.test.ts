@@ -2,11 +2,20 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  assertDistinctDatabases,
+  createOwnedSchema,
+  redactUrls,
+  requireDataUrl,
+  requireShadowUrl,
+  resolvePrismaCli,
+} from "./prisma-test-urls.js";
 
 /**
  * osra-security#180: opt-in synthetic DB tests for the corrected model and applied migrations.
- * Runs only with a loopback, trust-only PostgreSQL URL in OSRA_TEST_DATABASE_URL (no connection
- * options), in a unique schema created and owned by this run; it never pre-drops a schema.
+ * Runs only with a loopback, trust-only PostgreSQL URL in OSRA_TEST_DATABASE_URL naming a dedicated
+ * osra_test_* database (no connection options), in a unique schema created and owned by this run;
+ * it never pre-drops a schema and only drops one it created successfully.
  *
  * Covers: eraseChildData leaves zero rows for the child and an unrelated family untouched; each
  * NO ACTION edge is refused in isolation (Parent.familyId, Child.familyId, ConsentRecord.parentId);
@@ -28,33 +37,13 @@ if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
   throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
 }
 
-const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-function parseTrustUrl(raw: string | undefined, label: string) {
-  if (!raw) return undefined;
-  const url = new URL(raw);
-  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
-    throw new Error(`${label} must use the postgres:// or postgresql:// scheme`);
-  }
-  if (!LOOPBACK_NAMES.has(url.hostname.toLowerCase())) {
-    throw new Error(`${label} must point at loopback`);
-  }
-  if (url.password) throw new Error(`${label} must be trust-only without a password`);
-  if (url.search || raw.includes("?")) {
-    throw new Error(`${label} must not carry connection options`);
-  }
-  return url;
-}
-
-const target = parseTrustUrl(databaseUrl, "OSRA_TEST_DATABASE_URL");
-const shadowTarget = parseTrustUrl(process.env.OSRA_SHADOW_DATABASE_URL, "OSRA_SHADOW_DATABASE_URL");
-function dbKey(url: URL): string {
-  const host = LOOPBACK_NAMES.has(url.hostname.toLowerCase()) ? "loopback" : url.hostname.toLowerCase();
-  const port = url.port || "5432";
-  return `${host}:${port}/${url.pathname.replace(/^\//, "").toLowerCase()}`;
-}
-if (target && shadowTarget && dbKey(target) === dbKey(shadowTarget)) {
-  throw new Error("OSRA_TEST_DATABASE_URL must not alias the shadow database (OSRA_SHADOW_DATABASE_URL)");
-}
+const target = requireDataUrl(databaseUrl);
+const shadowTarget = requireShadowUrl(process.env.OSRA_SHADOW_DATABASE_URL);
+assertDistinctDatabases(
+  target,
+  shadowTarget,
+  "OSRA_TEST_DATABASE_URL must not alias the shadow database (OSRA_SHADOW_DATABASE_URL)",
+);
 
 const SCHEMA = `prisma_erasure_180_${process.pid.toString(36)}_${Date.now().toString(36)}_${Math.floor(
   Math.random() * 0xffffff,
@@ -72,7 +61,6 @@ const schemaUrl = target
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
-const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 process.env.OSRA_TEST_SCHEMA_180 = SCHEMA;
@@ -105,14 +93,11 @@ const { prisma } = await import("../src/db.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
 
 function runMigrateDeploy() {
-  const throughCmd = process.platform === "win32";
-  return execFileAsync(
-    throughCmd ? (process.env.ComSpec ?? "cmd.exe") : pnpm,
-    throughCmd
-      ? ["/d", "/s", "/c", pnpm, "exec", "prisma", "migrate", "deploy"]
-      : ["exec", "prisma", "migrate", "deploy"],
-    { cwd: apiRoot, env: { ...process.env, DATABASE_URL: schemaUrl }, maxBuffer: 8 * 1024 * 1024 },
-  );
+  return execFileAsync(process.execPath, [resolvePrismaCli(), "migrate", "deploy"], {
+    cwd: apiRoot,
+    env: { ...process.env, DATABASE_URL: schemaUrl },
+    maxBuffer: 8 * 1024 * 1024,
+  });
 }
 
 async function rawOne<T>(sql: string, ...params: unknown[]): Promise<T> {
@@ -142,7 +127,10 @@ async function seedFamily(label: string) {
   return { familyId: family.id, parentId: parent.id, childId: child.id, deviceId: device.id };
 }
 
-async function seedLinkedChild(seed: { familyId: string; parentId: string; childId: string; deviceId: string }, tag: string) {
+async function seedLinkedChild(
+  seed: { familyId: string; parentId: string; childId: string; deviceId: string },
+  tag: string,
+): Promise<{ alertId: string }> {
   await prisma.$executeRawUnsafe(
     `INSERT INTO "LocationPing" ("childId","deviceId","lat","lng","accuracyM") VALUES ($1,$2,1,1,5)`,
     seed.childId,
@@ -153,8 +141,8 @@ async function seedLinkedChild(seed: { familyId: string; parentId: string; child
     seed.childId,
     `Geo ${tag}`,
   );
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO "Alert" ("childId","familyId","severity","category","title","body") VALUES ($1,$2,'warning','app_blocked',$3,'body')`,
+  const alert = await rawOne<{ id: string }>(
+    `INSERT INTO "Alert" ("childId","familyId","severity","category","title","body") VALUES ($1,$2,'warning','app_blocked',$3,'body') RETURNING "id"`,
     seed.childId,
     seed.familyId,
     `Alert ${tag}`,
@@ -165,9 +153,10 @@ async function seedLinkedChild(seed: { familyId: string; parentId: string; child
     seed.parentId,
   );
   await prisma.$executeRawUnsafe(
-    `INSERT INTO "RuleSet" ("childId","blockedCategories","allowedDomains","blockedDomains") VALUES ($1,'{}','{}','{}')`,
+    `INSERT INTO "RuleSet" ("childId","blockedCategories","allowedDomains","blockedDomains","updatedAt") VALUES ($1,'{}','{}','{}',CURRENT_TIMESTAMP)`,
     seed.childId,
   );
+  return { alertId: alert.id };
 }
 
 async function countFor(table: string, column: string, id: string): Promise<number> {
@@ -175,15 +164,78 @@ async function countFor(table: string, column: string, id: string): Promise<numb
   return Number(row.n);
 }
 
+describe("opt-in test URL validation and schema ownership (no connection)", () => {
+  it("accepts anchored osra_test_* data and osra_shadow_* shadow URLs on loopback", () => {
+    expect(requireDataUrl("postgres://postgres@127.0.0.1:5432/osra_test_unit")?.pathname).toBe("/osra_test_unit");
+    expect(requireShadowUrl("postgresql://postgres@localhost/osra_shadow_unit")?.pathname).toBe("/osra_shadow_unit");
+    expect(requireDataUrl(undefined)).toBeUndefined();
+    expect(requireShadowUrl(undefined)).toBeUndefined();
+  });
+
+  it("rejects missing or unrelated database names, non-Postgres schemes, remote hosts, passwords and options", () => {
+    expect(() => requireDataUrl("postgres://postgres@127.0.0.1:5432/")).toThrow(/osra_test_/);
+    expect(() => requireDataUrl("postgres://postgres@127.0.0.1:5432/other_db")).toThrow(/osra_test_/);
+    expect(() => requireDataUrl("postgres://postgres@127.0.0.1:5432/osra_feedback_1065")).toThrow(/osra_test_/);
+    expect(() => requireShadowUrl("postgres://postgres@127.0.0.1:5432/osra_test_unit")).toThrow(/osra_shadow_/);
+    expect(() => requireDataUrl("mysql://postgres@127.0.0.1/osra_test_unit")).toThrow(/postgres/);
+    expect(() => requireDataUrl("postgres://postgres@db.example.com/osra_test_unit")).toThrow(/loopback/);
+    expect(() => requireDataUrl("postgres://postgres:secret@127.0.0.1/osra_test_unit")).toThrow(/trust-only/);
+    expect(() => requireDataUrl("postgres://postgres@127.0.0.1/osra_test_unit?sslmode=disable")).toThrow(/options/);
+  });
+
+  it("treats localhost/127.0.0.1 and implicit/explicit 5432 as the same database", () => {
+    const a = requireDataUrl("postgres://postgres@localhost/osra_test_alias");
+    const b = requireDataUrl("postgres://postgres@127.0.0.1:5432/osra_test_alias");
+    expect(a && b).toBeTruthy();
+    expect(() => assertDistinctDatabases(a, b, "alias")).toThrow(/alias/);
+    const different = requireDataUrl("postgres://postgres@localhost:5432/osra_test_other");
+    expect(() => assertDistinctDatabases(a, different, "alias")).not.toThrow();
+  });
+
+  it("failed CREATE owns nothing and issues zero drops", async () => {
+    const calls: string[] = [];
+    const stub = {
+      $executeRawUnsafe: async (sql: string) => {
+        calls.push(sql);
+        throw new Error("create refused");
+      },
+    };
+    await expect(createOwnedSchema(stub, "owned_schema")).rejects.toThrow("create refused");
+    expect(calls.some((sql) => sql.startsWith("DROP"))).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("successful CREATE returns one drop handle and drops only once", async () => {
+    const calls: string[] = [];
+    const stub = {
+      $executeRawUnsafe: async (sql: string) => {
+        calls.push(sql);
+      },
+    };
+    const owned = await createOwnedSchema(stub, "owned_schema");
+    await owned.drop();
+    await owned.drop();
+    expect(calls.filter((sql) => sql.startsWith("DROP"))).toHaveLength(1);
+  });
+
+  it("error text redacts database URLs", () => {
+    const msg = redactUrls("failed postgres://postgres@127.0.0.1:5432/osra_test_x?schema=s secret");
+    expect(msg).not.toContain("postgres://");
+    expect(msg).toContain("[redacted-url]");
+  });
+});
+
 describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (osra-security#180)", () => {
+  let owned: { drop(): Promise<unknown> } | undefined;
+
   beforeAll(async () => {
-    await prisma.$executeRawUnsafe(`CREATE SCHEMA "${SCHEMA}"`);
+    owned = await createOwnedSchema(prisma, SCHEMA);
     await runMigrateDeploy();
   }, 180_000);
 
   afterAll(async () => {
     try {
-      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+      if (owned) await owned.drop();
     } finally {
       await prisma.$disconnect();
     }
@@ -192,7 +244,7 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
   it("eraseChildData leaves zero rows for a linked child and an unrelated family untouched", async () => {
     const a = await seedFamily("ErasureA");
     const b = await seedFamily("ErasureB");
-    await seedLinkedChild(a, "A");
+    const linkedA = await seedLinkedChild(a, "A");
     await seedLinkedChild(b, "B");
 
     await eraseChildData(a.childId, 60);
@@ -200,6 +252,7 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord", "RuleSet"]) {
       expect(await countFor(table, "childId", a.childId), `${table} child A`).toBe(0);
     }
+    expect(await countFor("Alert", "id", linkedA.alertId), "Alert A by id").toBe(0);
     expect(await countFor("Child", "id", a.childId)).toBe(0);
 
     expect(await countFor("Child", "id", b.childId)).toBe(1);
@@ -213,11 +266,12 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
 
   it("direct child delete cascades to the child's linked rows (FK actions measured without eraseChildData)", async () => {
     const seed = await seedFamily("ChildCascade");
-    await seedLinkedChild(seed, "Cascade");
+    const linked = await seedLinkedChild(seed, "Cascade");
     await prisma.child.delete({ where: { id: seed.childId } });
     for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord", "RuleSet"]) {
       expect(await countFor(table, "childId", seed.childId), `${table} cascade`).toBe(0);
     }
+    expect(await countFor("Alert", "id", linked.alertId), "Alert by id must be deleted, not SET NULL").toBe(0);
     expect(await countFor("Family", "id", seed.familyId)).toBe(1);
     expect(await countFor("Parent", "id", seed.parentId)).toBe(1);
   });
@@ -229,8 +283,13 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
       seed.childId,
       seed.deviceId,
     );
+    const ping = await rawOne<{ id: string }>(
+      `SELECT "id" FROM "LocationPing" WHERE "deviceId" = $1 LIMIT 1`,
+      seed.deviceId,
+    );
     await prisma.device.delete({ where: { id: seed.deviceId } });
     expect(await countFor("LocationPing", "deviceId", seed.deviceId)).toBe(0);
+    expect(await countFor("LocationPing", "id", ping.id)).toBe(0);
     expect(await countFor("Child", "id", seed.childId)).toBe(1);
   });
 
