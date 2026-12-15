@@ -100,8 +100,9 @@ normal boot and is accepted.
   no new endpoint.
   - `runtimeHealth`: a closed enum, `running` or `degraded_cleanup_unconfirmed`.
   - `serviceStartedAtUtc`: when the current service process started. It changes on every restart.
-- The server validates both fields and rejects anything else. They never carry exception text, paths or
-  machine names.
+- The server validates both fields on their own, like `capabilities` and `osVersion` in `routes/devices.ts`.
+  An invalid value is dropped and not stored. It never counts as a health signal, and it never rejects the
+  telemetry beside it. The fields never carry exception text, paths or machine names.
 - On entering the degraded or halted state, the outer service host (which already holds the device
   credentials) sends **one** bounded degraded check-in, because the telemetry uploader runs inside the
   stopped runtime.
@@ -186,7 +187,11 @@ silence alert.
   - the two `unknown` recovery cases;
   - a normal start with 3/3 stored history still enforcing;
   - a non-admin write to the history store being refused;
-  - server rejection of any value outside the enum or timestamp.
+  - an invalid `runtimeHealth` or `serviceStartedAtUtc` dropped without storing, while the rest of the upload
+    is kept;
+  - eligibility is not a trigger: time passing alone never restarts a halted process (T-B5);
+  - the device-silence boundary for a Windows device, the first tick strictly after 30 minutes with no
+    repeat alert (T-G4). There are no Windows cases in `device-silence.test.ts` today.
 - The review names **22 cases**. Every one is **planned until run**. Variants of a case, such as two stop
   outcomes, are counted separately and are not added to the 22. Three fixture rules, checked against
   `RuntimeCoordinator.cs` and `RuntimeCoordinatorRecoveryTests.cs` at `94dbde253e`:
