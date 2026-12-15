@@ -65,6 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       OSRA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_test_ci
+      OSRA_SHADOW_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_shadow_ci
       OSRA_FEEDBACK_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_feedback_1065
       OSRA_REQUIRE_DATABASE_TESTS: "1"
       OSRA_TEST_REDIS_URL: redis://127.0.0.1:6379
@@ -98,5 +99,7 @@ jobs:
         run: pnpm --filter @familyshield/api run build
       - name: Provision isolated social-feedback database
         run: psql -U postgres -h 127.0.0.1 -d postgres -c "CREATE DATABASE osra_feedback_1065"
-      - name: API tests (mocked routes + isolated demo/feedback databases + Redis Lua)
+      - name: Provision dedicated disposable shadow database
+        run: psql -U postgres -h 127.0.0.1 -d postgres -c "CREATE DATABASE osra_shadow_ci"
+      - name: API tests (mocked routes + isolated demo/feedback/shadow databases + Redis Lua)
         run: pnpm --filter @familyshield/api run test
