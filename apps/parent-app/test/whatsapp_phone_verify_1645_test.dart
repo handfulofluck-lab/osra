@@ -16,6 +16,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1645: Parent phone verification & 2FA over WhatsApp (resend countdown timer,
 /// fallback line for parents without WhatsApp, channel-aware copy across all 7 locales).
@@ -35,6 +36,7 @@ void main() {
 
   setUpAll(loadFrameFonts);
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
