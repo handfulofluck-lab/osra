@@ -287,6 +287,39 @@ describe("#969 A1/A2 status contract", () => {
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    { stored: "delivered", expiredStatus: "unconfirmed" },
+    { stored: "pending", expiredStatus: "expired" },
+  ])(
+    "clock sampled after the last awaited read: $stored expiring during the newer-command query maps to $expiredStatus",
+    async ({ stored, expiredStatus }) => {
+      const target = row("cmd-1", "dev-1", "pause_internet", stored, at(-10), at(1));
+      prismaMock.childInternetOperation.findUnique.mockResolvedValue({
+        id: "op-1",
+        childId: "child-1",
+        generation: 1,
+        desiredPaused: true,
+        requestedAt: at(-1000),
+        targets: [{ deviceId: "dev-1", commandId: "cmd-1" }],
+      });
+      prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }]);
+      prismaMock.deviceCommand.findMany.mockImplementation(async (args: any) => {
+        if (args?.where?.id?.in) return [target];
+        // The read starts at T0 (1 ms before expiry); the clock advances to the expiry during the
+        // last awaited query, which returns no newer rows.
+        vi.setSystemTime(at(1));
+        return [];
+      });
+
+      const result = await latestChildInternet("child-1");
+      expect(deviceOf(result, "dev-1")).toEqual({
+        deviceId: "dev-1",
+        commandId: "cmd-1",
+        status: expiredStatus,
+      });
+    },
+  );
+
   it("listDeviceCommands uses the same A1 mapping for expired pending and delivered rows", async () => {
     prismaMock.deviceCommand.findMany.mockResolvedValue([
       { id: "c-delivered", deviceId: "dev-1", type: "pause_internet", status: "delivered", expiresAt: at(0), payload: {} },

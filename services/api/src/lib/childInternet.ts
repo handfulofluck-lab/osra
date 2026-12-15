@@ -87,7 +87,6 @@ export async function latestChildInternet(childId: string) {
   const deviceIds = new Set([...targetIds.keys(), ...devices.map(({ id }) => id)]);
   const connectedIds = new Set(devices.map(({ id }) => id));
   const byId = new Map(commands.map((command) => [command.id, command]));
-  const now = Date.now();
 
   // #969 A2: superseding is computed at read time, never written. One extra read covers only this
   // child's still-paired target devices; "newer" means strictly later createdAt (no UUID ordering).
@@ -123,6 +122,8 @@ export async function latestChildInternet(childId: string) {
     }
   }
 
+  // Single shared timestamp taken after the last awaited read, immediately before mapping.
+  const now = Date.now();
   return {
     paused: operation.desiredPaused,
     internetRequest: {
