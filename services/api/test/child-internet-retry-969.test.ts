@@ -173,6 +173,19 @@ describe("#969 conditional group retry and capability flags", () => {
         requestId: expect.any(String),
         generation: 2,
       });
+      const written = prismaMock.childInternetOperation.upsert.mock.calls.at(-1)![0].create as {
+        id: string;
+        generation: number;
+      };
+      expect(res.json().requestId).toBe(written.id);
+      expect(res.json().requestId).not.toBe("op-1");
+      const nextStatus = await app.inject({
+        url: "/v1/controls/children/child-1/status",
+        headers: authHeader(app),
+      });
+      expect(nextStatus.statusCode).toBe(200);
+      expect(nextStatus.json().internetRequest.id).toBe(res.json().requestId);
+      expect(nextStatus.json().internetRequest.generation).toBe(2);
       expect(prismaMock.deviceCommand.createManyAndReturn).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
