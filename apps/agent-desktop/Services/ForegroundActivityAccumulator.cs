@@ -9,10 +9,12 @@ namespace FamilyShield.Agent.Services;
 /// - Sub-minute remainders reset at local midnight (Claude #1729 Q4 ruling) so a partial minute
 ///   before midnight never bleeds into the new day.
 /// </summary>
-public sealed class ForegroundActivityAccumulator
+public sealed class ForegroundActivityAccumulator : IEnrollmentActivityGate
 {
     private readonly LocalRuleStore _store;
     private readonly TimeZoneInfo _timeZone;
+    private readonly object _sampleGate = new();
+    private bool _enrollmentSamplingPaused;
     private readonly Dictionary<(int SessionId, string ProcessName), double> _seconds = new();
     private readonly Dictionary<(int SessionId, string ProcessName), DateTime> _accrualStartUtc = new();
     private readonly Dictionary<int, DateTime> _lastSampleUtc = new();
@@ -24,7 +26,42 @@ public sealed class ForegroundActivityAccumulator
         _timeZone = timeZone ?? TimeZoneInfo.Local;
     }
 
+    public bool EnrollmentSamplingPaused { get { lock (_sampleGate) return _enrollmentSamplingPaused; } }
+
+    public void PauseEnrollmentSampling()
+    {
+        lock (_sampleGate) _enrollmentSamplingPaused = true;
+    }
+
+    public bool ResetEnrollmentCarry()
+    {
+        lock (_sampleGate)
+        {
+            var hadCarry = _seconds.Count > 0 || _accrualStartUtc.Count > 0 ||
+                           _lastSampleUtc.Count > 0 || _sessionLocalDay.Count > 0;
+            _seconds.Clear();
+            _accrualStartUtc.Clear();
+            _lastSampleUtc.Clear();
+            _sessionLocalDay.Clear();
+            return hadCarry;
+        }
+    }
+
+    public void ResumeEnrollmentSampling()
+    {
+        lock (_sampleGate) _enrollmentSamplingPaused = false;
+    }
+
     public void AddSample(int sessionId, string processName, DateTime utcNow)
+    {
+        lock (_sampleGate)
+        {
+            if (_enrollmentSamplingPaused) return;
+            AddSampleCore(sessionId, processName, utcNow);
+        }
+    }
+
+    private void AddSampleCore(int sessionId, string processName, DateTime utcNow)
     {
         var nowUtc = UsageWindowSplitter.EnsureUtc(utcNow);
         if (string.IsNullOrWhiteSpace(processName) || processName.Length > 260 ||

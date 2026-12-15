@@ -32,6 +32,9 @@ public sealed class AgentConfig
     /// <summary>This device's server-side id.</summary>
     public string? DeviceId { get; set; }
 
+    /// <summary>Opaque local pairing generation used to fence persisted state and late replies.</summary>
+    public string? LocalEnrollmentId { get; set; }
+
     /// <summary>The child this device enforces rules for.</summary>
     public string? ChildId { get; set; }
 
@@ -157,6 +160,7 @@ public sealed class AgentConfig
         ApiBase = AllowEnvironmentOverrides ? ApiBase : ProductionApiBase,
         DeviceJwt = DeviceJwt,
         DeviceId = DeviceId,
+        LocalEnrollmentId = LocalEnrollmentId,
         ChildId = ChildId,
         HmacSecret = HmacSecret,
         ParentPin = null,
@@ -169,6 +173,7 @@ public sealed class AgentConfig
     {
         DeviceJwt = source.DeviceJwt;
         DeviceId = source.DeviceId;
+        LocalEnrollmentId = source.LocalEnrollmentId;
         ChildId = source.ChildId;
         HmacSecret = source.HmacSecret;
     }
@@ -177,13 +182,31 @@ public sealed class AgentConfig
     /// Writes indented JSON to <paramref name="exeDir"/>/<see cref="FileName"/>; skips the write
     /// when the content is unchanged (avoids rewrite churn). Returns true when the file was written.
     /// </summary>
-    public bool Save(string exeDir)
+    public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
+
+    internal bool Save(string exeDir, Action<string, string> replace)
     {
         var path = Path.Combine(exeDir, FileName);
         var json = JsonSerializer.Serialize(this, SaveOptions);
         if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
             return false;
-        File.WriteAllText(path, json);
+        Directory.CreateDirectory(exeDir);
+        var temp = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+            replace(temp, path);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
         return true;
     }
 }

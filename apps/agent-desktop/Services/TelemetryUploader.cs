@@ -13,6 +13,7 @@ public sealed class TelemetryUploader : BackgroundService
     private readonly DesktopCapabilitiesStore? _capabilities;
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
+    private readonly Func<string?> _persistedEnrollmentId;
 
     /// <summary>Creates the uploader.</summary>
     public TelemetryUploader(
@@ -22,7 +23,8 @@ public sealed class TelemetryUploader : BackgroundService
         AgentConfig config,
         DesktopCapabilitiesStore? capabilities = null,
         Func<DateTime>? utcClock = null,
-        TimeZoneInfo? timeZone = null)
+        TimeZoneInfo? timeZone = null,
+        Func<string?>? persistedEnrollmentId = null)
     {
         _log = log;
         _store = store;
@@ -31,6 +33,8 @@ public sealed class TelemetryUploader : BackgroundService
         _capabilities = capabilities;
         _utcClock = utcClock ?? (() => DateTime.UtcNow);
         _timeZone = timeZone ?? TimeZoneInfo.Local;
+        _persistedEnrollmentId = persistedEnrollmentId ?? (() =>
+            AgentConfig.Load(AppContext.BaseDirectory, config.AllowEnvironmentOverrides)?.LocalEnrollmentId);
     }
 
     /// <summary>Uploads batches until the worker stops; failures are logged and retried next cycle.</summary>
@@ -80,11 +84,18 @@ public sealed class TelemetryUploader : BackgroundService
     internal bool ShouldReportOnStart()
     {
         var running = DesktopClientIdentity.Header;
-        return running is not null && !string.Equals(_store.LastReportedBuild(), running, StringComparison.Ordinal);
+        return running is not null && !string.Equals(
+            _store.LastReportedBuild(_config.LocalEnrollmentId), running, StringComparison.Ordinal);
     }
 
     internal async Task UploadOnce(CancellationToken ct)
     {
+        if (!_store.EnrollmentMatches(_config.LocalEnrollmentId) ||
+            !string.Equals(_persistedEnrollmentId(), _config.LocalEnrollmentId, StringComparison.Ordinal))
+        {
+            _log.LogWarning("Enrollment identity is not committed; skipping telemetry and activity upload");
+            return;
+        }
         var deviceId = _config.DeviceId;
         if (string.IsNullOrEmpty(deviceId))
         {
@@ -97,7 +108,7 @@ public sealed class TelemetryUploader : BackgroundService
         var batteryPct = BatteryStatus.GetBatteryPercent();
         var capabilities = _capabilities?.Current();
 
-        var batch = _store.GetUnuploadedTelemetry();
+        var batch = _store.GetUnuploadedTelemetry(_config.LocalEnrollmentId);
         batch.BatteryPct = batteryPct;
         batch.Capabilities = capabilities;
         batch.ChildLocalDate = childLocalDate;
@@ -105,7 +116,7 @@ public sealed class TelemetryUploader : BackgroundService
         // does not stay at its pairing value after an OS update.
         batch.OsVersion = Environment.OSVersion.VersionString;
 
-        var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
+        var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc, _config.LocalEnrollmentId);
         AttachUsageWindows(batch, sealedWindows);
 
         // Always POST: even with no buffered rows the battery field is the
@@ -121,7 +132,7 @@ public sealed class TelemetryUploader : BackgroundService
         // /activity also succeeds.
         if (sealedWindows.Count > 0)
         {
-            _store.ClearPendingUsageBatch();
+            _store.ClearPendingUsageBatch(_config.LocalEnrollmentId);
         }
 
         // The server has now seen this build (the header rode the POST). The receipt is optional and
@@ -130,7 +141,8 @@ public sealed class TelemetryUploader : BackgroundService
         // start (Codex, #1887). Normal usage-store failures are not swallowed — only this write.
         try
         {
-            if (DesktopClientIdentity.Header is { } reportedBuild) _store.RecordReportedBuild(reportedBuild);
+            if (DesktopClientIdentity.Header is { } reportedBuild)
+                _store.RecordReportedBuild(reportedBuild, _config.LocalEnrollmentId);
         }
         catch (Exception ex)
         {
@@ -139,9 +151,9 @@ public sealed class TelemetryUploader : BackgroundService
 
         // Drain any remaining >14-window backlog (bounded to MaxDrainBatchesPerFlush total POSTs).
         var drainCount = 1;
-        while (drainCount < MaxDrainBatchesPerFlush && _store.HasPendingUsageAccruals())
+        while (drainCount < MaxDrainBatchesPerFlush && _store.HasPendingUsageAccruals(_config.LocalEnrollmentId))
         {
-            var nextWindows = _store.SealOrGetPendingUsageBatch(nowUtc);
+            var nextWindows = _store.SealOrGetPendingUsageBatch(nowUtc, _config.LocalEnrollmentId);
             if (nextWindows.Count == 0) break;
 
             var drainBatch = new TelemetryBatchDto
@@ -157,13 +169,13 @@ public sealed class TelemetryUploader : BackgroundService
                 _log.LogWarning("Telemetry backlog drain POST not accepted; remaining sealed batch stays buffered");
                 break;
             }
-            _store.ClearPendingUsageBatch();
+            _store.ClearPendingUsageBatch(_config.LocalEnrollmentId);
             drainCount++;
         }
 
         if (sealedWindows.Count > 0 || batch.AppUsage.Count > 0)
         {
-            _store.MarkAppUsageUploaded();
+            _store.MarkAppUsageUploaded(_config.LocalEnrollmentId);
         }
 
         // Feature #4 + Claude #1838 ruling 7670910202 + Codex 7672010912: usage minutes live
@@ -183,7 +195,7 @@ public sealed class TelemetryUploader : BackgroundService
             return;
         }
 
-        _store.MarkTelemetryUploaded(batch.UrlLogCursor);
+        _store.MarkTelemetryUploaded(batch.UrlLogCursor, _config.LocalEnrollmentId);
         _log.LogInformation("Uploaded telemetry: {Urls} urls, {Apps} app-usage rows, {Windows} usage windows, {Events} activity events, battery {Battery}%",
             batch.Urls.Count, batch.AppUsage.Count, sealedWindows.Count, events.Count, batch.BatteryPct);
     }
