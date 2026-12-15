@@ -80,4 +80,12 @@ void main() {
     await recordLastSessionIdentity(b);
     expect(await isDifferentSessionIdentity(b), isFalse);
   });
+
+  test('split legacy MFA fields never combine into a resume suggestion', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      MfaResetStore.requestIdKey: 'request-b',
+      MfaResetStore.emailKey: 'a@example.test',
+    });
+    expect(await const MfaResetStore().read(), isNull);
+  });
 }

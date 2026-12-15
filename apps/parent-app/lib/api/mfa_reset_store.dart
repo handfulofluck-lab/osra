@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'session_token_store.dart';
@@ -38,12 +40,20 @@ class MfaResetStore {
 
   static const requestIdKey = 'mfa_reset_request_id';
   static const emailKey = 'mfa_reset_email';
+  static const recordKey = 'mfa_reset_record_v1';
 
   Future<StoredMfaReset?> read() async {
     try {
-      final requestId = await _storage.read(key: requestIdKey);
-      final email = await _storage.read(key: emailKey);
-      if (requestId == null || requestId.isEmpty || email == null || email.isEmpty) {
+      final raw = await _storage.read(key: recordKey);
+      if (raw == null) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final requestId = decoded['requestId'];
+      final email = decoded['email'];
+      if (requestId is! String ||
+          requestId.isEmpty ||
+          email is! String ||
+          email.isEmpty) {
         return null;
       }
       return StoredMfaReset(requestId: requestId, email: email);
@@ -58,6 +68,10 @@ class MfaResetStore {
     final generation = store?.generation;
     try {
       Future<void> write() async {
+        await _storage.write(
+          key: recordKey,
+          value: jsonEncode({'requestId': requestId, 'email': email}),
+        );
         await _storage.write(key: requestIdKey, value: requestId);
         await _storage.write(key: emailKey, value: email);
       }
@@ -74,6 +88,7 @@ class MfaResetStore {
     final generation = store?.generation;
     try {
       Future<void> clear() async {
+        await _storage.delete(key: recordKey);
         await _storage.delete(key: requestIdKey);
         await _storage.delete(key: emailKey);
       }

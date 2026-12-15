@@ -1,9 +1,48 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const kSessionGenerationPreferenceKey = 'parent_session_generation_v1';
+const _sessionPairKey = 'parent_session_pair_v1';
+
+Map<String, Object?>? _decodePair(String? raw) {
+  if (raw == null) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return const {};
+    final generation = decoded['generation'];
+    final access = decoded['access'];
+    final refresh = decoded['refresh'];
+    if (generation is! int ||
+        (access is! String && access != null) ||
+        (refresh is! String && refresh != null)) {
+      return const {};
+    }
+    return {
+      'generation': generation,
+      'access': access,
+      'refresh': refresh,
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+Future<String?> readSessionAccessToken(FlutterSecureStorage storage) async {
+  try {
+    final raw = await storage.read(key: _sessionPairKey);
+    if (raw != null) {
+      final pair = _decodePair(raw);
+      if (pair == null || pair.isEmpty) return null;
+      return pair['access'] as String?;
+    }
+    return await storage.read(key: 'jwt');
+  } catch (_) {
+    return null;
+  }
+}
 
 class SessionTokenStore {
   SessionTokenStore({
@@ -64,16 +103,58 @@ class SessionTokenStore {
         return isCurrent(generation);
       });
 
+  Future<Map<String, Object?>?> _readPair(int generation) async {
+    final raw = await _storage.read(key: _sessionPairKey);
+    if (raw != null) {
+      final pair = _decodePair(raw);
+      if (pair == null || pair.isEmpty || pair['generation'] != generation) {
+        return null;
+      }
+      return pair;
+    }
+    return {
+      'access': await _storage.read(key: 'jwt'),
+      'refresh': await _storage.read(key: 'refresh'),
+    };
+  }
+
+  Future<void> _writePair(
+    int generation,
+    String? access,
+    String? refresh,
+  ) async {
+    await _storage.write(
+      key: _sessionPairKey,
+      value: jsonEncode({
+        'generation': generation,
+        'access': access,
+        'refresh': refresh,
+      }),
+    );
+    if (access == null) {
+      await _storage.delete(key: 'jwt');
+    } else {
+      await _storage.write(key: 'jwt', value: access);
+    }
+    if (refresh == null) {
+      await _storage.delete(key: 'refresh');
+    } else {
+      await _storage.write(key: 'refresh', value: refresh);
+    }
+  }
+
   Future<String?> readAccess(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return null;
-        final token = await _storage.read(key: 'jwt');
-        return isCurrent(generation) ? token : null;
+        final pair = await _readPair(generation);
+        if (!isCurrent(generation)) return null;
+        return pair?['access'] as String?;
       });
 
   Future<String?> readRefresh(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return null;
-        final token = await _storage.read(key: 'refresh');
-        return isCurrent(generation) ? token : null;
+        final pair = await _readPair(generation);
+        if (!isCurrent(generation)) return null;
+        return pair?['refresh'] as String?;
       });
 
   Future<bool> writeSession(
@@ -83,19 +164,19 @@ class SessionTokenStore {
   ) =>
       _serialized(() async {
         if (!isCurrent(generation)) return false;
-        await _storage.write(key: 'jwt', value: access);
+        final current = await _readPair(generation);
         if (!isCurrent(generation)) return false;
-        if (refresh != null) {
-          await _storage.write(key: 'refresh', value: refresh);
-        }
+        await _writePair(
+          generation,
+          access,
+          refresh ?? current?['refresh'] as String?,
+        );
         return isCurrent(generation);
       });
 
   Future<bool> clear(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return false;
-        await _storage.delete(key: 'jwt');
-        if (!isCurrent(generation)) return false;
-        await _storage.delete(key: 'refresh');
+        await _writePair(generation, null, null);
         return isCurrent(generation);
       });
 
@@ -107,28 +188,28 @@ class SessionTokenStore {
   ) =>
       _serialized(() async {
         if (!isCurrent(generation)) return false;
-        final currentRefresh = await _storage.read(key: 'refresh');
-        if (!isCurrent(generation) || currentRefresh != expectedRefresh) {
+        final current = await _readPair(generation);
+        if (!isCurrent(generation) ||
+            current?['refresh'] != expectedRefresh) {
           return false;
         }
-        await _storage.write(key: 'jwt', value: access);
-        if (!isCurrent(generation)) return false;
-        if (refresh != null) {
-          await _storage.write(key: 'refresh', value: refresh);
-        }
+        await _writePair(
+          generation,
+          access,
+          refresh ?? expectedRefresh,
+        );
         return isCurrent(generation);
       });
 
   Future<bool> failRefresh(int generation, String expectedRefresh) async {
     final cleared = await _serialized(() async {
       if (!isCurrent(generation)) return false;
-      final currentRefresh = await _storage.read(key: 'refresh');
-      if (!isCurrent(generation) || currentRefresh != expectedRefresh) {
+      final current = await _readPair(generation);
+      if (!isCurrent(generation) ||
+          current?['refresh'] != expectedRefresh) {
         return false;
       }
-      await _storage.delete(key: 'jwt');
-      if (!isCurrent(generation)) return false;
-      await _storage.delete(key: 'refresh');
+      await _writePair(generation, null, null);
       return isCurrent(generation);
     });
     if (cleared) onTerminalSessionRefusal?.call();

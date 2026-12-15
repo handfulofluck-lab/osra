@@ -464,6 +464,7 @@ void main() {
   group('Restart path: the waiting screen re-reads the server (gap 1)', () {
     void storeRequest({String id = 'req-1', String email = 'qa@osratech.com'}) =>
         FlutterSecureStorage.setMockInitialValues({
+          MfaResetStore.recordKey: jsonEncode({'requestId': id, 'email': email}),
           MfaResetStore.requestIdKey: id,
           MfaResetStore.emailKey: email,
         });
@@ -1165,8 +1166,7 @@ void main() {
 
     testWidgets('the mailbox grace line renders in Arabic after the link expires', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       final api = FakeApiClient(resetRoutes(
         status: (_) => statusPayload(
@@ -1246,8 +1246,7 @@ void main() {
 
     testWidgets('resume prompt', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       expect(find.text('متابعة إعادة التعيين'), findsOneWidget);
@@ -1258,8 +1257,7 @@ void main() {
 
     testWidgets('resumed witness stage', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       await tester.enterText(find.byKey(const ValueKey('mfaResetResumePassword')), 'good-password');
@@ -1273,8 +1271,7 @@ void main() {
 
     testWidgets('terminal copy', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1314,8 +1311,7 @@ void main() {
 
     testWidgets('deadline passed', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1340,8 +1336,7 @@ void main() {
 
     testWidgets('co-parent only witness', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,

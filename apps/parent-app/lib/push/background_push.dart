@@ -381,13 +381,7 @@ Future<BackgroundAlertWake> buildWake({
         return WakeNotificationLevels.none;
       }
     },
-    readJwt: () async {
-      try {
-        return await storage.read(key: 'jwt');
-      } catch (_) {
-        return null;
-      }
-    },
+    readJwt: () => readSessionAccessToken(storage),
     fetchAlerts: (jwt) async {
       // No server to ask: fail without a request, so the reason is visible in
       // the outcome rather than as a DNS error.

@@ -1645,6 +1645,8 @@ The session controls prove immediate and delayed A→B isolation, A→B→A fres
 
 Mutants are respectively: keep the root generation unchanged on sign-out; sample generation only in the 401 handler; omit the compare-and-set refresh-token check; omit the second stale-generation check after the retry token read; omit the post-show generation check; capture generation only when a delayed response reaches its cache writer; and bypass the shared store during identity cleanup. A widget-harness trap is also covered: a store created in `setUp` outside the test's fake-async zone previously stalled the lock chain before the first token read. `_serialized` deliberately bridges through a future created in the caller's zone; do not replace that bridge with an arbitrary sleep or remove it because ordinary real-async tests stay green.
 
+Credential and MFA record rows reject a completed pair from an earlier generation and refuse to combine split legacy MFA fields. Mutants are reading `jwt`/`refresh` independently instead of the generation-tagged pair, falling back to split MFA fields, and clearing only one mirror. Legacy mirrors remain useful for diagnostics but are not authoritative reads.
+
 `session_persistence_failure_test.dart` injects `false` removals and identity-marker writes. The healthy control activates B only after a durable reload proves cleanup and the new marker; either fault keeps B unauthenticated with A's durable marker intact. Mutants are ignoring the boolean acknowledgment or skipping the post-operation reload verification.
 
 All controls are synthetic and require no account, server, device or deployment.

@@ -521,5 +521,16 @@ void main() {
       expect(controller.generation, 1);
     });
 
+    test('a completed prior-generation pair is invisible to the successor generation', () async {
+      final store = SessionTokenStore();
+      expect(await store.writeSession(0, 'token-a', 'refresh-a'), isTrue);
+      store.advanceGeneration();
+      expect(await store.readAccess(1), isNull);
+      expect(await store.readRefresh(1), isNull);
+      expect(await store.writeSession(1, 'token-b', 'refresh-b'), isTrue);
+      expect(await store.readAccess(1), 'token-b');
+      expect(await store.readRefresh(1), 'refresh-b');
+    });
+
   });
 }
