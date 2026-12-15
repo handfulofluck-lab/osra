@@ -842,15 +842,19 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   ref.onDispose(() {
     channel.sink.close();
   });
-  unawaited(channel.ready.then((_) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
-  }).catchError((_) {}));
+  // #1867: the socket has no event replay. Read the latest fix once after
+  // reconnecting, even when the child sends no further frames. Invalidating
+  // the family only refetches watched instances. It sends no locate command.
+  void connected() {
+    if (disposed || reconnectTimer != null || ref.read(wsRetryCountProvider) == 0) return;
+    ref.read(wsRetryCountProvider.notifier).state = 0;
+    ref.invalidate(locationProvider);
+  }
+
+  unawaited(channel.ready.then((_) => connected()).catchError((_) {}));
   channel.stream.listen((event) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
+    if (disposed) return;
+    connected();
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);

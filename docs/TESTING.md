@@ -177,6 +177,18 @@ For family-plan entitlements (#619), run `pnpm --filter @familyshield/api test -
 
 The maintainer-only finite grant command is `node services/api/scripts/billing/grant.mjs --family-id <uuid> --expires-at <ISO8601> --reason <reason> --secret-name <name> [--profile <name>] [--region <name>]`. It requires a future expiry no more than 366 days away, reads the database connection secret into memory with the AWS CLI, and writes no public route or lifetime grant. The raw store reference and database credentials are not logged; database credentials go to `psql` through its environment, not command arguments. K31's tests inject fake AWS CLI and SQL boundaries and make no AWS, store or real database call. `test/grant-script.test.ts` proves invalid expiry is refused before AWS is called.
 
+For Parent map recovery after a dropped live connection (#1867), run
+`flutter test test/location_reconnect_1867_test.dart test/ios_location_resume_test.dart`
+from `apps/parent-app`. The test opens an ephemeral loopback WebSocket and fakes the
+HTTP routes. Client readiness can precede the server callback on Windows, so the
+test waits up to three seconds for the first server accept before checking the
+socket count. Delaying that callback by 240 ms should still pass. Removing the
+wait with the delay in place should fail the original count assertion.
+The test advances the available fix while disconnected and sends no location
+frame. Expect one extra latest-location read for the watched child after reconnect,
+none for an unwatched child or a failed retry, and no Locate command. This checks
+Parent cache recovery only. A handset test still needs fix and upload times.
+
 For the location-history query contract (#869), run
 `TZ=UTC flutter test --concurrency=2 test/location_history_query_test.dart test/location_404_test.dart`,
 then `TZ=Asia/Dubai flutter test --concurrency=2 test/location_history_query_test.dart` from
