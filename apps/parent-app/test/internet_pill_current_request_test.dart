@@ -108,6 +108,80 @@ void main() {
     }
   }
 
+  // Mutants: drop the dialog-to-family comparison, drop the requirement that
+  // every paired ID still has a receipt, or trust a cached family during a
+  // pending or failed refresh. Each would send an unintended child-wide POST.
+  for (final action in ['pause', 'resume']) {
+    for (final change in ['subset', 'omitted', 'missing twice', 'loading', 'error', 'same']) {
+      testWidgets('retry with refreshed family / $action / $change', (tester) async {
+        var changed = false;
+        final delayed = Completer<Object?>();
+        Map<String, dynamic> family(List<String> ids) => {
+          'devices': [
+            for (final id in ids)
+              {'id': id, 'childId': child.id, 'platform': 'android', 'model': id},
+          ],
+        };
+        final api = FakeApiClient({
+          'GET /v1/family/me': (_) {
+            if (changed && change == 'loading') return FakeDeferred(delayed.future);
+            if (changed && change == 'error') return const FakeHttpError(503);
+            final ids = changed && change == 'subset' ? ['one'] : ['one', 'two'];
+            return family(ids);
+          },
+          'GET $route/status': (_) => {
+            'internetRequest': {
+              'id': 'r1',
+              'action': action,
+              'devices': [
+                {'deviceId': 'one', 'commandId': 'c1', 'status': 'failed'},
+                // A missing row projects as unknown. The raw response must
+                // still cover both devices before a retry can go ahead.
+                if (change != 'missing twice' && !(changed && change == 'omitted'))
+                  {'deviceId': 'two', 'commandId': 'c2', 'status': change == 'omitted' ? 'unknown' : 'expired'},
+              ],
+            },
+          },
+          'POST $route/$action': (_) => {'ok': true},
+        });
+        await showPill(tester, api);
+        final retry = find.byKey(const ValueKey('retryInternet-child-1'));
+        final scope = ProviderScope.containerOf(tester.element(retry), listen: false);
+        scope.read(familyProvider);
+        await tester.pumpAndSettle();
+        expect(scope.read(familyProvider).requireValue.devicesFor(child.id).map((d) => d.id), ['one', 'two']);
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+
+        changed = true;
+        scope.invalidate(familyProvider);
+        scope.read(familyProvider);
+        await tester.pumpAndSettle();
+        final seen = scope.read(familyProvider);
+        expect(seen.hasValue, isTrue, reason: 'the previous roster survives loading or error');
+        expect(seen.isLoading, change == 'loading');
+        expect(seen.hasError, change == 'error');
+        expect(seen.requireValue.devicesFor(child.id).map((d) => d.id),
+            change == 'subset' ? ['one'] : ['one', 'two']);
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+        if (change == 'loading') {
+          expect(api.requests.where((r) => r.method == 'POST'), isEmpty);
+          delayed.complete(family(['one', 'three']));
+          await tester.pumpAndSettle();
+          expect(scope.read(familyProvider).requireValue.devicesFor(child.id).map((d) => d.id), ['one', 'three']);
+        }
+        expect(api.calls('GET', '/v1/family/me'), hasLength(2));
+        expect(api.calls('GET', '$route/status').length, greaterThanOrEqualTo(2));
+        final posts = api.requests.where((r) => r.method == 'POST');
+        expect(posts.map((r) => r.path), change == 'same' ? ['$route/$action'] : <String>[]);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   // Mutants: drop a confirmed retry during a refresh, use the stale value
   // after an error or replacement, or send before the refresh completes.
   for (final outcome in ['same', 'newer', 'failed']) {
