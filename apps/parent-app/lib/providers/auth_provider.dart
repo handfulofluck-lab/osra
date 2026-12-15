@@ -466,15 +466,42 @@ class AuthNotifier extends StateNotifier<AuthState> {
         closeUndoSnackBars();
         await _cancelNotifications();
         if (superseded()) return false;
-        await _api.sessionTokenStore.serialized(() async {
-          if (superseded()) return;
-          await recordLastSessionIdentity(identity, preferences: preferences);
-        });
+        final previousIdentity =
+            await readLastSessionIdentity(preferences: preferences);
         if (superseded()) return false;
-        if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
-          throw StateError('session_identity_activation_failed');
+        var recordedSuccessor = false;
+        try {
+          if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
+            throw StateError('session_identity_activation_failed');
+          }
+          if (superseded()) return false;
+          await _api.sessionTokenStore.serialized(() async {
+            if (superseded()) return;
+            await recordLastSessionIdentity(identity, preferences: preferences);
+            recordedSuccessor = true;
+          });
+          if (superseded()) return false;
+          await _sessionScope.advance();
+        } catch (_) {
+          if (recordedSuccessor) {
+            await _api.sessionTokenStore.serialized(() async {
+              if (previousIdentity == null) {
+                if (!await preferences.remove(kLastSessionIdentityPreferenceKey)) {
+                  throw StateError('session_identity_rollback_failed');
+                }
+              } else {
+                await recordLastSessionIdentity(previousIdentity,
+                    preferences: preferences);
+              }
+              await preferences.reload();
+              if (preferences.getString(kLastSessionIdentityPreferenceKey) !=
+                  previousIdentity) {
+                throw StateError('session_identity_rollback_failed');
+              }
+            });
+          }
+          rethrow;
         }
-        await _sessionScope.advance();
         return true;
       } else {
         await _api.sessionTokenStore.serialized(() async {

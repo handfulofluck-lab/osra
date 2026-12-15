@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
@@ -158,6 +159,26 @@ Map<String, dynamic> emptyFamilyB() => {
       'children': <dynamic>[],
       'devices': <dynamic>[],
     };
+
+
+class _FaultingActivationStore extends SessionTokenStore {
+  bool failRebind = false;
+  bool failAdvance = false;
+
+  @override
+  Future<bool> rebindPairToNextGeneration(int generation) async {
+    if (failRebind) return false;
+    return super.rebindPairToNextGeneration(generation);
+  }
+
+  @override
+  Future<void> advanceGeneration() async {
+    if (failAdvance) {
+      throw StateError('session_generation_pending_write_failed');
+    }
+    return super.advanceGeneration();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -636,4 +657,236 @@ void main() {
     expect(preferences.durable['alerts_seen_state_v1'], '{"alert-b":true}');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final failure in ['rebind', 'advance']) {
+    testWidgets(
+        'failed $failure on first different-account activation keeps A identity and retry advances B in a fresh container',
+        (tester) async {
+      // Mutant: keep recording B before rebind/advance without restoring the
+      // previous identity; retry skips the different-identity branch and runs B
+      // in A's existing container at generation 0.
+      const server = 'http://testserver';
+      const identityA = '$server|par-1|fam-1';
+      const identityB = '$server|parent-b|fam-b';
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'onboarding_complete': true,
+        kServerUrlKey: server,
+        kLastSessionIdentityPreferenceKey: identityA,
+      });
+      final store = _FaultingActivationStore();
+      if (failure == 'rebind') {
+        store.failRebind = true;
+      } else {
+        store.failAdvance = true;
+      }
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'POST /v1/auth/login': (_) => {
+              'token': 'token-b',
+              'refreshToken': 'refresh-b',
+            },
+        'GET /v1/family/me': (_) => emptyFamilyB(),
+        'POST /v1/auth/logout': (_) => {'ok': true},
+      }, tokenStore: store);
+      final sessionController =
+          SessionScopeController(tokenStore: store);
+      var cancellations = 0;
+      late ProviderContainer current;
+      await tester.pumpWidget(SessionScope(
+        controller: sessionController,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            cancellations++;
+          }),
+        ],
+        child: Consumer(builder: (context, ref, _) {
+          current = ProviderScope.containerOf(context);
+          ref.watch(authProvider);
+          return const SizedBox.shrink();
+        }),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final containerA = current;
+      final prefs = await SharedPreferences.getInstance();
+
+      final first = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await first;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(cancellations, 1, reason: failure);
+      expect(containerA.read(authProvider).isAuthenticated, isFalse,
+          reason: failure);
+      expect(containerA.read(authProvider).parent, isNull, reason: failure);
+      expect(sessionController.generation, 0, reason: failure);
+      expect(identical(current, containerA), isTrue, reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityA,
+          reason: failure);
+
+      store.failRebind = false;
+      store.failAdvance = false;
+      final retry = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await retry;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(cancellations, 2, reason: failure);
+      expect(sessionController.generation, 1, reason: failure);
+      expect(identical(current, containerA), isFalse, reason: failure);
+      expect(current.read(authProvider).isAuthenticated, isTrue,
+          reason: failure);
+      expect(current.read(authProvider).parent?.id, 'parent-b',
+          reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityB,
+          reason: failure);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final failure in ['rebind', 'advance']) {
+    testWidgets(
+        'after a failed $failure, a restarted app stays signed out or recovers B in a fresh container',
+        (tester) async {
+      // Mutant: leaving the identity marker at B after the partial activation;
+      // a restarted app takes the same-account branch and runs B at generation 0.
+      const server = 'http://testserver';
+      const identityA = '$server|par-1|fam-1';
+      const identityB = '$server|parent-b|fam-b';
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'onboarding_complete': true,
+        kServerUrlKey: server,
+        kLastSessionIdentityPreferenceKey: identityA,
+      });
+      final store = _FaultingActivationStore()
+        ..failRebind = failure == 'rebind'
+        ..failAdvance = failure == 'advance';
+      final routes = <String, FakeRoute>{
+        ...standardRoutes(),
+        'POST /v1/auth/login': (_) => {
+              'token': 'token-b',
+              'refreshToken': 'refresh-b',
+            },
+        'GET /v1/family/me': (_) => emptyFamilyB(),
+        'POST /v1/auth/logout': (_) => {'ok': true},
+      };
+      final api = FakeApiClient(routes, tokenStore: store);
+      final sessionController = SessionScopeController(tokenStore: store);
+      var cancellations = 0;
+      late ProviderContainer current;
+      await tester.pumpWidget(SessionScope(
+        controller: sessionController,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            cancellations++;
+          }),
+        ],
+        child: Consumer(builder: (context, ref, _) {
+          current = ProviderScope.containerOf(context);
+          ref.watch(authProvider);
+          return const SizedBox.shrink();
+        }),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final containerA = current;
+      final prefs = await SharedPreferences.getInstance();
+      final first = containerA
+          .read(authProvider.notifier)
+          .login('b@example.test', 'good-password');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await first;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(cancellations, 1, reason: failure);
+      expect(containerA.read(authProvider).isAuthenticated, isFalse,
+          reason: failure);
+      expect(sessionController.generation, 0, reason: failure);
+      expect(identical(current, containerA), isTrue, reason: failure);
+      expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityA,
+          reason: failure);
+
+      // Simulate a process restart: new store/controller over the same durable
+      // prefs and secure storage; the failed first controller is unmounted.
+      await tester.pumpWidget(const SizedBox.shrink());
+      final restartedStore = SessionTokenStore();
+      final restartedController =
+          SessionScopeController(tokenStore: restartedStore);
+      final restartedApi = FakeApiClient(routes, tokenStore: restartedStore);
+      var restartedCancellations = 0;
+      late ProviderContainer restartedCurrent;
+      await tester.pumpWidget(SessionScope(
+        controller: restartedController,
+        overrides: [
+          apiClientProvider.overrideWithValue(restartedApi),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {
+            restartedCancellations++;
+          }),
+        ],
+        child: Consumer(builder: (context, ref, _) {
+          restartedCurrent = ProviderScope.containerOf(context);
+          ref.watch(authProvider);
+          return const SizedBox.shrink();
+        }),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      if (failure == 'rebind') {
+        // Identity rolled back to A, pair still at generation 0: the restarted
+        // bootstrap re-enters different-identity activation and advances to 1.
+        expect(restartedCancellations, 1);
+        expect(restartedController.generation, 1);
+        expect(restartedCurrent.read(authProvider).isAuthenticated, isTrue);
+        expect(restartedCurrent.read(authProvider).parent?.id, 'parent-b');
+        expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityB);
+      } else {
+        // Pair was rebound to generation 1 before advance threw: a generation-0
+        // process cannot authenticate it and starts signed out.
+        expect(restartedCancellations, 0);
+        expect(restartedController.generation, 0);
+        expect(restartedCurrent.read(authProvider).isAuthenticated, isFalse);
+        expect(restartedCurrent.read(authProvider).parent, isNull);
+        expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityA);
+
+        final restartedInitial = restartedCurrent;
+        final retry = restartedInitial
+            .read(authProvider.notifier)
+            .login('b@example.test', 'good-password');
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await retry;
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(restartedCancellations, 1);
+        expect(restartedController.generation, 1);
+        expect(identical(restartedCurrent, restartedInitial), isFalse);
+        expect(restartedCurrent.read(authProvider).isAuthenticated, isTrue);
+        expect(restartedCurrent.read(authProvider).parent?.id, 'parent-b');
+        expect(prefs.getString(kLastSessionIdentityPreferenceKey), identityB);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }
