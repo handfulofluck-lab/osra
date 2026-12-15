@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/features/onboarding/welcome_screen.dart';
@@ -1251,5 +1253,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboardingLeaveConfirm')));
     await tester.pumpAndSettle();
     expect(currentPath(), '/sign-in');
+  });
+
+  test('an old onboarding write cannot recreate state after a generation change', () async {
+    final store = SessionTokenStore();
+    final started = Completer<void>();
+    final preferences = Completer<SharedPreferences>();
+    final notifier = OnboardingNotifier(
+      tokenStore: store,
+      preferencesLoader: () {
+        if (!started.isCompleted) started.complete();
+        return preferences.future;
+      },
+    );
+    final pending = notifier.childAdded('child-a');
+    await started.future;
+    store.advanceGeneration();
+    final prefs = await SharedPreferences.getInstance();
+    preferences.complete(prefs);
+    await pending;
+    expect(prefs.getString(kOnboardingStepKey), isNull);
+    expect(prefs.getString(kOnboardingChildIdKey), isNull);
   });
 }

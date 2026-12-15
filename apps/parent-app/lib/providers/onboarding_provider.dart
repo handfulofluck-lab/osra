@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/session_token_store.dart';
+import '../core/session_scope.dart';
+
 /// `shared_preferences` keys for the first-run wizard. The flag is stored the
 /// same way `theme_mode` and `app_locale` are: one key, read once at startup,
 /// written best-effort on every transition.
@@ -97,13 +100,23 @@ final onboardingRouterListenable = OnboardingRouterListenable();
 /// Persisted first-run state; `load()` runs at creation, matching the
 /// `themeModeProvider` / `localeProvider` pattern.
 final onboardingProvider = StateNotifierProvider<OnboardingNotifier, OnboardingState>((ref) {
-  final notifier = OnboardingNotifier();
+  final notifier = OnboardingNotifier(
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  );
   notifier.load();
   return notifier;
 });
 
 class OnboardingNotifier extends StateNotifier<OnboardingState> {
-  OnboardingNotifier() : super(const OnboardingState());
+  OnboardingNotifier({
+    SessionTokenStore? tokenStore,
+    Future<SharedPreferences> Function()? preferencesLoader,
+  })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
+        super(const OnboardingState());
+
+  final SessionTokenStore _tokenStore;
+  final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
   bool _touched = false;
@@ -215,16 +228,19 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
       loaded: true,
     );
     _set(next);
+    final generation = _tokenStore.generation;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(kOnboardingCompleteKey, next.complete);
-      await prefs.setString(kOnboardingStepKey, onboardingStepName(next.step));
-      await prefs.setBool(kPairingPendingKey, next.pairingPending);
-      if (next.childId == null) {
-        await prefs.remove(kOnboardingChildIdKey);
-      } else {
-        await prefs.setString(kOnboardingChildIdKey, next.childId!);
-      }
+      final prefs = await _preferencesLoader();
+      await _tokenStore.writePreferences(generation, () async {
+        await prefs.setBool(kOnboardingCompleteKey, next.complete);
+        await prefs.setString(kOnboardingStepKey, onboardingStepName(next.step));
+        await prefs.setBool(kPairingPendingKey, next.pairingPending);
+        if (next.childId == null) {
+          await prefs.remove(kOnboardingChildIdKey);
+        } else {
+          await prefs.setString(kOnboardingChildIdKey, next.childId!);
+        }
+      });
     } catch (_) {
       // The in-memory position still applies for this session.
     }

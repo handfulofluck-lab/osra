@@ -43,10 +43,26 @@ class SessionTokenStore {
   }
 
   Future<T> _serialized<T>(Future<T> Function() operation) {
-    final result = _operations.then((_) => operation());
+    final previous = _operations;
+    final result = Future<void>.value()
+        .then((_) => previous)
+        .then((_) => operation());
     _operations = result.then((_) {}, onError: (_, __) {});
     return result;
   }
+
+  Future<T> serialized<T>(Future<T> Function() operation) =>
+      _serialized(operation);
+
+  Future<bool> writePreferences(
+    int generation,
+    Future<void> Function() write,
+  ) =>
+      _serialized(() async {
+        if (!isCurrent(generation)) return false;
+        await write();
+        return isCurrent(generation);
+      });
 
   Future<String?> readAccess(int generation) => _serialized(() async {
         if (!isCurrent(generation)) return null;

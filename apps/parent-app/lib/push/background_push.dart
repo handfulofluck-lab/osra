@@ -344,11 +344,14 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<BackgroundAlertWake> buildWake({
   bool? presentGroupedDeliveries,
   HttpClientAdapter? httpClientAdapter,
+  Future<int?> Function()? readSessionGeneration,
 }) async {
   const storage = FlutterSecureStorage();
   final history = NotificationHistory();
   final prefs = await SharedPreferences.getInstance();
-  final sessionGeneration = await readPersistedSessionGeneration();
+  final sessionGeneration = await readPersistedSessionGeneration(
+    read: readSessionGeneration,
+  );
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
   final language = resolveAlertLanguage(prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
@@ -361,7 +364,10 @@ Future<BackgroundAlertWake> buildWake({
   return BackgroundAlertWake(
     isSessionCurrent: () async =>
         sessionGeneration != null &&
-        await isPersistedSessionGenerationCurrent(sessionGeneration),
+        await isPersistedSessionGenerationCurrent(
+          sessionGeneration,
+          read: readSessionGeneration,
+        ),
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
     readLevels: (jwt) async {
       if (dio == null) return WakeNotificationLevels.none;

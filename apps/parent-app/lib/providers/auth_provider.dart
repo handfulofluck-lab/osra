@@ -440,8 +440,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
       final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
       if (await isDifferentSessionIdentity(identity)) {
-        await clearDifferentIdentityState();
-        await recordLastSessionIdentity(identity);
+        await _api.sessionTokenStore.serialized(() async {
+          await clearDifferentIdentityState();
+          await recordLastSessionIdentity(identity);
+        });
         if (!state.isAuthenticated) {
           _sessionScope.advance();
           return true;

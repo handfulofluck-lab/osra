@@ -129,7 +129,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
     if (changed) {
       notificationTapController.clear();
       unawaited(_cancelNotifications());
-      await clearDifferentIdentityState();
+      await _api.sessionTokenStore.serialized(clearDifferentIdentityState);
       _sessionScope?.advance();
     }
   }

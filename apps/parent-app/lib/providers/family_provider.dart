@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
 import '../core/bounded_refetch.dart';
+import '../core/session_scope.dart';
+import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -256,7 +258,15 @@ class AlertsSeenState {
 }
 
 class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
-  AlertsSeenNotifier() : super(AlertsSeenState.empty);
+  AlertsSeenNotifier({
+    SessionTokenStore? tokenStore,
+    Future<SharedPreferences> Function()? preferencesLoader,
+  })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
+        super(AlertsSeenState.empty);
+
+  final SessionTokenStore _tokenStore;
+  final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
   bool _userUpdated = false;
@@ -282,9 +292,13 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   }
 
   Future<void> _persist(AlertsSeenState next) async {
+    final generation = _tokenStore.generation;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kAlertsSeenStateKey, jsonEncode(next.toJson()));
+      final prefs = await _preferencesLoader();
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.setString(kAlertsSeenStateKey, jsonEncode(next.toJson())),
+      );
     } catch (_) {
       // Best-effort persistence; in-memory state already reflects the action.
     }
@@ -373,15 +387,21 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   Future<void> clear() async {
     _userUpdated = true;
     state = AlertsSeenState.empty;
+    final generation = _tokenStore.generation;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(kAlertsSeenStateKey);
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.remove(kAlertsSeenStateKey),
+      );
     } catch (_) {}
   }
 }
 
 final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenState>((ref) {
-  final notifier = AlertsSeenNotifier();
+  final notifier = AlertsSeenNotifier(
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  );
   notifier.load();
   ref.listen(authProvider, (prev, next) {
     if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {

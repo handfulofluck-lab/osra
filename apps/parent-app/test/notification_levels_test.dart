@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/settings/notification_levels_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
@@ -44,6 +45,18 @@ class FakeLevelsApi implements NotificationLevelsApi {
     if (failSave) throw StateError('offline');
     levels[category] = level;
     return {...levels};
+  }
+}
+
+class GatedLevelsApi extends FakeLevelsApi {
+  final started = Completer<void>();
+  final gate = Completer<void>();
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async {
+    if (!started.isCompleted) started.complete();
+    await gate.future;
+    return super.fetch();
   }
 }
 
@@ -303,6 +316,27 @@ void main() {
       expect(notificationLevelFor(levels, 'geofence'), NotificationLevel.quiet);
       expect(notificationLevelFor(levels, 'x'), NotificationLevel.alert);
       expect(encodeNotificationLevels({'sos': NotificationLevel.appOnly, 'geofence': NotificationLevel.alert}), '{}');
+    });
+
+    test('a delayed old cache write is suppressed after the generation changes', () async {
+      final controller = SessionScopeController();
+      final api = GatedLevelsApi();
+      final container = ProviderContainer(overrides: [
+        sessionScopeControllerProvider.overrideWithValue(controller),
+        notificationLevelsApiProvider.overrideWithValue(api),
+      ]);
+      addTearDown(container.dispose);
+      final subscription = container.listen(notificationLevelsProvider, (_, __) {});
+      addTearDown(subscription.close);
+      container.read(notificationLevelsProvider.notifier);
+      await api.started.future;
+      controller.advance();
+      api.gate.complete();
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kNotificationLevelsKey), isNull);
     });
   });
 
