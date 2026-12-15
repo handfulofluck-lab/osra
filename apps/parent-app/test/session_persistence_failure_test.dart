@@ -20,6 +20,7 @@ class FaultingPreferences implements SharedPreferences {
     this.failIdentityMarker = false,
     this.gateIdentityRead = false,
     this.gateRemovalKey,
+    this.serverWriteFailure,
   })  : durable = Map.of(initial),
         cache = Map.of(initial);
 
@@ -29,6 +30,7 @@ class FaultingPreferences implements SharedPreferences {
   final bool failIdentityMarker;
   final bool gateIdentityRead;
   final String? gateRemovalKey;
+  final String? serverWriteFailure;
   final identityRead = Completer<void>();
   final resumeIdentityRead = Completer<void>();
   final removalStarted = Completer<void>();
@@ -66,6 +68,13 @@ class FaultingPreferences implements SharedPreferences {
     cache[key] = value;
     if (failIdentityMarker && key == kLastSessionIdentityPreferenceKey) {
       return false;
+    }
+    if (key == kServerUrlKey) {
+      if (serverWriteFailure == 'false') return false;
+      if (serverWriteFailure == 'thrown') {
+        throw StateError('server write failed');
+      }
+      if (serverWriteFailure == 'cache-only') return true;
     }
     durable[key] = value;
     return true;
@@ -359,6 +368,54 @@ void main() {
     expect(sessionController.generation, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final writeFailure in ['false', 'thrown', 'cache-only']) {
+    testWidgets(
+        'a $writeFailure server write keeps state, Dio and durable storage on A',
+        (tester) async {
+      // Mutant: ignore setString's result/error or skip reload/read-back;
+      // server B becomes active without a truthful durable acknowledgment.
+      const serverA = 'http://server-a';
+      const serverB = 'http://server-b';
+      final preferences = FaultingPreferences(
+        {
+          kServerUrlKey: serverA,
+          kLastSessionIdentityPreferenceKey: '$serverA|parent-a|fam-a',
+        },
+        serverWriteFailure: writeFailure,
+      );
+      useFaultingPreferences(preferences);
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = FakeApiClient(standardRoutes());
+      final sessionController = SessionScopeController(
+        tokenStore: api.sessionTokenStore,
+      );
+      await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+      late ProviderContainer container;
+      await tester.pumpWidget(SessionScope(
+        controller: sessionController,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+        ],
+        child: Consumer(builder: (context, ref, _) {
+          container = ProviderScope.containerOf(context);
+          return const SizedBox.shrink();
+        }),
+      ));
+      final notifier = container.read(serverUrlProvider.notifier);
+      await notifier.ensureApplied();
+
+      await expectLater(notifier.setServerUrl(serverB), throwsStateError);
+
+      expect(container.read(serverUrlProvider), serverA);
+      expect(api.raw.options.baseUrl, serverA);
+      expect(preferences.durable[kServerUrlKey], serverA);
+      expect(await api.sessionTokenStore.readAccess(0), 'token-a');
+      expect(sessionController.generation, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
       'a gated server change cannot clean or advance a replacement root',

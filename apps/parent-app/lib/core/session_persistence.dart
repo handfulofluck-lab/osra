@@ -65,7 +65,7 @@ Future<void> clearDifferentIdentityState({
   if (remaining.isNotEmpty) throw StateError('session_cleanup_failed');
   await (mfaResetStore ?? const MfaResetStore()).clearAndVerify();
   if (!current()) return;
-  await (history ?? NotificationHistory()).clearAndVerify();
+  await (history ?? NotificationHistory()).clearAndVerify(isCurrent: current);
 }
 
 Future<String?> readLastSessionIdentity({SharedPreferences? preferences}) async {

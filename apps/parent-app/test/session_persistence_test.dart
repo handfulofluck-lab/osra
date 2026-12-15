@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/api/mfa_reset_store.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/core/session_persistence.dart';
@@ -18,6 +20,20 @@ class NoopMfaStore extends MfaResetStore {
 class NoClearEntries extends MemoryEntries {
   @override
   Future<void> clear({Set<String>? allowList}) async {}
+}
+
+class GatedGetKeysEntries extends MemoryEntries {
+  final readStarted = Completer<void>();
+  final resumeRead = Completer<void>();
+
+  @override
+  Future<Set<String>> getKeys({Set<String>? allowList}) async {
+    if (!readStarted.isCompleted) {
+      readStarted.complete();
+      await resumeRead.future;
+    }
+    return super.getKeys(allowList: allowList);
+  }
 }
 
 void main() {
@@ -163,5 +179,29 @@ void main() {
           history: NotificationHistory(storage: entries)),
       throwsStateError,
     );
+  });
+
+  test('stale history cleanup cannot delete a successor entry after getKeys',
+      () async {
+    // Mutant: checking liveness only around clearAndVerify lets the resumed A
+    // cleanup include and remove B's entry in its getKeys snapshot.
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final entries = GatedGetKeysEntries();
+    entries.entries['push.presented.g1.a'] = 1;
+    var current = true;
+    final cleanup = clearDifferentIdentityState(
+      history: NotificationHistory(storage: entries),
+      mfaResetStore: const NoopMfaStore(),
+      isCurrent: () => current,
+    );
+    await entries.readStarted.future;
+
+    current = false;
+    entries.entries['push.presented.g2.b'] = 2;
+    entries.resumeRead.complete();
+    await cleanup;
+
+    expect(entries.entries['push.presented.g2.b'], 2);
   });
 }

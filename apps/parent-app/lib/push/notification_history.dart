@@ -6,9 +6,12 @@ import '../api/session_token_store.dart';
 /// Each entry is written separately so overlapping wakes cannot overwrite
 /// each other's history. A still-unread alert can outlive many later alerts.
 class NotificationHistory {
-  NotificationHistory({SharedPreferencesAsync? storage}) : _storage = storage;
+  NotificationHistory({SharedPreferencesAsync? storage, int? generation})
+      : _storage = storage,
+        _generation = generation;
 
   final SharedPreferencesAsync? _storage;
+  final int? _generation;
   late final SharedPreferencesAsync _defaultEntries = _createDefaultEntries();
   SharedPreferencesAsync get _entries => _storage ?? _defaultEntries;
 
@@ -27,6 +30,8 @@ class NotificationHistory {
       generation == 0 ? _entryPrefix : '${_entryPrefix}g$generation.';
 
   Future<int?> _readGeneration() async {
+    final boundGeneration = _generation;
+    if (boundGeneration != null) return boundGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -132,23 +137,39 @@ class NotificationHistory {
     } catch (_) {}
   }
 
-  Future<void> clearAndVerify() async {
+  Future<void> clearAndVerify({bool Function()? isCurrent}) async {
+    bool current() => isCurrent?.call() ?? true;
     final legacy = await SharedPreferences.getInstance();
-    if (legacy.containsKey(_legacyKey) && !await legacy.remove(_legacyKey)) {
-      throw StateError('session_cleanup_failed');
+    if (!current()) return;
+    if (legacy.containsKey(_legacyKey)) {
+      if (!current()) return;
+      final removed = await legacy.remove(_legacyKey);
+      if (!current()) return;
+      if (!removed) throw StateError('session_cleanup_failed');
     }
     final prefs = _entries;
     final keys = (await prefs.getKeys())
         .where((key) => key.startsWith(_entryPrefix))
         .toSet();
-    if (keys.isNotEmpty) await prefs.clear(allowList: keys);
+    if (!current()) return;
+    if (keys.isNotEmpty) {
+      if (prefs is _LegacyNotificationEntries) {
+        await prefs.clearWithLiveness(keys, current);
+      } else {
+        if (!current()) return;
+        await prefs.clear(allowList: keys);
+      }
+      if (!current()) return;
+    }
 
     await legacy.reload();
+    if (!current()) return;
     if (legacy.containsKey(_legacyKey)) {
       throw StateError('session_cleanup_failed');
     }
     final remaining =
         (await prefs.getKeys()).where((key) => key.startsWith(_entryPrefix));
+    if (!current()) return;
     if (remaining.isNotEmpty) throw StateError('session_cleanup_failed');
   }
 
@@ -198,6 +219,22 @@ class _LegacyNotificationEntries implements SharedPreferencesAsync {
     final prefs = await SharedPreferences.getInstance();
     for (final key in allowList ?? prefs.getKeys()) {
       if (!await prefs.remove(key)) {
+        throw StateError('notification_history_cleanup_failed');
+      }
+    }
+  }
+
+  Future<void> clearWithLiveness(
+    Set<String> keys,
+    bool Function() isCurrent,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!isCurrent()) return;
+    for (final key in keys) {
+      if (!isCurrent()) return;
+      final removed = await prefs.remove(key);
+      if (!isCurrent()) return;
+      if (!removed) {
         throw StateError('notification_history_cleanup_failed');
       }
     }

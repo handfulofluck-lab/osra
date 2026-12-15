@@ -5,7 +5,30 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const kSessionGenerationPreferenceKey = 'parent_session_generation_v1';
+const kSessionGenerationPendingPreferenceKey =
+    'parent_session_generation_pending_v1';
 const _sessionPairKey = 'parent_session_pair_v1';
+
+class _DurableGenerationPreferences implements SharedPreferencesAsync {
+  @override
+  Future<int?> getInt(String key) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
+    return preferences.getInt(key);
+  }
+
+  @override
+  Future<void> setInt(String key, int value) async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!await preferences.setInt(key, value)) {
+      throw StateError('session_generation_write_failed');
+    }
+    await preferences.reload();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Map<String, Object?>? _decodePair(String? raw) {
   if (raw == null) return null;
@@ -68,33 +91,42 @@ class SessionTokenStore {
   void Function()? onTerminalSessionRefusal;
 
   SharedPreferencesAsync get _prefs =>
-      _preferences ??= _injectedPreferences ?? SharedPreferencesAsync();
+      _preferences ??= _injectedPreferences ?? _DurableGenerationPreferences();
 
   int get generation => _generation;
 
   bool isCurrent(int generation) => generation == _generation;
 
-  Future<void> restore() async {
-    try {
-      final saved = await _prefs.getInt(kSessionGenerationPreferenceKey);
-      if (saved != null && saved > _generation) _generation = saved;
-    } catch (_) {}
-  }
+  Future<void> restore() => _serialized(() async {
+        final saved = await _prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+        final pending =
+            await _prefs.getInt(kSessionGenerationPendingPreferenceKey);
+        if (saved < 0 ||
+            (pending != null && (pending < 0 || pending != saved))) {
+          throw StateError('session_generation_restore_failed');
+        }
+        if (saved > _generation) _generation = saved;
+      });
 
-  void advanceGeneration() {
-    _generation++;
-    try {
-      unawaited(_prefs
-          .setInt(kSessionGenerationPreferenceKey, _generation)
-          .catchError((_) {}));
-    } catch (_) {}
+  Future<void> advanceGeneration() {
+    final next = ++_generation;
+    return _serialized(() async {
+      await _prefs.setInt(kSessionGenerationPendingPreferenceKey, next);
+      if (await _prefs.getInt(kSessionGenerationPendingPreferenceKey) != next) {
+        throw StateError('session_generation_pending_write_failed');
+      }
+      await _prefs.setInt(kSessionGenerationPreferenceKey, next);
+      if (await _prefs.getInt(kSessionGenerationPreferenceKey) != next ||
+          await _prefs.getInt(kSessionGenerationPendingPreferenceKey) != next) {
+        throw StateError('session_generation_commit_failed');
+      }
+    });
   }
 
   Future<T> _serialized<T>(Future<T> Function() operation) {
     final previous = _operations;
-    final result = Future<void>.value()
-        .then((_) => previous)
-        .then((_) => operation());
+    final result =
+        Future<void>.value().then((_) => previous).then((_) => operation());
     _operations = result.then((_) {}, onError: (_, __) {});
     return result;
   }
@@ -188,9 +220,7 @@ class SessionTokenStore {
         if (!isCurrent(generation)) return false;
         final pair = await _readPair(generation);
         final access = pair?['access'];
-        if (!isCurrent(generation) ||
-            access is! String ||
-            access.isEmpty) {
+        if (!isCurrent(generation) || access is! String || access.isEmpty) {
           return false;
         }
         await _writePair(
@@ -216,8 +246,7 @@ class SessionTokenStore {
       _serialized(() async {
         if (!isCurrent(generation)) return false;
         final current = await _readPair(generation);
-        if (!isCurrent(generation) ||
-            current?['refresh'] != expectedRefresh) {
+        if (!isCurrent(generation) || current?['refresh'] != expectedRefresh) {
           return false;
         }
         await _writePair(
@@ -232,8 +261,7 @@ class SessionTokenStore {
     final cleared = await _serialized(() async {
       if (!isCurrent(generation)) return false;
       final current = await _readPair(generation);
-      if (!isCurrent(generation) ||
-          current?['refresh'] != expectedRefresh) {
+      if (!isCurrent(generation) || current?['refresh'] != expectedRefresh) {
         return false;
       }
       await _writePair(generation, null, null);

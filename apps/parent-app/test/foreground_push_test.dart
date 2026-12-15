@@ -473,6 +473,25 @@ void main() {
       expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
     });
 
+    test('local taps reject pending or restored-stale generation records',
+        () async {
+      // Mutant: read only the committed integer; an old payload remains valid
+      // while generation 8 is still pending or its commit failed.
+      SharedPreferences.setMockInitialValues({
+        kSessionGenerationPreferenceKey: 7,
+        kSessionGenerationPendingPreferenceKey: 8,
+      });
+      final reconstructed = NotificationTapController();
+
+      reconstructed.recordLocalTap('v1:7:stale-after-reconstruction');
+      await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.pendingDestination, isNull);
+
+      reconstructed.recordLocalTap('v1:8:uncommitted-generation');
+      await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.pendingDestination, isNull);
+    });
+
     test('local notification production captures the durable generation',
         () async {
       // Mutant: taking the payload tag from the process-global tap controller emits v1:0 here.

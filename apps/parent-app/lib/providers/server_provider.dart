@@ -32,7 +32,8 @@ String? normalizeServerUrl(String input) {
   if (url.isEmpty) return null;
   // Scheme-less input: default to plain http (LAN/test backends are http behind a tunnel).
   if (!url.contains('://')) url = 'http://$url';
-  if (!RegExp(r'^https?://[\w.-]+(:\d+)?(/\S*)?$', caseSensitive: false).hasMatch(url)) return null;
+  if (!RegExp(r'^https?://[\w.-]+(:\d+)?(/\S*)?$', caseSensitive: false)
+      .hasMatch(url)) return null;
   return url;
 }
 
@@ -40,27 +41,32 @@ String? normalizeServerUrl(String input) {
 /// that server only. The login screen shows it locked, a typed or previously saved URL is ignored, and a wake
 /// uses it too, so nobody can talk a parent into sending their email and password to another host. Builds
 /// without it (local testing) keep the editable field exactly as before.
-String? builtInServerUrl([String builtIn = kDefaultServerUrl]) => normalizeServerUrl(builtIn);
+String? builtInServerUrl([String builtIn = kDefaultServerUrl]) =>
+    normalizeServerUrl(builtIn);
 
 /// Whether the server field is locked to [builtInServerUrl].
-bool isServerLocked([String builtIn = kDefaultServerUrl]) => builtInServerUrl(builtIn) != null;
+bool isServerLocked([String builtIn = kDefaultServerUrl]) =>
+    builtInServerUrl(builtIn) != null;
 
 /// Whether the login screen shows the server field. A locked (built-in) build hides the field outside
 /// debug, so the built-in server cannot be edited or redirected; the read-only `serverShown` caption
 /// stays visible. Debug keeps the field visible and locked (see [isServerLocked]) for testers, and an
 /// unlocked build always shows the editable field.
-bool showServerField({bool debug = kDebugMode, String builtIn = kDefaultServerUrl}) =>
+bool showServerField(
+        {bool debug = kDebugMode, String builtIn = kDefaultServerUrl}) =>
     debug || !isServerLocked(builtIn);
 
 /// The server to use: the built-in one when there is one, else the saved one, else empty.
-String effectiveServerUrl({String? saved, String builtIn = kDefaultServerUrl}) =>
+String effectiveServerUrl(
+        {String? saved, String builtIn = kDefaultServerUrl}) =>
     builtInServerUrl(builtIn) ?? normalizeServerUrl(saved ?? '') ?? '';
 
 final sessionNotificationCleanupProvider =
     Provider<Future<void> Function()>((ref) => FlutterLocalNotifier.cancelAll);
 
 /// Effective server URL ([effectiveServerUrl]: the built-in server, else the persisted one).
-final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((ref) {
+final serverUrlProvider =
+    StateNotifierProvider<ServerUrlNotifier, String>((ref) {
   final notifier = ServerUrlNotifier(
     ref.watch(apiClientProvider),
     sessionScope: ref.watch(sessionScopeControllerProvider),
@@ -84,7 +90,8 @@ class ServerUrlNotifier extends StateNotifier<String> {
     Future<void> Function()? cancelNotifications,
   })  : _builtIn = builtIn,
         _sessionScope = sessionScope,
-        _cancelNotifications = cancelNotifications ?? FlutterLocalNotifier.cancelAll,
+        _cancelNotifications =
+            cancelNotifications ?? FlutterLocalNotifier.cancelAll,
         super(effectiveServerUrl(builtIn: builtIn));
 
   Future<void>? _loading;
@@ -104,7 +111,8 @@ class ServerUrlNotifier extends StateNotifier<String> {
   Future<void> _loadInner() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final next = effectiveServerUrl(saved: prefs.getString(kServerUrlKey), builtIn: _builtIn);
+      final next = effectiveServerUrl(
+          saved: prefs.getString(kServerUrlKey), builtIn: _builtIn);
       if (!_disposed && next.isNotEmpty) state = next;
     } catch (_) {
       // prefs unavailable (e.g. tests) — keep the define default
@@ -141,22 +149,37 @@ class ServerUrlNotifier extends StateNotifier<String> {
         if (!current()) return;
       }
     }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!current()) return;
-      await prefs.setString(kServerUrlKey, normalized);
-      if (!current()) return;
-    } catch (_) {
-      if (!current()) return;
-    }
-    state = normalized;
+    final prefs = await SharedPreferences.getInstance();
     if (!current()) return;
-    apply();
+    if (!await prefs.setString(kServerUrlKey, normalized)) {
+      throw StateError('server_url_write_failed');
+    }
+    if (!current()) return;
+    await prefs.reload();
+    if (!current()) return;
+    if (prefs.getString(kServerUrlKey) != normalized) {
+      throw StateError('server_url_read_back_failed');
+    }
     if (changed) {
       notificationTapController.clear();
       unawaited(_cancelNotifications());
-      if (hasSession && current()) _sessionScope?.advance();
     }
+    void activate(int expectedGeneration) {
+      if (_disposed || !_api.sessionTokenStore.isCurrent(expectedGeneration)) {
+        return;
+      }
+      state = normalized;
+      apply();
+    }
+
+    if (changed && hasSession && _sessionScope != null) {
+      await _sessionScope.advance(
+        onCommitted: () => activate(generation + 1),
+      );
+      return;
+    }
+    if (!current()) return;
+    activate(generation);
   }
 
   /// Points the shared Dio client at the current URL (idempotent).

@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -12,6 +13,37 @@ import 'package:familyshield_parent/push/alert_notification.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
 import 'package:familyshield_parent/push/notification_history.dart';
+
+class GatedGenerationReadStore extends InMemorySharedPreferencesStore {
+  GatedGenerationReadStore.withData(super.data) : super.withData();
+
+  final generationReadStarted = Completer<void>();
+  final resumeGenerationRead = Completer<void>();
+  final historyWriteStarted = Completer<void>();
+  final finishHistoryWrite = Completer<void>();
+  var _gateGenerationRead = false;
+
+  void gateNextGenerationRead() => _gateGenerationRead = true;
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    if (_gateGenerationRead) {
+      _gateGenerationRead = false;
+      generationReadStarted.complete();
+      await resumeGenerationRead.future;
+    }
+    return super.getAll();
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key.startsWith('flutter.push.presented.')) {
+      if (!historyWriteStarted.isCompleted) historyWriteStarted.complete();
+      await finishHistoryWrite.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
 
 class GatedHistoryEntries implements SharedPreferencesAsync {
   final entries = <String, Object?>{};
@@ -528,6 +560,46 @@ void main() {
       expect(await outcome, WakeOutcome.superseded);
       expect(notifier.dismissed.map((item) => item.alertId), ['a']);
       expect(await history.read({'a'}), isEmpty);
+    });
+
+    test(
+        'a pending history record cannot adopt the successor generation after cleanup',
+        () async {
+      // Mutant: leaving buildWake's history unbound lets record sample B after
+      // the last pre-write check and persist A under push.presented.g2.
+      final store = GatedGenerationReadStore.withData({
+        'flutter.$kSessionGenerationPreferenceKey': 1,
+      });
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      var generation = 1;
+      final wake = await buildWake(
+        readSessionGeneration: () async => generation,
+      );
+      expect(await wake.isSessionCurrent(), isTrue);
+
+      store.gateNextGenerationRead();
+      final recording = wake.writeShown({'a'});
+      await Future.any([
+        store.generationReadStarted.future,
+        store.historyWriteStarted.future,
+      ]);
+      if (store.historyWriteStarted.isCompleted) {
+        store.resumeGenerationRead.complete();
+      }
+      generation = 2;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(kSessionGenerationPreferenceKey, 2);
+      await NotificationHistory().clearAndVerify();
+      if (!store.resumeGenerationRead.isCompleted) {
+        store.resumeGenerationRead.complete();
+      }
+      store.finishHistoryWrite.complete();
+      await recording;
+      await prefs.reload();
+
+      expect(prefs.getKeys(), contains('push.presented.g1.a'));
+      expect(prefs.getKeys(), isNot(contains('push.presented.g2.a')));
     });
 
     test('shows nothing and fetches nothing when the parent is signed out',

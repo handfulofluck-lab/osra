@@ -374,11 +374,11 @@ Future<BackgroundAlertWake> buildWake({
   Future<int?> Function()? readSessionGeneration,
 }) async {
   const storage = FlutterSecureStorage();
-  final history = NotificationHistory();
   final prefs = await SharedPreferences.getInstance();
   final sessionGeneration = await readPersistedSessionGeneration(
     read: readSessionGeneration,
   );
+  final history = NotificationHistory(generation: sessionGeneration);
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
   final language = resolveAlertLanguage(

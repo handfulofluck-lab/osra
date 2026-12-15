@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,9 +15,13 @@ class SessionScopeController extends ChangeNotifier {
 
   int get generation => tokenStore.generation;
 
-  void advance() {
-    tokenStore.advanceGeneration();
-    notifyListeners();
+  Future<void> advance({void Function()? onCommitted}) {
+    final completion = tokenStore.advanceGeneration().then((_) {
+      onCommitted?.call();
+      notifyListeners();
+    });
+    unawaited(completion.then<void>((_) {}, onError: (_, __) {}));
+    return completion;
   }
 }
 

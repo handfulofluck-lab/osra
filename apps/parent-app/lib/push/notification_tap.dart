@@ -8,7 +8,13 @@ Future<int?> readNotificationSessionGeneration() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    return prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+    final committed = prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+    final pending = prefs.getInt(kSessionGenerationPendingPreferenceKey);
+    if (committed < 0 ||
+        (pending != null && (pending < 0 || pending != committed))) {
+      return null;
+    }
+    return committed;
   } catch (_) {
     return null;
   }
