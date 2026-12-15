@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
+import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'fake_api_client.dart';
+import 'test_app.dart';
 
 class FaultingPreferences implements SharedPreferences {
   FaultingPreferences(
@@ -30,7 +32,7 @@ class FaultingPreferences implements SharedPreferences {
   final bool failIdentityMarker;
   final bool gateIdentityRead;
   final String? gateRemovalKey;
-  final String? serverWriteFailure;
+  String? serverWriteFailure;
   final identityRead = Completer<void>();
   final resumeIdentityRead = Completer<void>();
   final removalStarted = Completer<void>();
@@ -411,11 +413,63 @@ void main() {
       expect(container.read(serverUrlProvider), serverA);
       expect(api.raw.options.baseUrl, serverA);
       expect(preferences.durable[kServerUrlKey], serverA);
+      final cached = await SharedPreferences.getInstance();
+      expect(cached.getString(kServerUrlKey), serverA);
       expect(await api.sessionTokenStore.readAccess(0), 'token-a');
+      expect(sessionController.generation, 0);
+
+      preferences.serverWriteFailure = 'cache-only';
+      await cached.setString(kServerUrlKey, serverB);
+      await notifier.ensureApplied();
+      expect(container.read(serverUrlProvider), serverA);
+      expect(api.raw.options.baseUrl, serverA);
       expect(sessionController.generation, 0);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets(
+      'the sign-in button handles a thrown server write without logging in',
+      (tester) async {
+    // Mutant: let setServerUrl's exception escape _saveServer; the button
+    // reports an uncaught StateError. Continuing after the failure sends login.
+    const serverA = 'http://server-a';
+    const serverB = 'http://server-b';
+    final preferences = FaultingPreferences(
+      {kServerUrlKey: serverA},
+      serverWriteFailure: 'thrown',
+    );
+    useFaultingPreferences(preferences);
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = FakeApiClient(standardRoutes());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+      ],
+      child: localizedTestApp(const LoginScreen(debug: true, builtIn: '')),
+    ));
+    await tester.pumpAndSettle();
+
+    Finder field(String label) =>
+        find.ancestor(of: find.text(label), matching: find.byType(TextField));
+    await tester.enterText(
+        find.byKey(const ValueKey('loginServerField')), serverB);
+    await tester.enterText(field('Email'), 'parent@example.test');
+    await tester.enterText(field('Password'), 'twelve-chars-ok');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(api.calls('POST', '/v1/auth/login'), isEmpty);
+    expect(
+      find.text(
+          "Couldn't save your changes. Your changes are still here — try again."),
+      findsOneWidget,
+    );
+    expect(api.raw.options.baseUrl, serverA);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
       'a gated server change cannot clean or advance a replacement root',

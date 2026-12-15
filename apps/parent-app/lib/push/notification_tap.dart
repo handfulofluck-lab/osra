@@ -1,24 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../api/session_token_store.dart';
 import '../providers/onboarding_provider.dart';
+import 'notification_history.dart';
 
-Future<int?> readNotificationSessionGeneration() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    final committed = prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
-    final pending = prefs.getInt(kSessionGenerationPendingPreferenceKey);
-    if (committed < 0 ||
-        (pending != null && (pending < 0 || pending != committed))) {
-      return null;
-    }
-    return committed;
-  } catch (_) {
-    return null;
-  }
-}
+export 'notification_history.dart' show readNotificationSessionGeneration;
 
 /// #972, #1028: holds an alert destination tapped from an OS notification (cold start or
 /// warm start) until authentication and startup checks finish, then hands it to [GoRouter]

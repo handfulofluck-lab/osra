@@ -1,14 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show Locale;
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart'
     show NotificationLevel, WakeNotificationLevels;
+import 'package:familyshield_parent/providers/server_provider.dart'
+    show kServerUrlKey;
 import 'package:familyshield_parent/push/alert_notification.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -19,11 +29,19 @@ class GatedGenerationReadStore extends InMemorySharedPreferencesStore {
 
   final generationReadStarted = Completer<void>();
   final resumeGenerationRead = Completer<void>();
+  final generationCommitStarted = Completer<void>();
+  final resumeGenerationCommit = Completer<void>();
   final historyWriteStarted = Completer<void>();
   final finishHistoryWrite = Completer<void>();
   var _gateGenerationRead = false;
+  var _gateGenerationCommit = false;
+  var _failGenerationCommit = false;
 
   void gateNextGenerationRead() => _gateGenerationRead = true;
+
+  void gateNextGenerationCommit() => _gateGenerationCommit = true;
+
+  void failNextGenerationCommit() => _failGenerationCommit = true;
 
   @override
   Future<Map<String, Object>> getAll() async {
@@ -37,12 +55,57 @@ class GatedGenerationReadStore extends InMemorySharedPreferencesStore {
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.$kSessionGenerationPreferenceKey') {
+      if (_failGenerationCommit) {
+        _failGenerationCommit = false;
+        throw StateError('synthetic generation commit failure');
+      }
+      if (_gateGenerationCommit) {
+        _gateGenerationCommit = false;
+        generationCommitStarted.complete();
+        await resumeGenerationCommit.future;
+      }
+    }
     if (key.startsWith('flutter.push.presented.')) {
       if (!historyWriteStarted.isCompleted) historyWriteStarted.complete();
       await finishHistoryWrite.future;
     }
     return super.setValue(valueType, key, value);
   }
+}
+
+class RecordingAlertAdapter implements HttpClientAdapter {
+  final calls = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    calls.add(options);
+    return ResponseBody.fromString(
+      jsonEncode([
+        {
+          'id': 'reconstructed-a',
+          'severity': 'warning',
+          'category': 'screen_time_exceeded',
+          'title': 'Screen time',
+          'body': 'Synthetic',
+          'metadata': const <String, dynamic>{},
+          'createdAt': '2026-12-15T10:00:00.000Z',
+          'acknowledged': false,
+        }
+      ]),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json']
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class GatedHistoryEntries implements SharedPreferencesAsync {
@@ -785,6 +848,204 @@ void main() {
       expect(notifier.shown, isEmpty);
       expect(writes, 0);
     });
+  });
+
+  group('wake reconstruction during generation commit', () {
+    late GatedGenerationReadStore store;
+    late RecordingAlertAdapter adapter;
+    late List<Map<Object?, Object?>> presentations;
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+
+    setUp(() {
+      store = GatedGenerationReadStore.withData({
+        'flutter.$kServerUrlKey': 'http://testserver',
+      });
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'session-a'});
+      adapter = RecordingAlertAdapter();
+      presentations = <Map<Object?, Object?>>[];
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'initialize') return true;
+        if (call.method == 'show') {
+          presentations.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return null;
+      });
+      store.finishHistoryWrite.complete();
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    Future<void> expectReconstructedWakeFailsClosed() async {
+      Future<int?> readCommittedGeneration() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        return prefs.getInt(kSessionGenerationPreferenceKey);
+      }
+
+      final wake = await buildWake(
+        httpClientAdapter: adapter,
+        readSessionGeneration: readCommittedGeneration,
+      );
+      final outcome = await wake.run();
+      expect(
+        adapter.calls.where((call) => call.path == '/v1/alerts'),
+        isEmpty,
+      );
+      expect(presentations, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(
+        prefs.getKeys().where((key) => key.startsWith('push.presented.')),
+        isEmpty,
+      );
+      expect(outcome, WakeOutcome.superseded);
+    }
+
+    test('a failed commit permits no fetch, presentation or history write',
+        () async {
+      // Mutant: buildWake reads committed=0 but ignores pending=1 and presents A.
+      store.failNextGenerationCommit();
+      final session = SessionTokenStore();
+      await expectLater(session.advanceGeneration(), throwsStateError);
+
+      await expectReconstructedWakeFailsClosed();
+    });
+
+    test('a gated commit permits no fetch, presentation or history write',
+        () async {
+      // Mutant: reconstructing from committed=0 while the commit is gated wakes A.
+      store.gateNextGenerationCommit();
+      final session = SessionTokenStore();
+      final advancement = session.advanceGeneration();
+      await store.generationCommitStarted.future;
+      try {
+        await expectReconstructedWakeFailsClosed();
+      } finally {
+        store.resumeGenerationCommit.complete();
+        await advancement;
+      }
+    });
+  });
+
+  group('split legacy writer and async generation stores', () {
+    late RecordingAlertAdapter adapter;
+    late List<Map<Object?, Object?>> presentations;
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues(
+          {kServerUrlKey: 'http://testserver'});
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'session-a'});
+      adapter = RecordingAlertAdapter();
+      presentations = <Map<Object?, Object?>>[];
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'initialize') return true;
+        if (call.method == 'show') {
+          presentations.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return null;
+      });
+    });
+
+    tearDown(() {
+      SharedPreferencesAsyncPlatform.instance = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('default wake sees writer generation 1 with an empty async store',
+        () async {
+      final writer = SessionTokenStore();
+      await writer.restore();
+      await writer.advanceGeneration();
+
+      expect(
+          await SharedPreferencesAsync()
+              .getInt(kSessionGenerationPreferenceKey),
+          isNull);
+      expect(await readPersistedSessionGeneration(), 1);
+      final wake = await buildWake(httpClientAdapter: adapter);
+      expect(await wake.isSessionCurrent(), isTrue);
+    });
+
+    test('default wake rejects pending-only generation state', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(kSessionGenerationPendingPreferenceKey, 1);
+
+      expect(await readPersistedSessionGeneration(), isNull);
+      final wake = await buildWake(httpClientAdapter: adapter);
+      expect(await wake.run(), WakeOutcome.superseded);
+      expect(
+        adapter.calls.where((call) => call.path == '/v1/alerts'),
+        isEmpty,
+      );
+      expect(presentations, isEmpty);
+      expect(
+        (await SharedPreferencesAsync().getKeys())
+            .where((key) => key.startsWith('push.presented.')),
+        isEmpty,
+      );
+    });
+
+    test('stale async generation 7 cannot satisfy writer generation 1',
+        () async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+        kSessionGenerationPreferenceKey: 7,
+      });
+      final writer = SessionTokenStore();
+      await writer.restore();
+      await writer.advanceGeneration();
+
+      expect(await isPersistedSessionGenerationCurrent(7), isFalse);
+      expect(await isPersistedSessionGenerationCurrent(1), isTrue);
+    });
+
+    for (final staleAsyncGeneration in <int?>[null, 7]) {
+      test(
+          'committed generation 1 accepts its current token pair (stale async=$staleAsyncGeneration)',
+          () async {
+        SharedPreferencesAsyncPlatform.instance = staleAsyncGeneration == null
+            ? InMemorySharedPreferencesAsync.empty()
+            : InMemorySharedPreferencesAsync.withData({
+                kSessionGenerationPreferenceKey: staleAsyncGeneration,
+              });
+        final writer = SessionTokenStore();
+        await writer.restore();
+        await writer.advanceGeneration();
+        expect(await writer.writeSession(1, 'token-a', 'refresh-a'), isTrue);
+
+        expect(await readPersistedSessionGeneration(), 1);
+        final wake = await buildWake(httpClientAdapter: adapter);
+        expect(await wake.readJwt(), 'token-a');
+        final outcome = await wake.run();
+        expect(
+          adapter.calls.where((call) => call.path == '/v1/alerts'),
+          hasLength(1),
+        );
+        expect(presentations, hasLength(1));
+        expect(
+          await SharedPreferencesAsync().getKeys(),
+          contains('push.presented.g1.reconstructed-a'),
+        );
+        expect(outcome, WakeOutcome.shown);
+      });
+    }
   });
 
   group('the lock screen speaks the parent\'s language, and only generic text',

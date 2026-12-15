@@ -92,7 +92,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final url = normalizeServerUrl(_server.text);
     setState(() => _serverError = url == null ? context.l10n.invalidServer : null);
     if (url == null) return null;
-    await ref.read(serverUrlProvider.notifier).setServerUrl(url);
+    try {
+      await ref.read(serverUrlProvider.notifier).setServerUrl(url);
+    } catch (_) {
+      if (!mounted) return null;
+      setState(() => _serverError = context.l10n.saveFailedServer);
+      return null;
+    }
     return url;
   }
 

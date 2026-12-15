@@ -2,6 +2,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/session_token_store.dart';
 
+Future<int?> readNotificationSessionGeneration({
+  Future<int?> Function()? readCommitted,
+}) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final committed = readCommitted == null
+        ? prefs.getInt(kSessionGenerationPreferenceKey) ?? 0
+        : await readCommitted() ?? 0;
+    final pending = prefs.getInt(kSessionGenerationPendingPreferenceKey);
+    if (committed < 0 ||
+        (pending != null && (pending < 0 || pending != committed))) {
+      return null;
+    }
+    return committed;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Device-local presentation history shared by the two push presenters.
 /// Each entry is written separately so overlapping wakes cannot overwrite
 /// each other's history. A still-unread alert can outlive many later alerts.
@@ -32,13 +52,7 @@ class NotificationHistory {
   Future<int?> _readGeneration() async {
     final boundGeneration = _generation;
     if (boundGeneration != null) return boundGeneration;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
-      return prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
-    } catch (_) {
-      return null;
-    }
+    return readNotificationSessionGeneration();
   }
 
   // Keep well beyond the original 50 deliveries. A very old unread item can

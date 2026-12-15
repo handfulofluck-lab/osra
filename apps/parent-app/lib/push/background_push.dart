@@ -328,16 +328,8 @@ String? resolveBackgroundBaseUrl(String? persisted,
 
 Future<int?> readPersistedSessionGeneration({
   Future<int?> Function()? read,
-}) async {
-  try {
-    final value = read == null
-        ? await SharedPreferencesAsync().getInt(kSessionGenerationPreferenceKey)
-        : await read();
-    return value ?? 0;
-  } catch (_) {
-    return null;
-  }
-}
+}) =>
+    readNotificationSessionGeneration(readCommitted: read);
 
 Future<bool> isPersistedSessionGenerationCurrent(
   int captured, {

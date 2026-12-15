@@ -143,12 +143,12 @@ class ForegroundPushBridge {
     this.nativeForegroundPresentationEnabled = false,
     Future<void> Function(String alertId)? markAlertIdShown,
   })  : _runWake = runWake,
-        _markAlertIdShown = markAlertIdShown ?? _persistShownAlertId;
+        _markAlertIdShown = markAlertIdShown;
 
   final Future<WakeOutcome> Function() _runWake;
   final bool isApplePlatform;
   final bool nativeForegroundPresentationEnabled;
-  final Future<void> Function(String alertId) _markAlertIdShown;
+  final Future<void> Function(String alertId)? _markAlertIdShown;
   Future<WakeOutcome> _queue =
       Future<WakeOutcome>.value(WakeOutcome.nothingNew);
 
@@ -157,20 +157,33 @@ class ForegroundPushBridge {
     bool hasNotificationPayload = false,
     Map<String, dynamic> data = const {},
   }) {
+    final presentedNatively = isPresentedNativelyInForeground(
+      isApplePlatform: isApplePlatform,
+      nativeForegroundPresentationEnabled: nativeForegroundPresentationEnabled,
+      hasNotificationPayload:
+          hasNotificationPayload || isNativeGroupedWakeData(data),
+    );
+    final alertId =
+        presentedNatively ? data['alertId']?.toString().trim() ?? '' : '';
+    final nativeGeneration =
+        presentedNatively && alertId.isNotEmpty && _markAlertIdShown == null
+            ? readNotificationSessionGeneration()
+            : null;
     final next = _queue.then((_) async {
       try {
-        if (isPresentedNativelyInForeground(
-          isApplePlatform: isApplePlatform,
-          nativeForegroundPresentationEnabled:
-              nativeForegroundPresentationEnabled,
-          hasNotificationPayload:
-              hasNotificationPayload || isNativeGroupedWakeData(data),
-        )) {
+        if (presentedNatively) {
           // Single presenter on iOS: APNs already shows the foreground banner & sound.
           // Record the alert id so a subsequent background wake does not duplicate it.
-          final alertId = data['alertId']?.toString().trim() ?? '';
           if (alertId.isNotEmpty) {
-            await _markAlertIdShown(alertId);
+            final markShown = _markAlertIdShown;
+            if (markShown != null) {
+              await markShown(alertId);
+            } else if (!await _persistShownAlertId(
+              alertId,
+              await nativeGeneration,
+            )) {
+              return WakeOutcome.superseded;
+            }
           }
           return WakeOutcome.shown;
         }
@@ -183,12 +196,20 @@ class ForegroundPushBridge {
     return next;
   }
 
-  static Future<void> _persistShownAlertId(String alertId) async {
+  static Future<bool> _persistShownAlertId(
+    String alertId,
+    int? generation,
+  ) async {
+    if (generation == null ||
+        await readNotificationSessionGeneration() != generation) {
+      return false;
+    }
     try {
-      await NotificationHistory().record({alertId});
+      await NotificationHistory(generation: generation).record({alertId});
     } catch (_) {
       // Best-effort persistence.
     }
+    return true;
   }
 }
 

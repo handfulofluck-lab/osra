@@ -111,6 +111,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
   Future<void> _loadInner() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final next = effectiveServerUrl(
           saved: prefs.getString(kServerUrlKey), builtIn: _builtIn);
       if (!_disposed && next.isNotEmpty) state = next;
@@ -151,8 +152,13 @@ class ServerUrlNotifier extends StateNotifier<String> {
     }
     final prefs = await SharedPreferences.getInstance();
     if (!current()) return;
-    if (!await prefs.setString(kServerUrlKey, normalized)) {
-      throw StateError('server_url_write_failed');
+    try {
+      if (!await prefs.setString(kServerUrlKey, normalized)) {
+        throw StateError('server_url_write_failed');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
     }
     if (!current()) return;
     await prefs.reload();

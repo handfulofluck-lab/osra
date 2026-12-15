@@ -1,6 +1,9 @@
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 class ControlledRemovalStore extends InMemorySharedPreferencesStore {
@@ -203,5 +206,52 @@ void main() {
     expect(prefs.getKeys().where((key) => key.startsWith('push.presented.')),
         isEmpty);
     expect(prefs.getInt('parent_session_generation_v1'), 4);
+  });
+
+  group('unbound history with split legacy and async stores', () {
+    tearDown(() {
+      SharedPreferencesAsyncPlatform.instance = null;
+    });
+
+    for (final staleAsyncGeneration in <int?>[null, 7]) {
+      test(
+          'unbound history uses writer generation 1 (stale async=$staleAsyncGeneration)',
+          () async {
+        SharedPreferences.setMockInitialValues({});
+        SharedPreferencesAsyncPlatform.instance = staleAsyncGeneration == null
+            ? InMemorySharedPreferencesAsync.empty()
+            : InMemorySharedPreferencesAsync.withData({
+                kSessionGenerationPreferenceKey: staleAsyncGeneration,
+              });
+        final writer = SessionTokenStore();
+        await writer.restore();
+        await writer.advanceGeneration();
+        final history = NotificationHistory();
+
+        await history.record({'native-a'});
+
+        expect(await history.read({'native-a'}), {'native-a'});
+        final keys = await SharedPreferencesAsync().getKeys();
+        expect(keys, contains('push.presented.g1.native-a'));
+        expect(keys, isNot(contains('push.presented.g7.native-a')));
+      });
+    }
+
+    test('unbound history rejects pending-only generation state', () async {
+      SharedPreferences.setMockInitialValues({
+        kSessionGenerationPendingPreferenceKey: 1,
+      });
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final history = NotificationHistory();
+
+      await expectLater(history.record({'uncommitted-a'}), throwsStateError);
+      expect(await history.read({'uncommitted-a'}), isEmpty);
+      expect(
+        (await SharedPreferencesAsync().getKeys())
+            .where((key) => key.startsWith('push.presented.')),
+        isEmpty,
+      );
+    });
   });
 }

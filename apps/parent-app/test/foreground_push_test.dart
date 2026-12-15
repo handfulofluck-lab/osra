@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
@@ -264,6 +266,49 @@ void main() {
     });
 
     test(
+        'a delayed native presentation cannot record A under successor generation B',
+        () async {
+      // Mutant: an unbound NotificationHistory samples B after the queued native
+      // presentation and creates push.presented.g2.alert-native-a.
+      SharedPreferences.setMockInitialValues({
+        kSessionGenerationPreferenceKey: 1,
+        kSessionGenerationPendingPreferenceKey: 1,
+      });
+      final firstWakeStarted = Completer<void>();
+      final finishFirstWake = Completer<WakeOutcome>();
+      final bridge = ForegroundPushBridge(
+        runWake: () {
+          if (!firstWakeStarted.isCompleted) firstWakeStarted.complete();
+          return finishFirstWake.future;
+        },
+        isApplePlatform: true,
+        nativeForegroundPresentationEnabled: true,
+      );
+
+      final first = bridge.handleMessage();
+      await firstWakeStarted.future;
+      final native = bridge.handleMessage(
+        hasNotificationPayload: true,
+        data: const {'alertId': 'alert-native-a'},
+      );
+      await pumpEventQueue();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(kSessionGenerationPreferenceKey, 2);
+      await prefs.setInt(kSessionGenerationPendingPreferenceKey, 2);
+      finishFirstWake.complete(WakeOutcome.shown);
+      expect(await first, WakeOutcome.shown);
+      final nativeOutcome = await native;
+      await prefs.reload();
+
+      expect(
+        prefs.getKeys(),
+        isNot(contains('push.presented.g2.alert-native-a')),
+      );
+      expect(nativeOutcome, WakeOutcome.superseded);
+    });
+
+    test(
         'iOS data-only foreground push (no APNs alert) still uses local presenter',
         () async {
       // Mutant: suppressing all iOS foreground pushes would drop data-only wakes.
@@ -490,6 +535,61 @@ void main() {
       reconstructed.recordLocalTap('v1:8:uncommitted-generation');
       await Future<void>.delayed(Duration.zero);
       expect(reconstructed.pendingDestination, isNull);
+    });
+
+    group('split legacy writer and async generation stores', () {
+      setUp(() {
+        SharedPreferences.setMockInitialValues({});
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+      });
+
+      tearDown(() {
+        SharedPreferencesAsyncPlatform.instance = null;
+      });
+
+      test('tap sees writer generation 1 with an empty async store', () async {
+        final writer = SessionTokenStore();
+        await writer.restore();
+        await writer.advanceGeneration();
+
+        expect(await readNotificationSessionGeneration(), 1);
+        final tap = NotificationTapController();
+        tap.recordLocalTap('v1:1:alert-writer-1');
+        await pumpEventQueue();
+        expect(tap.pendingDestination, '/alerts/alert-writer-1');
+      });
+
+      test('tap rejects pending-only generation state', () async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(kSessionGenerationPendingPreferenceKey, 1);
+
+        expect(await readNotificationSessionGeneration(), isNull);
+        final tap = NotificationTapController();
+        tap.recordLocalTap('v1:1:uncommitted-alert');
+        await pumpEventQueue();
+        expect(tap.pendingDestination, isNull);
+      });
+
+      for (final staleAsyncGeneration in <int?>[null, 7]) {
+        test(
+            'committed generation 1 accepts taps (stale async=$staleAsyncGeneration)',
+            () async {
+          SharedPreferencesAsyncPlatform.instance = staleAsyncGeneration == null
+              ? InMemorySharedPreferencesAsync.empty()
+              : InMemorySharedPreferencesAsync.withData({
+                  kSessionGenerationPreferenceKey: staleAsyncGeneration,
+                });
+          final writer = SessionTokenStore();
+          await writer.restore();
+          await writer.advanceGeneration();
+
+          final tap = NotificationTapController();
+          tap.recordLocalTap('v1:1:committed-alert');
+          await pumpEventQueue();
+          expect(tap.pendingDestination, '/alerts/committed-alert');
+        });
+      }
     });
 
     test('local notification production captures the durable generation',
