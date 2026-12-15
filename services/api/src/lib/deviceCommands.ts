@@ -290,7 +290,8 @@ export async function enqueueDeviceCommand(
         type,
         payload: payload as Prisma.InputJsonValue,
         requestedBy: opts.requestedBy ?? "system",
-        ...(createdAt ? { createdAt, expiresAt } : { expiresAt: new Date(nowFn() + ttl * 1000) }),
+        ...(createdAt ? { createdAt } : {}),
+        expiresAt: createdAt ? new Date(createdAt.getTime() + ttl * 1000) : new Date(nowFn() + ttl * 1000),
       },
     });
   });
