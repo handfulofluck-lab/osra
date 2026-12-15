@@ -18,8 +18,9 @@ When both sources report the same message, only one scan should be admitted. Tod
 
 - Receipts are keyed by `SocialScanQueue.dedupeHash(app, contact, text, profile)`, which is unkeyed SHA-256
   truncated to 64 bits.
-- Receipts are kept for `DEDUPE_WINDOW_MS` = 10 minutes, measured with `abs(now − at)`, with at most 512
-  hashes.
+- Receipts are kept for `DEDUPE_WINDOW_MS` = 10 minutes, with at most 512 hashes. Cross-source matching uses
+  `abs(now − at) ≤ window`, but pruning drops a receipt only when `now − at > window`, so under a backwards
+  clock a future-dated receipt is kept.
 - Since #1453, a copy from the other source that has an occurrence ID consumes one unclaimed receipt
   one-to-one, so a genuine repeat with the same text is still admitted. A copy **without** an occurrence ID
   takes an earlier branch (`ScanDedupeTracker.kt` lines 24–32 at `c449c603c9`): it is refused if any receipt
@@ -196,7 +197,7 @@ contact in two apps gives 2 admissions.
 | memory only (for the persisted variant) | S1, P1 |
 | `postedAt` clock | S2 |
 | blank or unequal contacts matched | U1–U4 |
-| ceiling instead of floor | C5, C7 |
+| ceiling instead of floor | C5, C6, C7 |
 | `abs()` age | C8a, C8c |
 | counting copies without an ID | Z1 |
 
