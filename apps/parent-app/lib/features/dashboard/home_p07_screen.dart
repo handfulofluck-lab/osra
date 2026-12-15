@@ -2028,15 +2028,19 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             ),
             if (internetReceipt != null) ...[
               const SizedBox(height: AppSpace.xs),
-              Text(
-                internetReceipt,
-                key: ValueKey('homeInternetReceipt-${child.id}'),
-                style: text.bodySmall?.copyWith(
-                  color: switch (internetStatus.state) {
-                    InternetState.partial => tokens.severityWarningText,
-                    InternetState.confirmed when internetPaused => tokens.danger,
-                    _ => tokens.onSurfaceVariant,
-                  },
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  internetReceipt,
+                  key: ValueKey('homeInternetReceipt-${child.id}'),
+                  style: text.bodySmall?.copyWith(
+                    color: switch (internetStatus.state) {
+                      InternetState.partial => tokens.severityWarningText,
+                      InternetState.confirmed when internetPaused => tokens.danger,
+                      _ => tokens.onSurfaceVariant,
+                    },
+                  ),
                 ),
               ),
               InternetReceiptDetails(status: internetStatus, devices: devices),
@@ -2049,6 +2053,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                     onPressed: () => context.push('/child/${child.id}/commands'),
                     child: Text(l10n.commandDeliveryTitle),
                   ),

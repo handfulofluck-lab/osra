@@ -409,7 +409,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'تصدیق کرنے والے آلات: $done از $total';
+    return 'تصدیق کرنے والے آلات: $total میں سے $done';
   }
 
   @override
@@ -447,11 +447,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get internetRetryPause =>
-      'تمام آلات کو دوبارہ روکنے کی درخواست بھیجیں';
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں';
 
   @override
   String get internetRetryResume =>
-      'تمام آلات کو دوبارہ بحالی کی درخواست بھیجیں';
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
 
   @override
   String get resumeInternetBody =>

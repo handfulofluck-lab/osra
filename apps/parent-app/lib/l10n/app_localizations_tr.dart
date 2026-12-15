@@ -408,7 +408,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'Onaylayan cihaz sayısı: $done / $total';
+    return 'Onaylayan cihaz sayısı: $done / $total';
   }
 
   @override
@@ -445,16 +445,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
 
   @override
-  String get internetRetryPause =>
-      'Duraklatma isteğini tüm cihazlara yeniden gönder';
+  String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
 
   @override
   String get internetRetryResume =>
-      'Devam etme isteğini tüm cihazlara yeniden gönder';
+      'Yeniden açmayı tüm cihazlara tekrar gönder';
 
   @override
   String get resumeInternetBody =>
-      'Kayıtlı uygulama ve site kuralları geçerliliğini korur.';
+      'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
   @override
   String get pause => 'Duraklat';

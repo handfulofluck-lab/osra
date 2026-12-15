@@ -15,7 +15,9 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
+import 'package:familyshield_parent/features/rules/screen_time_screen.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
@@ -132,6 +134,7 @@ void main() {
     ThemeMode themeMode = ThemeMode.light,
     double textScale = 1.0,
     Size size = const Size(390, 844),
+    Widget? initialScreen,
     bool p07Enabled = true,
     bool p22Enabled = false,
     Duration bonusHold = const Duration(seconds: 5),
@@ -143,7 +146,7 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, __) => const DashboardScreen(),
+          builder: (_, __) => initialScreen ?? const DashboardScreen(),
           routes: [
             GoRoute(
               path: 'alerts',
@@ -221,7 +224,7 @@ void main() {
               textScaler: TextScaler.linear(textScale),
             ),
             child: Directionality(
-              textDirection: locale.languageCode == 'ar'
+              textDirection: const ['ar', 'ur'].contains(locale.languageCode)
                   ? TextDirection.rtl
                   : TextDirection.ltr,
               child: child!,
@@ -1341,6 +1344,13 @@ void main() {
       expect(tester.widget<Text>(receipt).data, 'Pausing internet…');
       expect(find.text('Internet paused'), findsNothing);
       final container = ProviderScope.containerOf(tester.element(receipt), listen: false);
+      // A same-state refresh must retain the live node, not announce a new one.
+      final statusNode = tester.getSemantics(receipt).id;
+      container.invalidate(childInternetStatusProvider('child-1'));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(receipt).id, statusNode);
+      expect(tester.widget<Text>(receipt).data, 'Pausing internet…');
       statuses = ['acked', 'acked'];
       container.invalidate(childInternetStatusProvider('child-1'));
       await flushHttp(tester);
@@ -1689,6 +1699,118 @@ void main() {
     });
   });
 
+  Future<void> saveReceiptFrame(WidgetTester tester, String label) async {
+    final dir = Platform.environment['OSRA_RECEIPT_FRAMES_DIR'];
+    if (dir == null || dir.isEmpty) return;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frameBoundaryKey));
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      Directory(dir).createSync(recursive: true);
+      File('$dir/$label.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+
+  // Mutants: announce each device as a separate live update, allow retry
+  // before a pending resume settles, or hide excluded devices from the count.
+  for (final lang in ['en', 'ar']) {
+    for (final scenario in ['confirmed', 'waiting', 'unconfirmed', 'mixed', 'legacy', 'screenTime']) {
+      final legacy = scenario == 'legacy';
+      final screenTime = scenario == 'screenTime';
+      final scale = lang == 'ar' || legacy || screenTime ? 2.0 : 1.0;
+      final label = 'receipt_${scenario}_${lang}_light_${(scale * 100).round()}';
+      testWidgets('internet receipt layout $label', (tester) async {
+        final size = scale == 1 ? const Size(390, 844) : const Size(320, 800);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final family = familyMeMixedDevices();
+        if (scenario == 'mixed') {
+          (family['devices'] as List).add({
+            ...(family['devices'] as List)[1] as Map<String, dynamic>,
+            'id': 'dev-4', 'model': 'Pixel 8',
+          });
+        }
+        final statuses = switch (scenario) {
+          'confirmed' => ['acked', 'acked'],
+          'waiting' => ['pending', 'delivered'],
+          'unconfirmed' => ['unconfirmed', 'failed'],
+          'mixed' => ['acked', 'pending', 'unknown'],
+          _ => ['acked', 'expired'],
+        };
+        final api = FakeApiClient({
+          ...p07Routes(familyMe: family),
+          'GET /v1/controls/children/child-1/status': (_) => {
+            'paused': scenario != 'waiting',
+            'internetRequest': {
+              'id': 'req-1',
+              'action': scenario == 'waiting' ? 'resume' : 'pause',
+              'devices': [
+                for (final (index, status) in statuses.indexed)
+                  {
+                    'deviceId': ['dev-1', 'dev-3', 'dev-4'][index],
+                    'commandId': status == 'unknown' ? null : 'cmd-$index',
+                    'status': status,
+                  },
+              ],
+            },
+          },
+        });
+        await tester.pumpWidget(buildP07App(
+          api: api, size: size, locale: Locale(lang), textScale: scale,
+          p07Enabled: !legacy,
+          initialScreen: screenTime ? const ScreenTimeScreen(childId: 'child-1') : null,
+        ));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        final scroll = legacy || screenTime ? find.byType(Scrollable).first : homeVerticalScrollable();
+        final anchor = screenTime
+            ? find.byKey(const ValueKey('screenTimePause'))
+            : legacy ? find.byType(InternetPill).first : find.byKey(const ValueKey('homeInternetReceipt-child-1'));
+        await tester.scrollUntilVisible(anchor, 100, scrollable: scroll);
+        await Scrollable.ensureVisible(tester.element(anchor), alignment: 0.2);
+        await tester.pumpAndSettle();
+        final strings = AppLocalizations.of(tester.element(anchor));
+        if (screenTime) {
+          expect(find.descendant(of: anchor, matching: find.text(strings.commandResumeInternet)), findsOneWidget);
+        } else {
+          final title = switch (scenario) {
+            'confirmed' => strings.internetPauseConfirmed,
+            'waiting' => strings.internetResuming,
+            'unconfirmed' => strings.internetPauseUnconfirmed,
+            _ => strings.internetPausePartial,
+          };
+          expect(find.text(title), findsOneWidget);
+          final live = find.ancestor(of: find.text(title), matching: find.byWidgetPredicate(
+            (widget) => widget is Semantics && widget.properties.liveRegion == true,
+          ));
+          expect(live, findsOneWidget);
+          expect(find.descendant(of: live, matching: find.byType(Text)), findsOneWidget);
+          final tablet = firstStrongIsolate('Galaxy Tab');
+          final retry = find.byKey(const ValueKey('retryInternet-child-1'));
+          if (scenario == 'confirmed' || scenario == 'waiting') {
+            expect(retry, findsNothing);
+            expect(find.text(scenario == 'confirmed' ? strings.internetConfirmAll : strings.internetWaitingOn(tablet)), findsOneWidget);
+          } else {
+            expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
+            final delivery = find.widgetWithText(TextButton, strings.commandDeliveryTitle);
+            expect(tester.getSize(delivery).height, greaterThanOrEqualTo(48));
+            if (scenario == 'mixed') {
+              expect(find.text(strings.internetConfirmCount(1, 3)), findsOneWidget);
+              expect(find.text(strings.internetWaitingOn(tablet)), findsOneWidget);
+              expect(find.text(strings.internetExcluded(firstStrongIsolate('Pixel 8'))), findsOneWidget);
+            } else {
+              expect(find.text(strings.internetNotConfirmed(tablet)), findsOneWidget);
+            }
+          }
+        }
+        expect(drainExceptions(tester), isEmpty, reason: label);
+        await saveReceiptFrame(tester, label);
+      });
+    }
+  }
+
   // Mutant: fixed-height receipt rows or a non-wrapping retry action clip
   // a translated child-wide action before the parent can reach it.
   for (final lang in ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur']) {
@@ -1727,17 +1849,8 @@ void main() {
             await tester.pumpAndSettle();
             expect(retry.hitTestable(), findsOneWidget);
             expect(drainExceptions(tester), isEmpty, reason: label);
-            final dir = Platform.environment['OSRA_RECEIPT_FRAMES_DIR'];
-            if (dir != null && dir.isNotEmpty && (lang == 'en' || lang == 'ar')) {
-              final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frameBoundaryKey));
-              await tester.runAsync(() async {
-                final image = await boundary.toImage(pixelRatio: 1);
-                final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-                image.dispose();
-                Directory(dir).createSync(recursive: true);
-                File('$dir/$label.png').writeAsBytesSync(bytes!.buffer.asUint8List());
-              });
-            }
+            expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
+            if (lang == 'en' || lang == 'ar') await saveReceiptFrame(tester, label);
           });
         }
       }

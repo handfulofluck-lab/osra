@@ -1406,7 +1406,11 @@ that the older confirmation sends nothing. A child with no eligible device gets 
 From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the
 repository and run `flutter test test/p07_home_screen_test.dart --plain-name "internet receipt layout"`
 to capture synthetic light and dark English and Arabic screens. The layout tests exercise all
-seven languages at 320 × 568 with text at 200%.
+seven languages at 320 × 568 with text at 200%. The additional English and Arabic cases
+cover confirmed pause, waiting resume, no confirmations, a three-device mix, the legacy
+dashboard and Screen Time. Screen Time shows the available action only. On both dashboards
+use a screen reader to check that a changed status is announced once, that a refresh with
+unchanged status stays quiet and that retry and Command delivery have 48 dp tap targets.
 
 For the first staging rollout, drain the legacy API tasks before serving traffic from this version.
 The legacy API writes the Redis requested state, while this version prefers the durable operation

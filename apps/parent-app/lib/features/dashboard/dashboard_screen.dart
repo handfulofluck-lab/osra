@@ -682,6 +682,7 @@ Widget internetRetryButton(
   }
   final l10n = context.l10n;
   return TextButton(
+    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
     key: ValueKey('retryInternet-${child.id}'),
     onPressed: () => toggleInternetWithConfirm(context, ref, child, !status.paused, retry: status),
     child: Text(status.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
@@ -724,7 +725,13 @@ class InternetPill extends ConsumerWidget {
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: AppSpace.xs),
-            Flexible(child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color))),
+            Flexible(
+              child: Semantics(
+                container: true,
+                liveRegion: status.state != InternetState.inactive,
+                child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+              ),
+            ),
           ],
         ),
       ),
@@ -739,6 +746,7 @@ class InternetPill extends ConsumerWidget {
         internetRetryButton(context, ref, child, status, devices),
         if (status.state == InternetState.partial)
           TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: () => context.push('/child/${child.id}/commands'),
             child: Text(l10n.commandDeliveryTitle),
           ),
