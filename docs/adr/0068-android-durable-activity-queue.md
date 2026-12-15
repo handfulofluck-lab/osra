@@ -2,7 +2,7 @@
 
 Status: proposed for #1912. The design and review are recorded on the issue: K31-Mac's design and revisions
 (`7723732023`, `7724015515`, `7724291395`), Codex's lending rule (`7724133228`) and Claude's conditional
-approval (`7724177155`). This ADR records that approval. It authorises no build, schema change, capability
+approval (`7724177155`). Revision 2 answers Codex's review on #1914 (`7724514898`). This ADR records that approval. It authorises no build, schema change, capability
 switch or deployment. Ahmed's privacy review is required before any persistent storage or transport ships.
 
 ## Context
@@ -44,9 +44,17 @@ Forces:
    go to the other type until the batch holds `min(100, totalReady)` rows. **Ready** means not in flight
    and not waiting out a backoff. A deferred row never holds a slot or blocks a later ready row.
 2. Rows are taken oldest first within each type.
-3. One drain runs per enrollment. The immediate trigger (lock admission, the existing 15-second/20-visit
-   site trigger) and the 15-minute periodic backstop share one unique WorkManager name with policy KEEP and
-   the queue's flush mutex. Workers have no network constraint.
+3. One drain runs per enrollment. Two WorkManager names keep a registered periodic job from blocking an
+   immediate flush:
+   - The **drain** is one-time unique work, `activity-drain-<enrollment>`, enqueued with
+     `APPEND_OR_REPLACE`. A trigger that arrives while a drain runs is chained after it, never run
+     beside it and never dropped. Lock admission and the existing 15-second/20-visit site trigger
+     enqueue it.
+   - The **backstop** is periodic unique work, `activity-drain-periodic-<enrollment>`, every 15 minutes
+     with policy KEEP. It does no upload itself. It only enqueues the drain above.
+   - The drain body also holds the queue's flush mutex, so two drains can never upload at once even if
+     the work chain is bypassed.
+   - Workers have no network constraint.
 4. Backoff starts at 30 seconds, with at most 8 retries per worker pass.
    - Timeout, cancellation, 408, 429 and 5xx keep the rows and do not count against a row's attempt
      budget.
@@ -55,6 +63,9 @@ Forces:
    - 401 or 403 pauses sending until the pairing generation changes.
    - 404, or a reply in the legacy shape, pauses the queue. It **never falls back to v1**.
    - 428 purges the queue.
+5. **Expiry is checked again immediately before every send.** This includes each retry after a backoff,
+   not only the start of a worker pass. A row past `occurredAtMs + 7d − 60s` at that moment is expired
+   and counted, and it is never sent.
 
 ### 3. Capability negotiation
 
@@ -73,17 +84,23 @@ and current consent.
 ```json
 {
   "events": [
-    { "eventId": "3f0c…", "ts": "2026-12-15T05:00:00.000Z", "type": "url",
+    { "eventId": "94017122-4a99-4943-9c59-d58327b63e83", "ts": "2026-12-15T05:00:00.000Z", "type": "url",
       "payload": { "host": "example.com", "blocked": false } },
-    { "eventId": "9a21…", "ts": "2026-12-15T04:40:00.000Z", "type": "lock_period",
-      "payload": { "…": "the existing #830 lock_period fields" } }
+    { "eventId": "4ef68229-8a67-4e83-af9c-261c54b0de7e", "ts": "2026-12-15T04:40:00.000Z", "type": "lock_period",
+      "payload": { "startedAt": "2026-12-15T04:10:00.000Z", "endedAt": "2026-12-15T04:40:00.000Z",
+                   "attempts": 2, "mode": "locked" } }
   ],
   "counters": { "seq": 17, "droppedUrl": 0, "droppedLock": 0, "expiredUrl": 3, "expiredLock": 0 }
 }
 ```
 
 - `events` holds 0 to 500 items; the client sends at most 100. Every item needs a valid UUID `eventId`, a
-  `ts`, a `type` of `url` or `lock_period`, and a `payload`. A missing or invalid ID rejects the whole
+  `ts`, a `type` of `url` or `lock_period`, and a `payload`.
+  - A `url` payload is exactly `{ host, blocked }`.
+  - A `lock_period` payload is `LockPeriodTracker.payload()`: `startedAt`, `endedAt` (null for a period
+    still open when it was reported), `attempts` and `mode` (`locked` or `paused_internet`).
+  - `ts` is the immutable occurrence time: a site's observation time, or a period's `endedAt` (or its
+    report time while it is still open). The phone never rewrites it on retry. A missing or invalid ID rejects the whole
   request with 400 and writes nothing. IDs are never stripped and never downgraded to a legacy append.
 - `counters` is optional. When present, `seq` is a positive integer and each count is a non-negative
   integer.
@@ -97,19 +114,24 @@ The reply is 200:
 {
   "accepted": 2,
   "results": [
-    { "eventId": "3f0c…", "outcome": "stored", "storedTs": "2026-12-15T05:00:00.000Z" },
-    { "eventId": "9a21…", "outcome": "duplicate", "storedTs": "2026-12-15T04:40:00.000Z" }
+    { "eventId": "94017122-4a99-4943-9c59-d58327b63e83", "outcome": "stored",
+      "storedTs": "2026-12-15T05:00:00.000Z" },
+    { "eventId": "4ef68229-8a67-4e83-af9c-261c54b0de7e", "outcome": "duplicate",
+      "storedTs": "2026-12-15T04:40:00.000Z" },
+    { "eventId": "0c7d9a52-3b1e-4f6a-9d2c-8e5f4a1b7c30", "outcome": "discarded", "reason": "stale" }
   ],
   "counters": { "seq": 17, "outcome": "applied" }
 }
 ```
 
 - `outcome` is one of:
-  - `stored`: newly committed.
-  - `duplicate`: committed earlier; returns the original `storedTs`.
-  - `discarded`: a terminal policy outcome, with a `reason` of `stale`, `site_disabled`, `excluded` or
-    `invalid`.
-  - `retry`: a temporary failure.
+  - `stored`: newly committed, with `storedTs` (the stored occurrence time, which equals `ts`).
+  - `duplicate`: stored earlier; returns the original `storedTs`.
+  - `discarded`: a terminal policy outcome, with a `reason` of `stale`, `future`, `site_disabled`,
+    `excluded` or `invalid` and **no** `storedTs`. A replay of an ID discarded earlier returns
+    `discarded` again with its **original** reason, never a new reason and never an invented time.
+  - `retry`: a temporary failure for that ID. It leaves no receipt (§6.3), so a later request judges the
+    ID afresh.
 - `accepted` stays only for log compatibility. The client acts on `results` alone.
 - `counters.outcome` is `applied` or `duplicate`. The `counters` object is present exactly when the
   request carried one.
@@ -118,19 +140,27 @@ The reply is 200:
 
 1. Authenticate, scope to the device's own row, and enforce current consent. All of this happens before
    revealing any stored outcome or writing anything.
-2. Insert one `ActivityEventReceipt` per submitted ID with `ON CONFLICT DO NOTHING`. The unique key
-   `(deviceId, eventId)` is the **only authority** for "new" versus "duplicate". Any lookup made before the
-   insert is an optimisation and decides nothing. When two flushes carry the same ID concurrently, exactly
-   one of them inserts the receipt.
-3. Replayed IDs return their original outcome and `storedTs`. Committed IDs are resolved before any clock
-   rule.
-4. New IDs are judged under the current server clock and current site-name policy.
-   - An event older than seven days gets `discarded`/`stale`. It is refused, never clamped onto a new day
-     (the same rule as #1853).
-   - A policy discard keeps no payload. Its receipt records only the outcome.
-5. Raw `ActivityEvent` rows and every usage and web rollup are written for newly stored IDs only, on both
-   the calendar and no-calendar paths, in the same transaction.
-6. The counter batch is applied in the same transaction (section 7).
+2. Insert one `ActivityEventReceipt` per submitted ID that will reach a terminal outcome, with
+   `ON CONFLICT DO NOTHING`. The unique key `(deviceId, eventId)` is the **only authority** for "new"
+   versus "duplicate". Any lookup made before the insert is an optimisation and decides nothing. When two
+   flushes carry the same ID concurrently, exactly one of them inserts the receipt; the other waits on the
+   key and then reads it as a replay.
+3. A `retry` outcome is decided **before** the receipt insert, and IDs given `retry` are left out of the
+   insert. A failure that happens after the insert is never reported per ID. It rolls back the whole
+   transaction (step 7). So no terminal receipt can exist for an ID the server did not finish.
+4. Replayed IDs return their original outcome: `duplicate` with the original `storedTs`, or `discarded`
+   with the original reason. Committed IDs are resolved before any clock rule.
+5. New IDs are judged under the current server clock `now` and the current site-name policy. The bound
+   is inclusive and applies to the original `ts`, which is **never clamped** in v2:
+   - `ts < now − 7d` is `discarded`/`stale` (the same refusal as #1853, not the v1 clamp).
+   - `ts > now + 300,000 ms` is `discarded`/`future`. So `ts = now + 5 min` is stored with that exact
+     `ts`, and `ts = now + 5 min + 1 ms` is discarded. A phone clock more than 5 minutes fast therefore
+     loses its v2 events rather than having them re-dated; v1 clamped them instead.
+   - Every other new ID is stored with its original `ts`.
+   - A policy discard keeps no payload. Its receipt records only the outcome and reason.
+6. Raw `ActivityEvent` rows and every usage and web rollup are written for newly stored IDs only, on both
+   the calendar and no-calendar paths, in the same transaction. The counter batch is applied in the same
+   transaction (section 7).
 7. Any failure rolls back the whole transaction and the request gets 5xx. The client then retries with
    the same event IDs and the same counter `seq`.
 
@@ -152,7 +182,9 @@ things:
 - resets the live counters to zero;
 - increments `nextSeq`.
 
-`nextSeq` starts at 1 for each new enrollment.
+`nextSeq` starts at 1 for each new enrollment. It belongs to the enrollment, not to consent. It is never
+reset or decreased while the enrollment exists, including when consent is withdrawn and later restored
+(see "Enrollment and consent end" below).
 
 **Immutability.** Once minted, the batch is never changed or added to. Drops that accrue while it is
 outstanding go to the live counters, and they become the next batch only after this one is acknowledged.
@@ -181,11 +213,24 @@ outstanding.
 It handles a batch as follows:
 
 - `seq > lastSeq`: apply the deltas to the totals, set `lastSeq = seq`, and reply `applied`. When
-  `seq > lastSeq + 1`, also log `activity_counter_seq_gap`. That can only follow a server restore, and
-  applying is better than losing the counts.
+  `seq > lastSeq + 1`, also log `activity_counter_seq_gap`. This is expected after a consent withdrawal
+  that purged an outstanding batch, or after a server restore. Applying is better than losing the counts.
 - `seq ≤ lastSeq`: apply nothing and reply `duplicate`. When `seq == lastSeq` but the deltas differ from
   the stored ones, also log `activity_counter_delta_mismatch`. That points to a client bug; the batch is
   still never applied twice.
+
+**Concurrency.** Two requests with the same `seq` can arrive together, for example a counters-only retry
+racing an event flush. The decision is therefore made by one atomic statement, never read-then-add. Inside
+the request's transaction:
+
+1. `INSERT INTO "ActivityGapCounter" ("deviceId", "lastSeq", …) VALUES ($device, 0, …) ON CONFLICT
+   ("deviceId") DO NOTHING`. This makes the first-ever creation race-free.
+2. `UPDATE "ActivityGapCounter" SET "lastSeq" = $seq, "lastDeltas" = $deltas, "droppedUrl" =
+   "droppedUrl" + $du, … WHERE "deviceId" = $device AND "lastSeq" < $seq RETURNING "lastSeq"`.
+   - One row returned means `applied`. No row means `duplicate`, and a read of the row then decides the
+     mismatch log.
+   - Postgres holds the row lock until commit and re-checks `"lastSeq" < $seq` against the committed row
+     (READ COMMITTED). The loser of a race sees the winner's `lastSeq` and updates nothing.
 
 How a parent sees a confirmed gap is a separate UI task and is not part of this ADR.
 
@@ -201,7 +246,17 @@ is above zero:
 - Unpairing or re-pairing deletes the old enrollment's outstanding batch and counters with its rows. They
   cannot be attributed to the new device row, so the server is not told. A re-pair creates a new `Device`
   row (#1409).
-- Consent withdrawal deletes them too. The server refuses all collection after withdrawal.
+- Consent withdrawal deletes the outstanding batch and the live counters, but **keeps `nextSeq`**. The
+  server refuses all collection after withdrawal.
+  - After consent is restored on the same device, the next batch uses the kept `nextSeq`. That is always
+    above any `lastSeq` the server holds, because `nextSeq` moved past every batch ever minted. So a fresh
+    delta is never mistaken for a duplicate.
+  - The reply to the last batch before withdrawal may have been lost after the server applied it. The
+    server then holds `lastSeq = n`, and the phone's next batch is `n + 1`, which is applied.
+  - The request may instead never have reached the server. The server then holds `lastSeq = n − 1`, and
+    `n + 1` is applied with the gap log. The purged batch `n` is lost by design, because withdrawal ends
+    collection.
+  - If an erasure deleted the server row, it is recreated at `lastSeq = 0`, and the next batch is applied.
 
 ### 8. Client settlement
 
@@ -220,19 +275,28 @@ Each flush records `(enrollmentKey, consentEpoch, submittedIds, counterSeq)` bef
 
 | Record | Where | Holds | Kept for | Removed by |
 |---|---|---|---|---|
-| `ActivityEventReceipt` | server | `deviceId`, `eventId`, outcome, `storedTs`, `createdAt` (no payload) | **8 days** from `createdAt` | an hourly job, in batches; deleting the device or erasing the child |
+| `ActivityEventReceipt` | server | `deviceId`, `eventId`, outcome, discard reason, `storedTs` (stored only), `createdAt` (no payload) | **8 days** from `createdAt` | an hourly job, in batches; deleting the device or erasing the child |
 | `ActivityGapCounter` | server | one row per device: `lastSeq`, last deltas, totals, `updatedAt` | the life of the device row | deleting the device or erasing the child |
 | Queue rows | phone | event and minimal payload | **7 days − 60 s** from `occurredAtMs` | settlement, expiry, eviction or purge |
 | Outstanding counter batch | phone | `seq` and four deltas | until it is acknowledged | acknowledgement, unpairing or consent withdrawal |
+| `nextSeq` | phone | one integer per enrollment | the life of the enrollment | unpairing or re-pairing only (not consent withdrawal) |
 
-Why 8 days is enough:
+Why 8 days is enough. The argument rests on the **server's** clock and the immutable `ts`, so a phone
+clock change cannot defeat it:
 
-- A phone can retry an event only until `occurredAtMs + 7d − 60s`.
-- The server stores it no earlier than `occurredAtMs − 5 min` (the skew bound).
-- So a receipt is created at most 7 days and about 4 minutes before the phone's last possible retry. Eight
-  days covers that, plus the backoff and a day of margin.
-- A replay that arrives after its receipt has expired also falls outside the seven-day `stale` rule, so it
-  is discarded rather than stored twice.
+- A stored event satisfies `ts ≤ S + 5 min`, where `S` is the server time of the receipt (§6.5; `ts` is
+  never clamped).
+- The receipt lives until at least `S + 8d`. Any replay at server time `R` while it lives returns the
+  original outcome.
+- A replay at `R > S + 8d` finds no receipt, but its age is `R − ts > 8d − 5 min = 7d 23h 55m`. That is
+  more than 7 days, so it is `discarded`/`stale` and never stored a second time.
+- This holds whatever the phone's clock does. A rolled-back clock can make the phone keep retrying, but
+  each such retry is stale.
+- A discarded receipt that expires is harmless too. A replay is judged afresh, and a policy discard can
+  only be discarded again or turn stale.
+- For a phone with a steady clock, the window is also comfortable. Its last send is by
+  `occurredAt + 7d − 60s`, which is at most about `S + 7d` (with `S ≥` the real occurrence time). That
+  leaves about a day of margin on the 8-day receipt.
 
 The counter receipt needs no time bound. There is one row per device, and the phone never has more than
 one outstanding batch.
@@ -267,13 +331,18 @@ one outstanding batch.
 
 ## Consequences
 
-- Android visits and lock periods survive outages of up to seven days. A longer outage, or more than
-  2,000 URL or 500 lock rows, still loses data, but the loss is now counted and reported as a gap.
+- Android visits and lock periods survive an outage only while two conditions hold:
+  - each event is younger than `7d − 60s` on the phone's clock when it is finally sent, and the server
+    still sees it as no more than 7 days old and no more than 5 minutes in the future;
+  - fewer than 2,000 URL rows and 500 lock rows pile up.
+
+  Anything beyond those limits is expired, evicted or discarded. The phone counts expiry and eviction as a
+  gap and reports it. The server knows its own `stale` and `future` discards.
 - The server gains two tables, an hourly cleanup job and a v2 route. Windows and older Android clients
   stay on v1 with its existing non-idempotent retry.
-- **Accepted residual.** A phone whose clock was moved back by more than a day, combined with a lost reply
-  and a retry more than 8 days after the first store, could store one event twice. This needs a clock
-  change and a long outage together. The server's seven-day `stale` rule limits it.
+- No double-store residual remains. Revision 1 accepted one for clock rollback, but §9 now shows a replay
+  after receipt expiry is always stale. The cost is that a phone clock more than 5 minutes fast loses its
+  v2 events (`future`) instead of having them re-dated.
 - No production cutover may count on Android activity surviving a fence until both sides are live.
 
 ## Evidence required (fixtures)
@@ -321,3 +390,31 @@ Server contract:
 16. A receipt kept 8 days answers a replay at 7 days 23 hours. A replay after the receipt has expired is
     `discarded`/`stale`.
 17. A missing or invalid `eventId`, or a body with no events and no counters, gets 400 and writes nothing.
+
+Added in revision 2:
+
+18. **Timestamp bounds.** For each case the receipt and the raw row must match:
+    - `ts = now + 5 min` is stored with exactly that `ts`;
+    - `ts = now + 5 min + 1 ms` is `discarded`/`future`;
+    - `ts = now − 7d` is stored;
+    - `ts = now − 7d − 1 ms` is `stale`.
+    A mutant that clamps fails.
+19. **Expiry checked again before a send.** A row that expires during a backoff is not sent on the retry.
+    It is counted as expired. A mutant that checks only at the start of a worker pass fails.
+20. **Replay of a discarded ID.** The reply is `discarded` with the original reason and no `storedTs`,
+    even after the site-name policy has changed.
+21. **A `retry` leaves no receipt.** The same ID in a later request is judged afresh and can be stored.
+    A transaction failure after the receipt insert leaves no receipt.
+22. **Concurrent counters.** Two to eight parallel counters-only requests with the same `seq` against
+    both a missing and an existing `ActivityGapCounter` row: exactly one `applied`, and the totals rise
+    once. A read-then-add mutant fails.
+23. **Sequence across consent.**
+    - With `lastSeq = 2` on the server and a re-grant on the phone, the next batch is `3` (never `1`), and
+      it is applied.
+    - Variant: the reply to batch `2` was lost before the withdrawal. Batch `3` is applied, and the
+      purged batch is not re-sent.
+    - Variant: the request for batch `2` never arrived. Batch `3` is applied with the gap log.
+24. **WorkManager.**
+    - With the periodic backstop registered and idle, an immediate trigger still runs a drain at once.
+    - Triggers fired while a drain runs are chained, never run in parallel; the mutex proves this.
+    - A trigger fired during a drain's last check is not lost.
