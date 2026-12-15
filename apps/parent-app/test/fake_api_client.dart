@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -49,7 +50,9 @@ typedef FakeRoute = Object? Function(RecordedRequest request);
 /// Network-free [ApiClient]: the Dio interceptor short-circuits every request
 /// against a route table keyed `'METHOD /path'` and records it in [requests].
 class FakeApiClient extends ApiClient {
-  FakeApiClient(Map<String, FakeRoute> routes) : _routes = Map.of(routes);
+  FakeApiClient(Map<String, FakeRoute> routes, {SessionTokenStore? tokenStore})
+      : _routes = Map.of(routes),
+        super(sessionTokenStore: tokenStore);
 
   final Map<String, FakeRoute> _routes;
   final List<RecordedRequest> requests = [];

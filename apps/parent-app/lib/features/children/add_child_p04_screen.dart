@@ -6,6 +6,7 @@ import '../onboarding/setup_routine_screen.dart';
 import '../pairing/pair_qr_screen.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
+import '../../core/session_scope.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
@@ -56,7 +57,13 @@ class AddChildP04Screen extends ConsumerWidget {
           // #1290: a child added from the dashboard gets the same "Daily routine" step as the first
           // one; it replaces this screen.
           onCreated: (childId) async {
-            await setSetupRoutineOwed(childId, true);
+            final store = ref.read(sessionScopeControllerProvider).tokenStore;
+            await setSetupRoutineOwed(
+              childId,
+              true,
+              tokenStore: store,
+              generation: store.generation,
+            );
             if (!context.mounted) return;
             Navigator.of(context).pushReplacement(
               addChildRoutineThenPairingRoute(childId, pairing: pairing),

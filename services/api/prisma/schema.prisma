@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Family {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   name      String
   region    String
   /// ADR-0017/ADR-0020: IANA zone that decides when the family's digest is "evening". Backfilled to UTC
@@ -97,7 +97,7 @@ model DigestSend {
 }
 
 model Parent {
-  id           String          @id @default(uuid())
+  id           String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId     String
   email        String          @unique
   passwordHash String
@@ -129,7 +129,7 @@ model Parent {
   createdAt    DateTime        @default(now())
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?
-  family       Family          @relation(fields: [familyId], references: [id])
+  family       Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
@@ -297,13 +297,13 @@ model ParentPushToken {
 }
 
 model Child {
-  id          String          @id @default(uuid())
+  id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
   birthYear   Int
   avatarUrl   String?
   createdAt   DateTime        @default(now())
-  family      Family          @relation(fields: [familyId], references: [id])
+  family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   devices     Device[]
   ruleSet     RuleSet?
   locations   LocationPing[]
@@ -347,7 +347,7 @@ model PairingDecision {
 }
 
 model Device {
-  id          String         @id @default(uuid())
+  id          String         @id @default(dbgenerated("gen_random_uuid()"))
   childId     String
   platform    String
   model       String
@@ -432,7 +432,7 @@ model Device {
   previousClientVersion String?
   previousClientBuild   Int?
   clientBuilds DeviceClientBuild[]
-  child      Child          @relation(fields: [childId], references: [id])
+  child      Child          @relation(fields: [childId], references: [id], onDelete: Cascade)
   locations  LocationPing[]
   alerts     Alert[]
   commands   DeviceCommand[]
@@ -503,7 +503,7 @@ model ChildInternetOperation {
 }
 
 model RuleSet {
-  id                  String   @id @default(uuid())
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
   childId             String   @unique
   dailyLimitMinutes   Int      @default(180)
   weekendLimitMinutes Int      @default(300)
@@ -535,7 +535,7 @@ model RuleSet {
   /// yet" is a fact rather than a guess.
   rulesVersion        Int      @default(1)
   updatedAt           DateTime @updatedAt
-  child               Child    @relation(fields: [childId], references: [id])
+  child               Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
 }
 
 model ActivityEvent {
@@ -798,20 +798,20 @@ model InstallRequest {
 }
 
 model LocationPing {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   childId   String
   deviceId  String
   lat       Float
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
-  child     Child    @relation(fields: [childId], references: [id])
-  device    Device   @relation(fields: [deviceId], references: [id])
+  child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
 }
 
 model Geofence {
-  id            String  @id @default(uuid())
+  id            String  @id @default(dbgenerated("gen_random_uuid()"))
   childId       String
   label         String
   lat           Float
@@ -820,14 +820,14 @@ model Geofence {
   notifyOnEnter Boolean @default(true)
   notifyOnExit  Boolean @default(true)
   routineId     String?
-  child         Child   @relation(fields: [childId], references: [id])
+  child         Child   @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([childId])
 }
 
 model Alert {
-  id           String   @id @default(uuid())
+  id           String   @id @default(dbgenerated("gen_random_uuid()"))
   /// Nullable for family-level alerts (e.g. #1129 `child_deleted`) that must outlive a deleted child row.
   childId      String?
   /// Denormalised family owner so family-level alerts remain family-scoped when `childId` is null.
@@ -851,7 +851,7 @@ model Alert {
   acknowledged Boolean  @default(false)
   /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
   heldDuringSetup Boolean @default(false)
-  child        Child?   @relation(fields: [childId], references: [id])
+  child        Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
   family       Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
@@ -925,7 +925,7 @@ model ParentConsentEvent {
 }
 
 model ConsentRecord {
-  id                String   @id @default(uuid())
+  id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
   parentId          String
   method            String
@@ -934,8 +934,8 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
-  child             Child    @relation(fields: [childId], references: [id])
-  parent            Parent   @relation(fields: [parentId], references: [id])
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
 }

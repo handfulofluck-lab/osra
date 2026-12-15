@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/core/bounded_refetch.dart';
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -29,7 +30,11 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({'jwt': 'fixture-session'});
-    SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      'server_url': 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
     notificationTapController.clear();
     hasNewConcern = false;
     Map<String, String> concern(String id, String contact) => {
@@ -63,7 +68,7 @@ void main() {
       child: const FamilyShieldApp(),
     ));
     await tester.pumpAndSettle();
-    router.go(socialRoute);
+    container.read(routerProvider).go(socialRoute);
     await tester.pumpAndSettle();
     expect(find.text('First sender'), findsOneWidget);
     expect(find.text('Recent sender'), findsNothing);
@@ -136,16 +141,94 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('opening a generic notification clears the stale concerns cache',
+  testWidgets(
+      'an unbound generic notification keeps the current screen and independently refreshes concerns',
       (tester) async {
     await openSocial(tester);
+    var tapSignals = 0;
+    void onTap() => tapSignals++;
+    notificationTapController.addListener(onTap);
+    addTearDown(() => notificationTapController.removeListener(onTap));
+    final requestsBefore = api.calls('GET', '/v1/social/events').length;
     await handleFcmNotificationTap(const {'w': '1'},
         fetchAlerts: () async => []);
+    expect(tapSignals, 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/alerts');
-    router.go(socialRoute);
-    await tester.pumpAndSettle();
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        socialRoute);
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        isNot('/alerts'));
+    expect(
+        api.calls('GET', '/v1/social/events'), hasLength(requestsBefore + 1));
     expect(find.text('Recent sender'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a cold unbound native tap leaves the ordinary dashboard and independently refreshes the feed',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const FamilyShieldApp(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    final feed =
+        container.listen(alertsProvider(const AlertFilter()), (_, __) {});
+    addTearDown(feed.close);
+    await tester.pumpAndSettle();
+    final requestsBefore = api.calls('GET', '/v1/alerts').length;
+    final messages = StreamController<Map<String, dynamic>>();
+    final subscription = await enablePushAlerts<Map<String, dynamic>>(
+      ensureFirebaseInitialized: () async {},
+      registerBackgroundHandler: () {},
+      configureForegroundPresentation: () async {},
+      foregroundMessages: messages.stream,
+      openedMessageData: const Stream.empty(),
+      readInitialMessageData: () async => const {'w': '1'},
+      isApplePlatform: true,
+      fetchAlertsForTap: () async => [],
+      runWake: () async => WakeOutcome.nothingNew,
+    );
+    addTearDown(() async {
+      await subscription?.cancel();
+      await messages.close();
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(
+        container
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        '/');
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(api.calls('GET', '/v1/alerts'), hasLength(requestsBefore + 1));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('a social realtime alert refreshes only the matching child',

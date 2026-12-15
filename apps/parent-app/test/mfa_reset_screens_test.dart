@@ -464,6 +464,7 @@ void main() {
   group('Restart path: the waiting screen re-reads the server (gap 1)', () {
     void storeRequest({String id = 'req-1', String email = 'qa@osratech.com'}) =>
         FlutterSecureStorage.setMockInitialValues({
+          MfaResetStore.recordKey: jsonEncode({'requestId': id, 'email': email}),
           MfaResetStore.requestIdKey: id,
           MfaResetStore.emailKey: email,
         });
@@ -938,7 +939,11 @@ void main() {
 
     testWidgets('a crafted link cannot name the requester or hide Approve', (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: true,
+        'server_url': 'http://testserver',
+        'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      });
       final api = FakeApiClient(resetRoutes(
         pending: (_) => {
           'requests': [pendingRequest(requestId: 'req-9', name: 'Fatima', role: 'co-parent')],
@@ -953,6 +958,8 @@ void main() {
       }
       expect(find.byType(DashboardScreen), findsOneWidget);
 
+      final router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
       router.go('/mfa/reset/approve'
           '?requestId=req-9&name=Mallory&role=owner&state=witness_passed'
           '&windowEndsAt=${windowEnd.toIso8601String()}');
@@ -1163,8 +1170,7 @@ void main() {
 
     testWidgets('the mailbox grace line renders in Arabic after the link expires', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       final api = FakeApiClient(resetRoutes(
         status: (_) => statusPayload(
@@ -1244,8 +1250,7 @@ void main() {
 
     testWidgets('resume prompt', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       expect(find.text('متابعة إعادة التعيين'), findsOneWidget);
@@ -1256,8 +1261,7 @@ void main() {
 
     testWidgets('resumed witness stage', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       await tester.enterText(find.byKey(const ValueKey('mfaResetResumePassword')), 'good-password');
@@ -1271,8 +1275,7 @@ void main() {
 
     testWidgets('terminal copy', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1312,8 +1315,7 @@ void main() {
 
     testWidgets('deadline passed', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1338,8 +1340,7 @@ void main() {
 
     testWidgets('co-parent only witness', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
