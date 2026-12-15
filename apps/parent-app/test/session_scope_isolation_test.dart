@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:familyshield_parent/app.dart';
+import 'package:familyshield_parent/app_messenger.dart';
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -196,7 +198,9 @@ void main() {
     });
   }
 
-  testWidgets('server change clears account state and preserves device preferences', (tester) async {
+  testWidgets(
+      'server change clears account state and preserves device preferences',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       kServerUrlKey: 'http://testserver',
       'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
@@ -208,7 +212,7 @@ void main() {
     final api = FakeApiClient(standardRoutes());
     var cancellations = 0;
     await tester.pumpWidget(SessionScope(
-        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         sessionNotificationCleanupProvider.overrideWithValue(() async {
@@ -218,8 +222,8 @@ void main() {
       child: const SizedBox.shrink(),
     ));
     await flush(tester);
-    final container = ProviderScope.containerOf(
-        tester.element(find.byType(SizedBox).first));
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(SizedBox).first));
     notificationTapController.recordTap('account-a-alert');
     final changed = container
         .read(serverUrlProvider.notifier)
@@ -238,7 +242,9 @@ void main() {
     expect(cancellations, 1);
   });
 
-  testWidgets('process recreation between sign-out and B sign-in clears A state', (tester) async {
+  testWidgets(
+      'process recreation between sign-out and B sign-in clears A state',
+      (tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'jwt': 'token-b',
       'refresh': 'refresh-b',
@@ -257,7 +263,7 @@ void main() {
     });
     late ProviderContainer container;
     await tester.pumpWidget(SessionScope(
-        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: Consumer(builder: (context, ref, _) {
         container = ProviderScope.containerOf(context);
@@ -297,7 +303,7 @@ void main() {
       'POST /v1/auth/logout': (_) => {'ok': true},
     });
     await tester.pumpWidget(SessionScope(
-        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         wsProvider.overrideWith((ref) async => null),
@@ -345,13 +351,223 @@ void main() {
   });
 
   testWidgets(
+      'cold 401 then different-account sign-in clears A notification state before replacing the root',
+      (tester) async {
+    // Mutant: advancing the generation from the !state.isAuthenticated branch
+    // without clearing taps, closing Undo snackbars, and cancelling OS alerts.
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'stale-a-token'});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
+    var authenticated = false;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'POST /v1/auth/login': (_) => {
+            'token': 'token-b',
+            'refreshToken': 'refresh-b',
+          },
+      'GET /v1/family/me': (_) =>
+          authenticated ? emptyFamilyB() : FakeHttpError(401),
+    });
+    var cancellations = 0;
+    final cancellationStarted = Completer<void>();
+    final finishCancellation = Completer<void>();
+    await tester.pumpWidget(SessionScope(
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+          if (!cancellationStarted.isCompleted) cancellationStarted.complete();
+          await finishCancellation.future;
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: const FamilyShieldApp(),
+    ));
+    await flush(tester);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    ProviderContainer currentContainer() =>
+        ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)));
+    final containerA = currentContainer();
+    final statesA = <AuthState>[];
+    containerA.listen(authProvider, (_, next) => statesA.add(next));
+
+    await notificationTapController.recordLocalTap(
+      'v1:0:account-a-gen0-alert',
+      fetchAlerts: () async => [
+        Alert.fromJson(alertJson('account-a-gen0-alert', 'warning', 'sos',
+            'Account A alert', DateTime.utc(2026, 12, 15))),
+      ],
+    );
+    showUndoSnackBar(
+      appMessengerKey.currentState!,
+      message: 'Account A undo',
+      undoLabel: 'Undo',
+      onUndo: () {},
+    );
+    await tester.pump();
+    expect(find.text('Account A undo'), findsOneWidget);
+
+    authenticated = true;
+    final loginB = containerA
+        .read(authProvider.notifier)
+        .login('b@example.test', 'good-password');
+    for (var i = 0; i < 20 && !cancellationStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await cancellationStarted.future;
+    expect(cancellations, 1);
+    expect(api.sessionTokenStore.generation, 0,
+        reason: 'OS cancellation must finish before generation advancement');
+    expect(identical(currentContainer(), containerA), isTrue);
+    finishCancellation.complete();
+    await loginB;
+    await flush(tester);
+
+    expect(cancellations, greaterThan(0));
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(find.text('Account A undo'), findsNothing);
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(currentContainer().read(authProvider).parent?.id, 'parent-b');
+    expect(identical(currentContainer(), containerA), isFalse);
+    expect(statesA.where((state) => state.parent?.id == 'parent-b'), isEmpty,
+        reason: 'B must bootstrap in the replacement container, not A');
+  });
+
+  testWidgets(
+      'authenticated A discovering B cleans up without publishing B inside A',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
+    var accountB = false;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) =>
+          accountB ? emptyFamilyB() : familyMeTwoChildren(),
+    });
+    var cancellations = 0;
+    await tester.pumpWidget(SessionScope(
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: const FamilyShieldApp(),
+    ));
+    await flush(tester);
+    ProviderContainer currentContainer() =>
+        ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)));
+    final loginA = currentContainer()
+        .read(authProvider.notifier)
+        .login('a@example.test', 'good-password');
+    await flush(tester);
+    await loginA;
+    await flush(tester);
+    final containerA = currentContainer();
+    final statesA = <AuthState>[];
+    containerA.listen(authProvider, (_, next) => statesA.add(next));
+    await notificationTapController.recordLocalTap(
+      'v1:0:account-a-gen0-alert',
+      fetchAlerts: () async => [
+        Alert.fromJson(alertJson('account-a-gen0-alert', 'warning', 'sos',
+            'Account A alert', DateTime.utc(2026, 12, 15))),
+      ],
+    );
+
+    accountB = true;
+    final bootstrapB = containerA.read(authProvider.notifier).bootstrap();
+    await flush(tester);
+    await bootstrapB;
+    await flush(tester);
+
+    expect(cancellations, greaterThan(0));
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(currentContainer().read(authProvider).parent?.id, 'parent-b');
+    expect(identical(currentContainer(), containerA), isFalse);
+    expect(statesA.where((state) => state.parent?.id == 'parent-b'), isEmpty,
+        reason: 'B must bootstrap in the replacement container, not A');
+  });
+
+  testWidgets(
+      'cold 401 then same-account sign-in continues its queued local tap',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'stale-a-token'});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+    });
+    var authenticated = false;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) =>
+          authenticated ? familyMeTwoChildren() : FakeHttpError(401),
+    });
+    var cancellations = 0;
+    await tester.pumpWidget(SessionScope(
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          cancellations++;
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: const FamilyShieldApp(),
+    ));
+    await flush(tester);
+    final containerA =
+        ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)));
+    await notificationTapController.recordLocalTap(
+      'v1:0:account-a-gen0-alert',
+      fetchAlerts: () async => [
+        Alert.fromJson(alertJson('account-a-gen0-alert', 'warning', 'sos',
+            'Account A alert', DateTime.utc(2026, 12, 15))),
+      ],
+    );
+
+    authenticated = true;
+    final loginA = containerA
+        .read(authProvider.notifier)
+        .login('a@example.test', 'good-password');
+    await flush(tester);
+    await loginA;
+    await flush(tester);
+
+    expect(cancellations, 0);
+    expect(
+        identical(
+            ProviderScope.containerOf(
+                tester.element(find.byType(FamilyShieldApp))),
+            containerA),
+        isTrue);
+    expect(
+        containerA
+            .read(routerProvider)
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .path,
+        '/alerts/account-a-gen0-alert');
+  });
+
+  testWidgets(
       'same-account bootstrap and token adoption retain the provider scope',
       (tester) async {
     final api = FakeApiClient(standardRoutes());
     late ProviderContainer container;
     var cancellations = 0;
     await tester.pumpWidget(SessionScope(
-        controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
         sessionNotificationCleanupProvider.overrideWithValue(() async {

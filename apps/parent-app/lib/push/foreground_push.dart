@@ -44,93 +44,23 @@ bool isGenericAlertWakeData(
 }) =>
     data['w']?.toString().trim() == '1' || hasNotificationPayload;
 
-/// #1028: Synchronously routes a tap on a native FCM/APNs notification into
-/// [NotificationTapController]. Without an authenticated alert snapshot, both
-/// an explicit `alertId` and the generic wake payload (`{ w: "1" }`) can only
-/// route to `/alerts`; [handleFcmNotificationTap] validates detail routes.
+/// Server FCM/APNs payloads are unbound until the server adds a session-bound
+/// routing contract. Open normally and refresh independently; never navigate.
 void recordFcmNotificationTap(
   Map<String, dynamic> data, [
   NotificationTapController? controller,
   bool hasNotificationPayload = false,
 ]) {
-  final target = controller ?? notificationTapController;
-  final alertId = data['alertId']?.toString().trim();
-  if (alertId != null && alertId.isNotEmpty) {
-    target.recordAlertsFeedTap();
-    return;
-  }
-  if (isGenericAlertWakeData(data,
-      hasNotificationPayload: hasNotificationPayload)) {
-    target.recordAlertsFeedTap();
-  }
+  (controller ?? notificationTapController).recordUnboundTap();
 }
 
-/// #1028: Resolves a native FCM/APNs notification tap against the authenticated
-/// alerts feed when the shipping server wake payload (`{ w: "1" }`) carries no
-/// `alertId`:
-/// - If `data['alertId']` is present in a non-null authenticated alert snapshot,
-///   routes to `/alerts/:id`.
-/// - Otherwise, fetches `/v1/alerts` with the stored session; if there is
-///   exactly one unacknowledged alert, routes to `/alerts/:id`.
-/// - If unauthenticated, errored, empty, or ambiguous (2+ unacknowledged alerts),
-///   routes to `/alerts` so the parent can select the right card. An explicit
-///   alert ID absent from a valid snapshot is rejected without a destination.
 Future<void> handleFcmNotificationTap(
   Map<String, dynamic> data, {
   bool hasNotificationPayload = false,
   NotificationTapController? controller,
   Future<List<Alert>?> Function()? fetchAlerts,
 }) async {
-  final target = controller ?? notificationTapController;
-  final epoch = target.epoch;
-  final alertId = data['alertId']?.toString().trim();
-  if (alertId != null && alertId.isNotEmpty) {
-    try {
-      final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
-      if (target.epoch != epoch) return;
-      if (alerts == null) {
-        target.recordAlertsFeedTap();
-        return;
-      }
-      if (!alerts.any((alert) => alert.id == alertId)) return;
-    } catch (_) {
-      if (target.epoch == epoch) target.recordAlertsFeedTap();
-      return;
-    }
-    target.recordTap(alertId);
-    return;
-  }
-  if (!isGenericAlertWakeData(data,
-      hasNotificationPayload: hasNotificationPayload)) {
-    return;
-  }
-  try {
-    final alerts = await (fetchAlerts ?? _defaultFetchAlertsForTap)();
-    if (target.epoch != epoch) return;
-    if (alerts != null) {
-      final unacked =
-          alerts.where((a) => !a.acknowledged).toList(growable: false);
-      if (unacked.length == 1) {
-        target.recordTap(unacked.single.id);
-        return;
-      }
-    }
-  } catch (_) {
-    // Fall back to the alerts list on any network/auth error.
-  }
-  if (target.epoch != epoch) return;
-  target.recordAlertsFeedTap();
-}
-
-Future<List<Alert>?> _defaultFetchAlertsForTap() async {
-  final wake = await buildWake();
-  final jwt = await wake.readJwt();
-  if (jwt == null || jwt.isEmpty) return null;
-  final res = await wake.fetchAlerts(jwt);
-  return switch (res) {
-    AlertFetchOk(:final alerts) => alerts,
-    _ => null,
-  };
+  (controller ?? notificationTapController).recordUnboundTap();
 }
 
 /// #1028: Coordinates foreground FCM wakes through the exact same
@@ -289,9 +219,8 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     nativePresentationEnabled = false;
   }
 
-  // #1028: Route taps on native APNs/FCM banners into NotificationTapController.
-  // Supports both explicit `alertId` and the shipping generic wake (`{ w: "1" }`),
-  // resolving a single unacknowledged alert to `/alerts/:id` or falling back to `/alerts`.
+  // Native APNs/FCM taps are unbound: they refresh account data without adding
+  // an alert destination. Only app-posted local notifications may route.
   if (openedMessageData != null) {
     openedMessageData.listen(
       (data) => unawaited(handleFcmNotificationTap(

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
+import 'package:familyshield_parent/providers/server_provider.dart';
 
 /// Answers requests from a callback instead of a socket. Dio still runs its
 /// interceptor chain, which is what these tests are about.
@@ -51,6 +52,11 @@ class _GatedTokenStore extends SessionTokenStore {
     }
     return super.readAccess(generation);
   }
+}
+
+class _ClearRefusingTokenStore extends SessionTokenStore {
+  @override
+  Future<bool> clear(int generation) async => false;
 }
 
 class _GenerationWriteFaults {
@@ -671,6 +677,126 @@ void main() {
       expect(await store.writeSession(1, 'token-b', 'refresh-b'), isTrue);
       expect(await store.readAccess(1), 'token-b');
       expect(await store.readRefresh(1), 'refresh-b');
+    });
+
+    test('legacy credentials upgrade to a tagged generation-zero pair',
+        () async {
+      // Mutant: rejecting the legacy fallback at generation zero strands an
+      // existing install instead of migrating it to the tagged pair.
+      const storage = FlutterSecureStorage();
+      final store = SessionTokenStore();
+
+      expect(await store.readAccess(0), 'old-token');
+      expect(await store.readRefresh(0), 'refresh-1');
+      expect(await store.writeSession(0, 'upgraded-token', null), isTrue);
+
+      final raw = await storage.read(key: 'parent_session_pair_v1');
+      final pair = jsonDecode(raw!) as Map<String, dynamic>;
+      expect(pair, {
+        'generation': 0,
+        'access': 'upgraded-token',
+        'refresh': 'refresh-1',
+      });
+      expect(await store.readAccess(0), 'upgraded-token');
+      expect(await store.readRefresh(0), 'refresh-1');
+    });
+
+    test('legacy credentials are never read after a generation advance',
+        () async {
+      // Mutant: retain the unconditional jwt/refresh fallback; generation one
+      // resurrects account A after the durable pair was removed.
+      final store = SessionTokenStore(preferences: _MemoryPreferences());
+      expect(await store.readAccess(0), 'old-token');
+      await store.advanceGeneration();
+
+      expect(await store.readAccess(1), isNull);
+      expect(await store.readRefresh(1), isNull);
+    });
+
+    test('a server switch clears A credentials before any request to B',
+        () async {
+      // Mutant: leave the legacy mirrors in secure storage; the real Dio
+      // interceptor sends A's jwt to B after the root advances.
+      const serverA = 'http://server-a';
+      const serverB = 'http://server-b';
+      FlutterSecureStorage.setMockInitialValues(
+          {'jwt': 'token-a', 'refresh': 'refresh-a'});
+      SharedPreferences.setMockInitialValues({
+        kServerUrlKey: serverA,
+        'parent_last_session_identity_v1': '$serverA|parent-a|fam-a',
+      });
+      final adapter = _FakeAdapter(
+          (_) => jsonBody(200, {'family': null, 'children': <dynamic>[]}));
+      final client = clientWith(adapter);
+      final controller =
+          SessionScopeController(tokenStore: client.sessionTokenStore);
+      final notifier = ServerUrlNotifier(
+        client,
+        builtIn: '',
+        sessionScope: controller,
+        cancelNotifications: () async {},
+      );
+      await notifier.ensureApplied();
+
+      await notifier.setServerUrl(serverB);
+      await client.raw.get('/v1/family/me');
+
+      final requestsToB =
+          adapter.calls.where((request) => request.baseUrl == serverB).toList();
+      expect(requestsToB, isNotEmpty);
+      for (final request in requestsToB) {
+        expect(request.headers['Authorization'], isNot('Bearer token-a'));
+        final data = request.data;
+        if (data is Map) {
+          expect(data['refreshToken'], isNot('refresh-a'));
+        }
+      }
+      expect(adapter.callsTo('/v1/auth/token/refresh'), isEmpty);
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), isNull);
+      expect(await const FlutterSecureStorage().read(key: 'refresh'), isNull);
+      final raw = await const FlutterSecureStorage()
+          .read(key: 'parent_session_pair_v1');
+      final pair = jsonDecode(raw!) as Map<String, dynamic>;
+      expect(pair['access'], isNull);
+      expect(pair['refresh'], isNull);
+      expect(controller.generation, 1);
+      notifier.dispose();
+      controller.dispose();
+    });
+
+    test('a server switch refuses to advance when credential clearing fails',
+        () async {
+      // Mutant: ignore clear's result or leave the durable URL on B; a later
+      // restart pairs A's retained credentials with B.
+      const serverA = 'http://server-a';
+      const serverB = 'http://server-b';
+      SharedPreferences.setMockInitialValues({
+        kServerUrlKey: serverA,
+        'parent_last_session_identity_v1': '$serverA|parent-a|fam-a',
+      });
+      final store = _ClearRefusingTokenStore();
+      final client =
+          clientWith(_FakeAdapter((_) => jsonBody(200, {})), store: store);
+      final controller = SessionScopeController(tokenStore: store);
+      final notifier = ServerUrlNotifier(
+        client,
+        builtIn: '',
+        sessionScope: controller,
+        cancelNotifications: () async {},
+      );
+      await notifier.ensureApplied();
+
+      await expectLater(notifier.setServerUrl(serverB), throwsStateError);
+
+      expect(notifier.state, serverA);
+      expect(client.raw.options.baseUrl, serverA);
+      expect(controller.generation, 0);
+      expect(await store.readAccess(0), 'old-token');
+      expect(await store.readRefresh(0), 'refresh-1');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kServerUrlKey), serverA);
+      notifier.dispose();
+      controller.dispose();
     });
 
     test('stale session adoption cannot write either token field', () async {

@@ -167,6 +167,22 @@ class ServerUrlNotifier extends StateNotifier<String> {
       throw StateError('server_url_read_back_failed');
     }
     if (changed) {
+      try {
+        final cleared = await _api.sessionTokenStore.clear(generation);
+        if (!current()) return;
+        if (!cleared) throw StateError('server_session_clear_failed');
+      } catch (_) {
+        if (current()) {
+          if (!await prefs.setString(kServerUrlKey, state)) {
+            throw StateError('server_url_rollback_failed');
+          }
+          await prefs.reload();
+          if (prefs.getString(kServerUrlKey) != state) {
+            throw StateError('server_url_rollback_failed');
+          }
+        }
+        rethrow;
+      }
       notificationTapController.clear();
       unawaited(_cancelNotifications());
     }

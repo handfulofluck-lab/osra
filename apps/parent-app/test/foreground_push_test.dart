@@ -85,6 +85,14 @@ class _GatedGenerationReadStore extends InMemorySharedPreferencesStore {
 VisibleAlert _toVisible(Alert a) => VisibleAlert(
     alertId: a.id, title: 'title:${a.category}', body: 'generic:${a.id}');
 
+class _UnboundFcmCase {
+  const _UnboundFcmCase(this.name, this.data, this.fetchAlerts);
+
+  final String name;
+  final Map<String, dynamic> data;
+  final Future<List<Alert>?> Function() fetchAlerts;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -438,48 +446,107 @@ void main() {
       expect(wakeCalls, 1);
     });
 
-    test(
-        'tapping a native APNs/FCM notification routes alertId to NotificationTapController',
-        () async {
-      // Mutant: omitting onMessageOpenedApp / getInitialMessage leaves native banner taps unopened.
-      final tapController = NotificationTapController();
-      final openedController = StreamController<Map<String, dynamic>>();
-      final fgController = StreamController<String>();
-      addTearDown(() async {
-        await openedController.close();
-        await fgController.close();
-      });
+    final unboundFcmCases = <_UnboundFcmCase>[
+      _UnboundFcmCase(
+        'server alert id present in the snapshot',
+        const {'alertId': 'alert-a'},
+        () async => [_alert('alert-a')],
+      ),
+      _UnboundFcmCase(
+        'server alert id absent from the snapshot',
+        const {'alertId': 'alert-a'},
+        () async => [_alert('alert-b')],
+      ),
+      _UnboundFcmCase(
+        'generic server wake with one unacknowledged alert',
+        const {'w': '1'},
+        () async => [_alert('only-unacked-1')],
+      ),
+      _UnboundFcmCase(
+        'malformed or old native payload',
+        const {'payload': 'v1:1:alert-a'},
+        () async => [_alert('alert-a')],
+      ),
+      _UnboundFcmCase(
+        'null account snapshot',
+        const {'alertId': 'alert-a'},
+        () async => null,
+      ),
+      _UnboundFcmCase(
+        'account snapshot reader error',
+        const {'alertId': 'alert-a'},
+        () async => throw StateError('unauthorized'),
+      ),
+    ];
 
-      final sub = await enablePushAlerts<String>(
-        ensureFirebaseInitialized: () async {},
-        registerBackgroundHandler: () {},
-        configureForegroundPresentation: () async {},
-        foregroundMessages: fgController.stream,
-        openedMessageData: openedController.stream,
-        readInitialMessageData: () async => null,
-        isApplePlatform: true,
-        hasNotificationPayload: (_) => true,
-        extractData: (_) => const {'alertId': 'alert-ios-fg'},
-        markAlertIdShown: (_) async {},
-        tapController: tapController,
-        fetchAlertsForTap: () async => [_alert('alert-ios-tap-1')],
-        runWake: () async => WakeOutcome.nothingNew,
-      );
-      addTearDown(() async => sub?.cancel());
+    for (final cold in [false, true]) {
+      for (final fixture in unboundFcmCases) {
+        test(
+            '${cold ? 'cold' : 'warm'} ${fixture.name} opens normally with no navigation and one refresh',
+            () async {
+          // Mutants: routing a snapshot match, guessing from one unacknowledged
+          // alert, using an /alerts fallback, or dropping the refresh notification.
+          final tapController = NotificationTapController();
+          var refreshes = 0;
+          tapController.addListener(() => refreshes++);
+          final openedController =
+              cold ? null : StreamController<Map<String, dynamic>>();
+          final fgController = StreamController<String>();
+          addTearDown(() async {
+            await openedController?.close();
+            await fgController.close();
+          });
+          final sub = await enablePushAlerts<String>(
+            ensureFirebaseInitialized: () async {},
+            registerBackgroundHandler: () {},
+            configureForegroundPresentation: () async {},
+            foregroundMessages: fgController.stream,
+            openedMessageData:
+                cold ? const Stream.empty() : openedController!.stream,
+            readInitialMessageData: () async => cold ? fixture.data : null,
+            isApplePlatform: true,
+            tapController: tapController,
+            fetchAlertsForTap: fixture.fetchAlerts,
+            runWake: () async => WakeOutcome.nothingNew,
+          );
+          addTearDown(() async => sub?.cancel());
+          if (!cold) openedController!.add(fixture.data);
+          await pumpEventQueue();
 
-      openedController.add(const {'alertId': 'alert-ios-tap-1'});
-      await Future<void>.delayed(Duration.zero);
-      expect(tapController.consumePendingAlertId(), 'alert-ios-tap-1');
-    });
+          expect(tapController.pendingAlertId, isNull);
+          expect(tapController.pendingAlertsFeed, isFalse);
+          expect(tapController.pendingDestination, isNull);
+          expect(
+            resolveNotificationAlertRedirect(
+              authenticated: false,
+              onboardingComplete: true,
+              onboardingStep: OnboardingStep.none,
+              controller: tapController,
+            ),
+            isNull,
+          );
+          expect(
+            resolveNotificationAlertRedirect(
+              authenticated: true,
+              onboardingComplete: true,
+              onboardingStep: OnboardingStep.none,
+              controller: tapController,
+            ),
+            isNull,
+            reason: 'null redirect leaves the ordinary first screen in place',
+          );
+          expect(refreshes, 1);
+        });
+      }
+    }
 
-    test(
-        'shipping generic wake payload {w: "1"} routes synchronously to /alerts (never null)',
+    test('synchronous native tap recording emits refresh without navigation',
         () {
-      // Mutant: requiring data['alertId'] in recordFcmNotificationTap leaves pendingDestination null
-      // for the shipping server wake payload (`services/api/src/lib/push/notify.ts`: { w: "1" }).
       final tapController = NotificationTapController();
+      var refreshes = 0;
+      tapController.addListener(() => refreshes++);
       recordFcmNotificationTap(const {'w': '1'}, tapController);
-      expect(tapController.pendingDestination, '/alerts');
+      expect(tapController.pendingDestination, isNull);
       expect(
         resolveNotificationAlertRedirect(
           authenticated: true,
@@ -487,102 +554,156 @@ void main() {
           onboardingStep: OnboardingStep.none,
           controller: tapController,
         ),
-        '/alerts',
+        isNull,
       );
-      expect(tapController.pendingDestination, isNull);
+      expect(refreshes, 1);
     });
 
-    test(
-        'warm tap with shipping generic wake {w: "1"} opens /alerts/:id when 1 unacked, /alerts when ambiguous',
-        () async {
-      // Mutant: skipping authenticated alerts fetch or failing to fall back to /alerts on 2+ unacked alerts
-      // either opens null or guesses the wrong alert card.
-      final tapController = NotificationTapController();
-      final openedController = StreamController<Map<String, dynamic>>();
-      final fgController = StreamController<String>();
-      addTearDown(() async {
-        await openedController.close();
-        await fgController.close();
+    final unboundLocalCases = <String, (String payload, int generation)>{
+      'malformed or old local payload': ('legacy-alert', 1),
+      'tag mismatch': ('v1:2:alert-a', 1),
+      'A to B stale tag': ('v1:1:alert-a', 2),
+      'A to B to A stale tag': ('v1:1:alert-a', 3),
+      'null current-account snapshot': ('v1:1:alert-a', 1),
+    };
+    for (final cold in [false, true]) {
+      for (final fixture in unboundLocalCases.entries) {
+        test(
+            '${cold ? 'cold' : 'warm'} ${fixture.key} emits refresh without local navigation',
+            () async {
+          // Mutants: ignoring the tag, accepting an untagged legacy ID, treating
+          // an unavailable account snapshot as validation, or dropping refresh.
+          SharedPreferences.setMockInitialValues({
+            kSessionGenerationPreferenceKey: fixture.value.$2,
+            kSessionGenerationPendingPreferenceKey: fixture.value.$2,
+          });
+          final tapController = NotificationTapController();
+          if (cold) {
+            tapController.clear();
+            tapController.clear();
+          }
+          var refreshes = 0;
+          tapController.addListener(() => refreshes++);
+          await tapController.recordLocalTap(
+            fixture.value.$1,
+            fetchAlerts: () async =>
+                fixture.key == 'null current-account snapshot'
+                    ? null
+                    : [_alert('alert-a')],
+          );
+          expect(tapController.pendingAlertId, isNull);
+          expect(tapController.pendingAlertsFeed, isFalse);
+          expect(tapController.pendingDestination, isNull);
+          expect(
+            resolveNotificationAlertRedirect(
+              authenticated: true,
+              onboardingComplete: true,
+              onboardingStep: OnboardingStep.none,
+              controller: tapController,
+            ),
+            isNull,
+            reason: 'null redirect leaves the ordinary first screen in place',
+          );
+          expect(refreshes, 1);
+        });
+      }
+    }
+
+    for (final cold in [false, true]) {
+      test(
+          '${cold ? 'cold' : 'warm'} current-tag local tap routes after a normal current-account read',
+          () async {
+        // Mutants: ignoring the snapshot or rejecting a valid app-posted local
+        // notification because process-local epochs changed across reconstruction.
+        SharedPreferences.setMockInitialValues({
+          kSessionGenerationPreferenceKey: 7,
+          kSessionGenerationPendingPreferenceKey: 7,
+        });
+        final tapController = NotificationTapController();
+        if (cold) {
+          tapController.clear();
+          tapController.clear();
+        }
+        var accountReads = 0;
+        await tapController.recordLocalTap(
+          'v1:7:alert-a',
+          fetchAlerts: () async {
+            accountReads++;
+            return [_alert('alert-a')];
+          },
+        );
+        expect(accountReads, 1);
+        expect(tapController.pendingDestination, '/alerts/alert-a');
+        if (cold) {
+          expect(
+            resolveNotificationAlertRedirect(
+              authenticated: false,
+              onboardingComplete: true,
+              onboardingStep: OnboardingStep.none,
+              controller: tapController,
+            ),
+            isNull,
+          );
+          expect(tapController.pendingDestination, '/alerts/alert-a');
+        }
+        expect(
+          resolveNotificationAlertRedirect(
+            authenticated: true,
+            onboardingComplete: true,
+            onboardingStep: OnboardingStep.none,
+            controller: tapController,
+          ),
+          '/alerts/alert-a',
+        );
+        expect(tapController.pendingDestination, isNull);
       });
 
-      var fetched = <Alert>[_alert('only-unacked-1')];
-      final sub = await enablePushAlerts<String>(
-        ensureFirebaseInitialized: () async {},
-        registerBackgroundHandler: () {},
-        configureForegroundPresentation: () async {},
-        foregroundMessages: fgController.stream,
-        openedMessageData: openedController.stream,
-        readInitialMessageData: () async => null,
-        isApplePlatform: true,
-        tapController: tapController,
-        fetchAlertsForTap: () async => fetched,
-        runWake: () async => WakeOutcome.nothingNew,
-      );
-      addTearDown(() async => sub?.cancel());
-
-      // Single unambiguous unacknowledged alert -> opens /alerts/:id
-      openedController.add(const {'w': '1'});
-      await Future<void>.delayed(Duration.zero);
-      expect(
-          tapController.consumePendingDestination(), '/alerts/only-unacked-1');
-
-      // Ambiguous (2 unacknowledged alerts) -> opens /alerts so parent picks the right card
-      fetched = [_alert('unacked-a'), _alert('unacked-b')];
-      openedController.add(const {'w': '1'});
-      await Future<void>.delayed(Duration.zero);
-      expect(tapController.consumePendingDestination(), '/alerts');
-    });
-
-    test('an FCM alert id must belong to the current account', () async {
-      final tapController = NotificationTapController();
-      await handleFcmNotificationTap(
-        const {'alertId': 'alert-a'},
-        controller: tapController,
-        fetchAlerts: () async => [_alert('alert-b')],
-      );
-      expect(tapController.pendingDestination, isNull);
-      await handleFcmNotificationTap(
-        const {'alertId': 'alert-b'},
-        controller: tapController,
-        fetchAlerts: () async => [_alert('alert-b')],
-      );
-      expect(tapController.pendingDestination, '/alerts/alert-b');
-    });
-
-    test(
-        'a synchronous FCM tap without an account snapshot opens only the alerts feed',
-        () {
-      // Mutant: recordTap(alertId) here bypasses the authenticated snapshot requirement.
-      final tapController = NotificationTapController();
-      recordFcmNotificationTap(
-          const {'alertId': 'unvalidated-alert'}, tapController);
-      expect(tapController.pendingDestination, '/alerts');
-    });
-
-    test(
-        'an FCM alert id with a null account snapshot opens only the alerts feed',
-        () async {
-      // Mutant: treating an unavailable snapshot as validation routes directly to an untrusted id.
-      final tapController = NotificationTapController();
-      await handleFcmNotificationTap(
-        const {'alertId': 'unvalidated-alert'},
-        controller: tapController,
-        fetchAlerts: () async => null,
-      );
-      expect(tapController.pendingDestination, '/alerts');
-    });
-
-    test(
-        'an FCM alert id with a failed account snapshot opens only the alerts feed',
-        () async {
-      final tapController = NotificationTapController();
-      await handleFcmNotificationTap(
-        const {'alertId': 'unvalidated-alert'},
-        controller: tapController,
-        fetchAlerts: () async => throw StateError('unauthorized'),
-      );
-      expect(tapController.pendingDestination, '/alerts');
-    });
+      for (final failure in [
+        'absent id',
+        'null snapshot',
+        'failed snapshot',
+        'reader error',
+      ]) {
+        test(
+            '${cold ? 'cold' : 'warm'} local $failure emits refresh without navigation',
+            () async {
+          SharedPreferences.setMockInitialValues({
+            kSessionGenerationPreferenceKey: 1,
+            kSessionGenerationPendingPreferenceKey: 1,
+          });
+          final tapController = NotificationTapController();
+          var refreshes = 0;
+          tapController.addListener(() => refreshes++);
+          await tapController.recordLocalTap(
+            'v1:1:alert-a',
+            fetchAlerts: () async {
+              if (failure == 'null snapshot') return null;
+              if (failure == 'failed snapshot') {
+                throw StateError('snapshot failed');
+              }
+              return [_alert('alert-b')];
+            },
+            readGeneration: () async {
+              if (failure == 'reader error') throw StateError('reader failed');
+              return 1;
+            },
+          );
+          expect(tapController.pendingAlertId, isNull);
+          expect(tapController.pendingAlertsFeed, isFalse);
+          expect(tapController.pendingDestination, isNull);
+          expect(
+            resolveNotificationAlertRedirect(
+              authenticated: true,
+              onboardingComplete: true,
+              onboardingStep: OnboardingStep.none,
+              controller: tapController,
+            ),
+            isNull,
+          );
+          expect(refreshes, 1);
+        });
+      }
+    }
 
     test('local payloads use the durable generation, not a process epoch',
         () async {
@@ -591,14 +712,16 @@ void main() {
           {kSessionGenerationPreferenceKey: 7});
       final firstProcess = NotificationTapController();
       firstProcess.clear();
-      firstProcess.recordLocalTap('v1:7:alert-a');
+      await firstProcess.recordLocalTap('v1:7:alert-a',
+          fetchAlerts: () async => [_alert('alert-a')]);
       await Future<void>.delayed(Duration.zero);
       expect(firstProcess.pendingDestination, '/alerts/alert-a');
 
       final reconstructed = NotificationTapController();
       reconstructed.clear();
       reconstructed.clear();
-      reconstructed.recordLocalTap('v1:7:alert-restarted');
+      await reconstructed.recordLocalTap('v1:7:alert-restarted',
+          fetchAlerts: () async => [_alert('alert-restarted')]);
       await Future<void>.delayed(Duration.zero);
       expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
 
@@ -647,7 +770,8 @@ void main() {
 
         expect(await readNotificationSessionGeneration(), 1);
         final tap = NotificationTapController();
-        tap.recordLocalTap('v1:1:alert-writer-1');
+        await tap.recordLocalTap('v1:1:alert-writer-1',
+            fetchAlerts: () async => [_alert('alert-writer-1')]);
         await pumpEventQueue();
         expect(tap.pendingDestination, '/alerts/alert-writer-1');
       });
@@ -677,7 +801,8 @@ void main() {
           await writer.advanceGeneration();
 
           final tap = NotificationTapController();
-          tap.recordLocalTap('v1:1:committed-alert');
+          await tap.recordLocalTap('v1:1:committed-alert',
+              fetchAlerts: () async => [_alert('committed-alert')]);
           await pumpEventQueue();
           expect(tap.pendingDestination, '/alerts/committed-alert');
         });
@@ -718,12 +843,15 @@ void main() {
     test(
         'a delayed notification resolution cannot repopulate a cleared session queue',
         () async {
+      SharedPreferences.setMockInitialValues({
+        kSessionGenerationPreferenceKey: 1,
+        kSessionGenerationPendingPreferenceKey: 1,
+      });
       for (final fails in [false, true]) {
         final tapController = NotificationTapController();
         final fetched = Completer<List<Alert>?>();
-        final pending = handleFcmNotificationTap(
-          const {'w': '1'},
-          controller: tapController,
+        final pending = tapController.recordLocalTap(
+          'v1:1:late-account-a',
           fetchAlerts: () => fetched.future,
         );
         await Future<void>.delayed(Duration.zero);
@@ -740,9 +868,8 @@ void main() {
     });
 
     test(
-        'cold tap with shipping generic wake {w: "1"} survives auth gate and opens /alerts after sign-in',
+        'cold generic wake stays on the ordinary first screen before and after sign-in',
         () async {
-      // Mutant: dropping getInitialMessage generic wake or consuming before auth loses the cold-start tap.
       final tapController = NotificationTapController();
       final fgController = StreamController<String>();
       addTearDown(fgController.close);
@@ -756,42 +883,28 @@ void main() {
         readInitialMessageData: () async => const {'w': '1'},
         isApplePlatform: true,
         tapController: tapController,
-        // Signed out during cold start: authenticated fetch returns null.
         fetchAlertsForTap: () async => null,
         runWake: () async => WakeOutcome.nothingNew,
       );
       addTearDown(() async => sub?.cancel());
 
-      await Future<void>.delayed(Duration.zero);
-      // Auth gate holds the destination until authenticated.
-      expect(
-        resolveNotificationAlertRedirect(
-          authenticated: false,
-          onboardingComplete: true,
-          onboardingStep: OnboardingStep.none,
-          controller: tapController,
-        ),
-        isNull,
-      );
-      expect(tapController.pendingDestination, '/alerts');
-
-      // Once signed in, GoRouter redirect consumes /alerts.
-      expect(
-        resolveNotificationAlertRedirect(
-          authenticated: true,
-          onboardingComplete: true,
-          onboardingStep: OnboardingStep.none,
-          controller: tapController,
-        ),
-        '/alerts',
-      );
-      expect(tapController.pendingDestination, isNull);
+      await pumpEventQueue();
+      for (final authenticated in [false, true]) {
+        expect(
+          resolveNotificationAlertRedirect(
+            authenticated: authenticated,
+            onboardingComplete: true,
+            onboardingStep: OnboardingStep.none,
+            controller: tapController,
+          ),
+          isNull,
+        );
+        expect(tapController.pendingDestination, isNull);
+      }
     });
 
-    test(
-        'cold tap with shipping generic wake {w: "1"} when signed in resolves single unacked alert to /alerts/:id',
+    test('cold generic wake never guesses the only unacknowledged alert',
         () async {
-      // Mutant: ignoring fetchAlertsForTap on getInitialMessage opens /alerts even when 1 alert is unambiguous.
       final tapController = NotificationTapController();
       final fgController = StreamController<String>();
       addTearDown(fgController.close);
@@ -810,7 +923,8 @@ void main() {
       );
       addTearDown(() async => sub?.cancel());
 
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
+      expect(tapController.pendingDestination, isNull);
       expect(
         resolveNotificationAlertRedirect(
           authenticated: true,
@@ -818,7 +932,7 @@ void main() {
           onboardingStep: OnboardingStep.none,
           controller: tapController,
         ),
-        '/alerts/cold-single-1',
+        isNull,
       );
     });
   });

@@ -466,10 +466,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (!await _api.sessionTokenStore.rebindPairToNextGeneration(generation)) {
           throw StateError('session_identity_activation_failed');
         }
-        if (!state.isAuthenticated) {
-          _sessionScope.advance();
-          return true;
-        }
+        notificationTapController.clear();
+        closeUndoSnackBars();
+        await _cancelNotifications();
+        if (superseded()) return false;
+        await _sessionScope.advance();
+        return true;
       } else {
         await _api.sessionTokenStore.serialized(() async {
           if (superseded()) return;

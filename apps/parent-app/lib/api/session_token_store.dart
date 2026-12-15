@@ -108,6 +108,44 @@ class SessionTokenStore {
         if (saved > _generation) _generation = saved;
       });
 
+  Future<void> restoreForStartup({
+    required Future<void> Function() cleanup,
+  }) =>
+      _serialized(() async {
+        final saved = await _prefs.getInt(kSessionGenerationPreferenceKey) ?? 0;
+        final pending =
+            await _prefs.getInt(kSessionGenerationPendingPreferenceKey);
+        if (saved < 0 || (pending != null && pending < 0)) {
+          throw StateError('session_generation_restore_failed');
+        }
+        if (pending != null && pending == saved + 1) {
+          await _writePair(saved, null, null);
+          final raw = await _storage.read(key: _sessionPairKey);
+          final pair = _decodePair(raw);
+          if (pair == null ||
+              pair['generation'] != saved ||
+              pair['access'] != null ||
+              pair['refresh'] != null ||
+              await _storage.read(key: 'jwt') != null ||
+              await _storage.read(key: 'refresh') != null) {
+            throw StateError('session_recovery_credential_cleanup_failed');
+          }
+          await cleanup();
+          await _prefs.setInt(kSessionGenerationPreferenceKey, pending);
+          if (await _prefs.getInt(kSessionGenerationPreferenceKey) != pending ||
+              await _prefs.getInt(kSessionGenerationPendingPreferenceKey) !=
+                  pending) {
+            throw StateError('session_generation_commit_failed');
+          }
+          _generation = pending;
+          return;
+        }
+        if (pending != null && pending != saved) {
+          throw StateError('session_generation_restore_failed');
+        }
+        if (saved > _generation) _generation = saved;
+      });
+
   Future<void> advanceGeneration() {
     final next = ++_generation;
     return _serialized(() async {
@@ -153,6 +191,7 @@ class SessionTokenStore {
       }
       return pair;
     }
+    if (generation != 0) return null;
     return {
       'access': await _storage.read(key: 'jwt'),
       'refresh': await _storage.read(key: 'refresh'),
