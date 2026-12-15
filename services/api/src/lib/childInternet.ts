@@ -171,7 +171,7 @@ export async function requestChildInternet(
         select: { createdAt: true },
         orderBy: { createdAt: "desc" },
       });
-      for (const row of latest) {
+      for (const row of Array.isArray(latest) ? latest : []) {
         if (row.createdAt instanceof Date && row.createdAt.getTime() > latestCommandMs) {
           latestCommandMs = row.createdAt.getTime();
         }
