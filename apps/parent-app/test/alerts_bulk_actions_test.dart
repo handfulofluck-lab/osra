@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/features/alerts/alerts_overflow_menu.dart';
 import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
@@ -435,6 +438,27 @@ void main() {
     // An open SOS is never dismissed and never leaves the feed.
     expect(reloaded.state.isDismissed(sos), isFalse);
     expect(reloaded.state.visibleAlerts([tamper, sos]), [sos]);
+  });
+
+  test('an old bulk-state write cannot recreate state after a generation change', () async {
+    final store = SessionTokenStore();
+    final started = Completer<void>();
+    final preferences = Completer<SharedPreferences>();
+    final notifier = AlertsBulkNotifier(
+      tokenStore: store,
+      preferencesLoader: () {
+        if (!started.isCompleted) started.complete();
+        return preferences.future;
+      },
+    );
+    final pending = notifier.markRead([Alert.fromJson(_alert(id: 'account-a-alert'))]);
+    await started.future;
+    store.advanceGeneration();
+    final prefs = await SharedPreferences.getInstance();
+    preferences.complete(prefs);
+    await pending;
+    await notifier.markRead([Alert.fromJson(_alert(id: 'late-account-a-alert'))]);
+    expect(prefs.getString(kAlertsBulkStateKey), isNull);
   });
 
   test('a newer attempt on a grouped row comes back after it was read and dismissed',

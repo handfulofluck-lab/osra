@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/core/session_persistence.dart';
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -29,6 +33,26 @@ import 'frame_capture.dart';
 /// - Show the card for a child that never skipped, or keep it once a rule is on → rows 8 and 9.
 const _cardKey = 'setup_routine_card:child-1';
 const _owedKey = 'setup_routine_owed:child-1';
+
+class _GatedWriteStore extends SessionTokenStore {
+  final writeStarted = Completer<void>();
+  final releaseWrite = Completer<void>();
+  var _armed = true;
+
+  @override
+  Future<bool> writePreferences(
+    int generation,
+    Future<void> Function() write,
+  ) {
+    if (!_armed) return super.writePreferences(generation, write);
+    _armed = false;
+    return super.writePreferences(generation, () async {
+      writeStarted.complete();
+      await releaseWrite.future;
+      await write();
+    });
+  }
+}
 
 /// What the step stores first for a child just created here: nothing time-based on.
 const _neutral = {
@@ -511,4 +535,44 @@ void main() {
       }
     }
   }
+
+  test('stale routine writes cannot recreate card or owed state', () async {
+    final store = SessionTokenStore();
+    store.advanceGeneration();
+    final prefs = await SharedPreferences.getInstance();
+    await setSetupRoutineOwed(
+      'child-a',
+      true,
+      tokenStore: store,
+      generation: 0,
+    );
+    await setSetupRoutineCardPending(
+      'child-a',
+      true,
+      tokenStore: store,
+      generation: 0,
+    );
+    expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+    expect(prefs.getBool('setup_routine_card:child-a'), isNull);
+  });
+
+  test('an in-flight routine write finishes before identity cleanup', () async {
+    // Mutant: run cleanup outside the store queue, letting the gated write
+    // recreate setup_routine_owed:child-a after cleanup returns.
+    final store = _GatedWriteStore();
+    final write = setSetupRoutineOwed(
+      'child-a',
+      true,
+      tokenStore: store,
+      generation: 0,
+    );
+    await store.writeStarted.future;
+    final cleanup = store.serialized(clearDifferentIdentityState);
+    store.releaseWrite.complete();
+    await write;
+    await cleanup;
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('setup_routine_owed:child-a'), isNull);
+  });
 }
