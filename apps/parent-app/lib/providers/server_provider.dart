@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
+import '../app_messenger.dart';
 import '../core/session_scope.dart';
 import '../core/session_persistence.dart';
 import '../push/local_notifier.dart';
@@ -171,6 +172,10 @@ class ServerUrlNotifier extends StateNotifier<String> {
         final cleared = await _api.sessionTokenStore.clear(generation);
         if (!current()) return;
         if (!cleared) throw StateError('server_session_clear_failed');
+        notificationTapController.clear();
+        closeUndoSnackBars();
+        await _cancelNotifications();
+        if (!current()) return;
       } catch (_) {
         if (current()) {
           if (!await prefs.setString(kServerUrlKey, state)) {
@@ -183,8 +188,6 @@ class ServerUrlNotifier extends StateNotifier<String> {
         }
         rethrow;
       }
-      notificationTapController.clear();
-      unawaited(_cancelNotifications());
     }
     void activate(int expectedGeneration) {
       if (_disposed || !_api.sessionTokenStore.isCurrent(expectedGeneration)) {

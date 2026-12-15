@@ -7,7 +7,10 @@ import 'package:familyshield_parent/main.dart' as parent;
 import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:familyshield_parent/push/notification_tap.dart';
 import 'package:familyshield_parent/widgets/error_retry_view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +44,52 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     notificationTapController.clear();
+  });
+
+  testWidgets(
+      'failed main startup registers neither local taps nor push alerts',
+      (tester) async {
+    // Mutant: register either notification path before restore succeeds; the
+    // rejected session still acquires process-global notification callbacks.
+    SharedPreferences.setMockInitialValues({
+      kSessionGenerationPreferenceKey: 0,
+      kSessionGenerationPendingPreferenceKey: 2,
+    });
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const localChannel =
+        MethodChannel('dexterous.com/flutter/local_notifications');
+    const firebaseChannel =
+        'dev.flutter.pigeon.FirebaseCoreHostApi.initializeCore';
+    var localRegistrationCalls = 0;
+    var firebaseRegistrationCalls = 0;
+    messenger.setMockMethodCallHandler(localChannel, (call) async {
+      if (call.method == 'initialize' ||
+          call.method == 'getNotificationAppLaunchDetails') {
+        localRegistrationCalls++;
+      }
+      throw PlatformException(code: 'unavailable');
+    });
+    messenger.setMockMessageHandler(firebaseChannel, (message) async {
+      firebaseRegistrationCalls++;
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(localChannel, null);
+      messenger.setMockMessageHandler(firebaseChannel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await parent.main();
+    await flush(tester);
+
+    expect(find.byType(ErrorRetryView), findsOneWidget);
+    expect(localRegistrationCalls, 0);
+    expect(firebaseRegistrationCalls, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('cold-start recovery commits once and a second restart stays strict',

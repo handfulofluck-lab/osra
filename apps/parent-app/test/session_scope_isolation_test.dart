@@ -243,6 +243,92 @@ void main() {
   });
 
   testWidgets(
+      'server change awaits cancellation and rolls back B when it fails',
+      (tester) async {
+    // Mutant: fire cancellation without awaiting it, omit tap/Undo cleanup, or
+    // leave B persisted after rejection; the next root can expose A's alerts.
+    const serverA = 'http://testserver';
+    const serverB = 'http://server-b';
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kServerUrlKey: serverA,
+      'parent_last_session_identity_v1': '$serverA|par-1|fam-1',
+    });
+    final api = FakeApiClient(standardRoutes());
+    final sessionController =
+        SessionScopeController(tokenStore: api.sessionTokenStore);
+    await api.sessionTokenStore.writeSession(0, 'token-a', 'refresh-a');
+    final cancellationStarted = Completer<void>();
+    final finishCancellation = Completer<void>();
+    await tester.pumpWidget(SessionScope(
+      controller: sessionController,
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {
+          if (!cancellationStarted.isCompleted) cancellationStarted.complete();
+          await finishCancellation.future;
+        }),
+        wsProvider.overrideWith((ref) async => null),
+      ],
+      child: const FamilyShieldApp(),
+    ));
+    await flush(tester);
+    ProviderContainer currentContainer() =>
+        ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)));
+    final containerA = currentContainer();
+    await notificationTapController.recordLocalTap(
+      'v1:0:account-a-server-switch-alert',
+      fetchAlerts: () async => [
+        Alert.fromJson(alertJson(
+          'account-a-server-switch-alert',
+          'warning',
+          'sos',
+          'Account A alert',
+          DateTime.utc(2026, 12, 15),
+        )),
+      ],
+    );
+    showUndoSnackBar(
+      appMessengerKey.currentState!,
+      message: 'Account A server undo',
+      undoLabel: 'Undo',
+      onUndo: () {},
+    );
+    await tester.pump();
+    expect(find.text('Account A server undo'), findsOneWidget);
+
+    final changed =
+        containerA.read(serverUrlProvider.notifier).setServerUrl(serverB);
+    for (var i = 0; i < 20 && !cancellationStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await cancellationStarted.future;
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(sessionController.generation, 0,
+        reason: 'OS cancellation must finish before generation advancement');
+    expect(identical(currentContainer(), containerA), isTrue);
+    expect(containerA.read(serverUrlProvider), serverA);
+    expect(api.raw.options.baseUrl, serverA);
+
+    final failure = expectLater(changed, throwsStateError);
+    finishCancellation.completeError(StateError('cancel failed'));
+    await failure;
+    await flush(tester);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kServerUrlKey), serverA);
+    expect(containerA.read(serverUrlProvider), serverA);
+    expect(api.raw.options.baseUrl, serverA);
+    expect(sessionController.generation, 0);
+    expect(identical(currentContainer(), containerA), isTrue);
+    expect(find.text('Account A server undo'), findsNothing);
+    expect(notificationTapController.pendingDestination, isNull);
+    expect(await api.sessionTokenStore.readAccess(0), isNull,
+        reason: 'the existing credential clear must still complete');
+  });
+
+  testWidgets(
       'process recreation between sign-out and B sign-in clears A state',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({
@@ -264,7 +350,10 @@ void main() {
     late ProviderContainer container;
     await tester.pumpWidget(SessionScope(
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
+      ],
       child: Consumer(builder: (context, ref, _) {
         container = ProviderScope.containerOf(context);
         ref.watch(authProvider);
@@ -306,6 +395,7 @@ void main() {
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        sessionNotificationCleanupProvider.overrideWithValue(() async {}),
         wsProvider.overrideWith((ref) async => null),
       ],
       child: const FamilyShieldApp(),

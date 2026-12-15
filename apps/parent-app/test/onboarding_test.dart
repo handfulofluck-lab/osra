@@ -30,6 +30,7 @@ import 'social_app_fixtures.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   late GoRouter router;
 

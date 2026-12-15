@@ -5,7 +5,11 @@ import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,6 +167,32 @@ void main() {
         {kServerUrlKey: 'http://testserver'});
   });
 
+  test('production notification cancellation propagates plugin failure',
+      () async {
+    // Mutant: swallow cancelAll's rejection; startup or a server switch commits
+    // even though A's delivered OS notifications may still be present.
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var cancellations = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'cancelAll') cancellations++;
+      throw PlatformException(code: 'cancel-failed');
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await expectLater(
+      FlutterLocalNotifier.cancelAll(),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(cancellations, 1);
+  });
+
   test('false removals fail closed and preserve durable account state',
       () async {
     for (final key in [
@@ -227,6 +257,7 @@ void main() {
         controller: sessionController,
         overrides: [
           apiClientProvider.overrideWithValue(api),
+          sessionNotificationCleanupProvider.overrideWithValue(() async {}),
           sessionPreferencesProvider.overrideWithValue(() async => preferences),
         ],
         child: Consumer(builder: (context, ref, _) {

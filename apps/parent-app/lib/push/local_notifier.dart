@@ -172,11 +172,8 @@ class FlutterLocalNotifier implements LocalNotifier {
   /// Android fixes a channel's importance when it is created.
   static const quietChannelId = 'osra_alerts_quiet';
 
-  static Future<void> cancelAll() async {
-    try {
-      await FlutterLocalNotificationsPlugin().cancelAll();
-    } catch (_) {}
-  }
+  static Future<void> cancelAll() =>
+      FlutterLocalNotificationsPlugin().cancelAll();
 
   static AppLocalizations _l10nFor(String? localeCode) =>
       lookupAppLocalizations(

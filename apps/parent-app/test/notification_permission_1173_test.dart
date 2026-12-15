@@ -22,6 +22,7 @@ import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'test_app.dart';
 
 const _sameAccountRestore = <String, Object>{
   'server_url': 'http://testserver',
@@ -140,6 +141,7 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

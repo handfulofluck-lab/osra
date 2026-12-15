@@ -93,6 +93,78 @@ class _UnboundFcmCase {
   final Future<List<Alert>?> Function() fetchAlerts;
 }
 
+class _CountingNotificationTapController extends NotificationTapController {
+  var recordTapEntries = 0;
+  var recordAlertsFeedTapEntries = 0;
+  var recordLocalTapEntries = 0;
+
+  @override
+  void recordTap(String? payload) {
+    recordTapEntries++;
+    super.recordTap(payload);
+  }
+
+  @override
+  void recordAlertsFeedTap() {
+    recordAlertsFeedTapEntries++;
+    super.recordAlertsFeedTap();
+  }
+
+  @override
+  Future<void> recordLocalTap(
+    String? payload, {
+    Future<List<Alert>?> Function()? fetchAlerts,
+    Future<int?> Function()? readGeneration,
+  }) {
+    recordLocalTapEntries++;
+    return super.recordLocalTap(
+      payload,
+      fetchAlerts: fetchAlerts,
+      readGeneration: readGeneration,
+    );
+  }
+
+  void resetEntryCounts() {
+    recordTapEntries = 0;
+    recordAlertsFeedTapEntries = 0;
+    recordLocalTapEntries = 0;
+  }
+}
+
+const _preservedAlertId = 'pre-seeded-alert';
+const _preservedDestination = '/alerts/pre-seeded-alert';
+
+_CountingNotificationTapController _preservedTapController({int clears = 0}) {
+  final controller = _CountingNotificationTapController();
+  for (var i = 0; i < clears; i++) {
+    controller.clear();
+  }
+  controller.recordTap(_preservedAlertId);
+  expect(controller.pendingDestination, _preservedDestination);
+  controller.resetEntryCounts();
+  return controller;
+}
+
+// Direct counters catch a write-then-clear mutant that final-state checks miss.
+void _expectNoNavigationWrites(
+  _CountingNotificationTapController controller, {
+  int localTapEntries = 0,
+}) {
+  expect(controller.recordTapEntries, 0);
+  expect(controller.recordAlertsFeedTapEntries, 0);
+  expect(controller.recordLocalTapEntries, localTapEntries);
+}
+
+void _expectPreservedDestination(
+  _CountingNotificationTapController controller, {
+  int localTapEntries = 0,
+}) {
+  _expectNoNavigationWrites(controller, localTapEntries: localTapEntries);
+  expect(controller.pendingAlertId, _preservedAlertId);
+  expect(controller.pendingAlertsFeed, isFalse);
+  expect(controller.pendingDestination, _preservedDestination);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -486,7 +558,7 @@ void main() {
             () async {
           // Mutants: routing a snapshot match, guessing from one unacknowledged
           // alert, using an /alerts fallback, or dropping the refresh notification.
-          final tapController = NotificationTapController();
+          final tapController = _CountingNotificationTapController();
           var refreshes = 0;
           tapController.addListener(() => refreshes++);
           final openedController =
@@ -536,13 +608,25 @@ void main() {
             reason: 'null redirect leaves the ordinary first screen in place',
           );
           expect(refreshes, 1);
+          _expectNoNavigationWrites(tapController);
+
+          final preserved = _preservedTapController();
+          var preservedRefreshes = 0;
+          preserved.addListener(() => preservedRefreshes++);
+          await handleFcmNotificationTap(
+            fixture.data,
+            controller: preserved,
+            fetchAlerts: fixture.fetchAlerts,
+          );
+          _expectPreservedDestination(preserved);
+          expect(preservedRefreshes, 1);
         });
       }
     }
 
     test('synchronous native tap recording emits refresh without navigation',
         () {
-      final tapController = NotificationTapController();
+      final tapController = _CountingNotificationTapController();
       var refreshes = 0;
       tapController.addListener(() => refreshes++);
       recordFcmNotificationTap(const {'w': '1'}, tapController);
@@ -557,6 +641,14 @@ void main() {
         isNull,
       );
       expect(refreshes, 1);
+      _expectNoNavigationWrites(tapController);
+
+      final preserved = _preservedTapController();
+      var preservedRefreshes = 0;
+      preserved.addListener(() => preservedRefreshes++);
+      recordFcmNotificationTap(const {'w': '1'}, preserved);
+      _expectPreservedDestination(preserved);
+      expect(preservedRefreshes, 1);
     });
 
     final unboundLocalCases = <String, (String payload, int generation)>{
@@ -577,7 +669,7 @@ void main() {
             kSessionGenerationPreferenceKey: fixture.value.$2,
             kSessionGenerationPendingPreferenceKey: fixture.value.$2,
           });
-          final tapController = NotificationTapController();
+          final tapController = _CountingNotificationTapController();
           if (cold) {
             tapController.clear();
             tapController.clear();
@@ -605,6 +697,20 @@ void main() {
             reason: 'null redirect leaves the ordinary first screen in place',
           );
           expect(refreshes, 1);
+          _expectNoNavigationWrites(tapController, localTapEntries: 1);
+
+          final preserved = _preservedTapController(clears: cold ? 2 : 0);
+          var preservedRefreshes = 0;
+          preserved.addListener(() => preservedRefreshes++);
+          await preserved.recordLocalTap(
+            fixture.value.$1,
+            fetchAlerts: () async =>
+                fixture.key == 'null current-account snapshot'
+                    ? null
+                    : [_alert('alert-a')],
+          );
+          _expectPreservedDestination(preserved, localTapEntries: 1);
+          expect(preservedRefreshes, 1);
         });
       }
     }
@@ -619,7 +725,7 @@ void main() {
           kSessionGenerationPreferenceKey: 7,
           kSessionGenerationPendingPreferenceKey: 7,
         });
-        final tapController = NotificationTapController();
+        final tapController = _CountingNotificationTapController();
         if (cold) {
           tapController.clear();
           tapController.clear();
@@ -633,6 +739,9 @@ void main() {
           },
         );
         expect(accountReads, 1);
+        expect(tapController.recordLocalTapEntries, 1);
+        expect(tapController.recordTapEntries, 1);
+        expect(tapController.recordAlertsFeedTapEntries, 0);
         expect(tapController.pendingDestination, '/alerts/alert-a');
         if (cold) {
           expect(
@@ -671,7 +780,7 @@ void main() {
             kSessionGenerationPreferenceKey: 1,
             kSessionGenerationPendingPreferenceKey: 1,
           });
-          final tapController = NotificationTapController();
+          final tapController = _CountingNotificationTapController();
           var refreshes = 0;
           tapController.addListener(() => refreshes++);
           await tapController.recordLocalTap(
@@ -701,6 +810,27 @@ void main() {
             isNull,
           );
           expect(refreshes, 1);
+          _expectNoNavigationWrites(tapController, localTapEntries: 1);
+
+          final preserved = _preservedTapController(clears: cold ? 2 : 0);
+          var preservedRefreshes = 0;
+          preserved.addListener(() => preservedRefreshes++);
+          await preserved.recordLocalTap(
+            'v1:1:alert-a',
+            fetchAlerts: () async {
+              if (failure == 'null snapshot') return null;
+              if (failure == 'failed snapshot') {
+                throw StateError('snapshot failed');
+              }
+              return [_alert('alert-b')];
+            },
+            readGeneration: () async {
+              if (failure == 'reader error') throw StateError('reader failed');
+              return 1;
+            },
+          );
+          _expectPreservedDestination(preserved, localTapEntries: 1);
+          expect(preservedRefreshes, 1);
         });
       }
     }
@@ -710,27 +840,40 @@ void main() {
       // Mutants: encoding notificationTapController.epoch or comparing against it after reconstruction.
       SharedPreferences.setMockInitialValues(
           {kSessionGenerationPreferenceKey: 7});
-      final firstProcess = NotificationTapController();
+      final firstProcess = _CountingNotificationTapController();
       firstProcess.clear();
       await firstProcess.recordLocalTap('v1:7:alert-a',
           fetchAlerts: () async => [_alert('alert-a')]);
       await Future<void>.delayed(Duration.zero);
+      expect(firstProcess.recordLocalTapEntries, 1);
+      expect(firstProcess.recordTapEntries, 1);
+      expect(firstProcess.recordAlertsFeedTapEntries, 0);
       expect(firstProcess.pendingDestination, '/alerts/alert-a');
 
-      final reconstructed = NotificationTapController();
+      final reconstructed = _CountingNotificationTapController();
       reconstructed.clear();
       reconstructed.clear();
       await reconstructed.recordLocalTap('v1:7:alert-restarted',
           fetchAlerts: () async => [_alert('alert-restarted')]);
       await Future<void>.delayed(Duration.zero);
+      expect(reconstructed.recordLocalTapEntries, 1);
+      expect(reconstructed.recordTapEntries, 1);
+      expect(reconstructed.recordAlertsFeedTapEntries, 0);
       expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
 
+      reconstructed.resetEntryCounts();
+      var refreshes = 0;
+      reconstructed.addListener(() => refreshes++);
       reconstructed.recordLocalTap('v1:8:other-generation');
       await Future<void>.delayed(Duration.zero);
+      _expectNoNavigationWrites(reconstructed, localTapEntries: 1);
       expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
+      expect(refreshes, 1);
       reconstructed.recordLocalTap('alert-untagged-legacy');
       await Future<void>.delayed(Duration.zero);
+      _expectNoNavigationWrites(reconstructed, localTapEntries: 2);
       expect(reconstructed.pendingDestination, '/alerts/alert-restarted');
+      expect(refreshes, 2);
     });
 
     test('local taps reject pending or restored-stale generation records',
@@ -741,15 +884,29 @@ void main() {
         kSessionGenerationPreferenceKey: 7,
         kSessionGenerationPendingPreferenceKey: 8,
       });
-      final reconstructed = NotificationTapController();
+      final reconstructed = _CountingNotificationTapController();
 
       reconstructed.recordLocalTap('v1:7:stale-after-reconstruction');
       await Future<void>.delayed(Duration.zero);
       expect(reconstructed.pendingDestination, isNull);
+      _expectNoNavigationWrites(reconstructed, localTapEntries: 1);
 
       reconstructed.recordLocalTap('v1:8:uncommitted-generation');
       await Future<void>.delayed(Duration.zero);
       expect(reconstructed.pendingDestination, isNull);
+      _expectNoNavigationWrites(reconstructed, localTapEntries: 2);
+
+      final preserved = _preservedTapController();
+      var refreshes = 0;
+      preserved.addListener(() => refreshes++);
+      preserved.recordLocalTap('v1:7:stale-after-reconstruction');
+      await Future<void>.delayed(Duration.zero);
+      _expectPreservedDestination(preserved, localTapEntries: 1);
+      expect(refreshes, 1);
+      preserved.recordLocalTap('v1:8:uncommitted-generation');
+      await Future<void>.delayed(Duration.zero);
+      _expectPreservedDestination(preserved, localTapEntries: 2);
+      expect(refreshes, 2);
     });
 
     group('split legacy writer and async generation stores', () {
@@ -769,10 +926,13 @@ void main() {
         await writer.advanceGeneration();
 
         expect(await readNotificationSessionGeneration(), 1);
-        final tap = NotificationTapController();
+        final tap = _CountingNotificationTapController();
         await tap.recordLocalTap('v1:1:alert-writer-1',
             fetchAlerts: () async => [_alert('alert-writer-1')]);
         await pumpEventQueue();
+        expect(tap.recordLocalTapEntries, 1);
+        expect(tap.recordTapEntries, 1);
+        expect(tap.recordAlertsFeedTapEntries, 0);
         expect(tap.pendingDestination, '/alerts/alert-writer-1');
       });
 
@@ -781,10 +941,19 @@ void main() {
         await prefs.setInt(kSessionGenerationPendingPreferenceKey, 1);
 
         expect(await readNotificationSessionGeneration(), isNull);
-        final tap = NotificationTapController();
+        final tap = _CountingNotificationTapController();
         tap.recordLocalTap('v1:1:uncommitted-alert');
         await pumpEventQueue();
         expect(tap.pendingDestination, isNull);
+        _expectNoNavigationWrites(tap, localTapEntries: 1);
+
+        final preserved = _preservedTapController();
+        var refreshes = 0;
+        preserved.addListener(() => refreshes++);
+        preserved.recordLocalTap('v1:1:uncommitted-alert');
+        await pumpEventQueue();
+        _expectPreservedDestination(preserved, localTapEntries: 1);
+        expect(refreshes, 1);
       });
 
       for (final staleAsyncGeneration in <int?>[null, 7]) {
@@ -800,10 +969,13 @@ void main() {
           await writer.restore();
           await writer.advanceGeneration();
 
-          final tap = NotificationTapController();
+          final tap = _CountingNotificationTapController();
           await tap.recordLocalTap('v1:1:committed-alert',
               fetchAlerts: () async => [_alert('committed-alert')]);
           await pumpEventQueue();
+          expect(tap.recordLocalTapEntries, 1);
+          expect(tap.recordTapEntries, 1);
+          expect(tap.recordAlertsFeedTapEntries, 0);
           expect(tap.pendingDestination, '/alerts/committed-alert');
         });
       }
@@ -848,7 +1020,7 @@ void main() {
         kSessionGenerationPendingPreferenceKey: 1,
       });
       for (final fails in [false, true]) {
-        final tapController = NotificationTapController();
+        final tapController = _preservedTapController();
         final fetched = Completer<List<Alert>?>();
         final pending = tapController.recordLocalTap(
           'v1:1:late-account-a',
@@ -864,13 +1036,16 @@ void main() {
         await pending;
         expect(tapController.pendingDestination, isNull,
             reason: 'fails=$fails');
+        _expectNoNavigationWrites(tapController, localTapEntries: 1);
       }
     });
 
     test(
         'cold generic wake stays on the ordinary first screen before and after sign-in',
         () async {
-      final tapController = NotificationTapController();
+      final tapController = _CountingNotificationTapController();
+      var refreshes = 0;
+      tapController.addListener(() => refreshes++);
       final fgController = StreamController<String>();
       addTearDown(fgController.close);
 
@@ -901,11 +1076,15 @@ void main() {
         );
         expect(tapController.pendingDestination, isNull);
       }
+      _expectNoNavigationWrites(tapController);
+      expect(refreshes, 1);
     });
 
     test('cold generic wake never guesses the only unacknowledged alert',
         () async {
-      final tapController = NotificationTapController();
+      final tapController = _CountingNotificationTapController();
+      var refreshes = 0;
+      tapController.addListener(() => refreshes++);
       final fgController = StreamController<String>();
       addTearDown(fgController.close);
 
@@ -934,6 +1113,8 @@ void main() {
         ),
         isNull,
       );
+      _expectNoNavigationWrites(tapController);
+      expect(refreshes, 1);
     });
   });
 

@@ -38,16 +38,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await configureDateFormatting();
   final sessionController = SessionScopeController();
-  // #972: capture cold-start and warm notification taps so GoRouter opens `/alerts/:id`
-  // after authentication finishes.
-  unawaited(FlutterLocalNotifier.registerTapHandlers());
   runApp(ParentStartup(
     controller: sessionController,
     restore: () => restoreStartupSession(sessionController.tokenStore),
     onReady: () {
-      // Registered before the first session frame so a wake that arrives while
-      // the app is starting or open in the foreground still has a handler
-      // (#360, #1028). Startup recovery must succeed before push can work.
+      // Registered after recovery and before the first session frame so a wake
+      // that arrives while the app is open still has a handler (#360, #972,
+      // #1028). Failed restoration registers neither notification path.
+      unawaited(FlutterLocalNotifier.registerTapHandlers());
       unawaited(enablePushAlerts(
         readSessionGeneration: () => sessionController.tokenStore.generation,
       ));
