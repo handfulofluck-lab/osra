@@ -465,11 +465,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
 
   @override
-  String get internetRetryPause => 'إعادة إرسال طلب الإيقاف إلى جميع الأجهزة';
+  String get internetRetryPause =>
+      'إعادة إرسال طلب إيقاف الإنترنت إلى جميع الأجهزة';
 
   @override
   String get internetRetryResume =>
-      'إعادة إرسال طلب الاستئناف إلى جميع الأجهزة';
+      'إعادة إرسال طلب استئناف الإنترنت إلى جميع الأجهزة';
 
   @override
   String get resumeInternetBody =>
