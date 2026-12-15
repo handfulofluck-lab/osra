@@ -401,14 +401,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get internetPauseUnconfirmed => 'Jeda belum dikonfirmasi';
 
   @override
-  String get internetResumeUnconfirmed => 'Kelanjutan belum dikonfirmasi';
+  String get internetResumeUnconfirmed => 'Pelanjutan belum dikonfirmasi';
 
   @override
   String get internetConfirmAll => 'Semua perangkat telah mengonfirmasi';
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'Dikonfirmasi di $done dari $total perangkat';
+    return 'Dikonfirmasi di $done dari $total perangkat';
   }
 
   @override
@@ -450,7 +450,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get internetRetryResume =>
-      'Kirim ulang permintaan melanjutkan internet ke semua perangkat';
+      'Kirim ulang permintaan lanjutkan ke semua perangkat';
 
   @override
   String get resumeInternetBody =>

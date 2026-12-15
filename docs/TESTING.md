@@ -1405,8 +1405,9 @@ action for all paired devices. Change the request ID while the dialog is open an
 that the older confirmation sends nothing. A child with no eligible device gets no retry.
 From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the
 repository and run `flutter test test/p07_home_screen_test.dart --plain-name "internet receipt layout"`
-to capture synthetic light and dark English and Arabic screens. The layout tests exercise all
-seven languages at 320 × 568 with text at 200%. The additional English and Arabic cases
+to capture synthetic light and dark screens in all seven languages. At 320 × 568 with text
+at 200%, the layout tests check that both digits in the 1-of-2 count sit on the same line
+even when the surrounding sentence wraps. The additional English and Arabic cases
 cover confirmed pause, waiting resume, no confirmations, a three-device mix, the legacy
 dashboard and Screen Time. Screen Time shows the available action only. On both dashboards
 use a screen reader to check that a changed status is announced once, that a refresh with

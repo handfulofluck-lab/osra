@@ -163,7 +163,7 @@
   "internetPauseUnconfirmed": "Suspension non confirmée",
   "internetResumeUnconfirmed": "Rétablissement non confirmé",
   "internetConfirmAll": "Tous les appareils ont confirmé",
-  "internetConfirmCount": "Confirmation sur {done} appareils sur {total}",
+  "internetConfirmCount": "Appareils ayant confirmé : {done} sur {total}",
   "internetExcluded": "{device} ne fait pas partie de la demande",
   "internetUnavailable": "{device} n’a pas encore confirmé",
   "internetWaitingOn": "En attente de confirmation de {device}",

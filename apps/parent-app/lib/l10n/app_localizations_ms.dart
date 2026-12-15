@@ -380,26 +380,27 @@ class AppLocalizationsMs extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
-  String get internetPausing => 'Menjeda internet…';
+  String get internetPausing => 'Menghentikan sementara internet…';
 
   @override
   String get internetResuming => 'Menyambung semula internet…';
 
   @override
-  String get internetPauseConfirmed => 'Internet dijeda';
+  String get internetPauseConfirmed => 'Internet dihentikan sementara';
 
   @override
   String get internetResumeConfirmed => 'Internet disambung semula';
 
   @override
-  String get internetPausePartial => 'Internet dijeda pada sesetengah peranti';
+  String get internetPausePartial =>
+      'Internet dihentikan sementara pada sesetengah peranti';
 
   @override
   String get internetResumePartial =>
       'Internet disambung semula pada sesetengah peranti';
 
   @override
-  String get internetPauseUnconfirmed => 'Jeda belum disahkan';
+  String get internetPauseUnconfirmed => 'Henti sementara belum disahkan';
 
   @override
   String get internetResumeUnconfirmed => 'Penyambungan semula belum disahkan';
@@ -409,7 +410,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'Disahkan pada $done daripada $total peranti';
+    return 'Disahkan pada $done daripada $total peranti';
   }
 
   @override
@@ -447,15 +448,15 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get internetRetryPause =>
-      'Hantar semula permintaan jeda kepada semua peranti';
+      'Hantar semula permintaan henti sementara ke semua peranti';
 
   @override
   String get internetRetryResume =>
-      'Hantar semula permintaan sambung semula kepada semua peranti';
+      'Hantar semula permintaan sambung semula ke semua peranti';
 
   @override
   String get resumeInternetBody =>
-      'Peraturan aplikasi dan laman web yang disimpan masih berkuat kuasa.';
+      'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
   @override
   String get pause => 'Henti sementara';

@@ -1850,7 +1850,21 @@ void main() {
             expect(retry.hitTestable(), findsOneWidget);
             expect(drainExceptions(tester), isEmpty, reason: label);
             expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
-            if (lang == 'en' || lang == 'ar') await saveReceiptFrame(tester, label);
+            // Mutant: ordinary spaces inside the count strand the two
+            // digits on different lines in French and Malay at 200%.
+            final strings = AppLocalizations.of(tester.element(retry));
+            final line = strings.internetConfirmCount(1, 2);
+            final count = tester.renderObject<RenderParagraph>(find.text(line));
+            double digitMidpoint(String digit) {
+              final offset = line.indexOf(digit);
+              expect(offset, isNonNegative);
+              final box = count.getBoxesForSelection(
+                TextSelection(baseOffset: offset, extentOffset: offset + 1),
+              ).single;
+              return (box.top + box.bottom) / 2;
+            }
+            expect(digitMidpoint('1'), closeTo(digitMidpoint('2'), 1), reason: label);
+            await saveReceiptFrame(tester, label);
           });
         }
       }

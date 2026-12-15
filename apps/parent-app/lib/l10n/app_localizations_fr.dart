@@ -412,7 +412,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String internetConfirmCount(int done, int total) {
-    return 'Confirmation sur $done appareils sur $total';
+    return 'Appareils ayant confirmé : $done sur $total';
   }
 
   @override
