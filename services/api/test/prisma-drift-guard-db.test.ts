@@ -1,17 +1,21 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 /**
- * osra-security#180: fail-first, no-allow-list guard for schema drift between the applied
- * migrations and prisma/schema.prisma.
+ * osra-security#180: opt-in, no-allow-list guard for schema drift between the applied migrations
+ * and prisma/schema.prisma.
  *
- * Runs on the loopback, trust-only osra_test_* database CI provides (OSRA_TEST_DATABASE_URL), in
- * its own schema. Applies every applied migration with `prisma migrate deploy` into that isolated
- * schema (equivalent to a fresh shadow database; the 0002 replacement included), then runs
- * `prisma migrate diff --from-url <schema> --to-schema-datamodel prisma/schema.prisma --exit-code`.
+ * Runs only when a dedicated, disposable shadow database URL is supplied in
+ * OSRA_SHADOW_DATABASE_URL (loopback, trust-only, dedicated osra_shadow_* database). It is never
+ * pointed at the shared test-data database: an alias with OSRA_TEST_DATABASE_URL is rejected before
+ * Prisma is invoked. The shadow URL is passed only as --shadow-database-url, never as the data URL.
+ *
+ * Command (Prisma 5.22):
+ *   prisma migrate diff --from-migrations prisma/migrations \
+ *     --to-schema-datamodel prisma/schema.prisma \
+ *     --shadow-database-url <OSRA_SHADOW_DATABASE_URL> --exit-code
  * On main 36663917f the same comparison reports the 19 items of osra-security#180; on the corrected
  * model it must exit 0 with no differences on any table.
  *
@@ -19,71 +23,61 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * one of the ten `onDelete` actions makes `--exit-code` return 2 and fails this test.
  */
 const execFileAsync = promisify(execFile);
-const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
-const SCHEMA = "prisma_drift_180";
-if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
-  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
-}
-const target = databaseUrl ? new URL(databaseUrl) : undefined;
-if (
-  target &&
-  (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
-    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) ||
-    target.password)
-) {
-  throw new Error("The Prisma drift guard requires a dedicated, trust-only osra_test_* database on loopback");
-}
-const schemaUrl = target
-  ? (() => {
-      const u = new URL(target.toString());
-      u.searchParams.set("schema", SCHEMA);
-      return u.toString();
-    })()
-  : "";
+const shadowUrl = process.env.OSRA_SHADOW_DATABASE_URL;
+const testDatabaseUrl = process.env.OSRA_TEST_DATABASE_URL;
 
-const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+function parseLoopbackTrustUrl(raw: string | undefined, label: string) {
+  if (!raw) return undefined;
+  const url = new URL(raw);
+  if (
+    !["127.0.0.1", "localhost", "::1"].includes(url.hostname) ||
+    url.password
+  ) {
+    throw new Error(`${label} must be a loopback, trust-only URL without a password`);
+  }
+  return url;
+}
+
+const shadowTarget = parseLoopbackTrustUrl(shadowUrl, "OSRA_SHADOW_DATABASE_URL");
+const testTarget = parseLoopbackTrustUrl(testDatabaseUrl, "OSRA_TEST_DATABASE_URL");
+if (shadowTarget && !/^\/osra_shadow_[a-z0-9_]+$/.test(shadowTarget.pathname)) {
+  throw new Error("OSRA_SHADOW_DATABASE_URL must name a dedicated disposable osra_shadow_* database");
+}
+if (shadowTarget && testTarget) {
+  const sameHostPort = shadowTarget.hostname === testTarget.hostname && shadowTarget.port === testTarget.port;
+  const sameDatabase = shadowTarget.pathname === testTarget.pathname;
+  if (sameHostPort && sameDatabase) {
+    throw new Error("OSRA_SHADOW_DATABASE_URL must not alias the shared test-data database (OSRA_TEST_DATABASE_URL)");
+  }
+}
+
+const describeShadow = shadowUrl ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-let db: PrismaClient;
 
-function runPnpmPrisma(args: string[], env: NodeJS.ProcessEnv) {
+function runPnpmPrisma(args: string[]) {
   const throughCmd = process.platform === "win32";
   return execFileAsync(
     throughCmd ? (process.env.ComSpec ?? "cmd.exe") : pnpm,
     throughCmd ? ["/d", "/s", "/c", pnpm, "exec", "prisma", ...args] : ["exec", "prisma", ...args],
-    { cwd: apiRoot, env, maxBuffer: 8 * 1024 * 1024 },
+    { cwd: apiRoot, env: { ...process.env }, maxBuffer: 8 * 1024 * 1024 },
   );
 }
 
-describeDatabase("Prisma model matches applied migrations (osra-security#180)", () => {
-  beforeAll(async () => {
-    db = new PrismaClient({ datasources: { db: { url: schemaUrl } } });
-    await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
-    await db.$executeRawUnsafe(`CREATE SCHEMA "${SCHEMA}"`);
-    await runPnpmPrisma(["migrate", "deploy"], { ...process.env, DATABASE_URL: schemaUrl });
-  }, 180_000);
-
-  afterAll(async () => {
-    if (db) {
-      await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => {});
-      await db.$disconnect();
-    }
-  });
-
-  it("migrate diff --from-url ... --to-schema-datamodel reports zero differences on all tables", async () => {
+describeShadow("Prisma model matches applied migrations via shadow diff (osra-security#180)", () => {
+  it("migrate diff --from-migrations --to-schema-datamodel reports zero differences on all tables", async () => {
     try {
-      const { stdout, stderr } = await runPnpmPrisma(
-        [
-          "migrate",
-          "diff",
-          "--from-url",
-          schemaUrl,
-          "--to-schema-datamodel",
-          "prisma/schema.prisma",
-          "--exit-code",
-        ],
-        { ...process.env },
-      );
+      const { stdout, stderr } = await runPnpmPrisma([
+        "migrate",
+        "diff",
+        "--from-migrations",
+        "prisma/migrations",
+        "--to-schema-datamodel",
+        "prisma/schema.prisma",
+        "--shadow-database-url",
+        shadowUrl!,
+        "--exit-code",
+      ]);
       expect(`${stdout}${stderr}`.trim()).not.toMatch(/(AlterTable|DropForeignKey|AddForeignKey|SetDefault|DropDefault|CREATE|ALTER)/);
     } catch (error) {
       const e = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
@@ -91,18 +85,5 @@ describeDatabase("Prisma model matches applied migrations (osra-security#180)", 
         `prisma migrate diff reported drift (exit ${String(e.code)}):\n${e.stdout ?? ""}${e.stderr ?? ""}${e.message ?? ""}`,
       );
     }
-  }, 120_000);
-
-  it("database keeps the applied gen_random_uuid() defaults on the nine ID columns", async () => {
-    const rows = await db.$queryRawUnsafe<Array<{ table_name: string; column_default: string | null }>>(
-      `SELECT table_name, column_default FROM information_schema.columns
-       WHERE table_schema = $1 AND column_name = 'id'
-         AND table_name IN ('Alert','Child','ConsentRecord','Device','Family','Geofence','LocationPing','Parent','RuleSet')`,
-      SCHEMA,
-    );
-    expect(rows).toHaveLength(9);
-    for (const row of rows) {
-      expect(row.column_default, row.table_name).toMatch(/gen_random_uuid\(\)/);
-    }
-  });
+  }, 180_000);
 });

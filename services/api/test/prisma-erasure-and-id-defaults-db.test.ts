@@ -221,25 +221,48 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     expect(ruleSet).toMatchObject({ childId: created.child.id });
   });
 
-  it("createMany without IDs writes DB-generated canonical UUIDv4 ids", async () => {
+  it("createMany without IDs inserts one row per key with DB-generated canonical UUIDv4 ids", async () => {
     const seed = await seedFamily("BulkIds");
 
-    await prisma.consentRecord.createMany({
+    const consentResult = await prisma.consentRecord.createMany({
       data: [{ childId: seed.childId, parentId: seed.parentId, method: "parent_consent", jurisdiction: "EU" }],
     });
-    await prisma.ruleSet.createMany({ data: [{ childId: seed.childId, blockedCategories: [], allowedDomains: [], blockedDomains: [] }] });
-    await prisma.geofence.createMany({ data: [{ childId: seed.childId, label: "Bulk", lat: 1, lng: 1, radiusM: 50 }] });
-    await prisma.locationPing.createMany({
+    const ruleSetResult = await prisma.ruleSet.createMany({
+      data: [{ childId: seed.childId, blockedCategories: [], allowedDomains: [], blockedDomains: [] }],
+    });
+    const geofenceResult = await prisma.geofence.createMany({
+      data: [{ childId: seed.childId, label: "BulkGeo", lat: 1, lng: 1, radiusM: 50 }],
+    });
+    const pingResult = await prisma.locationPing.createMany({
       data: [{ childId: seed.childId, deviceId: seed.deviceId, lat: 1, lng: 1, accuracyM: 5 }],
     });
+    expect(consentResult.count).toBe(1);
+    expect(ruleSetResult.count).toBe(1);
+    expect(geofenceResult.count).toBe(1);
+    expect(pingResult.count).toBe(1);
 
-    const consents = await prisma.consentRecord.findMany({ where: { childId: seed.childId } });
+    const consents = await prisma.consentRecord.findMany({
+      where: { childId: seed.childId, parentId: seed.parentId, method: "parent_consent", jurisdiction: "EU" },
+    });
     const ruleSets = await prisma.ruleSet.findMany({ where: { childId: seed.childId } });
-    const geofences = await prisma.geofence.findMany({ where: { childId: seed.childId } });
-    const pings = await prisma.locationPing.findMany({ where: { childId: seed.childId } });
+    const geofences = await prisma.geofence.findMany({ where: { childId: seed.childId, label: "BulkGeo" } });
+    const pings = await prisma.locationPing.findMany({
+      where: { childId: seed.childId, deviceId: seed.deviceId },
+    });
     for (const rows of [consents, ruleSets, geofences, pings]) {
       expect(rows).toHaveLength(1);
       expect(rows[0].id).toMatch(UUID_V4);
     }
+  });
+
+  it("explicit-ID control: a supplied id is stored unchanged", async () => {
+    const seed = await seedFamily("ExplicitId");
+    const explicit = "11111111-2222-4333-8444-555555555555";
+    const created = await prisma.geofence.create({
+      data: { id: explicit, childId: seed.childId, label: "ExplicitGeo", lat: 1, lng: 1, radiusM: 50 },
+    });
+    expect(created.id).toBe(explicit);
+    const readBack = await prisma.geofence.findUnique({ where: { id: explicit } });
+    expect(readBack?.id).toBe(explicit);
   });
 });
