@@ -220,7 +220,10 @@ Insights.
 
 Home also shows a "time left" line computed from its own figure (`homeTimeLeft`,
 `apps/parent-app/lib/features/dashboard/home_p07_screen.dart:2146–2179`). Home and the stored-only
-series read daily rows, so while an event has not rolled up they can show less than Insights. With
+series read daily rows, so until a matching stored row exists for the date they can show less than
+Insights. The nightly rollup supplies such a row only for UTC-dated events of yesterday UTC; on a
+family-local day the local activity writer must supply it, and where it never arrives the views can
+stay different (Markers, per-surface derivation). With
 the R1a fixture and a 60-minute limit, Insights shows 70 recorded while Home shows 40 and
 "20 min left". No Parent surface explains that Insights can include events before Home and the
 daily history do. This ADR does not change Home; the time-left line while Home lags Insights is
@@ -238,8 +241,9 @@ Insights trend point for the date, and the Insights seven-day total. Values mark
 Codex at `c449c603c9` with synthetic storage (#1926, #1927). The others come from reading that code
 and have not been run. Under R1–R6, Insights reads `C(D)` from stored rows and raw events. Home's durable fallback and the
 stored-only series report (`usageSeriesReport`, `usageModel.ts:698–779`) read daily rows only. They
-apply the same per-bucket rule to those rows, and raw events reach them only through the rollup. So
-where an event has not yet rolled up, they can show less than Insights (the R1a row and the
+apply the same per-bucket rule to those rows, and raw events reach them only once a matching
+stored row exists: from the nightly rollup for UTC-dated past days, or from the local activity
+writer on a family-local day. Until then, they can show less than Insights (the R1a row and the
 last row of the legacy table).
 
 ### Legacy UTC (family has no calendar); single date is today unless stated
@@ -260,7 +264,7 @@ last row of the legacy table).
 | Rollup 40 today, unidentified event 30 yesterday (`insights-v2.test.ts:421–471`) | 40 | 40 | 30, 40† | 70† | 70 (30, 40) (estimate) |
 | Two unidentified 15-minute events on a past day, no rollup | n/a | n/a | 30 | 30 | 30 (estimate) |
 | Same device: rollup 40 + event 30, same app and date | 40 | 40† | 40† | 40† | 40 (estimate) |
-| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until B rolls up (both estimates) |
+| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until a matching stored row exists (both estimates) |
 | A `*` 50, unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50 |
 | A apps 40 (no `*`), unidentified event 30 for another app | 40 | 70 | 70 | 70 | 70 Insights, 40 Home (both estimates) |
 
