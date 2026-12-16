@@ -31,6 +31,12 @@ import 'test_app.dart';
 /// - no family, pairing, device or server data leaks into share text/clipboard;
 /// - leaving the screen while a share is pending causes no stale snackbar or
 ///   exception.
+///
+/// Mutants: drop the in-flight guard/disabled button -> T2 fails with two
+/// calls; treat cancelled like unavailable -> T3 writes clipboard/shows
+/// snackbar; drop the copy fallback -> T4/T5 fail; hard-code English share
+/// text -> T6 fails; include family/pairing data -> T7 fails; drop the mounted
+/// guard before fallback -> T8 fails with a stale snackbar/copy.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
