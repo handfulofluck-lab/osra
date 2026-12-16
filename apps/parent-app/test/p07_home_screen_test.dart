@@ -28,6 +28,7 @@ import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/providers/controls_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/pairing_session_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -2124,6 +2125,173 @@ void main() {
   });
 
   group('#1577 Rest of today on the Home card', () {
+    // A missing action, a grant label over a placeholder, or inconsistent
+    // callbacks for touch and accessibility must fail this check.
+    for (final locale in AppLocalizations.supportedLocales) {
+      for (final spoken in [false, true]) {
+        testWidgets('iPhone-only notices in $locale, semantics=$spoken',
+            (tester) async {
+          final api = FakeApiClient(p07Routes(
+            familyMe: familyMeTwoChildren(alexPlatform: 'ios'),
+          ));
+          await tester.pumpWidget(buildP07App(api: api, locale: locale));
+          await flushHttp(tester);
+          await tester.pumpAndSettle();
+          final l = lookupAppLocalizations(locale);
+          final labels = {
+            'Plus15': l.homeBonusPlus15,
+            'Plus30': l.homeBonusPlus30,
+            'Plus60': l.homeBonusPlus1h,
+            'Plus120': l.homeBonusPlus2h,
+            'RestOfToday': l.homeBonusRestOfToday,
+            'PauseInternet': l.homePauseInternet,
+            'Lock': l.homeLockAllDevices,
+          };
+          final before = api.requests.where((r) => r.method == 'POST').length;
+          for (final entry in labels.entries) {
+            final action = entry.key;
+            final tile = find.byKey(ValueKey('homeAction$action-child-1'));
+            await tester.scrollUntilVisible(tile, 100,
+                scrollable: homeVerticalScrollable());
+            await tester.pumpAndSettle();
+            if (spoken) {
+              final node = tester.getSemantics(tile);
+              expect(node.getSemanticsData().flagsCollection.isButton, isTrue, reason: action);
+              expect(node.hint, isEmpty, reason: action);
+              expect(node.label, '${entry.value}, ${l.homeNotYetOnIphone}',
+                  reason: action);
+              expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+                  isTrue, reason: action);
+              node.owner!.performAction(node.id, SemanticsAction.tap);
+            } else {
+              await tester.tap(tile);
+            }
+            await tester.pumpAndSettle();
+            expect(find.byType(SnackBarAction), findsNothing, reason: action);
+            expect(find.text(l.stRestOfTodayHold), findsNothing, reason: action);
+            expect(find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text(l.homeNotYetOnIphone),
+            ), findsOneWidget, reason: action);
+            ScaffoldMessenger.of(tester.element(tile)).hideCurrentSnackBar();
+            await tester.pumpAndSettle();
+            await tester.pump(const Duration(seconds: 6));
+            await flushHttp(tester);
+            expect(api.requests.where((r) => r.method == 'POST').length,
+                before, reason: action);
+            expect(drainExceptions(tester), isEmpty);
+          }
+        });
+      }
+    }
+
+    // A missing active semantics handler or a bypassed hold would break Undo.
+    testWidgets('Rest of today screen reader tap respects hold and Undo', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: const Duration(seconds: 5)));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final tile = find.byKey(const ValueKey('homeActionRestOfToday-child-1'));
+      await tester.scrollUntilVisible(tile, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      final l = lookupAppLocalizations(const Locale('en'));
+      bool canActivate() => tester.getSemantics(tile)
+          .getSemanticsData().hasAction(SemanticsAction.tap);
+      expect(canActivate(), isTrue);
+      final node = tester.getSemantics(tile);
+      expect(node.label, l.stRestOfTodayLabel);
+      expect(node.hint, l.stRestOfTodayHint);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(l.stRestOfTodayHold), findsOneWidget);
+      expect(tester.getSemantics(tile).label, l.stRestOfTodayLabel);
+      expect(tester.getSemantics(tile).hint, l.stRestOfTodayHint);
+      expect(canActivate(), isFalse, reason: 'One grant at a time during the hold');
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), isEmpty);
+      await tester.tap(find.widgetWithText(SnackBarAction, l.undo));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      await flushHttp(tester);
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), isEmpty);
+      expect(canActivate(), isTrue, reason: 'Undo should restore the action');
+      expect(drainExceptions(tester), isEmpty);
+    });
+
+    // Caching device availability by child ID, or treating a mixed card as
+    // iPhone-only, would leave the old label or action after a refresh.
+    testWidgets('Home updates the same card as a second platform joins and leaves',
+        (tester) async {
+      final both = familyMeMixedDevices();
+      final iphone = {
+        ...both,
+        'devices': (both['devices'] as List)
+            .where((device) => device['id'] != 'dev-3')
+            .toList(),
+      };
+      var family = iphone;
+      const endpoint = '/v1/controls/children/child-1/bonus';
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'GET /v1/family/me': (_) => family,
+        'GET /v1/devices/dev-3/commands/history': (_) => {'items': <dynamic>[]},
+        'POST $endpoint': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('homeChildCard-child-1'));
+      final banner = find.byKey(const ValueKey('homeIosControlsNotYet-child-1'));
+      final tile = find.byKey(const ValueKey('homeActionRestOfToday-child-1'));
+      final element = tester.element(card);
+      final scope = ProviderScope.containerOf(element, listen: false);
+      final l = lookupAppLocalizations(const Locale('en'));
+      final notice = '${l.homeBonusRestOfToday}, ${l.homeNotYetOnIphone}';
+
+      Future<void> refresh(Map<String, dynamic> next) async {
+        family = next;
+        scope.invalidate(familyProvider);
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(tester.element(card), same(element));
+      }
+
+      await tester.scrollUntilVisible(tile, 100, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      expect(banner, findsOneWidget);
+      expect(tester.getSemantics(tile).label, notice);
+      await refresh(both);
+      expect(banner, findsNothing);
+      final available = tester.getSemantics(tile);
+      expect(available.label, l.stRestOfTodayLabel);
+      expect(available.hint, l.stRestOfTodayHint);
+      available.owner!.performAction(available.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.text(l.stRestOfTodayHold), findsOneWidget);
+      expect(api.calls('POST', endpoint), isEmpty);
+      await tester.pump(const Duration(seconds: 6));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', endpoint).single.data, {'minutes': 1440});
+
+      await refresh(iphone);
+      expect(banner, findsOneWidget);
+      final restored = tester.getSemantics(tile);
+      expect(restored.label, notice);
+      expect(restored.hint, isEmpty);
+      restored.owner!.performAction(restored.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(SnackBar, l.homeNotYetOnIphone), findsOneWidget);
+      expect(find.byType(SnackBarAction), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await flushHttp(tester);
+      expect(api.calls('POST', endpoint), hasLength(1));
+      expect(drainExceptions(tester), isEmpty);
+    });
+
     /// Mutant: give the Semantics wrapper `excludeSemantics: true` without an action (Claude's
     /// 04:23 review item 3) — the node then has a label and no tap, and this row fails.
     testWidgets('shown on a limited day: it is pressable, holds, then grants 1440', (tester) async {
