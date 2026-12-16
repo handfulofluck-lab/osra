@@ -926,15 +926,17 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
           if (!captionFitsInHole) ...[
             const SizedBox(height: AppSpace.xs),
             Center(
-              child: Text(
-                centerCaption,
-                key: const ValueKey('insightsDonutCaption'),
-                style: largeText
-                    ? Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.onSurfaceVariant,
-                        )
-                    : captionStyle,
-                textAlign: TextAlign.center,
+              child: ExcludeSemantics(
+                child: Text(
+                  centerCaption,
+                  key: const ValueKey('insightsDonutCaption'),
+                  style: largeText
+                      ? Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: tokens.onSurfaceVariant,
+                          )
+                      : captionStyle,
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -114,6 +115,40 @@ void main() {
       ],
       apps: [a, b, c],
     );
+  }
+
+  Map<String, dynamic> caseVideo100() {
+    final a = appJson('com.example.a', 'App A', 'video', 60);
+    final b = appJson('com.example.b', 'App B', 'video', 40);
+    final c = appJson('com.example.c', 'App C', 'communication', 20);
+    return payload(
+      recorded: 120,
+      avg: 17,
+      categories: [
+        categoryJson('video', 100, 83, [a, b]),
+        categoryJson('communication', 20, 17, [c]),
+      ],
+      apps: [a, b, c],
+    );
+  }
+
+  List<String> allSemanticLabels(WidgetTester tester, Finder anchor) {
+    var root = tester.getSemantics(anchor);
+    while (root.parent != null) {
+      root = root.parent!;
+    }
+    final labels = <String>[];
+    void visit(SemanticsNode node) {
+      final label = node.getSemanticsData().label;
+      if (label.isNotEmpty) labels.add(label);
+      node.visitChildren((child) {
+        visit(child);
+        return true;
+      });
+    }
+
+    visit(root);
+    return labels;
   }
 
   Future<FakeApiClient> pumpInsights(
@@ -547,24 +582,86 @@ void main() {
       },
     );
 
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets(
+        '${locale.languageCode}: at 320 px / 200% a 100-minute selected category moves the value and caption below the ring',
+        (tester) async {
+          final l10n = await AppLocalizations.delegate.load(locale);
+          await pumpInsights(tester, caseVideo100(),
+              locale: locale, width: 320, height: 1600, textScale: 2.0);
+          await reveal(
+            tester,
+            find.byKey(const ValueKey('insightsCategoryDonut')),
+          );
+          expect(find.byKey(const ValueKey('categoryFilter-video')),
+              findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('categoryFilter-video')));
+          await tester.pumpAndSettle();
+
+          final expectedValue = l10n.hoursMinutesShort(1, 40);
+          final valueFinder = find.byKey(const ValueKey('insightsDonutValue'));
+          final captionFinder =
+              find.byKey(const ValueKey('insightsDonutCaption'));
+          expect(valueFinder, findsOneWidget);
+          expect(captionFinder, findsOneWidget);
+          expect(tester.widget<Text>(valueFinder).data, expectedValue);
+          expect(
+            tester.widget<Text>(captionFinder).data,
+            l10n.insightsCategoryVideo,
+          );
+
+          final donut = tester
+              .getRect(find.byKey(const ValueKey('insightsCategoryDonut')));
+          final value = tester.getRect(valueFinder);
+          final caption = tester.getRect(captionFinder);
+          expect(value.top, greaterThanOrEqualTo(donut.bottom));
+          expect(caption.top, greaterThanOrEqualTo(value.bottom));
+          expect(value.left, greaterThanOrEqualTo(0));
+          expect(value.right, lessThanOrEqualTo(320));
+          expect(caption.left, greaterThanOrEqualTo(0));
+          expect(caption.right, lessThanOrEqualTo(320));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     testWidgets(
-      'at 200% text a selected category shows the value legibly and moves the caption under the chart',
+      'at 320 px / 200% the donut readout does not repeat the caption as a standalone semantics line in All or selected',
       (tester) async {
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        final handle = tester.ensureSemantics();
         await pumpInsights(tester, caseC(),
-            width: 320, height: 1200, textScale: 2.0);
+            width: 320, height: 1600, textScale: 2.0);
         await reveal(
           tester,
           find.byKey(const ValueKey('insightsCategoryDonut')),
         );
-        expect(
-            find.byKey(const ValueKey('categoryFilter-video')), findsOneWidget);
+        bool hasStandaloneCaption(List<String> labels, String caption) =>
+            labels.any((label) =>
+                label.split('\n').any((line) => line.trim() == caption));
+
+        var labels = allSemanticLabels(
+            tester, find.byKey(const ValueKey('categoryFilter-all')));
+        expect(labels, contains('across apps, 50 min'));
+        expect(hasStandaloneCaption(labels, 'across apps'), isFalse);
+        expect(find.bySemanticsLabel(RegExp('Video & audio')), findsWidgets);
+
         await tester.tap(find.byKey(const ValueKey('categoryFilter-video')));
         await tester.pumpAndSettle();
+        labels = allSemanticLabels(
+            tester, find.byKey(const ValueKey('categoryFilter-video')));
+        expect(labels, contains('Video & audio, 40 min'));
+        expect(hasStandaloneCaption(labels, 'Video & audio'), isFalse);
         expect(
-            find.byKey(const ValueKey('insightsDonutCaption')), findsOneWidget);
-        expect(find.text('Video & audio'), findsWidgets);
-        expect(find.textContaining('40 min'), findsWidgets);
-        expect(tester.takeException(), isNull);
+          find.bySemanticsLabel(RegExp('Video & audio')),
+          findsWidgets,
+        );
+        expect(
+          find.bySemanticsLabel(
+              RegExp(RegExp.escape(l10n.insightsAllCategories))),
+          findsWidgets,
+        );
+        handle.dispose();
       },
     );
   });
