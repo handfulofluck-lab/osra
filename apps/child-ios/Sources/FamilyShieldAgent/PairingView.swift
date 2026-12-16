@@ -13,6 +13,7 @@ public struct PairingView: View {
     @State private var serverInput: String
     /// #634 G1: the store build's own server, if any; the field is then locked to it.
     private let builtInServer: URL?
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var code: String = ""
     @State private var deviceName: String = ""
     @State private var errorMessage: String?
@@ -38,17 +39,26 @@ public struct PairingView: View {
                     .disableAutocorrection(true)
                     .disabled(builtInServer != nil)
                     .accessibilityIdentifier(A11yID.pairServer)
-                PairingCodeField(
-                    text: code,
-                    onAccept: { value in
-                        code = value
-                        errorMessage = nil
-                    },
-                    onReject: {
-                        errorMessage = PairingClient.message(for: PairingError.invalidCode)
+                // Placeholder follows the layout direction (right in Arabic); typed digits stay
+                // visibly LTR ASCII inside the UIKit field.
+                ZStack(alignment: layoutDirection == .rightToLeft ? .trailing : .leading) {
+                    if code.isEmpty {
+                        Text(L10n.tr("pair_code_field"))
+                            .foregroundStyle(.secondary)
+                            .allowsHitTesting(false)
                     }
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
+                    PairingCodeField(
+                        text: code,
+                        onAccept: { value in
+                            code = value
+                            errorMessage = nil
+                        },
+                        onReject: {
+                            errorMessage = PairingClient.message(for: PairingError.invalidCode)
+                        }
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: layoutDirection == .rightToLeft ? .trailing : .leading)
                 TextField(L10n.tr("pair_name_field"), text: $deviceName)
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier(A11yID.pairName)

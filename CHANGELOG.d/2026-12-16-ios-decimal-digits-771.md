@@ -12,4 +12,6 @@
 - No new user-visible copy and no Bureau review required; the iPhone unit tests add twelve cases
   covering PIN validation, hashing, storage, claim payload, partial typing, deletion, leading zero,
   mixed supported forms, refused mixed pastes and refused overlong pastes, and the simulator UI
-  regression `PairingCodeFieldTests` checks the visible editing text in English and Arabic.
+  regression `PairingCodeFieldTests` checks the visible editing text in English and Arabic, and
+  `PinSetupSeededTests` checks Arabic-Indic PIN entries reach both masked fields and the weak/mismatch
+  refusals.

@@ -4,9 +4,9 @@ import UIKit
 
 /// #771: the pairing code field backed by `UITextField` so the visibly edited text always equals the
 /// accepted code. The shared `PairingCodeInput` rule decides every edit before it reaches the field:
-/// supported digits are normalised and shown as ASCII LTR, and an invalid or overlong edit is refused
-/// without ever appearing in the field. The field stays LTR in the Arabic RTL layout because the code
-/// is a Latin-digit string in reading order.
+/// supported digits are normalised and shown as ASCII digits in reading order, and an invalid or overlong
+/// edit is refused without ever appearing in the field. Alignment follows the layout direction so the
+/// placeholder stays right-aligned in Arabic while the digits keep their left-to-right numeric order.
 struct PairingCodeField: UIViewRepresentable {
     let text: String
     let onAccept: (String) -> Void
@@ -20,12 +20,11 @@ struct PairingCodeField: UIViewRepresentable {
         field.keyboardType = .numberPad
         field.autocorrectionType = .no
         field.spellCheckingType = .no
-        field.textAlignment = .left
         field.semanticContentAttribute = .forceLeftToRight
+        field.textAlignment = .left
         field.font = UIFont.preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
-        field.placeholder = L10n.tr("pair_code_field")
         field.accessibilityLabel = L10n.tr("pair_code_field")
         field.accessibilityIdentifier = A11yID.pairCode
         field.text = text
