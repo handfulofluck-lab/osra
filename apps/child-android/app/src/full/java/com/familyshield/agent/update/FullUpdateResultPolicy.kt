@@ -93,9 +93,9 @@ internal object FullUpdateResultPolicy {
         return if (sessionId >= 0 && storedSessionId >= 0) storedSessionId == sessionId else true
     }
 
-    /** One-alert-per-version rule: never repeat the declined alert for the same [targetVersion]. */
+    /** One-alert-per-version rule: monotonically advance so repeats and delayed older callbacks never re-alert. */
     fun shouldAlertDeclined(targetVersion: Long, lastAlertedVersion: Long): Boolean =
-        targetVersion > 0L && targetVersion != lastAlertedVersion
+        targetVersion > 0L && targetVersion > lastAlertedVersion.coerceAtLeast(0L)
 
     fun dedupeKey(deviceId: String?, targetVersion: Long): String? {
         if (deviceId.isNullOrBlank() || targetVersion <= 0L) return null
