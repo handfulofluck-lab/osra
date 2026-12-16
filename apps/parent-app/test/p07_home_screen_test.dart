@@ -25,6 +25,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/pairing_session_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -1941,6 +1942,77 @@ void main() {
       await flushHttp(tester);
       expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), isEmpty);
       expect(canActivate(), isTrue, reason: 'Undo should restore the action');
+      expect(drainExceptions(tester), isEmpty);
+    });
+
+    // Caching device availability by child ID, or treating a mixed card as
+    // iPhone-only, would leave the old label or action after a refresh.
+    testWidgets('Home updates the same card as a second platform joins and leaves',
+        (tester) async {
+      final both = familyMeMixedDevices();
+      final iphone = {
+        ...both,
+        'devices': (both['devices'] as List)
+            .where((device) => device['id'] != 'dev-3')
+            .toList(),
+      };
+      var family = iphone;
+      const endpoint = '/v1/controls/children/child-1/bonus';
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'GET /v1/family/me': (_) => family,
+        'GET /v1/devices/dev-3/commands/history': (_) => {'items': <dynamic>[]},
+        'POST $endpoint': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('homeChildCard-child-1'));
+      final banner = find.byKey(const ValueKey('homeIosControlsNotYet-child-1'));
+      final tile = find.byKey(const ValueKey('homeActionRestOfToday-child-1'));
+      final element = tester.element(card);
+      final scope = ProviderScope.containerOf(element, listen: false);
+      final l = lookupAppLocalizations(const Locale('en'));
+      final notice = '${l.homeBonusRestOfToday}, ${l.homeNotYetOnIphone}';
+
+      Future<void> refresh(Map<String, dynamic> next) async {
+        family = next;
+        scope.invalidate(familyProvider);
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(tester.element(card), same(element));
+      }
+
+      await tester.scrollUntilVisible(tile, 100, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      expect(banner, findsOneWidget);
+      expect(tester.getSemantics(tile).label, notice);
+      await refresh(both);
+      expect(banner, findsNothing);
+      final available = tester.getSemantics(tile);
+      expect(available.label, l.stRestOfTodayLabel);
+      expect(available.hint, l.stRestOfTodayHint);
+      available.owner!.performAction(available.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.text(l.stRestOfTodayHold), findsOneWidget);
+      expect(api.calls('POST', endpoint), isEmpty);
+      await tester.pump(const Duration(seconds: 6));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', endpoint).single.data, {'minutes': 1440});
+
+      await refresh(iphone);
+      expect(banner, findsOneWidget);
+      final restored = tester.getSemantics(tile);
+      expect(restored.label, notice);
+      expect(restored.hint, isEmpty);
+      restored.owner!.performAction(restored.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(SnackBar, l.homeNotYetOnIphone), findsOneWidget);
+      expect(find.byType(SnackBarAction), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await flushHttp(tester);
+      expect(api.calls('POST', endpoint), hasLength(1));
       expect(drainExceptions(tester), isEmpty);
     });
 
