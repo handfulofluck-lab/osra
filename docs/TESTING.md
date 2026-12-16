@@ -2529,3 +2529,17 @@ both Insights and legacy Summary (empty report and one-URL-visit cases for iPhon
 and mixed devices); inline family-error retry; compact accessible window names (`reportWindowDays`)
 and 320 px / 200 % EN/FR/AR layout cases. Existing related suites: `insights_v2_test.dart`,
 `iphone_empty_states_test.dart`, `error_text_test.dart`, `reports_narrow_text_test.dart`.
+
+## Parent P-05 install share sheet (#1431)
+
+Local Dart checks (no device, network or outbound share):
+
+1. `cd apps/parent-app && flutter test test/pair_p05_share_1431_test.dart` — 15 cases covering the approved localized line + `\n` + `kInstallShareUrl` direct share, URL-only clipboard fallback on unavailable/failed, cancellation/ambiguous leaving clipboard and snackbar untouched, duplicate tap while pending, failed clipboard write, covered/deleted route, fast repeat tap after return, all seven locales, no family/pairing/device/server data in share or copy output, and platform-channel outcome/origin mapping.
+2. Confirm the seven `pairP05InstallShareText` values in `lib/l10n/app_*.arb` remain byte-identical to the settled copy (`7773078329`, `7773088317`, `7773142742`) and the fallback copy remains URL-only. Do not replace the fallback with the guidance line.
+
+Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegate.swift`; no handset claim):
+
+- **No-callback retry:** launch a share and deliver no `onResume` or `onWindowFocusChanged`. At 60 s the Dart call settles `ambiguous` and the P-05 button re-enables; taps before 120 s return `ambiguous` without opening another chooser; at 120 s (and at 130 s in the fixture) the next tap opens a new chooser.
+- **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
+- Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
+- Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.

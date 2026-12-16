@@ -4364,6 +4364,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'شیئر کرنے کے لیے انسٹال لنک کاپی ہو گیا۔';
 
   @override
+  String get pairP05InstallShareText =>
+      'یہ لنک بچے کی ڈیوائس پر کھولیں اور OSRA Kids انسٹال کریں۔';
+
+  @override
   String get pairP05SkipForNow => 'ابھی کے لیے چھوڑیں';
 
   @override

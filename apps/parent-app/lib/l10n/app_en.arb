@@ -2775,6 +2775,7 @@
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",
+  "pairP05InstallShareText": "Open this link on the child's device to install OSRA Kids.",
   "pairP05SkipForNow": "Skip for now",
   "timeRequestTitle": "{child} asked for {minutes} more minutes today",
   "@timeRequestTitle": {
