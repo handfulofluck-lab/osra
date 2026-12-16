@@ -118,11 +118,21 @@ that is not an error. Insights labels the total and the app breakdown differentl
 
 ### R4: conservation across dates
 
-When a window crosses midnight, the per-date `*` values add up to the window's `totalMinutes`. That
-already holds, because the total is rounded once (`usageModel.ts:388–393`). Because R1 uses the
-device total whenever one exists, rounding the apps separately (:395–403) can no longer move the day
-total. For a device with no `*`, the per-date fallback still conserves, because each app's split adds
+Conservation is a property of each source's own allocation, not of the child's day. When a window
+crosses midnight, its per-date `*` values add up to that window's `totalMinutes`, because the total
+is rounded once (`usageModel.ts:388–393`). Because R1 uses the device total whenever one exists,
+rounding the apps separately (:395–403) can no longer move that window's contribution. For a
+device with no `*`, the window's per-date fallback still conserves, because each app's split adds
 up to that app.
+
+**A split that rounds to zero is not a stored zero.** The splitter omits every zero allocation
+(:380–403), so the date that rounds to 0 has no `*` row from that window. The absence of a row is
+not evidence that the device was inactive, or that its coverage of that date is complete. R1 then
+takes that date's value from any other eligible source for the device, as an estimate. A separate
+eligible event on that date is genuine fallback time and counts. It is not treated as a duplicate
+of the window, because nothing in the stored rows shows that it overlaps the window. A retried
+copy of one event is a different case: it is removed by the ingest precondition on event identity
+(Sources and identity), not by this rule. See the control rows under Planned verification.
 
 A separate change is recommended but not required by this ADR: apportion each window's apps across
 dates jointly, by largest remainder against that date's total, so the app list stops showing 6/4
@@ -240,6 +250,25 @@ longer today (today reads the series, past days the maximum; Context item 2).
 Each row must be read on both dates, because a test that reads only on the child date passes the
 third row. These rows establish API behaviour on synthetic inputs only, not how often this happens
 on a handset, and they have no enforcement effect.
+
+### Control: a split that rounds to zero (Codex, #1927 7762288405)
+
+Codex ran the unmodified `validateUsageWindows`, split and allocation helpers, plus
+`buildWindowDailyRows` extracted from main `c449c603c9`. The window was the same local 23:57–00:02
+on 15–16 Dec, read in UTC and in Asia/Dubai, with one identified device and one app and matching
+total and app minutes. The stored rows are measured. The last column applies R1 on paper to an added,
+separate one-minute eligible event on 16 Dec for the same device and app.
+
+| Window minutes | Stored `*` days | Stored app rows | With the separate 16 Dec event, under R1 |
+|---|---|---|---|
+| 1 | 15 Dec only: 1 | 15 Dec only: 1 | 1 + 1 = **2**; 16 Dec is an estimate (no `*` that day) |
+| 2 | 1 and 1 | 1 and 1 | 1 + 1 = **2**; 16 Dec uses its stored `*` 1 and the event reconciles against it |
+
+Without the event, the first row gives 1, the window's own total. The second row is the control
+against counting the event twice. These rows do not show that a handset sent overlapping reports or
+that a duplicate occurred. They pin the rule only: a rounded absence does not suppress genuine
+fallback time, and a stored total still absorbs an event on its date. Existing assertions and
+collection are unchanged.
 
 ### Existing assertions (K31's inventory, #1926 7759732509)
 
