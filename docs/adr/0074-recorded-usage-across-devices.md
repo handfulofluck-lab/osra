@@ -142,8 +142,11 @@ rollup; existing test assertions.
 The surfaces are Home's durable fallback (`screenTimeTodayFromDb`), the Insights ring for today, the
 Insights trend point for the date, and the Insights seven-day total. Values marked † were measured by
 Codex at `c449c603c9` with synthetic storage (#1926, #1927). The others come from reading that code
-and have not been run. Under R1–R6 every surface reads the same `C(D)`. The one exception is that
-Home reads stored rows only, so events reach it only through the rollup.
+and have not been run. Under R1–R6, Insights reads `C(D)` from stored rows and raw events. Home's durable fallback and the
+stored-only series report (`usageSeriesReport`, `usageModel.ts:698–779`) read daily rows only. They
+apply the same per-bucket rule to those rows, and raw events reach them only through the rollup. So
+where an event has not yet rolled up, they can show less than Insights (the R1a row and the
+last row of the legacy table).
 
 ### Legacy UTC (family has no calendar); single date is today unless stated
 
@@ -161,7 +164,7 @@ Home reads stored rows only, so events reach it only through the rollup.
 | Rollup 40 today, unidentified event 30 yesterday (`insights-v2.test.ts:421–471`) | 40 | 40 | 30, 40† | 70† | 70 (30, 40) |
 | Two unidentified 15-minute events on a past day, no rollup | n/a | n/a | 30 | 30 | 30 |
 | Same device: rollup 40 + event 30, same app and date | 40 | 40† | 40† | 40† | 40 |
-| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** (R1a) |
+| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until B rolls up |
 | A `*` 50, unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50 |
 | A apps 40 (no `*`), unidentified event 30 for another app | 40 | 70 | 70 | 70 | 70 Insights, 40 Home (estimate) |
 
