@@ -75,9 +75,10 @@ import UIKit
     isBeingPresented: Bool,
     isBeingDismissed: Bool,
     hasPresentedViewController: Bool,
-    hasActiveWindow: Bool
+    hasActiveWindow: Bool,
+    hasForegroundActiveScene: Bool
   ) -> Bool {
-    return isBeingPresented || isBeingDismissed || hasPresentedViewController || !hasActiveWindow
+    return isBeingPresented || isBeingDismissed || hasPresentedViewController || !hasActiveWindow || !hasForegroundActiveScene
   }
 
   private func presentShareSheet(
@@ -96,11 +97,13 @@ import UIKit
       }
       // Use the active window of the calling Flutter view, not a global key window.
       let activeWindow = presenter.viewIfLoaded?.window
+      let foregroundScene = activeWindow?.windowScene?.activationState == .foregroundActive
       let blocked = AppDelegate.sharePresentationBlocked(
         isBeingPresented: presenter.isBeingPresented,
         isBeingDismissed: presenter.isBeingDismissed,
         hasPresentedViewController: presenter.presentedViewController != nil,
-        hasActiveWindow: activeWindow != nil
+        hasActiveWindow: activeWindow != nil,
+        hasForegroundActiveScene: foregroundScene
       )
       guard !blocked else {
         // A competing or dismissed presentation is neutral: no copy fallback.
@@ -139,8 +142,11 @@ import UIKit
         if error != nil {
           finish("failed")
         } else if completed {
+          // Includes copyToPasteboard completion; Dart must not add its own copy/snackbar.
           finish("presented")
         } else {
+          // completed == false with an activityType means a target was chosen and
+          // its compose sheet cancelled; both that and plain dismissal are cancelled.
           finish("cancelled")
         }
       }

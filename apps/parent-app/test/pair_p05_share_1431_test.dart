@@ -399,6 +399,26 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('#1431 T12: iOS copyToPasteboard completion (presented) adds no copy or snackbar',
+      (tester) async {
+    final api = buildApi();
+    final sharer = _FakeInstallLinkSharer()
+      ..outcome = InstallLinkShareOutcome.presented;
+    await pumpP05(tester, api, sharer);
+
+    await tapSend(tester);
+    await flush(tester);
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(sharer.calls, 1);
+    expect(sharer.shared.single, '${l.pairP05InstallShareText}\n$kInstallShareUrl');
+    expect(clipboardCalls, isEmpty,
+        reason: 'copyToPasteboard completion must not also copy in Dart');
+    expect(find.text(l.pairP05InstallLinkCopied), findsNothing);
+    expect(sendButton(tester).onPressed, isNotNull);
+    await unmount(tester);
+  });
+
   testWidgets('#1431 T3b: ambiguous sharing result leaves clipboard untouched and shows no snackbar',
       (tester) async {
     final api = buildApi();

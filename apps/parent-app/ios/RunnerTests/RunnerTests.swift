@@ -13,7 +13,8 @@ class RunnerTests: XCTestCase {
       isBeingPresented: false,
       isBeingDismissed: false,
       hasPresentedViewController: false,
-      hasActiveWindow: true))
+      hasActiveWindow: true,
+      hasForegroundActiveScene: true))
   }
 
   func testSharePresenterBusyAndDismissingCases() {
@@ -21,21 +22,31 @@ class RunnerTests: XCTestCase {
       isBeingPresented: false,
       isBeingDismissed: false,
       hasPresentedViewController: true,
-      hasActiveWindow: true), "already presenting a sheet")
+      hasActiveWindow: true,
+      hasForegroundActiveScene: true), "already presenting a sheet")
     XCTAssertTrue(AppDelegate.sharePresentationBlocked(
       isBeingPresented: false,
       isBeingDismissed: true,
       hasPresentedViewController: false,
-      hasActiveWindow: true), "dismissing previous presentation")
+      hasActiveWindow: true,
+      hasForegroundActiveScene: true), "dismissing previous presentation")
     XCTAssertTrue(AppDelegate.sharePresentationBlocked(
       isBeingPresented: true,
       isBeingDismissed: false,
       hasPresentedViewController: false,
-      hasActiveWindow: true), "presenting transition in flight")
+      hasActiveWindow: true,
+      hasForegroundActiveScene: true), "presenting transition in flight")
     XCTAssertTrue(AppDelegate.sharePresentationBlocked(
       isBeingPresented: false,
       isBeingDismissed: false,
       hasPresentedViewController: false,
-      hasActiveWindow: false), "no active window for calling Flutter view")
+      hasActiveWindow: false,
+      hasForegroundActiveScene: true), "no active window for calling Flutter view")
+    XCTAssertTrue(AppDelegate.sharePresentationBlocked(
+      isBeingPresented: false,
+      isBeingDismissed: false,
+      hasPresentedViewController: false,
+      hasActiveWindow: true,
+      hasForegroundActiveScene: false), "window attached but scene not foreground-active")
   }
 }
