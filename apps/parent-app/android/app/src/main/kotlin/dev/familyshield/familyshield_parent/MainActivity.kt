@@ -21,6 +21,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val CHANNEL = "dev.familyshield.parent/notifications"
         private const val SHARE_CHANNEL = "dev.familyshield.parent/share"
         private const val SHARE_TIMEOUT_MS = 60_000L
+        private const val CHOOSER_BOUND_MS = 120_000L
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         private const val REQ_POST_NOTIFICATIONS = 41173
     }
@@ -31,6 +32,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var chooserAwaitingPause = false
     private var chooserAwaitingFocus = false
     private var shareTimeout: Runnable? = null
+    private var chooserTimeout: Runnable? = null
+    private var shareLaunchId = 0
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -133,13 +136,23 @@ class MainActivity : FlutterFragmentActivity() {
         chooserLaunched = true
         chooserAwaitingPause = false
         chooserAwaitingFocus = false
+        val launchId = ++shareLaunchId
         val timeout = Runnable {
-            if (pendingShareResult === result) {
+            if (shareLaunchId == launchId && pendingShareResult === result) {
                 settleShare("ambiguous", chooserDone = false)
             }
         }
         shareTimeout = timeout
         mainHandler.postDelayed(timeout, SHARE_TIMEOUT_MS)
+        // Hard bound on the chooser-in-hand flag: even if no lifecycle event ever
+        // arrives, the next tap after 120 s may open a chooser again.
+        val bound = Runnable {
+            if (chooserLaunched && shareLaunchId == launchId) {
+                settleShare("ambiguous")
+            }
+        }
+        chooserTimeout = bound
+        mainHandler.postDelayed(bound, CHOOSER_BOUND_MS)
         try {
             startActivity(chooser)
         } catch (_: ActivityNotFoundException) {
@@ -154,6 +167,8 @@ class MainActivity : FlutterFragmentActivity() {
         shareTimeout?.let { mainHandler.removeCallbacks(it) }
         shareTimeout = null
         if (chooserDone) {
+            chooserTimeout?.let { mainHandler.removeCallbacks(it) }
+            chooserTimeout = null
             chooserLaunched = false
             chooserAwaitingPause = false
             chooserAwaitingFocus = false
