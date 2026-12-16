@@ -26,7 +26,7 @@ The Parent readers mix the two in several ways:
 2. **Today differs from other days in Insights.** Past days take
    `max(rollup, events, reconciled app sum)` (`services/api/src/lib/insightsV2.ts:732–733`). Today,
    with a family calendar, takes the series value (:737, :776). The window total takes
-   `max(sum of days, merged app sum)` (:746).
+   `max(sum of days, merged app sum)` (:746–748, the maximum at :748).
 3. **Rounding at midnight inflates the maxima.** A window that crosses midnight is split by rounding
    the total once and each app separately (`usageModel.ts:388–403`). A complete 10-minute window
    23:55–00:05 with two 5-minute apps stores `*` 5/5 and apps 6/4, and the Insights maxima then
@@ -37,7 +37,7 @@ The Parent readers mix the two in several ways:
    event yesterday gives 70, with trend points 30 and 40.
 5. **Some sources carry no device.** `ActivityEvent.deviceId` is nullable (`schema.prisma:544`).
    `AppUsageDaily` and `AppUsageLocalDaily` default `deviceId` to the empty string
-   (`schema.prisma:556–575`), and the nightly rollup maps a null event device to `""`
+   (`schema.prisma:556–581`, defaults at :559 and :571), and the nightly rollup maps a null event device to `""`
    (`usageModel.ts:863`). An unidentified source must not become a second device.
 
 The Parent Insights brief (#1058, rules 1–2) already avoids remaining-time and over-limit claims
@@ -208,7 +208,7 @@ Home is outside that rule today; see R6.
 
 `screenTimeTodayFromDb` should use the same per-device function as R1 and R2. Home still has a
 separate legacy cache path that takes the larger of the Redis counter and the durable total
-(`routes/family.ts:124–143`, #66). This ADR therefore does **not** promise that Home always matches
+(`routes/family.ts:129–150`, #66). This ADR therefore does **not** promise that Home always matches
 Insights.
 
 Home also shows a "time left" line computed from its own figure (`homeTimeLeft`,
@@ -246,19 +246,20 @@ last row of the legacy table).
 | One device: `*` 55, apps 40 + 30 | 55 | 70 | 70 | 70 | **55** |
 | Same, with `deviceId` `""` | 55† | 70† | 70† | 70† | **55** |
 | Empty-ID `*` 55 only | 55 | 55 | 55 | 55 | 55 |
-| Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | **75** (decision 5, mixed identity) |
+| Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | 75 (decision 5, mixed identity) |
 | Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 40† | 40† | 40† | **55** (decision 5, estimate, mixed identity) |
 | Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 40† | 40† | 40† | **15**, app list 40 |
 | Same device: apps 70, then `*` 15 | 15 | 70 | 70 | 70 | **15** |
 | A apps 70 (no `*`), B `*` 15 | 15 | 70 | 70 | 70 | **85** (estimate) |
-| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 80 | 80 | 80 | 80 (estimate) |
+| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 80 | 80 | 80 | **80** (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
 | Rollup 40 today, unidentified event 30 yesterday (`insights-v2.test.ts:421–471`) | 40 | 40 | 30, 40† | 70† | 70 (30, 40) (estimate) |
 | Two unidentified 15-minute events on a past day, no rollup | n/a | n/a | 30 | 30 | 30 (estimate) |
 | Same device: rollup 40 + event 30, same app and date | 40 | 40† | 40† | 40† | 40 (estimate) |
 | Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until a matching stored row exists (both estimates) |
-| A `*` 50, unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50 |
+| A `*` 50 (no app rows), unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50, app list 30 |
+| Control: A `*` 50 + app 50, unidentified event 30 for another app | 50 | 80 | 80 | 80 | **50**, app list 80 |
 | A apps 40 (no `*`), unidentified event 30 for another app | 40 | 70 | 70 | 70 | 70 Insights, 40 Home (both estimates) |
 
 ### Family calendar; single date is today unless stated
@@ -268,12 +269,14 @@ last row of the legacy table).
 | One device: `*` 55, apps 40 + 30 | 55 | 55 | 55 | 70 | **55** |
 | Same device: apps 70, then `*` 15 | 15 | 15 | 15 | 70 | **15** |
 | A apps 70 (no `*`), B `*` 15 | 15 | 15† | 15† | 70† | **85** (estimate) |
-| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | 80 (estimate) |
+| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | **80** (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
 | Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 15† | 15† | 40† | **55** (decision 5, estimate, mixed identity) |
 | Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 15† | 15† | 40† | **15**, app list 40 |
 | Any of the above on a past day | n/a | n/a | as in the legacy table | as in the legacy table | same as today |
+| A `*` 50 (no app rows), unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50, app list 30 |
+| Control: A `*` 50 + app 50, unidentified event 30 for another app | 50 | 50 | 50 | 80 | **50**, app list 80 |
 | Rollover 23:55–00:05, apps 4 + 6, `*` 10 (two past dates) | n/a | n/a | 5, 5 | 10† | 10 (5/5) |
 | Rollover, apps 5 + 5, `*` 10 | n/a | n/a | 6, 5 | 11† | **10** (5/5) |
 | Rollover, ten apps of 1 minute each, `*` 10 | n/a | n/a | 10, 5 | 15† | **10** (5/5) |
@@ -285,6 +288,14 @@ The two mixed-identity rows are Neon's cases (#1927 7760632848), measured by Cod
 readers give the same values whichever bucket carries the identity. The chosen rule gives 55 and 15,
 so which bucket is identified changes the day. That difference is a deliberate design choice under
 decision 5, not an accident of the rule.
+
+The unidentified-event rows are Neon's clarification (#1927 7764206485), measured by Codex with the
+unchanged `screenTimeTodayFromDb` and `buildChildInsights` on `c449c603c9` (7764237617). Whether device
+A also has an app row changes today's readers, so each table carries both variants, and the row with
+A's app row is the control. Under R1–R6 the day stays 50 in all four, because A reported a total. The
+unidentified event reaches only the app list. An unidentified app row alone carries no mixed-identity
+marker. These numbers describe the readers for these fixtures and say nothing about how often such
+data occurs.
 
 ### Regression case: a five-minute window across family midnight (#1926)
 
@@ -336,12 +347,12 @@ collection are unchanged.
 ### Existing assertions (K31's inventory, #1926 7759732509)
 
 These stay valid under R1–R6, with no edits:
-- `usage-model.test.ts:97–107` gives 55, 70 and 0. The rows there carry no `deviceId`, so they form one unidentified bucket (R1b).
-- `usage-model.test.ts:110–125` gives the series 90, 0 and 60 over two devices.
-- `usage-model.test.ts:484–520`.
+- `usage-model.test.ts:97–108` gives 55, 70 and 0. The rows there carry no `deviceId`, so they form one unidentified bucket (R1b).
+- `usage-model.test.ts:110–126` gives the series 90, 0 and 60 over two devices.
+- `usage-model.test.ts:484–530`.
 - `usage-archive-tail-1842.test.ts`.
 - `usage-telemetry-windows-1729.test.ts`.
-- `insights-daily-extra-time-db.test.ts:80–150`.
+- `insights-daily-extra-time-db.test.ts:55–143`.
 - `insights-v2.test.ts:66–218`, which gives 145 with trend points 60 and 85.
 - `insights-v2.test.ts:333–419`.
 
