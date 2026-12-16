@@ -34,13 +34,14 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
 import 'child_location_row.dart';
-import 'dashboard_screen.dart' show openAddChildFlow;
+import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, internetRetryButton, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
 ///
@@ -467,6 +468,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
           onRefresh: () async {
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
+            ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
             final session = ref.read(activePairingSessionProvider);
@@ -1689,7 +1691,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildInternet(bool currentlyPaused) async {
-    if (_busyInternet) return;
+    if (_busyInternet || ref.read(internetPostingProvider(widget.child.id))) return;
     final l10n = context.l10n;
     setState(() => _busyInternet = true);
     try {
@@ -1819,8 +1821,10 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             const <DeviceCommand>[])
         : const <DeviceCommand>[];
 
-    final internetPaused =
-        ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
+    final internetStatus = (ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
+            const ChildInternetStatus()).forDevices(devices.map((d) => d.id));
+    final internetPaused = internetStatus.paused;
+    final internetReceipt = childInternetReceiptLabel(l10n, internetStatus);
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
@@ -1841,7 +1845,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final stateLabel = resolveHomeChildStateLabel(
       l10n: l10n,
-      pausedOrLocked: internetPaused || isLocked,
+      pausedOrLocked: isLocked,
       rules: rules,
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
@@ -1895,7 +1899,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                             stateLabel,
                             key: ValueKey('homeChildState-${child.id}'),
                             style: text.labelMedium?.copyWith(
-                              color: (internetPaused || isLocked)
+                              color: isLocked
                                   ? tokens.warn
                                   : tokens.onSurfaceVariant,
                             ),
@@ -1996,7 +2000,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               iosInternetReady: iosInternetReady,
               hasDevices: lockableDevices.isNotEmpty,
               bonusBusy: _pendingBonusMinutes != null || _grantingBonus,
-              internetBusy: _busyInternet,
+              internetBusy: _busyInternet || ref.watch(internetPostingProvider(child.id)),
               internetPaused: internetPaused,
               lockBusy: _busyLock,
               isLocked: isLocked,
@@ -2022,6 +2026,39 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            if (internetReceipt != null) ...[
+              const SizedBox(height: AppSpace.xs),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  internetReceipt,
+                  key: ValueKey('homeInternetReceipt-${child.id}'),
+                  style: text.bodySmall?.copyWith(
+                    color: switch (internetStatus.state) {
+                      InternetState.partial => tokens.severityWarningText,
+                      InternetState.confirmed when internetPaused => tokens.danger,
+                      _ => tokens.onSurfaceVariant,
+                    },
+                  ),
+                ),
+              ),
+              InternetReceiptDetails(status: internetStatus, devices: devices),
+              if (!_busyInternet && internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: internetRetryButton(context, ref, child, internetStatus, devices),
+                ),
+              if (internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: () => context.push('/child/${child.id}/commands'),
+                    child: Text(l10n.commandDeliveryTitle),
+                  ),
+                ),
+            ],
             // #1275: an iPhone Lock or Pause lifts by itself after 24 hours (force-quit safety net); UI/UX
             // 7223625900: one bodySmall line under the row, only while one of them is live.
             if (iosLockReady || iosInternetReady) ...[
@@ -2211,7 +2248,7 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 /// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
 /// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
 /// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
-@visibleForTesting
+/// The legacy dashboard uses the same capability rule for retries.
 bool deviceRunsControl(Device device, String feature) =>
     device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
 

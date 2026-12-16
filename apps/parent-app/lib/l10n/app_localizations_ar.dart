@@ -400,6 +400,58 @@ class AppLocalizationsAr extends AppLocalizations {
   String get internet => 'الإنترنت';
 
   @override
+  String get internetPausing => 'جارٍ إيقاف الإنترنت…';
+
+  @override
+  String get internetResuming => 'جارٍ استئناف الإنترنت…';
+
+  @override
+  String get internetPauseConfirmed => 'تم إيقاف الإنترنت';
+
+  @override
+  String get internetResumeConfirmed => 'تم استئناف الإنترنت';
+
+  @override
+  String get internetPausePartial => 'تم الإيقاف على بعض الأجهزة';
+
+  @override
+  String get internetResumePartial => 'تم الاستئناف على بعض الأجهزة';
+
+  @override
+  String get internetPauseUnconfirmed => 'لم يُؤكَّد الإيقاف';
+
+  @override
+  String get internetResumeUnconfirmed => 'لم يُؤكَّد الاستئناف';
+
+  @override
+  String get internetConfirmAll => 'تم التأكيد على جميع الأجهزة';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'الأجهزة التي أكّدت الطلب: $done من $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return 'لا يشمل الطلب جهاز $device';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return 'لم يؤكّد جهاز $device الطلب بعد';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'بانتظار التأكيد من جهاز $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return 'لم يؤكّد جهاز $device الطلب';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'إيقاف الإنترنت مؤقتًا لـ$name؟';
   }
@@ -413,7 +465,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
 
   @override
-  String get resumeInternetBody => 'ستعمل جميع التطبيقات والمواقع مرة أخرى.';
+  String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
+
+  @override
+  String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
+
+  @override
+  String get resumeInternetBody =>
+      'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
   @override
   String get pause => 'إيقاف مؤقت';

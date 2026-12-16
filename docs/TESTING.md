@@ -1390,6 +1390,44 @@ command reports `unconfirmed` at that deadline if it received no acknowledgement
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
 
+On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists
+while the phones are queued or have only fetched the command. Verify that a recorded request with
+no devices or only unknown devices shows an unconfirmed result. A completed chip requires receipts
+from every currently paired device for the current operation. Remove a previously targeted device,
+pair another and pull to refresh. Check that the removed device is omitted and a new device with a
+null command ID is shown as excluded. An unknown receipt with a command ID must instead say that
+confirmation is outstanding. Verify the status endpoint is read again and that the count matches
+the current paired devices. For a partial or unconfirmed result, open
+Command delivery from the card to review the affected devices. Repeat with large text in English
+and Arabic and check that the action and delivery link remain reachable.
+
+For a partial result, cancel the retry dialog once. Then confirm and hold the POST open.
+No second request should be possible while it is pending. A retry repeats the original
+action for all paired devices. Change the request ID while the dialog is open and verify
+that the older confirmation sends nothing. A child with no eligible device gets no retry.
+Confirm during an in-flight status refresh. The same request sends once after the response,
+a newer request sends nothing, and a failed refresh reports the error without sending.
+In `internet_pill_current_request_test.dart`, check the live label and tap on the same node.
+Run `flutter test test/internet_pill_current_request_test.dart --plain-name "retry roster"`
+from `apps/parent-app`. For pause and resume, keep the request ID fixed. Add, remove, replace or
+exclude a device while the dialog is open. Also try updating the family before the receipt and
+having all devices confirm before retry. Each case must send zero requests to change the control
+and show no new progress or success message. Reordering the same devices must send the original
+action once. Removing the membership checks must fail the changed-device tests. This UI check
+covers what Home can see before sending. A concurrent change after that read still needs a
+conditional check by the server.
+With no realtime updates, a pending request refreshes after 15, 30, 60, 120 and 240 seconds,
+then every five minutes. A new request starts at 15 seconds and a terminal result stops polling.
+From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the
+repository and run `flutter test test/p07_home_screen_test.dart --plain-name "internet receipt layout"`
+to capture synthetic light and dark screens in all seven languages. At 320 × 568 with text
+at 200%, the layout tests check that both digits in the 1-of-2 count sit on the same line
+even when the surrounding sentence wraps. The additional English and Arabic cases
+cover confirmed pause, waiting resume, no confirmations, a three-device mix, the legacy
+dashboard and Screen Time. Screen Time shows the available action only. On both dashboards
+use a screen reader to check that a changed status is announced once, that a refresh with
+unchanged status stays quiet and that retry and Command delivery have 48 dp tap targets.
+
 For the first staging rollout, drain the legacy API tasks before serving traffic from this version.
 The legacy API writes the Redis requested state, while this version prefers the durable operation
 when it exists. Before a rollback, reconcile Redis for children with durable operations and keep
