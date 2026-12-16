@@ -381,6 +381,58 @@ class AppLocalizationsUr extends AppLocalizations {
   String get internet => 'انٹرنیٹ';
 
   @override
+  String get internetPausing => 'انٹرنیٹ روکا جا رہا ہے…';
+
+  @override
+  String get internetResuming => 'انٹرنیٹ بحال کیا جا رہا ہے…';
+
+  @override
+  String get internetPauseConfirmed => 'انٹرنیٹ روک دیا گیا';
+
+  @override
+  String get internetResumeConfirmed => 'انٹرنیٹ بحال ہو گیا';
+
+  @override
+  String get internetPausePartial => 'کچھ آلات پر انٹرنیٹ روک دیا گیا';
+
+  @override
+  String get internetResumePartial => 'کچھ آلات پر انٹرنیٹ بحال ہو گیا';
+
+  @override
+  String get internetPauseUnconfirmed => 'روکنے کی تصدیق نہیں ہوئی';
+
+  @override
+  String get internetResumeUnconfirmed => 'بحالی کی تصدیق نہیں ہوئی';
+
+  @override
+  String get internetConfirmAll => 'تمام آلات نے تصدیق کر دی';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'تصدیق کرنے والے آلات: $total میں سے $done';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device اس درخواست میں شامل نہیں ہے';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device نے ابھی تک تصدیق نہیں کی';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return '$device کی تصدیق کا انتظار ہے';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device نے تصدیق نہیں کی';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return '$name کا انٹرنیٹ روکیں؟';
   }
@@ -394,8 +446,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get pauseInternetBody => 'تعلیمی ایپس کام کرتی رہیں گی۔';
 
   @override
+  String get internetRetryPause =>
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں';
+
+  @override
+  String get internetRetryResume =>
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
+
+  @override
   String get resumeInternetBody =>
-      'تمام ایپس اور ویب سائٹس دوبارہ کام کریں گی۔';
+      'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
   @override
   String get pause => 'روکیں';

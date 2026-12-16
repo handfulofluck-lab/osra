@@ -380,6 +380,58 @@ class AppLocalizationsTr extends AppLocalizations {
   String get internet => 'İnternet';
 
   @override
+  String get internetPausing => 'İnternet duraklatılıyor…';
+
+  @override
+  String get internetResuming => 'İnternet yeniden açılıyor…';
+
+  @override
+  String get internetPauseConfirmed => 'İnternet duraklatıldı';
+
+  @override
+  String get internetResumeConfirmed => 'İnternet yeniden açıldı';
+
+  @override
+  String get internetPausePartial => 'Bazı cihazlarda internet duraklatıldı';
+
+  @override
+  String get internetResumePartial => 'Bazı cihazlarda internet yeniden açıldı';
+
+  @override
+  String get internetPauseUnconfirmed => 'Duraklatma onaylanmadı';
+
+  @override
+  String get internetResumeUnconfirmed => 'Yeniden açma onaylanmadı';
+
+  @override
+  String get internetConfirmAll => 'Tüm cihazlar onayladı';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Onaylayan cihaz sayısı: $done / $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device bu isteğe dahil değil';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device henüz onaylamadı';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return '$device cihazından onay bekleniyor';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device onaylamadı';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return '$name için internet duraklatılsın mı?';
   }
@@ -393,8 +445,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
 
   @override
+  String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
+
+  @override
+  String get internetRetryResume =>
+      'Yeniden açmayı tüm cihazlara tekrar gönder';
+
+  @override
   String get resumeInternetBody =>
-      'Tüm uygulamalar ve siteler yeniden çalışır.';
+      'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
   @override
   String get pause => 'Duraklat';
