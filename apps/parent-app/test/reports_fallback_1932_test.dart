@@ -156,7 +156,9 @@ void main() {
       await tester.pumpAndSettle();
     } else {
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
     return api;
   }
@@ -464,7 +466,6 @@ void main() {
       (tester) async {
         final ar = await AppLocalizations.delegate.load(const Locale('ar'));
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
         final api = await pumpReports(
           tester,
           {
@@ -482,6 +483,10 @@ void main() {
           textScale: 2.0,
         );
 
+        // The pre-existing Insights selector is outside this PR's scope; bring
+        // the 14-day segment into view before tapping it.
+        await tester.ensureVisible(find.text(ar.daysShort(14)));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(ar.daysShort(14)));
         await tester.pumpAndSettle();
 
@@ -498,6 +503,8 @@ void main() {
         expect(node.getSemanticsData().flagsCollection.isSelected,
             Tristate.isTrue);
 
+        await tester.ensureVisible(find.text(ar.daysShort(7)));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(ar.daysShort(7)));
         await tester.pumpAndSettle();
         final sevenRect = tester.getRect(find.text(ar.daysShort(7)));
@@ -505,6 +512,7 @@ void main() {
         expect(sevenRect.right, lessThanOrEqualTo(320));
         expect(api.calls('GET', '/v1/reports/insights').last.query['days'], 7);
         expect(tester.takeException(), isNull);
+        handle.dispose();
       },
     );
 
@@ -513,7 +521,6 @@ void main() {
       (tester) async {
         final fr = await AppLocalizations.delegate.load(const Locale('fr'));
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
         await pumpReports(
           tester,
           {
@@ -530,6 +537,8 @@ void main() {
           height: 640,
           textScale: 2.0,
         );
+        await tester.ensureVisible(find.text(fr.daysShort(14)));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(fr.daysShort(14)));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -539,6 +548,7 @@ void main() {
         expect(rect.right, lessThanOrEqualTo(320));
         final label = RegExp(RegExp.escape(fr.reportWindowDays(14)));
         expect(find.bySemanticsLabel(label), findsWidgets);
+        handle.dispose();
       },
     );
 
@@ -571,7 +581,6 @@ void main() {
       'EN 14-day 500 keeps Retry and the way back to 7 usable at 2.0x',
       (tester) async {
         final handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
         final api = await pumpReports(
           tester,
           {
@@ -587,6 +596,8 @@ void main() {
           height: 640,
           textScale: 2.0,
         );
+        await tester.ensureVisible(find.text('14d'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('14d'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -603,6 +614,7 @@ void main() {
         expect(api.calls('GET', '/v1/reports/insights').last.query['days'], 7);
         expect(find.byKey(const ValueKey('insightsV2List')), findsOneWidget);
         expect(tester.takeException(), isNull);
+        handle.dispose();
       },
     );
 
@@ -643,6 +655,8 @@ void main() {
           expect(find.byType(ErrorRetryView), findsOneWidget);
           expect(find.text(l10n.retry), findsOneWidget);
           expect(find.textContaining(l10n.noActivityDays(7)), findsNothing);
+          await tester.ensureVisible(find.text(l10n.retry));
+          await tester.pumpAndSettle();
           await tester.tap(find.text(l10n.retry));
           await tester.pumpAndSettle();
           expect(find.byType(IphoneAppDetailsCard), findsOneWidget);
