@@ -155,7 +155,6 @@ void main() {
   Widget buildHomeApp({
     required FakeApiClient api,
     Locale locale = const Locale('en'),
-    double textScale = 1.0,
     Size size = const Size(390, 844),
     bool dark = false,
   }) {
@@ -201,9 +200,11 @@ void main() {
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
     final api = makeApi(
       family: family ?? familyPayload(),
@@ -215,7 +216,6 @@ void main() {
     await tester.pumpWidget(buildHomeApp(
       api: api,
       locale: locale,
-      textScale: textScale,
       size: size,
       dark: dark,
     ));
@@ -226,6 +226,13 @@ void main() {
 
   const caveat = 'Recorded time may be incomplete or change later.';
   const caveatAr = 'قد يكون الوقت المسجَّل غير مكتمل أو يتغيّر لاحقًا.';
+
+  void expectEffectiveTextScale(WidgetTester tester, double factor) {
+    final context =
+        tester.element(find.byKey(const ValueKey('homeTimeBlock-child-1')));
+    expect(
+        MediaQuery.textScalerOf(context).scale(16), closeTo(16 * factor, 0.01));
+  }
 
   group('#1929 Child input parsing and invalid dates', () {
     test(
@@ -521,6 +528,7 @@ void main() {
         final handle = tester.ensureSemantics();
         await pumpHome(tester,
             locale: locale, textScale: 2.0, size: const Size(320, 900));
+        expectEffectiveTextScale(tester, 2.0);
         if (locale.languageCode == 'ar') {
           expect(find.text('المسجَّل اليوم: 40 دقيقة'), findsOneWidget);
           expect(find.text('الحد: ساعة واحدة'), findsOneWidget);
@@ -543,6 +551,7 @@ void main() {
         await pumpHome(tester,
             textScale: scale,
             size: scale == 1.0 ? const Size(390, 844) : const Size(320, 900));
+        expectEffectiveTextScale(tester, scale);
         final label = '40 min recorded, Limit 1 h. $caveat';
         final node = tester
             .getSemantics(find.byKey(const ValueKey('homeTimeBlock-child-1')));
@@ -621,6 +630,7 @@ void main() {
           rules: rulesPayload(daily: 1440, weekend: 1440),
           textScale: 2.0,
           size: const Size(320, 900));
+      expectEffectiveTextScale(tester, 2.0);
       expect(find.text('40 min recorded'), findsOneWidget);
       expect(find.text('No limit today'), findsOneWidget);
       expect(
@@ -650,6 +660,7 @@ void main() {
           rules: rulesPayload(daily: 1440, weekend: 1440),
           textScale: 2.0,
           size: const Size(320, 900));
+      expectEffectiveTextScale(tester, 2.0);
       expect(find.text('المسجَّل اليوم: 40 دقيقة'), findsOneWidget);
       expect(find.text('بلا حد اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -657,7 +668,8 @@ void main() {
   });
   group('#1929 light and dark tracks, narrow 200% layouts', () {
     for (final dark in const [false, true]) {
-      testWidgets('${dark ? 'dark' : 'light'}: track and fill use neutral tokens; 320 px / 200% stacks',
+      testWidgets(
+          '${dark ? 'dark' : 'light'}: track and fill use neutral tokens; 320 px / 200% stacks',
           (tester) async {
         await pumpHome(tester, dark: dark);
         final bar = find.byKey(const ValueKey('homeTimeProgress-child-1'));
@@ -672,6 +684,7 @@ void main() {
 
         await pumpHome(tester,
             dark: dark, textScale: 2.0, size: const Size(320, 900));
+        expectEffectiveTextScale(tester, 2.0);
         expect(find.text('40 min recorded'), findsOneWidget);
         expect(find.text('Limit 1 h'), findsOneWidget);
         expect(find.text(caveat), findsOneWidget);
