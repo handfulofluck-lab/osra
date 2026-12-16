@@ -4,6 +4,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var shareRegistrar: FlutterPluginRegistrar?
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -43,6 +44,7 @@ import UIKit
       name: "dev.familyshield.parent/share",
       binaryMessenger: messenger
     )
+    shareRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "OsraShareChannel")
     shareChannel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "shareText" else {
         result(FlutterMethodNotImplemented)
@@ -54,12 +56,28 @@ import UIKit
         result("failed")
         return
       }
-      self?.presentShareSheet(
+      guard let self else {
+        // Neutral, no-copy outcome when the delegate is gone.
+        result("ambiguous")
+        return
+      }
+      self.presentShareSheet(
         text: text,
         origin: args["origin"] as? [String: Any],
         result: result
       )
     }
+  }
+
+  /// True when the calling Flutter controller is not free to present a sheet
+  /// (already presenting, transitioning/dismissing, or detached from a window).
+  static func sharePresentationBlocked(
+    isBeingPresented: Bool,
+    isBeingDismissed: Bool,
+    hasPresentedViewController: Bool,
+    hasActiveWindow: Bool
+  ) -> Bool {
+    return isBeingPresented || isBeingDismissed || hasPresentedViewController || !hasActiveWindow
   }
 
   private func presentShareSheet(
@@ -68,12 +86,25 @@ import UIKit
     result: @escaping FlutterResult
   ) {
     DispatchQueue.main.async { [weak self] in
-      guard let self, let presenter = self.topMostViewController() else {
-        result("unavailable")
+      guard let self else {
+        result("ambiguous")
         return
       }
-      guard presenter.presentedViewController == nil else {
-        result("failed")
+      guard let presenter = self.shareRegistrar?.viewController else {
+        result("ambiguous")
+        return
+      }
+      // Use the active window of the calling Flutter view, not a global key window.
+      let activeWindow = presenter.viewIfLoaded?.window
+      let blocked = AppDelegate.sharePresentationBlocked(
+        isBeingPresented: presenter.isBeingPresented,
+        isBeingDismissed: presenter.isBeingDismissed,
+        hasPresentedViewController: presenter.presentedViewController != nil,
+        hasActiveWindow: activeWindow != nil
+      )
+      guard !blocked else {
+        // A competing or dismissed presentation is neutral: no copy fallback.
+        result("ambiguous")
         return
       }
       let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
@@ -115,20 +146,5 @@ import UIKit
       }
       presenter.present(activity, animated: true)
     }
-  }
-
-  private func topMostViewController() -> UIViewController? {
-    let windows = UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .flatMap { $0.windows }
-    guard let root = (windows.first(where: { $0.isKeyWindow })?.rootViewController
-      ?? windows.first?.rootViewController) else {
-      return nil
-    }
-    var top = root
-    while let presented = top.presentedViewController {
-      top = presented
-    }
-    return top
   }
 }
