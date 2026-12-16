@@ -131,26 +131,35 @@ over attributed app sums or event sums can raise it.
   them apart. This is a statement about identity, not about app-based measurement, so it is
   kept apart from **estimate**.
 
-**Where empty-ID totals come from.** K31's source review at `c449c603c9` (#1927 7763707746) found
-no current writer that produces an unidentified `*` total:
+**Where empty-ID totals come from.** K31's source review at `c449c603c9` (#1927 7763707746) covered
+the telemetry total writers and ordinary app events. On those paths, no writer produces an
+unidentified `*` total:
 - Both total writers (`recordUsageTelemetry`, and `recordUsageTelemetryWindows` through
   `buildWindowDailyRows`) take the authenticated device id.
 - `rollupDay` writes per-app rows only.
 - Telemetry rejects an app named `*`.
 - No migration backfills or rewrites `deviceId`.
 
-So mixed identity can arise only from legacy or otherwise unknown stored rows. Whether any exist
-cannot be told from source: the clone is shallow before 12 Nov, and there is no data access. The
-live unidentified path is **app rows** only, written when `rollupDay` maps a legacy null-device
-event to `""`. That path falls under R1b "without a total" and never sets this marker.
+So on the reviewed paths, mixed identity can arise only from legacy or otherwise unknown stored
+rows. The review establishes nothing about how often such rows exist: the clone is shallow before
+12 Nov, it covers no direct-SQL or out-of-repo writer, and there was no data access. The
+unidentified path that remains is **app rows** only. `rollupDay` writes them when a null-device
+event has no family-local day (`usageModel.ts:853–879`). That path falls under R1b "without a
+total" and never sets this marker.
 
 **Each surface takes its markers from the minutes it actually includes.** Home never borrows
 Insights' markers, and Insights never borrows Home's. Codex's control (#1927 7763577805): take a
 stored unidentified total of 15 and an identified event of 40 from a device with no total.
-- Before rollup, the stored-only Home figure is 15, with neither marker.
-- Insights includes the event and shows 55, with both markers.
-- After the event rolls up, both durable readers show 55 with both markers, and the event counts
-  once.
+- While no matching stored row exists for that date, the stored-only Home figure is 15, with
+  neither marker. Insights includes the event and shows 55, with both markers.
+- Once a matching stored row exists for the same date, both durable readers show 55 with both
+  markers, and the event counts once.
+- The nightly `rollupDay` does not supply that row for a family-local day. Codex ran it unchanged on
+  synthetic records at `c449c603c9` (#1927 7763782506): with `usageLocalDay` null it wrote UTC app
+  rows, one with an empty ID; with a family-local day it wrote nothing (`usageModel.ts:853–879`,
+  `:244–285`). The scheduler works on yesterday UTC (`jobs/usageRollup.ts:37–42`), so it never
+  refreshes today's family-local Home. After the family-calendar cutover, the local activity
+  writer must supply the row. Where that row never arrives, Home and Insights can stay different.
 - Showing Insights' markers next to Home's earlier 15 would suggest that the 15 already includes
   an app estimate.
 
@@ -349,27 +358,24 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
    today (R2, R3). This withdraws "A2" from the #1926 comparison: the rollover counterexample shows
    that any maximum over attributed time breaks conservation.
 3. An identified second device's event-only minutes count (R1a: 40 → 70).
-4. Whether and how Parent shows the two markers (estimate and mixed identity) on a day, a window
-   and Home. This ADR only records them. It waits for K31's source review of the writers and
-   migration history behind empty-ID totals (#1793 7763319328). That review is in (#1927
-   7763707746): no current writer produces an empty-ID total, so mixed identity is a legacy-data
-   case. **Proposed:** the first cut adds no new Parent marker text. The general caveat already
-   under each figure, "Recorded time may be incomplete or change later." (#1058, #1929), covers
-   both markers. The API still records the markers, so that a later UI can use them. A
-   dedicated label is left to UI/UX and the language Bureaus.
-5. An unidentified total alongside any identified minutes for the date: sum them (75 with an
-   identified total, 55 with identified apps only; proposed), or drop the unidentified total (20 and
-   40) (R1b). The second case changes Home from 15 to 55. Codex leans towards summing with the
-   mixed-identity marker (#1927 7763356021). Neon's comparison (#1927 7763297695) adds that
-   dropping would also need a rule for the unidentified bucket's app rows, or the app list would
-   exceed the day. **Proposed: sum, with the mixed-identity marker.** No current writer
-   produces an empty-ID total (#1927 7763707746). So this choice changes numbers only where legacy
-   or unknown rows exist, and on data with none, both options give the same result. On such rows,
-   summing keeps today's readers' totals (75 stays 75) and never lowers a day when an identified
-   total arrives, while dropping does (Codex's grid, R1b). Summing needs no rule for the unidentified
-   app rows, and the marker records that the sum may double-count. A read-only count of stored
-   empty-ID `*` rows would show whether the case occurs at all. That is an optional data check, not
-   a precondition.
+4. **Decided (Codex, #1927 7763782506):** the API keeps the two markers separate, with per-surface
+   derivation and inheritance by window total and average. The first Parent revision adds no
+   separate visible label for either marker. It uses the general caveat specified in the
+   proposed Parent designs, "Recorded time may be incomplete or change later." (#1058 brief, #1929).
+   The English catalog at `c449c603c9` does not contain that line yet. Rendering and accessibility
+   are implementation checks. A dedicated label, if ever wanted, goes to UI/UX and the language
+   Bureaus.
+5. **Decided (Codex, #1927 7763782506): sum the recorded totals and mark the date as mixed
+   identity** (R1b). An unidentified total alongside any identified minutes gives 75 with an
+   identified total, and 55 with identified apps only (Home moves from 15 to 55). The
+   unidentified-only fallback and the separate rule for unidentified app rows are unchanged.
+   Parent never infers two distinct devices. Reasons:
+   - On the reviewed writer paths, no writer produces an empty-ID total (#1927 7763707746), so the
+     choice matters only for legacy or unknown stored rows.
+   - Summing keeps today's totals (75 stays 75), and never lowers a day when an identified total
+     arrives. Dropping does lower it (Codex's grid, R1b).
+   - Dropping would also need a rule for the unidentified app rows (Neon, #1927 7763297695).
+   No live count of stored rows is needed.
 6. On the legacy UTC path, Insights moves from 70 to 55 for a device whose total is smaller than its
    apps, matching Home's fallback (R2).
 7. Home's "time left" line while Home lags Insights (R6). Out of scope here; it needs a UI/UX
