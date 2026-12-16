@@ -28,6 +28,7 @@ import '../children/add_child_p04_screen.dart';
 import '../children/child_apps_list.dart' show formatAppLimit;
 import '../children/child_platform.dart';
 import '../children/consent_step.dart';
+import '../children/internet_state.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
 import 'home_p07_screen.dart';
 import 'child_location_row.dart';
@@ -195,6 +196,7 @@ class DashboardScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(childInternetStatusProvider);
               ref.invalidate(wellbeingProvider);
             },
             child: banners.isEmpty
@@ -416,7 +418,7 @@ class ChildCard extends ConsumerWidget {
                           avatar: Icon(device.batteryPct <= 20 ? Icons.battery_alert : Icons.battery_std, size: 14),
                           label: Text('${device.batteryPct}%'),
                         ),
-                      InternetPill(child: child),
+                      InternetPill(child: child, devices: devices),
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
@@ -614,21 +616,103 @@ class WellbeingRow extends StatelessWidget {
   }
 }
 
-/// One-tap "pause the internet" pill (Feature #11): red "Paused" when the
-/// child's internet is sinkholed, green "Internet" otherwise. Tapping toggles
-/// via a confirm dialog; the flip is optimistic and reverts on error.
+String? childInternetReceiptLabel(AppLocalizations l10n, ChildInternetStatus status) => switch (status.state) {
+      InternetState.inactive => null,
+      InternetState.waiting => status.paused ? l10n.internetPausing : l10n.internetResuming,
+      InternetState.confirmed => status.paused ? l10n.internetPauseConfirmed : l10n.internetResumeConfirmed,
+      InternetState.partial => status.hasAcknowledgedDevice
+          ? (status.paused ? l10n.internetPausePartial : l10n.internetResumePartial)
+          : (status.paused ? l10n.internetPauseUnconfirmed : l10n.internetResumeUnconfirmed),
+    };
+
+/// Only currently paired devices count. A missing command and a command
+/// whose receipt is unavailable are different states on the server.
+class InternetReceiptDetails extends StatelessWidget {
+  final ChildInternetStatus status;
+  final Iterable<Device> devices;
+
+  const InternetReceiptDetails({super.key, required this.status, required this.devices});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (!status.hasServerRequest || status.receipts.isEmpty) return const SizedBox.shrink();
+    final done = status.receipts.values.where((value) => value == 'acked').length;
+    final lines = <String>[];
+    if (done == status.receipts.length) {
+      lines.add(l10n.internetConfirmAll);
+    } else {
+      if (done > 0) lines.add(l10n.internetConfirmCount(done, status.receipts.length));
+      for (final device in devices) {
+        final receipt = status.receipts[device.id];
+        if (receipt == 'acked' || receipt == null) continue;
+        final name = firstStrongIsolate(device.effectiveName);
+        lines.add(switch (receipt) {
+          'pending' || 'delivered' => l10n.internetWaitingOn(name),
+          'failed' || 'expired' || 'unconfirmed' => l10n.internetNotConfirmed(name),
+          _ when status.excludedDevices.contains(device.id) => l10n.internetExcluded(name),
+          _ => l10n.internetUnavailable(name),
+        });
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final line in lines)
+          Text(line, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+/// Retry the original action across the child’s devices. An acknowledgement
+/// for an old request must never become a retry for the opposite action.
+Widget internetRetryButton(
+  BuildContext context,
+  WidgetRef ref,
+  Child child,
+  ChildInternetStatus status,
+  Iterable<Device> devices,
+) {
+  if (status.state != InternetState.partial ||
+      (status.requestId ?? '').isEmpty ||
+      !devices.any((d) => deviceRunsControl(d, 'pause_internet'))) {
+    return const SizedBox.shrink();
+  }
+  final l10n = context.l10n;
+  return TextButton(
+    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+    key: ValueKey('retryInternet-${child.id}'),
+    onPressed: () => toggleInternetWithConfirm(context, ref, child, !status.paused, retry: status),
+    child: Text(status.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+  );
+}
+
+/// Shows the outcome of the latest child-wide pause or resume request.
 class InternetPill extends ConsumerWidget {
   final Child child;
-  const InternetPill({super.key, required this.child});
+  final Iterable<Device> devices;
+  const InternetPill({super.key, required this.child, required this.devices});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final paused = ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
+    final status = (ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
+        const ChildInternetStatus()).forDevices(devices.map((d) => d.id));
+    final l10n = context.l10n;
     final tokens = context.tokens;
-    final color = paused ? tokens.danger : tokens.ok;
-    return InkWell(
+    final label = childInternetReceiptLabel(l10n, status) ?? l10n.internet;
+    final (color, icon) = switch (status.state) {
+      InternetState.inactive => (tokens.ok, Icons.wifi),
+      InternetState.waiting => (tokens.onSurfaceVariant, Icons.hourglass_empty),
+      InternetState.confirmed => status.paused ? (tokens.danger, Icons.wifi_off) : (tokens.ok, Icons.wifi),
+      InternetState.partial => (tokens.severityWarningText, Icons.warning_amber),
+    };
+    final pill = InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => toggleInternetWithConfirm(context, ref, child, paused),
+      onTap: ref.watch(internetPostingProvider(child.id))
+          ? null
+          : () => toggleInternetWithConfirm(context, ref, child, status.paused),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.xs),
         decoration: BoxDecoration(
@@ -639,34 +723,76 @@ class InternetPill extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(paused ? Icons.wifi_off : Icons.wifi, size: 14, color: color),
+            Icon(icon, size: 14, color: color),
             const SizedBox(width: AppSpace.xs),
-            Text(paused ? context.l10n.paused : context.l10n.internet, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+            Flexible(
+              child: Semantics(
+                liveRegion: status.state != InternetState.inactive,
+                child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+              ),
+            ),
           ],
         ),
       ),
+    );
+    if (!status.hasServerRequest) return pill;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        pill,
+        InternetReceiptDetails(status: status, devices: devices),
+        internetRetryButton(context, ref, child, status, devices),
+        if (status.state == InternetState.partial)
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => context.push('/child/${child.id}/commands'),
+            child: Text(l10n.commandDeliveryTitle),
+          ),
+      ],
     );
   }
 }
 
 /// Family Link style confirm dialog for the internet pill; POSTs the toggle
 /// only on confirm.
-Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Child child, bool paused) async {
+Future<void> toggleInternetWithConfirm(
+  BuildContext context, WidgetRef ref, Child child, bool paused, {ChildInternetStatus? retry}
+) async {
   final l10n = context.l10n;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
       title: Text(paused ? l10n.resumeInternetTitle(child.displayName) : l10n.pauseInternetTitle(child.displayName)),
-      content: Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
+        ],
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.cancel)),
         FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(paused ? l10n.resume : l10n.pause)),
       ],
     ),
   );
-  if (confirmed != true || !context.mounted) return;
+  if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
   try {
+    if (retry != null) {
+      // Join an active read or check again even if no live update arrived.
+      final provider = childInternetStatusProvider(child.id);
+      final current = await (ref.read(provider).isLoading
+          ? ref.read(provider.future)
+          : ref.refresh(provider.future));
+      if (!context.mounted || ref.read(internetPostingProvider(child.id))) return;
+      final family = ref.exists(familyProvider) ? ref.read(familyProvider) : null;
+      if (family != null && (family.isLoading || !family.hasValue || family.hasError)) return;
+      final paired = family?.requireValue.devicesFor(child.id).map((device) => device.id).toSet();
+      if (!retry.canRepeatOn(current, paired ?? retry.receipts.keys.toSet())) return;
+    }
     if (paused) {
       await resumeInternet(ref, child.id);
     } else {
