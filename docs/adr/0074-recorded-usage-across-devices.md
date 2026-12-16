@@ -199,7 +199,7 @@ last row of the legacy table).
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
 | Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 15† | 15† | 40† | **55** (decision 5, estimate) |
-| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 15† | 15† | 40† | 15, app list 40 |
+| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 15† | 15† | 40† | **15**, app list 40 |
 | Any of the above on a past day | n/a | n/a | as in the legacy table | as in the legacy table | same as today |
 | Rollover 23:55–00:05, apps 4 + 6, `*` 10 (two past dates) | n/a | n/a | 5, 5 | 10† | 10 (5/5) |
 | Rollover, apps 5 + 5, `*` 10 | n/a | n/a | 6, 5 | 11† | **10** (5/5) |
