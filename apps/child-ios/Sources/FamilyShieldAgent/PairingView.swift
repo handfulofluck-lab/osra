@@ -41,8 +41,9 @@ public struct PairingView: View {
                 TextField(L10n.tr("pair_code_field"), text: $code)
                     .keyboardType(.numberPad)
                     .onChange(of: code) { newValue in
-                        // Hard-limit to 6 digits regardless of keyboard discipline.
-                        let digits = newValue.filter(\.isNumber)
+                        // Normalise the three supported decimal forms, then keep only ASCII digits.
+                        let normalized = SupportedDigits.normalize(newValue)
+                        let digits = normalized.filter { ("0"..."9").contains($0) }
                         code = String(digits.prefix(6))
                     }
                     .accessibilityIdentifier(A11yID.pairCode)
