@@ -3074,6 +3074,15 @@
       }
     }
   },
+  "insightsRecordedScreenTime": "Temps d’écran enregistré",
+  "insightsRecordedMayBeIncomplete": "Le temps enregistré peut être incomplet ou changer par la suite.",
+  "insightsAttributedToApps": "Temps attribué aux apps",
+  "insightsAttributedCenterCaption": "Sur les apps",
+  "insightsAppTimesMayDiffer": "Le temps attribué aux applications peut être supérieur ou inférieur au total enregistré.",
+  "insightsAppBreakdownUnavailable": "Détail par application indisponible pour cette période",
+  "insightsBreakdownHeaderA11y": "{basis} : {total}",
+  "insightsAppShareA11y": "{app}, {amount}, {pct} pour cent",
+  "insightsTrendRecordedPeakAndAvg": "Temps enregistré · Highest {peak} · Average {avg} par jour",
   "insightsCategoriesTitle": "Temps par catégorie",
   "insightsAllCategories": "Toutes",
   "insightsCategorySocial": "Social",
