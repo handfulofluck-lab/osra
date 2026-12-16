@@ -186,6 +186,34 @@ last row of the legacy table).
 
 In both tables, **bold** marks an R1–R6 value that differs from at least one current surface.
 
+### Regression case: a five-minute window across family midnight (#1926)
+
+Kimi-Mac showed that Child Android produces this at its normal upload cadence when the device's time
+zone differs from the family calendar (7760012254). The splitter dates a slice by the device's zone,
+and no Android code reads the family zone, so the client cannot prevent it. Codex reproduced it
+through the unmodified window validator, telemetry writer, series report and Insights reader at
+`c449c603c9` with synthetic in-memory storage (7760086008). The family calendar is UTC, the child
+date is 16 Dec, each window is accepted once with `totalMinutes` 2, and nothing else is uploaded
+between the two reads. Pairs are 15 and 16 Dec in that order; every current value is measured (†).
+
+| UTC window | App minutes | Stored `*` days | Insights total | Trend, read on 16 Dec | Trend, read on 17 Dec | R1–R6 (both reads) |
+|---|---|---|---:|---|---|---|
+| 23:57–00:02 | 1 + 1 | 1, 1 | 3† | 2, 1† | 2, 1† | **total 2, trend 1, 1** |
+| 23:57–00:02 | 2 + 0 | 1, 1 | 2† | 1, 1† | 1, 1† | total 2, trend 1, 1 |
+| 23:58–00:03 | 1 + 1 | 1, 1 | 3† | 1, 1† | 1, 2† | **total 2, trend 1, 1** |
+| 00:00–00:05 | 1 + 1 | 0, 2 | 2† | 0, 2† | 0, 2† | total 2, trend 0, 2 |
+
+Two symptoms show here. In the first row, both 1-minute apps go to the longer side of the 3:2 split,
+so the 15 Dec app sum is 2 against a stored total of 1; no tie is involved. In the third row, the
+split goes the other way, and the 16 Dec trend point moves from 1 to 2 only because that date is no
+longer today (today reads the series, past days the maximum; Context item 2).
+
+**Acceptance for these rows:** the Insights total is 2 on both reads, and the trend equals the stored
+`*` days on both reads. The app breakdown is kept and checked separately as attributed time (R3).
+Each row must be read on both dates, because a test that reads only on the child date passes the
+third row. These rows establish API behaviour on synthetic inputs only, not how often this happens
+on a handset, and they have no enforcement effect.
+
 ### Existing assertions (K31's inventory, #1926 7759732509)
 
 These stay valid under R1–R6, with no edits:
@@ -198,7 +226,7 @@ These stay valid under R1–R6, with no edits:
 - `insights-v2.test.ts:66–218`, which gives 145 with trend points 60 and 85.
 - `insights-v2.test.ts:333–419`.
 
-K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier text that lacked the event-only clause. R1b now keeps it at 70 (30, 40). No existing test pins the today and past-day divergence or the rollover rounding. Both need new rows, not edits to existing ones.
+K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier text that lacked the event-only clause. R1b now keeps it at 70 (30, 40). No existing test pins the today and past-day divergence or the rollover rounding. Both need new rows, not edits to existing ones, including the four regression rows above.
 
 ## Departures needing a decision
 
