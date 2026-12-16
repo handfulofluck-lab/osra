@@ -1992,6 +1992,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             _ChildActionGroup(
               childId: child.id,
               iosOnly: iosOnly,
+              showBonusNotice: iosOnly && !iosBonusReady,
               iosLockReady: iosLockReady,
               iosInternetReady: iosInternetReady,
               hasDevices: lockableDevices.isNotEmpty,
@@ -2218,6 +2219,7 @@ bool deviceRunsControl(Device device, String feature) =>
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
   final bool iosOnly;
+  final bool showBonusNotice;
   final bool iosLockReady;
   final bool iosInternetReady;
   final bool hasDevices;
@@ -2242,6 +2244,7 @@ class _ChildActionGroup extends StatelessWidget {
   const _ChildActionGroup({
     required this.childId,
     required this.iosOnly,
+    required this.showBonusNotice,
     this.iosLockReady = false,
     this.iosInternetReady = false,
     required this.hasDevices,
@@ -2277,6 +2280,7 @@ class _ChildActionGroup extends StatelessWidget {
       return Semantics(
         button: true,
         label: '$label, ${l10n.homeNotYetOnIphone}',
+        onTap: onIosNotYetTap,
         excludeSemantics: true,
         child: OutlinedButton.icon(
           key: key,
@@ -2336,7 +2340,7 @@ class _ChildActionGroup extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
   }) {
-    if (iosOnly) {
+    if (showBonusNotice) {
       return _actionButton(
         context,
         key: key,
@@ -2363,6 +2367,34 @@ class _ChildActionGroup extends StatelessWidget {
           ],
         ),
       );
+  }
+
+  Widget _restOfTodayButton(BuildContext context) {
+    final l10n = context.l10n;
+    final onPressed = bonusBusy ? null : onRestOfToday;
+    final button = _extraButton(
+      context,
+      key: ValueKey('homeActionRestOfToday-$childId'),
+      label: l10n.homeBonusRestOfToday,
+      onPressed: onPressed,
+    );
+    // The iPhone-only placeholder already supplies its availability notice
+    // and tap action. Keep that same experience for screen-reader users.
+    if (showBonusNotice) return button;
+
+    // #1577. The short caption needs the full label, bedtime hint and
+    // matching enabled state when replacing the inner button semantics.
+    return Semantics(
+      // A disabled action must not merge into the tappable child card.
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: l10n.stRestOfTodayLabel,
+      hint: l10n.stRestOfTodayHint,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: button,
+    );
   }
 
   @override
@@ -2451,27 +2483,9 @@ class _ChildActionGroup extends StatelessWidget {
             if (showRestOfToday) ...[
               const SizedBox(height: AppSpace.xs),
               // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
-              // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
-              // alone does not say what is removed or that bedtime still applies.
               SizedBox(
                 width: double.infinity,
-                child: Semantics(
-                  button: true,
-                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
-                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
-                  // to hear the label but not press it. The action and the enabled state belong here.
-                  enabled: !bonusBusy,
-                  label: l10n.stRestOfTodayLabel,
-                  hint: l10n.stRestOfTodayHint,
-                  onTap: bonusBusy ? null : onRestOfToday,
-                  excludeSemantics: true,
-                  child: _extraButton(
-                    context,
-                    key: ValueKey('homeActionRestOfToday-$childId'),
-                    label: l10n.homeBonusRestOfToday,
-                    onPressed: bonusBusy ? null : onRestOfToday,
-                  ),
-                ),
+                child: _restOfTodayButton(context),
               ),
             ],
             if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
