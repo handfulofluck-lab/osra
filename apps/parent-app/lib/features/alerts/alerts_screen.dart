@@ -101,6 +101,23 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   for (final a in incoming) {
     final prev = byId[a.id];
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
+    // A delayed fetch can repeat the identical group before its review.
+    // Carry only the review bit. Keep incoming presentation and metadata.
+    if (prev != null &&
+        prev.acknowledged &&
+        !a.acknowledged &&
+        a.isSocialAlert &&
+        a.category == prev.category &&
+        a.childId.isNotEmpty &&
+        a.childId == prev.childId &&
+        a.deviceId == prev.deviceId &&
+        a.attemptCount == prev.attemptCount &&
+        a.socialMessageCount == prev.socialMessageCount &&
+        a.newestSocialEventId == prev.newestSocialEventId &&
+        a.effectiveTimestamp == prev.effectiveTimestamp) {
+      byId[a.id] = a.copyWith(acknowledged: true);
+      continue;
+    }
     if (prev != null &&
         prev.requestedScreenTimeMinutes != null &&
         (prev.acknowledged || prev.timeRequestResolution != null) &&
