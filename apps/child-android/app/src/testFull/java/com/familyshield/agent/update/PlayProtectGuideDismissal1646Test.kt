@@ -266,6 +266,29 @@ class PlayProtectGuideDismissal1646Test {
     }
 
     @Test
+    fun `FullUpdateState claimDeclinedAlert fresh-state B,A,C sequence suppresses unseen lower A and advances to C`() {
+        // Mutant: reverting shouldAlertDeclined to `targetVersion != lastAlertedVersion` would let
+        // a deferred callback for superseded A=2156 claim after B=2157 and regress stored state.
+        val prefs = InMemorySharedPreferences()
+        val state = FullUpdateState(prefs)
+        assertEquals(0L, prefs.getLong("declined_alerted_version", 0L))
+
+        // Step 1 (B=2157): first claim succeeds and persists 2157.
+        assertTrue("B=2157 must claim on fresh state", state.claimDeclinedAlert(2157L))
+        assertEquals(2157L, prefs.getLong("declined_alerted_version", 0L))
+
+        // Step 2 (A=2156 < B, never previously claimed): deferred lower callback is suppressed and
+        // stored version stays at 2157 (first-time lower offers are separately rejected as
+        // STALE_MANIFEST by FullUpdatePolicy.verifyManifest before any install session exists).
+        assertFalse("unseen lower A=2156 after B=2157 must be suppressed", state.claimDeclinedAlert(2156L))
+        assertEquals(2157L, prefs.getLong("declined_alerted_version", 0L))
+
+        // Step 3 (C=2158 > B): newer target still claims and advances stored version to 2158.
+        assertTrue("newer C=2158 after B,A must still claim", state.claimDeclinedAlert(2158L))
+        assertEquals(2158L, prefs.getLong("declined_alerted_version", 0L))
+    }
+
+    @Test
     fun `PlayProtectUpdateGuideActivity wires all lifecycle exits through controller without false attribution or enforcement edits`() {
         val onDestroyBody = guideCode
             .substringAfter("override fun onDestroy()")
