@@ -4946,7 +4946,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get insightsRecordedMayBeIncomplete =>
-      'Recorded time may be incomplete or change later.';
+      'ریکارڈ شدہ وقت نامکمل ہو سکتا ہے یا بعد میں تبدیل ہو سکتا ہے۔';
 
   @override
   String insightsRingRecordedOnly(String used) {
@@ -4984,7 +4984,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
-    return 'Recorded time · Highest $peak · Average $avg a day';
+    return 'ریکارڈ شدہ وقت · زیادہ سے زیادہ $peak · روزانہ اوسط $avg';
   }
 
   @override

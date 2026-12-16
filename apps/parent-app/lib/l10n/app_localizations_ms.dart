@@ -4932,7 +4932,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get insightsRecordedMayBeIncomplete =>
-      'Recorded time may be incomplete or change later.';
+      'Masa direkodkan mungkin tidak lengkap atau berubah kemudian.';
 
   @override
   String insightsRingRecordedOnly(String used) {
@@ -4970,7 +4970,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
-    return 'Recorded time · Highest $peak · Average $avg a day';
+    return 'Masa direkodkan · Tertinggi $peak · Purata $avg sehari';
   }
 
   @override
