@@ -4566,6 +4566,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pairP05InstallLinkCopied => 'تم نسخ رابط التثبيت للمشاركة.';
 
   @override
+  String get pairP05InstallShareText =>
+      'افتح هذا الرابط على جهاز الطفل لتثبيت تطبيق أسرة للأطفال.';
+
+  @override
   String get pairP05SkipForNow => 'التخطي حاليًا';
 
   @override
