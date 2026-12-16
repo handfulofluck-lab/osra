@@ -1,10 +1,12 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -132,15 +134,13 @@ void main() {
     );
   }
 
-  List<String> allSemanticLabels(WidgetTester tester, Finder anchor) {
-    var root = tester.getSemantics(anchor);
-    while (root.parent != null) {
-      root = root.parent!;
-    }
-    final labels = <String>[];
+  List<SemanticsData> collectSemanticData(SemanticsNode root) {
+    final entries = <SemanticsData>[];
     void visit(SemanticsNode node) {
-      final label = node.getSemanticsData().label;
-      if (label.isNotEmpty) labels.add(label);
+      final data = node.getSemanticsData();
+      if (data.label.isNotEmpty || data.value.isNotEmpty) {
+        entries.add(data);
+      }
       node.visitChildren((child) {
         visit(child);
         return true;
@@ -148,7 +148,28 @@ void main() {
     }
 
     visit(root);
-    return labels;
+    return entries;
+  }
+
+  List<SemanticsData> allSemanticNodes(WidgetTester tester, Finder anchor) {
+    var root = tester.getSemantics(anchor);
+    while (root.parent != null) {
+      root = root.parent!;
+    }
+    return collectSemanticData(root);
+  }
+
+  List<SemanticsData> subtreeSemanticNodes(
+    WidgetTester tester,
+    Finder subtree,
+  ) =>
+      collectSemanticData(tester.getSemantics(subtree));
+
+  List<String> allSemanticLabels(WidgetTester tester, Finder anchor) {
+    return [
+      for (final data in allSemanticNodes(tester, anchor))
+        if (data.label.isNotEmpty) data.label,
+    ];
   }
 
   Future<FakeApiClient> pumpInsights(
@@ -689,5 +710,332 @@ void main() {
         },
       );
     }
+  });
+
+  group('#1058 accessibility and reading-order coverage', () {
+    // Mutants that break this test:
+    //  - Dropping Semantics(label: insightsAppShareA11y(...), excludeSemantics: true)
+    //    in _AppUsageRow (insights_v2_view.dart) loses the single accessible
+    //    row label and/or leaks child Text nodes.
+    //  - Dropping excludeSemantics: true on the row OR removing ExcludeSemantics
+    //    around LinearProgressIndicator leaks duplicate percentage/bar
+    //    announcements (value '60%'/'20%') or removes the bar's exclusion guard.
+    testWidgets(
+      'flat app rows announce exact accessible share labels once without repeated basis or bar announcements',
+      (tester) async {
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        final handle = tester.ensureSemantics();
+        await pumpInsights(tester, caseC(), width: 412, height: 1600);
+        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsTimeRow-com.example.c')),
+        );
+
+        final expectedRows = <(String, String)>[
+          (
+            'insightsTimeRow-com.example.a',
+            l10n.insightsAppShareA11y(firstStrongIsolate('App A'), '30 min', 60),
+          ),
+          (
+            'insightsTimeRow-com.example.b',
+            l10n.insightsAppShareA11y(firstStrongIsolate('App B'), '10 min', 20),
+          ),
+          (
+            'insightsTimeRow-com.example.c',
+            l10n.insightsAppShareA11y(firstStrongIsolate('App C'), '10 min', 20),
+          ),
+        ];
+
+        final sectionNodes = subtreeSemanticNodes(
+          tester,
+          find.byKey(const ValueKey('insightsAppsSection')),
+        );
+        final sectionLines = <String>[
+          for (final n in sectionNodes)
+            for (final line in n.label.split('\n'))
+              if (line.trim().isNotEmpty) line.trim(),
+        ];
+        final nonButtonLines = <String>[
+          for (final n in sectionNodes)
+            if (!n.flagsCollection.isButton)
+              for (final line in n.label.split('\n'))
+                if (line.trim().isNotEmpty) line.trim(),
+        ];
+
+        expect(
+          nonButtonLines,
+          [for (final (_, expectedLabel) in expectedRows) expectedLabel],
+          reason:
+              'apps section must announce only the three accessible row labels in order',
+        );
+
+        for (final (rowKey, expectedLabel) in expectedRows) {
+          final rowFinder = find.byKey(ValueKey(rowKey));
+          expect(rowFinder, findsOneWidget);
+          expect(
+            sectionLines.where((line) => line == expectedLabel).length,
+            1,
+            reason: 'row label appears exactly once in apps section: $rowKey',
+          );
+
+          final barFinder = find.descendant(
+            of: rowFinder,
+            matching: find.byType(LinearProgressIndicator),
+          );
+          expect(barFinder, findsOneWidget);
+          final excludedBar = find.descendant(
+            of: rowFinder,
+            matching: find.ancestor(
+              of: barFinder,
+              matching: find.byType(ExcludeSemantics),
+            ),
+          );
+          expect(
+            excludedBar,
+            findsOneWidget,
+            reason: 'bar inside $rowKey must be wrapped in ExcludeSemantics',
+          );
+        }
+
+        // No repeated breakdown basis and no bar percentage semantics anywhere
+        // inside the app-rows section.
+        expect(
+          sectionNodes.where(
+            (n) => n.label.contains(l10n.insightsAttributedToApps),
+          ),
+          isEmpty,
+        );
+        expect(
+          sectionNodes.where(
+            (n) =>
+                n.value.isNotEmpty ||
+                n.label.contains('%') ||
+                n.value.contains('%'),
+          ),
+          isEmpty,
+        );
+        handle.dispose();
+      },
+    );
+
+    // Mutants that break this test:
+    //  - Removing ltrIsolate(...) around insightsSharePercent(cat.sharePct) on
+    //    _CategoryFilterPill (insights_v2_view.dart) drops U+2066/U+2069 around
+    //    80% and 20% in Arabic RTL text and semantics.
+    //  - Dropping or ignoring textScale in pumpInsights (forcing 1.0x) fails
+    //    the ambient MediaQuery text-scale assertion (16 -> 32).
+    //  - Setting TextScaler.noScaling on the pill Text widget leaves ambient
+    //    MediaQuery at 32 while failing the RenderParagraph textScaler check
+    //    (16 -> 32) on the single RichText descendant.
+    testWidgets(
+      'ar: at 320 px / 200% category filter pills keep LTR-isolated 80% and 20% runs without overflow',
+      (tester) async {
+        final l10n = await AppLocalizations.delegate.load(const Locale('ar'));
+        final handle = tester.ensureSemantics();
+        await pumpInsights(
+          tester,
+          caseC(),
+          locale: const Locale('ar'),
+          width: 320,
+          height: 1600,
+          textScale: 2.0,
+        );
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('categoryFilter-video')),
+        );
+
+        final expectedPills = <(String, String)>[
+          (
+            'categoryFilter-video',
+            '${l10n.insightsCategoryVideo} ${ltrIsolate(l10n.insightsSharePercent(80))}',
+          ),
+          (
+            'categoryFilter-communication',
+            '${l10n.insightsCategoryCommunication} ${ltrIsolate(l10n.insightsSharePercent(20))}',
+          ),
+        ];
+
+        for (final (pillKey, expectedText) in expectedPills) {
+          final pillFinder = find.byKey(ValueKey(pillKey));
+          expect(pillFinder, findsOneWidget);
+
+          final textFinder = find.descendant(
+            of: pillFinder,
+            matching: find.byType(Text),
+          );
+          expect(textFinder, findsOneWidget);
+          expect(
+            MediaQuery.textScalerOf(tester.element(textFinder)).scale(16),
+            closeTo(32.0, 0.01),
+            reason: 'ambient MediaQuery on Arabic pill $pillKey must be 2.0x',
+          );
+          final richFinder = find.descendant(
+            of: textFinder,
+            matching: find.byType(RichText),
+          );
+          expect(richFinder, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(richFinder).textScaler.scale(16),
+            closeTo(32.0, 0.01),
+            reason:
+                'rendered Arabic pill paragraph $pillKey must apply 2.0x textScaler',
+          );
+          final actualText = tester.widget<Text>(textFinder).data;
+          expect(actualText, expectedText);
+          expect(actualText, contains('\u2066'));
+          expect(actualText, contains('\u2069'));
+
+          final pillData = tester.getSemantics(pillFinder).getSemanticsData();
+          final pillSubtree = subtreeSemanticNodes(tester, pillFinder);
+          final pillLabels = [
+            for (final n in pillSubtree)
+              if (n.label.isNotEmpty) n.label,
+          ];
+          expect(pillLabels, [expectedText]);
+          expect(
+            pillData.flagsCollection.isButton ||
+                pillSubtree.any((n) => n.flagsCollection.isButton),
+            isTrue,
+          );
+
+          final rect = tester.getRect(pillFinder);
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(320));
+        }
+
+        expect(tester.takeException(), isNull);
+        handle.dispose();
+      },
+    );
+
+    // Mutants that break this test:
+    //  - Moving insightsAppTimesMayDiffer above the breakdown header, wrapping
+    //    it in ExcludeSemantics, or giving it header/button semantics breaks
+    //    the discrepancy reading-order assertions.
+    //  - Moving insightsAppBreakdownUnavailable above the recorded headline/
+    //    caveat, excluding it from semantics, or giving it header/button
+    //    semantics breaks the unavailable-note reading-order assertions.
+    testWidgets(
+      'discrepancy and unavailable notes stay plain text in reading order after their headers',
+      (tester) async {
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        final handle = tester.ensureSemantics();
+
+        List<(String, SemanticsData)> readingLines(
+          List<SemanticsData> nodes,
+        ) =>
+            [
+              for (final n in nodes)
+                for (final line in n.label.split('\n'))
+                  if (line.trim().isNotEmpty) (line.trim(), n),
+            ];
+
+        // 1) Discrepancy note (100 recorded / 50 attributed): plain text
+        //    directly after the breakdown header and before the donut centre.
+        await pumpInsights(tester, caseC(), width: 412, height: 2400);
+
+        final discrepancyLines = readingLines(
+          allSemanticNodes(
+            tester,
+            find.byKey(const ValueKey('insightsV2List')),
+          ),
+        );
+        final recordedHeaderIdx = discrepancyLines.indexWhere(
+          (entry) => entry.$1 == l10n.insightsRecordedScreenTime,
+        );
+        final breakdownHeaderLabel = l10n.insightsBreakdownHeaderA11y(
+          l10n.insightsAttributedToApps,
+          '50 min',
+        );
+        final breakdownHeaderIdx = discrepancyLines.indexWhere(
+          (entry) => entry.$1 == breakdownHeaderLabel,
+        );
+        final discrepancyMatches = discrepancyLines
+            .where((entry) => entry.$1 == l10n.insightsAppTimesMayDiffer)
+            .toList();
+        final discrepancyIdx = discrepancyLines.indexWhere(
+          (entry) => entry.$1 == l10n.insightsAppTimesMayDiffer,
+        );
+        final donutIdx = discrepancyLines.indexWhere(
+          (entry) => entry.$1 == 'across apps, 50 min',
+        );
+
+        expect(recordedHeaderIdx, greaterThanOrEqualTo(0));
+        expect(breakdownHeaderIdx, greaterThan(recordedHeaderIdx));
+        expect(
+          discrepancyLines[breakdownHeaderIdx].$2.flagsCollection.isHeader,
+          isTrue,
+        );
+        expect(discrepancyMatches, hasLength(1));
+        expect(discrepancyIdx, greaterThan(breakdownHeaderIdx));
+        expect(donutIdx, greaterThan(discrepancyIdx));
+        expect(
+          discrepancyLines[discrepancyIdx].$2.flagsCollection.isHeader,
+          isFalse,
+        );
+        expect(
+          discrepancyLines[discrepancyIdx].$2.flagsCollection.isButton,
+          isFalse,
+        );
+        expect(
+          discrepancyLines[discrepancyIdx].$2.hasAction(SemanticsAction.tap),
+          isFalse,
+        );
+
+        // 2) Unavailable note (115 recorded / 0 attributed): plain text in
+        //    reading order after the recorded headline and caveat.
+        await pumpInsights(
+          tester,
+          payload(recorded: 115, avg: 16),
+          width: 412,
+          height: 2400,
+        );
+
+        final unavailableLines = readingLines(
+          allSemanticNodes(
+            tester,
+            find.byKey(const ValueKey('insightsV2List')),
+          ),
+        );
+        final unavailHeadlineIdx = unavailableLines.indexWhere(
+          (entry) => entry.$1 == l10n.insightsRecordedScreenTime,
+        );
+        final unavailCaveatIdx = unavailableLines.indexWhere(
+          (entry) => entry.$1 == l10n.insightsRecordedMayBeIncomplete,
+        );
+        final unavailMatches = unavailableLines
+            .where((entry) => entry.$1 == l10n.insightsAppBreakdownUnavailable)
+            .toList();
+        final unavailIdx = unavailableLines.indexWhere(
+          (entry) => entry.$1 == l10n.insightsAppBreakdownUnavailable,
+        );
+
+        expect(unavailHeadlineIdx, greaterThanOrEqualTo(0));
+        expect(unavailCaveatIdx, greaterThan(unavailHeadlineIdx));
+        expect(unavailMatches, hasLength(1));
+        expect(unavailIdx, greaterThan(unavailCaveatIdx));
+        expect(
+          unavailableLines[unavailIdx].$2.flagsCollection.isHeader,
+          isFalse,
+        );
+        expect(
+          unavailableLines[unavailIdx].$2.flagsCollection.isButton,
+          isFalse,
+        );
+        expect(
+          unavailableLines[unavailIdx].$2.hasAction(SemanticsAction.tap),
+          isFalse,
+        );
+        expect(
+          unavailableLines.where(
+            (entry) => entry.$1.contains(l10n.insightsAttributedToApps),
+          ),
+          isEmpty,
+        );
+        handle.dispose();
+      },
+    );
   });
 }
