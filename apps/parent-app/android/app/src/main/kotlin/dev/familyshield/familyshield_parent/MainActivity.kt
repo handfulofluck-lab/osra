@@ -1,11 +1,7 @@
 package dev.familyshield.familyshield_parent
 
-import android.app.PendingIntent
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -24,7 +20,6 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "dev.familyshield.parent/notifications"
         private const val SHARE_CHANNEL = "dev.familyshield.parent/share"
-        private const val SHARE_CHOSEN_ACTION_PREFIX = "dev.familyshield.parent.SHARE_CHOSEN_"
         private const val SHARE_TIMEOUT_MS = 60_000L
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         private const val REQ_POST_NOTIFICATIONS = 41173
@@ -32,12 +27,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingShareResult: MethodChannel.Result? = null
-    private var pendingShareRequestId = 0
-    private var nextShareRequestId = 0
-    private var shareChosen = false
-    private var shareAwaitingPause = false
-    private var shareAwaitingFocus = false
-    private var shareReceiver: BroadcastReceiver? = null
+    private var chooserLaunched = false
+    private var chooserAwaitingPause = false
+    private var chooserAwaitingFocus = false
     private var shareTimeout: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -124,52 +116,26 @@ class MainActivity : FlutterFragmentActivity() {
             result.success("failed")
             return
         }
-        if (pendingShareResult != null) {
-            // A second call while the chooser is in hand must not open another sheet.
+        if (chooserLaunched || pendingShareResult != null) {
+            // A timeout settles the Dart call, but the chooser is still in hand until
+            // the next return/destroy signal; never stack a second chooser.
             result.success("ambiguous")
             return
         }
-        val requestId = ++nextShareRequestId
-        val action = "$SHARE_CHOSEN_ACTION_PREFIX$requestId"
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action != action) return
-                if (pendingShareRequestId != requestId || pendingShareResult == null) return
-                // The system reports which component was chosen; this is not delivery proof.
-                shareChosen = true
-            }
-        }
-        val chosenIntent = PendingIntent.getBroadcast(
-            this,
-            requestId,
-            Intent(action).setPackage(packageName),
-            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        val chooser = Intent.createChooser(send, null, chosenIntent.intentSender)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(receiver, IntentFilter(action), RECEIVER_NOT_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(receiver, IntentFilter(action))
-            }
-        } catch (_: Exception) {
-            result.success("failed")
-            return
-        }
+        // Plain system chooser: Android does not reliably tell us a target was chosen,
+        // so a return is reported as ambiguous (never proof of delivery).
+        val chooser = Intent.createChooser(send, null)
         pendingShareResult = result
-        pendingShareRequestId = requestId
-        shareChosen = false
-        shareAwaitingPause = false
-        shareAwaitingFocus = false
-        shareReceiver = receiver
+        chooserLaunched = true
+        chooserAwaitingPause = false
+        chooserAwaitingFocus = false
         val timeout = Runnable {
-            if (pendingShareRequestId == requestId && pendingShareResult != null) {
-                settleShare("ambiguous")
+            if (pendingShareResult === result) {
+                settleShare("ambiguous", chooserDone = false)
             }
         }
         shareTimeout = timeout
@@ -179,61 +145,52 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (_: ActivityNotFoundException) {
             settleShare("unavailable")
         } catch (_: Exception) {
+            // Includes TransactionTooLargeException and other launch failures.
             settleShare("failed")
         }
     }
 
-    private fun settleShare(outcome: String) {
-        val result = pendingShareResult ?: return
-        pendingShareResult = null
-        pendingShareRequestId = 0
-        shareChosen = false
-        shareAwaitingPause = false
-        shareAwaitingFocus = false
+    private fun settleShare(outcome: String, chooserDone: Boolean = true) {
         shareTimeout?.let { mainHandler.removeCallbacks(it) }
         shareTimeout = null
-        shareReceiver?.let { receiver ->
-            try {
-                unregisterReceiver(receiver)
-            } catch (_: IllegalArgumentException) {
-                // Already unregistered after Activity teardown.
-            } catch (_: Exception) {
-                // Ignore if the process is winding down.
-            }
+        if (chooserDone) {
+            chooserLaunched = false
+            chooserAwaitingPause = false
+            chooserAwaitingFocus = false
         }
-        shareReceiver = null
+        val result = pendingShareResult ?: return
+        pendingShareResult = null
         try {
-            // Exactly one result per request; callbacks for an old request are ignored.
+            // Exactly one result per request.
             result.success(outcome)
         } catch (_: Exception) {
             // Ignore if the FlutterEngine binary messenger is already torn down.
         }
     }
 
-    private fun settleShareOnReturn() {
-        if (pendingShareResult == null) return
-        // Never infer delivery: only a chosen-component callback maps to presented;
-        // a lifecycle-only return with no reliable chosen signal is ambiguous.
-        settleShare(if (shareChosen) "presented" else "ambiguous")
+    private fun onChooserReturned() {
+        if (!chooserLaunched) return
+        // Return without a reliable chosen signal is neutral: ambiguous, no copy.
+        settleShare("ambiguous")
     }
 
     override fun onPause() {
         super.onPause()
-        if (pendingShareResult != null) shareAwaitingPause = true
+        if (chooserLaunched) chooserAwaitingPause = true
     }
 
     override fun onResume() {
         super.onResume()
-        if (pendingShareResult != null && shareAwaitingPause) settleShareOnReturn()
+        if (chooserLaunched && chooserAwaitingPause) onChooserReturned()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (pendingShareResult == null) return
+        if (!chooserLaunched) return
         if (!hasFocus) {
-            shareAwaitingFocus = true
-        } else if (shareAwaitingFocus) {
-            settleShareOnReturn()
+            chooserAwaitingFocus = true
+        } else if (chooserAwaitingFocus) {
+            onChooserReturned()
         }
     }
 
