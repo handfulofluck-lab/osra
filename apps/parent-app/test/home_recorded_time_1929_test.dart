@@ -302,6 +302,12 @@ void main() {
       expect(bar, findsOneWidget);
       expect(tester.widget<LinearProgressIndicator>(bar).value,
           closeTo(40 / 60, 0.001));
+      final context = tester.element(find.byType(HomeP07Screen));
+      final tokens = Theme.of(context).extension<AppTokens>()!;
+      expect(tester.widget<LinearProgressIndicator>(bar).color,
+          tokens.onSurfaceVariant);
+      expect(tester.widget<LinearProgressIndicator>(bar).backgroundColor,
+          tokens.border);
     });
 
     testWidgets(

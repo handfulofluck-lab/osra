@@ -2370,7 +2370,7 @@ class _HomeTimeLeftBlock extends StatelessWidget {
                 value: summary.progress,
                 minHeight: 8,
                 color: tokens.onSurfaceVariant,
-                backgroundColor: tokens.surfaceContainer,
+                backgroundColor: tokens.border,
               ),
             ),
           ),
