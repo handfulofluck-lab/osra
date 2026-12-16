@@ -225,6 +225,16 @@ void main() {
     expect(result, hasLength(2));
     expect(result.singleWhere((r) => r.id == 'another').acknowledged, isFalse);
   });
+  // M7: the equality check alone lets two absent child IDs match.
+  // Keep every other version field identical to isolate the nonempty guard.
+  for (final category in ['social_concern', 'gaming_chat']) {
+    test('two missing child IDs cannot transfer a $category review', () {
+      Alert row(bool reviewed) =>
+          Alert.fromJson({..._row(category, 3, reviewed), 'childId': ''});
+      final result = mergeAlertsInPlace([row(true)], [row(false)]);
+      expect(result.single.acknowledged, isFalse);
+    });
+  }
   test('non-social updates still apply', () {
     final past = Alert.fromJson(_row('tamper', 1, true));
     final fresh = Alert.fromJson(_row('tamper', 1, false));
