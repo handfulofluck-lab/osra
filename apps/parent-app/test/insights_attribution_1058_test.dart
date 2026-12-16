@@ -818,10 +818,12 @@ void main() {
       },
     );
 
-    // Mutant that breaks this test:
+    // Mutants that break this test:
     //  - Removing ltrIsolate(...) around insightsSharePercent(cat.sharePct) on
     //    _CategoryFilterPill (insights_v2_view.dart) drops U+2066/U+2069 around
     //    80% and 20% in Arabic RTL text and semantics.
+    //  - Dropping or ignoring textScale in pumpInsights (forcing 1.0x) fails
+    //    the effective text-scale assertion (16 -> 32) on each rendered pill.
     testWidgets(
       'ar: at 320 px / 200% category filter pills keep LTR-isolated 80% and 20% runs without overflow',
       (tester) async {
@@ -860,6 +862,11 @@ void main() {
             matching: find.byType(Text),
           );
           expect(textFinder, findsOneWidget);
+          expect(
+            MediaQuery.textScalerOf(tester.element(textFinder)).scale(16),
+            closeTo(32.0, 0.01),
+            reason: 'rendered Arabic pill $pillKey must receive 2.0x scale',
+          );
           final actualText = tester.widget<Text>(textFinder).data;
           expect(actualText, expectedText);
           expect(actualText, contains('\u2066'));
