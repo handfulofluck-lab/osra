@@ -1285,6 +1285,8 @@
   "insightsBreakdownHeaderA11y": "{basis}، {total}",
   "insightsAppShareA11y": "{app}، {amount}، {pct} فیصد",
   "insightsTrendRecordedPeakAndAvg": "Recorded time · Highest {peak} · Average {avg} a day",
+  "insightsTrendDayList": "Recorded time by day",
+  "insightsTrendDayPointA11y": "{date}, {amount} recorded",
   "insightsCategoriesTitle": "زمرے کے لحاظ سے وقت",
   "insightsAllCategories": "سب",
   "insightsCategorySocial": "سوشل میڈیا",

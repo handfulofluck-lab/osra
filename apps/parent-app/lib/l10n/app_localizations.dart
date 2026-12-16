@@ -7892,6 +7892,18 @@ abstract class AppLocalizations {
   /// **'Recorded time · Highest {peak} · Average {avg} a day'**
   String insightsTrendRecordedPeakAndAvg(String peak, String avg);
 
+  /// No description provided for @insightsTrendDayList.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time by day'**
+  String get insightsTrendDayList;
+
+  /// No description provided for @insightsTrendDayPointA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {amount} recorded'**
+  String insightsTrendDayPointA11y(String date, String amount);
+
   /// No description provided for @insightsCategoriesTitle.
   ///
   /// In en, this message translates to:

@@ -3085,6 +3085,8 @@
   "insightsBreakdownHeaderA11y": "{basis} : {total}",
   "insightsAppShareA11y": "{app}, {amount}, {pct} pour cent",
   "insightsTrendRecordedPeakAndAvg": "Temps enregistré · Max. {peak} · Moyenne {avg} par jour",
+  "insightsTrendDayList": "Temps enregistré par jour",
+  "insightsTrendDayPointA11y": "{date}, {amount} enregistré",
   "insightsCategoriesTitle": "Temps par catégorie",
   "insightsAllCategories": "Toutes",
   "insightsCategorySocial": "Social",

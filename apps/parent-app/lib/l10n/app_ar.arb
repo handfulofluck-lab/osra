@@ -1831,6 +1831,8 @@
   "insightsBreakdownHeaderA11y": "{basis}، {total}",
   "insightsAppShareA11y": "{app}، {amount}، {pct} بالمئة",
   "insightsTrendRecordedPeakAndAvg": "الوقت المسجَّل: الأعلى {peak}، المتوسط {avg} يوميًا",
+  "insightsTrendDayList": "الوقت المسجَّل حسب اليوم",
+  "insightsTrendDayPointA11y": "{date}، المسجَّل {amount}",
   "insightsCategoriesTitle": "الوقت حسب الفئة",
   "insightsAllCategories": "الكل",
   "insightsCategorySocial": "التواصل الاجتماعي",

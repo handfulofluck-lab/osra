@@ -122,12 +122,15 @@ void main() {
     Locale locale = const Locale('en'),
     double width = 412,
     double height = 1000,
+    double textScale = 1.0,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
     final api = FakeApiClient({
       ...standardRoutes(),
@@ -492,6 +495,76 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('1 site visited'), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsNothing);
+      },
+    );
+  });
+
+  group('#1058 ring, trend list and readability', () {
+    testWidgets(
+      'ring shows recorded and limit without left/over-by and is decorative',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpInsights(tester, caseC());
+        final ringsCard = find.byKey(
+          const ValueKey('insightsLimitRingsSection'),
+        );
+        await reveal(tester, ringsCard);
+        expect(find.text('1 h 40 min recorded'), findsOneWidget);
+        expect(find.text('Limit 2 h'), findsOneWidget);
+        expect(find.textContaining('left'), findsNothing);
+        expect(find.textContaining('Over by'), findsNothing);
+        expect(find.bySemanticsLabel(RegExp(r'Daily budget:')), findsNothing);
+        expect(find.bySemanticsLabel(RegExp(r'100%')), findsNothing);
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'trend chart is one summary node and day amounts appear once after expanding the day list',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpInsights(tester, caseC());
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsTrendLineChart')),
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'^Daily trend, Recorded time')),
+          findsOneWidget,
+        );
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsTrendDayListControl')),
+        );
+        expect(find.text('Recorded time by day'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('insightsTrendDayListControl')),
+        );
+        await tester.pumpAndSettle();
+        final pairs = find.bySemanticsLabel(RegExp(r'recorded$'));
+        expect(pairs.evaluate().length, 7);
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'at 200% text a selected category shows the value legibly and moves the caption under the chart',
+      (tester) async {
+        await pumpInsights(tester, caseC(),
+            width: 320, height: 1200, textScale: 2.0);
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsCategoryDonut')),
+        );
+        expect(
+            find.byKey(const ValueKey('categoryFilter-video')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('categoryFilter-video')));
+        await tester.pumpAndSettle();
+        expect(
+            find.byKey(const ValueKey('insightsDonutCaption')), findsOneWidget);
+        expect(find.text('Video & audio'), findsWidgets);
+        expect(find.textContaining('40 min'), findsWidgets);
+        expect(tester.takeException(), isNull);
       },
     );
   });

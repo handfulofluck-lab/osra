@@ -5277,6 +5277,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get insightsTrendDayList => 'الوقت المسجَّل حسب اليوم';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date، المسجَّل $amount';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'الوقت حسب الفئة';
 
   @override

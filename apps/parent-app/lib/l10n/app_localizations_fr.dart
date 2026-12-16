@@ -5015,6 +5015,14 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get insightsTrendDayList => 'Temps enregistré par jour';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount enregistré';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'Temps par catégorie';
 
   @override
