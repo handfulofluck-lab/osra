@@ -4966,6 +4966,38 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return 'المسجَّل اليوم: $used · الحد: $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return 'المسجَّل اليوم: $used';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'الحد: $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return 'المسجَّل اليوم: $used · بلا حد اليوم';
+  }
+
+  @override
+  String get homeNoLimitToday => 'بلا حد اليوم';
+
+  @override
+  String get homeRecordedUnavailable => 'الوقت المسجَّل اليوم غير متاح بعد.';
+
+  @override
+  String get homeNoDailyLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get homeLimitUnavailable => 'لا يمكن عرض الحد حاليًا';
+
+  @override
   String homeTimeLeft(String duration) {
     return 'المتبقي $duration';
   }

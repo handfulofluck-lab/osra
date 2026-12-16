@@ -1642,6 +1642,14 @@
       }
     }
   },
+  "homeRecordedOfLimit": "المسجَّل اليوم: {used} · الحد: {limit}",
+  "homeRecordedOnly": "المسجَّل اليوم: {used}",
+  "homeLimitOnly": "الحد: {limit}",
+  "homeRecordedNoLimit": "المسجَّل اليوم: {used} · بلا حد اليوم",
+  "homeNoLimitToday": "بلا حد اليوم",
+  "homeRecordedUnavailable": "الوقت المسجَّل اليوم غير متاح بعد.",
+  "homeNoDailyLimitSet": "لم يُضبط حد يومي",
+  "homeLimitUnavailable": "لا يمكن عرض الحد حاليًا",
   "homeTimeLeft": "المتبقي {duration}",
   "@homeTimeLeft": {
     "placeholders": {

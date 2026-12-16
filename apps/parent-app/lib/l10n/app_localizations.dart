@@ -7418,6 +7418,54 @@ abstract class AppLocalizations {
   /// **'{hours} {minutes}'**
   String homeDurationHoursMinutes(String hours, String minutes);
 
+  /// No description provided for @homeRecordedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · Limit {limit}'**
+  String homeRecordedOfLimit(String used, String limit);
+
+  /// No description provided for @homeRecordedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded'**
+  String homeRecordedOnly(Object used);
+
+  /// No description provided for @homeLimitOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {limit}'**
+  String homeLimitOnly(Object limit);
+
+  /// No description provided for @homeRecordedNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · No limit today'**
+  String homeRecordedNoLimit(Object used);
+
+  /// No description provided for @homeNoLimitToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit today'**
+  String get homeNoLimitToday;
+
+  /// No description provided for @homeRecordedUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s recorded time isn\'t available yet.'**
+  String get homeRecordedUnavailable;
+
+  /// No description provided for @homeNoDailyLimitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit set'**
+  String get homeNoDailyLimitSet;
+
+  /// No description provided for @homeLimitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit not available right now'**
+  String get homeLimitUnavailable;
+
   /// No description provided for @homeTimeLeft.
   ///
   /// In en, this message translates to:

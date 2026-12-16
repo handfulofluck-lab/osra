@@ -3073,6 +3073,20 @@
       }
     }
   },
+  "homeRecordedOfLimit": "{used} recorded · Limit {limit}",
+  "@homeRecordedOfLimit": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "limit": { "type": "String" }
+    }
+  },
+  "homeRecordedOnly": "{used} recorded",
+  "homeLimitOnly": "Limit {limit}",
+  "homeRecordedNoLimit": "{used} recorded · No limit today",
+  "homeNoLimitToday": "No limit today",
+  "homeRecordedUnavailable": "Today's recorded time isn't available yet.",
+  "homeNoDailyLimitSet": "No daily limit set",
+  "homeLimitUnavailable": "Limit not available right now",
   "homeTimeLeft": "{duration} left",
   "@homeTimeLeft": {
     "placeholders": {

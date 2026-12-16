@@ -104,18 +104,35 @@ String formatHomeElapsed(
   return genitive ? _arabicDualGenitive(raw) : raw;
 }
 
+/// #1929: a supplied usage day must be a real YYYY-MM-DD calendar day that
+/// round-trips unchanged; null means legacy UTC without a day.
+bool isValidUsageDay(String? day) {
+  if (day == null) return true;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(day);
+  if (match == null) return false;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final date = int.parse(match.group(3)!);
+  final parsed = DateTime.utc(year, month, date);
+  return parsed.year == year && parsed.month == month && parsed.day == date;
+}
+
 @immutable
 class HomeTimeSummary {
   final int usedMinutes;
   final int effectiveLimitMinutes;
   final int remainingMinutes;
   final double progress;
+  final bool amountAvailable;
+  final bool limitAvailable;
 
   const HomeTimeSummary({
     required this.usedMinutes,
     required this.effectiveLimitMinutes,
     required this.remainingMinutes,
     required this.progress,
+    this.amountAvailable = true,
+    this.limitAvailable = true,
   });
 }
 
@@ -136,6 +153,9 @@ HomeTimeSummary computeHomeTimeSummary({
   required DateTime now,
   required int? utcOffsetMinutes,
   required Iterable<DeviceCommand> primaryDeviceHistory,
+  bool amountValid = true,
+  bool rulesKnown = true,
+  bool bonusHistoryKnown = true,
 }) {
   final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
   final wallNow = familyWallClock(now, offset);
@@ -174,22 +194,38 @@ HomeTimeSummary computeHomeTimeSummary({
   }
 
   final effectiveLimit = baseLimit > 0 ? baseLimit + ackedBonusToday : 0;
-  final reportedDay = usageDay == null ? null : DateTime.tryParse(usageDay);
-  final currentUsage = reportedDay == null ||
-      (reportedDay.year == wallNow.year &&
+  final suppliedDayValid = isValidUsageDay(usageDay);
+  DateTime? reportedDay;
+  if (usageDay != null && suppliedDayValid) {
+    final parts = usageDay.split('-');
+    reportedDay = DateTime.utc(
+      int.parse(parts[0]),
+      int.parse(parts[1]),
+      int.parse(parts[2]),
+    );
+  }
+  final currentUsage = usageDay == null ||
+      (suppliedDayValid &&
+          reportedDay != null &&
+          reportedDay.year == wallNow.year &&
           reportedDay.month == wallNow.month &&
           reportedDay.day == wallNow.day);
-  final safeUsed = currentUsage && usedMinutes > 0 ? usedMinutes : 0;
+  final amountAvailable = amountValid && currentUsage;
+  final safeUsed = amountAvailable && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
   final progress = effectiveLimit > 0
       ? (safeUsed / effectiveLimit).clamp(0.0, 1.0)
       : 0.0;
+  final finiteBase = baseLimit > 0 && baseLimit < kNoLimitMinutes;
+  final limitAvailable = rulesKnown && (!finiteBase || bonusHistoryKnown);
   return HomeTimeSummary(
     usedMinutes: safeUsed,
     effectiveLimitMinutes: effectiveLimit,
     remainingMinutes: remaining,
     progress: progress,
+    amountAvailable: amountAvailable,
+    limitAvailable: limitAvailable,
   );
 }
 
@@ -1875,16 +1911,24 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     final iosInternetReady =
         iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
     final primaryDevice = selectPrimaryHomeDevice(devices);
-    final primaryHistory = primaryDevice != null
-        ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
-            const <DeviceCommand>[])
-        : const <DeviceCommand>[];
+    final historyAsync = primaryDevice != null
+        ? ref.watch(deviceCommandHistoryProvider(primaryDevice.id))
+        : null;
+    final primaryHistory =
+        historyAsync?.valueOrNull ?? const <DeviceCommand>[];
+    // #1929: a failed (or not yet resolved) bonus history cannot confirm a
+    // finite limit; a failed refresh keeps hasError even when valueOrNull
+    // still holds the cached list.
+    final bonusHistoryKnown = historyAsync == null ||
+        (historyAsync.hasValue && !historyAsync.hasError);
 
     final internetStatus = (ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
             const ChildInternetStatus()).forDevices(devices.map((d) => d.id));
     final internetPaused = internetStatus.paused;
     final internetReceipt = childInternetReceiptLabel(l10n, internetStatus);
-    final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
+    final rulesAsync = ref.watch(rulesProvider(child.id));
+    final rules = rulesAsync.valueOrNull;
+    final rulesKnown = rulesAsync.hasValue && !rulesAsync.hasError;
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
     final locationRefused = locationValue.hasError &&
@@ -1917,6 +1961,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
       primaryDeviceHistory: primaryHistory,
+      amountValid: child.screenTimeTodayMinutesValid,
+      rulesKnown: rulesKnown,
+      bonusHistoryKnown: bonusHistoryKnown,
     );
 
     final offlineDevices = [for (final d in devices) if (!d.isOnline) d];
@@ -2224,81 +2271,129 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-
-    if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
-      return Text(
-        l10n.appsNoLimit,
-        key: ValueKey('homeTimeNoLimit-$childId'),
-        style: text.bodyMedium,
-      );
-    }
-    if (summary.effectiveLimitMinutes <= 0) {
-      return Text(
-        formatHomeDuration(l10n, summary.usedMinutes),
-        key: ValueKey('homeTimeUsedOnly-$childId'),
-        style: text.bodyMedium,
-      );
-    }
-
-    final leftStr = l10n.homeTimeLeft(
-      formatHomeDuration(l10n, summary.remainingMinutes),
-    );
-    final ofLimitStr = l10n.homeOfLimit(
-      formatHomeDuration(l10n, summary.effectiveLimitMinutes, genitive: true),
-    );
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final width = MediaQuery.sizeOf(context).width;
     final stackVertically = scale > 1.35 || width < 350;
+    final usedStr = formatHomeDuration(l10n, summary.usedMinutes);
+    final limitStr = formatHomeDuration(l10n, summary.effectiveLimitMinutes);
+    final caveat = l10n.insightsRecordedMayBeIncomplete;
+    final recordedOnly = l10n.homeRecordedOnly(usedStr);
+    final limitOnly = l10n.homeLimitOnly(limitStr);
+    final noLimitToday = l10n.homeNoLimitToday;
+    final noDailyLimitSet = l10n.homeNoDailyLimitSet;
+    final limitUnavailable = l10n.homeLimitUnavailable;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (stackVertically) ...[
-          Text(
-            leftStr,
-            key: ValueKey('homeTimeLeft-$childId'),
-            style: text.titleSmall,
-          ),
+    final List<Widget> children;
+    final String spoken;
+
+    if (!summary.amountAvailable) {
+      final unavailable = l10n.homeRecordedUnavailable;
+      final limitLine = !summary.limitAvailable
+          ? limitUnavailable
+          : summary.effectiveLimitMinutes >= kNoLimitMinutes
+              ? noLimitToday
+              : summary.effectiveLimitMinutes <= 0
+                  ? noDailyLimitSet
+                  : limitOnly;
+      spoken = '$unavailable $limitLine';
+      children = [
+        Text(
+          unavailable,
+          key: ValueKey('homeTimeRecordedUnavailable-$childId'),
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: AppSpace.xxs),
+        Text(
+          limitLine,
+          key: ValueKey('homeTimeLimit-$childId'),
+          style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+        ),
+      ];
+    } else {
+      final bool finiteLimit = summary.limitAvailable &&
+          summary.effectiveLimitMinutes > 0 &&
+          summary.effectiveLimitMinutes < kNoLimitMinutes;
+      final bool showBar = finiteLimit;
+      final String firstText;
+      final String? secondText;
+      final String spokenPrefix;
+
+      if (!summary.limitAvailable) {
+        firstText = recordedOnly;
+        secondText = limitUnavailable;
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$limitUnavailable';
+      } else if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
+        if (stackVertically) {
+          firstText = recordedOnly;
+          secondText = noLimitToday;
+        } else {
+          firstText = l10n.homeRecordedNoLimit(usedStr);
+          secondText = null;
+        }
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$noLimitToday';
+      } else if (summary.effectiveLimitMinutes <= 0) {
+        firstText = recordedOnly;
+        secondText = noDailyLimitSet;
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$noDailyLimitSet';
+      } else {
+        if (stackVertically) {
+          firstText = recordedOnly;
+          secondText = limitOnly;
+        } else {
+          firstText = l10n.homeRecordedOfLimit(usedStr, limitStr);
+          secondText = null;
+        }
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$limitOnly';
+      }
+
+      children = [
+        Text(
+          firstText,
+          key: ValueKey('homeTimeRecorded-$childId'),
+          style: text.titleSmall,
+        ),
+        if (secondText != null) ...[
           const SizedBox(height: AppSpace.xxs),
           Text(
-            ofLimitStr,
+            secondText,
+            key: ValueKey('homeTimeLimit-$childId'),
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
           ),
-        ] else
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  leftStr,
-                  key: ValueKey('homeTimeLeft-$childId'),
-                  style: text.titleSmall,
-                ),
+        ],
+        if (showBar) ...[
+          const SizedBox(height: AppSpace.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: ExcludeSemantics(
+              child: LinearProgressIndicator(
+                key: ValueKey('homeTimeProgress-$childId'),
+                value: summary.progress,
+                minHeight: 8,
+                color: tokens.onSurfaceVariant,
+                backgroundColor: tokens.surfaceContainer,
               ),
-              const SizedBox(width: AppSpace.sm),
-              Flexible(
-                child: Text(
-                  ofLimitStr,
-                  textAlign: TextAlign.end,
-                  style: text.bodySmall?.copyWith(
-                    color: tokens.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
+        ],
         const SizedBox(height: AppSpace.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          child: LinearProgressIndicator(
-            key: ValueKey('homeTimeProgress-$childId'),
-            value: summary.progress,
-            minHeight: 8,
-            color: tokens.primary,
-            backgroundColor: tokens.surfaceContainer,
-          ),
+        Text(
+          caveat,
+          key: ValueKey('homeTimeCaveat-$childId'),
+          style: text.labelSmall?.copyWith(color: tokens.onSurfaceVariant),
         ),
-      ],
+      ];
+      spoken = '$spokenPrefix. $caveat';
+    }
+
+    return Semantics(
+      container: true,
+      label: spoken,
+      excludeSemantics: true,
+      child: Column(
+        key: ValueKey('homeTimeBlock-$childId'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }
