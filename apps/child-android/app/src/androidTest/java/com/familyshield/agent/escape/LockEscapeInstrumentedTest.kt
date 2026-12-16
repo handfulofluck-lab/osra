@@ -152,56 +152,87 @@ class LockEscapeInstrumentedTest {
 
         lockDeviceAndAwaitOverlay()
 
-        // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
-        // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
-        device.openNotification()
-        device.waitForIdle()
-        val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
-        if (!lockVisibleAfterShade) {
-            val postPkg = device.currentPackageName
-            val focusDump = runCatching {
-                EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
-                    .lineSequence()
-                    .filter { it.contains("mCurrentFocus") || it.contains("mFocusedApp") }
-                    .map { it.trim() }
-                    .take(4)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
-            val shadeDump = runCatching {
-                EscapeTestSupport.runShell(instrumentation, "dumpsys statusbar")
-                    .lineSequence()
-                    .filter {
-                        it.contains("mExpandedVisible", ignoreCase = true) ||
-                            it.contains("mPanelExpanded", ignoreCase = true) ||
-                            it.contains("mExpanded=", ignoreCase = true) ||
-                            it.contains("NotificationShade", ignoreCase = true)
-                    }
-                    .map { it.trim() }
-                    .take(5)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
-            // #1873: which windows are actually visible (a focused NotificationShade may be collapsed or still open).
-            val visibleWindows = runCatching {
-                EscapeTestSupport.runShell(instrumentation, "dumpsys window visible")
-                    .lineSequence()
-                    .filter { it.trim().startsWith("Window #") }
-                    .map { it.trim().substringAfter("Window{").substringBefore("}").substringAfter(" u0 ") }
-                    .take(8)
-                    .joinToString(" | ")
-            }.getOrDefault("unavailable")
-            throw AssertionError(
-                "LockActivity must remain visible / return after notification shade expansion " +
-                    "(AL01/E06; postPkg=$postPkg, isShowing=${LockActivity.isShowing}, " +
-                    "lockActive=${LockState.isActive(app)}, " +
-                    "serviceRunning=${com.familyshield.agent.services.AccessibilityMonitorService.isRunning}, " +
-                    "focus=[$focusDump], shade=[$shadeDump], visibleWindows=[$visibleWindows], " +
-                    "keyguardLocked=${targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked}, " +
-                    "serviceShadeTrace=[${com.familyshield.agent.services.AccessibilityMonitorService.shadeTraceForTest()}])",
+        val runNonce = com.familyshield.agent.security.E06ShadeDiagnostics.normalizeRunNonce(
+            InstrumentationRegistry.getArguments().getString(
+                com.familyshield.agent.security.E06ShadeDiagnostics.ARG_E06_RUN_NONCE,
+            ),
+        )
+        com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+        try {
+            // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
+            // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
+            val startMs = android.os.SystemClock.elapsedRealtime()
+            val openRequested = device.openNotification()
+            device.waitForIdle()
+            val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
+            val elapsedMs = (android.os.SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+            val snapshot = com.familyshield.agent.services.AccessibilityMonitorService.e06TraceSnapshotForTest()
+            val serviceBound = snapshot != null
+            if (!lockVisibleAfterShade) {
+                val summary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
+                    ownPackage = pkg,
+                    openRequested = openRequested,
+                    elapsedMs = elapsedMs,
+                    serviceBound = serviceBound,
+                    traceSnapshot = snapshot,
+                    currentPackageSupplier = { device.currentPackageName },
+                    focusDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") },
+                    visibleDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") },
+                    lockIsShowing = LockActivity.isShowing,
+                    lockStateActive = LockState.isActive(app),
+                    serviceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
+                    keyguardLockedSupplier = {
+                        targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked
+                    },
+                    lockActivityClass = LockActivity::class.java.name,
+                )
+                val failFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
+                    outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.FAIL,
+                    summary = summary,
+                    trace = snapshot,
+                    runNonce = runNonce,
+                )
+                for (line in failFrame) {
+                    android.util.Log.i("OsraE06Trace", line)
+                }
+                val failLine = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticLine(
+                    outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.FAIL,
+                    summary = summary,
+                    trace = snapshot,
+                )
+                throw AssertionError(
+                    "LockActivity must remain visible / return after notification shade expansion ($failLine)",
+                )
+            }
+            assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
+            assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
+            assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+            val passSummary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
+                ownPackage = pkg,
+                openRequested = openRequested,
+                elapsedMs = elapsedMs,
+                serviceBound = serviceBound,
+                traceSnapshot = snapshot,
+                currentPackageSupplier = { null },
+                focusDumpSupplier = { null },
+                visibleDumpSupplier = { null },
+                lockIsShowing = LockActivity.isShowing,
+                lockStateActive = LockState.isActive(app),
+                serviceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
+                keyguardLockedSupplier = { null },
             )
+            val passFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
+                outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.PASS,
+                summary = passSummary,
+                trace = snapshot,
+                runNonce = runNonce,
+            )
+            for (line in passFrame) {
+                android.util.Log.i("OsraE06Trace", line)
+            }
+        } finally {
+            com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
         }
-        assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
-        assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
-        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
     /**

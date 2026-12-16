@@ -152,6 +152,17 @@ the gates on 2026-10-18), so a row below is the floor, not the gate:
 A change is not done on the strength of a locally green suite whose build step was never exercised: the
 release-assembly step is where a release-only failure lives.
 
+For Android Child CI test reporting (`handfulofluck-lab/osra-security#161`), `.github/workflows/child-android.yml`
+wraps the emulator instrumentation command with
+`python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`.
+The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
+identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
+error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
+with `python3 scripts/test-extract-e06-diag.py` (17 synthetic controls) and
+`cd apps/child-android && ./gradlew :app:testPlayDebugUnitTest :app:testFullDebugUnitTest --tests "com.familyshield.agent.security.E06ShadeDiagnosticsTest"`
+(15 JVM tests, including the 512-byte cap and limit-minus-one check). Device behaviour and distribution
+are unchanged; further context stays in `handfulofluck-lab/osra-security#161`.
+
 For localized invitation and digest emails (#796), run `pnpm --filter @familyshield/api exec vitest run
 test/email-localization.test.ts test/email.test.ts --maxWorkers=1 --minWorkers=1`. The 52 tests cover four
 inviter/family-name combinations, whole-sentence roles, a missing display name, HTML `<bdi>` and text
