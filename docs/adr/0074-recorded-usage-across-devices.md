@@ -131,8 +131,8 @@ not evidence that the device was inactive, or that its coverage of that date is 
 takes that date's value from any other eligible source for the device, as an estimate. A separate
 eligible event on that date is genuine fallback time and counts. It is not treated as a duplicate
 of the window, because nothing in the stored rows shows that it overlaps the window. A retried
-copy of one event is a different case: it is removed by the ingest precondition on event identity
-(Sources and identity), not by this rule. See the control rows under Planned verification.
+copy of one event is a different case. It belongs to the ingest deduplication precondition (Sources
+and identity), which this ADR does not verify, and not to this rule. See the control rows under Planned verification.
 
 A separate change is recommended but not required by this ADR: apportion each window's apps across
 dates jointly, by largest remainder against that date's total, so the app list stops showing 6/4
