@@ -4926,6 +4926,52 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'Durasi layar tercatat';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Recorded time may be incomplete or change later.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used tercatat';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Batas $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Jumlah waktu aplikasi';
+
+  @override
+  String get insightsAttributedCenterCaption => 'semua aplikasi';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Jumlah waktu aplikasi dapat melebihi atau kurang dari total tercatat.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Rincian aplikasi tidak tersedia untuk periode ini';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct persen';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Recorded time · Highest $peak · Average $avg a day';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'Waktu menurut kategori';
 
   @override

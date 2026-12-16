@@ -3253,6 +3253,14 @@
   },
   "insightsRecordedScreenTime": "Recorded screen time",
   "insightsRecordedMayBeIncomplete": "Recorded time may be incomplete or change later.",
+  "insightsRingRecordedOnly": "{used} recorded",
+  "insightsRingLimitOnly": "Limit {limit}",
+  "@insightsRingRecordedOnly": {
+    "placeholders": { "used": { "type": "String" } }
+  },
+  "@insightsRingLimitOnly": {
+    "placeholders": { "limit": { "type": "String" } }
+  },
   "insightsAttributedToApps": "Time attributed to apps",
   "insightsAttributedCenterCaption": "across apps",
   "insightsAppTimesMayDiffer": "App times can add up to more or less than the recorded total.",

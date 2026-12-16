@@ -1822,6 +1822,8 @@
   },
   "insightsRecordedScreenTime": "وقت الشاشة المسجَّل",
   "insightsRecordedMayBeIncomplete": "قد يكون الوقت المسجَّل غير مكتمل أو يتغيّر لاحقًا.",
+  "insightsRingRecordedOnly": "المسجَّل: {used}",
+  "insightsRingLimitOnly": "الحد: {limit}",
   "insightsAttributedToApps": "الوقت المحسوب للتطبيقات",
   "insightsAttributedCenterCaption": "في كل التطبيقات",
   "insightsAppTimesMayDiffer": "قد يكون مجموع أوقات التطبيقات أكثر أو أقل من إجمالي الوقت المسجَّل.",

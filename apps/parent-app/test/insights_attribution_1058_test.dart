@@ -180,20 +180,27 @@ void main() {
           find.text('Recorded time may be incomplete or change later.'),
           findsOneWidget,
         );
-        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
-
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsBreakdownTitle')),
+        );
         expect(find.text('Time attributed to apps'), findsOneWidget);
         expect(
           find.text(
             'App times can add up to more or less than the recorded total.',
           ),
-          findsWidgets,
+          findsOneWidget,
+        );
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsCategoryDonut')),
         );
         expect(find.text('50 min'), findsWidgets);
         expect(find.text('across apps'), findsOneWidget);
         expect(find.textContaining('80%'), findsWidgets);
         expect(find.textContaining('20%'), findsWidgets);
 
+        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
         await reveal(
           tester,
           find.byKey(const ValueKey('insightsTimeRow-com.example.a')),
@@ -226,8 +233,12 @@ void main() {
 
         expect(find.text('Recorded screen time'), findsOneWidget);
         expect(find.textContaining('1 h 25 min'), findsWidgets);
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsCategoryDonut')),
+        );
+        expect(find.textContaining('1 h 10 min'), findsWidgets);
         await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
-        expect(find.text('70 min'), findsWidgets);
         await reveal(
           tester,
           find.byKey(const ValueKey('insightsTimeRow-com.example.only')),
@@ -258,19 +269,17 @@ void main() {
         );
 
         expect(find.text('Recorded screen time'), findsOneWidget);
-        expect(
-          find.textContaining(
-            'Recorded time · Highest 1 h 10 min · Average 10 min a day',
-          ),
-          findsOneWidget,
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsBreakdownTitle')),
         );
-        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
         expect(
           find.text(
             'App times can add up to more or less than the recorded total.',
           ),
           findsNothing,
         );
+        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
         await reveal(
           tester,
           find.byKey(
@@ -284,6 +293,12 @@ void main() {
           barValue(tester, 'insightsTimeRow-com.roblox.client'),
           closeTo(30 / 70, 0.001),
         );
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsTrendLineChart')),
+        );
+        expect(find.textContaining('Highest 1 h 10 min'), findsOneWidget);
+        expect(find.textContaining('Average 10 min a day'), findsOneWidget);
       },
     );
 
@@ -420,12 +435,19 @@ void main() {
           find.text('Recorded time may be incomplete or change later.'),
           findsOneWidget,
         );
-        await reveal(tester, find.byKey(const ValueKey('insightsAppsSection')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsBreakdownTitle')),
+        );
         expect(
           find.text(
             'App times can add up to more or less than the recorded total.',
           ),
-          findsWidgets,
+          findsOneWidget,
+        );
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('insightsCategoryDonut')),
         );
         expect(find.text('20 min'), findsWidgets);
       },

@@ -4916,6 +4916,52 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'Kaydedilen ekran süresi';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Recorded time may be incomplete or change later.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used kaydedildi';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Sınır $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Uygulamalara ait toplam süre';
+
+  @override
+  String get insightsAttributedCenterCaption => 'tüm uygulamalarda';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Uygulama sürelerinin toplamı, kaydedilen ekran süresinden fazla veya az olabilir.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Bu dönem için uygulama ayrıntıları yok';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, yüzde $pct';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Recorded time · Highest $peak · Average $avg a day';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'Kategoriye göre süre';
 
   @override
