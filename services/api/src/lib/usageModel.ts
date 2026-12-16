@@ -533,16 +533,185 @@ export async function recordUsageTelemetryWindows(
  * one, else the per-app sum. Used when the Redis `usage:child:<id>:<day>` cache is missing (flushed,
  * restarted, or expired) — the number must not drop to 0 because a cache did.
  */
+export interface RecordedUsageInputRow {
+  app: string;
+  minutes?: number;
+  telemetryMinutes?: number;
+  activityMinutes?: number;
+  deviceId?: string | null;
+}
+
+export interface RecordedUsageInputEvent {
+  app: string;
+  minutes: number;
+  deviceId?: string | null;
+}
+
+export interface RecordedUsageMarkers {
+  minutes: number;
+  estimate: boolean;
+  mixedIdentity: boolean;
+}
+
+export interface RecordedUsageDayDetail extends RecordedUsageMarkers {
+  appMinutes: Map<string, number>;
+}
+
+function inputRowMinutes(row: RecordedUsageInputRow): number {
+  if (typeof row.minutes === "number" && Number.isFinite(row.minutes)) return row.minutes;
+  const telemetry = typeof row.telemetryMinutes === "number" && Number.isFinite(row.telemetryMinutes) ? row.telemetryMinutes : 0;
+  const activity = typeof row.activityMinutes === "number" && Number.isFinite(row.activityMinutes) ? row.activityMinutes : 0;
+  return Math.max(telemetry, activity);
+}
+
+function identityBucket(deviceId?: string | null): string {
+  return typeof deviceId === "string" && deviceId.trim() !== "" ? deviceId : "";
+}
+
+/**
+ * ADR-0074: recorded usage for one child and date from stored rows and eligible app_usage events.
+ * R1: each device uses its own `*` total, else its attributed app minutes (an estimate).
+ * R1a: events reconcile per device; a second identified device's event counts on its own bucket.
+ * R1b: the unidentified bucket counted as a device when it has a total; without one its app minutes
+ * count only as the excess over identified buckets for that app and only when no bucket has a total.
+ * R2: the day is the sum over devices, with no maximum over attributed sums.
+ * Markers are returned separately: estimate for a contributing fallback bucket; mixed identity when
+ * the unidentified bucket has a total and an identified device contributes minutes on the date.
+ */
+export function recordedUsageDayDetail(
+  rows: ReadonlyArray<RecordedUsageInputRow>,
+  events: ReadonlyArray<RecordedUsageInputEvent> = [],
+): RecordedUsageDayDetail {
+  type Bucket = { hasTotal: boolean; totalMinutes: number; storedApps: Map<string, number>; eventApps: Map<string, number> };
+  const buckets = new Map<string, Bucket>();
+  const bucketFor = (deviceId?: string | null): Bucket => {
+    const id = identityBucket(deviceId);
+    let bucket = buckets.get(id);
+    if (!bucket) {
+      bucket = { hasTotal: false, totalMinutes: 0, storedApps: new Map(), eventApps: new Map() };
+      buckets.set(id, bucket);
+    }
+    return bucket;
+  };
+
+  for (const row of rows) {
+    const minutes = inputRowMinutes(row);
+    if (!Number.isFinite(minutes)) continue;
+    const bucket = bucketFor(row.deviceId);
+    const app = typeof row.app === "string" && row.app ? row.app : "unknown";
+    if (app === DEVICE_TOTAL_APP) {
+      bucket.hasTotal = true;
+      bucket.totalMinutes += minutes;
+    } else if (minutes > 0) {
+      bucket.storedApps.set(app, (bucket.storedApps.get(app) ?? 0) + minutes);
+    }
+  }
+  for (const event of events) {
+    const minutes = typeof event.minutes === "number" && Number.isFinite(event.minutes) ? event.minutes : 0;
+    if (minutes <= 0) continue;
+    const bucket = bucketFor(event.deviceId);
+    const app = typeof event.app === "string" && event.app ? event.app : "unknown";
+    bucket.eventApps.set(app, (bucket.eventApps.get(app) ?? 0) + minutes);
+  }
+
+  type BucketDetail = { minutes: number; estimate: boolean; apps: Map<string, number> };
+  const details = new Map<string, BucketDetail>();
+  for (const [id, bucket] of buckets) {
+    const apps = new Map<string, number>();
+    for (const app of new Set([...bucket.storedApps.keys(), ...bucket.eventApps.keys()])) {
+      const minutes = Math.max(bucket.storedApps.get(app) ?? 0, bucket.eventApps.get(app) ?? 0);
+      if (minutes > 0) apps.set(app, minutes);
+    }
+    const attributedSum = [...apps.values()].reduce((sum, m) => sum + m, 0);
+    details.set(id, {
+      minutes: bucket.hasTotal ? bucket.totalMinutes : attributedSum,
+      estimate: !bucket.hasTotal && attributedSum > 0,
+      apps,
+    });
+  }
+
+  const allApps = new Map<string, number>();
+  for (const detail of details.values()) {
+    for (const [app, minutes] of detail.apps) {
+      allApps.set(app, (allApps.get(app) ?? 0) + minutes);
+    }
+  }
+
+  const identifiedIds = [...buckets.keys()].filter((id) => id !== "");
+  let minutes = 0;
+  let estimate = false;
+  const identifiedAppTotals = new Map<string, number>();
+  let anyIdentifiedTotal = false;
+  for (const id of identifiedIds) {
+    const bucket = buckets.get(id)!;
+    const detail = details.get(id)!;
+    minutes += detail.minutes;
+    if (detail.estimate) estimate = true;
+    if (bucket.hasTotal) anyIdentifiedTotal = true;
+    for (const [app, m] of detail.apps) {
+      identifiedAppTotals.set(app, (identifiedAppTotals.get(app) ?? 0) + m);
+    }
+  }
+  const identifiedContributing = minutes;
+  let mixedIdentity = false;
+
+  const unidentified = buckets.get("");
+  const unidentifiedDetail = details.get("");
+  if (unidentified?.hasTotal && unidentifiedDetail) {
+    minutes += unidentifiedDetail.minutes;
+    if (identifiedContributing > 0) mixedIdentity = true;
+  } else if (unidentifiedDetail && !unidentified?.hasTotal && !anyIdentifiedTotal) {
+    let excess = 0;
+    for (const [app, appMinutes] of unidentifiedDetail.apps) {
+      excess += Math.max(0, appMinutes - (identifiedAppTotals.get(app) ?? 0));
+    }
+    if (excess > 0) {
+      minutes += excess;
+      estimate = true;
+    }
+  }
+
+  return { minutes, estimate, mixedIdentity, appMinutes: allApps };
+}
+
+export function recordedUsageDay(
+  rows: ReadonlyArray<RecordedUsageInputRow>,
+  events: ReadonlyArray<RecordedUsageInputEvent> = [],
+): RecordedUsageMarkers {
+  const { minutes, estimate, mixedIdentity } = recordedUsageDayDetail(rows, events);
+  return { minutes, estimate, mixedIdentity };
+}
+
+export interface RecordedUsageWindow {
+  minutes: number;
+  average: number;
+  estimate: boolean;
+  mixedIdentity: boolean;
+}
+
+/** ADR-0074: a window sums its dates; total and average inherit a marker present on any date. */
+export function recordedUsageWindow(days: ReadonlyArray<RecordedUsageMarkers>): RecordedUsageWindow {
+  const minutes = days.reduce((sum, day) => sum + day.minutes, 0);
+  return {
+    minutes,
+    average: days.length > 0 ? minutes / days.length : 0,
+    estimate: days.some((day) => day.estimate),
+    mixedIdentity: days.some((day) => day.mixedIdentity),
+  };
+}
+
+/**
+ * Today's screen time for a child from the durable table under ADR-0074 (per device then summed;
+ * unidentified excess rules as in `recordedUsageDay`). Used when the Redis cache is missing.
+ */
 export async function screenTimeTodayFromDb(
   childId: string, at: Date = new Date(), calendar?: FamilyUsageCalendar | null,
 ): Promise<number> {
   const day = usageDay(at, calendar?.timeZone);
   const rows = calendar
     ? await localUsageRows(childId, day, day)
-    : await prisma.appUsageDaily.findMany({ where: { childId, day }, select: { app: true, minutes: true } });
-  const totals = rows.filter((r) => r.app === DEVICE_TOTAL_APP);
-  const pick = totals.length > 0 ? totals : rows;
-  return pick.reduce((n, r) => n + r.minutes, 0);
+    : ((await prisma.appUsageDaily.findMany({ where: { childId, day }, select: { app: true, minutes: true, deviceId: true } })) ?? []);
+  return recordedUsageDay(rows.map((r) => ({ app: r.app, minutes: r.minutes, deviceId: (r as { deviceId?: string }).deviceId }))).minutes;
 }
 
 export interface UsageDay {
@@ -630,20 +799,34 @@ export function activityUsageDay(at: Date, calendar: FamilyUsageCalendar, receiv
   return at.getTime() >= cutoverAt.getTime() ? usageDay(at, calendar.timeZone) : null;
 }
 
-async function localUsageRows(childId: string, from: Date, to: Date) {
-  const rows = await prisma.appUsageLocalDaily.findMany({
+export interface StoredUsageRow {
+  day: Date;
+  app: string;
+  minutes: number;
+  deviceId: string;
+}
+
+async function localUsageRows(
+  childId: string, from: Date, to: Date, withIdentity = true,
+): Promise<StoredUsageRow[]> {
+  const select = withIdentity
+    ? { day: true, app: true, telemetryMinutes: true, activityMinutes: true, deviceId: true }
+    : { day: true, app: true, telemetryMinutes: true, activityMinutes: true };
+  const rows = ((await prisma.appUsageLocalDaily.findMany({
     where: { childId, day: { gte: from, lte: to } },
-    select: { day: true, app: true, telemetryMinutes: true, activityMinutes: true },
-  });
-  return rows.map(({ day, app, telemetryMinutes, activityMinutes }) => ({
-    day,
-    app,
+    select,
+  })) ?? []) as Array<{ day: Date; app: string; telemetryMinutes: number; activityMinutes: number; deviceId?: string }>;
+  return rows.map((row) => ({
+    day: row.day,
+    app: row.app,
     // A device may report the same activity through telemetry and timestamped events.
-    minutes: Math.max(telemetryMinutes, activityMinutes),
+    minutes: Math.max(row.telemetryMinutes, row.activityMinutes),
+    deviceId: typeof row.deviceId === "string" ? row.deviceId : "",
   }));
 }
 
-function aggregateUsageRows(
+/** Frozen child-wide aggregation kept only for `usageSeries` (summary, wellbeing, digest inputs). */
+function aggregateUsageRowsChildWide(
   rows: ReadonlyArray<{ app: string; minutes: number }>,
 ): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
   const appTotals = new Map<string, number>();
@@ -664,10 +847,21 @@ function aggregateUsageRows(
   return { minutes: deviceTotal !== null ? deviceTotal : perAppSum, apps };
 }
 
+function aggregateRecordedRows(
+  rows: ReadonlyArray<{ app: string; minutes: number; deviceId?: string | null }>,
+): { minutes: number; apps: Array<{ app: string; minutes: number }> } {
+  const detail = recordedUsageDayDetail(rows);
+  const apps = [...detail.appMinutes.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([app, minutes]) => ({ app, minutes }));
+  return { minutes: detail.minutes, apps };
+}
+
 function groupUsageByDay(
-  rows: ReadonlyArray<{ day: Date; app: string; minutes: number }>,
+  rows: ReadonlyArray<StoredUsageRow>,
+  aggregate: (rows: ReadonlyArray<StoredUsageRow>) => { minutes: number; apps: Array<{ app: string; minutes: number }> },
 ): Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }> {
-  const grouped = new Map<string, Array<{ app: string; minutes: number }>>();
+  const grouped = new Map<string, StoredUsageRow[]>();
   for (const r of rows) {
     const d = dayKey(r.day);
     const list = grouped.get(d);
@@ -676,31 +870,37 @@ function groupUsageByDay(
   }
   const out = new Map<string, { minutes: number; apps: Array<{ app: string; minutes: number }> }>();
   for (const [d, dayRows] of grouped) {
-    out.set(d, aggregateUsageRows(dayRows));
+    out.set(d, aggregate(dayRows));
   }
   return out;
 }
 
-/**
- * Per-day series for the trailing `days` days (today included), oldest first, following
- * Option A (Claude ruling 7668189904):
- *  - `series[]` ALWAYS has exactly one entry per calendar date (safe for installed Parent
- *    clients that key rows/bars by date). When both a post-cutover local row and a pre-cutover
- *    UTC archive row share a date, the local row takes the `series[]` slot.
- *  - Every row in `AppUsageLocalDaily` was written strictly after `usageCutoverAt`, so local
- *    rows are queried over `[from, today]` with NO `>= usageLocalStartDay` lower bound.
- *  - `archiveTail` describes the partial cutover UTC day when present inside `[from, today]`,
- *    with `includedInSeries: false` whenever a local row took that date (or `tailDay >= localFrom`).
- *  - `archiveOverlaps` lists every full UTC archive day displaced from `series[]` by a local row
- *    of the same date, oldest first (empty array when none).
- *  - `totalMinutes` sums everything stored: `series` + non-included `archiveTail` + `archiveOverlaps`.
- */
-export async function usageSeriesReport(
-  childId: string,
-  days: number,
-  at: Date = new Date(),
-  calendar?: FamilyUsageCalendar | null,
-): Promise<UsageSeriesReport> {
+function groupStoredRowsByDay(rows: ReadonlyArray<StoredUsageRow>): Map<string, StoredUsageRow[]> {
+  const out = new Map<string, StoredUsageRow[]>();
+  for (const r of rows) {
+    const d = dayKey(r.day);
+    const list = out.get(d);
+    if (list) list.push(r);
+    else out.set(d, [r]);
+  }
+  return out;
+}
+
+interface SeriesFetch {
+  from: Date;
+  today: Date;
+  localFrom: Date;
+  tailDay: Date | null;
+  tailDayKey: string | null;
+  tailFetchedByLegacy: boolean;
+  legacy: StoredUsageRow[];
+  local: StoredUsageRow[];
+  fetchedTailRows: StoredUsageRow[];
+}
+
+async function fetchUsageSeriesRows(
+  childId: string, days: number, at: Date, calendar: FamilyUsageCalendar | null | undefined, withIdentity: boolean,
+): Promise<SeriesFetch> {
   const today = usageDay(at, calendar?.timeZone);
   const from = new Date(today.getTime() - (days - 1) * MS_PER_DAY);
   const localFrom = calendar?.startDay ?? today;
@@ -708,43 +908,62 @@ export async function usageSeriesReport(
   const tailInRange = tailDay !== null && tailDay >= from && tailDay <= today;
   const tailDayKey = tailDay ? dayKey(tailDay) : null;
   const tailFetchedByLegacy = tailInRange && tailDay < localFrom;
+  const legacySelect = withIdentity
+    ? { day: true, app: true, minutes: true, deviceId: true }
+    : { day: true, app: true, minutes: true };
+  const tailSelect = withIdentity
+    ? { day: true, app: true, minutes: true, deviceId: true }
+    : { day: true, app: true, minutes: true };
+  const normalize = (rows: Array<{ day: Date; app: string; minutes: number; deviceId?: string }> | null | undefined): StoredUsageRow[] =>
+    (rows ?? []).map((r) => ({
+      day: r.day,
+      app: r.app,
+      minutes: r.minutes,
+      deviceId: typeof r.deviceId === "string" ? r.deviceId : "",
+    }));
 
-  type UsageRowLite = { day: Date; app: string; minutes: number };
   const legacyDayFilter =
     !calendar || localFrom > today
       ? { gte: from, lte: today }
       : { gte: from, lt: localFrom };
-  const legacyPromise: Promise<UsageRowLite[]> =
+  const legacyPromise: Promise<StoredUsageRow[]> =
     !calendar || localFrom > from
-      ? prisma.appUsageDaily.findMany({
+      ? (async () => normalize(await prisma.appUsageDaily.findMany({
           where: { childId, day: legacyDayFilter },
-          select: { day: true, app: true, minutes: true },
-        })
+          select: legacySelect,
+        }) as Array<{ day: Date; app: string; minutes: number; deviceId?: string }>))()
       : Promise.resolve([]);
-  const localPromise: Promise<UsageRowLite[]> = calendar
-    ? localUsageRows(childId, from, today)
+  const localPromise: Promise<StoredUsageRow[]> = calendar
+    ? localUsageRows(childId, from, today, withIdentity)
     : Promise.resolve([]);
-  const tailPromise: Promise<UsageRowLite[]> =
+  const tailPromise: Promise<StoredUsageRow[]> =
     tailInRange && !tailFetchedByLegacy
-      ? prisma.appUsageDaily.findMany({
+      ? (async () => normalize(await prisma.appUsageDaily.findMany({
           where: { childId, day: { gte: tailDay, lte: tailDay } },
-          select: { day: true, app: true, minutes: true },
-        })
+          select: tailSelect,
+        }) as Array<{ day: Date; app: string; minutes: number; deviceId?: string }>))()
       : Promise.resolve([]);
 
   const [legacy, local, fetchedTailRows] = await Promise.all([legacyPromise, localPromise, tailPromise]);
-  const utcByDay = groupUsageByDay(legacy ?? []);
-  const localByDay = groupUsageByDay(local ?? []);
+  return { from, today, localFrom, tailDay, tailDayKey, tailFetchedByLegacy, legacy, local, fetchedTailRows };
+}
 
+function buildUsageSeriesReport(
+  data: SeriesFetch,
+  days: number,
+  aggregate: (rows: ReadonlyArray<StoredUsageRow>) => { minutes: number; apps: Array<{ app: string; minutes: number }> },
+): UsageSeriesReport {
+  const utcByDay = groupUsageByDay(data.legacy, aggregate);
+  const localByDay = groupUsageByDay(data.local, aggregate);
   const series: UsageDay[] = [];
   const archiveOverlaps: UsageArchiveOverlap[] = [];
   for (let i = 0; i < days; i += 1) {
-    const d = dayKey(new Date(from.getTime() + i * MS_PER_DAY));
+    const d = dayKey(new Date(data.from.getTime() + i * MS_PER_DAY));
     const localEntry = localByDay.get(d);
     const utcEntry = utcByDay.get(d);
     if (localEntry) {
       series.push({ day: d, minutes: localEntry.minutes, apps: localEntry.apps });
-      if (utcEntry && d !== tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
+      if (utcEntry && d !== data.tailDayKey && (utcEntry.minutes > 0 || utcEntry.apps.length > 0)) {
         archiveOverlaps.push({ day: d, minutes: utcEntry.minutes });
       }
     } else if (utcEntry) {
@@ -754,12 +973,13 @@ export async function usageSeriesReport(
     }
   }
 
+  const { tailDay, tailDayKey, tailFetchedByLegacy } = data;
   const tailRows = tailFetchedByLegacy
-    ? (legacy ?? []).filter((r) => r.day.getTime() === tailDay.getTime())
-    : fetchedTailRows;
+    ? data.legacy.filter((r) => r.day.getTime() === tailDay!.getTime())
+    : data.fetchedTailRows;
   let archiveTail: UsageArchiveTail | null = null;
-  if (tailDay && tailDayKey && tailRows && tailRows.length > 0) {
-    const agg = aggregateUsageRows(tailRows);
+  if (tailDay && tailDayKey && tailRows.length > 0) {
+    const agg = aggregate(tailRows);
     if (agg.minutes > 0 || agg.apps.length > 0) {
       archiveTail = {
         utcDate: tailDayKey,
@@ -779,14 +999,61 @@ export async function usageSeriesReport(
   return { series, archiveTail, archiveOverlaps, totalMinutes };
 }
 
-/** Per-day series for the trailing `days` days (today included), oldest first; days with no data are 0. */
+/**
+ * Stored rows for the trailing `days` days (today included), with each date's selected source
+ * (local over legacy when a local row exists) and identity retained for Insights event reconciliation.
+ */
+export async function readStoredUsageRowsForSeries(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<{ dates: string[]; rowsByDay: Map<string, StoredUsageRow[]> }> {
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, true);
+  const localByDay = groupStoredRowsByDay(data.local);
+  const legacyByDay = groupStoredRowsByDay(data.legacy);
+  const dates: string[] = [];
+  const rowsByDay = new Map<string, StoredUsageRow[]>();
+  for (let i = 0; i < days; i += 1) {
+    const d = dayKey(new Date(data.from.getTime() + i * MS_PER_DAY));
+    dates.push(d);
+    if (localByDay.has(d)) rowsByDay.set(d, localByDay.get(d)!);
+    else rowsByDay.set(d, legacyByDay.get(d) ?? []);
+  }
+  return { dates, rowsByDay };
+}
+
+/** Start (UTC instant) of a stored calendar date in the family timezone. */
+export function usageCalendarDayStartUtc(day: Date, timeZone?: string | null): Date {
+  return localMidnightUtc(day, timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC");
+}
+
+/**
+ * Per-day series for the trailing `days` days (today included), oldest first, under ADR-0074's
+ * recorded-usage rule for the stored rows. Archive tail/overlap inclusion rules are unchanged.
+ */
+export async function usageSeriesReport(
+  childId: string,
+  days: number,
+  at: Date = new Date(),
+  calendar?: FamilyUsageCalendar | null,
+): Promise<UsageSeriesReport> {
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, true);
+  return buildUsageSeriesReport(data, days, aggregateRecordedRows);
+}
+
+/**
+ * Frozen child-wide stored series used by summary, wellbeing and digest inputs until a separate
+ * score decision (ADR-0074 consequences). Do not switch Insights through this export.
+ */
 export async function usageSeries(
   childId: string,
   days: number,
   at: Date = new Date(),
   calendar?: FamilyUsageCalendar | null,
 ): Promise<UsageDay[]> {
-  const { series } = await usageSeriesReport(childId, days, at, calendar);
+  const data = await fetchUsageSeriesRows(childId, days, at, calendar, false);
+  const { series } = buildUsageSeriesReport(data, days, aggregateUsageRowsChildWide);
   return series;
 }
 
