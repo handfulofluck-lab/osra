@@ -6,6 +6,7 @@ import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -107,22 +108,33 @@ void main() {
     required InstallLinkSharer sharer,
     Locale locale = const Locale('en'),
     String childName = 'Zainab-Sentinel-9x',
-  }) =>
-      ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          p05PairEnabledProvider.overrideWithValue(true),
-          installLinkSharerProvider.overrideWithValue(sharer),
-        ],
-        child: localizedTestApp(
-          PairingQrScreen(
-            childId: 'child-1',
-            childName: childName,
-            onSkip: () {},
-          ),
-          locale: locale,
-        ),
-      );
+    double? textScale,
+  }) {
+    final screen = PairingQrScreen(
+      childId: 'child-1',
+      childName: childName,
+      onSkip: () {},
+    );
+    return ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        p05PairEnabledProvider.overrideWithValue(true),
+        installLinkSharerProvider.overrideWithValue(sharer),
+      ],
+      child: localizedTestApp(
+        textScale == null
+            ? screen
+            : Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: screen,
+                ),
+              ),
+        locale: locale,
+      ),
+    );
+  }
 
   Future<void> pumpP05(
     WidgetTester tester,
@@ -144,6 +156,32 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> setView(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<Rect> scrollSendIntoView(WidgetTester tester) async {
+    final button = find.byKey(const ValueKey('p05SendInstallLinkButton'));
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(button, findsOneWidget);
+    return tester.getRect(button);
+  }
+
+  void expectOriginOnButton(Rect? origin, Rect buttonRect, Size view) {
+    expect(origin, isNotNull);
+    expect(origin!.isEmpty, isFalse);
+    expect(origin.left, greaterThanOrEqualTo(0));
+    expect(origin.top, greaterThanOrEqualTo(0));
+    expect(origin.right, lessThanOrEqualTo(view.width));
+    expect(origin.bottom, lessThanOrEqualTo(view.height));
+    expect(origin, equals(buttonRect));
   }
 
   OutlinedButton sendButton(WidgetTester tester) => tester
@@ -546,6 +584,123 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('#1431 T13: cancel, resize to landscape and reopen pass current button rect',
+      (tester) async {
+    final api = buildApi();
+    final sharer = _FakeInstallLinkSharer()..outcome = InstallLinkShareOutcome.cancelled;
+    addTearDown(tester.view.reset);
+    const portraitView = Size(390, 844);
+    const landscapeView = Size(844, 390);
+    await setView(tester, portraitView);
+    await tester.pumpWidget(buildP05(api: api, sharer: sharer));
+    await flush(tester);
+    expect(find.byType(PairP05Screen), findsOneWidget);
+
+    final portraitRect = await scrollSendIntoView(tester);
+    await tapSend(tester);
+    expect(sharer.calls, 1);
+    final portraitOrigin = sharer.origins.single;
+    expectOriginOnButton(portraitOrigin, portraitRect, portraitView);
+    expect(clipboardCalls, isEmpty);
+    expect(sendButton(tester).onPressed, isNotNull);
+
+    await setView(tester, landscapeView);
+    await tester.pump();
+    final landscapeRect = await scrollSendIntoView(tester);
+    expect(landscapeRect, isNot(equals(portraitRect)));
+    sharer.outcome = InstallLinkShareOutcome.presented;
+    await tapSend(tester);
+    expect(sharer.calls, 2);
+    expect(sharer.origins.length, 2);
+    final landscapeOrigin = sharer.origins[1];
+    expectOriginOnButton(landscapeOrigin, landscapeRect, landscapeView);
+    expect(clipboardCalls, isEmpty);
+
+    // Negative controls must fail the real origin assertion.
+    expect(() => expectOriginOnButton(portraitOrigin, landscapeRect, landscapeView),
+        throwsA(isA<TestFailure>()));
+    final shifted = landscapeRect.shift(const Offset(1.0, 0.0));
+    expect(shifted.isEmpty, isFalse);
+    expect(shifted.left, greaterThanOrEqualTo(0));
+    expect(shifted.top, greaterThanOrEqualTo(0));
+    expect(shifted.right, lessThanOrEqualTo(landscapeView.width));
+    expect(shifted.bottom, lessThanOrEqualTo(landscapeView.height));
+    expect(() => expectOriginOnButton(shifted, landscapeRect, landscapeView),
+        throwsA(isA<TestFailure>()));
+    await unmount(tester);
+  });
+
+  Future<void> runScaledOriginCase(
+    WidgetTester tester, {
+    required Locale locale,
+    required TextDirection direction,
+  }) async {
+    final api = buildApi();
+    final sharer = _FakeInstallLinkSharer();
+    addTearDown(tester.view.reset);
+    const view = Size(320, 844);
+    await setView(tester, view);
+    await tester.pumpWidget(buildP05(api: api, sharer: sharer, locale: locale, textScale: 2.0));
+    await flush(tester);
+    expect(find.byType(PairP05Screen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final buttonRect = await scrollSendIntoView(tester);
+    final buttonFinder = find.byKey(const ValueKey('p05SendInstallLinkButton'));
+    final buttonContext = tester.element(buttonFinder);
+    expect(MediaQuery.textScalerOf(buttonContext).scale(14.0), closeTo(28.0, 0.001));
+    expect(Directionality.of(buttonContext), direction);
+    final labelText = lookupAppLocalizations(locale).pairP05SendInstallLink;
+    final labelFinder = find.descendant(
+      of: buttonFinder,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == labelText,
+      ),
+    );
+    expect(labelFinder, findsOneWidget);
+    final labelParagraph = tester.renderObject<RenderParagraph>(labelFinder);
+    expect(labelParagraph.textScaler.scale(14.0), closeTo(28.0, 0.001));
+    expect(labelParagraph.textDirection, direction);
+    expect(labelParagraph.didExceedMaxLines, isFalse,
+        reason: 'button label must not exceed max lines');
+    final labelRect = tester.getRect(labelFinder);
+    expect(buttonRect.isEmpty, isFalse);
+    expect(buttonRect.left, greaterThanOrEqualTo(0));
+    expect(buttonRect.top, greaterThanOrEqualTo(0));
+    expect(buttonRect.right, lessThanOrEqualTo(view.width));
+    expect(buttonRect.bottom, lessThanOrEqualTo(view.height));
+    expect(labelRect.left, greaterThanOrEqualTo(buttonRect.left));
+    expect(labelRect.top, greaterThanOrEqualTo(buttonRect.top));
+    expect(labelRect.right, lessThanOrEqualTo(buttonRect.right));
+    expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+    expect(tester.takeException(), isNull);
+
+    await tapSend(tester);
+    expect(tester.takeException(), isNull);
+    expect(sharer.calls, 1);
+    expectOriginOnButton(sharer.origins.single, buttonRect, view);
+    expect(clipboardCalls, isEmpty);
+    await unmount(tester);
+  }
+
+  testWidgets('#1431 T14: 320 px / 200% text EN LTR scaling, direction, label and origin',
+      (tester) async {
+    await runScaledOriginCase(
+      tester,
+      locale: const Locale('en'),
+      direction: TextDirection.ltr,
+    );
+  });
+
+  testWidgets('#1431 T15: 320 px / 200% text AR RTL scaling, direction, label and origin',
+      (tester) async {
+    await runScaledOriginCase(
+      tester,
+      locale: const Locale('ar'),
+      direction: TextDirection.rtl,
+    );
+  });
+
   test('#1431 channel: PlatformInstallLinkSharer maps outcomes and passes origin', () async {
     final calls = <MethodCall>[];
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -581,6 +736,7 @@ void main() {
 class _FakeInstallLinkSharer implements InstallLinkSharer {
   int calls = 0;
   final List<String> shared = <String>[];
+  final List<Rect?> origins = <Rect?>[];
   InstallLinkShareOutcome outcome = InstallLinkShareOutcome.presented;
   Object? error;
   Completer<InstallLinkShareOutcome>? pending;
@@ -589,6 +745,7 @@ class _FakeInstallLinkSharer implements InstallLinkSharer {
   Future<InstallLinkShareOutcome> share(String text, {Rect? origin}) {
     calls += 1;
     shared.add(text);
+    origins.add(origin);
     final p = pending;
     if (p != null) return p.future;
     final e = error;
