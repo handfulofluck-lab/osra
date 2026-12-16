@@ -12,5 +12,6 @@
   stored-projection identity and event-reconciliation controls. No schema, ingest, enforcement or
   wire-contract change. Unverified precondition recorded per ADR decision 3: a retried event is
   assumed stored once; deduplication at ingest is outside this change.
-- Evidence: implementation and full gate output are recorded in PR comments; no release or device
-  authorization.
+- Local evidence: the new recorded-usage tables (78 tests) and pure marker tests (9 tests) pass; the full
+  API suite passed (179 files, 2617 tests; 12 database-gated files skipped), and `tsc --noEmit` is clean.
+  Hosted checks and independent verification are recorded on PR #1931; no release or device authorization.

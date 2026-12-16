@@ -502,7 +502,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       name: "rounded absence 1 min",
       summer: "family",
       rows: [R("A", "*", 1, "2026-12-15"), R("A", "x", 1, "2026-12-15")],
-      events: [EV("A", "x", 1, "2026-12-16")],
+      events: [EV("A", "x", 1, "2026-12-16", "2026-12-16")],
       expect: { home: 0, series: 1, seriesDays: { "2026-12-15": 1, "2026-12-16": 0 }, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     };
     await assertFixture(base);
@@ -518,7 +518,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "*", 1, "2026-12-16"),
         R("A", "x", 1, "2026-12-16"),
       ],
-      events: [EV("A", "x", 1, "2026-12-16")],
+      events: [EV("A", "x", 1, "2026-12-16", "2026-12-16")],
       expect: { home: 1, series: 2, seriesDays: { "2026-12-15": 1, "2026-12-16": 1 }, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     };
     await assertFixture(base);
@@ -669,10 +669,16 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
     expect: exp(0),
   });
 
-  async function recordedSurface(now: Date) {
+  const NEW_YORK_DATES = ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"];
+  const DUBAI_DATES = ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"];
+
+  async function recordedSurface(now: Date, expectedDates: string[]) {
     const insights = await buildChildInsights(CHILD, 7, { now });
+    const trendDates = insights.trend.map((t) => t.day);
     return {
-      firstPoint: insights.trend.find((t) => t.day === "2026-10-26")?.minutes ?? -1,
+      datesOk: trendDates.join(",") === expectedDates.join(","),
+      actualDates: trendDates.join(","),
+      firstPoint: insights.trend.find((t) => t.day === expectedDates[0])?.minutes ?? -1,
       total: insights.totalAppMinutes,
       average: insights.avgDailyMinutes,
       timelineAppEvents: insights.timeline.filter((t) => t.kind === "app_usage").length,
@@ -682,9 +688,11 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
   it("New York 25-hour window: 26 Oct event is counted in recorded time on both 1 Nov reads", async () => {
     const f = newYorkEventFixture(new Date("2026-10-26T04:10:00.000Z"));
     await setup(f);
-    const early = await recordedSurface(new Date("2026-11-02T03:59:59.000Z"));
-    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"));
+    const early = await recordedSurface(new Date("2026-11-02T03:59:59.000Z"), NEW_YORK_DATES);
+    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"), NEW_YORK_DATES);
     const failures: string[] = [];
+    if (!early.datesOk) failures.push(`early trend dates: expected ${NEW_YORK_DATES.join(",")}, got ${early.actualDates}`);
+    if (!late.datesOk) failures.push(`late trend dates: expected ${NEW_YORK_DATES.join(",")}, got ${late.actualDates}`);
     if (early.firstPoint !== 7) failures.push(`early first point: expected 7, got ${early.firstPoint}`);
     if (early.total !== 7) failures.push(`early total: expected 7, got ${early.total}`);
     if (early.average !== 1) failures.push(`early average: expected 1, got ${early.average}`);
@@ -699,8 +707,9 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
   it("New York event at the 04:30Z cutoff is included exactly once", async () => {
     const f = newYorkEventFixture(new Date("2026-10-26T04:30:00.000Z"));
     await setup(f);
-    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"));
+    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"), NEW_YORK_DATES);
     const failures: string[] = [];
+    if (!late.datesOk) failures.push(`trend dates: expected ${NEW_YORK_DATES.join(",")}, got ${late.actualDates}`);
     if (late.firstPoint !== 7) failures.push(`first point: expected 7, got ${late.firstPoint}`);
     if (late.total !== 7) failures.push(`total: expected 7, got ${late.total}`);
     if (late.average !== 1) failures.push(`average: expected 1, got ${late.average}`);
@@ -720,8 +729,9 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
       expect: exp(0),
     };
     await setup(f);
-    const control = await recordedSurface(new Date("2026-11-01T16:00:00.000Z"));
+    const control = await recordedSurface(new Date("2026-11-01T16:00:00.000Z"), DUBAI_DATES);
     const failures: string[] = [];
+    if (!control.datesOk) failures.push(`trend dates: expected ${DUBAI_DATES.join(",")}, got ${control.actualDates}`);
     if (control.firstPoint !== 7) failures.push(`first point: expected 7, got ${control.firstPoint}`);
     if (control.total !== 7) failures.push(`total: expected 7, got ${control.total}`);
     if (control.average !== 1) failures.push(`average: expected 1, got ${control.average}`);
