@@ -7832,6 +7832,84 @@ abstract class AppLocalizations {
   /// **'{minutes} left'**
   String insightsRingLeft(String minutes);
 
+  /// No description provided for @insightsRecordedScreenTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded screen time'**
+  String get insightsRecordedScreenTime;
+
+  /// No description provided for @insightsRecordedMayBeIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time may be incomplete or change later.'**
+  String get insightsRecordedMayBeIncomplete;
+
+  /// No description provided for @insightsRingRecordedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded'**
+  String insightsRingRecordedOnly(String used);
+
+  /// No description provided for @insightsRingLimitOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {limit}'**
+  String insightsRingLimitOnly(String limit);
+
+  /// No description provided for @insightsAttributedToApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Time attributed to apps'**
+  String get insightsAttributedToApps;
+
+  /// No description provided for @insightsAttributedCenterCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'across apps'**
+  String get insightsAttributedCenterCaption;
+
+  /// No description provided for @insightsAppTimesMayDiffer.
+  ///
+  /// In en, this message translates to:
+  /// **'App times can add up to more or less than the recorded total.'**
+  String get insightsAppTimesMayDiffer;
+
+  /// No description provided for @insightsAppBreakdownUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'App breakdown unavailable for this period'**
+  String get insightsAppBreakdownUnavailable;
+
+  /// No description provided for @insightsBreakdownHeaderA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{basis}, {total}'**
+  String insightsBreakdownHeaderA11y(String basis, String total);
+
+  /// No description provided for @insightsAppShareA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{app}, {amount}, {pct} percent'**
+  String insightsAppShareA11y(String app, String amount, int pct);
+
+  /// No description provided for @insightsTrendRecordedPeakAndAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time · Highest {peak} · Average {avg} a day'**
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg);
+
+  /// No description provided for @insightsTrendDayList.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time by day'**
+  String get insightsTrendDayList;
+
+  /// No description provided for @insightsTrendDayPointA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {amount} recorded'**
+  String insightsTrendDayPointA11y(String date, String amount);
+
   /// No description provided for @insightsCategoriesTitle.
   ///
   /// In en, this message translates to:
