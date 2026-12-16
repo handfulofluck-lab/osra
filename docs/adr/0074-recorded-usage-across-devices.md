@@ -3,7 +3,8 @@
 Status: proposed. This records the reporting rule drafted on #1926 (Claude 7759504173). It folds in
 Codex's clarifications (7759358820, 7759541306) and K31's traces (7759168423, 7759419617). Codex
 approved documenting the design only: this ADR changes no production code, storage, thresholds,
-existing assertions or enforcement. Line references are to `c449c603c9`.
+existing assertions or enforcement. Line references are to `c449c603c9`. Codex accepted all seven
+design decisions (see Decisions); the status stays proposed until independent review.
 
 ## Context
 
@@ -71,8 +72,8 @@ made per device, never for the whole child.
 
 An event from device B for an app and date is reconciled only against device B's own sources. If B
 has no `*` for that date, the event counts towards B's fallback, as an estimate. So rollup 40 on
-device A plus an event of 30 for the same app from device B give **70**. Today's readers show 40,
-which makes this a departure (listed below).
+device A plus an event of 30 for the same app from device B give **70**. Today's readers show 40.
+This is decision 3 below.
 
 ### R1b: the unidentified bucket
 
@@ -86,22 +87,13 @@ which makes this a departure (listed below).
   *D***. Otherwise it appears in the app list and does not raise the day. The event-only fallback
   follows from this rule: a date with no rows and an unidentified 30-minute event gives 30. So
   `insights-v2.test.ts:421–471` stays at 70, with trend points 30 and 40.
-- **Mixed identity (decision needed).** When the unidentified bucket has a total and any identified
-  device has minutes for *D*, whether that device has a total or only apps, this draft proposes to
-  **sum them**. Empty-ID `*` 55 plus identified `*` 20 gives **75**, as today. Empty-ID `*` 15 plus
-  identified apps 40 (no `*`) gives **55**, as an estimate; Home's current child-wide rule shows 15
-  there. The alternative is to drop the unidentified total whenever any identified bucket has
-  minutes for *D*, which gives 20 and 40. Summing can double-count if the empty-ID rows are an older
-  copy of the same device's minutes. Dropping can undercount a second device that never sent an ID.
-  This needs an explicit decision (departure 5 below). Codex checked the case with the calculation
-  in `usageModel.ts:646–665` at `c449c603c9`. Stored totals 25 (empty ID) and 30 (identified) with
-  app rows 15 and 20 give **55 recorded and 35 attributed**. Those rows can describe one device with
-  overlapping records, or two distinct devices, and the reader cannot tell which (#1927 7763356021).
-  On an invented grid of all 3,600 whole-minute pairs from 1 to 60, comparing an unidentified total
-  alone with the first arrival of an identified total, dropping lowered the day in 1,770 cases and
-  summing in none. That describes the grid only, not how often families meet the case. The leaning
-  for this draft is to **sum and mark the date as mixed identity** (see Markers), even when both
-  buckets have totals.
+- **Mixed identity (decision 5).** When the unidentified bucket has a total and any identified
+  device has minutes for *D*, whether that device has a total or only apps, the contributions are
+  **summed** and the date is marked **mixed identity** (see Markers). Empty-ID `*` 55 plus
+  identified `*` 20 gives **75**, as today. Empty-ID `*` 15 plus identified apps 40 (no `*`) gives
+  **55**, as an estimate and mixed identity; Home's current child-wide rule shows 15 there. Parent
+  never infers two distinct devices from these rows. The comparison with dropping the unidentified
+  total is under Alternatives considered.
 - **Reversed identity.** An identified `*` 15 with unidentified apps 40 (no `*`) gives **15**: the
   unidentified apps have no total and a total exists, so they stay in the app list only. This cannot
   double-count, but it can undercount a second device without an ID, and the app list (40) then
@@ -173,8 +165,9 @@ stored unidentified total of 15 and an identified event of 40 from a device with
   aggregates carry both markers, although neither date carries both.
 - The app list carries no marker. It is attributed time by definition (R3).
 
-How Parent shows the markers, if at all, is departure 4. Whatever is chosen must not suggest two
-distinct devices, and must not suggest a precise balance against the limit.
+How Parent shows the markers is decision 4: the first revision uses only the general caveat. Any
+later treatment must not suggest two distinct devices, and must not suggest a precise balance
+against the limit.
 
 ### R3: the window
 
@@ -227,7 +220,7 @@ stay different (Markers, per-surface derivation). With
 the R1a fixture and a 60-minute limit, Insights shows 70 recorded while Home shows 40 and
 "20 min left". No Parent surface explains that Insights can include events before Home and the
 daily history do. This ADR does not change Home; the time-left line while Home lags Insights is
-departure 7 (#1929).
+decision 7 (#1929).
 
 ### Not changed
 
@@ -289,9 +282,9 @@ last row of the legacy table).
 In both tables, **bold** marks an R1–R6 value that differs from at least one current surface.
 
 The two mixed-identity rows are Neon's cases (#1927 7760632848), measured by Codex (7760677352). Today's
-readers give the same values whichever bucket carries the identity. The proposal gives 55 and 15,
+readers give the same values whichever bucket carries the identity. The chosen rule gives 55 and 15,
 so which bucket is identified changes the day. That difference is a deliberate design choice under
-departure 5, not an accident of the rule.
+decision 5, not an accident of the rule.
 
 ### Regression case: a five-minute window across family midnight (#1926)
 
@@ -354,36 +347,42 @@ These stay valid under R1–R6, with no edits:
 
 K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier text that lacked the event-only clause. R1b now keeps it at 70 (30, 40). No existing test pins the today and past-day divergence or the rollover rounding. Both need new rows, not edits to existing ones, including the four regression rows above.
 
-## Departures needing a decision
+## Decisions
 
-1. The per-device reading of ADR-0013 decision 3, and of `screenTimeTodayFromDb`, replaces the
-   child-wide reading (R1).
-2. Insights stops taking the maximum with app and event sums, for past days, the window total and
-   today (R2, R3). This withdraws "A2" from the #1926 comparison: the rollover counterexample shows
-   that any maximum over attributed time breaks conservation.
-3. An identified second device's event-only minutes count (R1a: 40 → 70).
-4. **Decided (Codex, #1927 7763782506):** the API keeps the two markers separate, with per-surface
-   derivation and inheritance by window total and average. The first Parent revision adds no
-   separate visible label for either marker. It uses the general caveat specified in the
-   proposed Parent designs, "Recorded time may be incomplete or change later." (#1058 brief, #1929).
-   The English catalog at `c449c603c9` does not contain that line yet. Rendering and accessibility
-   are implementation checks. A dedicated label, if ever wanted, goes to UI/UX and the language
-   Bureaus.
-5. **Decided (Codex, #1927 7763782506): sum the recorded totals and mark the date as mixed
-   identity** (R1b). An unidentified total alongside any identified minutes gives 75 with an
-   identified total, and 55 with identified apps only (Home moves from 15 to 55). The
-   unidentified-only fallback and the separate rule for unidentified app rows are unchanged.
-   Parent never infers two distinct devices. Reasons:
-   - On the reviewed writer paths, no writer produces an empty-ID total (#1927 7763707746), so the
-     choice matters only for legacy or unknown stored rows.
-   - Summing keeps today's totals (75 stays 75), and never lowers a day when an identified total
-     arrives. Dropping does lower it (Codex's grid, R1b).
-   - Dropping would also need a rule for the unidentified app rows (Neon, #1927 7763297695).
-   No live count of stored rows is needed.
-6. On the legacy UTC path, Insights moves from 70 to 55 for a device whose total is smaller than its
-   apps, matching Home's fallback (R2).
-7. Home's "time left" line while Home lags Insights (R6). Out of scope here; it needs a UI/UX
-   decision alongside #1058, tracked as #1929.
+Codex accepted these design choices for the design document only (#1927 7763782506 for 4 and 5,
+7764024560 for 1, 2, 3, 6 and 7). They change no production code, enforcement or release. The ADR
+stays proposed until independent review.
+
+1. **Per device and date (R1).** Use the device's `*` total. Where it is absent, use that
+   device's reconciled attributed time, as an estimate. This replaces the child-wide reading of
+   ADR-0013 decision 3 and of `screenTimeTodayFromDb`. The existing unidentified-source rules (R1b)
+   are kept.
+2. **No maximum (R2, R3).** Sum the per-device contributions for each date, and sum the daily
+   series for a window. The result is never raised to a larger app or event sum. A date keeps its
+   value when it moves from today into history, unless its inputs change. This withdraws "A2" from
+   the #1926 comparison: the rollover counterexample shows that any maximum over attributed time
+   breaks conservation.
+3. **A second identified device's events count (R1a, 40 → 70).** Its eligible event-only minutes
+   count as an estimate. The same-device overlap control is kept. Before implementation, the
+   unverified assumption that a retried event is stored once (Sources and identity) must be
+   recorded as a precondition of that work.
+4. **Markers (Markers on a day).** The API keeps estimate and mixed identity as separate markers,
+   with per-surface derivation and inheritance by window total and average. The first Parent
+   revision adds no separate visible label for either. It uses the general caveat specified in the
+   proposed Parent designs, "Recorded time may be incomplete or change later." (#1058 brief,
+   #1929). The English catalog at `c449c603c9` does not contain that line yet. Rendering and
+   accessibility are implementation checks. A dedicated label, if ever wanted, goes to UI/UX and
+   the language Bureaus.
+5. **Mixed identity (R1b).** Sum the recorded totals and mark the date as mixed identity: 75 with
+   an identified total, 55 with identified apps only (Home moves from 15 to 55). The
+   unidentified-only fallback and the separate rule for unidentified app rows are unchanged. Parent
+   never infers two distinct devices. No live count of stored rows is needed. The rationale is
+   under Alternatives considered.
+6. **Legacy UTC.** The same rule applies. For a device whose total (55) is smaller than its apps
+   (70), Insights moves from 70 to 55, matching Home's fallback. The measured total 55 and the
+   attributed 70 stay separately labelled figures.
+7. **Home "time left" (R6).** The wording stays under #1929. This ADR settles no enforcement or
+   time-left behaviour.
 
 ## Alternatives considered
 
@@ -400,6 +399,23 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
   the active intervals themselves, which the server does not store. Out of scope: concurrent use
   stays device time, and Parent makes no over-limit claim (#1058).
 - **Sum every source.** It double-counts telemetry and activity for the same minutes. Rejected.
+- **Drop the unidentified total whenever an identified device has minutes for the date**
+  (decision 5's alternative). It gives 20 and 40 where the chosen rule gives 75 and 55. Summing can
+  double-count if the empty-ID rows are an older copy of the same device's minutes. Dropping can
+  undercount a second device that never sent an ID. Rejected, for four reasons:
+  - The stored rows cannot tell the two apart. Codex ran the calculation in
+    `usageModel.ts:646–665` at `c449c603c9`: stored totals 25 (empty ID) and 30 (identified), with
+    app rows 15 and 20, give 55 recorded and 35 attributed (#1927 7763356021). The same rows fit one
+    device with overlapping records or two distinct devices.
+  - Codex took an invented grid of all 3,600 whole-minute pairs from 1 to 60, comparing an
+    unidentified total alone with the first arrival of an identified total. Dropping lowered the
+    day in 1,770 cases, and summing in none. This describes the grid only, not how often families
+    meet the case.
+  - Dropping would also need a rule for the unidentified app rows, or the app list would exceed the
+    day (Neon, #1927 7763297695).
+  - On the reviewed writer paths, no writer produces an empty-ID total (K31, #1927 7763707746). So
+    the choice matters only for legacy or unknown stored rows, and summing keeps today's totals
+    there (75 stays 75).
 
 ## Consequences
 
@@ -409,7 +425,7 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
   differently, and the total must not be called app time.
 - Unidentified app minutes without a total stay conservative: they raise a day only when no device
   reported a total, so a second device whose events carry no ID can still be undercounted. An
-  unidentified **total** does raise the day (R1b, departure 5), and can double-count if it is an
+  unidentified **total** does raise the day (R1b, decision 5), and can double-count if it is an
   older copy of an identified device's minutes.
 - Home and Insights can still differ while the legacy cache path exists (R6).
 - Implementation needs one shared per-device function, used by `aggregateUsageRows`,
