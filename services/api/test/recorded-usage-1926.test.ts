@@ -45,6 +45,7 @@ type Fixture = {
   now?: Date;
   startDay?: string;
   timezone?: string;
+  windowDays?: string[];
   local?: Stored[];
   dailyLimitMinutes?: number;
   expect: Expected;
@@ -181,7 +182,7 @@ async function collectFixture(f: Fixture): Promise<string[]> {
   }
   const report = await usageSeriesReport(CHILD, 7, now, calendar);
   check("stored series total", expected.series, report.totalMinutes);
-  const expectedDates = windowDates(now);
+  const expectedDates = f.windowDays ?? windowDates(now);
   const actualDates = report.series.map((d) => d.day);
   if (actualDates.join(",") !== expectedDates.join(",")) {
     failures.push(`stored series dates: expected ${expectedDates.join(",")}, got ${actualDates.join(",")}`);
@@ -301,7 +302,7 @@ describe("ADR-0074 legacy UTC verification table (#1926)", () => {
       summer: "legacy",
       rows: [R("A", "x", 40)],
       events: [EV("B", "x", 30)],
-      expect: { home: 40, series: 40, ring: 70, trend: { [TODAY]: 70 }, total: 70 },
+      expect: { home: 40, series: 40, ring: 70, trend: { [TODAY]: 70 }, total: 70, appsTotal: 40 },
     },
     {
       name: "A *50 no app rows, unidentified event30 another app",
@@ -359,6 +360,18 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       [R("A", "*", 50), R("A", "x", 50)],
       exp(50, { appsTotal: 80 }),
       [EV("U", "y", 30, TODAY, TODAY)],
+    ),
+    family(
+      "rollup40 on A, event30 from B same app: recorded 70, app list 40",
+      [R("A", "x", 40)],
+      { home: 40, series: 40, ring: 70, trend: { [TODAY]: 70 }, total: 70, appsTotal: 40 },
+      [EV("B", "x", 30, TODAY, TODAY)],
+    ),
+    family(
+      "same device rollup40 + event30 same app: recorded and app list 40",
+      [R("A", "x", 40)],
+      exp(40, { appsTotal: 40 }),
+      [EV("A", "x", 30, TODAY, TODAY)],
     ),
   ];
   it.each(fixtures)("$name", async (f) => {
@@ -504,6 +517,26 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       rows: [R("A", "*", 1, "2026-12-15"), R("A", "x", 1, "2026-12-15")],
       events: [EV("A", "x", 1, "2026-12-16", "2026-12-16")],
       expect: { home: 0, series: 1, seriesDays: { "2026-12-15": 1, "2026-12-16": 0 }, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
+    };
+    await assertFixture(base);
+  });
+
+  it("rounded-absence control: untagged post-cutover event is excluded from recorded time and app list, timeline unchanged", async () => {
+    const base: Fixture = {
+      name: "rounded absence untagged post-cutover",
+      summer: "family",
+      rows: [R("A", "*", 1, "2026-12-15"), R("A", "x", 1, "2026-12-15")],
+      events: [EV("A", "x", 1, "2026-12-16")],
+      expect: {
+        home: 0,
+        series: 1,
+        seriesDays: { "2026-12-15": 1, "2026-12-16": 0 },
+        ring: 0,
+        trend: { "2026-12-15": 1, "2026-12-16": 0 },
+        total: 1,
+        appsTotal: 1,
+        timelineAppEvents: 1,
+      },
     };
     await assertFixture(base);
   });
@@ -681,6 +714,7 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
       firstPoint: insights.trend.find((t) => t.day === expectedDates[0])?.minutes ?? -1,
       total: insights.totalAppMinutes,
       average: insights.avgDailyMinutes,
+      appsTotal: insights.apps.reduce((sum, a) => sum + a.minutes, 0),
       timelineAppEvents: insights.timeline.filter((t) => t.kind === "app_usage").length,
     };
   }
@@ -696,10 +730,12 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
     if (early.firstPoint !== 7) failures.push(`early first point: expected 7, got ${early.firstPoint}`);
     if (early.total !== 7) failures.push(`early total: expected 7, got ${early.total}`);
     if (early.average !== 1) failures.push(`early average: expected 1, got ${early.average}`);
+    if (early.appsTotal !== 7) failures.push(`early app list: expected 7, got ${early.appsTotal}`);
     if (early.timelineAppEvents !== 1) failures.push(`early timeline app events: expected 1, got ${early.timelineAppEvents}`);
     if (late.firstPoint !== 7) failures.push(`late first point: expected 7, got ${late.firstPoint}`);
     if (late.total !== 7) failures.push(`late total: expected 7, got ${late.total}`);
     if (late.average !== 1) failures.push(`late average: expected 1, got ${late.average}`);
+    if (late.appsTotal !== 7) failures.push(`late app list: expected 7, got ${late.appsTotal}`);
     if (late.timelineAppEvents !== 0) failures.push(`late timeline app events: expected 0, got ${late.timelineAppEvents}`);
     assertNoMismatches("New York 25-hour recorded surfaces", failures);
   });
@@ -713,8 +749,57 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
     if (late.firstPoint !== 7) failures.push(`first point: expected 7, got ${late.firstPoint}`);
     if (late.total !== 7) failures.push(`total: expected 7, got ${late.total}`);
     if (late.average !== 1) failures.push(`average: expected 1, got ${late.average}`);
+    if (late.appsTotal !== 7) failures.push(`app list: expected 7, got ${late.appsTotal}`);
     if (late.timelineAppEvents !== 1) failures.push(`timeline app events: expected 1, got ${late.timelineAppEvents}`);
     assertNoMismatches("New York cutoff event", failures);
+  });
+
+  const STORED_DUBAI_DATES = ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"];
+
+  it("New York stored-only local 7-minute row: six zeros then seven, ordered 26 Oct–1 Nov", async () => {
+    const f: Fixture = {
+      name: "New York stored-only 7-min row",
+      summer: "family",
+      timezone: "America/New_York",
+      startDay: "2026-10-26",
+      now: new Date("2026-11-02T03:59:59.000Z"),
+      windowDays: NEW_YORK_DATES,
+      rows: [R("A", "x", 7, "2026-11-01")],
+      expect: {
+        home: 7,
+        series: 7,
+        seriesDays: { "2026-11-01": 7 },
+        ring: 7,
+        trend: { "2026-10-26": 0, "2026-10-27": 0, "2026-10-28": 0, "2026-10-29": 0, "2026-10-30": 0, "2026-10-31": 0, "2026-11-01": 7 },
+        total: 7,
+        avg: 1,
+        appsTotal: 7,
+      },
+    };
+    await assertFixture(f);
+  });
+
+  it("Dubai stored-only local 7-minute row: six zeros then seven, ordered 27 Oct–2 Nov", async () => {
+    const f: Fixture = {
+      name: "Dubai stored-only 7-min row",
+      summer: "family",
+      timezone: "Asia/Dubai",
+      startDay: "2026-10-27",
+      now: new Date("2026-11-02T10:00:00.000Z"),
+      windowDays: STORED_DUBAI_DATES,
+      rows: [R("A", "x", 7, "2026-11-02")],
+      expect: {
+        home: 7,
+        series: 7,
+        seriesDays: { "2026-11-02": 7 },
+        ring: 7,
+        trend: { "2026-10-27": 0, "2026-10-28": 0, "2026-10-29": 0, "2026-10-30": 0, "2026-10-31": 0, "2026-11-01": 0, "2026-11-02": 7 },
+        total: 7,
+        avg: 1,
+        appsTotal: 7,
+      },
+    };
+    await assertFixture(f);
   });
 
   it("Dubai same-time control gives 7 / 7", async () => {
@@ -735,6 +820,7 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
     if (control.firstPoint !== 7) failures.push(`first point: expected 7, got ${control.firstPoint}`);
     if (control.total !== 7) failures.push(`total: expected 7, got ${control.total}`);
     if (control.average !== 1) failures.push(`average: expected 1, got ${control.average}`);
+    if (control.appsTotal !== 7) failures.push(`app list: expected 7, got ${control.appsTotal}`);
     if (control.timelineAppEvents !== 1) failures.push(`timeline app events: expected 1, got ${control.timelineAppEvents}`);
     assertNoMismatches("Dubai control surfaces", failures);
   });
