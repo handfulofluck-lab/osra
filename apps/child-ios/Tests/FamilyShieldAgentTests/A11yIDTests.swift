@@ -90,10 +90,18 @@ final class A11yIDTests: XCTestCase {
                      "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError"]
         XCTAssertEqual(names.count, A11yID.all.count, "every identifier in A11yID.all is listed here")
         for name in names {
-            let used = sources.contains(".accessibilityIdentifier(A11yID.\(name))")
-                || sources.contains("accessibilityIdentifier = A11yID.\(name)")
-            XCTAssertTrue(used, name)
+            XCTAssertTrue(Self.usesIdentifier(name, in: sources), name)
         }
+        // A longer identifier that starts with a known name must not satisfy the scan.
+        XCTAssertFalse(Self.usesIdentifier("pairCode", in: "field.accessibilityIdentifier = A11yID.pairCodeExtra"),
+                       "a prefix-only identifier must not count")
+        XCTAssertTrue(Self.usesIdentifier("pairCode", in: "field.accessibilityIdentifier = A11yID.pairCode\n"))
+        XCTAssertTrue(Self.usesIdentifier("pairCode", in: ".accessibilityIdentifier(A11yID.pairCode)"))
+    }
+
+    private static func usesIdentifier(_ name: String, in source: String) -> Bool {
+        let pattern = "\\.accessibilityIdentifier\\(A11yID\\.\(name)\\)|accessibilityIdentifier = A11yID\\.\(name)(?![A-Za-z0-9_])"
+        return source.range(of: pattern, options: .regularExpression) != nil
     }
 
     /// U11 (#696): the parent-PIN screen cannot be skipped, so its first line says why, in both languages.

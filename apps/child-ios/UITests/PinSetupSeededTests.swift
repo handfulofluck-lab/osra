@@ -106,12 +106,14 @@ final class PinSetupSeededTests: XCTestCase {
         UIPasteboard.general.string = text
         focus(field, in: app)
         field.press(forDuration: 1.2)
-        if !app.menuItems.firstMatch.waitForExistence(timeout: 3) {
+        let localizedPaste = app.menuItems.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Paste", "لصق")).firstMatch
+        field.press(forDuration: 1.2)
+        if !localizedPaste.waitForExistence(timeout: 3) {
             field.tap()
             field.press(forDuration: 1.2)
         }
-        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "Paste menu did not appear")
-        let localizedPaste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
+        XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
         let expected = String(repeating: "\u{2022}", count: text.count)
         let deadline = Date().addingTimeInterval(4)

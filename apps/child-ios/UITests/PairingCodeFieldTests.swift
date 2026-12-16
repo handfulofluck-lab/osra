@@ -60,12 +60,14 @@ final class PairingCodeFieldTests: XCTestCase {
         UIPasteboard.general.string = text
         focus(field, in: app)
         field.press(forDuration: 1.2)
-        if !app.menuItems.firstMatch.waitForExistence(timeout: 3) {
+        let localizedPaste = app.menuItems.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Paste", "لصق")).firstMatch
+        field.press(forDuration: 1.2)
+        if !localizedPaste.waitForExistence(timeout: 3) {
             field.tap()
             field.press(forDuration: 1.2)
         }
-        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "Paste menu did not appear")
-        let localizedPaste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
+        XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
     }
@@ -159,6 +161,21 @@ final class PairingCodeFieldTests: XCTestCase {
         assertVisible(field3, expects: "029681", language: language)
         XCTAssertTrue(app3.buttons["pair.button"].isEnabled, "corrected six digits enable Pair")
         app3.terminate()
+
+        // Extended Arabic-Indic (Persian) glyphs ۰-۹ are accepted through typeText and normalised.
+        let app4 = launch(language)
+        let field4 = app4.textFields["pair.code"]
+        focus(field4, in: app4)
+        app4.typeText("۰۱۲۳۴۵")
+        waitFor(field4, value: "012345")
+        assertVisible(field4, expects: "012345", language: language)
+        app4.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        app4.typeText("۶۷۸۹۰۱")
+        waitFor(field4, value: "678901")
+        assertVisible(field4, expects: "678901", language: language)
+        XCTAssertTrue(app4.buttons["pair.button"].isEnabled, "extended digits enable Pair")
+        app4.terminate()
     }
 
 
