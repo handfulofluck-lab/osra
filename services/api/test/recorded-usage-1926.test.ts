@@ -28,6 +28,7 @@ type Ev = { device: Bucket; app: string; minutes: number; ts: Date; usageLocalDa
 type Expected = {
   home?: number | null;
   series: number;
+  seriesDays?: Record<string, number>;
   ring?: number | null;
   trend: Record<string, number>;
   total: number;
@@ -159,6 +160,14 @@ async function setup(f: Fixture) {
   return { now, calendar };
 }
 
+function windowDates(now: Date): string[] {
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today.getTime() - (6 - i) * 86_400_000);
+    return d.toISOString().slice(0, 10);
+  });
+}
+
 async function collectFixture(f: Fixture): Promise<string[]> {
   const { now, calendar } = await setup(f);
   const expected = f.expect;
@@ -172,6 +181,15 @@ async function collectFixture(f: Fixture): Promise<string[]> {
   }
   const report = await usageSeriesReport(CHILD, 7, now, calendar);
   check("stored series total", expected.series, report.totalMinutes);
+  const expectedDates = windowDates(now);
+  const actualDates = report.series.map((d) => d.day);
+  if (actualDates.join(",") !== expectedDates.join(",")) {
+    failures.push(`stored series dates: expected ${expectedDates.join(",")}, got ${actualDates.join(",")}`);
+  }
+  const seriesDays = expected.seriesDays ?? { [expectedDates[expectedDates.length - 1]]: expected.series };
+  for (const entry of report.series) {
+    check(`stored series ${entry.day}`, seriesDays[entry.day] ?? 0, entry.minutes);
+  }
   const insights = await buildChildInsights(CHILD, 7, { now });
   if (expected.ring !== null && expected.ring !== undefined) {
     check("ring", expected.ring, insights.limitRings.daily.usedMinutes);
@@ -357,6 +375,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       now: new Date("2026-12-17T12:00:00.000Z"),
       expect: {
         series: base.expect.series,
+        seriesDays: { [past]: base.expect.series },
         trend: { [past]: base.expect.trend[TODAY] ?? base.expect.total },
         total: base.expect.total,
         appsTotal: base.expect.appsTotal,
@@ -380,7 +399,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 2, "2026-12-16"),
         R("A", "y", 3, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 4, y: 6 } },
+      expect: { series: 10, seriesDays: { "2026-12-15": 5, "2026-12-16": 5 }, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 4, y: 6 } },
     },
     {
       name: "rollover apps5+5 *10: x3/y3 then x2/y2 -> x5/y5",
@@ -394,7 +413,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 2, "2026-12-16"),
         R("A", "y", 2, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
+      expect: { series: 10, seriesDays: { "2026-12-15": 5, "2026-12-16": 5 }, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
     },
     {
       name: "rollover ten apps of 1 minute *10",
@@ -407,6 +426,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       ],
       expect: {
         series: 10,
+        seriesDays: { "2026-12-15": 5, "2026-12-16": 5 },
         trend: { "2026-12-15": 5, "2026-12-16": 5 },
         total: 10,
         appsTotal: 10,
@@ -423,7 +443,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 2, "2026-12-16"),
         R("A", "y", 2, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 6, "2026-12-16": 4 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
+      expect: { series: 10, seriesDays: { "2026-12-15": 6, "2026-12-16": 4 }, trend: { "2026-12-15": 6, "2026-12-16": 4 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
     },
   ];
   it.each(rollover)("$name", async (f) => {
@@ -440,13 +460,13 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "y", 1, "2026-12-15"),
         R("A", "*", 1, "2026-12-16"),
       ],
-      expect: { series: 2, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
+      expect: { series: 2, seriesDays: { "2026-12-15": 1, "2026-12-16": 1 }, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     },
     {
       name: "midnight 23:57-00:02 apps 2+0 * 1,1",
       summer: "family",
       rows: [R("A", "*", 1, "2026-12-15"), R("A", "*", 1, "2026-12-16")],
-      expect: { series: 2, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 0 },
+      expect: { series: 2, seriesDays: { "2026-12-15": 1, "2026-12-16": 1 }, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 0 },
     },
     {
       name: "midnight 23:58-00:03 apps 1+1 * 1,1",
@@ -457,7 +477,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 1, "2026-12-16"),
         R("A", "y", 1, "2026-12-16"),
       ],
-      expect: { series: 2, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
+      expect: { series: 2, seriesDays: { "2026-12-15": 1, "2026-12-16": 1 }, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     },
     {
       name: "midnight 00:00-00:05 apps 1+1 * 0,2",
@@ -467,7 +487,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 1, "2026-12-16"),
         R("A", "y", 1, "2026-12-16"),
       ],
-      expect: { series: 2, trend: { "2026-12-15": 0, "2026-12-16": 2 }, total: 2, appsTotal: 2 },
+      expect: { series: 2, seriesDays: { "2026-12-15": 0, "2026-12-16": 2 }, trend: { "2026-12-15": 0, "2026-12-16": 2 }, total: 2, appsTotal: 2 },
     },
   ];
   it.each(midnight)("reads on both child date and next day: $name", async (base) => {
@@ -483,7 +503,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
       summer: "family",
       rows: [R("A", "*", 1, "2026-12-15"), R("A", "x", 1, "2026-12-15")],
       events: [EV("A", "x", 1, "2026-12-16")],
-      expect: { home: 0, series: 1, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
+      expect: { home: 0, series: 1, seriesDays: { "2026-12-15": 1, "2026-12-16": 0 }, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     };
     await assertFixture(base);
   });
@@ -499,7 +519,7 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         R("A", "x", 1, "2026-12-16"),
       ],
       events: [EV("A", "x", 1, "2026-12-16")],
-      expect: { home: 1, series: 2, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
+      expect: { home: 1, series: 2, seriesDays: { "2026-12-15": 1, "2026-12-16": 1 }, ring: 1, trend: { "2026-12-15": 1, "2026-12-16": 1 }, total: 2, appsTotal: 2 },
     };
     await assertFixture(base);
   });
@@ -513,43 +533,38 @@ describe("ADR-0074 stored projections keep device identity (#1926)", () => {
     ["B", 55],
     ["", 15],
   ];
-  it.each(cases)("legacy and family Home + stored series for app on bucket %s", async (bucket, expected) => {
-    const failures: string[] = [];
-    for (const summer of ["legacy", "family"] as const) {
-      const f: Fixture = {
-        name: `${summer} projection ${bucket}`,
-        summer,
-        rows: [R("A", "*", 15), R(bucket, "x", 40)],
-        expect: exp(expected),
-      };
-      const { now, calendar } = await setup(f);
-      const home = await screenTimeTodayFromDb(CHILD, now, calendar);
-      if (home !== expected) failures.push(`${summer} Home: expected ${expected}, got ${home}`);
-      const report = await usageSeriesReport(CHILD, 7, now, calendar);
-      if (report.totalMinutes !== expected) {
-        failures.push(`${summer} stored series: expected ${expected}, got ${report.totalMinutes}`);
-      }
-    }
-    assertNoMismatches(`projection bucket ${bucket}`, failures);
-  });
+  const surfaces = ["legacy Home", "family Home", "legacy stored series", "family stored series", "archive tail"] as const;
+  const rows = cases.flatMap(([bucket, expected]) => surfaces.map((surface) => [bucket, surface, expected] as const));
 
-  it.each(cases)("separately read UTC archive tail keeps identity for bucket %s", async (bucket, expected) => {
-    const f: Fixture = {
-      name: `archive tail ${bucket}`,
-      summer: "family",
-      timezone: "America/Los_Angeles",
-      startDay: "2026-12-14",
-      rows: [R("A", "*", 15, "2026-12-14"), R(bucket, "x", 40, "2026-12-14")],
-      local: [],
-      expect: exp(expected),
-    };
+  it.each(rows)("%s %s preserves device identity", async (bucket, surface, expected) => {
+    const tail = surface === "archive tail";
+    const f: Fixture = tail
+      ? {
+          name: `archive tail ${bucket}`,
+          summer: "family",
+          timezone: "America/Los_Angeles",
+          startDay: "2026-12-14",
+          rows: [R("A", "*", 15, "2026-12-14"), R(bucket, "x", 40, "2026-12-14")],
+          local: [],
+          expect: exp(expected),
+        }
+      : {
+          name: `${surface} ${bucket}`,
+          summer: surface.startsWith("family") ? "family" : "legacy",
+          rows: [R("A", "*", 15), R(bucket, "x", 40)],
+          expect: exp(expected),
+        };
     const { now, calendar } = await setup(f);
-    const report = await usageSeriesReport(CHILD, 7, now, calendar);
-    const failures: string[] = [];
-    const tail = report.archiveTail?.minutes ?? 0;
-    if (tail !== expected) failures.push(`archive tail minutes: expected ${expected}, got ${tail}`);
-    if (report.totalMinutes !== expected) failures.push(`archive tail total: expected ${expected}, got ${report.totalMinutes}`);
-    assertNoMismatches(`archive tail bucket ${bucket}`, failures);
+    if (tail) {
+      const report = await usageSeriesReport(CHILD, 7, now, calendar);
+      expect(report.archiveTail?.minutes, `archive tail minutes ${bucket}`).toBe(expected);
+      expect(report.totalMinutes, `archive tail total ${bucket}`).toBe(expected);
+    } else if (surface === "legacy Home" || surface === "family Home") {
+      expect(await screenTimeTodayFromDb(CHILD, now, calendar), `${surface} ${bucket}`).toBe(expected);
+    } else {
+      const report = await usageSeriesReport(CHILD, 7, now, calendar);
+      expect(report.totalMinutes, `${surface} ${bucket}`).toBe(expected);
+    }
   });
 });
 
