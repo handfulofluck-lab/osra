@@ -5019,7 +5019,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date, $amount enregistré';
+    return '$date, temps enregistré : $amount';
   }
 
   @override

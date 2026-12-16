@@ -5281,7 +5281,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date، المسجَّل $amount';
+    return '$date، المسجَّل: $amount';
   }
 
   @override

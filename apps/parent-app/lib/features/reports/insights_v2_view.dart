@@ -819,9 +819,11 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
     }
 
     // #1058 readability: keep the value legible; move the caption under the
-    // chart when value + caption cannot share the donut hole at this size.
+    // chart when value + caption cannot share the donut hole at this size,
+    // and move a long value itself outside the chart when it cannot fit alone.
+    final valueFitsInHole = fitsInHole(centerValue, valueStyle);
     final captionFitsInHole = !largeText &&
-        fitsInHole(centerValue, valueStyle) &&
+        valueFitsInHole &&
         fitsInHole(centerCaption, captionStyle);
 
     return _InsightsSurfaceCard(
@@ -872,7 +874,7 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (!largeText)
+                  if (!largeText && valueFitsInHole)
                     Semantics(
                       container: true,
                       label: '$centerCaption, $centerValue',
@@ -905,7 +907,7 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
               ),
             ),
           ),
-          if (largeText) ...[
+          if (largeText || !valueFitsInHole) ...[
             const SizedBox(height: AppSpace.sm),
             Center(
               child: Semantics(
@@ -914,6 +916,7 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                 excludeSemantics: true,
                 child: Text(
                   centerValue,
+                  key: const ValueKey('insightsDonutValue'),
                   style: valueStyle,
                   textAlign: TextAlign.center,
                 ),

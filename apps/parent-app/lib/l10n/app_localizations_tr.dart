@@ -4962,11 +4962,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get insightsTrendDayList => 'Recorded time by day';
+  String get insightsTrendDayList => 'Günlere göre kaydedilen süre';
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date, $amount recorded';
+    return '$date, kaydedilen süre $amount';
   }
 
   @override
