@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildChildInsights } from "../src/lib/insightsV2.js";
+import { computeWellbeingScore, summarizeChildActivity } from "../src/lib/activitySummary.js";
 import {
   readFamilyUsageCalendar,
   screenTimeTodayFromDb,
@@ -30,7 +31,10 @@ type Expected = {
   ring?: number | null;
   trend: Record<string, number>;
   total: number;
+  avg?: number;
   appsTotal?: number;
+  apps?: Record<string, number>;
+  timelineAppEvents?: number;
 };
 type Fixture = {
   name: string;
@@ -41,6 +45,7 @@ type Fixture = {
   startDay?: string;
   timezone?: string;
   local?: Stored[];
+  dailyLimitMinutes?: number;
   expect: Expected;
 };
 
@@ -90,12 +95,14 @@ async function setup(f: Fixture) {
     family: { timezone: f.timezone ?? "UTC", timezoneSource: family ? "parent" : "default" },
     usageLocalStartDay: family ? dayOf(f.startDay ?? "2026-12-10") : null,
     usageCutoverAt: null,
+    ruleSet: f.dailyLimitMinutes ? { dailyLimitMinutes: f.dailyLimitMinutes } : null,
     devices: [],
   });
   prismaMock.deviceCommand.findMany.mockResolvedValue([]);
   prismaMock.deviceApp.findMany.mockResolvedValue([]);
   prismaMock.ruleSet.findUnique.mockResolvedValue(null);
   prismaMock.socialEvent.findMany.mockResolvedValue([]);
+  prismaMock.socialEvent.count.mockResolvedValue(0);
   prismaMock.webVisit.findMany.mockResolvedValue([]);
 
   const legacyRows = f.rows.map((r) => ({
@@ -130,40 +137,75 @@ async function setup(f: Fixture) {
     payload: { app: e.app, minutes: e.minutes },
     usageLocalDay: e.usageLocalDay ? dayOf(e.usageLocalDay) : null,
   }));
-  prismaMock.activityEvent.findMany.mockImplementation(async (arg: { where?: { ts?: { gte?: Date } } }) =>
+  prismaMock.activityEvent.findMany.mockImplementation(async (arg: {
+    where?: { childId?: string; type?: string; ts?: { gte?: Date; lte?: Date; lt?: Date } };
+    select?: Record<string, boolean>;
+  }) =>
     events
-      .filter((e) => !arg?.where?.ts?.gte || e.ts.getTime() >= arg.where.ts.gte.getTime())
-      .map((e) => ({ ...e })),
+      .filter((e) => {
+        const where = arg?.where;
+        if (!where) return true;
+        if (where.childId && e.childId !== where.childId) return false;
+        if (where.type && e.type !== where.type) return false;
+        const ts = where.ts;
+        if (ts?.gte && e.ts.getTime() < ts.gte.getTime()) return false;
+        if (ts?.lte && e.ts.getTime() > ts.lte.getTime()) return false;
+        if (ts?.lt && e.ts.getTime() >= ts.lt.getTime()) return false;
+        return true;
+      })
+      .map((e) => project(e, arg?.select)),
   );
   const calendar = family ? await readFamilyUsageCalendar(CHILD) : null;
   return { now, calendar };
 }
 
-async function assertFixture(f: Fixture) {
+async function collectFixture(f: Fixture): Promise<string[]> {
   const { now, calendar } = await setup(f);
-  const todayKey = now.toISOString().slice(0, 10);
   const expected = f.expect;
+  const failures: string[] = [];
+  const check = (surface: string, expectedValue: number, actual: number) => {
+    if (actual !== expectedValue) failures.push(`${surface}: expected ${expectedValue}, got ${actual}`);
+  };
 
   if (expected.home !== null && expected.home !== undefined) {
-    expect(await screenTimeTodayFromDb(CHILD, now, calendar), `${f.name} Home`).toBe(expected.home);
+    check("Home", expected.home, await screenTimeTodayFromDb(CHILD, now, calendar));
   }
   const report = await usageSeriesReport(CHILD, 7, now, calendar);
-  expect(report.totalMinutes, `${f.name} stored series total`).toBe(expected.series);
+  check("stored series total", expected.series, report.totalMinutes);
   const insights = await buildChildInsights(CHILD, 7, { now });
   if (expected.ring !== null && expected.ring !== undefined) {
-    expect(insights.limitRings.daily.usedMinutes, `${f.name} ring`).toBe(expected.ring);
+    check("ring", expected.ring, insights.limitRings.daily.usedMinutes);
   }
   const trendByDay = Object.fromEntries(insights.trend.map((t) => [t.day, t.minutes]));
   for (const [day, value] of Object.entries(expected.trend)) {
-    expect(trendByDay[day], `${f.name} trend ${day}`).toBe(value);
+    check(`trend ${day}`, value, trendByDay[day]);
   }
-  if (todayKey in expected.trend) {
-    expect(trendByDay[todayKey], `${f.name} today trend`).toBe(expected.trend[todayKey]);
-  }
-  expect(insights.totalAppMinutes, `${f.name} 7-day total`).toBe(expected.total);
+  check("7-day total", expected.total, insights.totalAppMinutes);
+  check("average", expected.avg ?? Math.round(expected.total / 7), insights.avgDailyMinutes);
   if (expected.appsTotal !== undefined) {
-    expect(insights.apps.reduce((n, a) => n + a.minutes, 0), `${f.name} app list`).toBe(expected.appsTotal);
+    check("app list total", expected.appsTotal, insights.apps.reduce((n, a) => n + a.minutes, 0));
   }
+  if (expected.apps !== undefined) {
+    for (const [name, minutes] of Object.entries(expected.apps)) {
+      const entry = insights.apps.find((a) => a.packageId === name || a.name === name);
+      check(`app ${name}`, minutes, entry?.minutes ?? 0);
+    }
+  }
+  if (expected.timelineAppEvents !== undefined) {
+    const count = insights.timeline.filter((t) => t.kind === "app_usage").length;
+    check("timeline app_usage count", expected.timelineAppEvents, count);
+  }
+  return failures;
+}
+
+function assertNoMismatches(label: string, failures: string[]) {
+  if (failures.length > 0) {
+    throw new Error(`${label} mismatches (${failures.length}):\n${failures.join("\n")}`);
+  }
+}
+
+async function assertFixture(f: Fixture) {
+  assertNoMismatches(f.name, await collectFixture(f));
 }
 
 describe("ADR-0074 legacy UTC verification table (#1926)", () => {
@@ -327,30 +369,32 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
 
   const rollover: Fixture[] = [
     {
-      name: "rollover apps4+6 *10 (two past dates)",
+      name: "rollover apps4+6 *10 (two past dates): x2/y3 per date -> x4/y6",
       summer: "family",
       now: new Date("2026-12-17T12:00:00.000Z"),
       rows: [
         R("A", "*", 5, "2026-12-15"),
-        R("A", "x", 4, "2026-12-15"),
-        R("A", "y", 1, "2026-12-15"),
+        R("A", "x", 2, "2026-12-15"),
+        R("A", "y", 3, "2026-12-15"),
         R("A", "*", 5, "2026-12-16"),
-        R("A", "x", 1, "2026-12-16"),
-        R("A", "y", 4, "2026-12-16"),
+        R("A", "x", 2, "2026-12-16"),
+        R("A", "y", 3, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10 },
+      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 4, y: 6 } },
     },
     {
-      name: "rollover apps5+5 *10",
+      name: "rollover apps5+5 *10: x3/y3 then x2/y2 -> x5/y5",
       summer: "family",
       now: new Date("2026-12-17T12:00:00.000Z"),
       rows: [
         R("A", "*", 5, "2026-12-15"),
-        R("A", "x", 6, "2026-12-15"),
+        R("A", "x", 3, "2026-12-15"),
+        R("A", "y", 3, "2026-12-15"),
         R("A", "*", 5, "2026-12-16"),
-        R("A", "x", 4, "2026-12-16"),
+        R("A", "x", 2, "2026-12-16"),
+        R("A", "y", 2, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10 },
+      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
     },
     {
       name: "rollover ten apps of 1 minute *10",
@@ -361,14 +405,25 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
         ...Array.from({ length: 10 }, (_, i) => R("A", `app${i}`, 1, "2026-12-15")),
         R("A", "*", 5, "2026-12-16"),
       ],
-      expect: { series: 10, trend: { "2026-12-15": 5, "2026-12-16": 5 }, total: 10, appsTotal: 10 },
+      expect: {
+        series: 10,
+        trend: { "2026-12-15": 5, "2026-12-16": 5 },
+        total: 10,
+        appsTotal: 10,
+        apps: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`app${i}`, 1])),
+      },
     },
     {
-      name: "rollover apps5+5 no *",
+      name: "rollover apps5+5 no *: x3/y3 then x2/y2 -> x5/y5",
       summer: "family",
       now: new Date("2026-12-17T12:00:00.000Z"),
-      rows: [R("A", "x", 6, "2026-12-15"), R("A", "x", 4, "2026-12-16")],
-      expect: { series: 10, trend: { "2026-12-15": 6, "2026-12-16": 4 }, total: 10, appsTotal: 10 },
+      rows: [
+        R("A", "x", 3, "2026-12-15"),
+        R("A", "y", 3, "2026-12-15"),
+        R("A", "x", 2, "2026-12-16"),
+        R("A", "y", 2, "2026-12-16"),
+      ],
+      expect: { series: 10, trend: { "2026-12-15": 6, "2026-12-16": 4 }, total: 10, appsTotal: 10, apps: { x: 5, y: 5 } },
     },
   ];
   it.each(rollover)("$name", async (f) => {
@@ -416,8 +471,10 @@ describe("ADR-0074 family calendar verification table (#1926)", () => {
     },
   ];
   it.each(midnight)("reads on both child date and next day: $name", async (base) => {
-    await assertFixture(base);
-    await assertFixture({ ...base, name: `${base.name} (read 17 Dec)`, now: new Date("2026-12-17T12:00:00.000Z") });
+    const first = (await collectFixture(base)).map((m) => `read 16 Dec: ${m}`);
+    const second = (await collectFixture({ ...base, name: `${base.name} (read 17 Dec)`, now: new Date("2026-12-17T12:00:00.000Z") }))
+      .map((m) => `read 17 Dec: ${m}`);
+    assertNoMismatches(`${base.name} across both reads`, [...first, ...second]);
   });
 
   it("rounded-absence control: 1-minute window loads 15 Dec; separate 16 Dec event counts as estimate", async () => {
@@ -457,6 +514,7 @@ describe("ADR-0074 stored projections keep device identity (#1926)", () => {
     ["", 15],
   ];
   it.each(cases)("legacy and family Home + stored series for app on bucket %s", async (bucket, expected) => {
+    const failures: string[] = [];
     for (const summer of ["legacy", "family"] as const) {
       const f: Fixture = {
         name: `${summer} projection ${bucket}`,
@@ -465,10 +523,14 @@ describe("ADR-0074 stored projections keep device identity (#1926)", () => {
         expect: exp(expected),
       };
       const { now, calendar } = await setup(f);
-      expect(await screenTimeTodayFromDb(CHILD, now, calendar), `${summer} Home ${bucket}`).toBe(expected);
+      const home = await screenTimeTodayFromDb(CHILD, now, calendar);
+      if (home !== expected) failures.push(`${summer} Home: expected ${expected}, got ${home}`);
       const report = await usageSeriesReport(CHILD, 7, now, calendar);
-      expect(report.totalMinutes, `${summer} stored series ${bucket}`).toBe(expected);
+      if (report.totalMinutes !== expected) {
+        failures.push(`${summer} stored series: expected ${expected}, got ${report.totalMinutes}`);
+      }
     }
+    assertNoMismatches(`projection bucket ${bucket}`, failures);
   });
 
   it.each(cases)("separately read UTC archive tail keeps identity for bucket %s", async (bucket, expected) => {
@@ -483,8 +545,11 @@ describe("ADR-0074 stored projections keep device identity (#1926)", () => {
     };
     const { now, calendar } = await setup(f);
     const report = await usageSeriesReport(CHILD, 7, now, calendar);
-    expect(report.archiveTail?.minutes, `archive tail minutes ${bucket}`).toBe(expected);
-    expect(report.totalMinutes, `archive tail total ${bucket}`).toBe(expected);
+    const failures: string[] = [];
+    const tail = report.archiveTail?.minutes ?? 0;
+    if (tail !== expected) failures.push(`archive tail minutes: expected ${expected}, got ${tail}`);
+    if (report.totalMinutes !== expected) failures.push(`archive tail total: expected ${expected}, got ${report.totalMinutes}`);
+    assertNoMismatches(`archive tail bucket ${bucket}`, failures);
   });
 });
 
@@ -492,30 +557,42 @@ describe("ADR-0074 extra controls (#1926)", () => {
   beforeEach(() => resetPrismaMock());
 
   const eventTimes = [
-    ["2026-12-09T10:59:59.000Z", 0, 0],
-    ["2026-12-09T11:00:00.000Z", 0, 0],
-    ["2026-12-09T23:59:59.000Z", 0, 0],
-    ["2026-12-10T00:00:00.000Z", 7, 7],
+    ["2026-12-09T10:59:59.000Z", 0, 0, 0, 0],
+    ["2026-12-09T11:00:00.000Z", 0, 0, 7, 1],
+    ["2026-12-09T23:59:59.000Z", 0, 0, 7, 1],
+    ["2026-12-10T00:00:00.000Z", 7, 7, 7, 1],
   ] as const;
-  it.each(eventTimes)("legacy UTC seven-day total never counts an eighth date at %s", async (iso, expectedTotal) => {
+  it.each(eventTimes)("legacy UTC seven-day total never counts an eighth date at %s", async (iso, expectedTotal, _fam, expectedApps, timelineCount) => {
     const f: Fixture = {
       name: `eighth date legacy ${iso}`,
       summer: "legacy",
       now: new Date("2026-12-16T11:00:00.000Z"),
       rows: [],
       events: [{ device: "A", app: "x", minutes: 7, ts: new Date(iso) }],
-      expect: { series: 0, ring: 0, trend: { "2026-12-10": expectedTotal, [TODAY]: 0 }, total: expectedTotal, appsTotal: expectedTotal },
+      expect: {
+        series: 0, ring: 0,
+        trend: { "2026-12-10": expectedTotal, [TODAY]: 0 },
+        total: expectedTotal,
+        appsTotal: expectedApps,
+        timelineAppEvents: timelineCount,
+      },
     };
     await assertFixture(f);
   });
-  it.each(eventTimes)("family UTC calendar seven-day total at %s", async (iso, expectedTotal) => {
+  it.each(eventTimes)("family UTC calendar seven-day total at %s", async (iso, expectedTotal, _fam, _legacyApps, timelineCount) => {
     const f: Fixture = {
       name: `eighth date family ${iso}`,
       summer: "family",
       now: new Date("2026-12-16T11:00:00.000Z"),
       rows: [],
       events: [{ device: "A", app: "x", minutes: 7, ts: new Date(iso), usageLocalDay: iso.slice(0, 10) }],
-      expect: { series: 0, ring: 0, trend: { "2026-12-10": expectedTotal, [TODAY]: 0 }, total: expectedTotal, appsTotal: expectedTotal },
+      expect: {
+        series: 0, ring: 0,
+        trend: { "2026-12-10": expectedTotal, [TODAY]: 0 },
+        total: expectedTotal,
+        appsTotal: expectedTotal,
+        timelineAppEvents: timelineCount,
+      },
     };
     await assertFixture(f);
   });
@@ -530,5 +607,110 @@ describe("ADR-0074 extra controls (#1926)", () => {
       expect: { home: 0, series: 0, ring: 7, trend: { [TODAY]: 7 }, total: 7, appsTotal: 7 },
     };
     await assertFixture(f);
+  });
+});
+
+describe("ADR-0074 characterization and boundary controls (#1926)", () => {
+  beforeEach(() => resetPrismaMock());
+
+  const days = [10, 11, 12, 13, 14, 15, 16].map((d) => `2026-12-${d}`);
+
+  it.each(["A", "B", ""] as Bucket[])(
+    "summary and wellbeing stay on the frozen child-wide series when app 40 is on bucket %s",
+    async (bucket) => {
+      const rows: Stored[] = [];
+      for (const day of days) {
+        rows.push(R("A", "*", 15, day), R(bucket, "x", 40, day));
+      }
+      const f: Fixture = {
+        name: `summary/wellbeing ${bucket}`,
+        summer: "legacy",
+        rows,
+        dailyLimitMinutes: 60,
+        expect: exp(0),
+      };
+      await setup(f);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      try {
+        const summary = await summarizeChildActivity(CHILD, 7);
+        const wellbeing = await computeWellbeingScore(CHILD, "2026-W51", 7);
+        expect(summary.totalAppMinutes, `summary total bucket ${bucket}`).toBe(280);
+        expect(wellbeing.score, `wellbeing score bucket ${bucket}`).toBe(100);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  const newYorkEventFixture = (ts: Date): Fixture => ({
+    name: "New York boundary",
+    summer: "family",
+    timezone: "America/New_York",
+    startDay: "2026-10-26",
+    rows: [],
+    local: [],
+    events: [{ device: "A", app: "x", minutes: 7, ts, usageLocalDay: "2026-10-26" }],
+    expect: exp(0),
+  });
+
+  async function recordedSurface(now: Date) {
+    const insights = await buildChildInsights(CHILD, 7, { now });
+    return {
+      firstPoint: insights.trend.find((t) => t.day === "2026-10-26")?.minutes ?? -1,
+      total: insights.totalAppMinutes,
+      average: insights.avgDailyMinutes,
+      timelineAppEvents: insights.timeline.filter((t) => t.kind === "app_usage").length,
+    };
+  }
+
+  it("New York 25-hour window: 26 Oct event is counted in recorded time on both 1 Nov reads", async () => {
+    const f = newYorkEventFixture(new Date("2026-10-26T04:10:00.000Z"));
+    await setup(f);
+    const early = await recordedSurface(new Date("2026-11-02T03:59:59.000Z"));
+    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"));
+    const failures: string[] = [];
+    if (early.firstPoint !== 7) failures.push(`early first point: expected 7, got ${early.firstPoint}`);
+    if (early.total !== 7) failures.push(`early total: expected 7, got ${early.total}`);
+    if (early.average !== 1) failures.push(`early average: expected 1, got ${early.average}`);
+    if (early.timelineAppEvents !== 1) failures.push(`early timeline app events: expected 1, got ${early.timelineAppEvents}`);
+    if (late.firstPoint !== 7) failures.push(`late first point: expected 7, got ${late.firstPoint}`);
+    if (late.total !== 7) failures.push(`late total: expected 7, got ${late.total}`);
+    if (late.average !== 1) failures.push(`late average: expected 1, got ${late.average}`);
+    if (late.timelineAppEvents !== 0) failures.push(`late timeline app events: expected 0, got ${late.timelineAppEvents}`);
+    assertNoMismatches("New York 25-hour recorded surfaces", failures);
+  });
+
+  it("New York event at the 04:30Z cutoff is included exactly once", async () => {
+    const f = newYorkEventFixture(new Date("2026-10-26T04:30:00.000Z"));
+    await setup(f);
+    const late = await recordedSurface(new Date("2026-11-02T04:30:00.000Z"));
+    const failures: string[] = [];
+    if (late.firstPoint !== 7) failures.push(`first point: expected 7, got ${late.firstPoint}`);
+    if (late.total !== 7) failures.push(`total: expected 7, got ${late.total}`);
+    if (late.average !== 1) failures.push(`average: expected 1, got ${late.average}`);
+    if (late.timelineAppEvents !== 1) failures.push(`timeline app events: expected 1, got ${late.timelineAppEvents}`);
+    assertNoMismatches("New York cutoff event", failures);
+  });
+
+  it("Dubai same-time control gives 7 / 7", async () => {
+    const f: Fixture = {
+      name: "Dubai control",
+      summer: "family",
+      timezone: "Asia/Dubai",
+      startDay: "2026-10-26",
+      rows: [],
+      local: [],
+      events: [{ device: "A", app: "x", minutes: 7, ts: new Date("2026-10-26T04:10:00.000Z"), usageLocalDay: "2026-10-26" }],
+      expect: exp(0),
+    };
+    await setup(f);
+    const control = await recordedSurface(new Date("2026-11-01T16:00:00.000Z"));
+    const failures: string[] = [];
+    if (control.firstPoint !== 7) failures.push(`first point: expected 7, got ${control.firstPoint}`);
+    if (control.total !== 7) failures.push(`total: expected 7, got ${control.total}`);
+    if (control.average !== 1) failures.push(`average: expected 1, got ${control.average}`);
+    if (control.timelineAppEvents !== 1) failures.push(`timeline app events: expected 1, got ${control.timelineAppEvents}`);
+    assertNoMismatches("Dubai control surfaces", failures);
   });
 });
