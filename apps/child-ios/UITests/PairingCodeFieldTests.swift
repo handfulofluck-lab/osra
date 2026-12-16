@@ -59,14 +59,14 @@ final class PairingCodeFieldTests: XCTestCase {
     private func paste(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         focus(field, in: app)
-        let paste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
         field.press(forDuration: 1.2)
-        if !paste.waitForExistence(timeout: 3) {
+        if !app.menuItems.firstMatch.waitForExistence(timeout: 3) {
             field.tap()
             field.press(forDuration: 1.2)
         }
-        XCTAssertTrue(paste.waitForExistence(timeout: 5), "Paste menu item did not appear")
-        paste.tap()
+        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "Paste menu did not appear")
+        let localizedPaste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
+        localizedPaste.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
     }
 
@@ -139,6 +139,26 @@ final class PairingCodeFieldTests: XCTestCase {
         waitFor(field2, value: "024680")
         assertVisible(field2, expects: "024680", language: language)
         app2.terminate()
+
+        // Middle correction: delete a digit in the middle and type its replacement; the caret stays at
+        // the edit boundary so the result is 029681, not an appended six-digit code.
+        let app3 = launch(language)
+        let field3 = app3.textFields["pair.code"]
+        focus(field3, in: app3)
+        app3.typeText("024681")
+        waitFor(field3, value: "024681")
+        for _ in 0..<3 {
+            field3.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        app3.typeText(XCUIKeyboardKey.delete.rawValue)
+        waitFor(field3, value: "02681")
+        assertVisible(field3, expects: "02681", language: language)
+        app3.typeText("9")
+        waitFor(field3, value: "029681")
+        assertVisible(field3, expects: "029681", language: language)
+        XCTAssertTrue(app3.buttons["pair.button"].isEnabled, "corrected six digits enable Pair")
+        app3.terminate()
     }
 
 

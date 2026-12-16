@@ -62,8 +62,11 @@ struct PairingCodeField: UIViewRepresentable {
             switch PairingCodeInput.apply(proposed) {
             case .accept(let value):
                 textField.text = value
-                if let end = textField.position(from: textField.endOfDocument, offset: 0) {
-                    textField.selectedTextRange = textField.textRange(from: end, to: end)
+                // Keep the caret at the boundary of the edit, not at the end: a mid-string deletion
+                // followed by a replacement digit must stay in the corrected position.
+                let offset = min(max(0, range.location + string.utf16.count), value.utf16.count)
+                if let position = textField.position(from: textField.beginningOfDocument, offset: offset) {
+                    textField.selectedTextRange = textField.textRange(from: position, to: position)
                 }
                 parent.onAccept(value)
             case .reject:

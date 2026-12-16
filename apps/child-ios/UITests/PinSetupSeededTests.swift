@@ -105,14 +105,14 @@ final class PinSetupSeededTests: XCTestCase {
     private func enter(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         focus(field, in: app)
-        let paste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
         field.press(forDuration: 1.2)
-        if !paste.waitForExistence(timeout: 3) {
+        if !app.menuItems.firstMatch.waitForExistence(timeout: 3) {
             field.tap()
             field.press(forDuration: 1.2)
         }
-        XCTAssertTrue(paste.waitForExistence(timeout: 5), "Paste menu item did not appear")
-        paste.tap()
+        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5), "Paste menu did not appear")
+        let localizedPaste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.menuItems.firstMatch
+        localizedPaste.tap()
         let expected = String(repeating: "\u{2022}", count: text.count)
         let deadline = Date().addingTimeInterval(4)
         while ((field.value as? String) ?? "") != expected && Date() < deadline {
