@@ -305,6 +305,88 @@ void main() {
         expect(selectedDays(tester), 30);
       },
     );
+
+    testWidgets(
+      'refreshing a completed Insights report that answers 500 shows Retry and recovers at the same range',
+      (tester) async {
+        var failNext14 = false;
+        final api = await pumpReports(tester, {
+          ...standardRoutes(familyMe: familyWithPlatforms(['android'])),
+          'GET /v1/reports/insights': (req) {
+            final days = req.query['days'] as int? ?? 7;
+            if (days == 14 && failNext14) {
+              failNext14 = false;
+              return const FakeHttpError(500);
+            }
+            return insightsPayload(days);
+          },
+          'GET /v1/reports/summary': (_) => summaryPayload(),
+        });
+
+        await tester.tap(find.text('14d'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('insightsV2List')), findsOneWidget);
+        expect(selectedDays(tester), 14);
+
+        failNext14 = true;
+        await tester.tap(find.byTooltip('Refresh'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorRetryView), findsOneWidget,
+            reason: 'a completed report error must beat retained report data');
+        expect(find.byKey(const ValueKey('insightsV2List')), findsNothing,
+            reason: 'the stale report must not stay visible under a 500');
+        expect(selectedDays(tester), 14);
+        expect(api.calls('GET', '/v1/reports/summary'), isEmpty);
+
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(
+          api.calls('GET', '/v1/reports/insights').last.query['days'],
+          14,
+        );
+        expect(find.byType(ErrorRetryView), findsNothing);
+        expect(find.byKey(const ValueKey('insightsV2List')), findsOneWidget);
+        expect(selectedDays(tester), 14);
+      },
+    );
+
+    testWidgets(
+      'refreshing a completed legacy Summary that answers 500 shows Retry and recovers at the same range',
+      (tester) async {
+        var summaryCalls = 0;
+        final api = await pumpReports(tester, {
+          ...standardRoutes(familyMe: familyWithPlatforms(['android'])),
+          'GET /v1/reports/insights': (_) => const FakeHttpError(404),
+          'GET /v1/reports/summary': (_) {
+            summaryCalls += 1;
+            if (summaryCalls == 2) return const FakeHttpError(500);
+            return summaryPayload(
+                total: summaryCalls == 1 ? 140 : 22, urlVisits: 1);
+          },
+        });
+
+        expect(find.textContaining('Total 140 min'), findsOneWidget);
+        expect(find.byType(ErrorRetryView), findsNothing);
+
+        await tester.tap(find.byTooltip('Refresh'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ErrorRetryView), findsOneWidget,
+            reason:
+                'a completed Summary error must beat retained Summary data');
+        expect(find.textContaining('Total 140 min'), findsNothing,
+            reason: 'the stale Summary must not stay visible under a 500');
+        expect(selectedDays(tester), 7);
+
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(api.calls('GET', '/v1/reports/summary').last.query['days'], 7);
+        expect(find.byType(ErrorRetryView), findsNothing);
+        expect(find.textContaining('Total 22 min'), findsOneWidget);
+        expect(selectedDays(tester), 7);
+      },
+    );
   });
 
   group('#1932 pending family metadata never claims no activity or zero usage',

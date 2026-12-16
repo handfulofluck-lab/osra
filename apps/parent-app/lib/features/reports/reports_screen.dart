@@ -244,43 +244,45 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
 
     Widget body;
-    if (insightsData != null) {
-      body = buildInsightsBody();
-    } else if (insightsAsync.hasError) {
-      final errorBody = ErrorRetryView(
-        message: friendlyErrorText(
-          l10n,
-          insightsAsync.error ?? Exception('insights_details_failed'),
-          () => l10n.reportLoadFailed,
+    if (insightsAsync.hasError) {
+      body = statusBody(
+        ErrorRetryView(
+          message: friendlyErrorText(
+            l10n,
+            insightsAsync.error ?? Exception('insights_details_failed'),
+            () => l10n.reportLoadFailed,
+          ),
+          onRetry: _refresh,
         ),
-        onRetry: _refresh,
       );
-      body = statusBody(errorBody);
+    } else if (insightsData != null) {
+      body = buildInsightsBody();
     } else if (insightsAsync.isLoading && !insightsAsync.hasValue) {
       body = insightsMode
           ? _selectorList([_pendingIndicator()])
           : const Center(child: CircularProgressIndicator());
     } else {
       final summaryAsync = ref.watch(reportSummaryProvider(query));
-      final data = summaryAsync.valueOrNull;
-      if (data == null) {
-        if (summaryAsync.hasError) {
-          final errorBody = ErrorRetryView(
+      if (summaryAsync.hasError) {
+        body = statusBody(
+          ErrorRetryView(
             message: friendlyErrorText(
               l10n,
               summaryAsync.error ?? Exception('summary_details_failed'),
               () => l10n.reportLoadFailed,
             ),
             onRetry: _refresh,
-          );
-          body = statusBody(errorBody);
-        } else {
+          ),
+        );
+      } else {
+        final data = summaryAsync.valueOrNull;
+        if (data == null) {
           body = insightsMode
               ? _selectorList([_pendingIndicator()])
               : const Center(child: CircularProgressIndicator());
+        } else {
+          body = buildSummaryBody(data);
         }
-      } else {
-        body = buildSummaryBody(data);
       }
     }
 
