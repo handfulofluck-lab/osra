@@ -2,7 +2,8 @@ import Foundation
 
 /// #771: one pairing-code edit rule shared by the text field and submit eligibility.
 /// Supported decimal forms (ASCII, Arabic-Indic, Extended Arabic-Indic) are normalised to
-/// ASCII; an edit is accepted only when the normalised result is at most six ASCII digits.
+/// ASCII; an edit is accepted only when the normalised result is at most six ASCII digits
+/// (exact scalar values 48–57, so a keycap emoji or other ordered lookalike cannot pass).
 /// Any other input (an unsupported symbol, a letter or more than six digits) is refused as a
 /// whole so a mixed or overlong paste can never silently become a different complete code.
 enum PairingCodeInput {
@@ -17,7 +18,7 @@ enum PairingCodeInput {
     static func validated(_ raw: String) -> String? {
         let normalized = SupportedDigits.normalize(raw)
         guard normalized.count <= maxLength,
-              normalized.allSatisfy({ ("0"..."9").contains($0) }) else {
+              normalized.unicodeScalars.allSatisfy({ $0.value >= 48 && $0.value <= 57 }) else {
             return nil
         }
         return normalized

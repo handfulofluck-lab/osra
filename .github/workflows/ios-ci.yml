@@ -230,6 +230,7 @@ jobs:
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsInvalidMixedPasteAsAWhole",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsOverlengthPasteAsAWhole",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingSubmitRequiresSixNormalizedAsciiDigits",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapDigitEmojiIsRefusedAsNotAnAsciiDigit",
           }
           missing = sorted(required - tests)
           if missing:
@@ -243,11 +244,11 @@ jobs:
           # #1828 adds seven helpline rule-sync cases (468 -> 475).
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
-          # #771 adds twelve decimal-digit, PIN and pairing-code input cases (480 -> 492).
+          # #771 adds thirteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 493).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 492:
-              print(f"macOS test count changed: expected 492, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 492:
+          if len(tests) != 493:
+              print(f"macOS test count changed: expected 493, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 493:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

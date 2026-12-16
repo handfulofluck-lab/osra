@@ -952,10 +952,10 @@ swift test list
 swift test
 ```
 
-The discovery step requires 492 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 493 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
-helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the twelve
-decimal-digit, PIN and pairing-code input tests from #771. Removing
+helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the thirteen
+decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
 a named test fails discovery even if another test restores the total.
 Five authorization tests use `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is only
 available on iOS. The other location and client tests still run on macOS. The expected count changes only

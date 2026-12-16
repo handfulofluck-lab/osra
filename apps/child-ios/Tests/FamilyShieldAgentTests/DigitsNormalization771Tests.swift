@@ -124,4 +124,15 @@ final class DigitsNormalization771Tests: XCTestCase {
             XCTAssertFalse(PairingCodeInput.isValidForSubmit(invalid), "synthetic code: \(invalid)")
         }
     }
+
+    func testKeycapDigitEmojiIsRefusedAsNotAnAsciiDigit() {
+        // A keycap emoji such as 1️⃣ is one Character and can order inside "0"..."9"; it is not
+        // one of the three supported digit forms and must be refused as a whole.
+        for keycap in ["1️⃣", "0️⃣", "9️⃣"] {
+            XCTAssertNil(PairingCodeInput.validated(keycap), "keycap must not validate: \(keycap)")
+            XCTAssertEqual(PairingCodeInput.apply(keycap), .reject, "keycap must reject: \(keycap)")
+            XCTAssertEqual(PairingCodeInput.apply("٢٤" + keycap), .reject, "mixed keycap must reject: \(keycap)")
+        }
+        XCTAssertFalse(PairingCodeInput.isValidForSubmit("٢٤٦٨٢" + "1️⃣"))
+    }
 }
