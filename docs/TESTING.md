@@ -244,6 +244,18 @@ in Insights. On the Social tab, verify that the monitoring settings, concerns an
 trusted contacts remain accessible and opening the tab makes no calls or SMS query.
 On both signed Parent builds, include the guardian without Social access.
 
+For recorded versus attributed time in Insights (#1058, #1935), run
+`flutter test test/insights_attribution_1058_test.dart` from `apps/parent-app`. It covers the
+headline, the discrepancy line, the unavailable note, the selected-category totals, the donut
+semantics and the 320 px / 200% layout in English and Arabic. These are widget and semantics tests
+only, so the screen-reader check waits for the next signed Parent pair (AGENTS.md §6.6, R2 device
+row): use TalkBack on the Android Parent build and VoiceOver on the iPhone, in English and Arabic.
+Open Insights for a child whose recorded time is above the time attributed to apps. The headline
+and the discrepancy line are each read once. The donut centre reads "caption, value" once, and
+when text is at 200% the caption below the ring is not read a second time. The usage ring is
+skipped as decorative. The trend card reads one peak-and-average summary. Each category pill reads
+as a selectable button with its share. Record both build numbers with the result.
+
 For Arabic and Latin list separators, run `flutter test test/localized_list_test.dart` from
 `apps/parent-app` (#794). Its nine tests cover the shared splitter and real Arabic-locale widgets for
 allowed/blocked domains, routine blocked/allowed apps and digest recipients. Each field saves both
