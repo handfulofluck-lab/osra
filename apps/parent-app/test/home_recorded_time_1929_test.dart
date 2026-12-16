@@ -157,6 +157,7 @@ void main() {
     Locale locale = const Locale('en'),
     double textScale = 1.0,
     Size size = const Size(390, 844),
+    bool dark = false,
   }) {
     return ProviderScope(
       overrides: [
@@ -172,6 +173,13 @@ void main() {
             fontFamilyFallback: const ['NotoNaskhArabic'],
           ),
         ),
+        darkTheme: AppTheme.dark.copyWith(
+          textTheme: AppTheme.dark.textTheme.apply(
+            fontFamily: 'Roboto',
+            fontFamilyFallback: const ['NotoNaskhArabic'],
+          ),
+        ),
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const HomeP07Screen(),
@@ -189,6 +197,7 @@ void main() {
     Locale locale = const Locale('en'),
     double textScale = 1.0,
     Size size = const Size(390, 844),
+    bool dark = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -208,6 +217,7 @@ void main() {
       locale: locale,
       textScale: textScale,
       size: size,
+      dark: dark,
     ));
     await flushHttp(tester);
     await tester.pumpAndSettle();
@@ -644,5 +654,33 @@ void main() {
       expect(find.text('بلا حد اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  });
+  group('#1929 light and dark tracks, narrow 200% layouts', () {
+    for (final dark in const [false, true]) {
+      testWidgets('${dark ? 'dark' : 'light'}: track and fill use neutral tokens; 320 px / 200% stacks',
+          (tester) async {
+        await pumpHome(tester, dark: dark);
+        final bar = find.byKey(const ValueKey('homeTimeProgress-child-1'));
+        expect(bar, findsOneWidget);
+        final context = tester.element(find.byType(HomeP07Screen));
+        final tokens = Theme.of(context).extension<AppTokens>()!;
+        expect(tester.widget<LinearProgressIndicator>(bar).color,
+            tokens.onSurfaceVariant);
+        expect(tester.widget<LinearProgressIndicator>(bar).backgroundColor,
+            tokens.border);
+        expect(tokens.border, isNot(tokens.surfaceContainer));
+
+        await pumpHome(tester,
+            dark: dark, textScale: 2.0, size: const Size(320, 900));
+        expect(find.text('40 min recorded'), findsOneWidget);
+        expect(find.text('Limit 1 h'), findsOneWidget);
+        expect(find.text(caveat), findsOneWidget);
+        final bar2 = find.byKey(const ValueKey('homeTimeProgress-child-1'));
+        expect(bar2, findsOneWidget);
+        expect(tester.widget<LinearProgressIndicator>(bar2).backgroundColor,
+            tokens.border);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }
