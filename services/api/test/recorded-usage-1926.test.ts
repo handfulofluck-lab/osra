@@ -762,7 +762,7 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
       summer: "family",
       timezone: "America/New_York",
       startDay: "2026-10-26",
-      now: new Date("2026-11-02T03:59:59.000Z"),
+      now: new Date("2026-11-02T04:30:00.000Z"),
       windowDays: NEW_YORK_DATES,
       rows: [R("A", "x", 7, "2026-11-01")],
       expect: {
@@ -785,7 +785,7 @@ describe("ADR-0074 characterization and boundary controls (#1926)", () => {
       summer: "family",
       timezone: "Asia/Dubai",
       startDay: "2026-10-27",
-      now: new Date("2026-11-02T10:00:00.000Z"),
+      now: new Date("2026-11-01T20:05:00.000Z"),
       windowDays: STORED_DUBAI_DATES,
       rows: [R("A", "x", 7, "2026-11-02")],
       expect: {
