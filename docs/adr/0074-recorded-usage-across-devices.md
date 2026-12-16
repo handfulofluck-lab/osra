@@ -148,7 +148,7 @@ series read daily rows, so while an event has not rolled up they can show less t
 the R1a fixture and a 60-minute limit, Insights shows 70 recorded while Home shows 40 and
 "20 min left". No Parent surface explains that Insights can include events before Home and the
 daily history do. This ADR does not change Home; the time-left line while Home lags Insights is
-departure 7.
+departure 7 (#1929).
 
 ### Not changed
 
@@ -174,8 +174,8 @@ last row of the legacy table).
 | Same, with `deviceId` `""` | 55† | 70† | 70† | 70† | **55** |
 | Empty-ID `*` 55 only | 55 | 55 | 55 | 55 | 55 |
 | Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | **75** (decision 5) |
-| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15 | n/r | n/r | n/r | **55** (decision 5, estimate) |
-| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15 | n/r | n/r | n/r | 15, app list 40 |
+| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 40† | 40† | 40† | **55** (decision 5, estimate) |
+| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 40† | 40† | 40† | **15**, app list 40 |
 | Same device: apps 70, then `*` 15 | 15 | 70 | 70 | 70 | **15** |
 | A apps 70 (no `*`), B `*` 15 | 15 | 70 | 70 | 70 | **85** (estimate) |
 | A `*` 50 + app 50, B app 30 (no `*`) | 50 | 80 | 80 | 80 | 80 (estimate) |
@@ -198,14 +198,20 @@ last row of the legacy table).
 | A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | 80 (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
+| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 15† | 15† | 40† | **55** (decision 5, estimate) |
+| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 15† | 15† | 40† | 15, app list 40 |
 | Any of the above on a past day | n/a | n/a | as in the legacy table | as in the legacy table | same as today |
 | Rollover 23:55–00:05, apps 4 + 6, `*` 10 (two past dates) | n/a | n/a | 5, 5 | 10† | 10 (5/5) |
 | Rollover, apps 5 + 5, `*` 10 | n/a | n/a | 6, 5 | 11† | **10** (5/5) |
 | Rollover, ten apps of 1 minute each, `*` 10 | n/a | n/a | 10, 5 | 15† | **10** (5/5) |
 | Rollover, apps 5 + 5, no `*` | n/a | n/a | 6, 4 | 10 | 10 (6/4) (estimate) |
 
-In both tables, **bold** marks an R1–R6 value that differs from at least one current surface. "n/r" means
-the current value has not been read or measured (Neon's two mixed-identity cases, #1927 7760632848).
+In both tables, **bold** marks an R1–R6 value that differs from at least one current surface.
+
+The two mixed-identity rows are Neon's cases (#1927 7760632848), measured by Codex (7760677352). Today's
+readers give the same values whichever bucket carries the identity. The proposal gives 55 and 15,
+so which bucket is identified changes the day. That difference is a deliberate design choice under
+departure 5, not an accident of the rule.
 
 ### Regression case: a five-minute window across family midnight (#1926)
 
@@ -264,7 +270,7 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
 6. On the legacy UTC path, Insights moves from 70 to 55 for a device whose total is smaller than its
    apps, matching Home's fallback (R2).
 7. Home's "time left" line while Home lags Insights (R6). Out of scope here; it needs a UI/UX
-   decision alongside #1058.
+   decision alongside #1058, tracked as #1929.
 
 ## Alternatives considered
 
