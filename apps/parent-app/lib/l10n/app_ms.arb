@@ -1133,6 +1133,7 @@
   "pairP05Connected": "Telefon disambungkan.",
   "pairP05SendInstallLink": "Hantar pautan pemasangan",
   "pairP05InstallLinkCopied": "Pautan pemasangan disalin untuk dikongsi.",
+  "pairP05InstallShareText": "Buka pautan ini pada peranti anak untuk memasang OSRA Kids.",
   "pairP05SkipForNow": "Langkau buat masa ini",
   "timeRequestTitle": "{child} meminta tambahan {minutes} minit hari ini",
   "timeRequestGrant": "+{minutes} min",

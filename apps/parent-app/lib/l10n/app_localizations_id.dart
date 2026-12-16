@@ -4354,6 +4354,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Tautan pemasangan disalin untuk dibagikan.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Buka tautan ini di perangkat anak untuk memasang OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Lewati dulu';
 
   @override

@@ -4346,6 +4346,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Paylaşım için kurulum bağlantısı kopyalandı.';
 
   @override
+  String get pairP05InstallShareText =>
+      'OSRA Kids\'i kurmak için bu bağlantıyı çocuğun cihazında açın.';
+
+  @override
   String get pairP05SkipForNow => 'Şimdilik atla';
 
   @override

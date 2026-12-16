@@ -1133,6 +1133,7 @@
   "pairP05Connected": "Telefon bağlandı.",
   "pairP05SendInstallLink": "Kurulum bağlantısı gönder",
   "pairP05InstallLinkCopied": "Paylaşım için kurulum bağlantısı kopyalandı.",
+  "pairP05InstallShareText": "OSRA Kids'i kurmak için bu bağlantıyı çocuğun cihazında açın.",
   "pairP05SkipForNow": "Şimdilik atla",
   "timeRequestTitle": "{child} bugün {minutes} dakika ek süre istedi",
   "timeRequestGrant": "+{minutes} dk",

@@ -6938,6 +6938,12 @@ abstract class AppLocalizations {
   /// **'Install link copied to share.'**
   String get pairP05InstallLinkCopied;
 
+  /// No description provided for @pairP05InstallShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link on the child\'s device to install OSRA Kids.'**
+  String get pairP05InstallShareText;
+
   /// No description provided for @pairP05SkipForNow.
   ///
   /// In en, this message translates to:

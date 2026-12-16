@@ -4355,6 +4355,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pautan pemasangan disalin untuk dikongsi.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Buka pautan ini pada peranti anak untuk memasang OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Langkau buat masa ini';
 
   @override
