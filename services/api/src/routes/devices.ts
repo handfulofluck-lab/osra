@@ -445,7 +445,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // to prove and `pairedAt` is set here rather than left null. A null would make the row invisible to
     // the parent that just created it and have `jobs/pendingDevices.ts` delete it half an hour later;
     // the e2e and probe suites register their devices through this route.
-    const device = await prisma.device.create({ data: { childId, ...rest, pairedAt: new Date() } });
+    const device = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${childId} FOR UPDATE`;
+      return tx.device.create({ data: { childId, ...rest, pairedAt: new Date() } });
+    });
     return reply.code(201).send({ device: sanitizeDevice(device) });
   });
 
@@ -1713,9 +1716,14 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     const { id } = req.params as { id: string };
     const target = (
-      req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }
+      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null } }
     ).device;
-    await prisma.device.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      if (target?.childId) {
+        await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${target.childId} FOR UPDATE`;
+      }
+      await tx.device.delete({ where: { id } });
+    });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
     // are the cache of that fact — `revoked:device:<id>` for the common answer and the removal of

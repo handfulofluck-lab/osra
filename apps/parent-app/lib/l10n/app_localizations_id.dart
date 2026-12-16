@@ -4555,6 +4555,17 @@ class AppLocalizationsId extends AppLocalizations {
   String get privacyStorageIreland => 'Uni Eropa (Irlandia)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari',
+      one: '1 hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

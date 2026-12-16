@@ -1575,8 +1575,16 @@
   "privacyStorageFrankfurt": "الاتحاد الأوروبي (فرانكفورت، ألمانيا)",
   "privacyStorageStockholm": "الاتحاد الأوروبي (ستوكهولم، السويد)",
   "privacyStorageIreland": "الاتحاد الأوروبي (أيرلندا)",
+  "reportWindowDays": "{count, plural, =1{يوم واحد} =2{يومان} few{{count} أيام} many{{count} يومًا} other{{count} يوم}}",
   "privacyDays": "{count, plural, =1{يوم واحد} =2{يومان} few{{count} أيام} many{{count} يومًا} other{{count} يوم}}",
   "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportWindowDays": {
     "placeholders": {
       "count": {
         "type": "int"
