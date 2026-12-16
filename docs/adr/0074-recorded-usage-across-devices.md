@@ -214,8 +214,8 @@ last row of the legacy table).
 | One device: `*` 55, apps 40 + 30 | 55 | 70 | 70 | 70 | **55** |
 | Same, with `deviceId` `""` | 55† | 70† | 70† | 70† | **55** |
 | Empty-ID `*` 55 only | 55 | 55 | 55 | 55 | 55 |
-| Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | **75** (decision 5) |
-| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 40† | 40† | 40† | **55** (decision 5, estimate) |
+| Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | **75** (decision 5, mixed identity) |
+| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 40† | 40† | 40† | **55** (decision 5, estimate, mixed identity) |
 | Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 40† | 40† | 40† | **15**, app list 40 |
 | Same device: apps 70, then `*` 15 | 15 | 70 | 70 | 70 | **15** |
 | A apps 70 (no `*`), B `*` 15 | 15 | 70 | 70 | 70 | **85** (estimate) |
@@ -239,7 +239,7 @@ last row of the legacy table).
 | A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | 80 (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
-| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 15† | 15† | 40† | **55** (decision 5, estimate) |
+| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15† | 15† | 15† | 40† | **55** (decision 5, estimate, mixed identity) |
 | Identified A `*` 15 + unidentified apps 40 (no `*`) | 15† | 15† | 15† | 40† | **15**, app list 40 |
 | Any of the above on a past day | n/a | n/a | as in the legacy table | as in the legacy table | same as today |
 | Rollover 23:55–00:05, apps 4 + 6, `*` 10 (two past dates) | n/a | n/a | 5, 5 | 10† | 10 (5/5) |
