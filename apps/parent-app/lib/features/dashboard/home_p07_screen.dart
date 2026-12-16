@@ -383,6 +383,15 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
   /// while the unacknowledged list is still being refetched.
   final Set<String> _answeredRequestIds = <String>{};
 
+  // Recalculate on text, theme, locale and viewport changes, not every badge update.
+  late PreferredSizeWidget _homeBar;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _homeBar = _buildHomeAppBar(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(wsProvider);
@@ -391,7 +400,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
     return Scaffold(
       appBar: _tabIndex == 0
-          ? _buildHomeAppBar(context)
+          ? _homeBar
           : _tabIndex == 3
               ? AppBar(title: Text(context.l10n.homeTabSettings))
               : null,
@@ -418,27 +427,77 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
   PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
     final l10n = context.l10n;
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final toolbarHeight = scale > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final width = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final theme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.localeOf(context);
+    TextPainter measure(String text, TextStyle? style, TextScaler scale,
+        [double space = double.infinity]) {
+      return TextPainter(
+        text: TextSpan(
+          text: text,
+          style: bold ? style?.copyWith(fontWeight: FontWeight.bold) : style,
+        ),
+        textDirection: direction,
+        textScaler: scale,
+        locale: locale,
+      )..layout(maxWidth: space);
+    }
+
+    // Preserve the title and both gutters, without shrinking the action text.
+    final brand = measure(
+        l10n.appName, theme.titleLarge, scaler.clamp(maxScaleFactor: 1.35));
+    final maxActionWidth =
+        (width - brand.width.ceil() - 2 * NavigationToolbar.kMiddleSpacing)
+            .clamp(kMinInteractiveDimension, double.infinity);
+    brand.dispose();
+
+    // Account for the outer inset, both padding edges and the icon gap.
+    const iconSize = 18.0;
+    final labelWidth = (maxActionWidth - 4 * AppSpace.sm - iconSize)
+        .clamp(1.0, double.infinity);
+    final label = measure(l10n.addChild, theme.labelLarge, scaler, labelWidth);
+    // A wrapped Nastaliq label can paint below its last baseline and into the icon.
+    final wrappedRtl =
+        direction == TextDirection.rtl && label.computeLineMetrics().length > 1;
+    final extraGap = wrappedRtl ? AppSpace.md : 0.0;
+    if (wrappedRtl) {
+      label.layout(
+          maxWidth: (labelWidth - extraGap).clamp(1.0, double.infinity));
+    }
+    final minHeight =
+        scaler.scale(1) > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final toolbarHeight =
+        (label.height + (wrappedRtl ? AppSpace.xl : AppSpace.sm))
+            .clamp(minHeight, double.infinity);
+    label.dispose();
     return AppBar(
       toolbarHeight: toolbarHeight,
       title: Text(l10n.appName),
       actions: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-          child: TextButton.icon(
-            key: const ValueKey('homeAddChildButton'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(kMinInteractiveDimension, 48),
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AppSpace.sm,
+        ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxActionWidth),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+              child: TextButton.icon(
+                key: const ValueKey('homeAddChildButton'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpace.sm,
+                  ),
+                ),
+                onPressed: () => openAddChildFlow(context, ref),
+                icon: Padding(
+                  padding: EdgeInsetsDirectional.only(end: extraGap),
+                  child: const Icon(Icons.add, size: iconSize),
+                ),
+                label: Text(l10n.addChild, softWrap: true),
               ),
-            ),
-            onPressed: () => openAddChildFlow(context, ref),
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(l10n.addChild),
-          ),
-        ),
+            )),
       ],
     );
   }
@@ -1996,6 +2055,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             _ChildActionGroup(
               childId: child.id,
               iosOnly: iosOnly,
+              showBonusNotice: iosOnly && !iosBonusReady,
               iosLockReady: iosLockReady,
               iosInternetReady: iosInternetReady,
               hasDevices: lockableDevices.isNotEmpty,
@@ -2255,6 +2315,7 @@ bool deviceRunsControl(Device device, String feature) =>
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
   final bool iosOnly;
+  final bool showBonusNotice;
   final bool iosLockReady;
   final bool iosInternetReady;
   final bool hasDevices;
@@ -2279,6 +2340,7 @@ class _ChildActionGroup extends StatelessWidget {
   const _ChildActionGroup({
     required this.childId,
     required this.iosOnly,
+    required this.showBonusNotice,
     this.iosLockReady = false,
     this.iosInternetReady = false,
     required this.hasDevices,
@@ -2314,6 +2376,7 @@ class _ChildActionGroup extends StatelessWidget {
       return Semantics(
         button: true,
         label: '$label, ${l10n.homeNotYetOnIphone}',
+        onTap: onIosNotYetTap,
         excludeSemantics: true,
         child: OutlinedButton.icon(
           key: key,
@@ -2373,7 +2436,7 @@ class _ChildActionGroup extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
   }) {
-    if (iosOnly) {
+    if (showBonusNotice) {
       return _actionButton(
         context,
         key: key,
@@ -2400,6 +2463,34 @@ class _ChildActionGroup extends StatelessWidget {
           ],
         ),
       );
+  }
+
+  Widget _restOfTodayButton(BuildContext context) {
+    final l10n = context.l10n;
+    final onPressed = bonusBusy ? null : onRestOfToday;
+    final button = _extraButton(
+      context,
+      key: ValueKey('homeActionRestOfToday-$childId'),
+      label: l10n.homeBonusRestOfToday,
+      onPressed: onPressed,
+    );
+    // The iPhone-only placeholder already supplies its availability notice
+    // and tap action. Keep that same experience for screen-reader users.
+    if (showBonusNotice) return button;
+
+    // #1577. The short caption needs the full label, bedtime hint and
+    // matching enabled state when replacing the inner button semantics.
+    return Semantics(
+      // A disabled action must not merge into the tappable child card.
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: l10n.stRestOfTodayLabel,
+      hint: l10n.stRestOfTodayHint,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: button,
+    );
   }
 
   @override
@@ -2488,27 +2579,9 @@ class _ChildActionGroup extends StatelessWidget {
             if (showRestOfToday) ...[
               const SizedBox(height: AppSpace.xs),
               // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
-              // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
-              // alone does not say what is removed or that bedtime still applies.
               SizedBox(
                 width: double.infinity,
-                child: Semantics(
-                  button: true,
-                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
-                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
-                  // to hear the label but not press it. The action and the enabled state belong here.
-                  enabled: !bonusBusy,
-                  label: l10n.stRestOfTodayLabel,
-                  hint: l10n.stRestOfTodayHint,
-                  onTap: bonusBusy ? null : onRestOfToday,
-                  excludeSemantics: true,
-                  child: _extraButton(
-                    context,
-                    key: ValueKey('homeActionRestOfToday-$childId'),
-                    label: l10n.homeBonusRestOfToday,
-                    onPressed: bonusBusy ? null : onRestOfToday,
-                  ),
-                ),
+                child: _restOfTodayButton(context),
               ),
             ],
             if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),

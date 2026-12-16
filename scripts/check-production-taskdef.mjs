@@ -199,6 +199,11 @@ const OPTIONAL = {
   // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
   FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
   FULL_ANDROID_LATEST_RELEASED_AT: (v) => (Number.isFinite(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) ? null : 'latest Child Full Android release timestamp: an ISO-8601 timestamp (#1646)'),
+  // #969 conditional group retry: both switches default off (absent); when present they are "0" or "1".
+  // Advertisement turns on only after every API task enforces conditional retry; reject-all is the
+  // emergency 409 switch that stays in place while advertisement is turned off.
+  INTERNET_CONDITIONAL_RETRY_ADVERTISE: (v) => (v === '0' || v === '1' ? null : 'must be "0" or "1" (#969; omit to keep the capability off)'),
+  INTERNET_CONDITIONAL_RETRY_REJECT_ALL: (v) => (v === '0' || v === '1' ? null : 'must be "0" or "1" (#969; omit to keep the emergency switch off)'),
 };
 
 const KNOWN = new Set([
@@ -468,6 +473,8 @@ function selftest() {
     ['secret from another region', (t) => { api(t).secrets[0].valueFrom = api(t).secrets[0].valueFrom.replace('eu-central-1', 'eu-north-1'); }, 'DATABASE_URL: its secret is not'],
     ['no mail provider', (t) => dropEnv(t, 'EMAIL_PROVIDER'), 'EMAIL_PROVIDER: missing'],
     ['links to localhost', (t) => setEnv(t, 'APP_PUBLIC_URL', 'http://localhost:3000'), 'APP_PUBLIC_URL: must be the public'],
+    ['internet retry advertisement malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'true'), 'INTERNET_CONDITIONAL_RETRY_ADVERTISE: must be "0" or "1"'],
+    ['internet retry reject-all malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'yes'), 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL: must be "0" or "1"'],
     ['sandbox push', (t) => setEnv(t, 'APNS_ENV', 'sandbox'), 'APNS_ENV: must be "production"'],
     ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
@@ -574,6 +581,18 @@ function selftest() {
     say(hit.length === 1 && findings.length === 1, `${label} -> ${findings.length === 1 && hit.length === 1 ? expected : `expected one finding with "${expected}", got ${JSON.stringify(findings)}`}`);
   }
 
+  // #969 conditional retry switches: absent (default off), "0" and "1" are the only accepted states.
+  for (const name of ['INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL']) {
+    const zero = goodTask();
+    setEnv(zero, name, '0');
+    const one = goodTask();
+    setEnv(one, name, '1');
+    say(
+      checkTaskDefinition(zero).findings.length === 0 && checkTaskDefinition(one).findings.length === 0,
+      `${name}: absent, "0" and "1" are accepted`,
+    );
+  }
+
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();
   dropSecret(pre, 'APNS_KEY_P8');
@@ -620,7 +639,7 @@ function selftest() {
   setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
   say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 13} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  console.log(failed === 0 ? `selftest: ${cases.length + 15} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
