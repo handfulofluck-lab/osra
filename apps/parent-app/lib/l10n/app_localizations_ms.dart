@@ -4355,6 +4355,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pautan pemasangan disalin untuk dikongsi.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Buka pautan ini pada peranti anak untuk memasang OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Langkau buat masa ini';
 
   @override
@@ -4678,6 +4682,39 @@ class AppLocalizationsMs extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used direkodkan · Had $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used direkodkan';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Had $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used direkodkan · Tiada had hari ini';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Tiada had hari ini';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Masa direkodkan hari ini belum tersedia.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Tiada had harian ditetapkan';
+
+  @override
+  String get homeLimitUnavailable => 'Had tidak tersedia buat masa ini';
 
   @override
   String homeTimeLeft(String duration) {

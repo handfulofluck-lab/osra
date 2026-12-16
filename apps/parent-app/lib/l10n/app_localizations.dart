@@ -6938,6 +6938,12 @@ abstract class AppLocalizations {
   /// **'Install link copied to share.'**
   String get pairP05InstallLinkCopied;
 
+  /// No description provided for @pairP05InstallShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link on the child\'s device to install OSRA Kids.'**
+  String get pairP05InstallShareText;
+
   /// No description provided for @pairP05SkipForNow.
   ///
   /// In en, this message translates to:
@@ -7417,6 +7423,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours} {minutes}'**
   String homeDurationHoursMinutes(String hours, String minutes);
+
+  /// No description provided for @homeRecordedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · Limit {limit}'**
+  String homeRecordedOfLimit(String used, String limit);
+
+  /// No description provided for @homeRecordedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded'**
+  String homeRecordedOnly(Object used);
+
+  /// No description provided for @homeLimitOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {limit}'**
+  String homeLimitOnly(Object limit);
+
+  /// No description provided for @homeRecordedNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · No limit today'**
+  String homeRecordedNoLimit(Object used);
+
+  /// No description provided for @homeNoLimitToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit today'**
+  String get homeNoLimitToday;
+
+  /// No description provided for @homeRecordedUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s recorded time isn\'t available yet.'**
+  String get homeRecordedUnavailable;
+
+  /// No description provided for @homeNoDailyLimitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit set'**
+  String get homeNoDailyLimitSet;
+
+  /// No description provided for @homeLimitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit not available right now'**
+  String get homeLimitUnavailable;
 
   /// No description provided for @homeTimeLeft.
   ///

@@ -4321,6 +4321,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairP05InstallLinkCopied => 'Install link copied to share.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Open this link on the child\'s device to install OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Skip for now';
 
   @override
@@ -4643,6 +4647,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used recorded · Limit $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used recorded';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Limit $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used recorded · No limit today';
+  }
+
+  @override
+  String get homeNoLimitToday => 'No limit today';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Today\'s recorded time isn\'t available yet.';
+
+  @override
+  String get homeNoDailyLimitSet => 'No daily limit set';
+
+  @override
+  String get homeLimitUnavailable => 'Limit not available right now';
 
   @override
   String homeTimeLeft(String duration) {

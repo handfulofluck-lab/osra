@@ -2654,6 +2654,7 @@
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
+  "pairP05InstallShareText": "Ouvrez ce lien sur l’appareil de l’enfant pour installer OSRA Kids.",
   "pairP05SkipForNow": "Ignorer pour le moment",
   "timeRequestTitle": "{child} a demandé {minutes} minutes de plus aujourd’hui",
   "@timeRequestTitle": {
@@ -2896,6 +2897,14 @@
       }
     }
   },
+  "homeRecordedOfLimit": "Enregistré : {used} · Limite : {limit}",
+  "homeRecordedOnly": "Enregistré : {used}",
+  "homeLimitOnly": "Limite : {limit}",
+  "homeRecordedNoLimit": "Enregistré : {used} · Pas de limite aujourd’hui",
+  "homeNoLimitToday": "Pas de limite aujourd’hui",
+  "homeRecordedUnavailable": "Le temps enregistré aujourd’hui n’est pas encore disponible.",
+  "homeNoDailyLimitSet": "Aucune limite quotidienne définie",
+  "homeLimitUnavailable": "Limite indisponible pour le moment",
   "homeTimeLeft": "Il reste {duration}",
   "@homeTimeLeft": {
     "placeholders": {

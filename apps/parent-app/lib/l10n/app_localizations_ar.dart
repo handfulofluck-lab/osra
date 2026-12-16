@@ -4566,6 +4566,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pairP05InstallLinkCopied => 'تم نسخ رابط التثبيت للمشاركة.';
 
   @override
+  String get pairP05InstallShareText =>
+      'افتح هذا الرابط على جهاز الطفل لتثبيت تطبيق أسرة للأطفال.';
+
+  @override
   String get pairP05SkipForNow => 'التخطي حاليًا';
 
   @override
@@ -4964,6 +4968,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours و$minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return 'المسجَّل اليوم: $used · الحد: $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return 'المسجَّل اليوم: $used';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'الحد: $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return 'المسجَّل اليوم: $used · بلا حد اليوم';
+  }
+
+  @override
+  String get homeNoLimitToday => 'بلا حد اليوم';
+
+  @override
+  String get homeRecordedUnavailable => 'الوقت المسجَّل اليوم غير متاح بعد.';
+
+  @override
+  String get homeNoDailyLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get homeLimitUnavailable => 'لا يمكن عرض الحد حاليًا';
 
   @override
   String homeTimeLeft(String duration) {

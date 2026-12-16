@@ -4364,6 +4364,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'شیئر کرنے کے لیے انسٹال لنک کاپی ہو گیا۔';
 
   @override
+  String get pairP05InstallShareText =>
+      'یہ لنک بچے کی ڈیوائس پر کھولیں اور OSRA Kids انسٹال کریں۔';
+
+  @override
   String get pairP05SkipForNow => 'ابھی کے لیے چھوڑیں';
 
   @override
@@ -4686,6 +4690,39 @@ class AppLocalizationsUr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used ریکارڈ شدہ · حد $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used ریکارڈ شدہ';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'حد $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used ریکارڈ شدہ · آج کوئی حد نہیں';
+  }
+
+  @override
+  String get homeNoLimitToday => 'آج کوئی حد نہیں';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'آج کا ریکارڈ شدہ وقت ابھی دستیاب نہیں ہے۔';
+
+  @override
+  String get homeNoDailyLimitSet => 'کوئی روزانہ حد مقرر نہیں ہے';
+
+  @override
+  String get homeLimitUnavailable => 'حد ابھی دستیاب نہیں ہے';
 
   @override
   String homeTimeLeft(String duration) {

@@ -4346,6 +4346,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Paylaşım için kurulum bağlantısı kopyalandı.';
 
   @override
+  String get pairP05InstallShareText =>
+      'OSRA Kids\'i kurmak için bu bağlantıyı çocuğun cihazında açın.';
+
+  @override
   String get pairP05SkipForNow => 'Şimdilik atla';
 
   @override
@@ -4667,6 +4671,39 @@ class AppLocalizationsTr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used kaydedildi · Sınır $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used kaydedildi';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Sınır $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used kaydedildi · Bugün sınır yok';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Bugün sınır yok';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Bugün kaydedilen süre henüz kullanılamıyor.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Günlük sınır ayarlanmadı';
+
+  @override
+  String get homeLimitUnavailable => 'Sınır şu anda kullanılamıyor';
 
   @override
   String homeTimeLeft(String duration) {
