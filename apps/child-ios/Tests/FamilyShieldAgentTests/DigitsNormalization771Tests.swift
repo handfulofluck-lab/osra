@@ -75,11 +75,53 @@ final class DigitsNormalization771Tests: XCTestCase {
         XCTAssertEqual(SupportedDigits.normalize("۰۲۴۶②"), "0246②")
     }
 
-    func testPairingViewUsesRestrictedNormalizerNotNumericFilter() throws {
-        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/PairingView.swift")
-        let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertFalse(text.contains("filter(\\.isNumber)"), "PairingView must not accept every numeric symbol")
-        XCTAssertTrue(text.contains("SupportedDigits.normalize"), "PairingView normalizes the supported decimal forms")
+    func testPairingCodeAcceptsTypedPartialDigitsAndDeletion() {
+        XCTAssertEqual(PairingCodeInput.apply(""), .accept(""))
+        XCTAssertEqual(PairingCodeInput.apply("2"), .accept("2"))
+        XCTAssertEqual(PairingCodeInput.apply("24682"), .accept("24682"))
+        XCTAssertEqual(PairingCodeInput.apply("246824"), .accept("246824"))
+        // Deletion from a complete code stays accepted at every shorter length.
+        XCTAssertEqual(PairingCodeInput.apply("24682"), .accept("24682"))
+        XCTAssertEqual(PairingCodeInput.apply(""), .accept(""))
+    }
+
+    func testPairingCodeAcceptsLeadingZeroAndMixedSupportedForms() {
+        XCTAssertEqual(PairingCodeInput.apply("٠٢٤٦٨٠"), .accept("024680"))
+        XCTAssertEqual(PairingCodeInput.apply("۲۴۶۸۲۴"), .accept("246824"))
+        XCTAssertEqual(PairingCodeInput.apply("٢٤6٨٢٤"), .accept("246824"))
+        XCTAssertEqual(PairingCodeInput.apply("٠"), .accept("0"))
+    }
+
+    func testPairingCodeRejectsInvalidMixedPasteAsAWhole() {
+        // The field starts with a valid partial code; a refused paste must leave it untouched,
+        // never drop the bad characters and keep the rest as a different value.
+        var field = "24682"
+        for paste in ["٢٤x٦٨", "٢٤½٦٨٢٤", "٢٤②٦٨٢٤", "½②", "246824x", "٢٤ ٦٨"] {
+            XCTAssertEqual(PairingCodeInput.apply(paste), .reject, "synthetic paste: \(paste)")
+            if case .accept(let value) = PairingCodeInput.apply(paste) {
+                field = value
+            }
+            XCTAssertEqual(field, "24682", "field must keep its previous value after: \(paste)")
+        }
+    }
+
+    func testPairingCodeRejectsOverlengthPasteAsAWhole() {
+        var field = "2468"
+        for paste in ["1234567", "١٢٣٤٥٦٧", "۲۴۶۸۲۴۶", "٢٤٦٨٢٤٦"] {
+            XCTAssertEqual(PairingCodeInput.apply(paste), .reject, "synthetic paste: \(paste)")
+            if case .accept(let value) = PairingCodeInput.apply(paste) {
+                field = value
+            }
+            XCTAssertEqual(field, "2468", "field must not truncate an overlong paste: \(paste)")
+        }
+    }
+
+    func testPairingSubmitRequiresSixNormalizedAsciiDigits() {
+        for valid in ["246824", "٢٤٦٨٢٤", "۲۴۶۸۲۴", "٢٤6٨٢٤", "024680"] {
+            XCTAssertTrue(PairingCodeInput.isValidForSubmit(valid), "synthetic code: \(valid)")
+        }
+        for invalid in ["", "24682", "2468246", "٢٤½٦٨٢٤", "٢٤x٦٨٢٤", "½②"] {
+            XCTAssertFalse(PairingCodeInput.isValidForSubmit(invalid), "synthetic code: \(invalid)")
+        }
     }
 }

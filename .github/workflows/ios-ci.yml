@@ -217,6 +217,19 @@ jobs:
               "FamilyShieldAgentTests.RuleSyncTests/testOldPairingCannotWriteHelplinesAfterRePair",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationStopsWithoutAlert",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationWaitsForDelayedStopWithoutAlert",
+              # #771 adds decimal-normalisation, pin-hash and pairing-code input cases (480 -> 492).
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinValidationAcceptsSupportedDecimalForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinValidationRejectsUnsupportedNumericSymbols",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testExistingAsciiPinVerifiesWithEverySupportedForm",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPinSetFromEachFormIsStoredCanonicalAndMatchesOtherForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testLeadingZeroAndWeakValidationArePreserved",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingClaimNormalizesSupportedDecimalForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testNormalizerLeavesUnsupportedNumericSymbolsUnchanged",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeAcceptsTypedPartialDigitsAndDeletion",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeAcceptsLeadingZeroAndMixedSupportedForms",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsInvalidMixedPasteAsAWhole",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingCodeRejectsOverlengthPasteAsAWhole",
+              "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingSubmitRequiresSixNormalizedAsciiDigits",
           }
           missing = sorted(required - tests)
           if missing:
@@ -230,10 +243,11 @@ jobs:
           # #1828 adds seven helpline rule-sync cases (468 -> 475).
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
+          # #771 adds twelve decimal-digit, PIN and pairing-code input cases (480 -> 492).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 480:
-              print(f"macOS test count changed: expected 480, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 480:
+          if len(tests) != 492:
+              print(f"macOS test count changed: expected 492, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 492:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

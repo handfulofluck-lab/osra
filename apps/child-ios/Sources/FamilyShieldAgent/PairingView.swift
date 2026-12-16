@@ -38,14 +38,8 @@ public struct PairingView: View {
                     .disableAutocorrection(true)
                     .disabled(builtInServer != nil)
                     .accessibilityIdentifier(A11yID.pairServer)
-                TextField(L10n.tr("pair_code_field"), text: $code)
+                TextField(L10n.tr("pair_code_field"), text: codeBinding)
                     .keyboardType(.numberPad)
-                    .onChange(of: code) { newValue in
-                        // Normalise the three supported decimal forms, then keep only ASCII digits.
-                        let normalized = SupportedDigits.normalize(newValue)
-                        let digits = normalized.filter { ("0"..."9").contains($0) }
-                        code = String(digits.prefix(6))
-                    }
                     .accessibilityIdentifier(A11yID.pairCode)
                 TextField(L10n.tr("pair_name_field"), text: $deviceName)
                     .textInputAutocapitalization(.words)
@@ -65,7 +59,7 @@ public struct PairingView: View {
                 Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("pair_button")) {
                     Task { await pair() }
                 }
-                .disabled(pairing || code.count != 6)
+                .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
                 .accessibilityIdentifier(A11yID.pairButton)
             } footer: {
                 // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
@@ -77,13 +71,30 @@ public struct PairingView: View {
         .navigationTitle(L10n.tr("pair_title"))
     }
 
+    /// #771: the field and submit share one rule. A refused edit leaves the previous code in place
+    /// and shows the existing invalid-code message; accepted edits clear an old error.
+    private var codeBinding: Binding<String> {
+        Binding(
+            get: { code },
+            set: { proposed in
+                switch PairingCodeInput.apply(proposed) {
+                case .accept(let value):
+                    code = value
+                    errorMessage = nil
+                case .reject:
+                    errorMessage = PairingClient.message(for: PairingError.invalidCode)
+                }
+            }
+        )
+    }
+
     /// Validates input, claims the code, persists the identity and reports success.
     private func pair() async {
         guard let baseURL = PairingServerField.serverToPair(builtIn: builtInServer, typed: serverInput) else {
             errorMessage = PairingClient.message(for: PairingError.invalidServerURL)
             return
         }
-        guard code.count == 6 else {
+        guard PairingCodeInput.isValidForSubmit(code) else {
             errorMessage = PairingClient.message(for: PairingError.invalidCode)
             return
         }
