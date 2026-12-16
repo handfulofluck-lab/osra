@@ -1286,7 +1286,7 @@
   "insightsAppShareA11y": "{app}, {amount}, yüzde {pct}",
   "insightsTrendRecordedPeakAndAvg": "Recorded time · Highest {peak} · Average {avg} a day",
   "insightsTrendDayList": "Günlere göre kaydedilen süre",
-  "insightsTrendDayPointA11y": "{date}, kaydedilen süre {amount}",
+  "insightsTrendDayPointA11y": "{date}, kaydedilen süre: {amount}",
   "insightsCategoriesTitle": "Kategoriye göre süre",
   "insightsAllCategories": "Tümü",
   "insightsCategorySocial": "Sosyal",

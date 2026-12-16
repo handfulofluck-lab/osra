@@ -4966,7 +4966,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date, kaydedilen süre $amount';
+    return '$date, kaydedilen süre: $amount';
   }
 
   @override

@@ -4992,7 +4992,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date، ریکارڈ شدہ وقت $amount';
+    return '$date، ریکارڈ شدہ وقت: $amount';
   }
 
   @override
