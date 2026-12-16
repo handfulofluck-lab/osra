@@ -51,7 +51,10 @@ while coverage and reconciliation are unknown. This ADR defines the number those
   unidentified bucket per child and date**. That bucket is never split, and it is never counted as
   more than one device.
 - **Within a source, sum first.** For each `(bucket, app, date)`, the eligible raw `app_usage`
-  events (not live heartbeats) are summed. Two separate 15-minute events are 30.
+  events (not live heartbeats) are summed. Two separate 15-minute events are 30. This assumes each
+  event is stored once. If a device re-posts the same event and it is stored twice, the sum counts
+  it twice. Deduplicating a retried event is a precondition at ingest, outside R1–R6, and is not
+  verified by this ADR.
 - **Across sources, take the larger.** A row's value is `max(telemetryMinutes, activityMinutes)`
   (`usageModel.ts:642`). The bucket's attributed minutes for an `(app, date)` are then the larger of
   that row value and the event sum for the same bucket, app and date. This keeps the same-device
@@ -83,12 +86,18 @@ which makes this a departure (listed below).
   *D***. Otherwise it appears in the app list and does not raise the day. The event-only fallback
   follows from this rule: a date with no rows and an unidentified 30-minute event gives 30. So
   `insights-v2.test.ts:421–471` stays at 70, with trend points 30 and 40.
-- **Mixed identity (decision needed).** When the unidentified bucket and an identified device both
-  have a total, this draft proposes to **sum them, as today**: empty-ID 55 plus identified 20 gives
-  **75**. The alternative is to drop the unidentified total whenever any identified total exists,
-  which gives 20. Summing can double-count if the empty-ID rows are an older copy of the same
-  device's minutes. Dropping can undercount a second device that never sent an ID. This needs an
-  explicit decision (departure 5 below).
+- **Mixed identity (decision needed).** When the unidentified bucket has a total and any identified
+  device has minutes for *D*, whether that device has a total or only apps, this draft proposes to
+  **sum them**. Empty-ID `*` 55 plus identified `*` 20 gives **75**, as today. Empty-ID `*` 15 plus
+  identified apps 40 (no `*`) gives **55**, as an estimate; Home's current child-wide rule shows 15
+  there. The alternative is to drop the unidentified total whenever any identified bucket has
+  minutes for *D*, which gives 20 and 40. Summing can double-count if the empty-ID rows are an older
+  copy of the same device's minutes. Dropping can undercount a second device that never sent an ID.
+  This needs an explicit decision (departure 5 below).
+- **Reversed identity.** An identified `*` 15 with unidentified apps 40 (no `*`) gives **15**: the
+  unidentified apps have no total and a total exists, so they stay in the app list only. This cannot
+  double-count, but it can undercount a second device without an ID, and the app list (40) then
+  exceeds the day (15).
 
 ### R2: the child's day
 
@@ -98,7 +107,8 @@ called **recorded usage across devices**. It is device time where devices report
 attributed time elsewhere. It is not elapsed time: two devices used in the same hour both count,
 and no deduplication across devices is attempted. Insights reads this one value for every date
 (the trend point, the window total and today's ring), and today gets no special case. No maximum
-over attributed app sums or event sums can raise it.
+over attributed app sums or event sums can raise it. `C(D)` is an **estimate** whenever any
+bucket that contributes to it used attributed time: an R1 fallback, an R1a event, or an R1b excess.
 
 ### R3: the window
 
@@ -121,9 +131,9 @@ for a 5/5 split.
 ### R5: corrections
 
 A late upload can change `C(D)` in either direction. For example, a `*` total arriving after a
-device's app rows moves the day from 70 to 15. The correction is applied without a warning. Parent
-surfaces make no "time left" or "over by" claim that such a correction could contradict (#1058,
-rules 1–2).
+device's app rows moves the day from 70 to 15. The correction is applied without a warning. Insights
+makes no "time left" or "over by" claim that such a correction could contradict (#1058, rules 1–2).
+Home is outside that rule today; see R6.
 
 ### R6: Home
 
@@ -131,6 +141,14 @@ rules 1–2).
 separate legacy cache path that takes the larger of the Redis counter and the durable total
 (`routes/family.ts:124–143`, #66). This ADR therefore does **not** promise that Home always matches
 Insights.
+
+Home also shows a "time left" line computed from its own figure (`homeTimeLeft`,
+`apps/parent-app/lib/features/dashboard/home_p07_screen.dart:2146–2179`). Home and the stored-only
+series read daily rows, so while an event has not rolled up they can show less than Insights. With
+the R1a fixture and a 60-minute limit, Insights shows 70 recorded while Home shows 40 and
+"20 min left". No Parent surface explains that Insights can include events before Home and the
+daily history do. This ADR does not change Home; the time-left line while Home lags Insights is
+departure 7.
 
 ### Not changed
 
@@ -156,17 +174,19 @@ last row of the legacy table).
 | Same, with `deviceId` `""` | 55† | 70† | 70† | 70† | **55** |
 | Empty-ID `*` 55 only | 55 | 55 | 55 | 55 | 55 |
 | Empty-ID `*` 55 + identified `*` 20 | 75† | 75† | 75† | 75† | **75** (decision 5) |
+| Empty-ID `*` 15 + identified A apps 40 (no `*`) | 15 | n/r | n/r | n/r | **55** (decision 5, estimate) |
+| Identified A `*` 15 + unidentified apps 40 (no `*`) | 15 | n/r | n/r | n/r | 15, app list 40 |
 | Same device: apps 70, then `*` 15 | 15 | 70 | 70 | 70 | **15** |
-| A apps 70 (no `*`), B `*` 15 | 15 | 70 | 70 | 70 | **85** |
-| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 80 | 80 | 80 | 80 |
+| A apps 70 (no `*`), B `*` 15 | 15 | 70 | 70 | 70 | **85** (estimate) |
+| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 80 | 80 | 80 | 80 (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
-| Rollup 40 today, unidentified event 30 yesterday (`insights-v2.test.ts:421–471`) | 40 | 40 | 30, 40† | 70† | 70 (30, 40) |
-| Two unidentified 15-minute events on a past day, no rollup | n/a | n/a | 30 | 30 | 30 |
-| Same device: rollup 40 + event 30, same app and date | 40 | 40† | 40† | 40† | 40 |
-| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until B rolls up |
+| Rollup 40 today, unidentified event 30 yesterday (`insights-v2.test.ts:421–471`) | 40 | 40 | 30, 40† | 70† | 70 (30, 40) (estimate) |
+| Two unidentified 15-minute events on a past day, no rollup | n/a | n/a | 30 | 30 | 30 (estimate) |
+| Same device: rollup 40 + event 30, same app and date | 40 | 40† | 40† | 40† | 40 (estimate) |
+| Rollup 40 on A, event 30 from identified B (no `*`), same app | 40 | 40† | 40† | 40† | **70** Insights (R1a), 40 Home and stored series until B rolls up (both estimates) |
 | A `*` 50, unidentified event 30 for another app | 50 | 50 | 50 | 50 | 50 |
-| A apps 40 (no `*`), unidentified event 30 for another app | 40 | 70 | 70 | 70 | 70 Insights, 40 Home (estimate) |
+| A apps 40 (no `*`), unidentified event 30 for another app | 40 | 70 | 70 | 70 | 70 Insights, 40 Home (both estimates) |
 
 ### Family calendar; single date is today unless stated
 
@@ -174,17 +194,18 @@ last row of the legacy table).
 |---|---:|---:|---:|---:|---:|
 | One device: `*` 55, apps 40 + 30 | 55 | 55 | 55 | 70 | **55** |
 | Same device: apps 70, then `*` 15 | 15 | 15 | 15 | 70 | **15** |
-| A apps 70 (no `*`), B `*` 15 | 15 | 15† | 15† | 70† | **85** |
-| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | 80 |
+| A apps 70 (no `*`), B `*` 15 | 15 | 15† | 15† | 70† | **85** (estimate) |
+| A `*` 50 + app 50, B app 30 (no `*`) | 50 | 50 | 50 | 80 | 80 (estimate) |
 | Both complete: A 50/50, B 30/30 | 80 | 80 | 80 | 80 | 80 |
 | Concurrent: A and B each `*` 60 | 120 | 120 | 120 | 120 | 120 |
 | Any of the above on a past day | n/a | n/a | as in the legacy table | as in the legacy table | same as today |
 | Rollover 23:55–00:05, apps 4 + 6, `*` 10 (two past dates) | n/a | n/a | 5, 5 | 10† | 10 (5/5) |
 | Rollover, apps 5 + 5, `*` 10 | n/a | n/a | 6, 5 | 11† | **10** (5/5) |
 | Rollover, ten apps of 1 minute each, `*` 10 | n/a | n/a | 10, 5 | 15† | **10** (5/5) |
-| Rollover, apps 5 + 5, no `*` | n/a | n/a | 6, 4 | 10 | 10 (6/4) |
+| Rollover, apps 5 + 5, no `*` | n/a | n/a | 6, 4 | 10 | 10 (6/4) (estimate) |
 
-In both tables, **bold** marks an R1–R6 value that differs from at least one current surface.
+In both tables, **bold** marks an R1–R6 value that differs from at least one current surface. "n/r" means
+the current value has not been read or measured (Neon's two mixed-identity cases, #1927 7760632848).
 
 ### Regression case: a five-minute window across family midnight (#1926)
 
@@ -237,10 +258,13 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
    that any maximum over attributed time breaks conservation.
 3. An identified second device's event-only minutes count (R1a: 40 → 70).
 4. Whether Parent marks estimate days. This ADR only records them as estimates.
-5. An unidentified total alongside an identified total: sum them as today (75, proposed), or drop
-   the unidentified total (20) (R1b).
+5. An unidentified total alongside any identified minutes for the date: sum them (75 with an
+   identified total, 55 with identified apps only; proposed), or drop the unidentified total (20 and
+   40) (R1b). The second case changes Home from 15 to 55.
 6. On the legacy UTC path, Insights moves from 70 to 55 for a device whose total is smaller than its
    apps, matching Home's fallback (R2).
+7. Home's "time left" line while Home lags Insights (R6). Out of scope here; it needs a UI/UX
+   decision alongside #1058.
 
 ## Alternatives considered
 
@@ -261,11 +285,13 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
 ## Consequences
 
 - A day's number can go down after a late upload (R5). Parent copy must never present it as final
-  or as a promise of time left.
-- The app list can add up to more than the day total. The #1058 brief has to label the two
-  differently.
-- Unidentified sources stay conservative. They can raise a day only when no device reported a total,
-  so a missing second device whose events carry no ID can still be undercounted.
+  or as a promise of time left, and a caveat must not imply that the number can only grow.
+- The app list can add up to more or less than the day total. The #1058 brief has to label the two
+  differently, and the total must not be called app time.
+- Unidentified app minutes without a total stay conservative: they raise a day only when no device
+  reported a total, so a second device whose events carry no ID can still be undercounted. An
+  unidentified **total** does raise the day (R1b, departure 5), and can double-count if it is an
+  older copy of an identified device's minutes.
 - Home and Insights can still differ while the legacy cache path exists (R6).
 - Implementation needs one shared per-device function, used by `aggregateUsageRows`,
   `screenTimeTodayFromDb` and the Insights reader. The readers need `deviceId` in their row
