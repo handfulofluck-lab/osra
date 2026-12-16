@@ -5231,6 +5231,60 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'وقت الشاشة المسجَّل';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'قد يكون الوقت المسجَّل غير مكتمل أو يتغيّر لاحقًا.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return 'المسجَّل: $used';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'الحد: $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'الوقت المحسوب للتطبيقات';
+
+  @override
+  String get insightsAttributedCenterCaption => 'في كل التطبيقات';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'قد يكون مجموع أوقات التطبيقات أكثر أو أقل من إجمالي الوقت المسجَّل.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'تفاصيل الاستخدام لكل تطبيق غير متاحة لهذه الفترة';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis، $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app، $amount، $pct بالمئة';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'الوقت المسجَّل: الأعلى $peak، المتوسط $avg يوميًا';
+  }
+
+  @override
+  String get insightsTrendDayList => 'الوقت المسجَّل حسب اليوم';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date، المسجَّل: $amount';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'الوقت حسب الفئة';
 
   @override

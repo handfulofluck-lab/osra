@@ -4928,6 +4928,60 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'Masa skrin direkodkan';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Masa direkodkan mungkin tidak lengkap atau berubah kemudian.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used direkodkan';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Had $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Jumlah masa apl';
+
+  @override
+  String get insightsAttributedCenterCaption => 'semua apl';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Jumlah masa apl mungkin melebihi atau kurang daripada masa skrin direkodkan.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Pecahan apl tidak tersedia untuk tempoh ini';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct peratus';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Masa direkodkan · Tertinggi $peak · Purata $avg sehari';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Masa direkodkan mengikut hari';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount direkodkan';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'Masa mengikut kategori';
 
   @override

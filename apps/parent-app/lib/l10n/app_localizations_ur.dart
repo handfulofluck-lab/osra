@@ -4942,6 +4942,60 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'ریکارڈ شدہ اسکرین ٹائم';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'ریکارڈ شدہ وقت نامکمل ہو سکتا ہے یا بعد میں تبدیل ہو سکتا ہے۔';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used ریکارڈ شدہ';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'حد $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'ایپس کا مجموعی وقت';
+
+  @override
+  String get insightsAttributedCenterCaption => 'تمام ایپس میں';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'ایپس کے اوقات کا مجموعہ ریکارڈ شدہ اسکرین ٹائم سے زیادہ یا کم ہو سکتا ہے۔';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'اس مدت کے لیے ایپس کی تفصیل دستیاب نہیں ہے';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis، $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app، $amount، $pct فیصد';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'ریکارڈ شدہ وقت · زیادہ سے زیادہ $peak · روزانہ اوسط $avg';
+  }
+
+  @override
+  String get insightsTrendDayList => 'ہر دن کا ریکارڈ شدہ وقت';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date، ریکارڈ شدہ وقت: $amount';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'زمرے کے لحاظ سے وقت';
 
   @override

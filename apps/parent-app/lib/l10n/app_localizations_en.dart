@@ -4892,6 +4892,60 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get insightsRecordedScreenTime => 'Recorded screen time';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Recorded time may be incomplete or change later.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used recorded';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Limit $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Time attributed to apps';
+
+  @override
+  String get insightsAttributedCenterCaption => 'across apps';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'App times can add up to more or less than the recorded total.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'App breakdown unavailable for this period';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct percent';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Recorded time · Highest $peak · Average $avg a day';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Recorded time by day';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount recorded';
+  }
+
+  @override
   String get insightsCategoriesTitle => 'Time by category';
 
   @override

@@ -3251,6 +3251,51 @@
       }
     }
   },
+  "insightsRecordedScreenTime": "Recorded screen time",
+  "insightsRecordedMayBeIncomplete": "Recorded time may be incomplete or change later.",
+  "insightsRingRecordedOnly": "{used} recorded",
+  "insightsRingLimitOnly": "Limit {limit}",
+  "@insightsRingRecordedOnly": {
+    "placeholders": { "used": { "type": "String" } }
+  },
+  "@insightsRingLimitOnly": {
+    "placeholders": { "limit": { "type": "String" } }
+  },
+  "insightsAttributedToApps": "Time attributed to apps",
+  "insightsAttributedCenterCaption": "across apps",
+  "insightsAppTimesMayDiffer": "App times can add up to more or less than the recorded total.",
+  "insightsAppBreakdownUnavailable": "App breakdown unavailable for this period",
+  "insightsBreakdownHeaderA11y": "{basis}, {total}",
+  "insightsAppShareA11y": "{app}, {amount}, {pct} percent",
+  "insightsTrendRecordedPeakAndAvg": "Recorded time · Highest {peak} · Average {avg} a day",
+  "insightsTrendDayList": "Recorded time by day",
+  "insightsTrendDayPointA11y": "{date}, {amount} recorded",
+  "@insightsTrendDayPointA11y": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+
+  "@insightsBreakdownHeaderA11y": {
+    "placeholders": {
+      "basis": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
+  "@insightsAppShareA11y": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "amount": { "type": "String" },
+      "pct": { "type": "int" }
+    }
+  },
+  "@insightsTrendRecordedPeakAndAvg": {
+    "placeholders": {
+      "peak": { "type": "String" },
+      "avg": { "type": "String" }
+    }
+  },
   "insightsCategoriesTitle": "Time by category",
   "insightsAllCategories": "All",
   "insightsCategorySocial": "Social",
