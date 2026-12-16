@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3373,8 +3374,7 @@ class AppLocalizationsId extends AppLocalizations {
       locale: localeName,
       other:
           'Lokasi dari lebih dari $n jam yang lalu. Ketuk untuk melihat di peta.',
-      one:
-          'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
+      one: 'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
     );
     return '$_temp0';
   }
@@ -3772,7 +3772,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4185,7 +4188,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor tetap memblokir $app$timeSuffix';
   }
 
@@ -4491,6 +4497,17 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String privacyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari',
+      one: '1 hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reportWindowDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,

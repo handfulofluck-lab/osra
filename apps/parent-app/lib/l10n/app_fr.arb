@@ -2810,8 +2810,16 @@
   "privacyStorageFrankfurt": "Union européenne (Francfort, Allemagne)",
   "privacyStorageStockholm": "Union européenne (Stockholm, Suède)",
   "privacyStorageIreland": "Union européenne (Irlande)",
+  "reportWindowDays": "{count, plural, =1{1 jour} other{{count} jours}}",
   "privacyDays": "{count, plural, =1{1 jour} other{{count} jours}}",
   "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportWindowDays": {
     "placeholders": {
       "count": {
         "type": "int"

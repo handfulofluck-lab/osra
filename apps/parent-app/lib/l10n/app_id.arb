@@ -1161,6 +1161,7 @@
   "privacyStorageFrankfurt": "Uni Eropa (Frankfurt, Jerman)",
   "privacyStorageStockholm": "Uni Eropa (Stockholm, Swedia)",
   "privacyStorageIreland": "Uni Eropa (Irlandia)",
+  "reportWindowDays": "{count, plural, =1{1 hari} other{{count} hari}}",
   "privacyDays": "{count, plural, =1{1 hari} other{{count} hari}}",
   "privacyMonths": "{count, plural, =1{1 bulan} other{{count} bulan}}",
   "privacyWhoCanSee": "Siapa yang dapat melihat data",
