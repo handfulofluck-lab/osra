@@ -2352,6 +2352,20 @@ flutter test --dart-define=OSRA_UX_P07=true test/p07_home_screen_test.dart
 flutter test test/p07_home_screen_test.dart
 ```
 
+For the P-07 toolbar (#1922), run `flutter test test/home_toolbar_layout_test.dart`.
+Each locale runs with both Android and iOS Material settings. Resize the same
+Home screen to 320 and 360 logical pixels of usable width at 200% text, with
+a 250% bold check at 320 and a return to 390 at 100%. The test checks title
+and action bounds, label height, tap semantics and both Add child destinations.
+Removing the width constraint loses the French title. A fixed height clips
+wrapped labels. Removing either Urdu clearance fails its own spacing check.
+
+Also inspect a synthetic Home frame with a Nastaliq font at 250% bold.
+Check the last stroke of the Urdu action above the toolbar edge and the
+space beside the plus. Paragraph bounds alone can miss painted strokes.
+The platform settings in the widget test do not establish device or
+screen reader behavior. The filter and bottom tabs are tracked in #1923.
+
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.

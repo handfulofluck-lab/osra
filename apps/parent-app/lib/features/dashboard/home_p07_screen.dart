@@ -383,6 +383,15 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
   /// while the unacknowledged list is still being refetched.
   final Set<String> _answeredRequestIds = <String>{};
 
+  // Recalculate on text, theme, locale and viewport changes, not every badge update.
+  late PreferredSizeWidget _homeBar;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _homeBar = _buildHomeAppBar(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(wsProvider);
@@ -391,7 +400,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
     return Scaffold(
       appBar: _tabIndex == 0
-          ? _buildHomeAppBar(context)
+          ? _homeBar
           : _tabIndex == 3
               ? AppBar(title: Text(context.l10n.homeTabSettings))
               : null,
@@ -418,27 +427,77 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
   PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
     final l10n = context.l10n;
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final toolbarHeight = scale > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final width = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final theme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.localeOf(context);
+    TextPainter measure(String text, TextStyle? style, TextScaler scale,
+        [double space = double.infinity]) {
+      return TextPainter(
+        text: TextSpan(
+          text: text,
+          style: bold ? style?.copyWith(fontWeight: FontWeight.bold) : style,
+        ),
+        textDirection: direction,
+        textScaler: scale,
+        locale: locale,
+      )..layout(maxWidth: space);
+    }
+
+    // Preserve the title and both gutters, without shrinking the action text.
+    final brand = measure(
+        l10n.appName, theme.titleLarge, scaler.clamp(maxScaleFactor: 1.35));
+    final maxActionWidth =
+        (width - brand.width.ceil() - 2 * NavigationToolbar.kMiddleSpacing)
+            .clamp(kMinInteractiveDimension, double.infinity);
+    brand.dispose();
+
+    // Account for the outer inset, both padding edges and the icon gap.
+    const iconSize = 18.0;
+    final labelWidth = (maxActionWidth - 4 * AppSpace.sm - iconSize)
+        .clamp(1.0, double.infinity);
+    final label = measure(l10n.addChild, theme.labelLarge, scaler, labelWidth);
+    // A wrapped Nastaliq label can paint below its last baseline and into the icon.
+    final wrappedRtl =
+        direction == TextDirection.rtl && label.computeLineMetrics().length > 1;
+    final extraGap = wrappedRtl ? AppSpace.md : 0.0;
+    if (wrappedRtl) {
+      label.layout(
+          maxWidth: (labelWidth - extraGap).clamp(1.0, double.infinity));
+    }
+    final minHeight =
+        scaler.scale(1) > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final toolbarHeight =
+        (label.height + (wrappedRtl ? AppSpace.xl : AppSpace.sm))
+            .clamp(minHeight, double.infinity);
+    label.dispose();
     return AppBar(
       toolbarHeight: toolbarHeight,
       title: Text(l10n.appName),
       actions: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-          child: TextButton.icon(
-            key: const ValueKey('homeAddChildButton'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(kMinInteractiveDimension, 48),
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AppSpace.sm,
+        ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxActionWidth),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+              child: TextButton.icon(
+                key: const ValueKey('homeAddChildButton'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpace.sm,
+                  ),
+                ),
+                onPressed: () => openAddChildFlow(context, ref),
+                icon: Padding(
+                  padding: EdgeInsetsDirectional.only(end: extraGap),
+                  child: const Icon(Icons.add, size: iconSize),
+                ),
+                label: Text(l10n.addChild, softWrap: true),
               ),
-            ),
-            onPressed: () => openAddChildFlow(context, ref),
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(l10n.addChild),
-          ),
-        ),
+            )),
       ],
     );
   }
