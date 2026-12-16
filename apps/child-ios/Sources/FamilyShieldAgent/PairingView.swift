@@ -38,9 +38,17 @@ public struct PairingView: View {
                     .disableAutocorrection(true)
                     .disabled(builtInServer != nil)
                     .accessibilityIdentifier(A11yID.pairServer)
-                TextField(L10n.tr("pair_code_field"), text: codeBinding)
-                    .keyboardType(.numberPad)
-                    .accessibilityIdentifier(A11yID.pairCode)
+                PairingCodeField(
+                    text: code,
+                    onAccept: { value in
+                        code = value
+                        errorMessage = nil
+                    },
+                    onReject: {
+                        errorMessage = PairingClient.message(for: PairingError.invalidCode)
+                    }
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
                 TextField(L10n.tr("pair_name_field"), text: $deviceName)
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier(A11yID.pairName)
@@ -69,23 +77,6 @@ public struct PairingView: View {
             }
         }
         .navigationTitle(L10n.tr("pair_title"))
-    }
-
-    /// #771: the field and submit share one rule. A refused edit leaves the previous code in place
-    /// and shows the existing invalid-code message; accepted edits clear an old error.
-    private var codeBinding: Binding<String> {
-        Binding(
-            get: { code },
-            set: { proposed in
-                switch PairingCodeInput.apply(proposed) {
-                case .accept(let value):
-                    code = value
-                    errorMessage = nil
-                case .reject:
-                    errorMessage = PairingClient.message(for: PairingError.invalidCode)
-                }
-            }
-        )
     }
 
     /// Validates input, claims the code, persists the identity and reports success.

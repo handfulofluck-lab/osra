@@ -6,6 +6,10 @@
   supported digits (including a leading zero or a mix of the supported forms) is normalised and
   accepted; a paste containing an unsupported character or more than six digits is refused as a
   whole, leaving the previous code in place and showing the existing invalid-code message.
-- No new user-visible copy and no Bureau review required; the iPhone tests add twelve cases covering
-  PIN validation, hashing, storage, claim payload, partial typing, deletion, leading zero, mixed
-  supported forms, refused mixed pastes and refused overlong pastes.
+- The pairing-code field is backed by a UIKit text field so the visibly edited text always matches
+  the accepted ASCII code in reading order, including the Arabic RTL layout; invalid or overlong
+  edits are refused before they appear in the field.
+- No new user-visible copy and no Bureau review required; the iPhone unit tests add twelve cases
+  covering PIN validation, hashing, storage, claim payload, partial typing, deletion, leading zero,
+  mixed supported forms, refused mixed pastes and refused overlong pastes, and the simulator UI
+  regression `PairingCodeFieldTests` checks the visible editing text in English and Arabic.
