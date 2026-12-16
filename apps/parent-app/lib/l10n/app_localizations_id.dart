@@ -4682,6 +4682,39 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used tercatat · Batas $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used tercatat';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Batas $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used tercatat · Tanpa batas hari ini';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Tanpa batas hari ini';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Waktu tercatat hari ini belum tersedia.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Belum ada batas harian';
+
+  @override
+  String get homeLimitUnavailable => 'Batas tidak tersedia saat ini';
+
+  @override
   String homeTimeLeft(String duration) {
     return 'Tersisa $duration';
   }

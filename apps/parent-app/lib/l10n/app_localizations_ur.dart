@@ -4692,6 +4692,39 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used ریکارڈ شدہ · حد $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used ریکارڈ شدہ';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'حد $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used ریکارڈ شدہ · آج کوئی حد نہیں';
+  }
+
+  @override
+  String get homeNoLimitToday => 'آج کوئی حد نہیں';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'آج کا ریکارڈ شدہ وقت ابھی دستیاب نہیں ہے۔';
+
+  @override
+  String get homeNoDailyLimitSet => 'کوئی روزانہ حد مقرر نہیں ہے';
+
+  @override
+  String get homeLimitUnavailable => 'حد ابھی دستیاب نہیں ہے';
+
+  @override
   String homeTimeLeft(String duration) {
     return '$duration باقی';
   }

@@ -4649,6 +4649,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used recorded · Limit $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used recorded';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Limit $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used recorded · No limit today';
+  }
+
+  @override
+  String get homeNoLimitToday => 'No limit today';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Today\'s recorded time isn\'t available yet.';
+
+  @override
+  String get homeNoDailyLimitSet => 'No daily limit set';
+
+  @override
+  String get homeLimitUnavailable => 'Limit not available right now';
+
+  @override
   String homeTimeLeft(String duration) {
     return '$duration left';
   }

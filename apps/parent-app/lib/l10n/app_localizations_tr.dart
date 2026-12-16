@@ -4673,6 +4673,39 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used kaydedildi · Sınır $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used kaydedildi';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Sınır $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used kaydedildi · Bugün sınır yok';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Bugün sınır yok';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Bugün kaydedilen süre henüz kullanılamıyor.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Günlük sınır ayarlanmadı';
+
+  @override
+  String get homeLimitUnavailable => 'Sınır şu anda kullanılamıyor';
+
+  @override
   String homeTimeLeft(String duration) {
     return '$duration kaldı';
   }

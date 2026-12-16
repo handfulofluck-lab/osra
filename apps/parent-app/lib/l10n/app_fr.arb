@@ -2897,6 +2897,14 @@
       }
     }
   },
+  "homeRecordedOfLimit": "Enregistré : {used} · Limite : {limit}",
+  "homeRecordedOnly": "Enregistré : {used}",
+  "homeLimitOnly": "Limite : {limit}",
+  "homeRecordedNoLimit": "Enregistré : {used} · Pas de limite aujourd’hui",
+  "homeNoLimitToday": "Pas de limite aujourd’hui",
+  "homeRecordedUnavailable": "Le temps enregistré aujourd’hui n’est pas encore disponible.",
+  "homeNoDailyLimitSet": "Aucune limite quotidienne définie",
+  "homeLimitUnavailable": "Limite indisponible pour le moment",
   "homeTimeLeft": "Il reste {duration}",
   "@homeTimeLeft": {
     "placeholders": {

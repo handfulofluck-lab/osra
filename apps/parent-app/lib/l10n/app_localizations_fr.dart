@@ -4722,6 +4722,39 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return 'Enregistré : $used · Limite : $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return 'Enregistré : $used';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Limite : $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return 'Enregistré : $used · Pas de limite aujourd’hui';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Pas de limite aujourd’hui';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Le temps enregistré aujourd’hui n’est pas encore disponible.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Aucune limite quotidienne définie';
+
+  @override
+  String get homeLimitUnavailable => 'Limite indisponible pour le moment';
+
+  @override
   String homeTimeLeft(String duration) {
     return 'Il reste $duration';
   }
