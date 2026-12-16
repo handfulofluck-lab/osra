@@ -7148,17 +7148,17 @@ abstract class AppLocalizations {
   /// **'European Union (Ireland)'**
   String get privacyStorageIreland;
 
-  /// No description provided for @privacyDays.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 day} other{{count} days}}'**
-  String privacyDays(int count);
-
   /// No description provided for @reportWindowDays.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 day} other{{count} days}}'**
   String reportWindowDays(int count);
+
+  /// No description provided for @privacyDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String privacyDays(int count);
 
   /// No description provided for @privacyMonths.
   ///

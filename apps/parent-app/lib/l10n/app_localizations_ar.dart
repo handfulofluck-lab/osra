@@ -4768,7 +4768,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get privacyStorageIreland => 'الاتحاد الأوروبي (أيرلندا)';
 
   @override
-  String privacyDays(int count) {
+  String reportWindowDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -4782,7 +4782,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String reportWindowDays(int count) {
+  String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
