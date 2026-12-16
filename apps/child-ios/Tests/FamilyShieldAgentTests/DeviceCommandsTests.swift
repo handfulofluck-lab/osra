@@ -461,12 +461,14 @@ final class DeviceCommandsTests: XCTestCase {
 /// #1089: records the store calls the drain made and replays the outcomes the test asked for, in order.
 final class FakeShield: DeviceShielding, @unchecked Sendable {
     private(set) var calls: [String] = []
+    private(set) var webContentFlags: [Bool] = []
     private let outcomes: [ShieldOutcome]
 
     init(outcomes: [ShieldOutcome]) { self.outcomes = outcomes }
 
-    func shield(_ set: ShieldSet) async -> ShieldOutcome {
+    func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
         calls.append("shield \(set == .lock ? "lock" : "internet")")
+        webContentFlags.append(blockAllWebContent)
         return outcomes.count >= calls.count ? outcomes[calls.count - 1] : .applied
     }
 

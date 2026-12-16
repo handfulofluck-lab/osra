@@ -57,6 +57,39 @@ class HelplineFollowUp1827Test {
         assertTrue(forwardBranch.contains("if (outcome.recordSiteVisit)"))
     }
 
+    @Test
+    fun `Android Pause Internet pins sinkhole-all traffic drop with zero helpline alerts while phone calls stay open (#1811)`() {
+        // #1811 (#617 7690918085): pin Android's existing runtime behavior without changing it.
+        // 1. Pause Internet routes the VPN to MODE_SINKHOLE_ALL (dropping all non-DNS IP packets,
+        //    so helpline websites cannot load while Pause Internet is active).
+        val reset = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/WebFilterConnectionReset.kt")
+        assertTrue(
+            "internetPaused must select MODE_SINKHOLE_ALL",
+            reset.contains("val target = if (internetPausedNow || authorizedMode == FilterVpnService.MODE_SINKHOLE_ALL)"),
+        )
+        val vpn = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/FilterVpnService.kt")
+        assertTrue(
+            "MODE_SINKHOLE_ALL must enter sinkhole loop",
+            vpn.contains("if (mode == MODE_SINKHOLE_ALL)"),
+        )
+
+        // 2. Helpline alerts and browsing-history records remain suppressed under Pause Internet / sinkhole-all.
+        val decision = DnsFilterPolicy.Decision(DnsFilterPolicy.Action.FORWARD, reason = "helpline")
+        val pausedOutcome = HelplinePolicy.vpnForwardOutcome(decision, pausedInternet = true, sinkholeAll = true)
+        assertFalse(pausedOutcome.reportHelplineAlert)
+        assertFalse(pausedOutcome.recordSiteVisit)
+
+        // 3. Phone calls stay open everywhere (dialer packages remain essential / never blocked).
+        assertTrue(
+            "Android dialer must remain essential so calls stay open during Pause/Lock",
+            com.familyshield.agent.enforcement.EssentialPackages.isEssential("com.android.dialer"),
+        )
+        assertTrue(
+            "Google Dialer must remain essential so calls stay open during Pause/Lock",
+            com.familyshield.agent.enforcement.EssentialPackages.isEssential("com.google.android.dialer"),
+        )
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
