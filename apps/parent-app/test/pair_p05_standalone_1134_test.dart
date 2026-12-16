@@ -150,7 +150,7 @@ void main() {
 
   testWidgets('#1134 direct /child/:id/pair (no prior page): Continue opens the paired child and refreshes family',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     var stage = 'pending';
     final api = FakeApiClient(pairRoutes(
       expiresAt: now.add(const Duration(minutes: 10)),
@@ -175,7 +175,7 @@ void main() {
 
   testWidgets('#1134 Home entry: Continue returns to the refreshed dashboard',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     var stage = 'pending';
     final api = FakeApiClient(pairRoutes(
       expiresAt: now.add(const Duration(minutes: 10)),
@@ -211,7 +211,7 @@ void main() {
 
   testWidgets('#1134 Add child entry: Continue returns to the refreshed family view',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     var stage = 'pending';
     final api = FakeApiClient(pairRoutes(
       expiresAt: now.add(const Duration(minutes: 10)),
@@ -246,7 +246,7 @@ void main() {
 
   testWidgets('#1134 child details entry: Continue returns to child details and refreshes family',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     var stage = 'pending';
     final api = FakeApiClient(pairRoutes(
       expiresAt: now.add(const Duration(minutes: 10)),
@@ -285,7 +285,7 @@ void main() {
 
   testWidgets('#1134 standalone route: pending and approved-only never show connected card or Continue',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     var stage = 'pending';
     final api = FakeApiClient(pairRoutes(
       expiresAt: now.add(const Duration(minutes: 10)),
@@ -321,7 +321,7 @@ void main() {
 
   testWidgets('#1134 standalone route: denied never shows connected card or Continue',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     final denied = <String>[];
     final api = FakeApiClient({
       ...pairRoutes(
@@ -350,7 +350,7 @@ void main() {
 
   testWidgets('#1134 standalone route: stale paired response from a replaced code never shows success',
       (tester) async {
-    final now = DateTime(2026, 12, 16, 16, 15);
+    final now = DateTime.now();
     final oldPoll = Completer<void>();
     var pairMints = 0;
     var oldPolls = 0;
