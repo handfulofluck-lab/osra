@@ -379,6 +379,59 @@ class AppLocalizationsId extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Menjeda internet…';
+
+  @override
+  String get internetResuming => 'Melanjutkan internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet dijeda';
+
+  @override
+  String get internetResumeConfirmed => 'Internet dilanjutkan';
+
+  @override
+  String get internetPausePartial => 'Internet dijeda di sebagian perangkat';
+
+  @override
+  String get internetResumePartial =>
+      'Internet dilanjutkan di sebagian perangkat';
+
+  @override
+  String get internetPauseUnconfirmed => 'Jeda belum dikonfirmasi';
+
+  @override
+  String get internetResumeUnconfirmed => 'Pelanjutan belum dikonfirmasi';
+
+  @override
+  String get internetConfirmAll => 'Semua perangkat telah mengonfirmasi';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Dikonfirmasi di $done dari $total perangkat';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device tidak disertakan';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device belum mengonfirmasi';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Menunggu konfirmasi dari $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device tidak mengonfirmasi';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Jeda internet untuk $name?';
   }
@@ -392,8 +445,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
 
   @override
+  String get internetRetryPause =>
+      'Kirim ulang permintaan jeda ke semua perangkat';
+
+  @override
+  String get internetRetryResume =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat';
+
+  @override
   String get resumeInternetBody =>
-      'Semua aplikasi dan situs dapat digunakan kembali.';
+      'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
   @override
   String get pause => 'Jeda';

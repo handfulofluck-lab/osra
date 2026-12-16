@@ -756,6 +756,90 @@ abstract class AppLocalizations {
   /// **'Internet'**
   String get internet;
 
+  /// No description provided for @internetPausing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pausing internet…'**
+  String get internetPausing;
+
+  /// No description provided for @internetResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming internet…'**
+  String get internetResuming;
+
+  /// No description provided for @internetPauseConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet paused'**
+  String get internetPauseConfirmed;
+
+  /// No description provided for @internetResumeConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet resumed'**
+  String get internetResumeConfirmed;
+
+  /// No description provided for @internetPausePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused on some devices'**
+  String get internetPausePartial;
+
+  /// No description provided for @internetResumePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumed on some devices'**
+  String get internetResumePartial;
+
+  /// No description provided for @internetPauseUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause not confirmed'**
+  String get internetPauseUnconfirmed;
+
+  /// No description provided for @internetResumeUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume not confirmed'**
+  String get internetResumeUnconfirmed;
+
+  /// No description provided for @internetConfirmAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed on all devices'**
+  String get internetConfirmAll;
+
+  /// No description provided for @internetConfirmCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed on {done} of {total} devices'**
+  String internetConfirmCount(int done, int total);
+
+  /// No description provided for @internetExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} is not included'**
+  String internetExcluded(String device);
+
+  /// No description provided for @internetUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} has not confirmed yet'**
+  String internetUnavailable(String device);
+
+  /// No description provided for @internetWaitingOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {device} to confirm'**
+  String internetWaitingOn(String device);
+
+  /// No description provided for @internetNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} did not confirm'**
+  String internetNotConfirmed(String device);
+
   /// No description provided for @pauseInternetTitle.
   ///
   /// In en, this message translates to:
@@ -774,10 +858,22 @@ abstract class AppLocalizations {
   /// **'Educational apps keep working.'**
   String get pauseInternetBody;
 
+  /// No description provided for @internetRetryPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again'**
+  String get internetRetryPause;
+
+  /// No description provided for @internetRetryResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again'**
+  String get internetRetryResume;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'All apps and sites work again.'**
+  /// **'Saved app and website rules still apply.'**
   String get resumeInternetBody;
 
   /// No description provided for @pause.

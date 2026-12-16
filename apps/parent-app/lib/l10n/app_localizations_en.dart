@@ -379,6 +379,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Pausing internet…';
+
+  @override
+  String get internetResuming => 'Resuming internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet paused';
+
+  @override
+  String get internetResumeConfirmed => 'Internet resumed';
+
+  @override
+  String get internetPausePartial => 'Paused on some devices';
+
+  @override
+  String get internetResumePartial => 'Resumed on some devices';
+
+  @override
+  String get internetPauseUnconfirmed => 'Pause not confirmed';
+
+  @override
+  String get internetResumeUnconfirmed => 'Resume not confirmed';
+
+  @override
+  String get internetConfirmAll => 'Confirmed on all devices';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Confirmed on $done of $total devices';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device is not included';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device has not confirmed yet';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Waiting for $device to confirm';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device did not confirm';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Pause internet for $name?';
   }
@@ -392,7 +444,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseInternetBody => 'Educational apps keep working.';
 
   @override
-  String get resumeInternetBody => 'All apps and sites work again.';
+  String get internetRetryPause => 'Send pause to all devices again';
+
+  @override
+  String get internetRetryResume => 'Send resume to all devices again';
+
+  @override
+  String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
   String get pause => 'Pause';

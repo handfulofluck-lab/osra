@@ -384,6 +384,58 @@ class AppLocalizationsFr extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Suspension d’Internet en cours…';
+
+  @override
+  String get internetResuming => 'Rétablissement d’Internet en cours…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet suspendu';
+
+  @override
+  String get internetResumeConfirmed => 'Internet rétabli';
+
+  @override
+  String get internetPausePartial => 'Internet suspendu sur certains appareils';
+
+  @override
+  String get internetResumePartial => 'Internet rétabli sur certains appareils';
+
+  @override
+  String get internetPauseUnconfirmed => 'Suspension non confirmée';
+
+  @override
+  String get internetResumeUnconfirmed => 'Rétablissement non confirmé';
+
+  @override
+  String get internetConfirmAll => 'Tous les appareils ont confirmé';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Appareils ayant confirmé : $done sur $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device ne fait pas partie de la demande';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device n’a pas encore confirmé';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'En attente de confirmation de $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device n’a pas confirmé';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Suspendre l’accès à Internet pour $name ?';
   }
@@ -397,8 +449,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
 
   @override
+  String get internetRetryPause =>
+      'Renvoyer la demande de pause à tous les appareils';
+
+  @override
+  String get internetRetryResume =>
+      'Renvoyer la demande de reprise à tous les appareils';
+
+  @override
   String get resumeInternetBody =>
-      'Toutes les apps et tous les sites sont à nouveau accessibles.';
+      'Les règles définies pour les applications et les sites restent en vigueur.';
 
   @override
   String get pause => 'Mettre en pause';

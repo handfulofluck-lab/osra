@@ -380,6 +380,60 @@ class AppLocalizationsMs extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Menghentikan sementara internet…';
+
+  @override
+  String get internetResuming => 'Menyambung semula internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet dihentikan sementara';
+
+  @override
+  String get internetResumeConfirmed => 'Internet disambung semula';
+
+  @override
+  String get internetPausePartial =>
+      'Internet dihentikan sementara pada sesetengah peranti';
+
+  @override
+  String get internetResumePartial =>
+      'Internet disambung semula pada sesetengah peranti';
+
+  @override
+  String get internetPauseUnconfirmed => 'Henti sementara belum disahkan';
+
+  @override
+  String get internetResumeUnconfirmed => 'Penyambungan semula belum disahkan';
+
+  @override
+  String get internetConfirmAll => 'Semua peranti telah mengesahkan';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Disahkan pada $done daripada $total peranti';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device tidak disertakan';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device belum mengesahkan';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Menunggu pengesahan daripada $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device tidak mengesahkan';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Henti sementara internet untuk $name?';
   }
@@ -393,7 +447,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get pauseInternetBody => 'Apl pendidikan terus berfungsi.';
 
   @override
-  String get resumeInternetBody => 'Semua apl dan laman berfungsi semula.';
+  String get internetRetryPause =>
+      'Hantar semula permintaan henti sementara ke semua peranti';
+
+  @override
+  String get internetRetryResume =>
+      'Hantar semula permintaan sambung semula ke semua peranti';
+
+  @override
+  String get resumeInternetBody =>
+      'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
   @override
   String get pause => 'Henti sementara';

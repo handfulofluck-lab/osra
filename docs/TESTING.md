@@ -126,6 +126,15 @@ must leave the broadcast count at one. Requests without a body retain the
 legacy behavior. Verify the API guard on the target environment before releasing
 a Parent client that relies on it. Older servers may ignore the count.
 
+For the Parent feed replay regression (#1908), run
+`flutter test test/alert_review_replay_test.dart` in `apps/parent-app`.
+The test holds a periodic read while the provider refresh completes, then
+reverses their order. A reviewed social or gaming alert must stay reviewed
+when a delayed response repeats the same version. A larger group must reopen.
+Check both the P14 unread dot and the legacy feed tile. Neither read should
+send a review request. This fixture uses a fake API and does not establish
+which backend version is deployed.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
@@ -952,9 +961,10 @@ swift test list
 swift test
 ```
 
-The discovery step requires 479 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 494 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
-helpline sync tests from #1828 and the four Screen Time capability reporting tests from #1805. Removing
+helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
+decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
 a named test fails discovery even if another test restores the total.
 Five authorization tests use `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is only
 available on iOS. The other location and client tests still run on macOS. The expected count changes only
@@ -1389,6 +1399,44 @@ command receipt for each device. A pending command reports `expired` at its dead
 command reports `unconfirmed` at that deadline if it received no acknowledgement. Verify that a
 newer request gets a new ID and that missing or newly paired devices show unknown. Check the actual
 allowed app and site separately after Resume.
+
+On both Parent dashboard variants, check the child card after Pause and Resume. The waiting state persists
+while the phones are queued or have only fetched the command. Verify that a recorded request with
+no devices or only unknown devices shows an unconfirmed result. A completed chip requires receipts
+from every currently paired device for the current operation. Remove a previously targeted device,
+pair another and pull to refresh. Check that the removed device is omitted and a new device with a
+null command ID is shown as excluded. An unknown receipt with a command ID must instead say that
+confirmation is outstanding. Verify the status endpoint is read again and that the count matches
+the current paired devices. For a partial or unconfirmed result, open
+Command delivery from the card to review the affected devices. Repeat with large text in English
+and Arabic and check that the action and delivery link remain reachable.
+
+For a partial result, cancel the retry dialog once. Then confirm and hold the POST open.
+No second request should be possible while it is pending. A retry repeats the original
+action for all paired devices. Change the request ID while the dialog is open and verify
+that the older confirmation sends nothing. A child with no eligible device gets no retry.
+Confirm during an in-flight status refresh. The same request sends once after the response,
+a newer request sends nothing, and a failed refresh reports the error without sending.
+In `internet_pill_current_request_test.dart`, check the live label and tap on the same node.
+Run `flutter test test/internet_pill_current_request_test.dart --plain-name "retry roster"`
+from `apps/parent-app`. For pause and resume, keep the request ID fixed. Add, remove, replace or
+exclude a device while the dialog is open. Also try updating the family before the receipt and
+having all devices confirm before retry. Each case must send zero requests to change the control
+and show no new progress or success message. Reordering the same devices must send the original
+action once. Removing the membership checks must fail the changed-device tests. This UI check
+covers what Home can see before sending. A concurrent change after that read still needs a
+conditional check by the server.
+With no realtime updates, a pending request refreshes after 15, 30, 60, 120 and 240 seconds,
+then every five minutes. A new request starts at 15 seconds and a terminal result stops polling.
+From `apps/parent-app`, set `OSRA_RECEIPT_FRAMES_DIR` to a scratch directory outside the
+repository and run `flutter test test/p07_home_screen_test.dart --plain-name "internet receipt layout"`
+to capture synthetic light and dark screens in all seven languages. At 320 × 568 with text
+at 200%, the layout tests check that both digits in the 1-of-2 count sit on the same line
+even when the surrounding sentence wraps. The additional English and Arabic cases
+cover confirmed pause, waiting resume, no confirmations, a three-device mix, the legacy
+dashboard and Screen Time. Screen Time shows the available action only. On both dashboards
+use a screen reader to check that a changed status is announced once, that a refresh with
+unchanged status stays quiet and that retry and Command delivery have 48 dp tap targets.
 
 For the first staging rollout, drain the legacy API tasks before serving traffic from this version.
 The legacy API writes the Redis requested state, while this version prefers the durable operation
@@ -2305,7 +2353,22 @@ flutter test --dart-define=OSRA_UX_P07=true test/p07_home_screen_test.dart
 flutter test test/p07_home_screen_test.dart
 ```
 
+For the P-07 toolbar (#1922), run `flutter test test/home_toolbar_layout_test.dart`.
+Each locale runs with both Android and iOS Material settings. Resize the same
+Home screen to 320 and 360 logical pixels of usable width at 200% text, with
+a 250% bold check at 320 and a return to 390 at 100%. The test checks title
+and action bounds, label height, tap semantics and both Add child destinations.
+Removing the width constraint loses the French title. A fixed height clips
+wrapped labels. Removing either Urdu clearance fails its own spacing check.
+
+Also inspect a synthetic Home frame with a Nastaliq font at 250% bold.
+Check the last stroke of the Urdu action above the toolbar edge and the
+space beside the plus. Paragraph bounds alone can miss painted strokes.
+The platform settings in the widget test do not establish device or
+screen reader behavior. The filter and bottom tabs are tracked in #1923.
+
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
+- **Home accessibility (#1577).** The P-07 widget tests use synthetic child cards and a fake API. Compare the localized button name and feedback through touch and Flutter semantics in each supported locale. On supported cards, check the bedtime hint and verify that Undo restores the action after the local hold starts. These tests do not measure native VoiceOver or TalkBack behavior.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
@@ -2417,6 +2480,21 @@ read, plus the older per-device command negative control. Related suites used lo
 Local evidence note: on the Windows development host the focused suites passed; a full API suite
 attempt ended in a process exit 139 (segfault) with no assertion failure shown, so the full-suite
 evidence is the hosted CI `api` job on the PR.
+
+### Conditional group retry write follow-up (#969)
+
+Run `pnpm --filter @familyshield/api exec vitest run test/child-internet-retry-969.test.ts` for the
+route/unit rows (400 malformed `retryOf`, 409 `retry_stale` across all four pause/resume aliases, the
+eligibility matrix, `retryChecked` response, flag-gated `conditionalRetry: 1`, reject-all switch and
+group/per-device timestamps). With a dedicated loopback `OSRA_TEST_DATABASE_URL` and
+`OSRA_REQUIRE_DATABASE_TESTS=1`, run `test/child-internet-retry-969-db.test.ts` for the synthetic
+PostgreSQL rows: strictly increasing group/per-device timestamps with a backwards clock, a retry
+serialized behind the child row lock while the roster changes (stale, no rows), a per-device enqueue
+that refuses after unpair while waiting, and reject-all writing nothing. The database suite creates
+and drops its own schema. Rollout: turn `INTERNET_CONDITIONAL_RETRY_ADVERTISE=1` on only after every
+API task runs the enforcing build; `INTERNET_CONDITIONAL_RETRY_REJECT_ALL=1` is the emergency 409
+switch to turn on before turning advertisement off. Both flags are classified in
+`scripts/check-production-taskdef.mjs` (`"0"`/`"1"`, absent = off).
 
 ## Parent Reports fallback and pending family metadata (#1932)
 
