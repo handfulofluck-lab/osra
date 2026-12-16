@@ -42,6 +42,14 @@ Two related things are **not** this ADR:
 - The scorer labelling operator notices as hate speech (#1575 ask 1) and the rule for messages older than
   pairing after a reinstall (ask 2) are separate decisions.
 
+**Boundary with #1741.** #1741 (Codex's proposed capture-pairing contract for #1721) asks when the Android
+child and the Social API may treat two capture sources as one message. This ADR does not answer that. A match
+here is a local decision on one device: a repeat with the same app, profile, known contact and normalised
+text, inside a bounded interval, stops one extra scan from being admitted. It does not establish that the two
+copies share a message identity across sources, and it does not justify combining, linking or rewriting
+records on the server. The cross-source identity question and every API question stay open unless a separate
+reviewed contract (#1741 or its successor) covers them. This ADR adds no field, call or record to the API.
+
 ADR-0064 also set the bias this ADR keeps: when a single event and two events cannot be told apart, the safe
 failure is a duplicate alert, never a missed message.
 
