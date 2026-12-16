@@ -1,5 +1,6 @@
 package dev.familyshield.familyshield_parent
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -16,11 +17,14 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "dev.familyshield.parent/notifications"
+        private const val SHARE_CHANNEL = "dev.familyshield.parent/share"
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         private const val REQ_POST_NOTIFICATIONS = 41173
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingShareResult: MethodChannel.Result? = null
+    private var shareAwaitingReturn = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -28,6 +32,14 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "ianaTimezone") {
                     result.success(java.util.TimeZone.getDefault().id)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "shareText") {
+                    shareText(call.argument<String>("text"), result)
                 } else {
                     result.notImplemented()
                 }
@@ -92,7 +104,63 @@ class MainActivity : FlutterFragmentActivity() {
         callback.success(granted)
     }
 
+    private fun shareText(text: String?, result: MethodChannel.Result) {
+        if (text.isNullOrEmpty()) {
+            result.success("failed")
+            return
+        }
+        if (pendingShareResult != null) {
+            // A second call while the chooser is in hand must not open another sheet.
+            result.success("ambiguous")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(send, null)
+        pendingShareResult = result
+        shareAwaitingReturn = false
+        try {
+            startActivity(chooser)
+        } catch (_: ActivityNotFoundException) {
+            pendingShareResult = null
+            result.success("unavailable")
+        } catch (_: Exception) {
+            pendingShareResult = null
+            result.success("failed")
+        }
+    }
+
+    // Android sharesheet does not report delivery or a reliable cancellation result.
+    // Keep the Dart guard held from the launch handoff until the user returns to this
+    // Activity, then report only that the chooser was presented.
+    override fun onPause() {
+        super.onPause()
+        if (pendingShareResult != null) shareAwaitingReturn = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingShareResult != null && shareAwaitingReturn) {
+            val callback = pendingShareResult
+            pendingShareResult = null
+            shareAwaitingReturn = false
+            callback?.success("presented")
+        }
+    }
+
     override fun onDestroy() {
+        val shareCallback = pendingShareResult
+        pendingShareResult = null
+        shareAwaitingReturn = false
+        if (shareCallback != null) {
+            try {
+                shareCallback.success("ambiguous")
+            } catch (_: Exception) {
+                // Ignore if the FlutterEngine binary messenger is already torn down.
+            }
+        }
         val callback = pendingPermissionResult
         pendingPermissionResult = null
         if (callback != null) {

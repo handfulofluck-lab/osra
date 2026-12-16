@@ -353,6 +353,12 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return l10n.pairClaimError;
   }
 
+  bool _isCurrentRoute() {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
   Future<void> _sendInstallLink(BuildContext buttonContext) async {
     if (_sharingInstallLink) return;
     setState(() => _sharingInstallLink = true);
@@ -371,14 +377,25 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       outcome = InstallLinkShareOutcome.failed;
     }
     if (!mounted) return;
-    if (outcome == InstallLinkShareOutcome.shared ||
-        outcome == InstallLinkShareOutcome.cancelled) {
+    if (!_isCurrentRoute()) {
       setState(() => _sharingInstallLink = false);
       return;
     }
-    await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
+    if (outcome != InstallLinkShareOutcome.unavailable &&
+        outcome != InstallLinkShareOutcome.failed) {
+      setState(() => _sharingInstallLink = false);
+      return;
+    }
+    var copied = false;
+    try {
+      await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
     if (!mounted) return;
     setState(() => _sharingInstallLink = false);
+    if (!copied || !_isCurrentRoute()) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(context.l10n.pairP05InstallLinkCopied)),
     );

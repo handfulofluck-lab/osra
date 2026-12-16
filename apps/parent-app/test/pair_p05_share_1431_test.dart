@@ -43,14 +43,22 @@ void main() {
   const allLocales = ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'];
 
   late List<MethodCall> clipboardCalls;
+  var failNextClipboardSet = false;
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     clipboardCalls = <MethodCall>[];
+    failNextClipboardSet = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+      if (call.method == 'Clipboard.setData') {
+        clipboardCalls.add(call);
+        if (failNextClipboardSet) {
+          failNextClipboardSet = false;
+          throw PlatformException(code: 'clipboard_failed');
+        }
+      }
       return null;
     });
   });
@@ -178,12 +186,12 @@ void main() {
     await tester.pump();
     expect(sharer.calls, 1, reason: 'a second tap must not open another sheet');
 
-    pending.complete(InstallLinkShareOutcome.shared);
+    pending.complete(InstallLinkShareOutcome.presented);
     await flush(tester);
     expect(sendButton(tester).onPressed, isNotNull);
 
     sharer.pending = null;
-    sharer.outcome = InstallLinkShareOutcome.shared;
+    sharer.outcome = InstallLinkShareOutcome.presented;
     await tapSend(tester);
     await flush(tester);
     expect(sharer.calls, 2);
@@ -390,12 +398,170 @@ void main() {
         reason: 'a share finishing after dispose must not copy in the background');
     await unmount(tester);
   });
+
+  testWidgets('#1431 T3b: ambiguous sharing result leaves clipboard untouched and shows no snackbar',
+      (tester) async {
+    final api = buildApi();
+    final sharer = _FakeInstallLinkSharer()
+      ..outcome = InstallLinkShareOutcome.ambiguous;
+    await pumpP05(tester, api, sharer);
+
+    await tapSend(tester);
+    await flush(tester);
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(sharer.calls, 1);
+    expect(clipboardCalls, isEmpty, reason: 'ambiguous result must not copy');
+    expect(find.text(l.pairP05InstallLinkCopied), findsNothing);
+    expect(sendButton(tester).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('#1431 T9: failed clipboard write resets the button, shows no false copied snackbar, and next tap can share',
+      (tester) async {
+    final api = buildApi();
+    final sharer = _FakeInstallLinkSharer()
+      ..outcome = InstallLinkShareOutcome.unavailable;
+    await pumpP05(tester, api, sharer);
+
+    failNextClipboardSet = true;
+    await tapSend(tester);
+    await flush(tester);
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(sharer.calls, 1);
+    expect(clipboardCalls, hasLength(1));
+    expect(find.text(l.pairP05InstallLinkCopied), findsNothing,
+        reason: 'no copied confirmation after a failed clipboard write');
+    expect(tester.takeException(), isNull);
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'busy guard must reset after a failed clipboard write');
+
+    sharer.outcome = InstallLinkShareOutcome.presented;
+    await tapSend(tester);
+    await flush(tester);
+    expect(sharer.calls, 2, reason: 'next tap must be able to share again');
+    expect(clipboardCalls, hasLength(1));
+    await unmount(tester);
+  });
+
+  testWidgets('#1431 T10: share finishing while P-05 is mounted under another route does no background copy or stale snackbar',
+      (tester) async {
+    final api = buildApi();
+    final pending = Completer<InstallLinkShareOutcome>();
+    final sharer = _FakeInstallLinkSharer()..pending = pending;
+    useTallSurface(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        p05PairEnabledProvider.overrideWithValue(true),
+        installLinkSharerProvider.overrideWithValue(sharer),
+      ],
+      child: localizedTestApp(
+        _ShareHost(
+          child: PairingQrScreen(
+            childId: 'child-1',
+            childName: 'Zainab-Sentinel-9x',
+            onSkip: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('openShareScreen')));
+    await flush(tester);
+    await tapSend(tester);
+    expect(sharer.calls, 1);
+
+    // Cover P-05 with another route; P-05 stays mounted underneath.
+    Navigator.of(tester.element(find.byType(PairP05Screen))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Covering route')),
+      ),
+    );
+    await flush(tester);
+    expect(find.text('Covering route'), findsOneWidget);
+
+    pending.completeError(PlatformException(code: 'share_failed'));
+    await flush(tester);
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(clipboardCalls, isEmpty,
+        reason: 'no background copy while P-05 is covered');
+    expect(find.text(l.pairP05InstallLinkCopied), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    Navigator.of(tester.element(find.text('Covering route'))).pop();
+    await flush(tester);
+    expect(find.byType(PairP05Screen), findsOneWidget);
+    expect(find.text(l.pairP05InstallLinkCopied), findsNothing);
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'busy guard must release once the share Future settles');
+    await unmount(tester);
+  });
+
+  testWidgets('#1431 T11: fast second tap immediately after launch sends no duplicate; guard releases on return',
+      (tester) async {
+    final api = buildApi();
+    final launch = Completer<InstallLinkShareOutcome>();
+    final sharer = _FakeInstallLinkSharer()..pending = launch;
+    await pumpP05(tester, api, sharer);
+    final button = find.byKey(const ValueKey('p05SendInstallLinkButton'));
+    await tester.ensureVisible(button);
+    await tester.pump();
+
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(sharer.calls, 1,
+        reason: 'chooser launch handoff must hold the guard against a fast second tap');
+    expect(sendButton(tester).onPressed, isNull);
+
+    launch.complete(InstallLinkShareOutcome.presented);
+    await flush(tester);
+    expect(sendButton(tester).onPressed, isNotNull,
+        reason: 'user return releases the guard without needing a delivery signal');
+    expect(clipboardCalls, isEmpty);
+    await unmount(tester);
+  });
+
+  test('#1431 channel: PlatformInstallLinkSharer maps outcomes and passes origin', () async {
+    final calls = <MethodCall>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel(kInstallLinkShareChannel);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var answer = 'presented';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return answer;
+    });
+    const sharer = PlatformInstallLinkSharer();
+    final origin = const Rect.fromLTWH(12, 34, 56, 78);
+    expect(await sharer.share('hello', origin: origin),
+        InstallLinkShareOutcome.presented);
+    expect(calls.single.method, 'shareText');
+    expect(calls.single.arguments, {
+      'text': 'hello',
+      'origin': {'left': 12.0, 'top': 34.0, 'width': 56.0, 'height': 78.0},
+    });
+    for (final entry in {
+      'cancelled': InstallLinkShareOutcome.cancelled,
+      'ambiguous': InstallLinkShareOutcome.ambiguous,
+      'unavailable': InstallLinkShareOutcome.unavailable,
+      'failed': InstallLinkShareOutcome.failed,
+      'unexpected': InstallLinkShareOutcome.ambiguous,
+    }.entries) {
+      answer = entry.key;
+      expect(await sharer.share('hello'), entry.value, reason: entry.key);
+    }
+  });
 }
 
 class _FakeInstallLinkSharer implements InstallLinkSharer {
   int calls = 0;
   final List<String> shared = <String>[];
-  InstallLinkShareOutcome outcome = InstallLinkShareOutcome.shared;
+  InstallLinkShareOutcome outcome = InstallLinkShareOutcome.presented;
   Object? error;
   Completer<InstallLinkShareOutcome>? pending;
 
