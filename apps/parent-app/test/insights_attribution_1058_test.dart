@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -823,7 +824,10 @@ void main() {
     //    _CategoryFilterPill (insights_v2_view.dart) drops U+2066/U+2069 around
     //    80% and 20% in Arabic RTL text and semantics.
     //  - Dropping or ignoring textScale in pumpInsights (forcing 1.0x) fails
-    //    the effective text-scale assertion (16 -> 32) on each rendered pill.
+    //    the ambient MediaQuery text-scale assertion (16 -> 32).
+    //  - Setting TextScaler.noScaling on the pill Text widget leaves ambient
+    //    MediaQuery at 32 while failing the RenderParagraph textScaler check
+    //    (16 -> 32) on the single RichText descendant.
     testWidgets(
       'ar: at 320 px / 200% category filter pills keep LTR-isolated 80% and 20% runs without overflow',
       (tester) async {
@@ -865,7 +869,18 @@ void main() {
           expect(
             MediaQuery.textScalerOf(tester.element(textFinder)).scale(16),
             closeTo(32.0, 0.01),
-            reason: 'rendered Arabic pill $pillKey must receive 2.0x scale',
+            reason: 'ambient MediaQuery on Arabic pill $pillKey must be 2.0x',
+          );
+          final richFinder = find.descendant(
+            of: textFinder,
+            matching: find.byType(RichText),
+          );
+          expect(richFinder, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(richFinder).textScaler.scale(16),
+            closeTo(32.0, 0.01),
+            reason:
+                'rendered Arabic pill paragraph $pillKey must apply 2.0x textScaler',
           );
           final actualText = tester.widget<Text>(textFinder).data;
           expect(actualText, expectedText);
