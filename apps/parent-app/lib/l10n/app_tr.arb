@@ -1177,6 +1177,7 @@
   "privacyStorageFrankfurt": "Avrupa Birliği (Frankfurt, Almanya)",
   "privacyStorageStockholm": "Avrupa Birliği (Stockholm, İsveç)",
   "privacyStorageIreland": "Avrupa Birliği (İrlanda)",
+  "reportWindowDays": "{count, plural, =1{1 gün} other{{count} gün}}",
   "privacyDays": "{count, plural, =1{1 gün} other{{count} gün}}",
   "privacyMonths": "{count, plural, =1{1 ay} other{{count} ay}}",
   "privacyWhoCanSee": "Verileri kimler görebilir",

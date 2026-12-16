@@ -1177,6 +1177,7 @@
   "privacyStorageFrankfurt": "یورپی یونین (فرینکفرٹ، جرمنی)",
   "privacyStorageStockholm": "یورپی یونین (اسٹاک ہوم، سویڈن)",
   "privacyStorageIreland": "یورپی یونین (آئرلینڈ)",
+  "reportWindowDays": "{count, plural, =1{1 دن} other{{count} دن}}",
   "privacyDays": "{count, plural, =1{1 دن} other{{count} دن}}",
   "privacyMonths": "{count, plural, =1{1 ماہ} other{{count} ماہ}}",
   "privacyWhoCanSee": "ڈیٹا کون دیکھ سکتا ہے",

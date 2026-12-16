@@ -2495,3 +2495,14 @@ and drops its own schema. Rollout: turn `INTERNET_CONDITIONAL_RETRY_ADVERTISE=1`
 API task runs the enforcing build; `INTERNET_CONDITIONAL_RETRY_REJECT_ALL=1` is the emergency 409
 switch to turn on before turning advertisement off. Both flags are classified in
 `scripts/check-production-taskdef.mjs` (`"0"`/`"1"`, absent = off).
+
+## Parent Reports fallback and pending family metadata (#1932)
+
+Run `flutter test test/reports_fallback_1932_test.dart` from `apps/parent-app`. It covers: initial
+legacy 7/30 fallback; switching from a successful 7-day Insights visit to a 14/30-day 404 fallback
+keeping the 7/14/30 selector with the requested window selected; a 500 not becoming a fallback and
+Retry refetching the same range; pending `familyProvider` metadata withholding the usage claim in
+both Insights and legacy Summary (empty report and one-URL-visit cases for iPhone-only, Android-only
+and mixed devices); inline family-error retry; compact accessible window names (`reportWindowDays`)
+and 320 px / 200 % EN/FR/AR layout cases. Existing related suites: `insights_v2_test.dart`,
+`iphone_empty_states_test.dart`, `error_text_test.dart`, `reports_narrow_text_test.dart`.
