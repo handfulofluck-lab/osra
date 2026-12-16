@@ -126,6 +126,15 @@ must leave the broadcast count at one. Requests without a body retain the
 legacy behavior. Verify the API guard on the target environment before releasing
 a Parent client that relies on it. Older servers may ignore the count.
 
+For the Parent feed replay regression (#1908), run
+`flutter test test/alert_review_replay_test.dart` in `apps/parent-app`.
+The test holds a periodic read while the provider refresh completes, then
+reverses their order. A reviewed social or gaming alert must stay reviewed
+when a delayed response repeats the same version. A larger group must reopen.
+Check both the P14 unread dot and the legacy feed tile. Neither read should
+send a review request. This fixture uses a fake API and does not establish
+which backend version is deployed.
+
 A green unit suite is **not** evidence that an invariant holds — that is what the probe is for. A green
 probe is **not** evidence that a feature works on a phone — that is what hardware verification is for.
 
