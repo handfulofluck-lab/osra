@@ -487,6 +487,9 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(selectedDays(tester), 14);
+        final selectedRect = tester.getRect(find.text(ar.daysShort(14)));
+        expect(selectedRect.left, greaterThanOrEqualTo(0));
+        expect(selectedRect.right, lessThanOrEqualTo(320));
         final label = RegExp(RegExp.escape(ar.reportWindowDays(14)));
         expect(find.bySemanticsLabel(label), findsWidgets);
         final node = tester.getSemantics(find.bySemanticsLabel(label).first);
@@ -497,6 +500,9 @@ void main() {
 
         await tester.tap(find.text(ar.daysShort(7)));
         await tester.pumpAndSettle();
+        final sevenRect = tester.getRect(find.text(ar.daysShort(7)));
+        expect(sevenRect.left, greaterThanOrEqualTo(0));
+        expect(sevenRect.right, lessThanOrEqualTo(320));
         expect(api.calls('GET', '/v1/reports/insights').last.query['days'], 7);
         expect(tester.takeException(), isNull);
       },
@@ -528,6 +534,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text(fr.daysShort(14)), findsOneWidget);
+        final rect = tester.getRect(find.text(fr.daysShort(14)));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
         final label = RegExp(RegExp.escape(fr.reportWindowDays(14)));
         expect(find.bySemanticsLabel(label), findsWidgets);
       },
@@ -552,6 +561,9 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text(fr.sevenDays), findsOneWidget);
         expect(find.text(fr.thirtyDays), findsOneWidget);
+        final rect = tester.getRect(find.text(fr.sevenDays));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
       },
     );
 
@@ -582,6 +594,9 @@ void main() {
         expect(find.text('Retry'), findsOneWidget);
         expect(selectedDays(tester), 14);
         expect(find.bySemanticsLabel(RegExp('14 days')), findsWidgets);
+        final rect = tester.getRect(find.text('14d'));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
 
         await tester.tap(find.text('7d'));
         await tester.pumpAndSettle();

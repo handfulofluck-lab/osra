@@ -310,17 +310,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 preferredSize: Size.fromHeight(48 + legacyBarExtra),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<int>(
-                      segments: [
-                        ButtonSegment(value: 7, label: Text(l10n.sevenDays)),
-                        ButtonSegment(value: 30, label: Text(l10n.thirtyDays)),
-                      ],
-                      selected: {_days},
-                      onSelectionChanged: (s) =>
-                          setState(() => _days = s.first),
-                    ),
+                  child: _LegacyWindowSelector(
+                    days: _days,
+                    onChanged: (d) => setState(() => _days = d),
                   ),
                 ),
               )
@@ -331,14 +323,81 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 }
 
+/// Reveals the selected segment in a horizontal window scroll view after
+/// layout. `ensureVisible` is not used because it would also move the vertical
+/// report; this adjusts only the horizontal position.
+void _revealSelectedSegment(
+  ScrollController controller,
+  GlobalKey scrollKey,
+  GlobalKey? selectedKey,
+) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!controller.hasClients) return;
+    final scrollBox = scrollKey.currentContext?.findRenderObject();
+    final targetBox = selectedKey?.currentContext?.findRenderObject();
+    if (scrollBox is! RenderBox ||
+        targetBox is! RenderBox ||
+        !scrollBox.hasSize ||
+        !targetBox.hasSize) {
+      return;
+    }
+    final topLeft = targetBox.localToGlobal(Offset.zero, ancestor: scrollBox);
+    final center = topLeft.dx + targetBox.size.width / 2;
+    final delta = center - scrollBox.size.width / 2;
+    final axis = controller.position.axisDirection;
+    final desired = axis == AxisDirection.left
+        ? controller.offset - delta
+        : controller.offset + delta;
+    final max = controller.position.maxScrollExtent;
+    final next = desired.clamp(0.0, max < 0 ? 0.0 : max).toDouble();
+    if ((next - controller.offset).abs() > 0.5) {
+      controller.jumpTo(next);
+    }
+  });
+}
+
 /// 7/14/30 window control shown on a fallback or error after Insights has
 /// already succeeded in this visit (#1932). Mirrors `_InsightsWindowSelector`
 /// with a full localized duration announced for each compact segment.
-class _FallbackWindowSelector extends StatelessWidget {
+class _FallbackWindowSelector extends StatefulWidget {
   final int days;
   final ValueChanged<int> onChanged;
 
   const _FallbackWindowSelector({required this.days, required this.onChanged});
+
+  @override
+  State<_FallbackWindowSelector> createState() =>
+      _FallbackWindowSelectorState();
+}
+
+class _FallbackWindowSelectorState extends State<_FallbackWindowSelector> {
+  static const _windows = [7, 14, 30];
+  final _scrollController = ScrollController();
+  final _scrollKey = GlobalKey();
+  final Map<int, GlobalKey> _keys = {
+    for (final d in _windows) d: GlobalKey(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FallbackWindowSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.days != widget.days) _reveal();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _reveal() =>
+      _revealSelectedSegment(_scrollController, _scrollKey, _keys[widget.days]);
 
   @override
   Widget build(BuildContext context) {
@@ -353,48 +412,114 @@ class _FallbackWindowSelector extends StatelessWidget {
         width: double.infinity,
         child: CupertinoSlidingSegmentedControl<int>(
           key: const ValueKey('reportsWindowControlIos'),
-          groupValue: days,
+          groupValue: widget.days,
           children: {
-            7: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm,
-                vertical: AppSpace.xs,
+            for (final d in _windows)
+              d: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.sm,
+                  vertical: AppSpace.xs,
+                ),
+                child: label(d),
               ),
-              child: label(7),
-            ),
-            14: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm,
-                vertical: AppSpace.xs,
-              ),
-              child: label(14),
-            ),
-            30: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm,
-                vertical: AppSpace.xs,
-              ),
-              child: label(30),
-            ),
           },
           onValueChanged: (v) {
-            if (v != null) onChanged(v);
+            if (v != null) widget.onChanged(v);
           },
         ),
       );
     }
     return SingleChildScrollView(
+      key: _scrollKey,
+      controller: _scrollController,
       scrollDirection: Axis.horizontal,
       child: SegmentedButton<int>(
         key: const ValueKey('reportsWindowControl'),
         showSelectedIcon: false,
         segments: [
-          ButtonSegment(value: 7, label: label(7)),
-          ButtonSegment(value: 14, label: label(14)),
-          ButtonSegment(value: 30, label: label(30)),
+          for (final d in _windows)
+            ButtonSegment(
+              value: d,
+              label: KeyedSubtree(key: _keys[d], child: label(d)),
+            ),
         ],
-        selected: {days},
-        onSelectionChanged: (s) => onChanged(s.first),
+        selected: {widget.days},
+        onSelectionChanged: (s) => widget.onChanged(s.first),
+      ),
+    );
+  }
+}
+
+/// Initial legacy 7/30 AppBar control (#1932). Labels stay `sevenDays` /
+/// `thirtyDays`; it scrolls horizontally and reveals the selected segment.
+class _LegacyWindowSelector extends StatefulWidget {
+  final int days;
+  final ValueChanged<int> onChanged;
+
+  const _LegacyWindowSelector({
+    required this.days,
+    required this.onChanged,
+  });
+
+  @override
+  State<_LegacyWindowSelector> createState() => _LegacyWindowSelectorState();
+}
+
+class _LegacyWindowSelectorState extends State<_LegacyWindowSelector> {
+  static const _windows = [7, 30];
+  final _scrollController = ScrollController();
+  final _scrollKey = GlobalKey();
+  final Map<int, GlobalKey> _keys = {
+    for (final d in _windows) d: GlobalKey(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LegacyWindowSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.days != widget.days) _reveal();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _reveal() =>
+      _revealSelectedSegment(_scrollController, _scrollKey, _keys[widget.days]);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SingleChildScrollView(
+      key: _scrollKey,
+      controller: _scrollController,
+      scrollDirection: Axis.horizontal,
+      child: SegmentedButton<int>(
+        segments: [
+          ButtonSegment(
+            value: 7,
+            label: KeyedSubtree(
+              key: _keys[7],
+              child: Text(l10n.sevenDays),
+            ),
+          ),
+          ButtonSegment(
+            value: 30,
+            label: KeyedSubtree(
+              key: _keys[30],
+              child: Text(l10n.thirtyDays),
+            ),
+          ),
+        ],
+        selected: {widget.days},
+        onSelectionChanged: (s) => widget.onChanged(s.first),
       ),
     );
   }
