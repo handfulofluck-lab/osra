@@ -4392,6 +4392,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lien d’installation copié pour le partage.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Ouvrez ce lien sur l’appareil de l’enfant pour installer OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Ignorer pour le moment';
 
   @override

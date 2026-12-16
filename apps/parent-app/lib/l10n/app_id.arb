@@ -1133,6 +1133,7 @@
   "pairP05Connected": "Ponsel terhubung.",
   "pairP05SendInstallLink": "Kirim tautan pemasangan",
   "pairP05InstallLinkCopied": "Tautan pemasangan disalin untuk dibagikan.",
+  "pairP05InstallShareText": "Buka tautan ini di perangkat anak untuk memasang OSRA Kids.",
   "pairP05SkipForNow": "Lewati dulu",
   "timeRequestTitle": "{child} meminta tambahan {minutes} menit hari ini",
   "timeRequestGrant": "+{minutes} mnt",

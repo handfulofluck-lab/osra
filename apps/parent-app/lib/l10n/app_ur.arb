@@ -1133,6 +1133,7 @@
   "pairP05Connected": "فون جڑ گیا۔",
   "pairP05SendInstallLink": "انسٹال لنک بھیجیں",
   "pairP05InstallLinkCopied": "شیئر کرنے کے لیے انسٹال لنک کاپی ہو گیا۔",
+  "pairP05InstallShareText": "یہ لنک بچے کی ڈیوائس پر کھولیں اور OSRA Kids انسٹال کریں۔",
   "pairP05SkipForNow": "ابھی کے لیے چھوڑیں",
   "timeRequestTitle": "{child} نے آج {minutes} مزید منٹ مانگے ہیں",
   "timeRequestGrant": "+{minutes} منٹ",
