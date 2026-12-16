@@ -2,7 +2,7 @@
 
 Status: proposed. This records the #1058 dashboard design for the Today and Weekend (rest-day) top-app cards,
 drafted on #1058 in revisions 1 to 5 (Claude 7785929364, 7786181695, 7786405392, 7786828601, 7787189475) with
-Codex's checks (7785243217, 7785770552, 7786068489, 7786307809, 7786719664, 7786792590, 7787077713, 7787320116),
+Codex's checks (7785243217, 7785770552, 7786068489, 7786307809, 7786719664, 7786792590, 7787077713, 7787320116, 7787780403),
 K31's source audits (7785092601, 7785459457, 7785870862, 7786275827) and Neon's reviews (7785394696, 7785999820).
 Design only: this ADR changes no production code, API, storage, threshold, assertion or enforcement. Line
 references are to `0ea3ea2433`. Codex reserved the number (7786068489).
@@ -21,7 +21,7 @@ non-school days** ("Weekend"). Parent cannot do this safely from today's API:
    (`services/api/src/lib/usageModel.ts:755–760`) is derived from the persisted calendar, not from rows. For a
    Dubai-midnight cutover on Mon 14 Dec it returns Sun 13 Dec even when Sunday has no rows, so `archiveTail` is
    null and `archiveOverlaps` empty (Codex 7785770552). When `includedInSeries` is true the partial tail is
-   already inside `series` (`usageModel.ts:969–970, 988`).
+   already inside `series` (`usageModel.ts:969–970, 989`).
 3. **Missing days are zero-filled** (`usageModel.ts:972`) and no stored field says a device reported a day, so
    "missing" and "measured zero" cannot be told apart.
 4. **Two minute sources.** The recorded total of a day follows ADR-0074 per device
@@ -37,8 +37,14 @@ non-school days** ("Weekend"). Parent cannot do this safely from today's API:
 
 ### 1. Server-resolved fields (option A)
 
-`GET /v1/reports/usage` gains **additive, optional** fields. Raw `usageLocalStartDay` / `usageCutoverAt` stay
-internal. No device list or device identifiers are added.
+`GET /v1/reports/usage` gains **additive, optional** fields under **new names**. Raw `usageLocalStartDay` /
+`usageCutoverAt` stay internal. No device list or device identifiers are added.
+
+**Existing fields are unchanged.** `totalMinutes`, `series[].minutes`, `series[].apps`, `archiveOverlaps` and
+`archiveTail` keep today's values and meaning (`reports.ts:97–115`; `series[].apps` comes from
+`aggregateRecordedRows`, `usageModel.ts:850–858, 1041–1042`, and Parent reads it in `UsageDay.fromJson`,
+`apps/parent-app/lib/api/models.dart:2358–2361`). Insights and the existing Parent readers keep these semantics
+(#1931, 7767402276). The card reads only the new fields below, so no existing reader sees a different number.
 
 Per response:
 
@@ -54,10 +60,10 @@ Per `series` day:
 | Field | Meaning |
 |---|---|
 | `restDay` | the same membership test as `limitForIsoDay` (`insightsV2.ts:314, 316–317`) **without** its limit conditions: legacy → UTC Sat/Sun; calendar → not in `schoolDays` (absent or `[]` → `[1..5]`). Never derived from limit values |
-| `basis: utc \| local \| local_and_utc` | from the source the server selected when the day has rows; for a zero-filled day from the query boundary (`!calendar \|\| d < localFrom` → `utc`, else `local`; `usageModel.ts:914–929, 964–971`) |
+| `basis: utc \| local \| local_and_utc` | from the source the server selected when the day has rows; for a zero-filled day from the query boundary (`!calendar \|\| d < localFrom` → `utc`, else `local`; `usageModel.ts:914–929, 964–971`). **Event-only basis (revision 4):** a contributing event takes its stored day's basis (`usageLocalDay` set → `local`, else `utc`); a day whose event and row bases differ is `local_and_utc`, and the mixed-basis rule (3.2) applies |
 | `transition: none \| time_zone_change` | set for `usageArchiveTailDay(calendar)` **even with no rows**, and for overlap days |
 | `recordedMinutes`, `estimate`, `mixedIdentity` | ADR-0074 via `recordedUsageDayDetail(rows, eligibleEvents)` |
-| `apps[]` | the Insights child-wide attribution for that date (Decision 4) |
+| `attributedApps[]` | **new, optional**: the Insights child-wide attribution for that date (Decision 4). Distinct from the existing `apps`, which is unchanged. Omitted = not read (W12); present and `[]` = read, no attributed app |
 | `observedAppDetail: attributed \| total_only \| none_observed` | from the reconciled day: any app above 0 / recorded above 0 with no app / neither |
 | `reporting: unknown` | every day, until stored coverage exists (`complete \| partial` need a later ADR) |
 
@@ -65,7 +71,7 @@ Per `series` day:
 `windows` can report per-app time; `ios` (#1046), `macos` and `chromebook` cannot on `main`; any unrecognised
 value makes `pairedAppDetail` `unknown`. Unsupported or unknown never implies full coverage.
 
-**Event eligibility** for both the recorded total and `apps[]` is exactly the Insights filter
+**Event eligibility** for both `recordedMinutes` and `attributedApps[]` is exactly the Insights filter
 (`insightsV2.ts:503–553`): `app_usage` only, `live` skipped, cutover-overlapping events skipped, family-calendar
 events only on stored trend dates. It is extracted into one shared server function so the card and Insights
 cannot diverge.
@@ -101,8 +107,11 @@ Codex's enumeration of the 42 distinct 1–6-day blocks gives 7 / 4 / 31 (778679
    → **no notice**, and the qualified ranking stays. The full iPhone state (W11) appears only when
    `pairedAppDetail == none`, `pairedAppDetailLimit == ios` and the block has no attributed app. Historic rows are
    never attributed to an iPhone.
-7. **Unavailable (W12)** is reserved for missing inputs the card needs: fields absent (older server), the event
-   read or rules read failed, or rules still loading. A rollups-only response is W12, never `none_observed`.
+7. **Unavailable (W12)** is reserved for missing inputs the card needs: a new field omitted (older server or a
+   failed server read; an omitted `attributedApps` is never treated as `[]`), the event read or rules read
+   failed, or rules still loading. A present, empty `attributedApps` is a successful read and follows
+   `observedAppDetail`. The card never falls back to the legacy `apps`; a rollups-only response is W12, never
+   `none_observed`.
 8. **Ties:** minutes, then display name, then package id (never shown), as `insightsV2.ts:762–765`.
 9. **Today card:** ranked by `todayMinutes > 0`; all-zero → the existing `homeRecordedUnavailable`, never "0 min";
    capability and unavailable rules as above.
@@ -146,6 +155,7 @@ French drafts: Neon 7786888623 / 7787228627. Arabic: the Arabic Bureau.
 | "Same attributed apps" as per-device detail (revision 4) | superseded: Insights child-wide attribution (Decision 4) |
 | W13 "missing vs zero shows as W12" and any case treating unknown capability as unavailable | superseded: unknown capability or reporting keeps the qualified ranking; W12 only for missing inputs (3.6, 3.7) |
 | W8 "Before time zone update" chip and "your time zone" | superseded by the neutral, family-zone copy (Decision 5) |
+| The card's per-day map named `apps[]` (revisions 2–5) | superseded: the new map is `attributedApps[]`; the existing `series[].apps` stays as shipped (Decision 1, T37) |
 
 ## Verification plan (tests for the implementation)
 
@@ -168,8 +178,8 @@ shared Insights eligibility and attribution functions:
   `unknown`.
 - **T9:** no `usageLocalStartDay`, `usageCutoverAt` or cutover instant in the response.
 - **T29–T33 reconciled inputs** (Codex 7786719664; rollups → reconciled, recorded / attributed): no rollup +
-  18-min event 0/0 → 18/18; total 40 + same-device event 18 → 40/18; total 40 + app row 18 + same-app event 25 →
-  40/25 (app 25, never 43); total 40 on A + app row 18 on B → 58/18; iPhone-only today with historic Android rows
+  18-min event 0/0 → 18/18 (T29); total 40 + same-device event 18 → 40/18; total 40 + app row 18 + same-app event 25 →
+  40/25 (app 25, never 43; T31); total 40 on A + app row 18 on B → 58/18; iPhone-only today with historic Android rows
   → qualified ranking, no iPhone attribution, W11 suppressed. Eligibility subcases: a `live` event, a
   cutover-overlapping event and a calendar-family event on a non-trend date never make a day `attributed`.
 - **T34–T35 split device** (Codex 7787077713, one date, no totals): A rows Video 40, Music 55 + A event Video 30
@@ -178,11 +188,18 @@ shared Insights eligibility and attribution functions:
 - **T36 multi-day** (Codex 7787320116): Video Sat rows 20 + 20 / event 10, Sun row 10 / event 30 → Video
   40 + 30 = **70**, first, ahead of Music 55; an unrelated Monday app at 150 stays outside the block; equal
   minutes sort by display name, then package id. Each of T29–T36 also equals the Insights list for the same dates.
+- **T37 compatibility** (Codex 7787780403), against the real `buildUsageSeriesReport` + `aggregateRecordedRows`:
+  T29 keeps legacy `minutes` 0 and `apps` `[]` while the new fields carry `recordedMinutes` 18 and
+  `attributedApps` Video 18; T31 keeps legacy `minutes` 40 and `apps` Video 18 while the new fields carry
+  `recordedMinutes` 40 and `attributedApps` Video 25. `totalMinutes`, `archiveOverlaps` and `archiveTail` equal
+  the values at `0ea3ea2433` in both cases, and `UsageDay.fromJson` decodes the same legacy values.
 
 Client (unit tests and the card's frame test):
 
 - **T10:** the block walk for the W1–W5 dates (#1058 7785436457), with the in-progress block excluded.
-- **T11:** no-weekend; schoolDays absent and explicit `[]`; W12 for absent fields, failed reads and loading.
+- **T11:** no-weekend; schoolDays absent and explicit `[]`; W12 for absent fields, failed reads and loading;
+  `attributedApps` omitted → W12, while `attributedApps: []` with `observedAppDetail` `total_only` or
+  `none_observed` → that state, never W12; the legacy `apps` is never used as a fallback.
 - **T12:** the ranking is withheld whenever any block day has a mixed basis or `transition ≠ none`.
 - **T13:** W10 / W11 / generic notice / no notice are driven only by `pairedAppDetail`, `pairedAppDetailLimit`
   and `observedAppDetail`; unknown never reads as iPhone-only, complete or unavailable.
@@ -213,10 +230,12 @@ Static design references (not rendered evidence): osra-security `claude/review-f
 
 ## Consequences
 
-- One endpoint gains additive fields; old clients ignore them, and a new client with an old server shows W12.
+- One endpoint gains additive fields under new names; existing fields and their values are unchanged (T37), old
+  clients ignore the new ones, and a new client with an old server shows W12.
 - The Insights eligibility and attribution code must move into shared functions before the card uses them.
 - `reporting` stays `unknown`; completeness and the measured-zero distinction need stored coverage metadata and
-  a later ADR. `UsageTelemetryWindow` receipts are positive evidence only and expire after 90 days, while
-  rollups keep 365 (`usageModel.ts:81–82`; telemetry windows follow max(RETENTION_DAYS, 30) at `usageModel.ts:1196`).
+  a later ADR. `UsageTelemetryWindow` receipts are positive evidence only. By default they expire after 90 days
+  (max(`RETENTION_DAYS`, 30), `RETENTION_DAYS` default 90; `usageModel.ts:47–50, 1196–1197`), while rollups keep
+  365 by default (`ROLLUP_RETENTION_DAYS`, `usageModel.ts:80–83`). Both are configurable.
 - The card can show a ranking whose attributed sum is below the recorded total; the qualifier says so.
 - Custom rest blocks get new titles ("Day off", "Days off") that need translation in all seven languages.
