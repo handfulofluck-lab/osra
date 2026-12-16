@@ -93,7 +93,15 @@ which makes this a departure (listed below).
   there. The alternative is to drop the unidentified total whenever any identified bucket has
   minutes for *D*, which gives 20 and 40. Summing can double-count if the empty-ID rows are an older
   copy of the same device's minutes. Dropping can undercount a second device that never sent an ID.
-  This needs an explicit decision (departure 5 below).
+  This needs an explicit decision (departure 5 below). Codex checked the case with the calculation
+  in `usageModel.ts:646–665` at `c449c603c9`. Stored totals 25 (empty ID) and 30 (identified) with
+  app rows 15 and 20 give **55 recorded and 35 attributed**. Those rows can describe one device with
+  overlapping records, or two distinct devices, and the reader cannot tell which (#1927 7763356021).
+  On an invented grid of all 3,600 whole-minute pairs from 1 to 60, comparing an unidentified total
+  alone with the first arrival of an identified total, dropping lowered the day in 1,770 cases and
+  summing in none. That describes the grid only, not how often families meet the case. The leaning
+  for this draft is to **sum and mark the date as mixed identity** (see Markers), even when both
+  buckets have totals.
 - **Reversed identity.** An identified `*` 15 with unidentified apps 40 (no `*`) gives **15**: the
   unidentified apps have no total and a total exists, so they stay in the app list only. This cannot
   double-count, but it can undercount a second device without an ID, and the app list (40) then
@@ -107,8 +115,31 @@ called **recorded usage across devices**. It is device time where devices report
 attributed time elsewhere. It is not elapsed time: two devices used in the same hour both count,
 and no deduplication across devices is attempted. Insights reads this one value for every date
 (the trend point, the window total and today's ring), and today gets no special case. No maximum
-over attributed app sums or event sums can raise it. `C(D)` is an **estimate** whenever any
-bucket that contributes to it used attributed time: an R1 fallback, an R1a event, or an R1b excess.
+over attributed app sums or event sums can raise it.
+
+### Markers on a day
+
+`C(D)` can carry two markers. They are independent, and one date can carry both.
+
+- **Estimate.** At least one contributing bucket used attributed time instead of a device total:
+  an R1 fallback, an R1a event, or an R1b excess. The figure may be low or high, because app
+  minutes are not device time.
+- **Mixed identity.** The unidentified bucket contributes its own `*` total, and at least one
+  identified device contributes any minutes for the same date. This applies when both have totals,
+  as well as when the identified device has apps only. The sum may count one device twice
+  through an older empty-ID copy, or it may correctly count two devices. Nothing stored tells
+  them apart. This is a statement about identity, not about app-based measurement, so it is
+  kept apart from **estimate**.
+
+**Where the markers apply.**
+- A date's markers apply to its trend point, to today's ring, and to Home's recorded figure for
+  that date.
+- A window total (a week, or any range) and its daily average carry a marker when at least one
+  of their dates carries it.
+- The app list carries no marker. It is attributed time by definition (R3).
+
+How Parent shows the markers, if at all, is departure 4. Whatever is chosen must not suggest two
+distinct devices, and must not suggest a precise balance against the limit.
 
 ### R3: the window
 
@@ -292,10 +323,16 @@ K31's one conflict, `insights-v2.test.ts:421–471`, was against the earlier tex
    today (R2, R3). This withdraws "A2" from the #1926 comparison: the rollover counterexample shows
    that any maximum over attributed time breaks conservation.
 3. An identified second device's event-only minutes count (R1a: 40 → 70).
-4. Whether Parent marks estimate days. This ADR only records them as estimates.
+4. Whether and how Parent shows the two markers (estimate and mixed identity) on a day, a window
+   and Home. This ADR only records them. It waits for K31's source review of the writers and
+   migration history behind empty-ID totals (#1793 7763319328).
 5. An unidentified total alongside any identified minutes for the date: sum them (75 with an
    identified total, 55 with identified apps only; proposed), or drop the unidentified total (20 and
-   40) (R1b). The second case changes Home from 15 to 55.
+   40) (R1b). The second case changes Home from 15 to 55. Codex leans towards summing with the
+   mixed-identity marker (#1927 7763356021). Neon's comparison (#1927 7763297695) adds that
+   dropping would also need a rule for the unidentified bucket's app rows, or the app list would
+   exceed the day. Not settled until K31's evidence on which writers can still produce an
+   empty-ID total.
 6. On the legacy UTC path, Insights moves from 70 to 55 for a device whose total is smaller than its
    apps, matching Home's fallback (R2).
 7. Home's "time left" line while Home lags Insights (R6). Out of scope here; it needs a UI/UX
