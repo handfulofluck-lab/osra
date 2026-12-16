@@ -9,9 +9,9 @@
 - The pairing-code field is backed by a UIKit text field so the visibly edited text always matches
   the accepted ASCII code in reading order, including the Arabic RTL layout; invalid or overlong
   edits are refused before they appear in the field.
-- No new user-visible copy and no Bureau review required; the iPhone unit tests add thirteen cases
+- No new user-visible copy and no Bureau review required; the iPhone unit tests add fourteen cases
   covering PIN validation, hashing, storage, claim payload, partial typing, deletion, leading zero,
-  mixed supported forms, refused mixed pastes, refused overlong pastes and refused keycap emoji, and the simulator UI
+  mixed supported forms, refused mixed pastes, refused overlong pastes, refused keycap emoji in both pairing code and PIN, and the simulator UI
   regression `PairingCodeFieldTests` checks the visible editing text in English and Arabic, and
   `PinSetupSeededTests` checks Arabic-Indic PIN entries reach both masked fields and the weak/mismatch
   refusals.

@@ -24,7 +24,7 @@ public enum ParentPin {
         let normalized = SupportedDigits.normalize(pin)
         if normalized.count < minLength { return L10n.tr("pin_too_short") }
         if normalized.count > maxLength { return L10n.tr("pin_too_long") }
-        if !normalized.allSatisfy({ ("0"..."9").contains($0) }) { return L10n.tr("pin_not_digits") }
+        if !normalized.unicodeScalars.allSatisfy({ 48...57 ~= $0.value }) { return L10n.tr("pin_not_digits") }
         if Set(normalized).count == 1 { return L10n.tr("pin_same_digit") }
         if weakPins.contains(normalized) { return L10n.tr("pin_weak") }
         return nil

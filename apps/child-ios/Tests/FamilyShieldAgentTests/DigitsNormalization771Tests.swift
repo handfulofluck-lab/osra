@@ -135,4 +135,17 @@ final class DigitsNormalization771Tests: XCTestCase {
         }
         XCTAssertFalse(PairingCodeInput.isValidForSubmit("٢٤٦٨٢" + "1️⃣"))
     }
+
+    func testKeycapPinIsRefusedAsNotDigitsInThePinRule() {
+        let notDigits = ParentPin.validationError("1234x")
+        let keycapPins = ["1️⃣2️⃣3️⃣4️⃣", "12" + "3️⃣" + "4", "٢٤" + "6️⃣" + "8", "0️⃣0️⃣0️⃣0️⃣"]
+        for pin in keycapPins {
+            XCTAssertEqual(ParentPin.validationError(pin), notDigits, "keycap PIN must get pin_not_digits: \(pin)")
+            XCTAssertNotNil(ParentPin.validationError(pin))
+        }
+        // Existing stored ASCII hashes stay valid.
+        let stored = try? XCTUnwrap(ParentPin.hash("2468"))
+        XCTAssertTrue(ParentPin.verify("٢٤٦٨", stored: stored!))
+        XCTAssertFalse(ParentPin.verify("٢٤" + "6️⃣" + "8", stored: stored!))
+    }
 }
