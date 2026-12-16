@@ -256,7 +256,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         onRetry: _refresh,
       );
       body = statusBody(errorBody);
-    } else if (insightsAsync.isLoading) {
+    } else if (insightsAsync.isLoading && !insightsAsync.hasValue) {
       body = insightsMode
           ? _selectorList([_pendingIndicator()])
           : const Center(child: CircularProgressIndicator());
