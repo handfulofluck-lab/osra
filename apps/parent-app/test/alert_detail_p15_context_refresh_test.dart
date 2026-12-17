@@ -1,0 +1,547 @@
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/bounded_refetch.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_api_client.dart';
+
+final _effectsProvider =
+    Provider<RealtimeEffects>((ref) => RealtimeEffects.fromRef(ref));
+
+Alert _alert({
+  required String id,
+  required String childId,
+  required String eventId,
+  String category = 'social_concern',
+  String? latestEventId,
+  List<String>? sourceEventIds,
+}) =>
+    Alert(
+      id: id,
+      childId: childId,
+      deviceId: childId == 'child-1' ? 'dev-1' : 'dev-2',
+      severity: 'warning',
+      category: category,
+      title: category == 'gaming_chat' ? 'Grouped concern' : 'Concerning message',
+      body: '',
+      createdAt: DateTime.utc(2026, 11, 26, 11, 42),
+      metadata: {
+        'app': category == 'gaming_chat' ? 'discord' : 'whatsapp',
+        'contact': category == 'gaming_chat' ? 'Squad' : 'Jay',
+        'concernTypes': [
+          category == 'gaming_chat' ? 'grooming' : 'cyberbullying',
+        ],
+        if (sourceEventIds != null) 'sourceEventIds': sourceEventIds,
+        'primarySocialEventId': eventId,
+        'latestSourceEventId': latestEventId ?? eventId,
+        'socialMessageCount': sourceEventIds?.length ?? 2,
+      },
+    );
+
+Map<String, Object> _updatedAlertPayload({
+  required String alertId,
+  required String childId,
+  required String category,
+  required String eventId,
+  String? latestEventId,
+  List<String>? sourceEventIds,
+  required int beforeCount,
+  required int afterCount,
+}) =>
+    {
+      'type': 'alert',
+      'payload': {
+        'id': alertId,
+        'childId': childId,
+        'category': category,
+        'severity': 'warning',
+        'title': category == 'gaming_chat' ? 'Grouped concern' : 'Concerning message',
+        'body': '',
+        'metadata': {
+          'app': category == 'gaming_chat' ? 'discord' : 'whatsapp',
+          'contact': category == 'gaming_chat' ? 'Squad' : 'Jay',
+          'concernTypes': [
+            category == 'gaming_chat' ? 'grooming' : 'cyberbullying',
+          ],
+          if (sourceEventIds != null) 'sourceEventIds': sourceEventIds,
+          'primarySocialEventId': eventId,
+          'latestSourceEventId': latestEventId ?? eventId,
+          'socialMessageCount': sourceEventIds?.length ?? 2,
+          'contextBeforeCount': beforeCount,
+          'contextAfterCount': afterCount,
+          'contextUpdatedAt': '2026-12-17T00:45:00.000Z',
+        },
+        'createdAt': '2026-11-26T11:42:00.000Z',
+        'updated': true,
+      },
+    };
+
+class _Fixture {
+  late final FakeApiClient api = FakeApiClient({
+    ...standardRoutes(),
+    'GET /v1/alerts': (_) => {
+          'items': <dynamic>[],
+          'total': 0,
+          'page': 1,
+          'limit': 50,
+        },
+    'GET /v1/social/events': (req) {
+      final childId = req.query['childId'] as String?;
+      final eventId = req.query['eventId'] as String?;
+      final eventIds = req.query['eventIds'] as String?;
+      final unrelated = _event(
+        id: 'unrelated-evt',
+        childId: 'child-1',
+        preview: 'Unrelated fixture',
+        createdAt: '2026-11-26T11:40:00Z',
+        contextBefore: const ['Unrelated earlier line'],
+        contextAfter: const ['Unrelated context line'],
+      );
+      if (childId == 'child-1' && eventId == 'ev-1') {
+        return {
+          'items': [
+            _event(
+              id: 'ev-1',
+              childId: 'child-1',
+              preview: 'Flagged excerpt',
+              createdAt: '2026-11-26T11:42:00Z',
+              contextBefore: laterEv1 ? const ['Earlier fixture'] : null,
+              contextAfter: laterEv1 ? const ['Later synthetic line'] : null,
+            ),
+            unrelated,
+          ],
+        };
+      }
+      if (childId == 'child-2' && eventId == 'ev-2') {
+        return {
+          'items': [
+            _event(
+              id: 'ev-2',
+              childId: 'child-2',
+              preview: 'Child two excerpt',
+              createdAt: '2026-11-26T11:41:00Z',
+              contextBefore: laterEv2 ? const ['Child two earlier'] : null,
+              contextAfter: laterEv2 ? const ['Child two later line'] : null,
+            ),
+            unrelated,
+          ],
+        };
+      }
+      if (childId == 'child-1' && eventIds == 'ev-1,ev-2,ev-3') {
+        return {
+          'items': [
+            _event(
+              id: 'ev-1',
+              childId: 'child-1',
+              preview: 'First grouped excerpt',
+              createdAt: '2026-11-26T11:40:00Z',
+            ),
+            _event(
+              id: 'ev-2',
+              childId: 'child-1',
+              preview: 'Second grouped excerpt',
+              createdAt: '2026-11-26T11:41:00Z',
+            ),
+            _event(
+              id: 'ev-3',
+              childId: 'child-1',
+              preview: 'Grouped flagged excerpt',
+              createdAt: '2026-11-26T11:42:00Z',
+              contextBefore: laterEv3 ? const ['Earlier grouped line'] : null,
+              contextAfter: laterEv3 ? const ['Grouped later line'] : null,
+            ),
+            unrelated,
+          ],
+        };
+      }
+      return {'items': [unrelated]};
+    },
+    'POST /v1/alerts/alert-1/ack': (_) {
+      ackCalls++;
+      return {'ok': true};
+    },
+    'POST /v1/alerts/alert-2/ack': (_) {
+      ackCalls++;
+      return {'ok': true};
+    },
+    'POST /v1/alerts/alert-group/ack': (_) {
+      ackCalls++;
+      return {'ok': true};
+    },
+  });
+
+  Map<String, dynamic> _event({
+    required String id,
+    required String childId,
+    required String preview,
+    required String createdAt,
+    List<String>? contextBefore,
+    List<String>? contextAfter,
+  }) =>
+      {
+        'id': id,
+        'childId': childId,
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'severity': 'warning',
+        'concernTypes': ['cyberbullying'],
+        'preview': preview,
+        'createdAt': createdAt,
+        if (contextBefore != null || contextAfter != null) 'flaggedDirection': 'outbound',
+        if (contextBefore != null)
+          'contextBefore': [
+            for (final line in contextBefore) {'text': line, 'direction': 'inbound'},
+          ],
+        if (contextAfter != null)
+          'contextAfter': [
+            for (final line in contextAfter) {'text': line, 'direction': 'outbound'},
+          ],
+      };
+
+  bool laterEv1 = false;
+  bool laterEv2 = false;
+  bool laterEv3 = false;
+  int ackCalls = 0;
+
+  List<Map<String, dynamic>> queries() => [
+        for (final request in api.calls('GET', '/v1/social/events'))
+          Map<String, dynamic>.from(request.query),
+      ];
+
+  List<Map<String, dynamic>> singleQueries(String childId, String eventId) =>
+      queries()
+          .where((q) => q['childId'] == childId && q['eventId'] == eventId)
+          .toList();
+
+  List<Map<String, dynamic>> groupedQueries(String childId, String eventIds) =>
+      queries()
+          .where((q) => q['childId'] == childId && q['eventIds'] == eventIds)
+          .toList();
+}
+
+void _expectExactSingleQuery(
+  Map<String, dynamic> query, {
+  required String childId,
+  required String eventId,
+  required String context,
+}) {
+  expect(query['childId'], childId, reason: '$context childId; query=$query');
+  expect(query['eventId'], eventId, reason: '$context eventId; query=$query');
+  expect(query['limit'], 1, reason: '$context limit; query=$query');
+  expect(query['eventIds'], isNull, reason: '$context eventIds; query=$query');
+}
+
+void _expectExactGroupedQuery(
+  Map<String, dynamic> query, {
+  required String childId,
+  required String eventIds,
+  required int limit,
+  required String context,
+}) {
+  expect(query['childId'], childId, reason: '$context childId; query=$query');
+  expect(query['eventIds'], eventIds,
+      reason: '$context eventIds; query=$query');
+  expect(query['limit'], limit, reason: '$context limit; query=$query');
+  expect(query['eventId'], isNull, reason: '$context eventId; query=$query');
+}
+
+Widget _harness(FakeApiClient api) {
+  return ProviderScope(
+    overrides: [
+      apiClientProvider.overrideWithValue(api),
+      p15AlertDetailEnabledProvider.overrideWithValue(true),
+    ],
+    child: MaterialApp(
+      locale: const Locale('en'),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(body: SizedBox.shrink()),
+    ),
+  );
+}
+
+Future<void> _openDetail(
+  WidgetTester tester,
+  NavigatorState navigator,
+  Alert alert,
+) async {
+  navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => AlertDetailScreen(
+        alertId: alert.id,
+        initialAlert: alert,
+        nowProvider: () => DateTime.utc(2026, 11, 26, 12, 0),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(AlertDetailP15Body), findsOneWidget);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets(
+      '#1948 P-15 open detail: metadata-only updated alert refreshes scoped context',
+      (tester) async {
+    final fixture = _Fixture();
+    final alert = _alert(id: 'alert-1', childId: 'child-1', eventId: 'ev-1');
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, alert);
+    final initialQueries = fixture.singleQueries('child-1', 'ev-1');
+    expect(initialQueries.length, 1,
+        reason: 'initial exact P-15 single-event read; queries=${fixture.queries()}');
+    _expectExactSingleQuery(initialQueries.single,
+        childId: 'child-1', eventId: 'ev-1', context: 'initial open');
+    expect(find.text('Later synthetic line'), findsNothing);
+    expect(find.text('Earlier fixture'), findsNothing);
+    expect(find.text('Unrelated context line'), findsNothing);
+
+    fixture.laterEv1 = true;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-1',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-1',
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    final afterQueries = fixture.queries();
+    expect(afterQueries.length, 2,
+        reason: 'metadata-only matching social update must add one scoped read; '
+            'queries=$afterQueries');
+    _expectExactSingleQuery(fixture.singleQueries('child-1', 'ev-1').last,
+        childId: 'child-1', eventId: 'ev-1', context: 'after updated frame');
+    expect(find.text('Later synthetic line'), findsOneWidget);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Unrelated context line'), findsNothing);
+    expect(find.text('Unrelated fixture'), findsNothing);
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(find.byKey(const ValueKey('p15AlertDetailScroll')), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pump(kAlertRefetchDelay);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '#1948 P-15 no-frame control: pop for disposal and reopen fetches updated context under same scope',
+      (tester) async {
+    final fixture = _Fixture();
+    final alert = _alert(id: 'alert-1', childId: 'child-1', eventId: 'ev-1');
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, alert);
+    final initialQueries = fixture.singleQueries('child-1', 'ev-1');
+    expect(initialQueries.length, 1);
+    _expectExactSingleQuery(initialQueries.single,
+        childId: 'child-1', eventId: 'ev-1', context: 'control initial open');
+    expect(find.text('Later synthetic line'), findsNothing);
+
+    fixture.laterEv1 = true;
+    await tester.tap(find.byType(BackButtonIcon));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(AlertDetailScreen), findsNothing);
+    expect(fixture.queries().length, 1,
+        reason: 'popping detail alone must not issue a social read');
+
+    await _openDetail(tester, navigator, alert);
+    final reopenedContainer = ProviderScope.containerOf(
+      tester.element(find.byType(AlertDetailP15Body)),
+    );
+    final reopenedQueries = fixture.singleQueries('child-1', 'ev-1');
+    expect(identical(container, reopenedContainer), isTrue,
+        reason: 'same ProviderScope must be reused; no full app restart');
+    expect(reopenedQueries.length, 2,
+        reason: 'reopening after disposal must perform one new scoped read; '
+            'queries=${fixture.queries()}');
+    _expectExactSingleQuery(reopenedQueries.last,
+        childId: 'child-1', eventId: 'ev-1', context: 'control reopen');
+    expect(find.text('Later synthetic line'), findsOneWidget);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Unrelated context line'), findsNothing);
+    expect(find.text('Unrelated fixture'), findsNothing);
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      '#1948 P-15 matching update refreshes only the matching child; unrelated child/category do not read',
+      (tester) async {
+    final fixture = _Fixture();
+    final alert1 = _alert(id: 'alert-1', childId: 'child-1', eventId: 'ev-1');
+    final alert2 = _alert(id: 'alert-2', childId: 'child-2', eventId: 'ev-2');
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, alert1);
+    await _openDetail(tester, navigator, alert2);
+    final child1Initial = fixture.singleQueries('child-1', 'ev-1');
+    final child2Initial = fixture.singleQueries('child-2', 'ev-2');
+    expect(child1Initial.length, 1);
+    expect(child2Initial.length, 1);
+    _expectExactSingleQuery(child1Initial.single,
+        childId: 'child-1', eventId: 'ev-1', context: 'two-child initial child-1');
+    _expectExactSingleQuery(child2Initial.single,
+        childId: 'child-2', eventId: 'ev-2', context: 'two-child initial child-2');
+
+    fixture.laterEv1 = true;
+    // Unrelated category for the same child must not trigger either detail read.
+    applyRealtimeMessage(container.read(_effectsProvider), {
+      'type': 'alert',
+      'payload': {
+        'id': 'alert-1',
+        'childId': 'child-1',
+        'category': 'sos',
+        'severity': 'critical',
+        'updated': true,
+      },
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(fixture.singleQueries('child-1', 'ev-1').length, 1,
+        reason: 'unrelated category must not refresh matching child detail; '
+            'queries=${fixture.queries()}');
+    expect(fixture.singleQueries('child-2', 'ev-2').length, 1,
+        reason: 'unrelated category must not refresh unrelated child detail');
+
+    // Matching social update for child-1 refreshes child-1 only.
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-1',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-1',
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    final child1After = fixture.singleQueries('child-1', 'ev-1');
+    final child2After = fixture.singleQueries('child-2', 'ev-2');
+    expect(child1After.length, 2,
+        reason: 'matching child-1 detail must add one scoped read; '
+            'queries=${fixture.queries()}');
+    _expectExactSingleQuery(child1After.last,
+        childId: 'child-1', eventId: 'ev-1', context: 'matching child-1 update');
+    expect(child2After.length, 1,
+        reason: 'unrelated child-2 detail must not be refetched; '
+            'queries=${fixture.queries()}');
+    _expectExactSingleQuery(child2After.single,
+        childId: 'child-2', eventId: 'ev-2', context: 'unrelated child-2');
+    expect(fixture.queries().length, 3,
+        reason: 'only the three expected scoped reads; queries=${fixture.queries()}');
+
+    await tester.tap(find.byType(BackButtonIcon));
+    await tester.pumpAndSettle();
+    expect(find.text('Later synthetic line'), findsOneWidget);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Unrelated context line'), findsNothing);
+    expect(find.text('Unrelated fixture'), findsNothing);
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pump(kAlertRefetchDelay);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '#1948 P-15 matching gaming update refreshes exact grouped multi-ID query',
+      (tester) async {
+    final fixture = _Fixture();
+    const eventIds = 'ev-1,ev-2,ev-3';
+    final groupedAlert = _alert(
+      id: 'alert-group',
+      childId: 'child-1',
+      eventId: 'ev-1',
+      latestEventId: 'ev-3',
+      sourceEventIds: const ['ev-1', 'ev-2', 'ev-3'],
+      category: 'gaming_chat',
+    );
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, groupedAlert);
+    final initialQueries = fixture.groupedQueries('child-1', eventIds);
+    expect(initialQueries.length, 1,
+        reason: 'initial grouped read; queries=${fixture.queries()}');
+    _expectExactGroupedQuery(initialQueries.single,
+        childId: 'child-1', eventIds: eventIds, limit: 3, context: 'grouped initial');
+    expect(find.text('Grouped later line'), findsNothing);
+    expect(find.text('Grouped flagged excerpt'), findsOneWidget);
+
+    fixture.laterEv3 = true;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-group',
+        childId: 'child-1',
+        category: 'gaming_chat',
+        eventId: 'ev-1',
+        latestEventId: 'ev-3',
+        sourceEventIds: const ['ev-1', 'ev-2', 'ev-3'],
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    final afterQueries = fixture.groupedQueries('child-1', eventIds);
+    expect(afterQueries.length, 2,
+        reason: 'matching gaming update must add one exact grouped read; '
+            'queries=${fixture.queries()}');
+    _expectExactGroupedQuery(afterQueries.last,
+        childId: 'child-1',
+        eventIds: eventIds,
+        limit: 3,
+        context: 'grouped after gaming update');
+    expect(find.text('Grouped later line'), findsOneWidget);
+    expect(find.text('Earlier grouped line'), findsOneWidget);
+    expect(find.text('Grouped flagged excerpt'), findsOneWidget);
+    expect(find.text('Unrelated context line'), findsNothing);
+    expect(find.text('Unrelated fixture'), findsNothing);
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(find.byKey(const ValueKey('p15AlertDetailScroll')), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pump(kAlertRefetchDelay);
+    await tester.pumpAndSettle();
+  });
+}
