@@ -125,6 +125,15 @@ compatibility moves first and the engine second:
   the only engine SHA. An operator rollback of the API is a deployment and goes through the pre-deploy gate step,
   which refuses {A, B} while any engine on C still runs. Deploy tooling and runbooks never revert the API before
   the engines on C have drained (#1965 7815728310).
+- The gate step is **serialized across both services**. A check of a snapshot alone is not enough: an engine
+  rollout to C and an API rollback to {A, B} can each pass a check of the same starting state (API {B, C}, only
+  B running), and Codex's offline model of the six orderings found four incompatible schedules that way
+  (#1965 7815849850). So the gate takes one lock for the API and engine pair, then reads the pair as the running
+  tasks **plus every change ECS has accepted but not finished**: each service's in-progress deployment,
+  including a new task definition whose first task is still pending. It checks the request against that state
+  and records the request as the pair's in-flight change. The lock is held until that deployment reaches a
+  steady state or has been rolled back. A second request for either service waits or is refused while the
+  first is changing the pair. Once it holds the lock, it checks again against the state the first change left.
 
 The release record is one tuple: archive, manifest, serving configuration and thresholds change together and
 roll back together. A production task without a manifest for every route never becomes ready.
@@ -338,8 +347,12 @@ control id, outcome, tag and SHA, never the text.
   - D2: digest mismatch; missing manifest or tokenizer digest; mutable archive key; API and engine
     serving-config SHA mismatch; every API/engine pair that can coexist during first deployment, update B to C
     and rollback C to B raises no `identity_mismatch`; an unrelated SHA D is refused; a result is checked against
-    the serving identity it carries, so a stale or different replica's readiness cannot vouch for it; the CI
-    check refuses an engine C while an API accepting only {A, B} is still running.
+    the serving identity it carries, so a stale or different replica's readiness cannot vouch for it; the
+    pre-deploy gate step refuses an engine C while an API accepting only {A, B} is still running. With a
+    synthetic scheduler, starting at API {B, C} with only B running, an engine rollout to C and an operator API
+    rollback to {A, B} are requested together in all six orderings of checks and starts. The serialized gate must
+    admit no incompatible schedule, including when the first change is accepted but its first new task is still
+    pending, and a snapshot-only gate must fail the test (#1965 7815849850).
   - D2a: `inferred`, `degraded` and `skipped` on both API paths, including "model said safe, keywords
     flagged" as `inferred` with `path: rules`; one test per skip reason (no consent, opt-out, quota refusal,
     feature off) asserting zero model invocations and zero fallback warnings; no status line contains text,
@@ -389,6 +402,6 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
   Codex's design review on #1965 (7806084500, 7806589916, 7808413561) and Antigravity's check on #1965
-  (7806131112, 7815728310).
+  (7806131112, 7815728310), and Codex's schedule check (7815849850).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
