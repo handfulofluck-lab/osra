@@ -155,11 +155,22 @@ This is a **startup** failure, and it blocks the rollout. It is separate from D4
    production pins. It verifies every digest, preloads every route **listed in the release record**, and runs the
    **model-dependent control** for each of them (D5). A language with no approved release (ADR-0042 D7) is not
    in the record, so it cannot fail readiness for the languages that are.
-3. **Readiness:** a new `/health/ready` answers 503 until step 2 passes for every route in the record, and also
-   when the record lists no route. The container health check uses it. `/health` is liveness. It fails only when
-   the process can no longer serve a route in the record: its loaded model state for that route is gone, or the
-   background D5 control (D4, *Recover*) has failed a bounded number of times in a row. A single slow or failed
-   call never fails liveness. The bound is set in the implementation review.
+3. **Readiness and liveness:** a new `/health/ready` answers 503 until step 2 passes for every route in the
+   record, and also when the record lists no route. The container health check (and any load balancer check)
+   uses it. `/health` is liveness. It fails only when the process can no longer serve a route in the record: its
+   loaded model state for that route is gone, or the background D5 control (D4, *Recover*) has failed a bounded
+   number of times in a row. A single slow or failed call never fails liveness. The bound is set in the
+   implementation review.
+
+   **Invariant:** `/health/ready` answers 200 only while step 2 has passed **and** liveness holds now. It is
+   computed on each request from the same state as `/health`, never cached from startup. So, after warm-up:
+   - a single timeout or failed call leaves both endpoints at 200;
+   - terminal loss of a route's model state, or an exhausted run of failed background controls, fails
+     `/health/ready` as well as `/health`. The configured check then fails, and ECS replaces the task.
+
+   Without this, readiness held at its startup result would leave the configured check green while liveness had
+   failed. Codex's offline model of 16 states found five such combinations; requiring both conditions removes all
+   five and keeps a single timeout healthy (#1965 7808413561).
 4. **Outcome:** any failure means the new task never becomes ready. The ECS deployment circuit breaker rolls back
    to the previous task definition, which still serves the previously approved release. Nothing is labelled
    degraded here, because the old release keeps answering. **Exception (D6):** when there is no previously
@@ -197,7 +208,8 @@ inference error, a timeout, a lost model, or the engine being unreachable from t
   wait for real traffic. Clearing emits one content-free recovery record (route, tag, SHA, time) and resets a
   per-route degraded gauge, so recovery is visible without waiting for an alarm period to lapse.
 - Runtime degradation does not by itself fail `/health/ready`, so one slow call cannot drain every task. A
-  process whose model is gone for good fails liveness under D3 step 3, and ECS replaces it.
+  process whose model is gone for good, or whose background controls are exhausted, fails liveness **and**
+  `/health/ready` under the D3 step 3 invariant, so the configured check fails and ECS replaces the task.
 
 ### D5. The positive control must fail on rules alone
 
@@ -327,8 +339,10 @@ control id, outcome, tag and SHA, never the text.
     contact or user ids.
   - D1: the deployed outbound allow-list for the API and the engine, read from the network configuration.
   - D3: missing pin; preload failure; failed control. Each must keep `/health/ready` at 503. An empty record
-    keeps it at 503. A language absent from the record does not. Liveness stays up on one timeout and fails
-    after the bounded run of failed background controls.
+    keeps it at 503. A language absent from the record does not. After warm-up, one timeout leaves both
+    `/health` and `/health/ready` at 200. Terminal loss of a route's model state, and the bounded run of failed
+    background controls, each fail both endpoints. A stale-200 test passes startup, then forces each of those two
+    states, and fails if `/health/ready` (the configured check) still answers 200.
   - D4: engine `path: "rules"` and timeout each log the fallback warning and set `degraded: true`; a successful
     inference clears the flag.
   - D5: rules alone fail every control set; the paired control gives different `aiStatus` on both API paths.
@@ -343,7 +357,7 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 | 1. No external inference (D1) | No Bedrock or provider client; `hybrid_second_look` refused | Same |
 | 2. Identity and intended service (D2) | `inferred` carries the pinned tag@sha; each result's serving-config SHA is in the API's accepted set | Same, through `analyzeContentCapture` |
 | 3. Model-dependent control (D5) | Positive, model negative and plain negative per language; rules alone fail; paired control differs | Same per context (`search`, `web`) |
-| 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control; at runtime `degraded` with reason, warned, counted, cleared by the next inference; the local keyword verdict still applies | Same status and warning, which the content path lacks today; search and YouTube keep the local search check, while site assessment has no local verdict (D4 table) |
+| 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control, and on terminal loss or exhausted background controls (no stale 200); at runtime `degraded` with reason, warned, counted, cleared by the next inference; the local keyword verdict still applies | Same status and warning, which the content path lacks today; search and YouTube keep the local search check, while site assessment has no local verdict (D4 table) |
 | 4. Opt-outs kept distinct (D2a) | `skipped` with its reason; not counted as degraded | Same, for consent, quota and feature-off cases |
 | 5. Rollback (D6) | Bad candidate rejected, previous tuple keeps serving; with no previous approved release, the route stays degraded with no external call | Same |
 
@@ -363,6 +377,7 @@ Each cell is a check that the implementation PRs must show, with synthetic input
   `infra/terraform/base/production_guard.tf:15-18`.
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
-  Codex's design review on #1965 (7806084500, 7806589916) and Antigravity's check on #1965 (7806131112).
+  Codex's design review on #1965 (7806084500, 7806589916, 7808413561) and Antigravity's check on #1965
+  (7806131112).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
