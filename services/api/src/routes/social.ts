@@ -913,7 +913,7 @@ export async function socialRoutes(app: FastifyInstance) {
         ...(q.app ? { app: q.app } : {}),
         ...(q.severity ? { severity: q.severity } : {}),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: q.limit,
       include: { feedback: { orderBy: { lastChangedAt: "desc" }, include: { parent: { select: { displayName: true } } } } },
     });
