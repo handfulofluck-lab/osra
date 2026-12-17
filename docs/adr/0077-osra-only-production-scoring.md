@@ -102,15 +102,22 @@ Each production release names exactly what it serves in a **release record**, co
 - the serving configuration's SHA-256;
 - the approval references (independent verification, Bureau and security reviews, release authorization).
 
-The engine reports `model_version` as `osra-own-<tag>@<sha256>` and returns the serving-config SHA on readiness.
-The API carries the expected serving-config SHAs in its own task definition and compares them with the engine's
-readiness answer. A mismatch means the API is not talking to the intended service: the API treats every result as
-degraded (D4) and alarms. A rolling update must not cause that alarm by itself, so:
-- the API accepts exactly two SHAs: the one in the release record being deployed and the one in the previously
-  approved record. No other value is accepted;
-- the engine is deployed first and the API second. The next release drops the older SHA;
-- before deploy, `check-production-taskdef.mjs` refuses an API task definition whose accepted SHAs do not include
-  the SHA in the engine task definition being deployed with it.
+The engine reports `model_version` as `osra-own-<tag>@<sha256>` and the serving-config SHA **on every inference
+result**, not only on readiness. The API carries the accepted serving-config SHAs in its own task definition and
+checks each result against them, so one replica's readiness never vouches for another replica's answer. A result
+outside the accepted set means the API is not talking to the intended service: the API treats it as degraded
+(`identity_mismatch`, D4) and alarms. A rolling update must not cause that alarm by itself, so the API's
+compatibility moves first and the engine second:
+- **First deployment:** the API accepts the single approved SHA.
+- **Update from B to C** (previous approved A, active B): (1) deploy the API accepting exactly {B, C}, with the
+  engines still on B; (2) wait until every old API task (accepting {A, B}) has drained; (3) roll the engines from
+  B to C. At every moment, each running API accepts the SHA of each running engine.
+- **Rollback from C to B:** the reverse. Roll the engines from C to B while the APIs accept {B, C}, wait until no
+  engine on C remains, then restore the API accepting {A, B}.
+- Any other SHA, such as an unrelated D, is refused.
+- Before deploy, `check-production-taskdef.mjs` checks the pair against what is running, not only the two
+  candidate task definitions. It refuses an engine task definition unless every API task still running accepts
+  its SHA, and an API task definition unless it accepts the SHA of every engine task still running.
 
 The release record is one tuple: archive, manifest, serving configuration and thresholds change together and
 roll back together. A production task without a manifest for every route never becomes ready.
@@ -224,11 +231,10 @@ control id, outcome, tag and SHA, never the text.
 ### D6. Rollback and updates
 
 - **Rollback** means redeploying the previous task definition, which pins the previously approved release
-  record as one tuple, fetched from its immutable location. If no approved OSRA release exists for a route, that
-  route is not in the serving record, and the API keeps it on the rules floor, `degraded` and alarmed (D4). If a
-  candidate fails readiness and no earlier task definition exists at all, readiness stays 503 and every route is
-  degraded.
-  It never falls back to an external model.
+  record as one tuple, fetched from its immutable location. Engines and APIs roll back in the order D2 sets. If
+  no approved OSRA release exists for a route, that route is not in the serving record, and the API keeps it on
+  the rules floor, `degraded` and alarmed (D4). If a candidate fails readiness and no earlier task definition
+  exists at all, readiness stays 503 and every route is degraded. It never falls back to an external model.
 - Two rollback tests:
   - a bad candidate is rejected at readiness, and the previous approved release keeps serving;
   - with no previous approved release, readiness stays 503, the API answers `degraded` with the alarm active,
@@ -253,9 +259,10 @@ control id, outcome, tag and SHA, never the text.
   processor; it adds none.
 - No message text in logs, traces or metrics (ADR-0033 Decision 4).
 - ADR-0006 storage, as it applies to each data type. The policy for social messages is that safe text is
-  dropped and a flagged snippet is encrypted into the vault. Searches differ in current behaviour: every search
-  is kept encrypted at `info` so the parent sees what was searched (`content.ts:310-317`, #1305 item 4). This
-  ADR changes neither.
+  dropped and a flagged snippet is encrypted into the vault. Searches differ in current behaviour: both branches
+  encrypt the query preview. An unflagged search is stored at `info` so the parent sees what was searched
+  (`content.ts:309-317`, #1305 item 4), and a flagged search is stored at the verdict's severity
+  (`content.ts:335-343`). This ADR changes neither.
 - The rules are the visible floor when the model cannot answer (ADR-0033 Decision 5), now labelled as degraded.
 - Consent, the `thirdPartySharing` question, approval by Karim, and cost ceilings remain Karim's decisions.
 - DeepSeek's own API stays evaluation-only on synthetic text (ADR-0033 Decision 7).
@@ -310,8 +317,10 @@ control id, outcome, tag and SHA, never the text.
   - D1: Bedrock or provider client in production scope; hybrid language in production serving configuration;
     `hybrid_second_look` answer accepted in production.
   - D2: digest mismatch; missing manifest or tokenizer digest; mutable archive key; API and engine
-    serving-config SHA mismatch; a rolling update between two approved releases raises no `identity_mismatch`,
-    and a third SHA is refused; CI refuses an API task whose accepted SHAs omit the engine's.
+    serving-config SHA mismatch; every API/engine pair that can coexist during first deployment, update B to C
+    and rollback C to B raises no `identity_mismatch`; an unrelated SHA D is refused; a result is checked against
+    the serving identity it carries, so a stale or different replica's readiness cannot vouch for it; the CI
+    check refuses an engine C while an API accepting only {A, B} is still running.
   - D2a: `inferred`, `degraded` and `skipped` on both API paths, including "model said safe, keywords
     flagged" as `inferred` with `path: rules`; one test per skip reason (no consent, opt-out, quota refusal,
     feature off) asserting zero model invocations and zero fallback warnings; no status line contains text,
@@ -332,7 +341,7 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 | #1963 criterion | Social scan (`/v1/social/scan`) | Content path (search, YouTube, site assessment) |
 |---|---|---|
 | 1. No external inference (D1) | No Bedrock or provider client; `hybrid_second_look` refused | Same |
-| 2. Identity and intended service (D2) | `inferred` carries the pinned tag@sha; serving-config SHA matches the API's expected value | Same, through `analyzeContentCapture` |
+| 2. Identity and intended service (D2) | `inferred` carries the pinned tag@sha; each result's serving-config SHA is in the API's accepted set | Same, through `analyzeContentCapture` |
 | 3. Model-dependent control (D5) | Positive, model negative and plain negative per language; rules alone fail; paired control differs | Same per context (`search`, `web`) |
 | 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control; at runtime `degraded` with reason, warned, counted, cleared by the next inference; the local keyword verdict still applies | Same status and warning, which the content path lacks today; search and YouTube keep the local search check, while site assessment has no local verdict (D4 table) |
 | 4. Opt-outs kept distinct (D2a) | `skipped` with its reason; not counted as degraded | Same, for consent, quota and feature-off cases |
@@ -345,7 +354,7 @@ Each cell is a check that the implementation PRs must show, with synthetic input
   Codex's offline controls: [#1793 7805604132](https://github.com/handfulofluck-lab/osra/issues/1793#issuecomment-7805604132).
 - Repository at `e2b126fb70`: `services/api/src/routes/social.ts:90,188-189,401-404`;
   `services/api/src/routes/social.ts:164-176,380-394,434,452,556`; `services/api/src/lib/contentAnalysis.ts:51-72`;
-  `services/api/src/routes/content.ts:295,310-317,446`; `services/api/src/lib/suggestiveSite.ts:102-126`;
+  `services/api/src/routes/content.ts:295,309-317,335-343,446`; `services/api/src/lib/suggestiveSite.ts:102-126`;
   `services/ai-engine/model.py:154,218,227,247-285`; `services/ai-engine/app.py:11,33,35-37`;
   `services/ai-engine/own_model_service.py:55-62,566-569,620,663,758-761,805-806`;
   `services/ai-engine/staging_qa.py:91`; `scripts/check-production-taskdef.mjs:138`;
@@ -354,6 +363,6 @@ Each cell is a check that the implementation PRs must show, with synthetic input
   `infra/terraform/base/production_guard.tf:15-18`.
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
-  Codex's design review on #1965 (7806084500) and Antigravity's check on #1965 (7806131112).
+  Codex's design review on #1965 (7806084500, 7806589916) and Antigravity's check on #1965 (7806131112).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
