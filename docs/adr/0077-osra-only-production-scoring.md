@@ -39,8 +39,9 @@ traffic, and no external model substitution. Bedrock may be used only for pre-la
   archive and serving-config digests and fails closed. Its warm-up and health route are wired only for
   `OSRA_DEPLOYMENT_SCOPE=staging` (:758-761, :805-806).
 - **Two API paths call the engine.** Social messages go through `POST /v1/social/scan`
-  (`social.ts:556`, single captures and batches of six). Search, YouTube and site assessment go through
-  `analyzeContentCapture` (`lib/contentAnalysis.ts:51-72`), called from `routes/content.ts:295,446` and
+  (`social.ts:556`, single captures and batches of up to six, `social.ts:54-56,566-571`). Search, YouTube and
+  site assessment go through `analyzeContentCapture` (`lib/contentAnalysis.ts:124-155`, which calls
+  `analyzeContentWithAi` at :51-72), called from `routes/content.ts:295,446` and
   `lib/suggestiveSite.ts:114`. The content path reads only `flagged`, `severity` and `categories`, and it has no
   fallback warning at all. Codex's stub-transport check found identical outputs for matched pairs that
   differed only in the reported path and model version (#1963 7805851087).
@@ -53,7 +54,8 @@ traffic, and no external model substitution. Bedrock may be used only for pre-la
   (`:566-569`, `:663`). Staging archives are fetched from mutable keys such as `own-model/<slot>.tar.gz`
   (`infra/terraform/env/staging_model_archives.tf:20-21,68`). An overwritten key would make an older pinned
   digest unfetchable.
-- The staging hybrid path (`hybrid_second_look`, `staging_qa.py:91`) calls Bedrock. It is a valid `path` value
+- The staging hybrid path (`hybrid_second_look`) calls Bedrock: `staging_qa.py:91` is the language predicate,
+  `:306-313` the conditional dispatch and `:217` the call itself. `hybrid_second_look` is a valid `path` value
   in the engine and the API (`app.py:33`, `social.ts:90`).
 - A production Terraform precondition already refuses the Bedrock evaluation role
   (`infra/terraform/base/production_guard.tf:15-18`).
@@ -391,17 +393,18 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 - Source trace: [#1605 7805418936](https://github.com/handfulofluck-lab/osra/issues/1605#issuecomment-7805418936).
   Codex's offline controls: [#1793 7805604132](https://github.com/handfulofluck-lab/osra/issues/1793#issuecomment-7805604132).
 - Repository at `e2b126fb70`: `services/api/src/routes/social.ts:90,188-189,401-404`;
-  `services/api/src/routes/social.ts:164-176,380-394,434,452,556`; `services/api/src/lib/contentAnalysis.ts:51-72`;
+  `services/api/src/routes/social.ts:54-56,164-176,380-394,434,452,556,566-571`;
+  `services/api/src/lib/contentAnalysis.ts:51-72,124-155`;
   `services/api/src/routes/content.ts:295,309-317,335-343,446`; `services/api/src/lib/suggestiveSite.ts:102-126`;
   `services/ai-engine/model.py:154,218,227,247-285`; `services/ai-engine/app.py:11,33,35-37`;
   `services/ai-engine/own_model_service.py:55-62,566-569,620,663,758-761,805-806`;
-  `services/ai-engine/staging_qa.py:91`; `scripts/check-production-taskdef.mjs:138`;
+  `services/ai-engine/staging_qa.py:91,217,306-313`; `scripts/check-production-taskdef.mjs:138`;
   `infra/terraform/env/loadtest.tf:59`; `infra/terraform/env/staging_model_archives.tf:20-21,68`;
   `infra/terraform/env/staging_qa_analyzer.tf:264`;
   `infra/terraform/base/production_guard.tf:15-18`.
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
-  Codex's design review on #1965 (7806084500, 7806589916, 7808413561) and Antigravity's check on #1965
+  Codex's design review on #1965 (7806084500, 7806589916, 7808413561, 7816498231) and Antigravity's check on #1965
   (7806131112, 7815728310), and Codex's schedule check (7815849850).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
