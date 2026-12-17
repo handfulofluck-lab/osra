@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../providers/world_class_provider.dart';
@@ -16,6 +19,7 @@ import '../../widgets/error_retry_view.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
 import '../social/social_screen.dart' show CallsSmsSection;
+import 'family_calendar.dart';
 import 'insights_v2_view.dart';
 
 /// Feature #4 + Insights v2 (#1305 item 14): per-child activity & insights
@@ -30,17 +34,82 @@ class ReportsScreen extends ConsumerStatefulWidget {
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+class _ReportsScreenState extends ConsumerState<ReportsScreen>
+    with WidgetsBindingObserver {
   int _days = 7;
   bool _insightsAvailable = false;
   final _scrollController = ScrollController();
   final _callsAndTextsController = ExpansibleController();
+  Timer? _midnightTimer;
+  Family? _family;
+  String? _lastSeenDayKey;
+  String? _scheduledKey;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
     _callsAndTextsController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _onFamilyDayBoundary();
+  }
+
+  void _ensureMidnightTimer(Family? family) {
+    _family = family;
+    if (family == null || !mounted) return;
+    final now = ref.read(clockProvider)();
+    final dayKey = FamilyCalendar.dayKeyAt(now, family);
+    final scheduleKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
+    _lastSeenDayKey ??= dayKey;
+    if (_scheduledKey == scheduleKey && _midnightTimer != null) return;
+    _scheduledKey = scheduleKey;
+    _scheduleNextMidnight(now, family);
+  }
+
+  void _scheduleNextMidnight(DateTime now, Family? family) {
+    _midnightTimer?.cancel();
+    if (family == null || !mounted) {
+      _midnightTimer = null;
+      return;
+    }
+    var delay =
+        FamilyCalendar.nextMidnightAfter(now, family).difference(now.toUtc());
+    if (delay <= Duration.zero) delay = const Duration(milliseconds: 100);
+    _midnightTimer = Timer(delay, _onFamilyDayBoundary);
+  }
+
+  void _onFamilyDayBoundary() {
+    _midnightTimer?.cancel();
+    _midnightTimer = null;
+    if (!mounted) return;
+    final family = _family;
+    if (family == null) return;
+    final now = ref.read(clockProvider)();
+    final dayKey = FamilyCalendar.dayKeyAt(now, family);
+    _scheduledKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
+    if (_lastSeenDayKey != null && dayKey != _lastSeenDayKey) {
+      _lastSeenDayKey = dayKey;
+      ref.invalidate(
+        childInsightsProvider((childId: widget.childId, days: _days)),
+      );
+      ref.invalidate(
+        reportSummaryProvider((childId: widget.childId, days: _days)),
+      );
+    } else {
+      _lastSeenDayKey ??= dayKey;
+    }
+    _scheduleNextMidnight(now, family);
   }
 
   void _refresh() {
@@ -118,6 +187,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final l10n = context.l10n;
     final familyAsync = ref.watch(familyProvider);
     final overview = familyAsync.valueOrNull;
+    _ensureMidnightTimer(overview?.family);
     final deviceKnown = overview != null;
     final familyFailed = !deviceKnown && familyAsync.hasError;
     final familyPending = !deviceKnown && !familyFailed;
