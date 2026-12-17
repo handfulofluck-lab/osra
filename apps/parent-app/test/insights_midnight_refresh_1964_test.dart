@@ -130,6 +130,7 @@ Future<void> _pumpReports(
   required String timezone,
   String childId = 'child-1',
   ValueNotifier<String>? childNotifier,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = const Size(412, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -163,7 +164,11 @@ Future<void> _pumpReports(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> _unmount(WidgetTester tester) async {
@@ -588,4 +593,119 @@ void main() {
       await _unmount(tester);
     });
   }
+
+  testWidgets(
+      '#1964 delayed first family response crossing family midnight refreshes once to finite zero-usage day',
+      (tester) async {
+    var requests = 0;
+    final familyPending = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => FakeDeferred(familyPending.future),
+      'GET /v1/reports/insights': (req) {
+        requests++;
+        return requests == 1
+            ? _grantPayload(lastDay: '2026-12-16')
+            : _finitePayload(lastDay: '2026-12-17');
+      },
+    });
+    var now = DateTime.utc(2026, 12, 16, 19, 59, 57); // 23:59:57 Dubai.
+    await _pumpReports(
+      tester,
+      api: api,
+      now: () => now,
+      timezone: 'Asia/Dubai',
+      settle: false,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(requests, 1);
+
+    now = now.add(const Duration(seconds: 5)); // 00:00:02 Dubai 17 Dec.
+    await tester.pump(const Duration(seconds: 5));
+    familyPending.complete(_familyWithTimezone('Asia/Dubai'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(requests, 2,
+        reason:
+            'first family response after midnight must refresh the earlier-day grant');
+    expect(find.text('Limit 2 h'), findsOneWidget);
+    expect(find.textContaining('24 h'), findsNothing);
+    expect(find.text('No limit today'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets(
+      '#1964 delayed first family response after one second (same day) does not refresh',
+      (tester) async {
+    var requests = 0;
+    final familyPending = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => FakeDeferred(familyPending.future),
+      'GET /v1/reports/insights': (req) {
+        requests++;
+        return requests == 1
+            ? _grantPayload(lastDay: '2026-12-16')
+            : _finitePayload(lastDay: '2026-12-17');
+      },
+    });
+    var now = DateTime.utc(2026, 12, 16, 19, 59, 57); // 23:59:57 Dubai.
+    await _pumpReports(
+      tester,
+      api: api,
+      now: () => now,
+      timezone: 'Asia/Dubai',
+      settle: false,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(requests, 1);
+
+    now = now.add(const Duration(seconds: 1)); // 23:59:58 Dubai, same day.
+    await tester.pump(const Duration(seconds: 1));
+    familyPending.complete(_familyWithTimezone('Asia/Dubai'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(requests, 1,
+        reason: 'same-day first family response must not refetch Insights');
+    expect(find.text('Limit 2 h'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets(
+      '#1964 immediate family response crossing five-second family midnight refreshes once',
+      (tester) async {
+    var requests = 0;
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: _familyWithTimezone('Asia/Dubai')),
+      'GET /v1/reports/insights': (req) {
+        requests++;
+        return requests == 1
+            ? _grantPayload(lastDay: '2026-12-16')
+            : _finitePayload(lastDay: '2026-12-17');
+      },
+    });
+    var now = DateTime.utc(2026, 12, 16, 19, 59, 57); // 23:59:57 Dubai.
+    await _pumpReports(
+      tester,
+      api: api,
+      now: () => now,
+      timezone: 'Asia/Dubai',
+    );
+    expect(requests, 1);
+
+    now = now.add(const Duration(seconds: 5)); // 00:00:02 Dubai 17 Dec.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(requests, 2);
+    expect(find.text('Limit 2 h'), findsOneWidget);
+    expect(find.textContaining('24 h'), findsNothing);
+    expect(find.text('No limit today'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
 }

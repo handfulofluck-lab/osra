@@ -45,10 +45,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
   String? _lastSeenDayKey;
   String? _scheduledKey;
   bool _boundaryCheckScheduled = false;
+  DateTime? _initialRequestInstant;
 
   @override
   void initState() {
     super.initState();
+    _initialRequestInstant = ref.read(clockProvider)();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -72,7 +74,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     final now = ref.read(clockProvider)();
     final dayKey = FamilyCalendar.dayKeyAt(now, family);
     final scheduleKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
-    _lastSeenDayKey ??= dayKey;
+    _lastSeenDayKey ??= _initialRequestInstant == null
+        ? dayKey
+        : FamilyCalendar.dayKeyAt(_initialRequestInstant!, family);
     if (_lastSeenDayKey != dayKey) _queueBoundaryCheck(family);
     if (_scheduledKey == scheduleKey && _midnightTimer != null) return;
     _scheduledKey = scheduleKey;
