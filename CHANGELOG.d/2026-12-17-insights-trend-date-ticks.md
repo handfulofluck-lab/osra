@@ -1,4 +1,4 @@
-### Parent app — Insights trend day labels no longer overlap or clip (#650)
+### Parent app — Insights trend day labels no longer overlap or clip (#1969, fixes #650)
 
 - The Insights trend chart now measures each localized date label (`DateFormat.MMMd(context.localeName)`,
   `AppType.chartTick`, active text scaler) against the real plot width before drawing the x-axis ticks.
