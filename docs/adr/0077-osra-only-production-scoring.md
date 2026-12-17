@@ -37,8 +37,21 @@ traffic, and no external model substitution. Bedrock may be used only for pre-la
 - The pinned own-model registry (`own_model_service.py`, `OwnModelRegistry` at :620) already verifies manifest,
   archive and serving-config digests and fails closed. Its warm-up and health route are wired only for
   `OSRA_DEPLOYMENT_SCOPE=staging` (:758-761, :805-806).
-- The API warns and alarms only when the verdict is null (`social.ts:401-404`). An engine that answers with
-  rules is counted as a real verdict.
+- **Two API paths call the engine.** Social messages go through `POST /v1/social/scan`
+  (`social.ts:556`, single captures and batches of six). Search, YouTube and site assessment go through
+  `analyzeContentCapture` (`lib/contentAnalysis.ts:51-72`), called from `routes/content.ts:295,446` and
+  `lib/suggestiveSite.ts:114`. The content path reads only `flagged`, `severity` and `categories`, and it has no
+  fallback warning at all. Codex's stub-transport check found identical outputs for matched pairs that
+  differed only in the reported path and model version (#1963 7805851087).
+- The social path warns and alarms only when the verdict is null (`social.ts:401-404`). An engine that answers
+  with rules is counted as a real verdict. The social path does keep a model snapshot (`social.ts:164-176`).
+- `path: "rules"` on a stored social event does not mean an outage. It is also written when a healthy model
+  said "not flagged" and the API's own keyword check caught the message (`rulesOnly`, `social.ts:434,452`).
+- **Pins are incomplete for rollback.** The registry checks the six manifest files, including the tokenizer
+  files (`own_model_service.py:55-62`), only when an optional `OSRA_OWN_MODEL_<TAG>_MANIFEST_JSON` is set
+  (`:566-569`, `:663`). Staging archives are fetched from mutable keys such as `own-model/<slot>.tar.gz`
+  (`infra/terraform/env/staging_model_archives.tf:20-21,68`). An overwritten key would make an older pinned
+  digest unfetchable.
 - The staging hybrid path (`hybrid_second_look`, `staging_qa.py:91`) calls Bedrock. It is a valid `path` value
   in the engine and the API (`app.py:33`, `social.ts:90`).
 - A production Terraform precondition already refuses the Bedrock evaluation role
@@ -75,8 +88,10 @@ approved OSRA model is the one answering, and what happens when it stops answeri
 
 Each production release names exactly what it serves in a **release record**, committed and reviewed:
 
-- per language route: the model tag, the archive SHA-256, the manifest digest (weights, tokenizer files, label
-  map), and the per-language thresholds;
+- per language route: the model tag, the archive SHA-256, the **mandatory** manifest (all six
+  `MANIFEST_FILES`, tokenizer files included), the label map, and the per-language thresholds;
+- the archive's **immutable** storage location: a content-addressed key (for example `<tag>-<sha>.tar.gz`)
+  or a pinned object version, never a key that a later upload can overwrite;
 - the serving configuration's SHA-256;
 - the approval references (independent verification, Bureau and security reviews, release authorization).
 
@@ -85,16 +100,38 @@ The API carries the expected serving-config SHA in its own task definition and c
 readiness answer. A mismatch means the API is not talking to the intended service: the API treats every result as
 degraded (D4) and alarms.
 
-The legacy `model.py` path (lazy `MODEL_PATH`, merge with rules, fixed cut-off) is not used in production scope.
-Production serves through the pinned registry, which applies per-language thresholds and fails closed.
+The release record is one tuple: archive, manifest, serving configuration and thresholds change together and
+roll back together. A production task without a manifest for every route never becomes ready.
+
+The legacy `model.py` path (lazy `MODEL_PATH`, merge with rules, fixed cut-off, a failure latched for the life of
+the process) is not used in production scope. Production serves through the pinned registry, which applies
+per-language thresholds and fails closed.
+
+### D2a. Every route reports one content-free AI status, separate from the verdict path
+
+Both API paths (social scan, and the content path for search, YouTube and site assessment) record an
+`aiStatus` for every capture. It is separate from `path`, which keeps saying which layer decided the verdict.
+
+| `aiStatus` | Meaning | Counted as |
+|---|---|---|
+| `inferred` | The approved OSRA model answered. Carries `osra-own-<tag>@<sha256>`, the serving-config SHA, language and cut-off | Model result |
+| `degraded` | Inference was expected and did not happen. Carries a reason code (`timeout`, `unavailable`, `identity_mismatch`, `inference_error`, `engine_rules`) | Failure: warned, counted, alarmed (D4) |
+| `skipped` | No call by design: no consent, opt-out, a quota refusal, or the feature is off. Carries the reason | Neither a model result nor a failure |
+
+So "the model said safe and the keyword check caught it" is `aiStatus: inferred, path: rules`. An outage is
+`aiStatus: degraded`. This holds even when the two verdicts are identical. The existing consent and quota
+decisions (ADR-0046, ADR-0050, the per-family caps) are unchanged. This ADR only records their outcome as
+`skipped`. No status carries message text, contact or user identifiers.
 
 ### D3. Deployment readiness: a release that cannot prove inference never takes traffic
 
 This is a **startup** failure, and it blocks the rollout. It is separate from D4.
 
 1. **Before deploy (CI):** the release record exists, matches the serving configuration, and every listed digest
-   is present. `check-production-taskdef.mjs` **requires** `AI_ENGINE_URL` in production (today it only checks
-   the format when present). The task definition carries no Bedrock permission.
+   is present at its immutable location. `check-production-taskdef.mjs` **requires** `AI_ENGINE_URL` in
+   production (today it only checks the format when present). The same check covers the new ai-engine task
+   definition: it requires every pin and refuses staging QA, hybrid and Bedrock variables and any Bedrock
+   permission.
 2. **At engine start (production scope):** the existing lifespan hook (`app.py:11`) runs the registry with
    production pins. It verifies every digest, preloads every route, and runs the **model-dependent control** for
    every route (D5).
@@ -111,25 +148,29 @@ inference error, a timeout, a lost model, or the engine being unreachable from t
 
 - **Keep local protection.** The API still scores with its keyword floor, as today. A child is never left
   unscored, and no other provider is substituted.
-- **Label it.** The result carries `path: "rules"`, `degraded: true` and a short reason code (`timeout`,
-  `unavailable`, `identity_mismatch`, `inference_error`). It never carries message text.
-- **Count it.** The API's existing fallback warning fires for `path: "rules"` from the engine as well as for a
-  null verdict (fixing `social.ts:401-404`). A metric counts degraded results per route, and an alarm fires on
-  them. The alarm level is a limit, so its number is proposed to Karim and not set by this ADR.
+- **Label it.** The result carries `aiStatus: "degraded"` and a reason code (D2a). It never carries message
+  text.
+- **Count it, on both paths.** The fallback warning fires for an engine answer with `path: "rules"` as well as
+  for a null verdict (fixing `social.ts:401-404`). The content path gets the same warning, which it lacks today.
+  A metric counts `degraded` results per API path and language route, and an alarm fires on them. The alarm
+  level is a limit, so its number is proposed to Karim and not set by this ADR. `skipped` never counts.
 - **Exclude it from quality.** A degraded result never counts toward model-quality metrics, recall or
   false-alarm figures, or a language's release claim (ADR-0042 D7). The stored event keeps its `path`, so any
   later evaluation or feedback batch (ADR-0050) can separate rules-only results.
 - **Recover.** The degraded indication for a route clears on the next successful OSRA inference for that route,
-  identified by tag and SHA. The engine re-runs the D5 control for a degraded route in the background, on
-  synthetic text only, so recovery does not wait for real traffic.
+  identified by tag and SHA. A transient error is never latched for the life of the process. The engine
+  re-runs the D5 control for a degraded route in the background, on synthetic text only, so recovery does not
+  wait for real traffic. Clearing emits one content-free recovery record (route, tag, SHA, time) and resets a
+  per-route degraded gauge, so recovery is visible without waiting for an alarm period to lapse.
 - Runtime degradation does not by itself fail `/health/ready`, so one slow call cannot drain every task. A
   process whose model is gone for good is replaced by ECS through liveness. The thresholds for that are part of
   the implementation review.
 
 ### D5. The positive control must fail on rules alone
 
-For every supported route (language and writing form, per ADR-0042 D7), the release record names a committed
-**synthetic** control set:
+For every supported language route (language and writing form, per ADR-0042 D7), the release record names a
+committed **synthetic** control set, exercised through **both API paths**: social scan, and the content path
+(search, YouTube, site assessment):
 
 - **Model positive:** a harmful example that the keyword rules do **not** flag. The model must flag it, with
   `path: "own"` and the pinned `model_version`.
@@ -137,16 +178,27 @@ For every supported route (language and writing form, per ADR-0042 D7), the rele
   bad content. The model must not flag it.
 - **Plain negative:** an ordinary harmless message, which must not be flagged.
 
-A CI test runs the rules layer alone over every control set and **requires it to fail**. A control that rules
-can pass is rejected, so the readiness check cannot pass on rules. The controls use the production thresholds
+A CI test runs the rules layers alone (the engine's `_RULES` and the API's local keyword patterns) over every
+control set and **requires them to fail**. A control that rules can pass is rejected, so the readiness check
+cannot pass on rules.
+
+**Paired control.** For each API path, the same input is run twice against a stub engine: once answering as the
+pinned OSRA model and once answering with rules. The verdicts may be identical, but `aiStatus` and the identity
+must differ (`inferred` with the pinned identity, against `degraded` with reason `engine_rules`). This is the
+check that today's content path would fail. The controls use the production thresholds
 from the release record, within the production inference timeout. Logs from the control carry only the route,
 control id, outcome, tag and SHA, never the text.
 
 ### D6. Rollback and updates
 
 - **Rollback** means redeploying the previous task definition, which pins the previously approved release
-  record. If no approved OSRA release exists for a route, that route stays degraded and labelled (D4). It never
-  falls back to an external model.
+  record as one tuple, fetched from its immutable location. If no approved OSRA release exists for a route, the
+  engine stays not ready for it, and the API keeps that route on the rules floor, `degraded` and alarmed (D4).
+  It never falls back to an external model.
+- Two rollback tests:
+  - a bad candidate is rejected at readiness, and the previous approved release keeps serving;
+  - with no previous approved release, readiness stays 503, the API answers `degraded` with the alarm active,
+    and no external client is created.
 - **A model update** is a new release record. It needs independent verification (no same-family self-review),
   the relevant Bureau and security reviews, and a separate release authorization from Karim. Parent feedback
   improves models only through ADR-0050's consented, reviewed batches. A message being assessed is not itself
@@ -219,11 +271,28 @@ control id, outcome, tag and SHA, never the text.
 - **Tests to add (implementation PRs, not this one):**
   - D1: Bedrock or provider client in production scope; hybrid language in production serving configuration;
     `hybrid_second_look` answer accepted in production.
-  - D2: digest mismatch; API and engine serving-config SHA mismatch.
+  - D2: digest mismatch; missing manifest or tokenizer digest; mutable archive key; API and engine
+    serving-config SHA mismatch.
+  - D2a: `inferred`, `degraded` and `skipped` on both API paths, including "model said safe, keywords
+    flagged" as `inferred` with `path: rules`; no status line contains text, contact or user ids.
   - D3: missing pin; preload failure; failed control. Each must keep `/health/ready` at 503.
   - D4: engine `path: "rules"` and timeout each log the fallback warning and set `degraded: true`; a successful
     inference clears the flag.
-  - D5: rules alone fail every control set.
+  - D5: rules alone fail every control set; the paired control gives different `aiStatus` on both API paths.
+  - D6: both rollback tests.
+
+## Acceptance matrix (for #1963)
+
+Each cell is a check that the implementation PRs must show, with synthetic inputs only.
+
+| #1963 criterion | Social scan (`/v1/social/scan`) | Content path (search, YouTube, site assessment) |
+|---|---|---|
+| 1. No external inference (D1) | No Bedrock or provider client; `hybrid_second_look` refused | Same |
+| 2. Identity and intended service (D2) | `inferred` carries the pinned tag@sha; serving-config SHA matches the API's expected value | Same, through `analyzeContentCapture` |
+| 3. Model-dependent control (D5) | Positive, model negative and plain negative per language; rules alone fail; paired control differs | Same per context (`search`, `web`) |
+| 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control; at runtime `degraded` with reason, warned, counted, cleared by the next inference | Same, and the content path gains the warning it lacks today |
+| 4. Opt-outs kept distinct (D2a) | `skipped` with its reason; not counted as degraded | Same, for consent, quota and feature-off cases |
+| 5. Rollback (D6) | Bad candidate rejected, previous tuple keeps serving; with no previous approved release, the route stays degraded with no external call | Same |
 
 ## Evidence
 
@@ -231,9 +300,14 @@ control id, outcome, tag and SHA, never the text.
 - Source trace: [#1605 7805418936](https://github.com/handfulofluck-lab/osra/issues/1605#issuecomment-7805418936).
   Codex's offline controls: [#1793 7805604132](https://github.com/handfulofluck-lab/osra/issues/1793#issuecomment-7805604132).
 - Repository at `e2b126fb70`: `services/api/src/routes/social.ts:90,188-189,401-404`;
+  `services/api/src/routes/social.ts:164-176,434,452,556`; `services/api/src/lib/contentAnalysis.ts:51-72`;
+  `services/api/src/routes/content.ts:295,446`; `services/api/src/lib/suggestiveSite.ts:114`;
   `services/ai-engine/model.py:154,218,227,247-285`; `services/ai-engine/app.py:11,33,35-37`;
-  `services/ai-engine/own_model_service.py:620,758-761,805-806`; `services/ai-engine/staging_qa.py:91`;
-  `scripts/check-production-taskdef.mjs:138`; `infra/terraform/env/loadtest.tf:59`;
+  `services/ai-engine/own_model_service.py:55-62,566-569,620,663,758-761,805-806`;
+  `services/ai-engine/staging_qa.py:91`; `scripts/check-production-taskdef.mjs:138`;
+  `infra/terraform/env/loadtest.tf:59`; `infra/terraform/env/staging_model_archives.tf:20-21,68`;
   `infra/terraform/base/production_guard.tf:15-18`.
+- Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
+  and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
