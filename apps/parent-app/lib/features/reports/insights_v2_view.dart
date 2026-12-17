@@ -586,8 +586,6 @@ class _InsightsLimitRingsSection extends StatelessWidget {
     final hasFiniteLimit = isFiniteDailyLimit(effectiveLimit);
     final isRestOfToday =
         !hasFiniteLimit && isInsightsRestOfTodayUnlimited(daily);
-    final ratio = hasFiniteLimit ? daily.usedMinutes / effectiveLimit : 0.0;
-    final ringColor = tokens.onSurfaceVariant;
 
     return _InsightsSurfaceCard(
       cardKey: const ValueKey('insightsLimitRingsSection'),
@@ -602,29 +600,11 @@ class _InsightsLimitRingsSection extends StatelessWidget {
           const SizedBox(height: AppSpace.md),
           LayoutBuilder(
             builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 300 ||
-                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
               final recordedLabel = formatInsightsDuration(
                 l10n,
                 daily.usedMinutes,
               );
               final recordedOnly = l10n.insightsRingRecordedOnly(recordedLabel);
-              final ringWidget = ExcludeSemantics(
-                child: SizedBox(
-                  key: const ValueKey('dailyLimitRing'),
-                  width: 84,
-                  height: 84,
-                  child: CustomPaint(
-                    painter: LimitRingPainter(
-                      progress: ratio,
-                      color: ringColor,
-                      trackColor: tokens.surfaceVariant,
-                      strokeWidth: isIos ? 9 : 8,
-                      layeredHalo: isIos,
-                    ),
-                  ),
-                ),
-              );
 
               final details = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -668,6 +648,33 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                 ],
+              );
+
+              // With no finite daily target there is nothing for a ring to
+              // measure, so both the ring and its spacer go (#1968).
+              if (!hasFiniteLimit) {
+                return details;
+              }
+
+              final narrow = constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
+              final ratio = daily.usedMinutes / effectiveLimit;
+              final ringColor = tokens.onSurfaceVariant;
+              final ringWidget = ExcludeSemantics(
+                child: SizedBox(
+                  key: const ValueKey('dailyLimitRing'),
+                  width: 84,
+                  height: 84,
+                  child: CustomPaint(
+                    painter: LimitRingPainter(
+                      progress: ratio,
+                      color: ringColor,
+                      trackColor: tokens.border,
+                      strokeWidth: isIos ? 9 : 8,
+                      layeredHalo: isIos,
+                    ),
+                  ),
+                ),
               );
 
               if (narrow) {
@@ -737,7 +744,7 @@ class _AppLimitRingTile extends StatelessWidget {
               painter: LimitRingPainter(
                 progress: ratio,
                 color: color,
-                trackColor: tokens.surfaceVariant,
+                trackColor: tokens.border,
                 strokeWidth: isIos ? 6 : 5,
                 layeredHalo: isIos,
               ),

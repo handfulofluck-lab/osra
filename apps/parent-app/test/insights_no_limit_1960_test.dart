@@ -331,7 +331,7 @@ void main() {
         );
 
         final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
-        expect(dailyRingPainter(tester).progress, 0.0);
+        expect(find.byKey(const ValueKey('dailyLimitRing')), findsNothing);
         expect(
           find.descendant(
             of: card,
@@ -449,7 +449,7 @@ void main() {
           );
 
           final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
-          expect(dailyRingPainter(tester).progress, 0.0, reason: label);
+          expect(find.byKey(const ValueKey('dailyLimitRing')), findsNothing, reason: label);
           expect(
             find.descendant(of: card, matching: find.text(l10n.homeNoLimitToday)),
             findsOneWidget,
@@ -552,7 +552,7 @@ void main() {
             );
 
             final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
-            expect(dailyRingPainter(tester).progress, 0.0, reason: '$tag stored=$stored');
+            expect(find.byKey(const ValueKey('dailyLimitRing')), findsNothing, reason: '$tag stored=$stored');
             expect(
               find.descendant(
                 of: card,
@@ -634,7 +634,7 @@ void main() {
             );
 
             final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
-            expect(dailyRingPainter(tester).progress, 0.0);
+            expect(find.byKey(const ValueKey('dailyLimitRing')), findsNothing);
             expect(
               find.descendant(
                 of: card,
