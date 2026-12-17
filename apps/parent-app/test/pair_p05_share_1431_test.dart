@@ -226,6 +226,47 @@ void main() {
     }
   }
 
+  bool nodeExposesText(SemanticsData node, String needle) =>
+      exposedText(node).any((part) => part.contains(needle));
+
+  String describeExposed(SemanticsData node) =>
+      'label=[${node.label}] hint=[${node.hint}] value=[${node.value}]';
+
+  SemanticsNode uniqueButtonNode(String label, String tag) {
+    final matches = find.semantics
+        .byPredicate((n) => n.label == label)
+        .evaluate()
+        .toList();
+    expect(matches, hasLength(1),
+        reason:
+            '$tag: exactly one exposed node must carry the localized button label');
+    return matches.single;
+  }
+
+  void expectShareControlAndEnclosingClean(SemanticsNode node, String tag) {
+    final data = node.getSemanticsData();
+    expect(data.hint, isEmpty, reason: '$tag: hint must be empty');
+    expect(data.value, isEmpty, reason: '$tag: value must be empty');
+    expectNoDetails(data, tag);
+    var ancestor = node.parent;
+    var depth = 1;
+    while (ancestor != null) {
+      final d = ancestor.getSemanticsData();
+      expect(d.label, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a label (${describeExposed(d)})');
+      expect(d.hint, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a hint (${describeExposed(d)})');
+      expect(d.value, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a value (${describeExposed(d)})');
+      expectNoDetails(d, '$tag enclosing L$depth');
+      ancestor = ancestor.parent;
+      depth++;
+    }
+  }
+
   OutlinedButton sendButton(WidgetTester tester) => tester
       .widget<OutlinedButton>(find.byKey(const ValueKey('p05SendInstallLinkButton')));
 
@@ -787,16 +828,9 @@ void main() {
         final label = l.pairP05SendInstallLink;
 
         SemanticsData onlyButton(String tag) {
-          final matches = collectExposedSemantics()
-              .where((d) => d.label == label)
-              .toList();
-          expect(matches, hasLength(1),
-              reason: '$tag: exactly one exposed node must carry the localized button label');
-          final node = matches.single;
-          expect(node.hint, isEmpty, reason: '$tag: hint must be empty');
-          expect(node.value, isEmpty, reason: '$tag: value must be empty');
-          expectNoDetails(node, tag);
-          return node;
+          final node = uniqueButtonNode(label, tag);
+          expectShareControlAndEnclosingClean(node, tag);
+          return node.getSemanticsData();
         }
 
         var node = onlyButton('before');
@@ -868,13 +902,13 @@ void main() {
         expect(live.value, isEmpty);
         expectNoDetails(live, 'fallback');
 
-        final buttons = nodes
-            .where((d) => d.label == l.pairP05SendInstallLink)
-            .toList();
-        expect(buttons, hasLength(1));
-        expect(buttons.single.flagsCollection.isEnabled, ui.Tristate.isTrue,
+        final fallbackButtonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'fallback');
+        expectShareControlAndEnclosingClean(fallbackButtonNode, 'fallback');
+        final fallbackButton = fallbackButtonNode.getSemanticsData();
+        expect(fallbackButton.flagsCollection.isEnabled, ui.Tristate.isTrue,
             reason: 'fallback: button enabled again after copy fallback');
-        expect(buttons.single.hasAction(SemanticsAction.tap), isTrue,
+        expect(fallbackButton.hasAction(SemanticsAction.tap), isTrue,
             reason: 'fallback: tap action restored after copy fallback');
         await unmount(tester);
       } finally {
@@ -899,26 +933,97 @@ void main() {
         expect(sharer.calls, 1);
         expect(clipboardCalls, hasLength(1));
         final nodes = collectExposedSemantics();
-        expect(
-          nodes.where((d) => d.label.contains(l.pairP05InstallLinkCopied)),
-          isEmpty,
-          reason: 'failed copy must not expose a false confirmation',
-        );
-        expect(
-          nodes.where((d) =>
-              d.flagsCollection.isLiveRegion &&
-              d.label.contains(l.pairP05InstallLinkCopied)),
-          isEmpty,
-          reason: 'failed copy must not expose a live-region confirmation',
-        );
-        final buttons = nodes
-            .where((d) => d.label == l.pairP05SendInstallLink)
+        final falseConfirmations = nodes
+            .where((d) => nodeExposesText(d, l.pairP05InstallLinkCopied))
             .toList();
-        expect(buttons, hasLength(1));
-        expect(buttons.single.flagsCollection.isEnabled, ui.Tristate.isTrue,
+        expect(
+          falseConfirmations,
+          isEmpty,
+          reason:
+              'failed copy must not expose a false confirmation across label, hint or value '
+              '(${falseConfirmations.map(describeExposed).toList()})',
+        );
+        final falseLiveConfirmations = nodes
+            .where((d) =>
+                d.flagsCollection.isLiveRegion &&
+                nodeExposesText(d, l.pairP05InstallLinkCopied))
+            .toList();
+        expect(
+          falseLiveConfirmations,
+          isEmpty,
+          reason:
+              'failed copy must not expose a live-region confirmation across label, hint or value '
+              '(${falseLiveConfirmations.map(describeExposed).toList()})',
+        );
+        final failedCopyButtonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'failedCopy');
+        expectShareControlAndEnclosingClean(
+            failedCopyButtonNode, 'failedCopy');
+        final failedCopyButton = failedCopyButtonNode.getSemanticsData();
+        expect(failedCopyButton.flagsCollection.isEnabled, ui.Tristate.isTrue,
             reason: 'failed copy: button enabled again');
-        expect(buttons.single.hasAction(SemanticsAction.tap), isTrue,
+        expect(failedCopyButton.hasAction(SemanticsAction.tap), isTrue,
             reason: 'failed copy: tap action restored');
+        expect(tester.takeException(), isNull);
+        await unmount(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        '#1431 T19 semantics ${locale.languageCode}: enclosing check accepts an unrelated sibling with a legitimate hint and ordinary labels elsewhere on screen',
+        (tester) async {
+      final api = buildApi();
+      final sharer = _FakeInstallLinkSharer();
+      useTallSurface(tester);
+      final screen = PairingQrScreen(
+        childId: 'child-1',
+        childName: 'Zainab-Sentinel-9x',
+        onSkip: () {},
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p05PairEnabledProvider.overrideWithValue(true),
+          installLinkSharerProvider.overrideWithValue(sharer),
+        ],
+        child: localizedTestApp(
+          Column(
+            children: [
+              Expanded(child: screen),
+              Semantics(
+                container: true,
+                hint: 'Opens the help page',
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('Help'),
+                ),
+              ),
+            ],
+          ),
+          locale: locale,
+        ),
+      ));
+      await flush(tester);
+      expect(find.byType(PairP05Screen), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      try {
+        final l = lookupAppLocalizations(locale);
+        final all = collectExposedSemantics();
+        expect(
+          all.where((d) => d.hint == 'Opens the help page'),
+          hasLength(1),
+          reason: 'the clean case needs a real sibling hit in the exposed tree',
+        );
+        expect(
+          all.where((d) => d.label.contains('Zainab-Sentinel-9x')),
+          isNotEmpty,
+          reason: 'ordinary visible labels elsewhere on screen remain exposed',
+        );
+        final buttonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'siblingClean');
+        expectShareControlAndEnclosingClean(buttonNode, 'siblingClean');
         expect(tester.takeException(), isNull);
         await unmount(tester);
       } finally {
