@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/reports/insights_v2_view.dart';
 import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -40,8 +41,8 @@ const _frDays = <String>[
   '2026-02-01',
   '2026-02-02',
 ];
-/// Window ending on 2026-12-29 so the last AR tick (٢٩ ديسمبر, 180 px at
-/// 200%) is wider than the 141.6 px plot; candidate must not clip or shrink it.
+/// Window ending on 2026-12-29 so the last full AR label (29 ديسمبر, 180 px at
+/// 200%) is wider than the 141.6 px plot; Tier 2 must use day numbers.
 const _decEndDays = <String>[
   '2026-12-23',
   '2026-12-24',
@@ -51,6 +52,25 @@ const _decEndDays = <String>[
   '2026-12-28',
   '2026-12-29',
 ];
+/// Cross-month windows for the Arabic 320 px / 200% tier checks.
+const _decJanCrossDays = <String>[
+  '2026-12-28',
+  '2026-12-29',
+  '2026-12-30',
+  '2026-12-31',
+  '2027-01-01',
+  '2027-01-02',
+  '2027-01-03',
+];
+const _janFebCrossDays = <String>[
+  '2027-01-28',
+  '2027-01-29',
+  '2027-01-30',
+  '2027-01-31',
+  '2027-02-01',
+  '2027-02-02',
+  '2027-02-03',
+];
 const _minutes = <int>[45, 30, 50, 20, 40, 55, 35];
 const _limitMinutes = 60;
 const _chartKey = ValueKey('insightsTrendLineChart');
@@ -59,6 +79,9 @@ const _half = 3;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await configureDateFormatting();
+  });
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -187,6 +210,91 @@ void main() {
   String shortDay(String locale, String iso) =>
       DateFormat.MMMd(locale).format(DateTime.parse(iso));
 
+  String shortDayNumber(String locale, String iso) =>
+      DateFormat.d(locale).format(DateTime.parse(iso));
+
+  Rect plotRectFor(WidgetTester tester, Finder chart) {
+    final xAxisBoxes = find.descendant(
+      of: chart,
+      matching: find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'SideTitlesFlex',
+      ),
+    );
+    Rect? widest;
+    for (final element in xAxisBoxes.evaluate()) {
+      final renderObject = element.renderObject;
+      if (renderObject is! RenderBox || !renderObject.hasSize) continue;
+      final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
+      if (widest == null || rect.width > widest.width) widest = rect;
+    }
+    expect(widest, isNotNull, reason: 'plot bounds not found');
+    return widest!;
+  }
+
+  Map<String, Rect> collectRenderedTicks(
+    WidgetTester tester,
+    Finder chart,
+    Iterable<String> labels,
+  ) {
+    final rendered = <String, Rect>{};
+    for (final label in labels) {
+      final matches = find.descendant(of: chart, matching: find.text(label));
+      if (matches.evaluate().isNotEmpty) {
+        expect(matches, findsOneWidget,
+            reason: 'duplicate rendered tick for "$label"');
+        rendered[label] = tester.getRect(matches);
+      }
+    }
+    return rendered;
+  }
+
+  void expectTickGeometry(
+    WidgetTester tester,
+    Finder chart,
+    Map<String, Rect> rendered,
+    Rect chartRect,
+    Rect plotRect,
+  ) {
+    for (final entry in rendered.entries) {
+      final label = entry.key;
+      final rect = entry.value;
+      final textFinder =
+          find.descendant(of: chart, matching: find.text(label));
+      final element = tester.element(textFinder);
+      final widget = tester.widget<Text>(textFinder);
+      final effectiveStyle =
+          DefaultTextStyle.of(element).style.merge(widget.style);
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: effectiveStyle),
+        textDirection: Directionality.of(element),
+        textScaler: MediaQuery.textScalerOf(element),
+      )..layout();
+      final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+      expect(paragraph.didExceedMaxLines, isFalse,
+          reason: '"$label" exceeded max lines');
+      expect(rect.height, lessThanOrEqualTo(painter.height + 0.5),
+          reason: '"$label" wrapped: $rect vs ${painter.height}');
+      expect(rect.width, greaterThanOrEqualTo(painter.width - 0.5),
+          reason: '"$label" squeezed: $rect vs ${painter.width}');
+      expect(rect.left, greaterThanOrEqualTo(plotRect.left - 0.5),
+          reason: '"$label" outside plot left: $rect vs $plotRect');
+      expect(rect.right, lessThanOrEqualTo(plotRect.right + 0.5),
+          reason: '"$label" outside plot right: $rect vs $plotRect');
+      expect(rect.top, greaterThanOrEqualTo(chartRect.top - 0.5),
+          reason: '"$label" clipped top: $rect vs $chartRect');
+      expect(rect.bottom, lessThanOrEqualTo(chartRect.bottom + 0.5),
+          reason: '"$label" clipped bottom: $rect vs $chartRect');
+    }
+    final ordered = rendered.keys.toList()
+      ..sort((a, b) => rendered[a]!.left.compareTo(rendered[b]!.left));
+    for (var i = 0; i + 1 < ordered.length; i++) {
+      final a = rendered[ordered[i]]!;
+      final b = rendered[ordered[i + 1]]!;
+      expect(b.left, greaterThanOrEqualTo(a.right - 0.01),
+          reason: 'ticks "${ordered[i]}" $a and "${ordered[i + 1]}" $b overlap');
+    }
+  }
+
   Future<void> expectSevenAccessibleEntries(
     WidgetTester tester,
     String locale,
@@ -237,6 +345,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     final chartRect = tester.getRect(chart);
+    final plotRect = plotRectFor(tester, chart);
     final expectedLabels = <String, int>{
       for (final i in <int>[0, _half, days.length - 1])
         shortDay(locale, days[i]): i,
@@ -326,11 +435,11 @@ void main() {
       expect(rect.width, greaterThanOrEqualTo(painter.width - 0.5),
           reason: '"$label" squeezed to ${rect.width} vs ${painter.width}');
 
-      // No clipping outside the actual chart bounds.
-      expect(rect.left, greaterThanOrEqualTo(chartRect.left - 0.5),
-          reason: '"$label" clipped on the left: $rect vs $chartRect');
-      expect(rect.right, lessThanOrEqualTo(chartRect.right + 0.5),
-          reason: '"$label" clipped on the right: $rect vs $chartRect');
+      // No clipping outside the actual plot / chart bounds.
+      expect(rect.left, greaterThanOrEqualTo(plotRect.left - 0.5),
+          reason: '"$label" outside plot left: $rect vs $plotRect');
+      expect(rect.right, lessThanOrEqualTo(plotRect.right + 0.5),
+          reason: '"$label" outside plot right: $rect vs $plotRect');
       expect(rect.top, greaterThanOrEqualTo(chartRect.top - 0.5),
           reason: '"$label" clipped at top: $rect vs $chartRect');
       expect(rect.bottom, lessThanOrEqualTo(chartRect.bottom + 0.5),
@@ -483,7 +592,7 @@ void main() {
   });
 
   testWidgets(
-      '320 px / 200% AR window ending Dec 29 keeps 7 accessible entries and renders no clipped or overlapping tick',
+      '320 px / 200% AR window ending Dec 29 uses day-number ticks and keeps 7 accessible entries',
       (tester) async {
     final handle = tester.ensureSemantics();
     try {
@@ -504,59 +613,138 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final chartRect = tester.getRect(chart);
-      final rendered = <String, Rect>{};
-      for (final day in _decEndDays) {
-        final label = shortDay('ar', day);
-        final matches = find.descendant(of: chart, matching: find.text(label));
-        if (matches.evaluate().isNotEmpty) {
-          expect(matches, findsOneWidget,
-              reason: 'duplicate rendered tick for "$label"');
-          rendered[label] = tester.getRect(matches);
-        }
+      final plotRect = plotRectFor(tester, chart);
+      final fullLabels = <String>{for (final d in _decEndDays) shortDay('ar', d)};
+      final dayNumbers = <String>{
+        for (final d in _decEndDays) shortDayNumber('ar', d)
+      };
+      for (final label in fullLabels) {
+        expect(
+          find.descendant(of: chart, matching: find.text(label)),
+          findsNothing,
+          reason: 'full label "$label" should not fit in the 141.6 px plot',
+        );
       }
-      debugPrint('[650][wide-last ar 320px x2] rendered ticks: '
-          '${rendered.length} ${rendered.keys.toList()}');
-
-      for (final entry in rendered.entries) {
-        final label = entry.key;
-        final rect = entry.value;
-        final textFinder =
-            find.descendant(of: chart, matching: find.text(label));
-        final element = tester.element(textFinder);
-        final widget = tester.widget<Text>(textFinder);
-        final effectiveStyle =
-            DefaultTextStyle.of(element).style.merge(widget.style);
-        final painter = TextPainter(
-          text: TextSpan(text: label, style: effectiveStyle),
-          textDirection: Directionality.of(element),
-          textScaler: MediaQuery.textScalerOf(element),
-        )..layout();
-        final paragraph = tester.renderObject<RenderParagraph>(textFinder);
-        expect(paragraph.didExceedMaxLines, isFalse,
-            reason: '"$label" exceeded max lines');
-        expect(rect.height, lessThanOrEqualTo(painter.height + 0.5),
-            reason: '"$label" wrapped: $rect vs ${painter.height}');
-        expect(rect.width, greaterThanOrEqualTo(painter.width - 0.5),
-            reason: '"$label" squeezed: $rect vs ${painter.width}');
-        expect(rect.left, greaterThanOrEqualTo(chartRect.left - 0.5),
-            reason: '"$label" clipped left: $rect vs $chartRect');
-        expect(rect.right, lessThanOrEqualTo(chartRect.right + 0.5),
-            reason: '"$label" clipped right: $rect vs $chartRect');
-        expect(rect.top, greaterThanOrEqualTo(chartRect.top - 0.5),
-            reason: '"$label" clipped top: $rect vs $chartRect');
-        expect(rect.bottom, lessThanOrEqualTo(chartRect.bottom + 0.5),
-            reason: '"$label" clipped bottom: $rect vs $chartRect');
-      }
-      final ordered = rendered.keys.toList()
-        ..sort((a, b) => rendered[a]!.left.compareTo(rendered[b]!.left));
-      for (var i = 0; i + 1 < ordered.length; i++) {
-        final a = rendered[ordered[i]]!;
-        final b = rendered[ordered[i + 1]]!;
-        expect(b.left, greaterThanOrEqualTo(a.right - 0.01),
-            reason: 'ticks "${ordered[i]}" $a and "${ordered[i + 1]}" $b overlap');
-      }
-
+      final rendered = collectRenderedTicks(tester, chart, dayNumbers);
+      debugPrint('[650][wide-last ar 320px x2] tier=day-number ticks='
+          '${rendered.length} ${rendered.keys.toList()} '
+          'rects=${rendered.map((k, r) => MapEntry(k, '${r.left.toStringAsFixed(1)}..${r.right.toStringAsFixed(1)}'))} '
+          'plot=${plotRect.left.toStringAsFixed(1)}..'
+          '${plotRect.right.toStringAsFixed(1)}');
+      expect(rendered, isNotEmpty,
+          reason: 'day-number fallback must not leave the date axis blank');
+      expect(
+        rendered.containsKey(shortDayNumber('ar', _decEndDays.last)),
+        isTrue,
+        reason: 'last day-number tick missing: ${rendered.keys.toList()}',
+      );
+      expectTickGeometry(tester, chart, rendered, chartRect, plotRect);
       await expectSevenAccessibleEntries(tester, 'ar', _decEndDays);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets(
+      '320 px / 200% AR cross-month Dec 28 - Jan 3 keeps the full January tick (Tier 1), no overlap',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await pumpInsights(
+        tester,
+        locale: const Locale('ar'),
+        width: 320,
+        scale: 2.0,
+        days: _decJanCrossDays,
+      );
+      final chart = find.byKey(_chartKey);
+      await tester.scrollUntilVisible(
+        chart,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final chartRect = tester.getRect(chart);
+      final plotRect = plotRectFor(tester, chart);
+      final fullLabels =
+          <String>{for (final d in _decJanCrossDays) shortDay('ar', d)};
+      final dayNumbers = <String>{
+        for (final d in _decJanCrossDays) shortDayNumber('ar', d)
+      };
+      final renderedFull = collectRenderedTicks(tester, chart, fullLabels);
+      final renderedNumbers = collectRenderedTicks(tester, chart, dayNumbers);
+      debugPrint('[650][cross-decjan ar 320px x2] full=${renderedFull.keys.toList()} '
+          'numbers=${renderedNumbers.keys.toList()}');
+      expect(renderedFull, isNotEmpty,
+          reason: 'full January label fits, so Tier 1 must stay selected');
+      expect(renderedNumbers, isEmpty,
+          reason: 'must not switch to day numbers while a full label fits');
+      expect(
+        renderedFull.containsKey(shortDay('ar', _decJanCrossDays.last)),
+        isTrue,
+        reason: 'last full tick missing: ${renderedFull.keys.toList()}',
+      );
+      expectTickGeometry(tester, chart, renderedFull, chartRect, plotRect);
+      await expectSevenAccessibleEntries(tester, 'ar', _decJanCrossDays);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets(
+      '320 px / 200% AR cross-month Jan 28 - Feb 3 uses day-number ticks without overlap',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await pumpInsights(
+        tester,
+        locale: const Locale('ar'),
+        width: 320,
+        scale: 2.0,
+        days: _janFebCrossDays,
+      );
+      final chart = find.byKey(_chartKey);
+      await tester.scrollUntilVisible(
+        chart,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final chartRect = tester.getRect(chart);
+      final plotRect = plotRectFor(tester, chart);
+      final fullLabels =
+          <String>{for (final d in _janFebCrossDays) shortDay('ar', d)};
+      final dayNumbers = <String>{
+        for (final d in _janFebCrossDays) shortDayNumber('ar', d)
+      };
+      for (final label in fullLabels) {
+        expect(
+          find.descendant(of: chart, matching: find.text(label)),
+          findsNothing,
+          reason: 'full label "$label" should not fit at 320/200% AR',
+        );
+      }
+      final rendered = collectRenderedTicks(tester, chart, dayNumbers);
+      debugPrint('[650][cross-janfeb ar 320px x2] tier=day-number ticks='
+          '${rendered.length} ${rendered.keys.toList()} '
+          'rects=${rendered.map((k, r) => MapEntry(k, '${r.left.toStringAsFixed(1)}..${r.right.toStringAsFixed(1)}'))} '
+          'plot=${plotRect.left.toStringAsFixed(1)}..'
+          '${plotRect.right.toStringAsFixed(1)}');
+      expect(rendered, isNotEmpty,
+          reason: 'day-number fallback must not leave the date axis blank');
+      expect(
+        rendered.containsKey(shortDayNumber('ar', _janFebCrossDays.last)),
+        isTrue,
+        reason: 'last day-number tick missing: ${rendered.keys.toList()}',
+      );
+      expectTickGeometry(tester, chart, rendered, chartRect, plotRect);
+      await expectSevenAccessibleEntries(tester, 'ar', _janFebCrossDays);
       expect(tester.takeException(), isNull);
     } finally {
       handle.dispose();
