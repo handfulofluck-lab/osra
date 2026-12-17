@@ -792,29 +792,182 @@ void main() {
 
       // Codex boundary + Undo/higher-attempt preservation:
       // 50 seen, 60 newer arrive (total=110), parent locally marks all 60 read via AlertsBulkNotifier.
-      // Because summary carries only top 50 rows, documented known limit retains 10 off-page excess (11 with open SOS),
-      // and Undo + attempt bump both ring again without touching server acknowledgement.
+      // Non-SOS sequence (10 -> 11 -> 12 -> 11) + literal SOS sequence (11 -> 12 -> 13 -> 12),
+      // plus 50-arrival exact-count controls (0 -> 1 -> 2 -> 1 non-SOS, 1 -> 2 -> 3 -> 2 open SOS),
+      // recomputing clearedIds after every step and keeping bumped rows ordered before older SOS rows.
       final seen50 = makeUnackedPage(50, prefix: 'bk', latestAt: t0);
       final nSeen = AlertsSeenNotifier();
       await nSeen.markFeedViewed(seen50.take(20), unackedTotalSnapshot: 50, unackedItemsSnapshot: seen50);
 
+      Set<String> clearedOnPage(List<Alert> pageItems, AlertsBulkState bulkState) => {
+            for (final a in pageItems)
+              if (bulkState.isCleared(a)) a.id,
+          };
+
       final newer60 = makeUnackedPage(60, prefix: 'bn', latestAt: t0.add(const Duration(minutes: 60)));
-      final bulk = AlertsBulkNotifier();
-      await bulk.markRead(newer60);
-      final page1Cleared = {
-        for (final a in newer60.take(50))
-          if (bulk.state.isCleared(a)) a.id,
-      };
+      final bulkNonSos = AlertsBulkNotifier();
+      await bulkNonSos.markRead(newer60);
+      final nonSosPage1 = newer60.take(50).toList();
       expect(
         computeUnseenAlertCount(
-          UnacknowledgedAlertsSummary(total: 110, items: newer60.take(50).toList()),
+          UnacknowledgedAlertsSummary(total: 110, items: nonSosPage1),
           nSeen.state,
-          clearedIds: page1Cleared,
+          clearedIds: clearedOnPage(nonSosPage1, bulkNonSos.state),
         ),
         10,
       );
+      await bulkNonSos.restoreRead(['bn-0']);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: nonSosPage1),
+          nSeen.state,
+          clearedIds: clearedOnPage(nonSosPage1, bulkNonSos.state),
+        ),
+        11,
+      );
+      final bumpedNonSos1 = Alert(
+        id: 'bn-1',
+        childId: 'c1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'Bumped',
+        body: 'Attempt 2',
+        createdAt: newer60[1].createdAt,
+        lastActivityAt: t0.add(const Duration(minutes: 62)),
+        attemptCount: 2,
+      );
+      final bumpedNonSosPage1 = [bumpedNonSos1, newer60[0], ...newer60.sublist(2, 50)];
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: bumpedNonSosPage1),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumpedNonSosPage1, bulkNonSos.state),
+        ),
+        12,
+      );
+      await bulkNonSos.markRead([bumpedNonSos1]);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: bumpedNonSosPage1),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumpedNonSosPage1, bulkNonSos.state),
+        ),
+        11,
+      );
 
-      // Open SOS at top of 60 newer alerts cannot be cleared by bulk marks -> 1 + 10 overflow = 11.
+      // 50-arrival non-SOS exact-count control (50 seen + 50 newer = 100 total, 0 off-page overflow): 0 -> 1 -> 2 -> 1.
+      final newer50 = makeUnackedPage(50, prefix: 'c50', latestAt: t0.add(const Duration(minutes: 50)));
+      final bulk50 = AlertsBulkNotifier();
+      await bulk50.markRead(newer50);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: newer50),
+          nSeen.state,
+          clearedIds: clearedOnPage(newer50, bulk50.state),
+        ),
+        0,
+      );
+      await bulk50.restoreRead(['c50-0']);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: newer50),
+          nSeen.state,
+          clearedIds: clearedOnPage(newer50, bulk50.state),
+        ),
+        1,
+      );
+      final bumped50_1 = Alert(
+        id: 'c50-1',
+        childId: 'c1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'Bumped 50',
+        body: 'Attempt 2',
+        createdAt: newer50[1].createdAt,
+        lastActivityAt: t0.add(const Duration(minutes: 51)),
+        attemptCount: 2,
+      );
+      final bumped50Page = [bumped50_1, newer50[0], ...newer50.sublist(2, 50)];
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: bumped50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumped50Page, bulk50.state),
+        ),
+        2,
+      );
+      await bulk50.markRead([bumped50_1]);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: bumped50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumped50Page, bulk50.state),
+        ),
+        1,
+      );
+
+      // 50-arrival open-SOS control (1 SOS + 49 newer non-SOS = 100 total): 1 -> 2 -> 3 -> 2.
+      final sos50Top = Alert(
+        id: 'c50-sos',
+        childId: 'c1',
+        severity: 'critical',
+        category: 'sos',
+        title: 'SOS 50',
+        body: 'Help',
+        createdAt: t0.add(const Duration(minutes: 50)),
+        lastActivityAt: t0.add(const Duration(minutes: 50)),
+      );
+      final sos50Page = [sos50Top, ...newer50.take(49)];
+      final bulkSos50 = AlertsBulkNotifier();
+      await bulkSos50.markRead(sos50Page);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: sos50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(sos50Page, bulkSos50.state),
+        ),
+        1,
+      );
+      await bulkSos50.restoreRead(['c50-0']);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: sos50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(sos50Page, bulkSos50.state),
+        ),
+        2,
+      );
+      final bumpedSos50_1 = Alert(
+        id: 'c50-1',
+        childId: 'c1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'Bumped over SOS 50',
+        body: 'Attempt 2',
+        createdAt: newer50[1].createdAt,
+        lastActivityAt: t0.add(const Duration(minutes: 51)),
+        attemptCount: 2,
+      );
+      final bumpedSos50Page = [bumpedSos50_1, sos50Top, newer50[0], ...newer50.sublist(2, 49)];
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: bumpedSos50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumpedSos50Page, bulkSos50.state),
+        ),
+        3,
+      );
+      await bulkSos50.markRead([bumpedSos50_1]);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 100, items: bumpedSos50Page),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumpedSos50Page, bulkSos50.state),
+        ),
+        2,
+      );
+
+      // 60-arrival SOS case with sosTop counted among the 60 newer rows (50 + 60 = 110 total): 11 -> 12 -> 13 -> 12.
       final sosTop = Alert(
         id: 'bn-sos-top',
         childId: 'c1',
@@ -825,12 +978,11 @@ void main() {
         createdAt: t0.add(const Duration(minutes: 61)),
         lastActivityAt: t0.add(const Duration(minutes: 61)),
       );
-      final withSosPage1 = [sosTop, ...newer60.take(49)];
-      await bulk.markRead(withSosPage1);
-      final clearedWithSos = {
-        for (final a in withSosPage1)
-          if (bulk.state.isCleared(a)) a.id,
-      };
+      final all60WithSos = [sosTop, ...newer60.take(59)];
+      final withSosPage1 = all60WithSos.take(50).toList();
+      final bulkSos60 = AlertsBulkNotifier();
+      await bulkSos60.markRead(all60WithSos);
+      final clearedWithSos = clearedOnPage(withSosPage1, bulkSos60.state);
       expect(clearedWithSos.contains('bn-sos-top'), isFalse);
       expect(
         computeUnseenAlertCount(
@@ -841,16 +993,14 @@ void main() {
         11,
       );
 
-      // Undo restores read mark and higher attemptCount (1 -> 2) re-surfaces on bell even after markRead.
-      await bulk.restoreRead(['bn-0']);
-      expect(bulk.state.isCleared(newer60.first), isFalse);
-      final afterUndoSummary = UnacknowledgedAlertsSummary(total: 110, items: withSosPage1);
-      final clearedAfterUndo = {
-        for (final a in afterUndoSummary.items)
-          if (bulk.state.isCleared(a)) a.id,
-      };
+      await bulkSos60.restoreRead(['bn-0']);
+      expect(bulkSos60.state.isCleared(newer60.first), isFalse);
       expect(
-        computeUnseenAlertCount(afterUndoSummary, nSeen.state, clearedIds: clearedAfterUndo),
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: withSosPage1),
+          nSeen.state,
+          clearedIds: clearedOnPage(withSosPage1, bulkSos60.state),
+        ),
         12,
       );
 
@@ -865,19 +1015,24 @@ void main() {
         lastActivityAt: t0.add(const Duration(minutes: 62)),
         attemptCount: 2,
       );
-      expect(bulk.state.isCleared(bumpedBn1), isFalse);
-      final bumpedPage = [sosTop, newer60[0], bumpedBn1, ...newer60.sublist(2, 49)];
-      final clearedAfterBump = {
-        for (final a in bumpedPage)
-          if (bulk.state.isCleared(a)) a.id,
-      };
+      expect(bulkSos60.state.isCleared(bumpedBn1), isFalse);
+      final bumpedPage = [bumpedBn1, sosTop, newer60[0], ...newer60.sublist(2, 49)];
       expect(
         computeUnseenAlertCount(
           UnacknowledgedAlertsSummary(total: 110, items: bumpedPage),
           nSeen.state,
-          clearedIds: clearedAfterBump,
+          clearedIds: clearedOnPage(bumpedPage, bulkSos60.state),
         ),
         13,
+      );
+      await bulkSos60.markRead([bumpedBn1]);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: bumpedPage),
+          nSeen.state,
+          clearedIds: clearedOnPage(bumpedPage, bulkSos60.state),
+        ),
+        12,
       );
 
       // markAlertOpened preserves seenActivityCursor and seenPageFloor through row-51 external-ack shift.
