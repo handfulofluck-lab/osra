@@ -25,8 +25,9 @@ traffic, and no external model substitution. Bedrock may be used only for pre-la
 
 - The API scores through `AI_ENGINE_URL/analyze` and returns at once when that variable is unset
   (`services/api/src/routes/social.ts:188-189`). The production task definition in `infra/terraform/env/ecs.tf`
-  sets no `AI_ENGINE_URL`, and the env stack has no ai-engine service. Only the load-test sidecar sets one
-  (`loadtest.tf:59`). `scripts/check-production-taskdef.mjs:138` checks the address format only when the
+  sets no `AI_ENGINE_URL`, and the env stack defines no ai-engine service for production. Its only analyzer
+  service is the staging QA analyzer (`staging_qa_analyzer.tf:264`, created only when staging QA is enabled).
+  Only the load-test sidecar sets an `AI_ENGINE_URL` (`loadtest.tf:59`). `scripts/check-production-taskdef.mjs:138` checks the address format only when the
   variable is present. So, as configured, production would score with keyword rules alone.
 - The legacy `/analyze` route loads `MODEL_PATH` lazily (`model.py:154`). A missing directory, a missing library
   or an unreadable checkpoint turns the model off for the life of the process, and nothing is logged. The route
@@ -80,9 +81,15 @@ approved OSRA model is the one answering, and what happens when it stops answeri
     production network;
   - a Terraform precondition and a CI check fail if either appears, extending the existing guard in
     `production_guard.tf`;
-  - a unit test fails if a Bedrock or other model-provider client is constructed in production scope.
+  - a unit test fails if a Bedrock or other model-provider client is constructed in production scope;
+  - **restricted outbound destinations, proven for both callers and the engine.** The API tasks and the
+    ai-engine tasks may reach only an enumerated allow-list (the database, cache, the engine's private address,
+    and the AWS endpoints each service needs). The release shows this from the deployed network configuration
+    (security-group egress, routes and VPC endpoints), not from code alone. A client-construction test cannot
+    prove the whole network policy, so it is not accepted as the only evidence.
 - Bedrock and `eval/deepseek_scorer.py` stay where ADR-0033 Decision 7 put them: staging and evaluation, on
-  synthetic text, for pre-launch development and testing only.
+  synthetic text, for pre-launch development and testing only. Offline synthetic research, such as the approved
+  two-pass study, does not authorize a second route in production.
 
 ### D2. Identity: one release record per approved model set
 
@@ -139,15 +146,25 @@ This is a **startup** failure, and it blocks the rollout. It is separate from D4
    `/health` stays a liveness probe only.
 4. **Outcome:** any failure means the new task never becomes ready. The ECS deployment circuit breaker rolls back
    to the previous task definition, which still serves the previously approved release. Nothing is labelled
-   degraded here, because the old release keeps answering.
+   degraded here, because the old release keeps answering. **Exception (D6):** when there is no previously
+   approved release for a route, there is nothing to roll back to. The engine stays not ready for that route,
+   and the API treats it as runtime loss under D4.
 
 ### D4. Runtime loss of inference: keep protecting, say so, count it, and recover
 
 This is a **runtime** failure: a release that passed D3 later cannot answer for a route. Examples are an
 inference error, a timeout, a lost model, or the engine being unreachable from the API.
 
-- **Keep local protection.** The API still scores with its keyword floor, as today. A child is never left
-  unscored, and no other provider is substituted.
+- **Keep local protection where it exists, and say where it does not.** Coverage is not uniform:
+
+  | Route | Local verdict when the model is lost |
+  |---|---|
+  | Social scan (`social.ts:380-394`) | Yes. The API's keyword check is united with the model verdict |
+  | Search and YouTube (`content.ts`, `localSearchCheck` and `mergeContentVerdicts`) | Yes. The local search check |
+  | Site assessment (`suggestiveSite.ts:102-126`) | **No.** It returns "not suggestive" without model confirmation, so the site is simply not flagged |
+
+  No other provider is substituted on any route. Site assessment's gap is recorded here as a known limit, not
+  fixed by this ADR.
 - **Label it.** The result carries `aiStatus: "degraded"` and a reason code (D2a). It never carries message
   text.
 - **Count it, on both paths.** The fallback warning fires for an engine answer with `path: "rules"` as well as
@@ -155,8 +172,9 @@ inference error, a timeout, a lost model, or the engine being unreachable from t
   A metric counts `degraded` results per API path and language route, and an alarm fires on them. The alarm
   level is a limit, so its number is proposed to Karim and not set by this ADR. `skipped` never counts.
 - **Exclude it from quality.** A degraded result never counts toward model-quality metrics, recall or
-  false-alarm figures, or a language's release claim (ADR-0042 D7). The stored event keeps its `path`, so any
-  later evaluation or feedback batch (ADR-0050) can separate rules-only results.
+  false-alarm figures, or a language's release claim (ADR-0042 D7). Quality accounting reads `aiStatus`, never
+  the final `path` alone: the stored event keeps both (D2a), so any later evaluation or feedback batch
+  (ADR-0050) can separate model results from rules-only results.
 - **Recover.** The degraded indication for a route clears on the next successful OSRA inference for that route,
   identified by tag and SHA. A transient error is never latched for the life of the process. The engine
   re-runs the D5 control for a degraded route in the background, on synthetic text only, so recovery does not
@@ -178,14 +196,20 @@ committed **synthetic** control set, exercised through **both API paths**: socia
   bad content. The model must not flag it.
 - **Plain negative:** an ordinary harmless message, which must not be flagged.
 
-A CI test runs the rules layers alone (the engine's `_RULES` and the API's local keyword patterns) over every
-control set and **requires them to fail**. A control that rules can pass is rejected, so the readiness check
-cannot pass on rules.
+A CI test runs a rules-only implementation (the engine's `_RULES` and the API's local keyword patterns) over
+every control set. It must **fail the suite on the model-dependent cases** (the model positive and the model
+negative) and **pass the plain negative**. A model-dependent case that rules alone can get right is replaced, so
+the readiness check cannot pass on rules.
+
+The model negative is asserted against the **model verdict before combination**: the engine's answer, or the
+API's AI verdict before the union with local rules. It is asserted separately from the final API result, because
+the union (`social.ts:380-394`) can still flag a keyword lookalike by design.
 
 **Paired control.** For each API path, the same input is run twice against a stub engine: once answering as the
 pinned OSRA model and once answering with rules. The verdicts may be identical, but `aiStatus` and the identity
-must differ (`inferred` with the pinned identity, against `degraded` with reason `engine_rules`). This is the
-check that today's content path would fail. The controls use the production thresholds
+must differ (`inferred` with the pinned identity, against `degraded` with reason `engine_rules`), even when
+the final API output is the same. This is the check that today's content path would fail; Codex reproduced the
+identical outputs across 16 offline inputs (#1963 7805851087). The controls use the production thresholds
 from the release record, within the production inference timeout. Logs from the control carry only the route,
 control id, outcome, tag and SHA, never the text.
 
@@ -218,7 +242,10 @@ control id, outcome, tag and SHA, never the text.
 - Processing stays in the EU, in Frankfurt, in OSRA's own account. This ADR removes the third-party model
   processor; it adds none.
 - No message text in logs, traces or metrics (ADR-0033 Decision 4).
-- ADR-0006 storage: safe text is dropped, and a flagged snippet is encrypted into the vault.
+- ADR-0006 storage, as it applies to each data type. The policy for social messages is that safe text is
+  dropped and a flagged snippet is encrypted into the vault. Searches differ in current behaviour: every search
+  is kept encrypted at `info` so the parent sees what was searched (`content.ts:310-317`, #1305 item 4). This
+  ADR changes neither.
 - The rules are the visible floor when the model cannot answer (ADR-0033 Decision 5), now labelled as degraded.
 - Consent, the `thirdPartySharing` question, approval by Karim, and cost ceilings remain Karim's decisions.
 - DeepSeek's own API stays evaluation-only on synthetic text (ADR-0033 Decision 7).
@@ -263,7 +290,8 @@ control id, outcome, tag and SHA, never the text.
 - **Deploys can be blocked by a broken control.** This is intended. A failed deploy keeps the previous release.
 - **Slower starts:** every route is preloaded and controlled before the task is ready.
 - **The floor is weak.** ADR-0033 measured the keyword rules at 0 % recall on harmful Arabic rows. A degraded
-  route is materially less protective, which is why it is counted, alarmed and kept out of quality claims.
+  route is materially less protective, which is why it is counted, alarmed and kept out of quality claims. Site
+  assessment has no floor at all while the model is lost.
 - **A language without an approved model** is still scored, but degraded and unclaimed, until its model passes
   its gate (ADR-0042 D7).
 - **More review per model update:** each new release record goes through verification, Bureau and security
@@ -274,7 +302,10 @@ control id, outcome, tag and SHA, never the text.
   - D2: digest mismatch; missing manifest or tokenizer digest; mutable archive key; API and engine
     serving-config SHA mismatch.
   - D2a: `inferred`, `degraded` and `skipped` on both API paths, including "model said safe, keywords
-    flagged" as `inferred` with `path: rules`; no status line contains text, contact or user ids.
+    flagged" as `inferred` with `path: rules`; one test per skip reason (no consent, opt-out, quota refusal,
+    feature off) asserting zero model invocations and zero fallback warnings; no status line contains text,
+    contact or user ids.
+  - D1: the deployed outbound allow-list for the API and the engine, read from the network configuration.
   - D3: missing pin; preload failure; failed control. Each must keep `/health/ready` at 503.
   - D4: engine `path: "rules"` and timeout each log the fallback warning and set `degraded: true`; a successful
     inference clears the flag.
@@ -290,7 +321,7 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 | 1. No external inference (D1) | No Bedrock or provider client; `hybrid_second_look` refused | Same |
 | 2. Identity and intended service (D2) | `inferred` carries the pinned tag@sha; serving-config SHA matches the API's expected value | Same, through `analyzeContentCapture` |
 | 3. Model-dependent control (D5) | Positive, model negative and plain negative per language; rules alone fail; paired control differs | Same per context (`search`, `web`) |
-| 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control; at runtime `degraded` with reason, warned, counted, cleared by the next inference | Same, and the content path gains the warning it lacks today |
+| 4. Startup vs runtime (D3, D4) | Readiness 503 on a missing pin or failed control; at runtime `degraded` with reason, warned, counted, cleared by the next inference; the local keyword verdict still applies | Same status and warning, which the content path lacks today; search and YouTube keep the local search check, while site assessment has no local verdict (D4 table) |
 | 4. Opt-outs kept distinct (D2a) | `skipped` with its reason; not counted as degraded | Same, for consent, quota and feature-off cases |
 | 5. Rollback (D6) | Bad candidate rejected, previous tuple keeps serving; with no previous approved release, the route stays degraded with no external call | Same |
 
@@ -300,14 +331,16 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 - Source trace: [#1605 7805418936](https://github.com/handfulofluck-lab/osra/issues/1605#issuecomment-7805418936).
   Codex's offline controls: [#1793 7805604132](https://github.com/handfulofluck-lab/osra/issues/1793#issuecomment-7805604132).
 - Repository at `e2b126fb70`: `services/api/src/routes/social.ts:90,188-189,401-404`;
-  `services/api/src/routes/social.ts:164-176,434,452,556`; `services/api/src/lib/contentAnalysis.ts:51-72`;
-  `services/api/src/routes/content.ts:295,446`; `services/api/src/lib/suggestiveSite.ts:114`;
+  `services/api/src/routes/social.ts:164-176,380-394,434,452,556`; `services/api/src/lib/contentAnalysis.ts:51-72`;
+  `services/api/src/routes/content.ts:295,310-317,446`; `services/api/src/lib/suggestiveSite.ts:102-126`;
   `services/ai-engine/model.py:154,218,227,247-285`; `services/ai-engine/app.py:11,33,35-37`;
   `services/ai-engine/own_model_service.py:55-62,566-569,620,663,758-761,805-806`;
   `services/ai-engine/staging_qa.py:91`; `scripts/check-production-taskdef.mjs:138`;
   `infra/terraform/env/loadtest.tf:59`; `infra/terraform/env/staging_model_archives.tf:20-21,68`;
+  `infra/terraform/env/staging_qa_analyzer.tf:264`;
   `infra/terraform/base/production_guard.tf:15-18`.
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
+  Codex's design review on #1965 (7806084500).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
