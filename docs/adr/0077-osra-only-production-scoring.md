@@ -103,9 +103,14 @@ Each production release names exactly what it serves in a **release record**, co
 - the approval references (independent verification, Bureau and security reviews, release authorization).
 
 The engine reports `model_version` as `osra-own-<tag>@<sha256>` and returns the serving-config SHA on readiness.
-The API carries the expected serving-config SHA in its own task definition and compares it with the engine's
+The API carries the expected serving-config SHAs in its own task definition and compares them with the engine's
 readiness answer. A mismatch means the API is not talking to the intended service: the API treats every result as
-degraded (D4) and alarms.
+degraded (D4) and alarms. A rolling update must not cause that alarm by itself, so:
+- the API accepts exactly two SHAs: the one in the release record being deployed and the one in the previously
+  approved record. No other value is accepted;
+- the engine is deployed first and the API second. The next release drops the older SHA;
+- before deploy, `check-production-taskdef.mjs` refuses an API task definition whose accepted SHAs do not include
+  the SHA in the engine task definition being deployed with it.
 
 The release record is one tuple: archive, manifest, serving configuration and thresholds change together and
 roll back together. A production task without a manifest for every route never becomes ready.
@@ -140,15 +145,19 @@ This is a **startup** failure, and it blocks the rollout. It is separate from D4
    definition: it requires every pin and refuses staging QA, hybrid and Bedrock variables and any Bedrock
    permission.
 2. **At engine start (production scope):** the existing lifespan hook (`app.py:11`) runs the registry with
-   production pins. It verifies every digest, preloads every route, and runs the **model-dependent control** for
-   every route (D5).
-3. **Readiness:** a new `/health/ready` answers 503 until step 2 passes, and the container health check uses it.
-   `/health` stays a liveness probe only.
+   production pins. It verifies every digest, preloads every route **listed in the release record**, and runs the
+   **model-dependent control** for each of them (D5). A language with no approved release (ADR-0042 D7) is not
+   in the record, so it cannot fail readiness for the languages that are.
+3. **Readiness:** a new `/health/ready` answers 503 until step 2 passes for every route in the record, and also
+   when the record lists no route. The container health check uses it. `/health` is liveness. It fails only when
+   the process can no longer serve a route in the record: its loaded model state for that route is gone, or the
+   background D5 control (D4, *Recover*) has failed a bounded number of times in a row. A single slow or failed
+   call never fails liveness. The bound is set in the implementation review.
 4. **Outcome:** any failure means the new task never becomes ready. The ECS deployment circuit breaker rolls back
    to the previous task definition, which still serves the previously approved release. Nothing is labelled
    degraded here, because the old release keeps answering. **Exception (D6):** when there is no previously
-   approved release for a route, there is nothing to roll back to. The engine stays not ready for that route,
-   and the API treats it as runtime loss under D4.
+   approved release for a route, there is nothing to roll back to for that route. It stays out of the serving
+   record, and the API treats it as runtime loss under D4.
 
 ### D4. Runtime loss of inference: keep protecting, say so, count it, and recover
 
@@ -181,8 +190,7 @@ inference error, a timeout, a lost model, or the engine being unreachable from t
   wait for real traffic. Clearing emits one content-free recovery record (route, tag, SHA, time) and resets a
   per-route degraded gauge, so recovery is visible without waiting for an alarm period to lapse.
 - Runtime degradation does not by itself fail `/health/ready`, so one slow call cannot drain every task. A
-  process whose model is gone for good is replaced by ECS through liveness. The thresholds for that are part of
-  the implementation review.
+  process whose model is gone for good fails liveness under D3 step 3, and ECS replaces it.
 
 ### D5. The positive control must fail on rules alone
 
@@ -216,8 +224,10 @@ control id, outcome, tag and SHA, never the text.
 ### D6. Rollback and updates
 
 - **Rollback** means redeploying the previous task definition, which pins the previously approved release
-  record as one tuple, fetched from its immutable location. If no approved OSRA release exists for a route, the
-  engine stays not ready for it, and the API keeps that route on the rules floor, `degraded` and alarmed (D4).
+  record as one tuple, fetched from its immutable location. If no approved OSRA release exists for a route, that
+  route is not in the serving record, and the API keeps it on the rules floor, `degraded` and alarmed (D4). If a
+  candidate fails readiness and no earlier task definition exists at all, readiness stays 503 and every route is
+  degraded.
   It never falls back to an external model.
 - Two rollback tests:
   - a bad candidate is rejected at readiness, and the previous approved release keeps serving;
@@ -300,13 +310,16 @@ control id, outcome, tag and SHA, never the text.
   - D1: Bedrock or provider client in production scope; hybrid language in production serving configuration;
     `hybrid_second_look` answer accepted in production.
   - D2: digest mismatch; missing manifest or tokenizer digest; mutable archive key; API and engine
-    serving-config SHA mismatch.
+    serving-config SHA mismatch; a rolling update between two approved releases raises no `identity_mismatch`,
+    and a third SHA is refused; CI refuses an API task whose accepted SHAs omit the engine's.
   - D2a: `inferred`, `degraded` and `skipped` on both API paths, including "model said safe, keywords
     flagged" as `inferred` with `path: rules`; one test per skip reason (no consent, opt-out, quota refusal,
     feature off) asserting zero model invocations and zero fallback warnings; no status line contains text,
     contact or user ids.
   - D1: the deployed outbound allow-list for the API and the engine, read from the network configuration.
-  - D3: missing pin; preload failure; failed control. Each must keep `/health/ready` at 503.
+  - D3: missing pin; preload failure; failed control. Each must keep `/health/ready` at 503. An empty record
+    keeps it at 503. A language absent from the record does not. Liveness stays up on one timeout and fails
+    after the bounded run of failed background controls.
   - D4: engine `path: "rules"` and timeout each log the fallback warning and set `degraded: true`; a successful
     inference clears the flag.
   - D5: rules alone fail every control set; the paired control gives different `aiStatus` on both API paths.
@@ -341,6 +354,6 @@ Each cell is a check that the implementation PRs must show, with synthetic input
   `infra/terraform/base/production_guard.tf:15-18`.
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
-  Codex's design review on #1965 (7806084500).
+  Codex's design review on #1965 (7806084500) and Antigravity's check on #1965 (7806131112).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
