@@ -141,6 +141,31 @@ class _Fixture {
           ],
         };
       }
+      if (childId == 'child-1' && eventIds == 'ev-mix-in,ev-mix-out') {
+        return {
+          'items': [
+            _event(
+              id: 'ev-mix-in',
+              childId: 'child-1',
+              preview: 'Older inbound mixed excerpt',
+              createdAt: '2026-11-26T11:41:00Z',
+              flaggedDirection: 'inbound',
+            ),
+            _event(
+              id: 'ev-mix-out',
+              childId: 'child-1',
+              preview: 'Newer outbound mixed excerpt',
+              createdAt: '2026-11-26T11:42:00Z',
+              flaggedDirection: 'outbound',
+              contextBefore:
+                  laterMixOut ? const ['Earlier mixed context line'] : null,
+              contextAfter:
+                  laterMixOut ? const ['Later mixed context line'] : null,
+            ),
+            unrelated,
+          ],
+        };
+      }
       return {'items': [unrelated]};
     },
     'POST /v1/alerts/alert-1/ack': (_) {
@@ -155,6 +180,10 @@ class _Fixture {
       ackCalls++;
       return {'ok': true};
     },
+    'POST /v1/alerts/alert-mixed/ack': (_) {
+      ackCalls++;
+      return {'ok': true};
+    },
   });
 
   Map<String, dynamic> _event({
@@ -162,28 +191,34 @@ class _Fixture {
     required String childId,
     required String preview,
     required String createdAt,
+    String? flaggedDirection,
     List<String>? contextBefore,
     List<String>? contextAfter,
-  }) =>
-      {
-        'id': id,
-        'childId': childId,
-        'app': 'whatsapp',
-        'contact': 'Jay',
-        'severity': 'warning',
-        'concernTypes': ['cyberbullying'],
-        'preview': preview,
-        'createdAt': createdAt,
-        if (contextBefore != null || contextAfter != null) 'flaggedDirection': 'outbound',
-        if (contextBefore != null)
-          'contextBefore': [
-            for (final line in contextBefore) {'text': line, 'direction': 'inbound'},
-          ],
-        if (contextAfter != null)
-          'contextAfter': [
-            for (final line in contextAfter) {'text': line, 'direction': 'outbound'},
-          ],
-      };
+  }) {
+    final resolvedDirection = flaggedDirection ??
+        ((contextBefore != null || contextAfter != null) ? 'outbound' : null);
+    return {
+      'id': id,
+      'childId': childId,
+      'app': 'whatsapp',
+      'contact': 'Jay',
+      'severity': 'warning',
+      'concernTypes': ['cyberbullying'],
+      'preview': preview,
+      'createdAt': createdAt,
+      if (resolvedDirection != null) 'flaggedDirection': resolvedDirection,
+      if (contextBefore != null)
+        'contextBefore': [
+          for (final line in contextBefore)
+            {'text': line, 'direction': 'inbound'},
+        ],
+      if (contextAfter != null)
+        'contextAfter': [
+          for (final line in contextAfter)
+            {'text': line, 'direction': 'outbound'},
+        ],
+    };
+  }
 
   Object _respond(Map<String, dynamic> response) {
     final pending = heldResponse;
@@ -234,6 +269,7 @@ class _Fixture {
   bool laterEv1 = false;
   bool laterEv2 = false;
   bool laterEv3 = false;
+  bool laterMixOut = false;
   String laterEv1Text = 'Later synthetic line';
   Completer<Object?>? heldResponse;
   int ackCalls = 0;
@@ -744,6 +780,182 @@ void main() {
     expect(find.text('Grouped flagged excerpt'), findsOneWidget);
     expect(find.text('Unrelated context line'), findsNothing);
     expect(find.text('Unrelated fixture'), findsNothing);
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(find.byKey(const ValueKey('p15AlertDetailScroll')), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pump(kAlertRefetchDelay);
+    await tester.pumpAndSettle();
+  });
+
+  // Mutants:
+  // - Swapping exactEvent/sub flaggedDirection only after refresh (keeping one Sent + one
+  //   Received on screen) fails the per-message bubble header bindings after refresh.
+  // - Computing card direction from exactEvent alone (dropping linkedEvents at
+  //   alert_detail_p15.dart:198) fails p15Sender, neutral coach card, and p15Action-helpBlock.
+  testWidgets(
+      '#1708 / #1948 P-15 mixed-direction grouped refresh preserves neutral card and per-message sender labels',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 4200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    void expectNeutralMixedCard(String phase) {
+      final sender =
+          tester.widget<Text>(find.byKey(const ValueKey('p15Sender'))).data!;
+      expect(
+        sender,
+        startsWith('Chat with '),
+        reason: '$phase: mixed group must keep neutral header, got "$sender"',
+      );
+      expect(sender, contains('Jay'),
+          reason: '$phase: header must keep contact name');
+      expect(sender, isNot(startsWith('From ')));
+      expect(sender, isNot(startsWith('Sent to ')));
+      expect(
+        find.text("A hurtful message in your child's chat"),
+        findsOneWidget,
+        reason: '$phase: mixed cyberbullying group must keep neutral coaching',
+      );
+      expect(find.text('If your child is being bullied online'), findsNothing);
+      expect(find.text('If your child sent a hurtful message'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('p15Action-helpBlock')),
+        findsOneWidget,
+        reason: '$phase: mixed group must keep Help block action',
+      );
+    }
+
+    void expectBoundFlaggedLabel({
+      required String messageText,
+      required String expectedHeader,
+      required bool insideGroupedSubMessages,
+      required String phase,
+    }) {
+      final messageFinder = find.text(messageText);
+      expect(messageFinder, findsOneWidget,
+          reason: '$phase: missing "$messageText"');
+      final bubbleFinder = find.ancestor(
+        of: messageFinder,
+        matching: find.byKey(const ValueKey('socialContextFlagged')),
+      );
+      expect(bubbleFinder, findsOneWidget,
+          reason: '$phase: "$messageText" must sit in one flagged bubble');
+      final headerFinder = find.descendant(
+        of: bubbleFinder,
+        matching: find.byKey(const ValueKey('socialContextFlaggedHeader')),
+      );
+      expect(headerFinder, findsOneWidget,
+          reason: '$phase: "$messageText" bubble must have one header');
+      expect(
+        tester.widget<Text>(headerFinder).data,
+        expectedHeader,
+        reason: '$phase: "$messageText" must carry "$expectedHeader"',
+      );
+      final inSubList = find.descendant(
+        of: find.byKey(const ValueKey('p15GroupedSubMessagesList')),
+        matching: messageFinder,
+      );
+      expect(
+        inSubList,
+        insideGroupedSubMessages ? findsOneWidget : findsNothing,
+        reason: '$phase: "$messageText" grouped-list placement mismatch',
+      );
+    }
+
+    final fixture = _Fixture();
+    const eventIds = 'ev-mix-in,ev-mix-out';
+    final mixedAlert = _alert(
+      id: 'alert-mixed',
+      childId: 'child-1',
+      eventId: 'ev-mix-in',
+      latestEventId: 'ev-mix-out',
+      sourceEventIds: const ['ev-mix-in', 'ev-mix-out'],
+      category: 'social_concern',
+    );
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, mixedAlert);
+    final initialQueries = fixture.groupedQueries('child-1', eventIds);
+    expect(initialQueries.length, 1,
+        reason: 'initial mixed grouped read; queries=${fixture.queries()}');
+    _expectExactGroupedQuery(
+      initialQueries.single,
+      childId: 'child-1',
+      eventIds: eventIds,
+      limit: 2,
+      context: 'mixed grouped initial',
+    );
+    expect(find.text('Earlier mixed context line'), findsNothing);
+    expect(find.text('Later mixed context line'), findsNothing);
+    expectNeutralMixedCard('before refresh');
+    expectBoundFlaggedLabel(
+      messageText: 'Newer outbound mixed excerpt',
+      expectedHeader: 'Flagged message · Sent',
+      insideGroupedSubMessages: false,
+      phase: 'before refresh',
+    );
+    expectBoundFlaggedLabel(
+      messageText: 'Older inbound mixed excerpt',
+      expectedHeader: 'Flagged message · Received',
+      insideGroupedSubMessages: true,
+      phase: 'before refresh',
+    );
+    expect(fixture.ackCalls, 0);
+
+    fixture.laterMixOut = true;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-mixed',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-mix-in',
+        latestEventId: 'ev-mix-out',
+        sourceEventIds: const ['ev-mix-in', 'ev-mix-out'],
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    final afterQueries = fixture.groupedQueries('child-1', eventIds);
+    expect(
+      afterQueries.length,
+      2,
+      reason: 'matching mixed social update must add one exact grouped read; '
+          'queries=${fixture.queries()}',
+    );
+    _expectExactGroupedQuery(
+      afterQueries.last,
+      childId: 'child-1',
+      eventIds: eventIds,
+      limit: 2,
+      context: 'mixed grouped after refresh',
+    );
+    expect(find.text('Earlier mixed context line'), findsOneWidget);
+    expect(find.text('Later mixed context line'), findsOneWidget);
+    expect(find.text('Unrelated context line'), findsNothing);
+    expect(find.text('Unrelated fixture'), findsNothing);
+    expectNeutralMixedCard('after refresh');
+    expectBoundFlaggedLabel(
+      messageText: 'Newer outbound mixed excerpt',
+      expectedHeader: 'Flagged message · Sent',
+      insideGroupedSubMessages: false,
+      phase: 'after refresh',
+    );
+    expectBoundFlaggedLabel(
+      messageText: 'Older inbound mixed excerpt',
+      expectedHeader: 'Flagged message · Received',
+      insideGroupedSubMessages: true,
+      phase: 'after refresh',
+    );
     expect(find.byType(AlertDetailP15Body), findsOneWidget);
     expect(find.byKey(const ValueKey('p15AlertDetailScroll')), findsOneWidget);
     expect(fixture.ackCalls, 0);
