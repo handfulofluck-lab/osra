@@ -1,7 +1,7 @@
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../api/models.dart';
+import '../../core/timezone_data.dart';
 
 /// Family-local calendar helpers for the Reports refresh clock (#1964).
 ///
@@ -12,18 +12,13 @@ import '../../api/models.dart';
 class FamilyCalendar {
   FamilyCalendar._();
 
-  static bool _timeZonesInitialized = false;
-
   static tz.Location? _location(Family? family) {
     if (family == null) return null;
     final source = (family.timezoneSource ?? '').trim();
     final rawZone =
         source == 'default' ? 'UTC' : (family.timezone ?? '').trim();
     final zone = rawZone.isEmpty ? 'UTC' : rawZone;
-    if (!_timeZonesInitialized) {
-      tz_data.initializeTimeZones();
-      _timeZonesInitialized = true;
-    }
+    ensureTimeZoneDatabaseInitialized();
     try {
       return tz.getLocation(zone);
     } catch (_) {

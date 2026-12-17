@@ -551,4 +551,41 @@ void main() {
     expect(requests, 2,
         reason: 'disposed screen must not issue another request');
   });
+
+  for (final entry in <String, DateTime>{
+    'Asia/Kuwait': DateTime.utc(2026, 12, 17, 20, 59),
+    'Asia/Bahrain': DateTime.utc(2026, 12, 17, 20, 59),
+    'Asia/Muscat': DateTime.utc(2026, 12, 17, 19, 59),
+    'Asia/Kuala_Lumpur': DateTime.utc(2026, 12, 17, 15, 59),
+  }.entries) {
+    testWidgets(
+        '#1964 staying open across ${entry.key} local midnight refreshes via the family-calendar timer',
+        (tester) async {
+      var requests = 0;
+      final api = FakeApiClient({
+        ...standardRoutes(familyMe: _familyWithTimezone(entry.key)),
+        'GET /v1/reports/insights': (req) {
+          requests++;
+          return requests == 1
+              ? _grantPayload(lastDay: '2026-12-17')
+              : _finitePayload(lastDay: '2026-12-18');
+        },
+      });
+      var now = entry.value;
+      await _pumpReports(tester, api: api, now: () => now, timezone: entry.key);
+      expect(requests, 1);
+
+      now = now.add(const Duration(minutes: 1, seconds: 10));
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle();
+      expect(requests, 2,
+          reason: '${entry.key} local midnight must refetch Insights');
+      expect(find.text('Limit 2 h'), findsOneWidget);
+      expect(find.textContaining('24 h'), findsNothing);
+      expect(find.text('No limit today'), findsNothing);
+      expect(find.text('45 min'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    });
+  }
 }
