@@ -514,8 +514,9 @@ DateTime? _socialAlertRevisionTimestamp(Alert alert) {
 }
 
 /// #1708: chooses whether a freshly looked-up [candidate] alert should replace [baseline]
-/// on an already-open social detail screen. Rejects alert/child/category mismatches and
-/// older revisions (fewer linked events, lower message count, or earlier revision timestamp).
+/// on an already-open social detail screen. Rejects alert/child/category mismatches,
+/// older revisions (fewer linked events, lower message count, or earlier revision timestamp),
+/// and identical non-advancing snapshots (preserving the open snapshot when nothing changed).
 @visibleForTesting
 Alert selectFreshSocialAlert({
   required Alert baseline,
@@ -543,6 +544,26 @@ Alert selectFreshSocialAlert({
       baseTs != null &&
       candTs != null &&
       candTs.isBefore(baseTs)) {
+    return baseline;
+  }
+  final membershipChanged = candIds.length > baseIds.length ||
+      candIds.any((id) => !baseIds.contains(id));
+  final countAdvanced =
+      candidate.socialMessageCount > baseline.socialMessageCount;
+  final newestChanged =
+      candidate.newestSocialEventId != baseline.newestSocialEventId;
+  final timestampAdvanced =
+      candTs != null && (baseTs == null || candTs.isAfter(baseTs));
+  final ackChanged = candidate.acknowledged != baseline.acknowledged;
+  final directionChanged =
+      normalizeFlaggedDirection(candidate.metadata['flaggedDirection']) !=
+          normalizeFlaggedDirection(baseline.metadata['flaggedDirection']);
+  if (!membershipChanged &&
+      !countAdvanced &&
+      !newestChanged &&
+      !timestampAdvanced &&
+      !ackChanged &&
+      !directionChanged) {
     return baseline;
   }
   return candidate;

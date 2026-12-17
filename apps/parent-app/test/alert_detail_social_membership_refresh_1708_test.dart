@@ -573,4 +573,188 @@ void main() {
     expect(find.textContaining('replaced-example.test'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  test(
+      '#1708 selectFreshSocialAlert accepts capped 25 -> 26 update, rejects replay 25, and guards identity/timestamp',
+      () {
+    final ids25 = [for (var i = 1; i <= 25; i++) 'ev-$i'];
+    // Mirrors socialAlertWindow.ts mergeSourceEventIds cap (25): retains first, drops second, appends 26th.
+    final ids26Capped = ['ev-1', for (var i = 3; i <= 26; i++) 'ev-$i'];
+    expect(ids25, hasLength(25));
+    expect(ids26Capped, hasLength(25));
+
+    final rev25 = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-1',
+      sourceEventIds: ids25,
+      latestEventId: 'ev-25',
+      flaggedCount: 25,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:05:00.000Z',
+    ));
+    final rev26 = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-1',
+      sourceEventIds: ids26Capped,
+      latestEventId: 'ev-26',
+      flaggedCount: 26,
+      flaggedDirection: null,
+      lastActivityAt: '2026-12-17T08:05:00.000Z',
+    ));
+
+    // 25 -> 26 with identical capped 25-ID list length must be accepted.
+    final accepted26 = selectFreshSocialAlert(
+      baseline: rev25,
+      candidate: rev26,
+      alertId: 'alert-1',
+    );
+    expect(accepted26.socialMessageCount, 26);
+    expect(accepted26.socialSourceEventIds.last, 'ev-26');
+    expect(accepted26.metadata['flaggedDirection'], isNull);
+
+    // Replaying 25 afterward must NOT replace 26.
+    final afterReplay25 = selectFreshSocialAlert(
+      baseline: accepted26,
+      candidate: rev25,
+      alertId: 'alert-1',
+    );
+    expect(afterReplay25.socialMessageCount, 26);
+    expect(afterReplay25.socialSourceEventIds.last, 'ev-26');
+
+    // Count-only 25 -> 26 with UNCHANGED 25-ID list and identical timestamp must also be accepted,
+    // and replaying 25 afterward must be rejected.
+    final rev26CountOnly = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-1',
+      sourceEventIds: ids25,
+      latestEventId: 'ev-25',
+      flaggedCount: 26,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:05:00.000Z',
+    ));
+    final accepted26CountOnly = selectFreshSocialAlert(
+      baseline: rev25,
+      candidate: rev26CountOnly,
+      alertId: 'alert-1',
+    );
+    expect(accepted26CountOnly.socialMessageCount, 26);
+    expect(
+      selectFreshSocialAlert(
+        baseline: accepted26CountOnly,
+        candidate: rev25,
+        alertId: 'alert-1',
+      ).socialMessageCount,
+      26,
+    );
+
+    // Equal non-advancing revision (same IDs, count, timestamp, ack, direction) keeps baseline
+    // (preserves social_alert_detail_test.dart blank-contact snapshot).
+    final equalBlank = Alert.fromJson({
+      ..._socialAlertJson(
+        id: 'alert-1',
+        childId: 'child-1',
+        sourceEventIds: const ['ev-1'],
+        latestEventId: 'ev-1',
+        flaggedCount: 1,
+        flaggedDirection: null,
+        lastActivityAt: '2026-12-17T08:05:00.000Z',
+      ),
+      'metadata': {
+        'app': 'whatsapp',
+        'contact': '  ',
+        'concernTypes': ['cyberbullying'],
+        'primarySocialEventId': 'ev-1',
+        'latestSourceEventId': 'ev-1',
+        'sourceEventIds': ['ev-1'],
+        'flaggedCount': 1,
+      },
+    });
+    final equalNamed = Alert.fromJson({
+      ..._socialAlertJson(
+        id: 'alert-1',
+        childId: 'child-1',
+        sourceEventIds: const ['ev-1'],
+        latestEventId: 'ev-1',
+        flaggedCount: 1,
+        flaggedDirection: null,
+        lastActivityAt: '2026-12-17T08:05:00.000Z',
+      ),
+      'metadata': {
+        'app': 'whatsapp',
+        'contact': 'Test Group',
+        'concernTypes': ['cyberbullying'],
+        'primarySocialEventId': 'ev-1',
+        'latestSourceEventId': 'ev-1',
+        'sourceEventIds': ['ev-1'],
+        'flaggedCount': 1,
+      },
+    });
+    expect(
+      selectFreshSocialAlert(
+        baseline: equalBlank,
+        candidate: equalNamed,
+        alertId: 'alert-1',
+      ),
+      same(equalBlank),
+    );
+
+    // Equal count + equal list length with earlier timestamp must be rejected.
+    final earlierRev26 = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-1',
+      sourceEventIds: ids26Capped,
+      latestEventId: 'ev-26',
+      flaggedCount: 26,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:04:00.000Z',
+    ));
+    expect(
+      selectFreshSocialAlert(
+        baseline: accepted26,
+        candidate: earlierRev26,
+        alertId: 'alert-1',
+      ).metadata['flaggedDirection'],
+      isNull,
+    );
+
+    // Alert ID, child ID, and category mismatches must all be rejected.
+    final wrongAlertId = Alert.fromJson(_socialAlertJson(
+      id: 'alert-other',
+      childId: 'child-1',
+      sourceEventIds: ids26Capped,
+      latestEventId: 'ev-27',
+      flaggedCount: 27,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:06:00.000Z',
+    ));
+    final wrongChildId = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-other',
+      sourceEventIds: ids26Capped,
+      latestEventId: 'ev-27',
+      flaggedCount: 27,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:06:00.000Z',
+    ));
+    final wrongCategory = Alert.fromJson(_socialAlertJson(
+      id: 'alert-1',
+      childId: 'child-1',
+      category: 'gaming_chat',
+      sourceEventIds: ids26Capped,
+      latestEventId: 'ev-27',
+      flaggedCount: 27,
+      flaggedDirection: 'outbound',
+      lastActivityAt: '2026-12-17T08:06:00.000Z',
+    ));
+    for (final mismatch in [wrongAlertId, wrongChildId, wrongCategory]) {
+      expect(
+        selectFreshSocialAlert(
+          baseline: accepted26,
+          candidate: mismatch,
+          alertId: 'alert-1',
+        ),
+        same(accepted26),
+      );
+    }
+  });
 }
