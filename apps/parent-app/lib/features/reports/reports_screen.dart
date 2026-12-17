@@ -44,6 +44,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
   Family? _family;
   String? _lastSeenDayKey;
   String? _scheduledKey;
+  bool _boundaryCheckScheduled = false;
 
   @override
   void initState() {
@@ -72,9 +73,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
     final dayKey = FamilyCalendar.dayKeyAt(now, family);
     final scheduleKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
     _lastSeenDayKey ??= dayKey;
+    if (_lastSeenDayKey != dayKey) _queueBoundaryCheck(family);
     if (_scheduledKey == scheduleKey && _midnightTimer != null) return;
     _scheduledKey = scheduleKey;
     _scheduleNextMidnight(now, family);
+  }
+
+  void _queueBoundaryCheck(Family family) {
+    if (_boundaryCheckScheduled) return;
+    final familyKey = FamilyCalendar.calendarKey(family);
+    _boundaryCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _boundaryCheckScheduled = false;
+      if (!mounted) return;
+      final current = _family;
+      if (current == null || FamilyCalendar.calendarKey(current) != familyKey) {
+        return;
+      }
+      _onFamilyDayBoundary();
+    });
   }
 
   void _scheduleNextMidnight(DateTime now, Family? family) {

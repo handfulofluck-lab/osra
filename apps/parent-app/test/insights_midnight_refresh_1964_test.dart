@@ -261,6 +261,40 @@ void main() {
   });
 
   testWidgets(
+      '#1964 rebuild after family date changes but before due timer still refreshes (timer race regression)',
+      (tester) async {
+    var requests = 0;
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: _familyWithTimezone('Asia/Dubai')),
+      'GET /v1/reports/insights': (req) {
+        requests++;
+        return requests == 1
+            ? _grantPayload(lastDay: '2026-12-16')
+            : _finitePayload(lastDay: '2026-12-17');
+      },
+    });
+    var now = DateTime.utc(2026, 12, 16, 19, 59); // 23:59 Dubai.
+    await _pumpReports(tester,
+        api: api, now: () => now, timezone: 'Asia/Dubai');
+    expect(requests, 1);
+
+    now = DateTime.utc(2026, 12, 16, 20, 0, 10); // 00:00:10 Dubai 17 Dec.
+    // A rebuild after the family date changed but before the old due timer fired.
+    tester.element(find.byType(ReportsScreen)).markNeedsBuild();
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(requests, 2,
+        reason:
+            'family date change seen during rebuild must still trigger one refresh');
+    expect(find.text('Limit 2 h'), findsOneWidget);
+    expect(find.textContaining('24 h'), findsNothing);
+    expect(find.text('45 min'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
+
+  testWidgets(
       '#1964 handset/UTC midnight does not expire the grant; family-local midnight does',
       (tester) async {
     // Family is America/Los_Angeles (UTC-8 in December); handset scenario is UTC.
