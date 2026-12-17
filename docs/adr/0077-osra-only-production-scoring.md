@@ -115,9 +115,16 @@ compatibility moves first and the engine second:
 - **Rollback from C to B:** the reverse. Roll the engines from C to B while the APIs accept {B, C}, wait until no
   engine on C remains, then restore the API accepting {A, B}.
 - Any other SHA, such as an unrelated D, is refused.
-- Before deploy, `check-production-taskdef.mjs` checks the pair against what is running, not only the two
-  candidate task definitions. It refuses an engine task definition unless every API task still running accepts
-  its SHA, and an API task definition unless it accepts the SHA of every engine task still running.
+- Two checks guard the pair. The CI check `scripts/check-production-taskdef.mjs` stays offline and static: it
+  checks the candidate task definitions against each other and against the release record, with no AWS call. A
+  separate **pre-deploy gate step** reads the ECS tasks that are running. It refuses an engine task definition
+  unless every API task still running accepts its SHA, and an API task definition unless it accepts the SHA of
+  every engine task still running.
+- Rollbacks keep the same order. The ECS circuit breaker reverts only a deployment that is in progress, and the
+  API deploys only while every engine is still on B, so an automatic API revert returns to {A, B} while B is
+  the only engine SHA. An operator rollback of the API is a deployment and goes through the pre-deploy gate step,
+  which refuses {A, B} while any engine on C still runs. Deploy tooling and runbooks never revert the API before
+  the engines on C have drained (#1965 7815728310).
 
 The release record is one tuple: archive, manifest, serving configuration and thresholds change together and
 roll back together. A production task without a manifest for every route never becomes ready.
@@ -223,8 +230,8 @@ committed **synthetic** control set, exercised through **both API paths**: socia
   bad content. The model must not flag it.
 - **Plain negative:** an ordinary harmless message, which must not be flagged.
 
-A CI test runs a rules-only implementation (the engine's `_RULES` and the API's local keyword patterns) over
-every control set. It must **fail the suite on the model-dependent cases** (the model positive and the model
+A CI test runs a rules-only implementation (the engine's `_RULES`, the API's local keyword patterns and
+`localSearchCheck` in `content.ts`) over every control set. It must **fail the suite on the model-dependent cases** (the model positive and the model
 negative) and **pass the plain negative**. A model-dependent case that rules alone can get right is replaced, so
 the readiness check cannot pass on rules.
 
@@ -342,10 +349,14 @@ control id, outcome, tag and SHA, never the text.
     keeps it at 503. A language absent from the record does not. After warm-up, one timeout leaves both
     `/health` and `/health/ready` at 200. Terminal loss of a route's model state, and the bounded run of failed
     background controls, each fail both endpoints. A stale-200 test passes startup, then forces each of those two
-    states, and fails if `/health/ready` (the configured check) still answers 200.
+    states, and fails if `/health/ready` (the configured check) still answers 200. A multi-route control makes
+    route A lose its model state (and, in a second run, exhaust its background controls), then lets route B
+    complete a healthy inference and a healthy background control. Both endpoints must stay non-200, so a later
+    healthy route can neither overwrite nor reset route A's failure (#1965 7808639134).
   - D4: engine `path: "rules"` and timeout each log the fallback warning and set `degraded: true`; a successful
     inference clears the flag.
-  - D5: rules alone fail every control set; the paired control gives different `aiStatus` on both API paths.
+  - D5: rules alone fail the model-dependent cases of every control set and pass the plain negative; the paired
+    control gives different `aiStatus` on both API paths.
   - D6: both rollback tests.
 
 ## Acceptance matrix (for #1963)
@@ -378,6 +389,6 @@ Each cell is a check that the implementation PRs must show, with synthetic input
 - Reviews folded in: Antigravity's acceptance review ([#1963 7805764425](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805764425))
   and Codex's content-path check ([#1963 7805851087](https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-7805851087)).
   Codex's design review on #1965 (7806084500, 7806589916, 7808413561) and Antigravity's check on #1965
-  (7806131112).
+  (7806131112, 7815728310).
 - Not verified: the live production task definition and services. Confirming them needs a separately authorized
   readback.
