@@ -19,7 +19,12 @@ Today ADR-0021 decision 1 keeps the listener in `full` only, so a Play family ge
 If, and only if, the evaluation passes and Karim approves it, the notification listener may reach `play` in exactly this shape.
 
 **Scope.**
-1. **Incoming message previews only**, from an explicit allow list of supported social apps already in `MonitoredApps`. Each entry is named on the disclosure and in the listing. Other notifications are not read. This covers banking codes, email, the system, a co-parent's apps, and any app not on the list.
+1. **Incoming message previews only, from an allow list.** Android's notification access is all or nothing: once granted, the system delivers every app's notifications to the listener. The filtering is OSRA's own. The app processes only incoming message previews from the supported social apps already in `MonitoredApps` that the parent has switched on (item 4); each is named on the disclosure and in the listing. Every other notification is dropped on arrival, before any redaction, storage, buffering or upload. **Excluded**, among others:
+   - banking, payment and one-time-code notifications;
+   - email apps;
+   - system and operating-system notifications;
+   - apps not on the allow list, and allow-listed apps the parent has not switched on;
+   - notifications from another user's or a co-parent's apps on a shared device.
 2. **Out of scope:** native SMS, the phone call log and WhatsApp call events. ADR-0021 decision 2 is unchanged: SMS and call data stay in `full` only, and call events get their own review. Sent messages and screen capture keep their current rules.
 3. **One pipeline.** Previews use the existing `NotificationCaptureService` → `NotificationCapturePolicy` → `SocialScanQueue` → `POST /v1/social/scan` path, through the shared-logic / flavor-binding pattern of ADR-0016. There is no second collector, model or queue.
 
