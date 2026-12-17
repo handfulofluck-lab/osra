@@ -161,7 +161,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final eventsAsync = eventsProvider == null
         ? const AsyncData<List<SocialConcernEvent>>([])
         : ref.watch(eventsProvider);
-    final resolvedEvents = eventsAsync.valueOrNull ?? const <SocialConcernEvent>[];
+    final retainedEvents = eventsAsync.hasError ? null : eventsAsync.valueOrNull;
+    final resolvedEvents = retainedEvents ?? const <SocialConcernEvent>[];
     final indexById = <String, int>{
       for (var i = 0; i < sourceIds.length; i++) sourceIds[i]: i,
     };

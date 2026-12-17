@@ -7,6 +7,7 @@ import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/providers/social_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,28 +109,10 @@ class _Fixture {
         contextAfter: const ['Unrelated context line'],
       );
       if (childId == 'child-1' && eventId == 'ev-1') {
-        final response = ev1Response();
-        final pending = heldResponse;
-        if (pending != null) {
-          heldResponse = null;
-          return FakeDeferred(pending.future);
-        }
-        return response;
+        return _respond(ev1Response());
       }
       if (childId == 'child-2' && eventId == 'ev-2') {
-        return {
-          'items': [
-            _event(
-              id: 'ev-2',
-              childId: 'child-2',
-              preview: 'Child two excerpt',
-              createdAt: '2026-11-26T11:41:00Z',
-              contextBefore: laterEv2 ? const ['Child two earlier'] : null,
-              contextAfter: laterEv2 ? const ['Child two later line'] : null,
-            ),
-            unrelated,
-          ],
-        };
+        return _respond(ev2Response());
       }
       if (childId == 'child-1' && eventIds == 'ev-1,ev-2,ev-3') {
         return {
@@ -202,6 +185,24 @@ class _Fixture {
           ],
       };
 
+  Object _respond(Map<String, dynamic> response) {
+    final pending = heldResponse;
+    if (pending != null) {
+      heldResponse = null;
+      return FakeDeferred(pending.future);
+    }
+    return response;
+  }
+
+  Map<String, dynamic> _unrelatedEvent() => _event(
+        id: 'unrelated-evt',
+        childId: 'child-1',
+        preview: 'Unrelated fixture',
+        createdAt: '2026-11-26T11:40:00Z',
+        contextBefore: const ['Unrelated earlier line'],
+        contextAfter: const ['Unrelated context line'],
+      );
+
   Map<String, dynamic> ev1Response() => {
         'items': [
           _event(
@@ -212,14 +213,21 @@ class _Fixture {
             contextBefore: laterEv1 ? const ['Earlier fixture'] : null,
             contextAfter: laterEv1 ? [laterEv1Text] : null,
           ),
+          _unrelatedEvent(),
+        ],
+      };
+
+  Map<String, dynamic> ev2Response() => {
+        'items': [
           _event(
-            id: 'unrelated-evt',
-            childId: 'child-1',
-            preview: 'Unrelated fixture',
-            createdAt: '2026-11-26T11:40:00Z',
-            contextBefore: const ['Unrelated earlier line'],
-            contextAfter: const ['Unrelated context line'],
+            id: 'ev-2',
+            childId: 'child-2',
+            preview: 'Child two excerpt',
+            createdAt: '2026-11-26T11:41:00Z',
+            contextBefore: laterEv2 ? const ['Child two earlier'] : null,
+            contextAfter: laterEv2 ? const ['Child two later line'] : null,
           ),
+          _unrelatedEvent(),
         ],
       };
 
@@ -412,8 +420,137 @@ void main() {
     expect(find.text('Unrelated context line'), findsNothing);
     expect(fixture.ackCalls, 0);
     expect(tester.takeException(), isNull);
+
+    // A failed held reload must never show the previous result; error wins.
+    fixture.laterEv1Text = 'Error-covered line';
+    final errorGate = Completer<Object?>();
+    fixture.heldResponse = errorGate;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-1',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-1',
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Newer context line'), findsOneWidget,
+        reason: 'a pending reload keeps the previous line visible');
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    errorGate.complete(FakeHttpError(500, {'error': 'boom'}));
+    await tester.pumpAndSettle();
+    expect(find.text('Newer context line'), findsNothing,
+        reason: 'error must not display the previous context result');
+    expect(find.text('Error-covered line'), findsNothing);
+    expect(find.byType(PreviewRetryCard), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Retry and recover.
+    fixture.laterEv1Text = 'Recovered context line';
+    await tester.tap(find.descendant(
+      of: find.byType(PreviewRetryCard),
+      matching: find.bySubtype<ButtonStyleButton>(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Recovered context line'), findsOneWidget);
+    expect(find.text('Newer context line'), findsNothing);
+    expect(find.byType(PreviewRetryCard), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
     await tester.pump(kAlertRefetchDelay);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '#1949 P-15 changed selection shows first-load spinner and never the previous result',
+      (tester) async {
+    final fixture = _Fixture()
+      ..laterEv1 = true
+      ..laterEv1Text = 'Previous selection line'
+      ..laterEv2 = true;
+    final alert1 = _alert(id: 'alert-1', childId: 'child-1', eventId: 'ev-1');
+    final alert2 = _alert(id: 'alert-2', childId: 'child-2', eventId: 'ev-2');
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+
+    await _openDetail(tester, navigator, alert1);
+    expect(find.text('Previous selection line'), findsOneWidget);
+    await tester.tap(find.byType(BackButtonIcon));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final gate = Completer<Object?>();
+    fixture.heldResponse = gate;
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => AlertDetailScreen(
+          alertId: alert2.id,
+          initialAlert: alert2,
+          nowProvider: () => DateTime.utc(2026, 11, 26, 12, 0),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(AlertDetailP15Body), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget,
+        reason: 'a new selection first-load must show the spinner');
+    expect(find.text('Previous selection line'), findsNothing,
+        reason: 'a changed child/event selection must not show the previous result');
+
+    gate.complete(fixture.ev2Response());
+    await tester.pumpAndSettle();
+    expect(find.text('Child two later line'), findsOneWidget);
+    expect(find.text('Previous selection line'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+      '#1949 socialConcernProvider watches the child refresh token independently',
+      () async {
+    final fixture = _Fixture();
+    final container = ProviderContainer(overrides: [
+      apiClientProvider.overrideWithValue(fixture.api),
+    ]);
+    addTearDown(container.dispose);
+    final provider =
+        socialConcernProvider((childId: 'child-1', eventId: 'ev-1'));
+    final subscription = container.listen(provider, (_, __) {});
+    addTearDown(subscription.close);
+
+    final initial = await container.read(provider.future);
+    expect(initial.single.contextAfter, isEmpty);
+    expect(fixture.singleQueries('child-1', 'ev-1').length, 1);
+
+    fixture.laterEv1 = true;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-1',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-1',
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    final updated = await container.read(provider.future);
+    expect(updated.single.contextAfter.map((line) => line.text),
+        ['Later synthetic line']);
+    final queries = fixture.singleQueries('child-1', 'ev-1');
+    expect(queries.length, 2,
+        reason: 'single-preview provider must refetch after the child token bump');
+    _expectExactSingleQuery(queries.last,
+        childId: 'child-1', eventId: 'ev-1', context: 'single provider refresh');
   });
 
   testWidgets(
