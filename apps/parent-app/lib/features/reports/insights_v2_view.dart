@@ -1378,6 +1378,7 @@ class _InsightsTrendCard extends StatelessWidget {
     List<InsightsTrendPoint> trend,
     double plotWidth,
     String Function(String iso) shortDay,
+    String Function(String iso) shortNumericDay,
     String Function(String iso) shortDayNumber,
   ) {
     final n = trend.length;
@@ -1386,7 +1387,10 @@ class _InsightsTrendCard extends StatelessWidget {
     final last = n - 1;
     final mid = n > 2 ? n ~/ 2 : null;
 
-    Map<int, String> selectTier(String Function(String iso) formatLabel) {
+    Map<int, String> selectTier(
+      String Function(String iso) formatLabel, {
+      bool requireUniqueLabels = false,
+    }) {
       final labels = <int, String>{};
       final widths = <int, double>{};
 
@@ -1407,7 +1411,11 @@ class _InsightsTrendCard extends StatelessWidget {
 
       bool fits(Iterable<int> indices) {
         final entries = <(double, double)>[];
+        final seenLabels = <String>{};
         for (final idx in indices) {
+          if (requireUniqueLabels && !seenLabels.add(labelFor(idx))) {
+            return false;
+          }
           final width = widthFor(idx);
           if (width > plotWidth) return false;
           final portion = n > 1 ? idx / (n - 1) : 0.5;
@@ -1455,7 +1463,9 @@ class _InsightsTrendCard extends StatelessWidget {
 
     final fullDates = selectTier(shortDay);
     if (fullDates.isNotEmpty) return fullDates;
-    return selectTier(shortDayNumber);
+    final numericDates = selectTier(shortNumericDay);
+    if (numericDates.isNotEmpty) return numericDates;
+    return selectTier(shortDayNumber, requireUniqueLabels: true);
   }
 
   @override
@@ -1475,6 +1485,11 @@ class _InsightsTrendCard extends StatelessWidget {
     String shortDay(String iso) {
       final d = DateTime.tryParse(iso);
       return d == null ? iso : DateFormat.MMMd(locale).format(d);
+    }
+
+    String shortNumericDay(String iso) {
+      final d = DateTime.tryParse(iso);
+      return d == null ? iso : DateFormat.Md(locale).format(d);
     }
 
     String shortDayNumber(String iso) {
@@ -1565,6 +1580,7 @@ class _InsightsTrendCard extends StatelessWidget {
                   trend,
                   plotWidth,
                   shortDay,
+                  shortNumericDay,
                   shortDayNumber,
                 );
                 return Padding(

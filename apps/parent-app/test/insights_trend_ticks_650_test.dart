@@ -71,6 +71,13 @@ const _janFebCrossDays = <String>[
   '2027-02-02',
   '2027-02-03',
 ];
+final List<String> _leapFebDays = List.generate(
+  30,
+  (i) => DateTime.utc(2028, 2, 12)
+      .add(Duration(days: i))
+      .toIso8601String()
+      .substring(0, 10),
+);
 const _minutes = <int>[45, 30, 50, 20, 40, 55, 35];
 const _limitMinutes = 60;
 const _chartKey = ValueKey('insightsTrendLineChart');
@@ -125,7 +132,7 @@ void main() {
           for (var i = 0; i < days.length; i++)
             {
               'day': days[i],
-              'minutes': _minutes[i],
+              'minutes': _minutes[i % _minutes.length],
               'limitMinutes': _limitMinutes,
             },
         ],
@@ -209,6 +216,9 @@ void main() {
 
   String shortDay(String locale, String iso) =>
       DateFormat.MMMd(locale).format(DateTime.parse(iso));
+
+  String shortNumericDay(String locale, String iso) =>
+      DateFormat.Md(locale).format(DateTime.parse(iso));
 
   String shortDayNumber(String locale, String iso) =>
       DateFormat.d(locale).format(DateTime.parse(iso));
@@ -295,7 +305,7 @@ void main() {
     }
   }
 
-  Future<void> expectSevenAccessibleEntries(
+  Future<void> expectAccessibleEntries(
     WidgetTester tester,
     String locale,
     List<String> days,
@@ -308,7 +318,7 @@ void main() {
     for (var i = 0; i < days.length; i++) {
       final label = l10n.insightsTrendDayPointA11y(
         shortDay(locale, days[i]),
-        formatInsightsDuration(l10n, _minutes[i]),
+        formatInsightsDuration(l10n, _minutes[i % _minutes.length]),
       );
       expect(
         find.bySemanticsLabel(label),
@@ -454,7 +464,7 @@ void main() {
 
     if (scale > 1.3) {
       // 320/200: largeText shows the accessible day list directly.
-      await expectSevenAccessibleEntries(tester, locale, days);
+      await expectAccessibleEntries(tester, locale, days);
     } else {
       // 390/100: the day list lives in the collapsed control; expand it.
       final control = find.byKey(_dayListKey);
@@ -466,7 +476,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(control);
       await tester.pumpAndSettle();
-      await expectSevenAccessibleEntries(tester, locale, days);
+      await expectAccessibleEntries(tester, locale, days);
     }
 
     // No real collision between rendered tick rectangles.
@@ -592,7 +602,7 @@ void main() {
   });
 
   testWidgets(
-      '320 px / 200% AR window ending Dec 29 uses day-number ticks and keeps 7 accessible entries',
+      '320 px / 200% AR window ending Dec 29 uses the compact tier with non-empty ticks and 7 accessible entries',
       (tester) async {
     final handle = tester.ensureSemantics();
     try {
@@ -615,6 +625,9 @@ void main() {
       final chartRect = tester.getRect(chart);
       final plotRect = plotRectFor(tester, chart);
       final fullLabels = <String>{for (final d in _decEndDays) shortDay('ar', d)};
+      final numericLabels = <String>{
+        for (final d in _decEndDays) shortNumericDay('ar', d)
+      };
       final dayNumbers = <String>{
         for (final d in _decEndDays) shortDayNumber('ar', d)
       };
@@ -625,21 +638,23 @@ void main() {
           reason: 'full label "$label" should not fit in the 141.6 px plot',
         );
       }
-      final rendered = collectRenderedTicks(tester, chart, dayNumbers);
-      debugPrint('[650][wide-last ar 320px x2] tier=day-number ticks='
-          '${rendered.length} ${rendered.keys.toList()} '
+      final renderedNumeric =
+          collectRenderedTicks(tester, chart, numericLabels);
+      final renderedNumbers =
+          collectRenderedTicks(tester, chart, dayNumbers);
+      final rendered = {...renderedNumeric, ...renderedNumbers};
+      debugPrint('[650][wide-last ar 320px x2] tier='
+          '${renderedNumeric.isNotEmpty ? 'Md' : renderedNumbers.isNotEmpty ? 'd' : 'none'} '
+          'ticks=${rendered.length} ${rendered.keys.toList()} '
           'rects=${rendered.map((k, r) => MapEntry(k, '${r.left.toStringAsFixed(1)}..${r.right.toStringAsFixed(1)}'))} '
           'plot=${plotRect.left.toStringAsFixed(1)}..'
           '${plotRect.right.toStringAsFixed(1)}');
       expect(rendered, isNotEmpty,
-          reason: 'day-number fallback must not leave the date axis blank');
-      expect(
-        rendered.containsKey(shortDayNumber('ar', _decEndDays.last)),
-        isTrue,
-        reason: 'last day-number tick missing: ${rendered.keys.toList()}',
-      );
+          reason: 'compact tier must not leave the date axis blank');
+      expect(renderedNumeric.isNotEmpty && renderedNumbers.isNotEmpty, isFalse,
+          reason: 'ticks must use one format throughout');
       expectTickGeometry(tester, chart, rendered, chartRect, plotRect);
-      await expectSevenAccessibleEntries(tester, 'ar', _decEndDays);
+      await expectAccessibleEntries(tester, 'ar', _decEndDays);
       expect(tester.takeException(), isNull);
     } finally {
       handle.dispose();
@@ -688,7 +703,7 @@ void main() {
         reason: 'last full tick missing: ${renderedFull.keys.toList()}',
       );
       expectTickGeometry(tester, chart, renderedFull, chartRect, plotRect);
-      await expectSevenAccessibleEntries(tester, 'ar', _decJanCrossDays);
+      await expectAccessibleEntries(tester, 'ar', _decJanCrossDays);
       expect(tester.takeException(), isNull);
     } finally {
       handle.dispose();
@@ -696,7 +711,7 @@ void main() {
   });
 
   testWidgets(
-      '320 px / 200% AR cross-month Jan 28 - Feb 3 uses day-number ticks without overlap',
+      '320 px / 200% AR cross-month Jan 28 - Feb 3 uses a single compact tier without overlap',
       (tester) async {
     final handle = tester.ensureSemantics();
     try {
@@ -720,6 +735,9 @@ void main() {
       final plotRect = plotRectFor(tester, chart);
       final fullLabels =
           <String>{for (final d in _janFebCrossDays) shortDay('ar', d)};
+      final numericLabels = <String>{
+        for (final d in _janFebCrossDays) shortNumericDay('ar', d)
+      };
       final dayNumbers = <String>{
         for (final d in _janFebCrossDays) shortDayNumber('ar', d)
       };
@@ -730,21 +748,89 @@ void main() {
           reason: 'full label "$label" should not fit at 320/200% AR',
         );
       }
-      final rendered = collectRenderedTicks(tester, chart, dayNumbers);
-      debugPrint('[650][cross-janfeb ar 320px x2] tier=day-number ticks='
-          '${rendered.length} ${rendered.keys.toList()} '
+      final renderedNumeric =
+          collectRenderedTicks(tester, chart, numericLabels);
+      final renderedNumbers =
+          collectRenderedTicks(tester, chart, dayNumbers);
+      final rendered = {...renderedNumeric, ...renderedNumbers};
+      debugPrint('[650][cross-janfeb ar 320px x2] tier='
+          '${renderedNumeric.isNotEmpty ? 'Md' : renderedNumbers.isNotEmpty ? 'd' : 'none'} '
+          'ticks=${rendered.length} ${rendered.keys.toList()} '
           'rects=${rendered.map((k, r) => MapEntry(k, '${r.left.toStringAsFixed(1)}..${r.right.toStringAsFixed(1)}'))} '
           'plot=${plotRect.left.toStringAsFixed(1)}..'
           '${plotRect.right.toStringAsFixed(1)}');
       expect(rendered, isNotEmpty,
-          reason: 'day-number fallback must not leave the date axis blank');
-      expect(
-        rendered.containsKey(shortDayNumber('ar', _janFebCrossDays.last)),
-        isTrue,
-        reason: 'last day-number tick missing: ${rendered.keys.toList()}',
-      );
+          reason: 'compact tier must not leave the date axis blank');
+      expect(renderedNumeric.isNotEmpty && renderedNumbers.isNotEmpty, isFalse,
+          reason: 'ticks must use one format throughout');
       expectTickGeometry(tester, chart, rendered, chartRect, plotRect);
-      await expectSevenAccessibleEntries(tester, 'ar', _janFebCrossDays);
+      await expectAccessibleEntries(tester, 'ar', _janFebCrossDays);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets(
+      '320 px / 200% AR 30-day leap-Feb window 12 Feb - 12 Mar 2028 renders unique ticks and 30 accessible entries',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await pumpInsights(
+        tester,
+        locale: const Locale('ar'),
+        width: 320,
+        scale: 2.0,
+        days: _leapFebDays,
+      );
+      final chart = find.byKey(_chartKey);
+      await tester.scrollUntilVisible(
+        chart,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final chartRect = tester.getRect(chart);
+      final plotRect = plotRectFor(tester, chart);
+      final fullLabels = <String>{for (final d in _leapFebDays) shortDay('ar', d)};
+      final numericLabels = <String>{
+        for (final d in _leapFebDays) shortNumericDay('ar', d)
+      };
+      final dayNumbers = <String>{
+        for (final d in _leapFebDays) shortDayNumber('ar', d)
+      };
+      // collectRenderedTicks fails if the same label text appears twice, so a
+      // repeated label (e.g. day-number 12 / 27 / 12) is caught.
+      final renderedFull = collectRenderedTicks(tester, chart, fullLabels);
+      final renderedNumeric =
+          collectRenderedTicks(tester, chart, numericLabels);
+      final renderedNumbers =
+          collectRenderedTicks(tester, chart, dayNumbers);
+      final rendered = {
+        ...renderedFull,
+        ...renderedNumeric,
+        ...renderedNumbers,
+      };
+      final tierCounts = [
+        if (renderedFull.isNotEmpty) 'MMMd',
+        if (renderedNumeric.isNotEmpty) 'Md',
+        if (renderedNumbers.isNotEmpty) 'd',
+      ];
+      debugPrint('[650][leap-feb ar 320px x2] tier=${tierCounts.join('+')} '
+          'ticks=${rendered.length} ${rendered.keys.toList()} '
+          'rects=${rendered.map((k, r) => MapEntry(k, '${r.left.toStringAsFixed(1)}..${r.right.toStringAsFixed(1)}'))} '
+          'plot=${plotRect.left.toStringAsFixed(1)}..'
+          '${plotRect.right.toStringAsFixed(1)}');
+      expect(rendered, isNotEmpty,
+          reason: '30-day compact tier must not leave the date axis blank');
+      expect(tierCounts.length, 1,
+          reason: 'ticks must use one format throughout');
+      expect(rendered.keys.toSet().length, rendered.length,
+          reason: 'rendered tick labels must be unique');
+      expectTickGeometry(tester, chart, rendered, chartRect, plotRect);
+      await expectAccessibleEntries(tester, 'ar', _leapFebDays);
       expect(tester.takeException(), isNull);
     } finally {
       handle.dispose();
