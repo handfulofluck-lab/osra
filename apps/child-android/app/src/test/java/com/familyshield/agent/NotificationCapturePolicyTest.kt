@@ -935,6 +935,11 @@ class NotificationCapturePolicyTest {
 
         assertTrue("notification capture must call the common context recorder", record >= 0)
         assertTrue("context recording must precede queueing", record < enqueue)
+        // Mutant: either consumer going back to capture.text breaks this shared-value contract.
+        val formatted = service.indexOf("val redactedBody = TextRedaction.redact(capture.text)")
+        assertTrue("one value formatted before both calls", formatted in 0 until record)
+        assertTrue(service.substring(record, enqueue).contains("redactedText = redactedBody,"))
+        assertTrue(service.substring(enqueue).substringBefore("\n            )").contains("text = redactedBody,"))
         assertTrue(service.contains("direction = capture.direction"))
         assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
         assertTrue(service.contains("contactUncertain = true"))

@@ -9,6 +9,7 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanItemResultDto
+import com.familyshield.agent.social.NotificationCapturePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,6 +34,40 @@ import org.mockito.Mockito
  * The worker race waits beyond the original delay so a second scheduled POST cannot pass unnoticed.
  */
 class SocialScanQueueFlushTest {
+    @Test
+    fun `screen and notification copies match in both orders and in both preview formats`() = runBlocking {
+        // Mutant: canonicalizing only the stored entity leaves raw and formatted hashes unequal.
+        val raw = "Contact person@example.test at 123456789012"
+        val safe = "Contact [email] at [phone]"
+        val now = System.currentTimeMillis()
+        for (style in listOf(false, true)) {
+            val snapshot = NotificationCapturePolicy.Snapshot(
+                packageId = "com.whatsapp", key = "fixture", title = "Sample", postedAtMs = now,
+                text = if (style) null else raw,
+                messages = if (style) listOf(raw) else emptyList(),
+                messageTimesMs = if (style) listOf(now) else emptyList(),
+            )
+            val capture = NotificationCapturePolicy.capturesFor(
+                snapshot, NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }.single()
+            for (screenFirst in listOf(true, false)) {
+                val dao = FakePendingScanDao()
+                val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+                val queue = queue(dao, posts)
+                for (screen in listOf(screenFirst, !screenFirst)) {
+                    assertTrue(queue.enqueueDurable(
+                        capture.appKey, capture.contact, if (screen) safe else capture.text, nowMs = now,
+                        source = if (screen) "screen" else "notification",
+                        occurrenceId = if (screen) "fixture:screen" else NotificationCapturePolicy.occurrenceIdOf(capture),
+                    ))
+                }
+                assertEquals(listOf(safe), dao.rows().map { it.text })
+                queue.flush()
+                assertEquals(listOf(safe), posts.single().items.map { it.text })
+            }
+        }
+    }
+
     @Test
     fun `separate notification occurrences keep their identities after body formatting`() = runBlocking {
         // Mutants: passing the original body to storage fails the first check.

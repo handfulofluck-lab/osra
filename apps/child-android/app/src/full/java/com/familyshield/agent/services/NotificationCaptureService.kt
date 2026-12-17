@@ -149,6 +149,7 @@ class NotificationCaptureService : NotificationListenerService() {
             TestChatCaptureGate.allows(this, appKey, contact)
         }
         captures.forEach { capture ->
+            val redactedBody = TextRedaction.redact(capture.text)
             queue.recordContextLine(
                 appKey = capture.appKey,
                 appPackage = sbn.packageName.orEmpty(),
@@ -156,14 +157,14 @@ class NotificationCaptureService : NotificationListenerService() {
                 verifiedChatKey = null,
                 direction = capture.direction,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
-                redactedText = TextRedaction.redact(capture.text),
+                redactedText = redactedBody,
                 consentPaused = consentState.isPaused(),
                 userId = capture.userId,
             )
             queue.enqueue(
                 app = capture.appKey,
                 contact = capture.contact,
-                text = capture.text,
+                text = redactedBody,
                 nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
