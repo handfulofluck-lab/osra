@@ -10,7 +10,7 @@ Nothing changes in any build. `play` declares no notification listener, and its 
 
 ## Context
 
-On 17 December Karim made OSRA Kids on Google Play the primary installation. Full stays an optional advanced installation on the same family subscription ([#617](https://github.com/handfulofluck-lab/osra/issues/617#issuecomment-7803699291)). He asked for an evaluation of optional checks on incoming social notifications for Play. Those checks need explicit disclosure, consent, minimum data and Google review. They must reuse the existing code, with no parallel capture pipeline.
+On 17 December Karim made OSRA Kids on Google Play the primary installation. Full stays an optional advanced installation on the same family subscription ([#617](https://github.com/handfulofluck-lab/osra/issues/617#issuecomment-7803699291)). Karim asked for an evaluation of optional checks on incoming social notifications for Play. Those checks need explicit disclosure, consent, minimum data and Google review. They must reuse the existing code, with no parallel capture pipeline.
 
 Today ADR-0021 decision 1 keeps the listener in `full` only, so a Play family gets no signal from incoming social messages at all.
 
@@ -28,13 +28,19 @@ If, and only if, the evaluation passes and Karim approves it, the notification l
    - a family-level Parent switch, "Check incoming message previews";
    - a per-app switch for each supported app.
    Both are needed. Existing children are unchanged; a missing key means off.
-5. **Consent and disclosure.** Active parental consent is required (the same check as social monitoring). A prominent disclosure shows on the child's phone before Android's notification-access screen. It needs its own affirmative tap and says what is read, why, and what leaves the phone. When consent is withdrawn, either switch is turned off, or the notification access is revoked in Android settings, processing stops at once. Buffered lines are then dropped, as in ADR-0053's drop triggers.
+5. **Consent and disclosure.** Active parental consent is required (the same check as social monitoring). A prominent disclosure shows on the child's phone before Android's notification-access screen. It needs its own affirmative tap and says what is read, why, and what leaves the phone. When consent is withdrawn, either switch is turned off, or the notification access is revoked in Android settings, processing stops at once and the phone is cleared as in item 8 (which extends ADR-0053's drop triggers).
 6. **Persistent visibility.** The agent's persistent notification (ADR-0021 decision 4) states that message previews are being checked whenever the feature is on.
-7. **Minimum data.**
-   - Text is redacted on the phone before any local storage or upload, with emails, phone numbers and digit runs in any script replaced by fixed tokens (`TextRedaction`), at the queue's admission point, so the stored row, the upload and every retry carry the same redacted text.
-   - Benign lines are never stored (ADR-0006, ADR-0053).
-   - The parent sees the alert, not a feed of previews.
-   - A private security review of this admission point must be closed before any Play build carries the feature.
+7. **Minimum data on the phone, before classification.**
+   - Preview text passes through `TextRedaction` at the queue's admission point, before it is stored on the phone or uploaded, so the stored row, the upload and every retry carry the same text. Redaction covers only the formats listed under "Evaluation"; anything else may pass through unmasked, and the evaluation reports it.
+   - A queued preview is temporary. It stays in the existing on-device queue only until the server answers for it, and is deleted on that answer. Otherwise it is purged at the queue's existing limits (48 hours or 8 attempts, `ScanQueuePolicy`).
+   - Context lines are held in memory only, within ADR-0053's limits (3 lines before and 3 after, 240 characters each, a 10-minute window and a 30-minute scope expiry).
+8. **Clearing when it stops.** Withdrawn consent, either switch turned off, or Android notification access revoked each clear the phone at once:
+   - every queued preview row not yet answered is deleted, including rows queued before the stop, and their retries are cancelled;
+   - buffered context lines and open context windows are dropped;
+   - no new request leaves the phone.
+   A request already in flight when the stop happens is not retried; its row is deleted whatever the answer. The server treats that request like any other sent before the stop.
+9. **On the server.** Benign previews are not retained (ADR-0006, ADR-0053); only flagged results are kept, as for the other social sources. The parent sees the alert, not a feed of previews.
+10. **Security review.** A private security review of the admission point must be closed before any Play build carries the feature.
 
 ## Known loss of coverage
 
@@ -50,26 +56,37 @@ Sent messages are not seen through previews. This is a partial safety signal, no
 
 ## Evaluation before any decision
 
-This is synthetic only, with no handset work and no live submission in this step.
-- **Cases:** paired English and Arabic synthetic previews, labelled in advance. They cover:
-  - numbers, including Eastern Arabic digits;
-  - email addresses;
-  - dates;
-  - requests for a code or contact ("send me the code", "what's your number");
-  - ordinary conversation as the benign control.
-- **Measures:** against the labels, record missed risks (by category and language) and false alarms. Record redaction correctness: no original number or email in the stored row or the request body. Report the known redaction limits separately from the context cases (today a date is tokenised as a phone number, and a numbers-only message keeps no meaning).
+This is synthetic only: no handset work, no live submission, and no change to the current Play artifact.
+
+**Formats that must be masked** (what `TextRedaction` targets):
+- email addresses of the form `local@domain.tld` with ASCII letters, digits and `._%+-`;
+- phone-like runs: an optional `+`, then at least 8 characters of digits, spaces, dots, dashes and brackets, starting and ending with a digit;
+- any run of 4 or more digits;
+- each of the above in Western and Eastern Arabic digits (Eastern Arabic digits are masked only once the redaction fix under private security review lands; before that the evaluation records them as unmasked).
+
+**Formats to report as unsupported** (not promised to be masked): numbers of 1 to 3 digits; numbers written in words; spaced or split short codes under 8 characters; emails written as "name at domain dot com" or with non-ASCII characters; usernames, handles and links; postal addresses. Report **date over-masking** on its own line (today a date such as `2026-12-17` becomes `[phone]`), and numbers-only messages, which keep no meaning after masking.
+
+**Cases.** Paired English and Arabic synthetic previews, labelled in advance:
+- numbers, including Eastern Arabic digits;
+- email addresses;
+- dates;
+- requests for a code or contact ("send me the code", "what's your number");
+- ordinary conversation as the benign control.
+
+**Measures.**
+- **Model outcomes, paired:** for each input, record the model's result on the original text (baseline) and on the redacted text (formatted). Report missed risks (by category and language) and false alarms for both, and the cases where the two differ. Report inconclusive cases (the model's result is uncertain, or the label is disputed) separately, not as passes.
+- **Full-body check:** the stored row's text, every retry and the request body contain none of the original masked values.
+- **Metadata check, kept separate:** what the other upload fields carry, including `contact` (which can hold a name or a number), `app`, `direction` and any context lines, and whether a protected value appears in them.
 - **On authorized signed builds, when scheduled:** latency from the notification being posted to the scan result, and battery impact over a fixed synthetic session compared with the feature off.
-- **Stop rows:** consent off, the family switch off, the per-app switch off and Android access revoked must each stop processing, with no new row and no request.
+- **Stop cases:** consent off, the family switch off, the per-app switch off and Android access revoked must each stop processing, with no new row and no request. Also: a preview queued before the stop is deleted and never sent; a switch turned off while a request is in flight leaves no retry and no row.
 
 ## What approval needs
 
-The evaluation result goes to Karim through Codex. The listener can reach `play` only after all of these:
-- Karim approves the result, and this ADR moves to accepted;
-- the Play data-safety form and the listing disclose the feature, and Karim approves the live form, as for ADR-0065;
-- Google's review passes;
-- the merged-manifest tests are updated in the same PR that declares the listener in `play`.
+Each step below needs its own approval; one does not imply the next.
+- **Prepare a review artifact.** Karim approves the evaluation result, and this ADR moves to accepted. Only then may a build carrying the listener in `play` be prepared for internal review or for Google's review. The merged-manifest tests are updated in the same PR that declares the listener.
+- **Distribute it.** Distribution beyond internal review needs, in addition: the Play data-safety form and the listing disclose the feature, Karim approves the live form (as for ADR-0065), Google's review passes, and Karim gives an explicit yes to release.
 
-If Google refuses, ADR-0021's "Fallback if Google refuses" applies, and the feature stays in `full`.
+Until then the current Play artifact is unchanged. If Google refuses, ADR-0021's "Fallback if Google refuses" applies, and the feature stays in `full`.
 
 ## Alternatives considered
 
@@ -84,5 +101,6 @@ If Google refuses, ADR-0021's "Fallback if Google refuses" applies, and the feat
 - If accepted, Play families can opt in to a partial signal from incoming messages without installing Full.
 - Coverage is partial by design (see above), and the product must say so plainly.
 - The Play listing, data-safety form and Google review gain a notification-access declaration, which may delay a Play release or be refused.
-- Redaction removes detail the model could use: numbers, emails and dates become tokens, so some risks (for example a shared code) are recognised only by the surrounding words.
+- Redaction removes detail the model could use: numbers, emails and dates become tokens, so some risks (for example a shared code) are recognised only by the surrounding words. Redaction is also incomplete: the unsupported formats above can still reach the server.
+- Deleting queued previews on every stop can lose a risky preview that was waiting for a network connection; that is the accepted cost of honouring the stop at once.
 - One more consent and switch state to test in both editions, including every stop row.
