@@ -218,12 +218,19 @@ class AlertsSeenState {
   /// #1029: social alert `id -> socialMessageCount` at the last time the parent opened it.
   /// Only alerts present here show a `+{delta} new` badge when more flagged messages arrive.
   final Map<String, int> openedSocialCounts;
+  /// Highest server `lastActivityAt` observed at feed view time (#1971).
+  final DateTime? seenActivityCursor;
+  /// Oldest server `lastActivityAt` in a truncated `ack=false` snapshot (#1971), used only
+  /// to filter strictly older pre-existing off-page rows shifting onto page 1 after external acks.
+  final DateTime? seenPageFloor;
 
   const AlertsSeenState({
     this.hasViewedFeed = false,
     this.seenUnackedBaseline = 0,
     this.seenVersions = const {},
     this.openedSocialCounts = const {},
+    this.seenActivityCursor,
+    this.seenPageFloor,
   });
 
   static const empty = AlertsSeenState();
@@ -242,11 +249,16 @@ class AlertsSeenState {
       return out;
     }
 
+    DateTime? parseUtc(Object? raw) =>
+        raw is String ? DateTime.tryParse(raw)?.toUtc() : null;
+
     return AlertsSeenState(
       hasViewedFeed: json['v'] == true,
       seenUnackedBaseline: (json['b'] as num?)?.toInt() ?? 0,
       seenVersions: parseIntMap(json['s']),
       openedSocialCounts: parseIntMap(json['oc']),
+      seenActivityCursor: parseUtc(json['c']),
+      seenPageFloor: parseUtc(json['f']),
     );
   }
 
@@ -255,6 +267,10 @@ class AlertsSeenState {
         'b': seenUnackedBaseline,
         's': seenVersions,
         if (openedSocialCounts.isNotEmpty) 'oc': openedSocialCounts,
+        if (seenActivityCursor != null)
+          'c': seenActivityCursor!.toUtc().toIso8601String(),
+        if (seenPageFloor != null)
+          'f': seenPageFloor!.toUtc().toIso8601String(),
       };
 }
 
@@ -316,7 +332,16 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   }) async {
     _userUpdated = true;
     final merged = Map<String, int>.from(state.seenVersions);
+    var nextCursor = state.seenActivityCursor;
+    void observeCursor(Alert a) {
+      final ts = a.lastActivityAt?.toUtc();
+      if (ts != null && (nextCursor == null || ts.isAfter(nextCursor!))) {
+        nextCursor = ts;
+      }
+    }
+
     for (final a in loadedItems) {
+      observeCursor(a);
       if (a.acknowledged) {
         merged.remove(a.id);
       } else {
@@ -324,21 +349,33 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
         if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
       }
     }
+    var unackedSnapshotCount = 0;
+    DateTime? snapshotFloor;
     if (unackedItemsSnapshot != null) {
       for (final a in unackedItemsSnapshot) {
+        observeCursor(a);
         if (!a.acknowledged) {
+          unackedSnapshotCount++;
           final prev = merged[a.id] ?? 0;
           if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
+          final ts = a.lastActivityAt?.toUtc();
+          if (ts != null && (snapshotFloor == null || ts.isBefore(snapshotFloor))) {
+            snapshotFloor = ts;
+          }
         }
       }
     }
     final pageUnackedCount = loadedItems.where((a) => !a.acknowledged).length;
     final baseline = unackedTotalSnapshot ?? pageUnackedCount;
+    final hasOffPageUnacked = unackedTotalSnapshot != null && unackedTotalSnapshot > unackedSnapshotCount;
+    final nextFloor = hasOffPageUnacked ? snapshotFloor : null;
     final next = AlertsSeenState(
       hasViewedFeed: true,
       seenUnackedBaseline: baseline,
       seenVersions: merged,
       openedSocialCounts: state.openedSocialCounts,
+      seenActivityCursor: nextCursor,
+      seenPageFloor: nextFloor,
     );
     state = next;
     await _persist(next);
@@ -365,6 +402,8 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
       seenUnackedBaseline: state.seenUnackedBaseline,
       seenVersions: versions,
       openedSocialCounts: opened,
+      seenActivityCursor: state.seenActivityCursor,
+      seenPageFloor: state.seenPageFloor,
     );
     state = next;
     await _persist(next);
@@ -382,6 +421,8 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
       seenUnackedBaseline: nextBaseline,
       seenVersions: merged,
       openedSocialCounts: opened,
+      seenActivityCursor: state.seenActivityCursor,
+      seenPageFloor: state.seenPageFloor,
     );
     state = next;
     await _persist(next);
@@ -441,54 +482,66 @@ int computeSocialNewSinceCount(Alert alert, AlertsSeenState seen) {
   return current > openedAt ? current - openedAt : 0;
 }
 
-/// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936).
+/// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936, #1971).
 ///
-/// [clearedIds] are alerts this device has read or dismissed (epic #1305, work item 9); they come
-/// off the summary before the count, so the bell follows the parent's own marks as well as the
-/// server's. Passing nothing keeps the #936 behaviour byte for byte.
+/// [clearedIds] are alerts on the current page this device has read or dismissed (epic #1305,
+/// work item 9). Page fullness and overflow are evaluated on the unfiltered server summary first so
+/// clearing seen rows on page 1 does not make a partial refresh look full of new activity.
 int computeUnseenAlertCount(
   UnacknowledgedAlertsSummary summary,
   AlertsSeenState seen, {
   Set<String> clearedIds = const {},
 }) {
-  if (clearedIds.isEmpty) return _unseenAlertCount(summary, seen);
-  final items = [
-    for (final alert in summary.items)
-      if (!clearedIds.contains(alert.id)) alert,
-  ];
-  final clearedOnPage = summary.items.length - items.length;
-  final total = summary.total - clearedOnPage;
-  return _unseenAlertCount(
-    UnacknowledgedAlertsSummary(
-      total: total < 0 ? 0 : total,
-      items: items,
-    ),
-    seen,
-  );
-}
-
-int _unseenAlertCount(
-  UnacknowledgedAlertsSummary summary,
-  AlertsSeenState seen,
-) {
   if (summary.total <= 0) return 0;
-  if (!seen.hasViewedFeed) return summary.total;
+  if (!seen.hasViewedFeed) {
+    if (clearedIds.isEmpty) return summary.total;
+    final clearedOnPage = summary.items.where((a) => clearedIds.contains(a.id)).length;
+    final remaining = summary.total - clearedOnPage;
+    return remaining > 0 ? remaining : 0;
+  }
   if (summary.items.isNotEmpty) {
-    var unseenInPage = 0;
+    var unseenUnfiltered = 0;
+    var unseenAfterClear = 0;
+    var unackedOnPage = 0;
     for (final alert in summary.items) {
       if (alert.acknowledged) continue;
-      final seenAttempt = seen.seenVersions[alert.id];
-      if (seenAttempt == null || alert.attemptCount > seenAttempt) {
-        unseenInPage++;
+      unackedOnPage++;
+      if (!_isUnseenAlert(alert, seen)) continue;
+      unseenUnfiltered++;
+      if (!clearedIds.contains(alert.id)) unseenAfterClear++;
+    }
+    var overflow = 0;
+    if (summary.total > summary.items.length) {
+      final cursor = seen.seenActivityCursor;
+      final lowestActivity = summary.items.last.lastActivityAt?.toUtc();
+      final bool pageFull;
+      if (cursor != null && lowestActivity != null) {
+        pageFull = lowestActivity.isAfter(cursor);
+      } else {
+        pageFull = unackedOnPage > 0 && unseenUnfiltered >= unackedOnPage;
+      }
+      if (pageFull) {
+        final beyondPage = summary.total - summary.items.length - seen.seenUnackedBaseline;
+        if (beyondPage > 0) overflow = beyondPage;
       }
     }
-    final coveredBaseline =
-        summary.items.length > seen.seenUnackedBaseline ? summary.items.length : seen.seenUnackedBaseline;
-    final overflow = summary.total > summary.items.length ? summary.total - coveredBaseline : 0;
-    return unseenInPage + (overflow > 0 ? overflow : 0);
+    return unseenAfterClear + overflow;
   }
   final delta = summary.total - seen.seenUnackedBaseline;
   return delta > 0 ? delta : 0;
+}
+
+bool _isUnseenAlert(Alert alert, AlertsSeenState seen) {
+  final seenAttempt = seen.seenVersions[alert.id];
+  if (seenAttempt != null) {
+    return alert.attemptCount > seenAttempt;
+  }
+  final floor = seen.seenPageFloor;
+  final activityAt = alert.lastActivityAt?.toUtc();
+  if (floor != null && activityAt != null && activityAt.isBefore(floor)) {
+    return false;
+  }
+  return true;
 }
 
 /// Displayed bell badge count on the dashboard (#936): cleared when `/alerts`
