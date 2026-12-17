@@ -34,6 +34,41 @@ import org.mockito.Mockito
  */
 class SocialScanQueueFlushTest {
     @Test
+    fun `separate notification occurrences keep their identities after body formatting`() = runBlocking {
+        // Mutants: passing the original body to storage fails the first check.
+        // Merging by formatted text alone loses the second distinct occurrence.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        val safe = "Send your code to [email] [num]"
+        val now = System.currentTimeMillis()
+        suspend fun add(text: String, id: String) {
+            assertTrue(queue.enqueueDurable("whatsapp", null, text, nowMs = now, source = "notification", occurrenceId = id))
+        }
+        add("Send your code to person@example.test 45678", "test:111")
+        assertEquals(safe, dao.rows().single().text)
+        add("Send your code to person@example.test 45678", "test:111")
+        add("Send your code to other@example.test 98765", "test:222")
+        assertEquals(listOf(safe, safe), dao.rows().map { it.text })
+        queue.flush()
+        assertEquals(listOf(safe, safe), posts.single().items.map { it.text })
+    }
+
+    @Test
+    fun `notification fallback and retry use the same body policy`() = runBlocking {
+        // Mutant: formatting only at insert misses a row read back after a restart.
+        val dao = FakePendingScanDao(initialRows = listOf(
+            scan().copy(text = "Contact person@example.test 45678", attempts = 1),
+        ))
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        assertTrue(queue.enqueueDurable("whatsapp", null, "Second 12345", source = "notification", occurrenceId = "test:fallback:333"))
+        queue.flush()
+        assertEquals(listOf("Contact [email] [num]", "Second [num]"), posts.single().items.map { it.text })
+        assertTrue(dao.rows().isEmpty())
+    }
+
+    @Test
     fun `delayed enqueue uploads and deletes the durable row`() = runBlocking {
         val dao = FakePendingScanDao()
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()

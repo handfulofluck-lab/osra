@@ -302,6 +302,10 @@ creates one protected alert with `setupCompletedAt`. From `apps/parent-app`, run
 timestamp, incomplete/protected/repair states, EN/AR body keys, grant labels, ICU plurals, malformed
 params and generic lock-screen bodies. These are software gates, not a handset run.
 
+### Android social text checks (osra-security#191)
+
+Run both Android JVM suites above. `SocialScanQueueFlushTest` checks the stored body and the outgoing batch with an in-memory DAO and a fake API. Verify separate occurrences remain distinct even when their formatted bodies match. Include the retry fixture and the ordinary screen-source controls. `TextRedactionTest` covers decimal digits across scripts. These tests use synthetic text and provide no evidence of handset coverage or live model quality.
+
 ## 2. Prerequisites (dev machine)
 
 | Need | Where it lives here |

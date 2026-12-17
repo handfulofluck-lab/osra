@@ -258,7 +258,8 @@ class SocialScanQueue @Inject constructor(
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
-                text = text,
+                // Leave occurrence matching unchanged. Distinct sensitive values can share a mask.
+                text = scanBody(source, text),
                 source = source,
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
@@ -334,7 +335,8 @@ class SocialScanQueue @Inject constructor(
                         deviceId = deviceId,
                         app = row.app,
                         contact = row.contact,
-                        text = row.text,
+                        // Also cover pending rows retained across an app upgrade.
+                        text = scanBody(row.source, row.text),
                         source = row.source,
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
@@ -487,6 +489,9 @@ class SocialScanQueue @Inject constructor(
             )
         }
     }
+
+    private fun scanBody(source: String, text: String): String =
+        if (source == ScanQueuePolicy.SOURCE_NOTIFICATION) TextRedaction.redact(text) else text
 
     private fun pruneLocked(nowMs: Long) {
         dedupe.prune(nowMs)
