@@ -252,7 +252,7 @@ class SocialScanQueue @Inject constructor(
             if (!isValid()) return@withLock false
             // The screen and notification copies must match in either arrival order.
             // Occurrence IDs still distinguish separate messages with the same formatted body.
-            val body = scanBody(source, text)
+            val body = TextRedaction.redact(text)
             if (!dedupe.canEnqueue(app, contact, body, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
@@ -338,7 +338,7 @@ class SocialScanQueue @Inject constructor(
                         app = row.app,
                         contact = row.contact,
                         // Also cover pending rows retained across an app upgrade.
-                        text = scanBody(row.source, row.text),
+                        text = TextRedaction.redact(row.text),
                         source = row.source,
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
@@ -491,9 +491,6 @@ class SocialScanQueue @Inject constructor(
             )
         }
     }
-
-    private fun scanBody(source: String, text: String): String =
-        if (source == ScanQueuePolicy.SOURCE_NOTIFICATION) TextRedaction.redact(text) else text
 
     private fun pruneLocked(nowMs: Long) {
         dedupe.prune(nowMs)

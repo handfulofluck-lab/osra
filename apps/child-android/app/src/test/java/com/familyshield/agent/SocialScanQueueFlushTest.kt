@@ -104,6 +104,37 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
+    fun `legacy screen and SMS retries mask decimal digits across scripts before upload`() = runBlocking {
+        // Mutant: gating retry formatting on notification source leaks both old bodies.
+        val dao = FakePendingScanDao(initialRows = listOf(
+            scan().copy(id = 1L, source = "screen", text = "رمز التحقق ٩٢٣٤٣", attempts = 1),
+            scan().copy(id = 2L, app = "sms", source = "sms", text = "Call ۲۰۲-۵۵۵-۰۱۲۳", attempts = 1),
+        ))
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        queue(dao, posts).flush()
+        val items = posts.single().items
+        assertEquals(listOf("screen", "sms"), items.map { it.source })
+        assertEquals(listOf("رمز التحقق [num]", "Call [phone]"), items.map { it.text })
+        assertTrue(dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `every admitted source uses the same format before storage`() = runBlocking {
+        // Mutant: masking only at upload leaves the local queue unprotected.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        for (source in listOf("screen", "sms")) {
+            val app = if (source == "sms") "sms" else "whatsapp"
+            assertTrue(queue.enqueueDurable(app, null, "Send ٩٢٣٤٣ to [email]", source = source, occurrenceId = "$source:101"))
+        }
+        val expected = listOf("Send [num] to [email]", "Send [num] to [email]")
+        assertEquals(expected, dao.rows().map { it.text })
+        queue.flush()
+        assertEquals(expected, posts.single().items.map { it.text })
+    }
+
+    @Test
     fun `delayed enqueue uploads and deletes the durable row`() = runBlocking {
         val dao = FakePendingScanDao()
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
