@@ -496,9 +496,61 @@ SocialPreviewAvailability resolveSocialPreviewAvailability(
   );
 }
 
+DateTime? _socialAlertRevisionTimestamp(Alert alert) {
+  final candidates = <DateTime>[
+    if (alert.socialLatestAt != null) alert.socialLatestAt!,
+    if (alert.lastActivityAt != null) alert.lastActivityAt!,
+    if (alert.updatedAt != null) alert.updatedAt!,
+    if (alert.createdAt != null) alert.createdAt!,
+  ];
+  final rawContextUpdated = alert.metadata['contextUpdatedAt'];
+  if (rawContextUpdated is String && rawContextUpdated.trim().isNotEmpty) {
+    final parsed = DateTime.tryParse(rawContextUpdated.trim());
+    if (parsed != null) candidates.add(parsed);
+  }
+  if (candidates.isEmpty) return null;
+  candidates.sort();
+  return candidates.last;
+}
+
+/// #1708: chooses whether a freshly looked-up [candidate] alert should replace [baseline]
+/// on an already-open social detail screen. Rejects alert/child/category mismatches and
+/// older revisions (fewer linked events, lower message count, or earlier revision timestamp).
+@visibleForTesting
+Alert selectFreshSocialAlert({
+  required Alert baseline,
+  required Alert? candidate,
+  required String alertId,
+}) {
+  if (candidate == null) return baseline;
+  if (candidate.id != alertId ||
+      candidate.id != baseline.id ||
+      candidate.childId != baseline.childId ||
+      candidate.category != baseline.category ||
+      !isSocialAlertCategory(candidate.category)) {
+    return baseline;
+  }
+  final baseIds = baseline.socialSourceEventIds.toSet();
+  final candIds = candidate.socialSourceEventIds.toSet();
+  if (candIds.length < baseIds.length) return baseline;
+  if (candidate.socialMessageCount < baseline.socialMessageCount) {
+    return baseline;
+  }
+  final baseTs = _socialAlertRevisionTimestamp(baseline);
+  final candTs = _socialAlertRevisionTimestamp(candidate);
+  if (candIds.length == baseIds.length &&
+      candidate.socialMessageCount == baseline.socialMessageCount &&
+      baseTs != null &&
+      candTs != null &&
+      candTs.isBefore(baseTs)) {
+    return baseline;
+  }
+  return candidate;
+}
+
 /// #972: Full-screen alert detail route (`/alerts/:id`) with normal Back navigation and a
 /// single scrollable body (primary action inside the scroll so 200% text size never overlaps).
-class AlertDetailScreen extends ConsumerWidget {
+class AlertDetailScreen extends ConsumerStatefulWidget {
   final String alertId;
   final Alert? initialAlert;
   final DateTime Function()? nowProvider;
@@ -511,33 +563,119 @@ class AlertDetailScreen extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AlertDetailScreen> createState() => _AlertDetailScreenState();
+}
+
+class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
+  /// #1708: retains the freshest matching social alert revision adopted while this
+  /// detail screen stays mounted so a subsequent loading/error/stale reload never
+  /// regresses back to an older `initialAlert` snapshot.
+  Alert? _retainedSocialAlert;
+
+  @override
+  void didUpdateWidget(covariant AlertDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.alertId != oldWidget.alertId ||
+        widget.initialAlert?.id != oldWidget.initialAlert?.id ||
+        widget.initialAlert?.childId != oldWidget.initialAlert?.childId ||
+        widget.initialAlert?.category != oldWidget.initialAlert?.category) {
+      _retainedSocialAlert = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final canPop = Navigator.of(context).canPop();
-    final remoteAlert = ref.watch(alertByIdProvider(alertId));
-    // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
-    // (a new revision) reaches the search-words section; the passed-in alert stays the
-    // loading/error/not-found fallback.
-    final alertAsync = initialAlert != null &&
-            initialAlert!.category != 'app_blocked' &&
-            !isFlaggedSearchAlert(initialAlert!)
-        ? AsyncValue<AlertLookupResult>.data(
-            AlertLookupResult.found(initialAlert!))
-        : remoteAlert.when(
-            data: (result) => AsyncValue<AlertLookupResult>.data(
-              initialAlert != null && result.status != AlertLookupStatus.found
-                  ? AlertLookupResult.found(initialAlert!)
-                  : result,
-            ),
-            loading: () => initialAlert == null
-                ? const AsyncValue<AlertLookupResult>.loading()
-                : AsyncValue<AlertLookupResult>.data(
-                    AlertLookupResult.found(initialAlert!)),
-            error: (error, stackTrace) => initialAlert == null
-                ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
-                : AsyncValue<AlertLookupResult>.data(
-                    AlertLookupResult.found(initialAlert!)),
+    final initial = widget.initialAlert;
+    final remoteAlert = ref.watch(alertByIdProvider(widget.alertId));
+    // #1564 / #1708: flagged-search alerts and matching social alerts prefer a freshly
+    // looked-up alert so newly grouped events reach the open detail screen; matching
+    // social alerts additionally guard identity, reject older revisions, and retain the
+    // newest adopted revision across subsequent loading/error reloads.
+    final isLiveSocialInitial =
+        initial != null && isSocialAlertCategory(initial.category);
+    final AsyncValue<AlertLookupResult> alertAsync;
+    if (isLiveSocialInitial) {
+      final baseline = _retainedSocialAlert ?? initial;
+      alertAsync = remoteAlert.when(
+        data: (result) {
+          if (result.status == AlertLookupStatus.found &&
+              result.alert != null) {
+            final selected = selectFreshSocialAlert(
+              baseline: baseline,
+              candidate: result.alert,
+              alertId: widget.alertId,
+            );
+            _retainedSocialAlert = selected;
+            return AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(selected),
+            );
+          }
+          return AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(baseline),
           );
+        },
+        loading: () => AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(baseline),
+        ),
+        error: (_, __) => AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(baseline),
+        ),
+      );
+    } else if (initial != null &&
+        initial.category != 'app_blocked' &&
+        !isFlaggedSearchAlert(initial)) {
+      alertAsync = AsyncValue<AlertLookupResult>.data(
+        AlertLookupResult.found(initial),
+      );
+    } else {
+      alertAsync = remoteAlert.when(
+        data: (result) {
+          if (initial == null &&
+              result.status == AlertLookupStatus.found &&
+              result.alert != null &&
+              isSocialAlertCategory(result.alert!.category)) {
+            final baseline = _retainedSocialAlert ?? result.alert!;
+            final selected = selectFreshSocialAlert(
+              baseline: baseline,
+              candidate: result.alert,
+              alertId: widget.alertId,
+            );
+            _retainedSocialAlert = selected;
+            return AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(selected),
+            );
+          }
+          if (initial == null && _retainedSocialAlert != null) {
+            return AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(_retainedSocialAlert!),
+            );
+          }
+          return AsyncValue<AlertLookupResult>.data(
+            initial != null && result.status != AlertLookupStatus.found
+                ? AlertLookupResult.found(initial)
+                : result,
+          );
+        },
+        loading: () {
+          final fallback = _retainedSocialAlert ?? initial;
+          return fallback == null
+              ? const AsyncValue<AlertLookupResult>.loading()
+              : AsyncValue<AlertLookupResult>.data(
+                  AlertLookupResult.found(fallback),
+                );
+        },
+        error: (error, stackTrace) {
+          final fallback = _retainedSocialAlert ?? initial;
+          return fallback == null
+              ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
+              : AsyncValue<AlertLookupResult>.data(
+                  AlertLookupResult.found(fallback),
+                );
+        },
+      );
+    }
 
     void openAllAlerts() {
       if (canPop) {
@@ -566,7 +704,7 @@ class AlertDetailScreen extends ConsumerWidget {
                   friendlyErrorText(l10n, err, () => l10n.alertsLoadFailed),
               onRetry: () {
                 ref.invalidate(alertsProvider);
-                ref.invalidate(alertByIdProvider(alertId));
+                ref.invalidate(alertByIdProvider(widget.alertId));
               },
             ),
             const SizedBox(height: AppSpace.sm),
@@ -586,7 +724,7 @@ class AlertDetailScreen extends ConsumerWidget {
                   message: l10n.alertsLoadFailed,
                   onRetry: () {
                     ref.invalidate(alertsProvider);
-                    ref.invalidate(alertByIdProvider(alertId));
+                    ref.invalidate(alertByIdProvider(widget.alertId));
                   },
                 ),
                 const SizedBox(height: AppSpace.sm),
@@ -606,20 +744,20 @@ class AlertDetailScreen extends ConsumerWidget {
             return _GeneralAlertDetailBody(
               alert: alert,
               showAllAlertsButton: !canPop,
-              nowProvider: nowProvider,
+              nowProvider: widget.nowProvider,
             );
           }
           if (ref.watch(p15AlertDetailEnabledProvider)) {
             return AlertDetailP15Body(
               alert: alert,
               showAllAlertsButton: !canPop,
-              nowProvider: nowProvider,
+              nowProvider: widget.nowProvider,
             );
           }
           return _SocialAlertDetailBody(
             alert: alert,
             showAllAlertsButton: !canPop,
-            nowProvider: nowProvider,
+            nowProvider: widget.nowProvider,
           );
         },
       ),
