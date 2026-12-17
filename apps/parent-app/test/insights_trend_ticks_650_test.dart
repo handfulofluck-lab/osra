@@ -1,0 +1,473 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:familyshield_parent/features/reports/insights_v2_view.dart';
+import 'package:familyshield_parent/features/reports/reports_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
+import 'package:familyshield_parent/l10n/app_localizations_en.dart';
+import 'package:familyshield_parent/l10n/app_localizations_fr.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+
+import 'fake_api_client.dart';
+
+/// #650 regression: the Insights trend day axis must not overlap, clip or wrap
+/// its date labels at 320 px / 200% (EN + AR), while 390 px / 100% keeps all
+/// three ticks and both variants preserve all seven accessible date/value rows.
+const _days = <String>[
+  '2026-12-29',
+  '2026-12-30',
+  '2026-12-31',
+  '2027-01-01',
+  '2027-01-02',
+  '2027-01-03',
+  '2027-01-04',
+];
+/// Neon's French control window (#650#7809062268): wide French dates crossing
+/// January -> February: 27 janv., 30 janv., 2 fevr.
+const _frDays = <String>[
+  '2026-01-27',
+  '2026-01-28',
+  '2026-01-29',
+  '2026-01-30',
+  '2026-01-31',
+  '2026-02-01',
+  '2026-02-02',
+];
+const _minutes = <int>[45, 30, 50, 20, 40, 55, 35];
+const _limitMinutes = 60;
+const _chartKey = ValueKey('insightsTrendLineChart');
+const _dayListKey = ValueKey('insightsTrendDayListControl');
+const _half = 3;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Map<String, dynamic> payload(List<String> days) => {
+        'childId': 'child-1',
+        'days': 7,
+        'totalAppMinutes': 245,
+        'avgDailyMinutes': 35,
+        'categories': [
+          {
+            'category': 'video',
+            'minutes': 245,
+            'sharePct': 100,
+            'appCount': 1,
+            'apps': [
+              {
+                'packageId': 'com.google.android.youtube',
+                'name': 'YouTube',
+                'category': 'video',
+                'minutes': 245,
+                'todayMinutes': 35,
+                'dailyLimitMinutes': _limitMinutes,
+              },
+            ],
+          },
+        ],
+        'apps': [
+          {
+            'packageId': 'com.google.android.youtube',
+            'name': 'YouTube',
+            'category': 'video',
+            'minutes': 245,
+            'todayMinutes': 35,
+            'dailyLimitMinutes': _limitMinutes,
+          },
+        ],
+        'trend': [
+          for (var i = 0; i < days.length; i++)
+            {
+              'day': days[i],
+              'minutes': _minutes[i],
+              'limitMinutes': _limitMinutes,
+            },
+        ],
+        'limitRings': {
+          'daily': {
+            'usedMinutes': 35,
+            'limitMinutes': _limitMinutes,
+            'bonusMinutes': 0,
+            'effectiveLimitMinutes': _limitMinutes,
+          },
+          'apps': [
+            {
+              'packageId': 'com.google.android.youtube',
+              'name': 'YouTube',
+              'category': 'video',
+              'usedMinutes': 35,
+              'limitMinutes': _limitMinutes,
+            },
+          ],
+        },
+        'timeline': [
+          {
+            'id': 't-1',
+            'ts': DateTime.utc(2027, 1, 4, 10).toIso8601String(),
+            'kind': 'app_usage',
+            'category': 'video',
+            'title': 'YouTube',
+            'minutes': 35,
+            'blocked': false,
+            'severity': null,
+          },
+        ],
+        'summary': {
+          'totalAppMinutes': 245,
+          'urlVisits': 0,
+          'topBlockedDomains': <dynamic>[],
+          'socialConcerns': 0,
+          'calls': 0,
+          'sms': 0,
+        },
+      };
+
+  Future<void> pumpInsights(
+    WidgetTester tester, {
+    required Locale locale,
+    required double width,
+    required double scale,
+    required List<String> days,
+  }) async {
+    tester.view.physicalSize = Size(width, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final data = payload(days);
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/reports/insights': (req) => data,
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(width, 900),
+            textScaler: TextScaler.linear(scale),
+          ),
+          child: MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light.copyWith(platform: TargetPlatform.android),
+            home: const ReportsScreen(childId: 'child-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  String shortDay(String locale, String iso) =>
+      DateFormat.MMMd(locale).format(DateTime.parse(iso));
+
+  Future<void> expectSevenAccessibleEntries(
+    WidgetTester tester,
+    String locale,
+    List<String> days,
+  ) async {
+    final l10n = switch (locale) {
+      'ar' => AppLocalizationsAr(),
+      'fr' => AppLocalizationsFr(),
+      _ => AppLocalizationsEn(),
+    };
+    for (var i = 0; i < days.length; i++) {
+      final label = l10n.insightsTrendDayPointA11y(
+        shortDay(locale, days[i]),
+        formatInsightsDuration(l10n, _minutes[i]),
+      );
+      expect(
+        find.bySemanticsLabel(label),
+        findsOneWidget,
+        reason: 'missing accessible day entry $i: $label',
+      );
+    }
+  }
+
+  Future<void> runVariantBody(
+    WidgetTester tester, {
+    required String locale,
+    required double width,
+    required double scale,
+    required bool expectAllThree,
+    required List<String> days,
+  }) async {
+    await pumpInsights(
+      tester,
+      locale: Locale(locale),
+      width: width,
+      scale: scale,
+      days: days,
+    );
+
+    final chart = find.byKey(_chartKey);
+    await tester.scrollUntilVisible(
+      chart,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    final chartRect = tester.getRect(chart);
+    final expectedLabels = <String, int>{
+      for (final i in <int>[0, _half, days.length - 1])
+        shortDay(locale, days[i]): i,
+    };
+
+    final chartTexts = find.descendant(of: chart, matching: find.byType(Text));
+    final rects = <String, Rect>{};
+    for (final label in expectedLabels.keys) {
+      final matches = find.descendant(of: chart, matching: find.text(label));
+      if (matches.evaluate().isNotEmpty) {
+        expect(
+          matches,
+          findsOneWidget,
+          reason: 'duplicate rendered tick for "$label"',
+        );
+        rects[label] = tester.getRect(matches);
+      }
+    }
+
+    // The last tick (index 6, requested by #650) is always required; when space
+    // is tight fewer ticks are valid, and the accessible list keeps all seven.
+    expect(
+      rects.containsKey(shortDay(locale, days.last)),
+      isTrue,
+      reason: 'last date tick missing: ${rects.keys.toList()}',
+    );
+    expect(rects, isNotEmpty);
+    // Whenever two or more ticks survive, the range endpoints must survive:
+    // drop the middle tick first (Neon French control, #650#7809062268).
+    if (rects.length >= 2) {
+      expect(
+        rects.containsKey(shortDay(locale, days.first)),
+        isTrue,
+        reason: 'first date tick missing with >=2 ticks: ${rects.keys.toList()}',
+      );
+    }
+    if (expectAllThree) {
+      expect(
+        rects.length,
+        3,
+        reason: '390/100 control must keep all three ticks when they fit, got '
+            '${rects.keys.toList()}',
+      );
+    }
+
+    final uniqueLabels = rects.keys.toList();
+    final geometry = <String, ({Rect rect, TextPainter painter, bool exceeded})>{};
+    for (final label in uniqueLabels) {
+      final rect = rects[label]!;
+      final textFinder =
+          find.descendant(of: chart, matching: find.text(label));
+      final element = tester.element(textFinder);
+      final widget = tester.widget<Text>(textFinder);
+      final effectiveStyle =
+          DefaultTextStyle.of(element).style.merge(widget.style);
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: effectiveStyle),
+        textDirection: Directionality.of(element),
+        textScaler: MediaQuery.textScalerOf(element),
+      )..layout();
+      final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+      geometry[label] = (
+        rect: rect,
+        painter: painter,
+        exceeded: paragraph.didExceedMaxLines,
+      );
+      debugPrint('[650][$locale ${width.toInt()}px x${scale.toStringAsFixed(0)}] '
+          '"$label" rect=${rect.left.toStringAsFixed(1)},'
+          '${rect.top.toStringAsFixed(1)} ${rect.width.toStringAsFixed(1)}x'
+          '${rect.height.toStringAsFixed(1)} '
+          'natural=${painter.width.toStringAsFixed(1)}x'
+          '${painter.height.toStringAsFixed(1)} '
+          'chart=${chartRect.left.toStringAsFixed(1)}..'
+          '${chartRect.right.toStringAsFixed(1)}x'
+          '${chartRect.top.toStringAsFixed(1)}..'
+          '${chartRect.bottom.toStringAsFixed(1)}');
+    }
+    for (final label in uniqueLabels) {
+      final rect = rects[label]!;
+      final g = geometry[label]!;
+      final painter = g.painter;
+
+      // No wrapping / squeezing: rendered box equals the natural single line.
+      expect(g.exceeded, isFalse, reason: '"$label" exceeded max lines');
+      expect(rect.height, lessThanOrEqualTo(painter.height + 0.5),
+          reason: '"$label" wrapped to ${rect.height} vs ${painter.height}');
+      expect(rect.width, greaterThanOrEqualTo(painter.width - 0.5),
+          reason: '"$label" squeezed to ${rect.width} vs ${painter.width}');
+
+      // No clipping outside the actual chart bounds.
+      expect(rect.left, greaterThanOrEqualTo(chartRect.left - 0.5),
+          reason: '"$label" clipped on the left: $rect vs $chartRect');
+      expect(rect.right, lessThanOrEqualTo(chartRect.right + 0.5),
+          reason: '"$label" clipped on the right: $rect vs $chartRect');
+      expect(rect.top, greaterThanOrEqualTo(chartRect.top - 0.5),
+          reason: '"$label" clipped at top: $rect vs $chartRect');
+      expect(rect.bottom, lessThanOrEqualTo(chartRect.bottom + 0.5),
+          reason: '"$label" clipped at bottom: $rect vs $chartRect');
+    }
+
+    // The deterministic window always crosses a month boundary.
+    expect(
+      shortDay(locale, days.first),
+      isNot(shortDay(locale, days.last)),
+    );
+
+    if (scale > 1.3) {
+      // 320/200: largeText shows the accessible day list directly.
+      await expectSevenAccessibleEntries(tester, locale, days);
+    } else {
+      // 390/100: the day list lives in the collapsed control; expand it.
+      final control = find.byKey(_dayListKey);
+      await tester.scrollUntilVisible(
+        control,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      await expectSevenAccessibleEntries(tester, locale, days);
+    }
+
+    // No real collision between rendered tick rectangles.
+    final ordered = uniqueLabels.toList()
+      ..sort((a, b) => rects[a]!.left.compareTo(rects[b]!.left));
+    for (var i = 0; i + 1 < ordered.length; i++) {
+      final a = rects[ordered[i]]!;
+      final b = rects[ordered[i + 1]]!;
+      debugPrint('[650][$locale ${width.toInt()}px x${scale.toStringAsFixed(0)}] '
+          'gap "${ordered[i]}" -> "${ordered[i + 1]}" = '
+          '${(b.left - a.right).toStringAsFixed(1)} px');
+      expect(
+        b.left,
+        greaterThanOrEqualTo(a.right - 0.01),
+        reason: 'ticks "${ordered[i]}" $a and "${ordered[i + 1]}" $b overlap',
+      );
+    }
+
+    expect(tester.takeException(), isNull);
+    expect(chartTexts, findsWidgets);
+  }
+
+  Future<void> runVariant(
+    WidgetTester tester, {
+    required String locale,
+    required double width,
+    required double scale,
+    required bool expectAllThree,
+    List<String> days = _days,
+  }) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await runVariantBody(
+        tester,
+        locale: locale,
+        width: width,
+        scale: scale,
+        expectAllThree: expectAllThree,
+        days: days,
+      );
+    } finally {
+      handle.dispose();
+    }
+  }
+
+  testWidgets('390 px / 100% EN control keeps all three ticks, no collision',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'en',
+      width: 390,
+      scale: 1.0,
+      expectAllThree: true,
+    );
+  });
+
+  testWidgets('390 px / 100% AR control ticks do not overlap, clip or wrap',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'ar',
+      width: 390,
+      scale: 1.0,
+      expectAllThree: false,
+    );
+  });
+
+  testWidgets('320 px / 100% EN keeps three short ticks when they fit',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'en',
+      width: 320,
+      scale: 1.0,
+      expectAllThree: true,
+    );
+  });
+
+  testWidgets('320 px / 200% EN trend ticks do not overlap, clip or wrap',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'en',
+      width: 320,
+      scale: 2.0,
+      expectAllThree: false,
+    );
+  });
+
+  testWidgets('320 px / 200% AR trend ticks do not overlap, clip or wrap',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'ar',
+      width: 320,
+      scale: 2.0,
+      expectAllThree: false,
+    );
+  });
+
+  testWidgets('390 px / 100% FR control keeps all three wide ticks, no collision',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'fr',
+      width: 390,
+      scale: 1.0,
+      expectAllThree: true,
+      days: _frDays,
+    );
+  });
+
+  testWidgets('320 px / 200% FR trend ticks do not overlap, clip or wrap',
+      (tester) async {
+    await runVariant(
+      tester,
+      locale: 'fr',
+      width: 320,
+      scale: 2.0,
+      expectAllThree: false,
+      days: _frDays,
+    );
+  });
+}
