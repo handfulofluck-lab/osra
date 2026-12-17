@@ -727,7 +727,7 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   @override
   void invalidateSocialEvents(String childId) {
     _ref.invalidate(socialEventsProvider(childId));
-    _ref.invalidate(socialConcernProvider);
+    _ref.read(socialConcernRefreshTokenProvider(childId).notifier).state++;
   }
 
   @override
