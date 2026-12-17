@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/bounded_refetch.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
@@ -106,19 +108,13 @@ class _Fixture {
         contextAfter: const ['Unrelated context line'],
       );
       if (childId == 'child-1' && eventId == 'ev-1') {
-        return {
-          'items': [
-            _event(
-              id: 'ev-1',
-              childId: 'child-1',
-              preview: 'Flagged excerpt',
-              createdAt: '2026-11-26T11:42:00Z',
-              contextBefore: laterEv1 ? const ['Earlier fixture'] : null,
-              contextAfter: laterEv1 ? const ['Later synthetic line'] : null,
-            ),
-            unrelated,
-          ],
-        };
+        final response = ev1Response();
+        final pending = heldResponse;
+        if (pending != null) {
+          heldResponse = null;
+          return FakeDeferred(pending.future);
+        }
+        return response;
       }
       if (childId == 'child-2' && eventId == 'ev-2') {
         return {
@@ -206,9 +202,32 @@ class _Fixture {
           ],
       };
 
+  Map<String, dynamic> ev1Response() => {
+        'items': [
+          _event(
+            id: 'ev-1',
+            childId: 'child-1',
+            preview: 'Flagged excerpt',
+            createdAt: '2026-11-26T11:42:00Z',
+            contextBefore: laterEv1 ? const ['Earlier fixture'] : null,
+            contextAfter: laterEv1 ? [laterEv1Text] : null,
+          ),
+          _event(
+            id: 'unrelated-evt',
+            childId: 'child-1',
+            preview: 'Unrelated fixture',
+            createdAt: '2026-11-26T11:40:00Z',
+            contextBefore: const ['Unrelated earlier line'],
+            contextAfter: const ['Unrelated context line'],
+          ),
+        ],
+      };
+
   bool laterEv1 = false;
   bool laterEv2 = false;
   bool laterEv3 = false;
+  String laterEv1Text = 'Later synthetic line';
+  Completer<Object?>? heldResponse;
   int ackCalls = 0;
 
   List<Map<String, dynamic>> queries() => [
@@ -340,6 +359,57 @@ void main() {
     expect(find.text('Unrelated fixture'), findsNothing);
     expect(find.byType(AlertDetailP15Body), findsOneWidget);
     expect(find.byKey(const ValueKey('p15AlertDetailScroll')), findsOneWidget);
+    expect(fixture.ackCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pump(kAlertRefetchDelay);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '#1949 P-15 matching update keeps the old context visible during a held reload',
+      (tester) async {
+    final fixture = _Fixture()
+      ..laterEv1 = true
+      ..laterEv1Text = 'Older context line';
+    final alert = _alert(id: 'alert-1', childId: 'child-1', eventId: 'ev-1');
+    await tester.pumpWidget(_harness(fixture.api));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator)));
+
+    await _openDetail(tester, navigator, alert);
+    expect(find.text('Older context line'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    fixture.laterEv1Text = 'Newer context line';
+    final gate = Completer<Object?>();
+    fixture.heldResponse = gate;
+    applyRealtimeMessage(
+      container.read(_effectsProvider),
+      _updatedAlertPayload(
+        alertId: 'alert-1',
+        childId: 'child-1',
+        category: 'social_concern',
+        eventId: 'ev-1',
+        beforeCount: 1,
+        afterCount: 1,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Older context line'), findsOneWidget,
+        reason: 'old context must stay visible while the matching refresh is pending');
+    expect(find.byType(CircularProgressIndicator), findsNothing,
+        reason: 'a reload must not show the first-load spinner');
+    expect(find.text('Newer context line'), findsNothing);
+
+    gate.complete(fixture.ev1Response());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Newer context line'), findsOneWidget);
+    expect(find.text('Older context line'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Unrelated context line'), findsNothing);
     expect(fixture.ackCalls, 0);
     expect(tester.takeException(), isNull);
     await tester.pump(kAlertRefetchDelay);
