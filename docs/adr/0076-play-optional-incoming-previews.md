@@ -43,7 +43,7 @@ If, and only if, the evaluation passes and Karim approves it, the notification l
    - Context lines are held in memory only, within ADR-0053's limits (3 lines before and 3 after, 240 characters each, a 10-minute window and a 30-minute scope expiry).
 8. **Clearing when it stops.** Withdrawn consent, either switch turned off, Android notification access revoked, or the phone unpaired or paired to another child each clear the phone's preview state at once:
    - every unanswered **preview** row (notification source) is deleted, including rows queued before the stop, and its retries are cancelled. Turning off one app's switch clears that app's preview rows only;
-   - preview context lines and open context windows are dropped;
+   - preview context lines, open context windows and the listener's in-memory burst state (`BurstTracker`) are dropped;
    - no new preview request leaves the phone, and rows from before a stop are never sent after consent is granted again.
    A request already in flight when the stop happens is not retried; its row is deleted whatever the answer. The server decides that request by its own consent and switch checks (item 4). Screen-capture rows follow their existing rules; this ADR does not change them.
    After a re-pair, the new family starts with previews off and needs its own disclosure tap, even if Android's notification-access grant survived the re-pair.
@@ -94,7 +94,7 @@ This is synthetic only: no handset work, no live submission, and no change to th
 **Proposed tests for the implementation PR** (design cases, not evidence; no handset result exists yet). [Antigravity's case list](https://github.com/handfulofluck-lab/osra/issues/1793#issuecomment-7804533139) is the starting set:
 - **Opt-out:** missing or unsynced keys fail closed; either switch off stops that scope; an older Parent save keeps the preview keys; excluded categories and WhatsApp call events produce nothing; the disclosure comes before Android's access screen, and the persistent notification is accurate.
 - **Queued work at a stop:** rows queued before revocation are deleted, not paused; they never replay after a new grant; a stop during a multi-request flush sends no further request and schedules no retry; a notification that arrives while a switch flips is not admitted.
-- **Account switches:** a re-pair to another child or family drains the old preview queue and markers; the old family's consent pause and cached switches do not govern the new one; the surviving Android grant does not start capture; the Parent app never carries one child's preview switches to another.
+- **Account switches:** a re-pair to another child or family drains the old preview queue and markers; the old family's consent pause and cached switches do not govern the new one; the surviving Android grant does not start capture; the Parent app never carries one child's preview switches to another, including after a sign-out and sign-in to another guardian or family.
 - **Coverage limits:** hidden or private previews count as no content; WhatsApp Business follows the WhatsApp switch.
 
 Today's evidence for notification capture is JVM tests only. The roadmap still lists the listener's real-phone acceptance as unmeasured.
