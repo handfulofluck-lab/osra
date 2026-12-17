@@ -1373,6 +1373,69 @@ class _InsightsTrendCard extends StatelessWidget {
     );
   }
 
+  static Set<int> _visibleBottomIndices(
+    BuildContext context,
+    List<InsightsTrendPoint> trend,
+    double plotWidth,
+    String Function(String iso) shortDay,
+  ) {
+    final n = trend.length;
+    if (n == 0 || plotWidth <= 0) return const <int>{};
+    final first = 0;
+    final last = n - 1;
+    final mid = n > 2 ? n ~/ 2 : null;
+    final widths = <int, double>{};
+
+    double widthFor(int idx) => widths.putIfAbsent(idx, () {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: shortDay(trend[idx].day),
+              style: AppType.chartTick,
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          return painter.width;
+        });
+
+    bool fits(Iterable<int> indices) {
+      final entries = <(double, double)>[];
+      for (final idx in indices) {
+        final width = widthFor(idx);
+        if (width > plotWidth) return false;
+        final portion = n > 1 ? idx / (n - 1) : 0.5;
+        final position = portion * plotWidth;
+        final left =
+            math.min(math.max(position - width / 2, 0.0), plotWidth - width);
+        entries.add((left, left + width));
+      }
+      entries.sort((a, b) => a.$1.compareTo(b.$1));
+      for (var i = 0; i + 1 < entries.length; i++) {
+        if (entries[i + 1].$1 < entries[i].$2 + AppSpace.sm) return false;
+      }
+      return true;
+    }
+
+    final triple = <int>[first, if (mid != null) mid, last];
+    if (fits(triple)) return triple.toSet();
+    if (mid != null) {
+      final pairs = <List<int>>[
+        [first, last],
+        [first, mid],
+        [mid, last],
+      ];
+      for (final pair in pairs) {
+        if (fits(pair)) return pair.toSet();
+      }
+    } else if (n > 1 && fits([first, last])) {
+      return {first, last};
+    }
+    for (final single in <int>[last, first, if (mid != null) mid]) {
+      if (fits([single])) return {single};
+    }
+    return const <int>{};
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1386,12 +1449,6 @@ class _InsightsTrendCard extends StatelessWidget {
                 .scale(AppType.chartTick.fontSize ?? 10) *
             1.6 +
         AppSpace.sm;
-
-    final bottomIndices = <int>{
-      0,
-      if (trend.length > 2) trend.length ~/ 2,
-      if (trend.length > 1) trend.length - 1,
-    };
 
     String shortDay(String iso) {
       final d = DateTime.tryParse(iso);
@@ -1472,6 +1529,16 @@ class _InsightsTrendCard extends StatelessWidget {
               builder: (context, constraints) {
                 final axisWidth =
                     _axisWidth(context, maxY, constraints.maxWidth);
+                final plotWidth = math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpace.md - axisWidth,
+                );
+                final bottomIndices = _visibleBottomIndices(
+                  context,
+                  trend,
+                  plotWidth,
+                  shortDay,
+                );
                 return Padding(
                   padding: const EdgeInsets.only(right: AppSpace.md),
                   child: SizedBox(

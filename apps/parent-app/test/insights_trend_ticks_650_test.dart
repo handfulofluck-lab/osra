@@ -40,6 +40,17 @@ const _frDays = <String>[
   '2026-02-01',
   '2026-02-02',
 ];
+/// Window ending on 2026-12-29 so the last AR tick (٢٩ ديسمبر, 180 px at
+/// 200%) is wider than the 141.6 px plot; candidate must not clip or shrink it.
+const _decEndDays = <String>[
+  '2026-12-23',
+  '2026-12-24',
+  '2026-12-25',
+  '2026-12-26',
+  '2026-12-27',
+  '2026-12-28',
+  '2026-12-29',
+];
 const _minutes = <int>[45, 30, 50, 20, 40, 55, 35];
 const _limitMinutes = 60;
 const _chartKey = ValueKey('insightsTrendLineChart');
@@ -469,5 +480,86 @@ void main() {
       expectAllThree: false,
       days: _frDays,
     );
+  });
+
+  testWidgets(
+      '320 px / 200% AR window ending Dec 29 keeps 7 accessible entries and renders no clipped or overlapping tick',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await pumpInsights(
+        tester,
+        locale: const Locale('ar'),
+        width: 320,
+        scale: 2.0,
+        days: _decEndDays,
+      );
+      final chart = find.byKey(_chartKey);
+      await tester.scrollUntilVisible(
+        chart,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final chartRect = tester.getRect(chart);
+      final rendered = <String, Rect>{};
+      for (final day in _decEndDays) {
+        final label = shortDay('ar', day);
+        final matches = find.descendant(of: chart, matching: find.text(label));
+        if (matches.evaluate().isNotEmpty) {
+          expect(matches, findsOneWidget,
+              reason: 'duplicate rendered tick for "$label"');
+          rendered[label] = tester.getRect(matches);
+        }
+      }
+      debugPrint('[650][wide-last ar 320px x2] rendered ticks: '
+          '${rendered.length} ${rendered.keys.toList()}');
+
+      for (final entry in rendered.entries) {
+        final label = entry.key;
+        final rect = entry.value;
+        final textFinder =
+            find.descendant(of: chart, matching: find.text(label));
+        final element = tester.element(textFinder);
+        final widget = tester.widget<Text>(textFinder);
+        final effectiveStyle =
+            DefaultTextStyle.of(element).style.merge(widget.style);
+        final painter = TextPainter(
+          text: TextSpan(text: label, style: effectiveStyle),
+          textDirection: Directionality.of(element),
+          textScaler: MediaQuery.textScalerOf(element),
+        )..layout();
+        final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+        expect(paragraph.didExceedMaxLines, isFalse,
+            reason: '"$label" exceeded max lines');
+        expect(rect.height, lessThanOrEqualTo(painter.height + 0.5),
+            reason: '"$label" wrapped: $rect vs ${painter.height}');
+        expect(rect.width, greaterThanOrEqualTo(painter.width - 0.5),
+            reason: '"$label" squeezed: $rect vs ${painter.width}');
+        expect(rect.left, greaterThanOrEqualTo(chartRect.left - 0.5),
+            reason: '"$label" clipped left: $rect vs $chartRect');
+        expect(rect.right, lessThanOrEqualTo(chartRect.right + 0.5),
+            reason: '"$label" clipped right: $rect vs $chartRect');
+        expect(rect.top, greaterThanOrEqualTo(chartRect.top - 0.5),
+            reason: '"$label" clipped top: $rect vs $chartRect');
+        expect(rect.bottom, lessThanOrEqualTo(chartRect.bottom + 0.5),
+            reason: '"$label" clipped bottom: $rect vs $chartRect');
+      }
+      final ordered = rendered.keys.toList()
+        ..sort((a, b) => rendered[a]!.left.compareTo(rendered[b]!.left));
+      for (var i = 0; i + 1 < ordered.length; i++) {
+        final a = rendered[ordered[i]]!;
+        final b = rendered[ordered[i + 1]]!;
+        expect(b.left, greaterThanOrEqualTo(a.right - 0.01),
+            reason: 'ticks "${ordered[i]}" $a and "${ordered[i + 1]}" $b overlap');
+      }
+
+      await expectSevenAccessibleEntries(tester, 'ar', _decEndDays);
+      expect(tester.takeException(), isNull);
+    } finally {
+      handle.dispose();
+    }
   });
 }
