@@ -844,6 +844,16 @@ void main() {
       // Undo restores read mark and higher attemptCount (1 -> 2) re-surfaces on bell even after markRead.
       await bulk.restoreRead(['bn-0']);
       expect(bulk.state.isCleared(newer60.first), isFalse);
+      final afterUndoSummary = UnacknowledgedAlertsSummary(total: 110, items: withSosPage1);
+      final clearedAfterUndo = {
+        for (final a in afterUndoSummary.items)
+          if (bulk.state.isCleared(a)) a.id,
+      };
+      expect(
+        computeUnseenAlertCount(afterUndoSummary, nSeen.state, clearedIds: clearedAfterUndo),
+        12,
+      );
+
       final bumpedBn1 = Alert(
         id: 'bn-1',
         childId: 'c1',
@@ -856,6 +866,52 @@ void main() {
         attemptCount: 2,
       );
       expect(bulk.state.isCleared(bumpedBn1), isFalse);
+      final bumpedPage = [sosTop, newer60[0], bumpedBn1, ...newer60.sublist(2, 49)];
+      final clearedAfterBump = {
+        for (final a in bumpedPage)
+          if (bulk.state.isCleared(a)) a.id,
+      };
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 110, items: bumpedPage),
+          nSeen.state,
+          clearedIds: clearedAfterBump,
+        ),
+        13,
+      );
+
+      // markAlertOpened preserves seenActivityCursor and seenPageFloor through row-51 external-ack shift.
+      final socialFirst50 = [
+        Alert(
+          id: 'soc-0',
+          childId: 'c1',
+          severity: 'warning',
+          category: 'social_concern',
+          title: 'Social alert',
+          body: 'Message',
+          createdAt: t0,
+          lastActivityAt: t0,
+          metadata: const {'flaggedCount': 2},
+          attemptCount: 1,
+        ),
+        ...all110.sublist(1, 50),
+      ];
+      final nSocial = AlertsSeenNotifier();
+      await nSocial.markFeedViewed(
+        socialFirst50.take(20),
+        unackedTotalSnapshot: 110,
+        unackedItemsSnapshot: socialFirst50,
+      );
+      await nSocial.markAlertOpened(socialFirst50.first);
+      expect(nSocial.state.seenActivityCursor, t0);
+      expect(nSocial.state.seenPageFloor, first50.last.lastActivityAt);
+      expect(
+        computeUnseenAlertCount(
+          UnacknowledgedAlertsSummary(total: 109, items: all110.sublist(1, 51)),
+          nSocial.state,
+        ),
+        0,
+      );
     });
   });
 }
