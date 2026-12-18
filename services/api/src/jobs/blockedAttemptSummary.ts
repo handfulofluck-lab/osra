@@ -92,7 +92,8 @@ export async function runBlockedAttemptSummarySweep(
       ...(willPush ? nextPushDelivery(rawMeta, nowIso) : { summaryGroupedInto: groupPush!.alertId }),
     };
     // Compare-and-set on the count: an attempt that lands during the sweep keeps its summary for the next tick.
-    // A parent can also answer a request after the read. Recheck its resolution before changing unread state.
+    // A parent can also answer a request after the read. Recheck its resolution before writing summary metadata,
+    // and preserve existing parent acknowledgement state (#1973).
     const isAppAccessRequest =
       row.category === "app_blocked" &&
       (rawMeta.requestType === "access" ||
@@ -105,14 +106,12 @@ export async function runBlockedAttemptSummarySweep(
         timeRequestResolution: { is: null },
         ...(isAppAccessRequest || isTimeRequest ? { acknowledged: false } : {}),
       },
-      data: { acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
+      data: { metadata: nextMetadata as Prisma.InputJsonValue },
     });
     if (res.count !== 1) continue;
-    const updated = (await prisma.alert.findUnique({ where: { id: row.id } })) ?? {
-      ...row,
-      acknowledged: false,
-      metadata: nextMetadata as Prisma.JsonValue,
-    };
+    const updated = await prisma.alert.findUnique({ where: { id: row.id } });
+    // Skip an absent reread before publishing realtime events, grouping, pushing, or holding the budget (#1973).
+    if (!updated) continue;
     await publishFamilyEvent(familyId, { type: "alert", payload: updated, ts: nowIso });
     if (!willPush) {
       groupPush!.delta += delta;
