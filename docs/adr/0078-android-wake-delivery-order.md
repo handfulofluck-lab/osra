@@ -90,6 +90,8 @@ main.
   - `exists`, `acknowledged` and `heldDuringSetup`;
   - the current `pushDeliverySeq`;
   - the retained delivery identities, meaning the `(seq, id)` pairs still in the card's 10-entry window;
+  - `grouped`: whether the row carries any grouped delivery metadata (`pushDeliveryId`, `pushDeliverySeq` or
+    `pushDeliveries`, as `hasGroupedDeliveryMetadata` reads it at `alert_notification.dart:51-54`);
   - the category, so locked categories can be identified.
 
   It uses the same family and guardian guards. It carries no titles, bodies, names, URLs or locations.
@@ -130,11 +132,18 @@ So a wake makes at most 5 alert requests, against 1 today, plus at most **2 leve
 - **The rule:**
   1. Reads collapse by `alert.id`, keeping the copy with the higher `pushDeliverySeq` as a working view only.
   2. After selection and **after claims are taken**, the wake makes one eligibility read for the selected ids.
-  3. A delivery is posted only if all of these hold:
-     - its row exists, is not acknowledged and is not held during setup;
-     - its exact identity, the selected `(seq, id)` pair, is still among the row's retained delivery identities.
-     
-     A newer `pushDeliverySeq` alone does not prove that an older selected key is still current.
+  3. A delivery is posted only if its row exists, is not acknowledged and is not held during setup, **and** its
+     identity still holds. There are three kinds of selection, and each is checked differently:
+     - **Grouped delivery** (the row has grouped metadata and a sequence of 1 or more): its exact selected
+       `(seq, id)` pair must still be among the row's retained delivery identities. A newer `pushDeliverySeq` alone
+       does not prove that an older selected key is still current.
+     - **Ungrouped activity-only row** (no grouped metadata at all, the older one-per-alert form D1 leaves on the
+       activity read): today's selector yields one selection whose key is the alert id, with sequence 0 and a null
+       delivery id (`alert_notification.dart:97-98`). It has no retained pair to match. It is checked by its
+       current alert id **and** by `grouped: false` in the eligibility response. If the row has since become
+       grouped, the selection is deferred to a fresh read. **No delivery id is manufactured** for it.
+     - **Grouped row explicitly marked sequence 0** (`pushDeliverySeq == 0`): stays silent and is never selected,
+       as today (`alert_notification.dart:72`). The eligibility check never makes it presentable.
   4. A selected delivery that fails this check is released unrecorded and deferred to a fresh read on a later wake.
 - **Cost:** one request of at most 5 ids per presenting wake, beside the 3 × 20 page budget.
 - **Remaining race:** an acknowledgement committed between the eligibility response and `notifier.show` still
@@ -232,6 +241,11 @@ So a wake makes at most 5 alert requests, against 1 today, plus at most **2 leve
     
     State stays bounded at 512 cards plus 64 parked gaps. When a gap clears, capacity frees and the cursor advances.
     The next wakes then admit the pending work in issue order.
+  - **Capacity is reserved under the lock, with the claim.** Because the lock is released for network and
+    notification I/O, the admission decision and the capacity it uses are one locked D6 step, taken together with
+    the claim. A reserved slot is a card slot already counted inside the 512, so the bound does not change. It stays
+    used until the claim is committed or released (including by claim expiry after a crash). Two presenters
+    contending for the last slot can't both count it as free. **Implementation stays gated on A31 proving this.**
   - **A gap whose sequence has left the card's retained window is closed as lost** at the next read of that card.
     Only server retention loses work this way, and it never blocks the cursor (see Consequences).
   - **Hard bound:** 512 cards, 32 of them reserved for locked categories, plus 64 parked gaps. There are **no
@@ -365,14 +379,15 @@ So a wake makes at most 5 alert requests, against 1 today, plus at most **2 leve
 | A25 | Concurrent writers with shifted windows, duplicate commits, reversed order | Every gap kept (Codex: 442,368 model cases) |
 | A26 | Lock timeout or write failure repeated across wakes; two presenters evicting at once | No storage growth; nothing recorded; cursor unchanged; eviction serialized by the lock (the lockless simultaneous-eviction limit does not apply) |
 | A27 | Confirmed contract, then an eligibility or later delivery-read error (not 401) | No downgrade: nothing ordinary posted, claims released, nothing recorded, cursor unchanged; locked categories per D5 |
-| A28 | Preferences become readable after N wakes of unknown state, including 61 deferred distinct cards | Time to first recovery: the next wake. Full drain: ⌈cards ÷ 60⌉ wakes for handling (2 wakes for 61), with at most 5 shown per wake. Both reported separately, from issue to post |
+| A28 | Preferences become readable after N wakes of unknown state: static warm backlog, no gaps, one delivery per card, no activity-page additions; N = 61, 100, 101, 141 | Time to first presentation: the next wake. Time to last recorded key: 1 + ⌈max(0, N − 60) ÷ 40⌉ wakes for N ≥ 1, because the top 20 stay unread after being recorded and only continuation is fresh on later wakes (Codex, actual Dart planner: 61 → 60, 1 = 2 wakes; 100 → 60, 40 = 2; 101 → 60, 40, 1 = 3; 141 → 60, 40, 40, 1 = 4). At most 5 shown per wake. The two times are reported separately; surplus entries have no post time |
 | A29 | One unresolved early key holds the cursor while 20 new cards are handled per wake for 30+ wakes | Gap parked before any card above the cursor is evicted; cards stay at most 512 and parked gaps at most 64; parked gap retried by id; no repeat selections |
 | A30 | A card reissued more than 10 times while one of its early sequences is an open or parked gap | Gap closed as lost and counted once it leaves the 10-entry window; cursor not blocked |
-| A31 | A 65th gap would be needed, or a card above the cursor would be evicted | No recoverable gap dropped; new ordinary work not admitted before posting and left pending on the server; locked categories still served from their reserved 32 slots; state stays within 512 + 64; admission resumes in issue order after a gap clears |
+| A31 | A 65th gap would be needed, or a card above the cursor would be evicted | No recoverable gap dropped; new ordinary work not admitted before posting and left pending on the server; locked categories still served from their reserved 32 slots; state stays within 512 + 64; admission resumes in issue order after a gap clears. Two concurrent presenters contending for the last slot: capacity is reserved with the claim under the lock, so they can't both assume it while the lock is released. **Required before an implementation PR** |
 | A32 | Serializer contention: two isolates in one process, and two processes; a process killed mid-commit; a leftover temporary file; a stale generation | Mutual exclusion holds in both cases; old or new state only, never partial; temporary file cleaned up; stale write rejected |
 | A33 | Lock wait reaches the 250 ms total budget | Wake defers; nothing recorded; cursor unchanged; wait time and recovery measured |
 | A34 | Eligibility shows a newer `pushDeliverySeq` but the selected `(seq, id)` has left the retained window | Not posted; deferred to a fresh read |
 | A35 | 1,000 sequences issued on one card | Only the retained window (991–1,000) kept in state; older sequences pruned |
+| A36 | Confirmed server, mixed page: a grouped delivery, an ungrouped activity-only warning (empty metadata), a grouped row with `pushDeliverySeq` 0, and an ungrouped legacy row acknowledged just before the eligibility read | Grouped: posted only if its exact `(seq, id)` is retained. Ungrouped: posted only if its alert id is still eligible and `grouped: false`, with no manufactured delivery id. Sequence 0: silent. Just-acknowledged legacy row: not posted, released unrecorded |
 
 ## Evidence
 
