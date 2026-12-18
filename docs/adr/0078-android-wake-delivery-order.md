@@ -142,6 +142,9 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - **The cost of this rule.** It delays ordinary notifications until preferences are readable, and it changes today's
   fallback (`background_push.dart:208,214`). The delay and the recovery once preferences are available are
   acceptance measurements (A15, A28). This is a proposed policy, not a change to live behaviour.
+- **The early exit stays.** Today's wake plans once with `WakeNotificationLevels.none` and returns `nothingNew` if that
+  plan is empty (`background_push.dart:205-206`). That exit remains valid only while `none` is never stricter than
+  known or unknown levels. An implementation must keep that property, or move the exit after the level read.
 
 ### D6. One serialized device store for history, cursor and generation
 
@@ -171,10 +174,26 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 
   Legacy entries are folded in under the lock and never re-written in the old format.
 - **Bounds:**
-  - **512 cards**, not 512 keys. Eviction removes whole cards: first those the cursor has passed
-    (`latest deliverySeq ≤ hi`), then the oldest. A card that is still above the cursor, or was written in the
-    current wake, is never evicted.
-  - **No transient entries** exist outside the file.
+  - **512 cards**, not 512 keys. Eviction removes whole cards, those the cursor has passed
+    (`latest deliverySeq ≤ hi`) first, then the oldest of those. A card that is still above the cursor, or was
+    written in the current wake, is never evicted.
+  - **Parked gaps, at most 64 entries** of `(alertId, card sequence)`. This is what keeps the two rules above
+    compatible when one unresolved early key holds the cursor while newer cards keep arriving. Codex's case: 20 new
+    cards per wake reach 520 above the cursor by wake 26.
+    - **Before any card above the cursor would be evicted, the cursor parks its oldest blocking gap and advances.**
+      The cards it passes then become evictable.
+    - **Parked gaps are retried** by one id-filtered delivery read of at most 5 parked ids. That read uses one of the
+      two continuation slots on wakes that have parked gaps.
+    - A parked gap is closed when it is handled, when its row is acknowledged, missing or held, or when its sequence
+      has left the card's 10-entry server window. A delivery closed by leaving the window is lost and is counted.
+    - **When the 64 parked entries are full,** the oldest parked gap is dropped as lost and counted.
+  - **A gap whose sequence has left the card's retained window is closed as lost** at the next read of that card. It
+    never blocks the cursor, because it can't be recovered (see Consequences).
+  - **Hard bound:** 512 cards plus 64 parked gaps. There are **no transient entries** outside the file.
+  - Eviction, parking and cursor moves are D6 mutations under the same lock, so two presenters can't evict at the
+    same moment. The simultaneous-eviction limit noted for the lockless variant
+    ([7828493262](https://github.com/handfulofluck-lab/osra/issues/1973#issuecomment-7828493262)) applies only if
+    an implementation drops the lock.
 - **When the lock can't be taken** within its timeout, or the write fails, the wake records nothing and moves no
   cursor. Repeated failures cost repeated reads, never extra storage.
 
@@ -184,7 +203,8 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - It moves only when all of these hold:
   - the delivery reads carried the marker;
   - the D6 write succeeded;
-  - the rows it passes are contiguous continuation rows whose cards' completed sets cover every retained sequence.
+  - the rows it passes are contiguous continuation rows whose cards' completed sets cover every retained sequence,
+    except gaps that D6 has parked or closed as lost.
 - It only ever increases, under the lock.
 
 ### D8. A new identity versus an upgrade versus an uncertain state
@@ -195,8 +215,12 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
   scope, as today.
 - **Upgrade** (current generation, no marker and no cursor): `hi = 0`, then drain oldest-first using legacy history.
   There is no age cutoff and no silent acknowledgement.
-- **Uncertain:** any read error on the marker, the cursor or the generation, or `readNotificationSessionGeneration`
-  returning null. Read as for an upgrade, so that no floor discards pending work, and **write no cursor**.
+- **Unconfirmed identity stops the wake, as today.** If `readPersistedSessionGeneration` (called by `buildWake` at
+  `background_push.dart:370`; it wraps `readNotificationSessionGeneration` in `notification_history.dart`) returns
+  null or can't be read, `isSessionCurrent()` is false. The wake ends `superseded` before any fetch
+  (`background_push.dart:167,386`). D8 does not change that.
+- **Uncertain, with a confirmed generation:** a read error on the `origin` marker or the cursor, while the current
+  generation is confirmed. Read as for an upgrade, so that no floor discards pending work, and **write no cursor**.
 - **Never decide alone from `hasAnyStoredState()`** (`notification_history.dart:122`). It sees other generations,
   returns true on read errors, and returns false for a session that simply has no presentations yet.
 
@@ -250,7 +274,8 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - **Remaining limits:**
   - At 40 or more new deliveries per wake the backlog does not drain. Rows wait; none are lost.
   - A card reissued more than 10 times between handled wakes loses its oldest deliveries from the server's 10-entry
-    window. Those deliveries are not recoverable.
+    window. Those deliveries are not recoverable, and the gap is closed as lost and counted.
+  - When more than 64 gaps would need parking, the oldest parked gap is dropped as lost and counted.
   - A passed card whose record was evicted and is later reissued may repeat up to 9 older deliveries.
   - An acknowledgement committed between the eligibility read and the post still presents once.
   - A failed write after a successful post, or a session change, can replay.
@@ -272,7 +297,7 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 | A6 | Failed post; failed write after some deliveries were posted; unowned delivery | Nothing recorded; gaps kept; cursor unchanged; posted-but-unrecorded counted as possible replay |
 | A7 | Two presenters writing the same card in every interleaving, including pruning, cursor and generation | No lost progress; union of actual sets; stale generation rejected |
 | A8 | Session changes mid-wake | Superseded; nothing recorded |
-| A9 | Marker present / absent / unreadable | Floor / `hi=0` drain / `hi=0` drain with no cursor write |
+| A9 | Marker present / absent / unreadable with a confirmed generation; generation unconfirmed or unreadable | Floor / `hi=0` drain / `hi=0` drain with no cursor write; `superseded` before any fetch, as today |
 | A10 | Delivery response without the marker | Treated as activity; cursor unchanged |
 | A11 | Delivery read returns 404, 400 or 501 | Activity result still presented; cursor unchanged |
 | A12 | 401 on any read | `unauthorized`, terminal |
@@ -289,9 +314,12 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 | A23 | Filter, redaction and guardian parity between the activity and delivery reads | Identical items and fields for the same rows |
 | A24 | Cap of 5, SOS reservation, iOS grouped path | Unchanged |
 | A25 | Concurrent writers with shifted windows, duplicate commits, reversed order | Every gap kept (Codex: 442,368 model cases) |
-| A26 | Lock timeout or write failure repeated across wakes | No storage growth; nothing recorded; cursor unchanged |
+| A26 | Lock timeout or write failure repeated across wakes; two presenters evicting at once | No storage growth; nothing recorded; cursor unchanged; eviction serialized by the lock (the lockless simultaneous-eviction limit does not apply) |
 | A27 | Eligibility read fails (not 401) | Nothing posted that wake; claims released; activity-only fallback is not used to post selected delivery-page items |
 | A28 | Preferences become readable after N wakes of unknown state | Deferred ordinary deliveries handled on the next wake; delay measured from issue to post |
+| A29 | One unresolved early key holds the cursor while 20 new cards are handled per wake for 30+ wakes | Gap parked before any card above the cursor is evicted; cards stay at most 512 and parked gaps at most 64; parked gap retried by id; no repeat selections |
+| A30 | A card reissued more than 10 times while one of its early sequences is an open or parked gap | Gap closed as lost and counted once it leaves the 10-entry window; cursor not blocked |
+| A31 | More than 64 parked gaps | Oldest dropped as lost and counted; bounds hold |
 
 ## Evidence
 
