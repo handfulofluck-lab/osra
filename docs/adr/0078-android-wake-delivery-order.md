@@ -86,9 +86,15 @@ main.
   - `requireParent` and `requireGuardianRead("alerts")`;
   - `withoutAlertLocation` for guardians, `withoutSearchUrl` and `withTimeRequestDayState`.
 - **Index:** a partial index on `(familyId, deliverySeq)` for unread, not-held rows.
-- **Eligibility read:** `GET /v1/alerts/eligibility?ids=…` takes at most 5 ids. For each id it returns `exists`,
-  `acknowledged`, `heldDuringSetup` and the current `pushDeliverySeq`, plus the category, so locked categories can be
-  identified. It uses the same family and guardian guards. It carries no titles, bodies, names, URLs or locations.
+- **Eligibility read:** `GET /v1/alerts/eligibility?ids=…` takes at most 5 ids. For each id it returns:
+  - `exists`, `acknowledged` and `heldDuringSetup`;
+  - the current `pushDeliverySeq`;
+  - the retained delivery identities, meaning the `(seq, id)` pairs still in the card's 10-entry window;
+  - the category, so locked categories can be identified.
+
+  It uses the same family and guardian guards. It carries no titles, bodies, names, URLs or locations.
+- **Contract confirmation.** A response carrying `meta.order: "delivery"` confirms the new contract for that wake.
+  The server must not ship the delivery read without the eligibility route.
 - **Unchanged:** the activity read and its `count()`.
 
 ### D3. The wake's reads, budget and fallbacks
@@ -99,16 +105,22 @@ Each wake makes the following reads, in this order:
 2. **At most three delivery reads of 20 rows:**
    - one reserved fresh page: `seq > hi`, newest first;
    - up to two continuation pages: `seq > hi`, oldest first, keyset on `deliverySeq`.
-3. **When anything is selected for presentation, one eligibility read** of the selected ids, at most 5 (D4).
+3. **When anything is selected for presentation, one eligibility read** of the selected ids, at most 5 (D4). It sits
+   beside the three delivery pages, not inside them.
 
-So a wake makes at most 5 alert requests, against 1 today, plus the existing level read.
+So a wake makes at most 5 alert requests, against 1 today, plus at most **2 level reads** (D5).
 
-**Fallbacks:**
-- A delivery response **without** `meta.order: "delivery"` counts only as an activity result, and the cursor does not
-  move. This covers an older server that strips `order`, which today's schema does.
-- A **404, 400 or 501** on a delivery read keeps the activity result. The wake carries on, and the cursor does not move.
-- A **401 on any read is terminal** (`unauthorized`), as today.
-- **Any other delivery-read error** keeps the activity result, and the cursor does not move.
+**The contract is negotiated before selection.** The first delivery read decides which path the wake takes:
+- **Legacy path:** the delivery read returns 404, 400 or 501, or a 200 without `meta.order: "delivery"` (an older
+  server that strips `order`, which today's schema does).
+  - The wake selects from the activity page **exactly as today**: no eligibility read, no D6 cursor move.
+  - It reads and records history as today.
+  - This is the only downgrade, and it is decided before selection.
+- **Confirmed path:** the marker is present. The wake stays on the new contract for the rest of the wake.
+  - Any later delivery-read error, or an eligibility error that isn't a 401, **does not downgrade** to the legacy
+    path. Nothing ordinary is posted, claims are released, nothing is recorded and the cursor does not move.
+  - Locked categories follow D5.
+- **A 401 on any read is terminal** (`unauthorized`), on both paths, as today.
 
 ### D4. Current eligibility is checked at one defined point before presentation
 
@@ -118,11 +130,13 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - **The rule:**
   1. Reads collapse by `alert.id`, keeping the copy with the higher `pushDeliverySeq` as a working view only.
   2. After selection and **after claims are taken**, the wake makes one eligibility read for the selected ids.
-  3. A delivery is posted only if its row exists, is not acknowledged, is not held during setup, and its current
-     `pushDeliverySeq` is at least the selected delivery's sequence.
-  4. A selected delivery that fails this check is released unrecorded and is treated as acknowledged for this wake.
-     Its card is re-evaluated by later reads.
-- **Cost:** one request of at most 5 ids per presenting wake. It is outside the 3 × 20 page budget.
+  3. A delivery is posted only if all of these hold:
+     - its row exists, is not acknowledged and is not held during setup;
+     - its exact identity, the selected `(seq, id)` pair, is still among the row's retained delivery identities.
+     
+     A newer `pushDeliverySeq` alone does not prove that an older selected key is still current.
+  4. A selected delivery that fails this check is released unrecorded and deferred to a fresh read on a later wake.
+- **Cost:** one request of at most 5 ids per presenting wake, beside the 3 × 20 page budget.
 - **Remaining race:** an acknowledgement committed between the eligibility response and `notifier.show` still
   presents once. This record does not narrow that window further.
 - **A new incident is separate from a delivery bump.** Re-opening an acknowledged row is a server state transition
@@ -136,7 +150,8 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - **When unknown or failed:**
   - Ordinary deliveries are **neither presented nor recorded**. They stay as gaps and are retried by the next wake.
   - Locked categories keep today's behaviour, with SOS first (`alert_notification.dart` `_selectNotifications`).
-- **Levels are read again once before posting** whenever the wake used delivery pages.
+- **Levels are read again once before posting** whenever the wake used delivery pages, so there are at most 2
+  level reads per wake.
 - **`decidedInAppOnly` uses the delivery entry's issue time** (`alert_notification.dart:84`), never the
   `updatedAt` fallback (`:94`).
 - **The cost of this rule.** It delays ordinary notifications until preferences are readable, and it changes today's
@@ -151,21 +166,42 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 - **Why.** Shared preferences have no compare-and-set. Codex enumerated two writers that append, read the union,
   replace the card, verify and delete. 8 of 252 interleavings lost progress, so a read-back check is not enough
   ([7828489593](https://github.com/handfulofluck-lab/osra/issues/1973#issuecomment-7828489593)).
-- **The store.** One versioned state file per generation holds:
+- **The store.** One versioned, transactional state per generation holds:
   - per card: the **actual set** of completed sequences, keyed by absolute sequence, never "everything up to a maximum";
   - each card's latest `deliverySeq`;
   - the cursor `hi`;
   - the generation.
+- **Serialization must hold across isolates and across processes.**
+  - **What doesn't work on its own.** Codex's host test (Dart 3.13.7, macOS) showed that
+    `RandomAccessFile.lock(FileLock.exclusive)` excludes another process but **not another isolate in the same
+    process**. Locking the state file and then replacing it by rename also let another process lock the replacement.
+    A file lock on the state file is therefore not enough.
+  - **What to use instead.** Either of these, chosen at implementation review:
+    - (a) a shared in-process serializer for both presenters, plus an exclusive OS lock on a **stable lock file that is
+      never renamed**, distinct from the state file;
+    - (b) an equivalent transactional store, for example SQLite with immediate transactions. That would be a new
+      dependency: `pubspec.yaml` has only `shared_preferences` today.
 - **Every mutation follows the same steps,** including recording, pruning, cursor moves and generation checks:
-  1. take an exclusive file lock shared by both presenters (the foreground isolate and the background isolate);
-  2. read the file;
+  1. acquire the serializer, waiting at most the wake's budget (below);
+  2. read the state;
   3. reject the write if the generation is stale;
   4. merge completed sets as a union;
-  5. write a temporary file and rename it atomically;
-  6. release the lock.
+  5. commit atomically: a temporary file renamed over the state file under (a), or a transaction under (b);
+  6. release.
+  
+  The lock is **never held across network or notification I/O**. Reads, selection, eligibility and posting happen
+  outside it, and only the read–merge–commit step runs under it.
+- **Lock budget:** a provisional **250 ms of total lock wait per wake**, measured with a monotonic clock. On timeout
+  the wake defers: nothing is recorded and the cursor does not move. 250 ms is a test budget pending Android
+  measurements of contention, recovery and time spent waiting.
+- **Crash safety.** An interrupted process leaves either the old state or the new state. A leftover temporary file
+  is removed on the next acquisition.
 - **Merging rules:**
   - Gaps are never filled by a failed post, a failed write, an unowned delivery or an unknown preference.
   - Two writers completing distinct keys of one card both survive, in any order and across shifted 10-slot windows.
+  - **Per-card pruning.** Completed sequences older than the card's confirmed retained window (the server's latest
+    10) are pruned. The server no longer offers them, so they can never be asked about again. Codex's helper test
+    issued 1,000 sequences on one card and retained only 991–1,000.
 - **Reading.** The reader consults this store and the legacy formats:
   - per-entry `delivery-seq:N:id`;
   - packed `delivery-seq:a,b:id`;
@@ -183,19 +219,29 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
     - **Before any card above the cursor would be evicted, the cursor parks its oldest blocking gap and advances.**
       The cards it passes then become evictable.
     - **Parked gaps are retried** by one id-filtered delivery read of at most 5 parked ids. That read uses one of the
-      two continuation slots on wakes that have parked gaps.
-    - A parked gap is closed when it is handled, when its row is acknowledged, missing or held, or when its sequence
-      has left the card's 10-entry server window. A delivery closed by leaving the window is lost and is counted.
-    - **When the 64 parked entries are full,** the oldest parked gap is dropped as lost and counted.
-  - **A gap whose sequence has left the card's retained window is closed as lost** at the next read of that card. It
-    never blocks the cursor, because it can't be recovered (see Consequences).
-  - **Hard bound:** 512 cards plus 64 parked gaps. There are **no transient entries** outside the file.
+      two continuation slots on wakes that have parked gaps, so ordinary continuation drops from 40 to at most 20 rows
+      on those wakes.
+    - A parked gap is closed only when it is handled, when its row is acknowledged, missing or held, or when its
+      sequence has left the card's 10-entry server window. A delivery closed by leaving the window is lost and
+      counted. **A still-recoverable gap is never dropped.**
+  - **Admission control when progress can't fit.** If recording a wake's ordinary work would need a 65th parked gap,
+    or would evict a card above the cursor, the wake **stops admitting new ordinary work before posting it**:
+    - that work is neither posted nor recorded, and stays pending on the server above the cursor;
+    - the wake keeps its recovery capacity, meaning the parked-gap read and the continuation that can clear gaps;
+    - locked categories keep their separate path and a reserved share of 32 card slots within the 512.
+    
+    State stays bounded at 512 cards plus 64 parked gaps. When a gap clears, capacity frees and the cursor advances.
+    The next wakes then admit the pending work in issue order.
+  - **A gap whose sequence has left the card's retained window is closed as lost** at the next read of that card.
+    Only server retention loses work this way, and it never blocks the cursor (see Consequences).
+  - **Hard bound:** 512 cards, 32 of them reserved for locked categories, plus 64 parked gaps. There are **no
+    transient entries** outside the store.
   - Eviction, parking and cursor moves are D6 mutations under the same lock, so two presenters can't evict at the
     same moment. The simultaneous-eviction limit noted for the lockless variant
     ([7828493262](https://github.com/handfulofluck-lab/osra/issues/1973#issuecomment-7828493262)) applies only if
     an implementation drops the lock.
-- **When the lock can't be taken** within its timeout, or the write fails, the wake records nothing and moves no
-  cursor. Repeated failures cost repeated reads, never extra storage.
+- **When the serializer can't be acquired** within the 250 ms budget, or the commit fails, the wake records nothing
+  and moves no cursor. Repeated failures cost repeated reads, never extra storage.
 
 ### D7. The cursor
 
@@ -264,18 +310,21 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
   - a trigger that must be tested on its own;
   - the A22 audit before any implementation.
 - **Parent app:**
-  - up to 5 alert requests per wake instead of 1;
-  - a file lock shared by both presenters;
+  - up to 5 alert requests per wake instead of 1, plus up to 2 level reads;
+  - a cross-isolate, cross-process serializer, or a transactional store (D6);
   - a new store and its migration from legacy history.
 - **Behaviour:**
   - Ordinary notifications wait while preferences are unknown (D5).
   - An upgrade drains older pending work and may present deliveries whose legacy keys were already evicted, at most
     5 presentations and 60 rows per wake.
 - **Remaining limits:**
-  - At 40 or more new deliveries per wake the backlog does not drain. Rows wait; none are lost.
+  - **Drain rate.** Up to 20 new deliveries per wake are handled at once, and the backlog drains at (40 − k) rows
+    per wake. On wakes with parked gaps, ordinary continuation is at most 20 rows, so the backlog drains at (20 − k).
+    At or above that rate the backlog doesn't drain; rows wait on the server. **Deliveries are lost only when they
+    leave a card's 10-entry server window**, and each such loss is counted.
+  - Under admission control (D6), new ordinary deliveries wait on the server until a gap clears.
   - A card reissued more than 10 times between handled wakes loses its oldest deliveries from the server's 10-entry
     window. Those deliveries are not recoverable, and the gap is closed as lost and counted.
-  - When more than 64 gaps would need parking, the oldest parked gap is dropped as lost and counted.
   - A passed card whose record was evicted and is later reissued may repeat up to 9 older deliveries.
   - An acknowledgement committed between the eligibility read and the post still presents once.
   - A failed write after a successful post, or a session change, can replay.
@@ -291,7 +340,7 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 |---|---|---|
 | A1 | Due summary with 19, 20, 25 or 100 newer silent rows | Summary handled once and selected once |
 | A2 | Static N = 60, 61, 101, 141, all but the oldest in history | Oldest handled on wake 1; at most 60 delivery rows per wake |
-| A3 | Backlog 141 with 10, 25, 39, 40 or 45 new deliveries per wake | Up to 20 new handled at once; drains at (40 − k) per wake; k ≥ 40 waits, nothing lost; handled and shown reported separately |
+| A3 | Backlog 141 with 10, 25, 39, 40 or 45 new deliveries per wake, with and without parked gaps | Up to 20 new handled at once; drains at (40 − k) per wake, or (20 − k) with parked gaps; otherwise rows wait; losses only by server retention, counted; handled and shown reported separately |
 | A4 | 600×1, 60×10, 100×10, 600×10, and the lexical-eviction stress case | 0 repeat selections; cursor reaches `maxSeq` |
 | A5 | Card reissued mid-walk; card reissued more than 10 times between handled wakes | New delivery handled once; deliveries pushed out of the 10-entry window reported as unrecoverable |
 | A6 | Failed post; failed write after some deliveries were posted; unowned delivery | Nothing recorded; gaps kept; cursor unchanged; posted-but-unrecorded counted as possible replay |
@@ -299,7 +348,7 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 | A8 | Session changes mid-wake | Superseded; nothing recorded |
 | A9 | Marker present / absent / unreadable with a confirmed generation; generation unconfirmed or unreadable | Floor / `hi=0` drain / `hi=0` drain with no cursor write; `superseded` before any fetch, as today |
 | A10 | Delivery response without the marker | Treated as activity; cursor unchanged |
-| A11 | Delivery read returns 404, 400 or 501 | Activity result still presented; cursor unchanged |
+| A11 | Old server: delivery read returns 404, 400 or 501, or no marker, and no eligibility route | Legacy path decided before selection: activity page selected and recorded exactly as today, no eligibility read, D6 cursor unchanged |
 | A12 | 401 on any read | `unauthorized`, terminal |
 | A13 | Selected row acknowledged before the eligibility read | Not posted; released unrecorded |
 | A14 | Acknowledged row re-opened by a new incident; acknowledged row with a sequence bump only | Shown once; not shown |
@@ -315,11 +364,15 @@ So a wake makes at most 5 alert requests, against 1 today, plus the existing lev
 | A24 | Cap of 5, SOS reservation, iOS grouped path | Unchanged |
 | A25 | Concurrent writers with shifted windows, duplicate commits, reversed order | Every gap kept (Codex: 442,368 model cases) |
 | A26 | Lock timeout or write failure repeated across wakes; two presenters evicting at once | No storage growth; nothing recorded; cursor unchanged; eviction serialized by the lock (the lockless simultaneous-eviction limit does not apply) |
-| A27 | Eligibility read fails (not 401) | Nothing posted that wake; claims released; activity-only fallback is not used to post selected delivery-page items |
-| A28 | Preferences become readable after N wakes of unknown state | Deferred ordinary deliveries handled on the next wake; delay measured from issue to post |
+| A27 | Confirmed contract, then an eligibility or later delivery-read error (not 401) | No downgrade: nothing ordinary posted, claims released, nothing recorded, cursor unchanged; locked categories per D5 |
+| A28 | Preferences become readable after N wakes of unknown state, including 61 deferred distinct cards | Time to first recovery: the next wake. Full drain: ⌈cards ÷ 60⌉ wakes for handling (2 wakes for 61), with at most 5 shown per wake. Both reported separately, from issue to post |
 | A29 | One unresolved early key holds the cursor while 20 new cards are handled per wake for 30+ wakes | Gap parked before any card above the cursor is evicted; cards stay at most 512 and parked gaps at most 64; parked gap retried by id; no repeat selections |
 | A30 | A card reissued more than 10 times while one of its early sequences is an open or parked gap | Gap closed as lost and counted once it leaves the 10-entry window; cursor not blocked |
-| A31 | More than 64 parked gaps | Oldest dropped as lost and counted; bounds hold |
+| A31 | A 65th gap would be needed, or a card above the cursor would be evicted | No recoverable gap dropped; new ordinary work not admitted before posting and left pending on the server; locked categories still served from their reserved 32 slots; state stays within 512 + 64; admission resumes in issue order after a gap clears |
+| A32 | Serializer contention: two isolates in one process, and two processes; a process killed mid-commit; a leftover temporary file; a stale generation | Mutual exclusion holds in both cases; old or new state only, never partial; temporary file cleaned up; stale write rejected |
+| A33 | Lock wait reaches the 250 ms total budget | Wake defers; nothing recorded; cursor unchanged; wait time and recovery measured |
+| A34 | Eligibility shows a newer `pushDeliverySeq` but the selected `(seq, id)` has left the retained window | Not posted; deferred to a fresh read |
+| A35 | 1,000 sequences issued on one card | Only the retained window (991–1,000) kept in state; older sequences pruned |
 
 ## Evidence
 
