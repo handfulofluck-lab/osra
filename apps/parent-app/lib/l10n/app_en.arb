@@ -172,6 +172,25 @@
   "wellbeingSafety": "safety",
   "paused": "Paused",
   "internet": "Internet",
+  "internetPausing": "Pausing internet…",
+  "internetResuming": "Resuming internet…",
+  "internetPauseConfirmed": "Internet paused",
+  "internetResumeConfirmed": "Internet resumed",
+  "internetPausePartial": "Paused on some devices",
+  "internetResumePartial": "Resumed on some devices",
+  "internetPauseUnconfirmed": "Pause not confirmed",
+  "internetResumeUnconfirmed": "Resume not confirmed",
+  "internetConfirmAll": "Confirmed on all devices",
+  "internetConfirmCount": "Confirmed on {done} of {total} devices",
+  "@internetConfirmCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "internetExcluded": "{device} is not included",
+  "@internetExcluded": {"placeholders": {"device": {"type": "String"}}},
+  "internetUnavailable": "{device} has not confirmed yet",
+  "@internetUnavailable": {"placeholders": {"device": {"type": "String"}}},
+  "internetWaitingOn": "Waiting for {device} to confirm",
+  "@internetWaitingOn": {"placeholders": {"device": {"type": "String"}}},
+  "internetNotConfirmed": "{device} did not confirm",
+  "@internetNotConfirmed": {"placeholders": {"device": {"type": "String"}}},
   "pauseInternetTitle": "Pause internet for {name}?",
   "@pauseInternetTitle": {
     "placeholders": {
@@ -189,7 +208,9 @@
     }
   },
   "pauseInternetBody": "Educational apps keep working.",
-  "resumeInternetBody": "All apps and sites work again.",
+  "internetRetryPause": "Send pause to all devices again",
+  "internetRetryResume": "Send resume to all devices again",
+  "resumeInternetBody": "Saved app and website rules still apply.",
   "pause": "Pause",
   "resume": "Resume",
   "internetChangeFailed": "Couldn't change internet access. Check your connection and try again.",
@@ -2754,6 +2775,7 @@
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",
+  "pairP05InstallShareText": "Open this link on the child's device to install OSRA Kids.",
   "pairP05SkipForNow": "Skip for now",
   "timeRequestTitle": "{child} asked for {minutes} more minutes today",
   "@timeRequestTitle": {
@@ -2982,8 +3004,16 @@
   "privacyStorageFrankfurt": "European Union (Frankfurt, Germany)",
   "privacyStorageStockholm": "European Union (Stockholm, Sweden)",
   "privacyStorageIreland": "European Union (Ireland)",
+  "reportWindowDays": "{count, plural, =1{1 day} other{{count} days}}",
   "privacyDays": "{count, plural, =1{1 day} other{{count} days}}",
   "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportWindowDays": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -3044,6 +3074,20 @@
       }
     }
   },
+  "homeRecordedOfLimit": "{used} recorded · Limit {limit}",
+  "@homeRecordedOfLimit": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "limit": { "type": "String" }
+    }
+  },
+  "homeRecordedOnly": "{used} recorded",
+  "homeLimitOnly": "Limit {limit}",
+  "homeRecordedNoLimit": "{used} recorded · No limit today",
+  "homeNoLimitToday": "No limit today",
+  "homeRecordedUnavailable": "Today's recorded time isn't available yet.",
+  "homeNoDailyLimitSet": "No daily limit set",
+  "homeLimitUnavailable": "Limit not available right now",
   "homeTimeLeft": "{duration} left",
   "@homeTimeLeft": {
     "placeholders": {
@@ -3220,6 +3264,51 @@
       "minutes": {
         "type": "String"
       }
+    }
+  },
+  "insightsRecordedScreenTime": "Recorded screen time",
+  "insightsRecordedMayBeIncomplete": "Recorded time may be incomplete or change later.",
+  "insightsRingRecordedOnly": "{used} recorded",
+  "insightsRingLimitOnly": "Limit {limit}",
+  "@insightsRingRecordedOnly": {
+    "placeholders": { "used": { "type": "String" } }
+  },
+  "@insightsRingLimitOnly": {
+    "placeholders": { "limit": { "type": "String" } }
+  },
+  "insightsAttributedToApps": "Time attributed to apps",
+  "insightsAttributedCenterCaption": "across apps",
+  "insightsAppTimesMayDiffer": "App times can add up to more or less than the recorded total.",
+  "insightsAppBreakdownUnavailable": "App breakdown unavailable for this period",
+  "insightsBreakdownHeaderA11y": "{basis}, {total}",
+  "insightsAppShareA11y": "{app}, {amount}, {pct} percent",
+  "insightsTrendRecordedPeakAndAvg": "Recorded time · Highest {peak} · Average {avg} a day",
+  "insightsTrendDayList": "Recorded time by day",
+  "insightsTrendDayPointA11y": "{date}, {amount} recorded",
+  "@insightsTrendDayPointA11y": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+
+  "@insightsBreakdownHeaderA11y": {
+    "placeholders": {
+      "basis": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
+  "@insightsAppShareA11y": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "amount": { "type": "String" },
+      "pct": { "type": "int" }
+    }
+  },
+  "@insightsTrendRecordedPeakAndAvg": {
+    "placeholders": {
+      "peak": { "type": "String" },
+      "avg": { "type": "String" }
     }
   },
   "insightsCategoriesTitle": "Time by category",

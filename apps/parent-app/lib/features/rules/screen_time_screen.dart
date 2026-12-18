@@ -341,7 +341,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final limit = timeSummary.effectiveLimitMinutes >= kNoLimitMinutes
         ? 0
         : timeSummary.effectiveLimitMinutes;
-    final paused = ref.watch(internetPausedProvider(_childId)).valueOrNull ?? false;
+    final paused = ref.watch(childInternetStatusProvider(_childId)).valueOrNull?.paused ?? false;
     // #1677 findings 1 and 2: "no limit" is kNoLimitMinutes (or the legacy 0) for either row, and the
     // switch restores the last limited value rather than dropping the parent to a made-up default.
     final dailyNoLimit = daily == 0 || daily >= kNoLimitMinutes;
@@ -393,7 +393,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   OutlinedButton.icon(
                     key: const ValueKey('screenTimePause'),
                     style: buttonStyle,
-                    onPressed: _pausing ? null : () => _togglePause(paused),
+                    onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
+                        ? null
+                        : () => _togglePause(paused),
                     icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
                     label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
                   ),

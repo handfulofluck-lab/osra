@@ -380,6 +380,58 @@ class AppLocalizationsTr extends AppLocalizations {
   String get internet => 'İnternet';
 
   @override
+  String get internetPausing => 'İnternet duraklatılıyor…';
+
+  @override
+  String get internetResuming => 'İnternet yeniden açılıyor…';
+
+  @override
+  String get internetPauseConfirmed => 'İnternet duraklatıldı';
+
+  @override
+  String get internetResumeConfirmed => 'İnternet yeniden açıldı';
+
+  @override
+  String get internetPausePartial => 'Bazı cihazlarda internet duraklatıldı';
+
+  @override
+  String get internetResumePartial => 'Bazı cihazlarda internet yeniden açıldı';
+
+  @override
+  String get internetPauseUnconfirmed => 'Duraklatma onaylanmadı';
+
+  @override
+  String get internetResumeUnconfirmed => 'Yeniden açma onaylanmadı';
+
+  @override
+  String get internetConfirmAll => 'Tüm cihazlar onayladı';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Onaylayan cihaz sayısı: $done / $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device bu isteğe dahil değil';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device henüz onaylamadı';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return '$device cihazından onay bekleniyor';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device onaylamadı';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return '$name için internet duraklatılsın mı?';
   }
@@ -393,8 +445,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
 
   @override
+  String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
+
+  @override
+  String get internetRetryResume =>
+      'Yeniden açmayı tüm cihazlara tekrar gönder';
+
+  @override
   String get resumeInternetBody =>
-      'Tüm uygulamalar ve siteler yeniden çalışır.';
+      'Kayıtlı uygulama ve site kuralları geçerli kalır.';
 
   @override
   String get pause => 'Duraklat';
@@ -4287,6 +4346,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Paylaşım için kurulum bağlantısı kopyalandı.';
 
   @override
+  String get pairP05InstallShareText =>
+      'OSRA Kids\'i kurmak için bu bağlantıyı çocuğun cihazında açın.';
+
+  @override
   String get pairP05SkipForNow => 'Şimdilik atla';
 
   @override
@@ -4483,6 +4546,17 @@ class AppLocalizationsTr extends AppLocalizations {
   String get privacyStorageIreland => 'Avrupa Birliği (İrlanda)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count gün',
+      one: '1 gün',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4597,6 +4671,39 @@ class AppLocalizationsTr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used kaydedildi · Sınır $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used kaydedildi';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Sınır $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used kaydedildi · Bugün sınır yok';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Bugün sınır yok';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Bugün kaydedilen süre henüz kullanılamıyor.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Günlük sınır ayarlanmadı';
+
+  @override
+  String get homeLimitUnavailable => 'Sınır şu anda kullanılamıyor';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4843,6 +4950,60 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return '$minutes kaldı';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'Kaydedilen ekran süresi';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Kaydedilen süre eksik olabilir veya sonradan değişebilir.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used kaydedildi';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Sınır $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Uygulamalara ait toplam süre';
+
+  @override
+  String get insightsAttributedCenterCaption => 'tüm uygulamalarda';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Uygulama sürelerinin toplamı, kaydedilen ekran süresinden fazla veya az olabilir.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Bu dönem için uygulama ayrıntıları yok';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, yüzde $pct';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Kaydedilen süre · En yüksek $peak · Günlük ortalama $avg';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Günlere göre kaydedilen süre';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, kaydedilen süre: $amount';
   }
 
   @override

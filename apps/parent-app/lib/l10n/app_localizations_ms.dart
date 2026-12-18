@@ -380,6 +380,60 @@ class AppLocalizationsMs extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Menghentikan sementara internet…';
+
+  @override
+  String get internetResuming => 'Menyambung semula internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet dihentikan sementara';
+
+  @override
+  String get internetResumeConfirmed => 'Internet disambung semula';
+
+  @override
+  String get internetPausePartial =>
+      'Internet dihentikan sementara pada sesetengah peranti';
+
+  @override
+  String get internetResumePartial =>
+      'Internet disambung semula pada sesetengah peranti';
+
+  @override
+  String get internetPauseUnconfirmed => 'Henti sementara belum disahkan';
+
+  @override
+  String get internetResumeUnconfirmed => 'Penyambungan semula belum disahkan';
+
+  @override
+  String get internetConfirmAll => 'Semua peranti telah mengesahkan';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Disahkan pada $done daripada $total peranti';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device tidak disertakan';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device belum mengesahkan';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Menunggu pengesahan daripada $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device tidak mengesahkan';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Henti sementara internet untuk $name?';
   }
@@ -393,7 +447,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get pauseInternetBody => 'Apl pendidikan terus berfungsi.';
 
   @override
-  String get resumeInternetBody => 'Semua apl dan laman berfungsi semula.';
+  String get internetRetryPause =>
+      'Hantar semula permintaan henti sementara ke semua peranti';
+
+  @override
+  String get internetRetryResume =>
+      'Hantar semula permintaan sambung semula ke semua peranti';
+
+  @override
+  String get resumeInternetBody =>
+      'Peraturan apl dan laman web yang disimpan masih berkuat kuasa.';
 
   @override
   String get pause => 'Henti sementara';
@@ -4292,6 +4355,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pautan pemasangan disalin untuk dikongsi.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Buka pautan ini pada peranti anak untuk memasang OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Langkau buat masa ini';
 
   @override
@@ -4490,6 +4557,17 @@ class AppLocalizationsMs extends AppLocalizations {
   String get privacyStorageIreland => 'Kesatuan Eropah (Ireland)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari',
+      one: '1 hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4604,6 +4682,39 @@ class AppLocalizationsMs extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used direkodkan · Had $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used direkodkan';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Had $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used direkodkan · Tiada had hari ini';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Tiada had hari ini';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Masa direkodkan hari ini belum tersedia.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Tiada had harian ditetapkan';
+
+  @override
+  String get homeLimitUnavailable => 'Had tidak tersedia buat masa ini';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4851,6 +4962,60 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return '$minutes lagi';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'Masa skrin direkodkan';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Masa direkodkan mungkin tidak lengkap atau berubah kemudian.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used direkodkan';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Had $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Jumlah masa apl';
+
+  @override
+  String get insightsAttributedCenterCaption => 'semua apl';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Jumlah masa apl mungkin melebihi atau kurang daripada masa skrin direkodkan.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Pecahan apl tidak tersedia untuk tempoh ini';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct peratus';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Masa direkodkan · Tertinggi $peak · Purata $avg sehari';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Masa direkodkan mengikut hari';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount direkodkan';
   }
 
   @override

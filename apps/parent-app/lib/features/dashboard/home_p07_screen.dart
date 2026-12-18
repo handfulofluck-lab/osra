@@ -34,13 +34,14 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
 import 'child_location_row.dart';
-import 'dashboard_screen.dart' show openAddChildFlow;
+import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, internetRetryButton, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
 ///
@@ -103,18 +104,35 @@ String formatHomeElapsed(
   return genitive ? _arabicDualGenitive(raw) : raw;
 }
 
+/// #1929: a supplied usage day must be a real YYYY-MM-DD calendar day that
+/// round-trips unchanged; null means legacy UTC without a day.
+bool isValidUsageDay(String? day) {
+  if (day == null) return true;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(day);
+  if (match == null) return false;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final date = int.parse(match.group(3)!);
+  final parsed = DateTime.utc(year, month, date);
+  return parsed.year == year && parsed.month == month && parsed.day == date;
+}
+
 @immutable
 class HomeTimeSummary {
   final int usedMinutes;
   final int effectiveLimitMinutes;
   final int remainingMinutes;
   final double progress;
+  final bool amountAvailable;
+  final bool limitAvailable;
 
   const HomeTimeSummary({
     required this.usedMinutes,
     required this.effectiveLimitMinutes,
     required this.remainingMinutes,
     required this.progress,
+    this.amountAvailable = true,
+    this.limitAvailable = true,
   });
 }
 
@@ -135,6 +153,9 @@ HomeTimeSummary computeHomeTimeSummary({
   required DateTime now,
   required int? utcOffsetMinutes,
   required Iterable<DeviceCommand> primaryDeviceHistory,
+  bool amountValid = true,
+  bool rulesKnown = true,
+  bool bonusHistoryKnown = true,
 }) {
   final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
   final wallNow = familyWallClock(now, offset);
@@ -173,22 +194,38 @@ HomeTimeSummary computeHomeTimeSummary({
   }
 
   final effectiveLimit = baseLimit > 0 ? baseLimit + ackedBonusToday : 0;
-  final reportedDay = usageDay == null ? null : DateTime.tryParse(usageDay);
-  final currentUsage = reportedDay == null ||
-      (reportedDay.year == wallNow.year &&
+  final suppliedDayValid = isValidUsageDay(usageDay);
+  DateTime? reportedDay;
+  if (usageDay != null && suppliedDayValid) {
+    final parts = usageDay.split('-');
+    reportedDay = DateTime.utc(
+      int.parse(parts[0]),
+      int.parse(parts[1]),
+      int.parse(parts[2]),
+    );
+  }
+  final currentUsage = usageDay == null ||
+      (suppliedDayValid &&
+          reportedDay != null &&
+          reportedDay.year == wallNow.year &&
           reportedDay.month == wallNow.month &&
           reportedDay.day == wallNow.day);
-  final safeUsed = currentUsage && usedMinutes > 0 ? usedMinutes : 0;
+  final amountAvailable = amountValid && currentUsage;
+  final safeUsed = amountAvailable && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
   final progress = effectiveLimit > 0
       ? (safeUsed / effectiveLimit).clamp(0.0, 1.0)
       : 0.0;
+  final finiteBase = baseLimit > 0 && baseLimit < kNoLimitMinutes;
+  final limitAvailable = rulesKnown && (!finiteBase || bonusHistoryKnown);
   return HomeTimeSummary(
     usedMinutes: safeUsed,
     effectiveLimitMinutes: effectiveLimit,
     remainingMinutes: remaining,
     progress: progress,
+    amountAvailable: amountAvailable,
+    limitAvailable: limitAvailable,
   );
 }
 
@@ -382,6 +419,15 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
   /// while the unacknowledged list is still being refetched.
   final Set<String> _answeredRequestIds = <String>{};
 
+  // Recalculate on text, theme, locale and viewport changes, not every badge update.
+  late PreferredSizeWidget _homeBar;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _homeBar = _buildHomeAppBar(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(wsProvider);
@@ -390,7 +436,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
     return Scaffold(
       appBar: _tabIndex == 0
-          ? _buildHomeAppBar(context)
+          ? _homeBar
           : _tabIndex == 3
               ? AppBar(title: Text(context.l10n.homeTabSettings))
               : null,
@@ -417,27 +463,77 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
   PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
     final l10n = context.l10n;
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final toolbarHeight = scale > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final width = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final theme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.localeOf(context);
+    TextPainter measure(String text, TextStyle? style, TextScaler scale,
+        [double space = double.infinity]) {
+      return TextPainter(
+        text: TextSpan(
+          text: text,
+          style: bold ? style?.copyWith(fontWeight: FontWeight.bold) : style,
+        ),
+        textDirection: direction,
+        textScaler: scale,
+        locale: locale,
+      )..layout(maxWidth: space);
+    }
+
+    // Preserve the title and both gutters, without shrinking the action text.
+    final brand = measure(
+        l10n.appName, theme.titleLarge, scaler.clamp(maxScaleFactor: 1.35));
+    final maxActionWidth =
+        (width - brand.width.ceil() - 2 * NavigationToolbar.kMiddleSpacing)
+            .clamp(kMinInteractiveDimension, double.infinity);
+    brand.dispose();
+
+    // Account for the outer inset, both padding edges and the icon gap.
+    const iconSize = 18.0;
+    final labelWidth = (maxActionWidth - 4 * AppSpace.sm - iconSize)
+        .clamp(1.0, double.infinity);
+    final label = measure(l10n.addChild, theme.labelLarge, scaler, labelWidth);
+    // A wrapped Nastaliq label can paint below its last baseline and into the icon.
+    final wrappedRtl =
+        direction == TextDirection.rtl && label.computeLineMetrics().length > 1;
+    final extraGap = wrappedRtl ? AppSpace.md : 0.0;
+    if (wrappedRtl) {
+      label.layout(
+          maxWidth: (labelWidth - extraGap).clamp(1.0, double.infinity));
+    }
+    final minHeight =
+        scaler.scale(1) > 1.35 ? kToolbarHeight * 1.35 : kToolbarHeight;
+    final toolbarHeight =
+        (label.height + (wrappedRtl ? AppSpace.xl : AppSpace.sm))
+            .clamp(minHeight, double.infinity);
+    label.dispose();
     return AppBar(
       toolbarHeight: toolbarHeight,
       title: Text(l10n.appName),
       actions: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-          child: TextButton.icon(
-            key: const ValueKey('homeAddChildButton'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(kMinInteractiveDimension, 48),
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AppSpace.sm,
+        ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxActionWidth),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+              child: TextButton.icon(
+                key: const ValueKey('homeAddChildButton'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpace.sm,
+                  ),
+                ),
+                onPressed: () => openAddChildFlow(context, ref),
+                icon: Padding(
+                  padding: EdgeInsetsDirectional.only(end: extraGap),
+                  child: const Icon(Icons.add, size: iconSize),
+                ),
+                label: Text(l10n.addChild, softWrap: true),
               ),
-            ),
-            onPressed: () => openAddChildFlow(context, ref),
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(l10n.addChild),
-          ),
-        ),
+            )),
       ],
     );
   }
@@ -467,6 +563,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
           onRefresh: () async {
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
+            ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
             final session = ref.read(activePairingSessionProvider);
@@ -1689,7 +1786,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildInternet(bool currentlyPaused) async {
-    if (_busyInternet) return;
+    if (_busyInternet || ref.read(internetPostingProvider(widget.child.id))) return;
     final l10n = context.l10n;
     setState(() => _busyInternet = true);
     try {
@@ -1814,14 +1911,24 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     final iosInternetReady =
         iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
     final primaryDevice = selectPrimaryHomeDevice(devices);
-    final primaryHistory = primaryDevice != null
-        ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
-            const <DeviceCommand>[])
-        : const <DeviceCommand>[];
+    final historyAsync = primaryDevice != null
+        ? ref.watch(deviceCommandHistoryProvider(primaryDevice.id))
+        : null;
+    final primaryHistory =
+        historyAsync?.valueOrNull ?? const <DeviceCommand>[];
+    // #1929: a failed (or not yet resolved) bonus history cannot confirm a
+    // finite limit; a failed refresh keeps hasError even when valueOrNull
+    // still holds the cached list.
+    final bonusHistoryKnown = historyAsync == null ||
+        (historyAsync.hasValue && !historyAsync.hasError);
 
-    final internetPaused =
-        ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
-    final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
+    final internetStatus = (ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
+            const ChildInternetStatus()).forDevices(devices.map((d) => d.id));
+    final internetPaused = internetStatus.paused;
+    final internetReceipt = childInternetReceiptLabel(l10n, internetStatus);
+    final rulesAsync = ref.watch(rulesProvider(child.id));
+    final rules = rulesAsync.valueOrNull;
+    final rulesKnown = rulesAsync.hasValue && !rulesAsync.hasError;
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
     final locationRefused = locationValue.hasError &&
@@ -1841,7 +1948,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final stateLabel = resolveHomeChildStateLabel(
       l10n: l10n,
-      pausedOrLocked: internetPaused || isLocked,
+      pausedOrLocked: isLocked,
       rules: rules,
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
@@ -1854,6 +1961,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
       primaryDeviceHistory: primaryHistory,
+      amountValid: child.screenTimeTodayMinutesValid,
+      rulesKnown: rulesKnown,
+      bonusHistoryKnown: bonusHistoryKnown,
     );
 
     final offlineDevices = [for (final d in devices) if (!d.isOnline) d];
@@ -1895,7 +2005,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                             stateLabel,
                             key: ValueKey('homeChildState-${child.id}'),
                             style: text.labelMedium?.copyWith(
-                              color: (internetPaused || isLocked)
+                              color: isLocked
                                   ? tokens.warn
                                   : tokens.onSurfaceVariant,
                             ),
@@ -1992,11 +2102,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             _ChildActionGroup(
               childId: child.id,
               iosOnly: iosOnly,
+              showBonusNotice: iosOnly && !iosBonusReady,
               iosLockReady: iosLockReady,
               iosInternetReady: iosInternetReady,
               hasDevices: lockableDevices.isNotEmpty,
               bonusBusy: _pendingBonusMinutes != null || _grantingBonus,
-              internetBusy: _busyInternet,
+              internetBusy: _busyInternet || ref.watch(internetPostingProvider(child.id)),
               internetPaused: internetPaused,
               lockBusy: _busyLock,
               isLocked: isLocked,
@@ -2022,6 +2133,39 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            if (internetReceipt != null) ...[
+              const SizedBox(height: AppSpace.xs),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  internetReceipt,
+                  key: ValueKey('homeInternetReceipt-${child.id}'),
+                  style: text.bodySmall?.copyWith(
+                    color: switch (internetStatus.state) {
+                      InternetState.partial => tokens.severityWarningText,
+                      InternetState.confirmed when internetPaused => tokens.danger,
+                      _ => tokens.onSurfaceVariant,
+                    },
+                  ),
+                ),
+              ),
+              InternetReceiptDetails(status: internetStatus, devices: devices),
+              if (!_busyInternet && internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: internetRetryButton(context, ref, child, internetStatus, devices),
+                ),
+              if (internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: () => context.push('/child/${child.id}/commands'),
+                    child: Text(l10n.commandDeliveryTitle),
+                  ),
+                ),
+            ],
             // #1275: an iPhone Lock or Pause lifts by itself after 24 hours (force-quit safety net); UI/UX
             // 7223625900: one bodySmall line under the row, only while one of them is live.
             if (iosLockReady || iosInternetReady) ...[
@@ -2127,81 +2271,129 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-
-    if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
-      return Text(
-        l10n.appsNoLimit,
-        key: ValueKey('homeTimeNoLimit-$childId'),
-        style: text.bodyMedium,
-      );
-    }
-    if (summary.effectiveLimitMinutes <= 0) {
-      return Text(
-        formatHomeDuration(l10n, summary.usedMinutes),
-        key: ValueKey('homeTimeUsedOnly-$childId'),
-        style: text.bodyMedium,
-      );
-    }
-
-    final leftStr = l10n.homeTimeLeft(
-      formatHomeDuration(l10n, summary.remainingMinutes),
-    );
-    final ofLimitStr = l10n.homeOfLimit(
-      formatHomeDuration(l10n, summary.effectiveLimitMinutes, genitive: true),
-    );
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final width = MediaQuery.sizeOf(context).width;
     final stackVertically = scale > 1.35 || width < 350;
+    final usedStr = formatHomeDuration(l10n, summary.usedMinutes);
+    final limitStr = formatHomeDuration(l10n, summary.effectiveLimitMinutes);
+    final caveat = l10n.insightsRecordedMayBeIncomplete;
+    final recordedOnly = l10n.homeRecordedOnly(usedStr);
+    final limitOnly = l10n.homeLimitOnly(limitStr);
+    final noLimitToday = l10n.homeNoLimitToday;
+    final noDailyLimitSet = l10n.homeNoDailyLimitSet;
+    final limitUnavailable = l10n.homeLimitUnavailable;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (stackVertically) ...[
-          Text(
-            leftStr,
-            key: ValueKey('homeTimeLeft-$childId'),
-            style: text.titleSmall,
-          ),
+    final List<Widget> children;
+    final String spoken;
+
+    if (!summary.amountAvailable) {
+      final unavailable = l10n.homeRecordedUnavailable;
+      final limitLine = !summary.limitAvailable
+          ? limitUnavailable
+          : summary.effectiveLimitMinutes >= kNoLimitMinutes
+              ? noLimitToday
+              : summary.effectiveLimitMinutes <= 0
+                  ? noDailyLimitSet
+                  : limitOnly;
+      spoken = '$unavailable $limitLine';
+      children = [
+        Text(
+          unavailable,
+          key: ValueKey('homeTimeRecordedUnavailable-$childId'),
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: AppSpace.xxs),
+        Text(
+          limitLine,
+          key: ValueKey('homeTimeLimit-$childId'),
+          style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+        ),
+      ];
+    } else {
+      final bool finiteLimit = summary.limitAvailable &&
+          summary.effectiveLimitMinutes > 0 &&
+          summary.effectiveLimitMinutes < kNoLimitMinutes;
+      final bool showBar = finiteLimit;
+      final String firstText;
+      final String? secondText;
+      final String spokenPrefix;
+
+      if (!summary.limitAvailable) {
+        firstText = recordedOnly;
+        secondText = limitUnavailable;
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$limitUnavailable';
+      } else if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
+        if (stackVertically) {
+          firstText = recordedOnly;
+          secondText = noLimitToday;
+        } else {
+          firstText = l10n.homeRecordedNoLimit(usedStr);
+          secondText = null;
+        }
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$noLimitToday';
+      } else if (summary.effectiveLimitMinutes <= 0) {
+        firstText = recordedOnly;
+        secondText = noDailyLimitSet;
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$noDailyLimitSet';
+      } else {
+        if (stackVertically) {
+          firstText = recordedOnly;
+          secondText = limitOnly;
+        } else {
+          firstText = l10n.homeRecordedOfLimit(usedStr, limitStr);
+          secondText = null;
+        }
+        spokenPrefix = '$recordedOnly${l10n.listSeparator}$limitOnly';
+      }
+
+      children = [
+        Text(
+          firstText,
+          key: ValueKey('homeTimeRecorded-$childId'),
+          style: text.titleSmall,
+        ),
+        if (secondText != null) ...[
           const SizedBox(height: AppSpace.xxs),
           Text(
-            ofLimitStr,
+            secondText,
+            key: ValueKey('homeTimeLimit-$childId'),
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
           ),
-        ] else
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  leftStr,
-                  key: ValueKey('homeTimeLeft-$childId'),
-                  style: text.titleSmall,
-                ),
+        ],
+        if (showBar) ...[
+          const SizedBox(height: AppSpace.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: ExcludeSemantics(
+              child: LinearProgressIndicator(
+                key: ValueKey('homeTimeProgress-$childId'),
+                value: summary.progress,
+                minHeight: 8,
+                color: tokens.onSurfaceVariant,
+                backgroundColor: tokens.border,
               ),
-              const SizedBox(width: AppSpace.sm),
-              Flexible(
-                child: Text(
-                  ofLimitStr,
-                  textAlign: TextAlign.end,
-                  style: text.bodySmall?.copyWith(
-                    color: tokens.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
+        ],
         const SizedBox(height: AppSpace.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          child: LinearProgressIndicator(
-            key: ValueKey('homeTimeProgress-$childId'),
-            value: summary.progress,
-            minHeight: 8,
-            color: tokens.primary,
-            backgroundColor: tokens.surfaceContainer,
-          ),
+        Text(
+          caveat,
+          key: ValueKey('homeTimeCaveat-$childId'),
+          style: text.labelSmall?.copyWith(color: tokens.onSurfaceVariant),
         ),
-      ],
+      ];
+      spoken = '$spokenPrefix. $caveat';
+    }
+
+    return Semantics(
+      container: true,
+      label: spoken,
+      excludeSemantics: true,
+      child: Column(
+        key: ValueKey('homeTimeBlock-$childId'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }
@@ -2211,13 +2403,14 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 /// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
 /// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
 /// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
-@visibleForTesting
+/// The legacy dashboard uses the same capability rule for retries.
 bool deviceRunsControl(Device device, String feature) =>
     device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
 
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
   final bool iosOnly;
+  final bool showBonusNotice;
   final bool iosLockReady;
   final bool iosInternetReady;
   final bool hasDevices;
@@ -2242,6 +2435,7 @@ class _ChildActionGroup extends StatelessWidget {
   const _ChildActionGroup({
     required this.childId,
     required this.iosOnly,
+    required this.showBonusNotice,
     this.iosLockReady = false,
     this.iosInternetReady = false,
     required this.hasDevices,
@@ -2277,6 +2471,7 @@ class _ChildActionGroup extends StatelessWidget {
       return Semantics(
         button: true,
         label: '$label, ${l10n.homeNotYetOnIphone}',
+        onTap: onIosNotYetTap,
         excludeSemantics: true,
         child: OutlinedButton.icon(
           key: key,
@@ -2336,7 +2531,7 @@ class _ChildActionGroup extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
   }) {
-    if (iosOnly) {
+    if (showBonusNotice) {
       return _actionButton(
         context,
         key: key,
@@ -2363,6 +2558,34 @@ class _ChildActionGroup extends StatelessWidget {
           ],
         ),
       );
+  }
+
+  Widget _restOfTodayButton(BuildContext context) {
+    final l10n = context.l10n;
+    final onPressed = bonusBusy ? null : onRestOfToday;
+    final button = _extraButton(
+      context,
+      key: ValueKey('homeActionRestOfToday-$childId'),
+      label: l10n.homeBonusRestOfToday,
+      onPressed: onPressed,
+    );
+    // The iPhone-only placeholder already supplies its availability notice
+    // and tap action. Keep that same experience for screen-reader users.
+    if (showBonusNotice) return button;
+
+    // #1577. The short caption needs the full label, bedtime hint and
+    // matching enabled state when replacing the inner button semantics.
+    return Semantics(
+      // A disabled action must not merge into the tappable child card.
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: l10n.stRestOfTodayLabel,
+      hint: l10n.stRestOfTodayHint,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: button,
+    );
   }
 
   @override
@@ -2451,27 +2674,9 @@ class _ChildActionGroup extends StatelessWidget {
             if (showRestOfToday) ...[
               const SizedBox(height: AppSpace.xs),
               // #1577 / UI/UX: full width under the four duration extras, same hold-and-Undo flow.
-              // Semantics carries the Bureau's screen-reader label and hint, because "Rest of today"
-              // alone does not say what is removed or that bedtime still applies.
               SizedBox(
                 width: double.infinity,
-                child: Semantics(
-                  button: true,
-                  // #1577 review (Claude, 04:23): with `excludeSemantics: true` and no action of its
-                  // own, the wrapper replaced the button's semantics and left a screen-reader user able
-                  // to hear the label but not press it. The action and the enabled state belong here.
-                  enabled: !bonusBusy,
-                  label: l10n.stRestOfTodayLabel,
-                  hint: l10n.stRestOfTodayHint,
-                  onTap: bonusBusy ? null : onRestOfToday,
-                  excludeSemantics: true,
-                  child: _extraButton(
-                    context,
-                    key: ValueKey('homeActionRestOfToday-$childId'),
-                    label: l10n.homeBonusRestOfToday,
-                    onPressed: bonusBusy ? null : onRestOfToday,
-                  ),
-                ),
+                child: _restOfTodayButton(context),
               ),
             ],
             if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),

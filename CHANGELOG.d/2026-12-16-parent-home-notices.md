@@ -1,0 +1,1 @@
+Parent Home now gives screen reader users the same availability notices as touch users on child cards. Available time extras retain the existing Undo period (#1577). Verified with Flutter widgets. Native screen reader testing remains open.

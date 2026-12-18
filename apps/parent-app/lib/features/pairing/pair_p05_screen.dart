@@ -15,6 +15,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
+import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
 
@@ -42,8 +43,10 @@ const String kInstallShareUrl = 'https://osratech.com/install';
 /// - `approved` acknowledges approval and keeps polling until `paired`; only
 ///   `paired` shows the connected card / Continue.
 /// - `denied` hides the burned QR and offers a fresh code.
-/// - "Send install link" and "Skip for now" (when `onSkip != null`).
-/// - **No OS chooser, no copy-code button, never shows device IDs or server URLs.**
+/// - "Send install link" opens the system share sheet with the localized share
+///   line and the public URL, falling back to copying the link when sharing is
+///   unavailable or fails; "Skip for now" when `onSkip != null`.
+/// - No copy-code button, never shows device IDs or server URLs.
 class PairP05Screen extends ConsumerStatefulWidget {
   final String childId;
   final DateTime Function()? clock;
@@ -79,6 +82,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   Timer? _claimTimer;
   Map<String, dynamic>? _claim;
   bool _deciding = false;
+  bool _sharingInstallLink = false;
   Object? _decisionError;
   Object? _pollError;
 
@@ -349,13 +353,52 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return l10n.pairClaimError;
   }
 
-  Future<void> _sendInstallLink() async {
-    await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.pairP05InstallLinkCopied)),
-      );
+  bool _isCurrentRoute() {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
+  Future<void> _sendInstallLink(BuildContext buttonContext) async {
+    if (_sharingInstallLink) return;
+    setState(() => _sharingInstallLink = true);
+    final message = '${context.l10n.pairP05InstallShareText}\n$kInstallShareUrl';
+    Rect? origin;
+    final box = buttonContext.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      origin = box.localToGlobal(Offset.zero) & box.size;
     }
+    InstallLinkShareOutcome outcome;
+    try {
+      outcome = await ref
+          .read(installLinkSharerProvider)
+          .share(message, origin: origin);
+    } catch (_) {
+      outcome = InstallLinkShareOutcome.failed;
+    }
+    if (!mounted) return;
+    if (!_isCurrentRoute()) {
+      setState(() => _sharingInstallLink = false);
+      return;
+    }
+    if (outcome != InstallLinkShareOutcome.unavailable &&
+        outcome != InstallLinkShareOutcome.failed) {
+      setState(() => _sharingInstallLink = false);
+      return;
+    }
+    var copied = false;
+    try {
+      await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+    if (!mounted) return;
+    setState(() => _sharingInstallLink = false);
+    if (!copied || !_isCurrentRoute()) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.pairP05InstallLinkCopied)),
+    );
   }
 
   String _formatCode(String code) =>
@@ -792,12 +835,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
               const SizedBox(height: AppSpace.lg),
               PlayProtectUpdateCard.pairing(childName: childName),
               const SizedBox(height: AppSpace.md),
-              OutlinedButton.icon(
-                key: const ValueKey('p05SendInstallLinkButton'),
-                onPressed: _sendInstallLink,
-                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: Text(l10n.pairP05SendInstallLink),
+              Builder(
+                builder: (buttonContext) => OutlinedButton.icon(
+                  key: const ValueKey('p05SendInstallLinkButton'),
+                  onPressed: _sharingInstallLink
+                      ? null
+                      : () => _sendInstallLink(buttonContext),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: Text(l10n.pairP05SendInstallLink),
+                ),
               ),
               if (widget.onSkip != null) ...[
                 const SizedBox(height: AppSpace.sm),

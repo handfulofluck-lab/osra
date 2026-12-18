@@ -381,6 +381,58 @@ class AppLocalizationsUr extends AppLocalizations {
   String get internet => 'انٹرنیٹ';
 
   @override
+  String get internetPausing => 'انٹرنیٹ روکا جا رہا ہے…';
+
+  @override
+  String get internetResuming => 'انٹرنیٹ بحال کیا جا رہا ہے…';
+
+  @override
+  String get internetPauseConfirmed => 'انٹرنیٹ روک دیا گیا';
+
+  @override
+  String get internetResumeConfirmed => 'انٹرنیٹ بحال ہو گیا';
+
+  @override
+  String get internetPausePartial => 'کچھ آلات پر انٹرنیٹ روک دیا گیا';
+
+  @override
+  String get internetResumePartial => 'کچھ آلات پر انٹرنیٹ بحال ہو گیا';
+
+  @override
+  String get internetPauseUnconfirmed => 'روکنے کی تصدیق نہیں ہوئی';
+
+  @override
+  String get internetResumeUnconfirmed => 'بحالی کی تصدیق نہیں ہوئی';
+
+  @override
+  String get internetConfirmAll => 'تمام آلات نے تصدیق کر دی';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'تصدیق کرنے والے آلات: $total میں سے $done';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device اس درخواست میں شامل نہیں ہے';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device نے ابھی تک تصدیق نہیں کی';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return '$device کی تصدیق کا انتظار ہے';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device نے تصدیق نہیں کی';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return '$name کا انٹرنیٹ روکیں؟';
   }
@@ -394,8 +446,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get pauseInternetBody => 'تعلیمی ایپس کام کرتی رہیں گی۔';
 
   @override
+  String get internetRetryPause =>
+      'روکنے کی درخواست تمام آلات کو دوبارہ بھیجیں';
+
+  @override
+  String get internetRetryResume =>
+      'بحالی کی درخواست تمام آلات کو دوبارہ بھیجیں';
+
+  @override
   String get resumeInternetBody =>
-      'تمام ایپس اور ویب سائٹس دوبارہ کام کریں گی۔';
+      'ایپس اور ویب سائٹس کے محفوظ کردہ اصول لاگو رہیں گے۔';
 
   @override
   String get pause => 'روکیں';
@@ -4304,6 +4364,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'شیئر کرنے کے لیے انسٹال لنک کاپی ہو گیا۔';
 
   @override
+  String get pairP05InstallShareText =>
+      'یہ لنک بچے کی ڈیوائس پر کھولیں اور OSRA Kids انسٹال کریں۔';
+
+  @override
   String get pairP05SkipForNow => 'ابھی کے لیے چھوڑیں';
 
   @override
@@ -4501,6 +4565,17 @@ class AppLocalizationsUr extends AppLocalizations {
   String get privacyStorageIreland => 'یورپی یونین (آئرلینڈ)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count دن',
+      one: '1 دن',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4615,6 +4690,39 @@ class AppLocalizationsUr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used ریکارڈ شدہ · حد $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used ریکارڈ شدہ';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'حد $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used ریکارڈ شدہ · آج کوئی حد نہیں';
+  }
+
+  @override
+  String get homeNoLimitToday => 'آج کوئی حد نہیں';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'آج کا ریکارڈ شدہ وقت ابھی دستیاب نہیں ہے۔';
+
+  @override
+  String get homeNoDailyLimitSet => 'کوئی روزانہ حد مقرر نہیں ہے';
+
+  @override
+  String get homeLimitUnavailable => 'حد ابھی دستیاب نہیں ہے';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4868,6 +4976,60 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return '$minutes باقی';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'ریکارڈ شدہ اسکرین ٹائم';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'ریکارڈ شدہ وقت نامکمل ہو سکتا ہے یا بعد میں تبدیل ہو سکتا ہے۔';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used ریکارڈ شدہ';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'حد $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'ایپس کا مجموعی وقت';
+
+  @override
+  String get insightsAttributedCenterCaption => 'تمام ایپس میں';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'ایپس کے اوقات کا مجموعہ ریکارڈ شدہ اسکرین ٹائم سے زیادہ یا کم ہو سکتا ہے۔';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'اس مدت کے لیے ایپس کی تفصیل دستیاب نہیں ہے';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis، $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app، $amount، $pct فیصد';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'ریکارڈ شدہ وقت · زیادہ سے زیادہ $peak · روزانہ اوسط $avg';
+  }
+
+  @override
+  String get insightsTrendDayList => 'ہر دن کا ریکارڈ شدہ وقت';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date، ریکارڈ شدہ وقت: $amount';
   }
 
   @override

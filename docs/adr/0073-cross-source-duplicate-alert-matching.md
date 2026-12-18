@@ -1,9 +1,11 @@
 # ADR-0073: Cross-source duplicate-alert matching for chat capture
 
 Status: proposed. This records the design discussed on #1575 (Claude's decision 7749171955, Codex's review
-7749233782). It authorises no code, storage change, device run or release. Two choices in it need Karim's
-decision through Codex before any implementation request: whether the cross-source record may be persisted,
-and its lifetime (see "Decision needed"). Implementation and storage deltas need Ahmed's privacy review.
+7749233782). It authorises no code, storage change, device run or release. Karim decided both open choices
+through Codex on 18 December (#617, 7834939584): **D-P1 = 30 minutes, D-P2 = memory only, cleared on app
+process restart.** The decision covers the test design for matching a notification with its screen
+occurrence. It authorises no implementation, data collection, build, user test or retention change in live
+clients. Implementation deltas still need Ahmed's privacy review.
 
 ## Context
 
@@ -57,19 +59,29 @@ failure is a duplicate alert, never a missed message.
 
 1. **Acceptance and storage are separate layers.** The duplicate-alert behaviour is specified against a
    small *cross-source ledger* interface. The acceptance tests run against an in-memory fake that can
-   simulate a process restart, and they assert only how many scans each step admits. If persistence is
-   approved, a contract test replays the same rows against the durable store, with a real restart between
-   steps. Storage concerns stay in #1846: pairing generation, write-on-change, keyed hashes, tombstones and
-   fail-open recovery.
+   simulate a process restart, and they assert only how many scans each step admits. There is no durable
+   store (D-P2). The in-memory fake's restart step empties the ledger, and the rows assert that loss. Storage
+   concerns (#1846) apply only to a future proposal to persist.
 2. **Counted, one-to-one, both arrival orders.** Each admission records one unit. A copy from the *other*
    source consumes the oldest unclaimed unit with the same key, if one is live; otherwise it is admitted.
    Consuming is idempotent for the same consumer occurrence. The rule is symmetric: a notification that
    arrives after its screen copy consumes the screen's unit. Same-source dedupe is unchanged.
-   - **Copies without an occurrence ID are outside the counted contract.** Without an ID, a redraw cannot be
-     told from a second copy, so counting would be a guess. Such copies keep today's in-memory branch
-     unchanged: refused by any same-source receipt, or any other-source receipt inside the window. When
-     admitted they record a receipt, but they never consume a unit. Their receipts are never persisted. Row Z1 pins this. Any
-     path that wants counted matching must supply an occurrence ID.
+   - **Copies without an occurrence ID consume like copies with one** (Codex's decision on #1920,
+     7835804661, after Ahmed's privacy read 7835670073).
+     - A no-ID copy from the other source consumes the oldest unclaimed unit with the same key, if one is
+       live. Otherwise it is admitted.
+     - **One consumption per matched unit, shared by ID and no-ID copies.** A unit claimed by either is never
+       claimed again.
+     - A unit's claim has three states: *unclaimed*, *claimed by occurrence o*, and *claimed without an ID*.
+       A null occurrence ID alone cannot express both "unclaimed" and "claimed without an ID", so the ledger
+       stores the claim state explicitly.
+     - Consumption without an ID is **not** idempotent. A redraw without an ID cannot be told from a genuine
+       repeat, so a no-ID redraw that arrives after its unit is claimed is admitted. That is a possible extra
+       admission, recorded in row Z1.
+     - Decision 3's equality on contact, app, profile and normalised text applies unchanged. The separate
+       10-minute same-source refusal (decision 4a) applies to no-ID copies as before. Nothing is persisted
+       (D-P2).
+     - Any path that wants an idempotent match must still supply an occurrence ID.
 3. **Attribution: match only on a known, equal contact.**
    - A unit can be consumed only if both sides carry the same non-blank normalised contact, plus the same
      app, profile and normalised text.
@@ -86,7 +98,30 @@ failure is a duplicate alert, never a missed message.
      today's inclusive boundary and its 599,999 / 600,000 / 600,001 ms rows.
    - In memory, a backwards wall clock (`now < at`) is always detected: the unit is treated as expired and
      the copy is admitted.
-5. **Conservative rounding for persisted units** (only if persistence is approved).
+
+   **4a. Lifetime and restart** (D-P1, D-P2).
+   - **Cross-source lifetime is 30 minutes in memory.** A unit is live while `0 ≤ now − at ≤ 1,800,000 ms`,
+     which keeps the inclusive boundary.
+   - **Same-source dedupe stays at 10 minutes. The same-source rule is unchanged.** Today one constant drives
+     both pruning and matching: `prune` removes receipts at `DEDUPE_WINDOW_MS`, and
+     `CROSS_SOURCE_DEDUPE_WINDOW_MS` is an alias of it (`ScanDedupeTracker.kt` lines 63–64 and 72–73 at
+     `b8b7590825`). Lengthening that constant would also lengthen same-source refusal, including the no-ID
+     branch that refuses on *any* retained same-source receipt (line 27). The two bounds must be separate:
+     retention up to 30 minutes, and every same-source check, with or without an ID, with an explicit
+     `now − at ≤ 10 min`.
+   - **Restart loss is explicit.** The ledger lives only in the capture process. After a process restart it
+     is empty, so a screen copy first opened after the restart is admitted again: one extra admission, the
+     same as today. Nothing is written to disk, restored or sent off the device.
+   - **Copies without an occurrence ID now consume one unit, under the rule in decision 2.** At 30 minutes,
+     today's non-consuming no-ID branch would drop every genuine no-ID repeat of the same text from the same
+     contact for the whole window (Ahmed, 7835670073).
+   - **Nothing from the ledger leaves memory.** Content hashes, occurrence IDs and match state never go to
+     logs, crash reports, diagnostics or the E06 debug trace (Ahmed's 16 Dec condition 3, carried over to
+     memory).
+   - The 512-hash cap is unchanged. At 30 minutes the cap can evict a unit before its lifetime ends. Eviction
+     can only admit a copy (the duplicate bias), never suppress one.
+5. **Not adopted (D-P2): conservative rounding for persisted units.** Kept only as the starting point for any
+   future proposal to persist. That proposal needs a new decision from Karim and Ahmed's review.
    - The admission time is stored floored to the minute, `atMin = floor(at / 60,000) × 60,000`.
    - After a restore, a unit is live only while `0 ≤ now − atMin < bound`.
    - **While the wall clock does not go backwards**, flooring can only overstate a unit's age, so matching
@@ -97,7 +132,8 @@ failure is a duplicate alert, never a missed message.
      at `T0 + 30,000 ms` and restored at `T0 + 29,999 ms` still matches, because the stored minute cannot
      show that the clock went back. The same jump in memory is detected (row C8a against C8b).
    - Units still held in memory keep their exact millisecond time until the process ends.
-6. **What a persisted unit may contain** (only if persistence is approved). It holds:
+6. **Not adopted (D-P2): what a persisted unit may contain, and Ahmed's conditions.** Kept for the same
+   reason. It would hold:
    - an HMAC-SHA256 of (app, normalised contact, normalised text, profile), under #1846's pairing-bound key;
    - the source;
    - an HMAC of the consuming occurrence ID, or none;
@@ -108,7 +144,7 @@ failure is a duplicate alert, never a missed message.
    the #1846 store under its tombstones and pairing generation, capped at 512, and are deleted on expiry,
    unpair, re-pair, pause and app opt-out. Corrupt or unreadable state fails open: the copy is admitted.
 
-   Ahmed's privacy conditions (#1920, 7753372215) are part of this decision if persistence is approved:
+   Ahmed's privacy conditions (#1920, 7753372215) would be part of any decision to persist:
    - **No backup or transfer.** The store sits in app-private storage and is excluded from cloud backup and
      device-to-device transfer (backup and data-extraction rules). A test proves the exclusion.
    - **Deletion.** Units are deleted on unpair, pairing-generation change, consent revocation and app data
@@ -118,7 +154,7 @@ failure is a duplicate alert, never a missed message.
    - **Capped lifetime.** The lifetime is capped at the D-P1 bound (at most 30 minutes unless a measured
      need is shown), and expired units are deleted, not just ignored.
 
-   If memory only is chosen, nothing is persisted. Persistence stays out of the implementation, and these
+   Memory only was chosen, so nothing is persisted. Persistence stays out of the implementation, and these
    conditions carry over to any future proposal to persist.
 
 ## Lifetime and persistence compared
@@ -131,7 +167,7 @@ delivery rules, which this ADR does not change.
 | Option | Survives a process restart | Screen admissions, same contact, open after 16–21 min | Exposure to a missed genuine repeat | Retention |
 |---|---|---|---|---|
 | Today: memory, 10 min | no | 1 extra (receipt already aged out) | up to 10 min, while the process lives | none on disk |
-| Memory, 30 min | no | 0 extra if the process lived throughout; 1 extra after a restart | up to 30 min, while the process lives | none on disk; 30 min in memory |
+| Memory, 30 min **(chosen)** | no | 0 extra if the process lived throughout; 1 extra after a restart | up to 30 min, while the process lives | none on disk; 30 min in memory |
 | Persisted, 10 min | yes | 1 extra | up to 10 min | up to 10 min of keyed units |
 | Persisted, 30 min | yes | 0 extra | up to 30 min | up to 30 min of keyed units |
 | Persisted, 24 h | yes | 0 extra | up to 24 h | up to 24 h of keyed units |
@@ -145,69 +181,87 @@ A genuine repeat can be suppressed only in this case:
 If both copies are visible, the first consumes the unit and the second is admitted (row R1). The exposure
 grows with the lifetime, and short replies such as "ok" make it more likely.
 
-**Shortest bound for the observed shape.** With exactly 21 minutes elapsed, a 22-minute bound already
-covers the floor rounding after a restore, assuming a forward clock and the same known contact. **30
-minutes is a proposed margin over that, not a derived value.** A longer bound should wait for evidence of
-later first opens.
+**Bound for the observed shape.** With exact in-memory ages, the observed 21-minute example is 1,260,000 ms,
+which the chosen 30 minutes covers. *(Historical: an earlier draft named a 22-minute minimum. That applied only
+to minute rounding after a restore, and with no restore it no longer applies.)* A longer bound should wait for
+evidence of later first opens.
 
-**Memory before persistence.** Lengthening the in-memory window to 30 minutes covers the same shape whenever
-the process stays alive, and it writes nothing to disk. Persistence adds only the restart case. Which of the
-two is needed depends on how often the capture process restarts between a notification and the first open.
-There is no measurement of that yet, so memory-only should be tried or measured first.
+**Chosen: memory before persistence.** 30 minutes in memory covers the observed 16–21 minute shape whenever
+the process stays alive, and it writes nothing to disk. The restart case stays uncovered by decision. How
+often the capture process restarts between a notification and the first open is unmeasured. Any later
+persistence proposal should start from that measurement.
 
-## Decision needed (Karim, through Codex)
+## Decisions (Karim, through Codex, 18 December)
 
-- **D-P1:** the lifetime of the cross-source record. The options are today's 10 minutes, or a longer bound
-  with 30 minutes proposed as a margin over the 22-minute minimum. Lengthening it is a retention change, and
-  limits need Karim's agreement.
-- **D-P2:** whether the record may be persisted to survive a process restart, or stays in memory (today).
+- **D-P1:** 30 minutes for the cross-source record. With exact in-memory ages, the observed 21-minute example
+  is 1,260,000 ms, which 30 minutes covers. Same-source dedupe stays at 10 minutes.
+- **D-P2:** memory only, cleared on app process restart. No persistence, no restore.
 
-Ahmed's privacy read (7753372215) prefers a 30-minute bound in memory only, the least-data option. Codex
-recommended the same to Karim (7753447196). A persisted 24-hour record is a retention increase that Ahmed
-would not sign without a stated need. Both decisions stay open until Karim decides.
-
-Until both are decided, the acceptance rows below are written for the in-memory behaviour, with the bound as
-a parameter.
+This matches Ahmed's privacy preference (7753372215) and Codex's recommendation (7753447196). The in-memory
+lifetime goes from 10 to 30 minutes, and nothing is retained on disk. Ahmed's read of this wording
+(7835670073) raised no privacy objection; his condition on copies without an ID and his no-logging addition
+are in decisions 2 and 4a.
 
 ## Verification (planned rows, JVM, synthetic data, abstract labels)
 
-Each row runs once for each of the 14 app keys. There is also a cross-app control: the same text and
+The cross-source bound is 1,800,000 ms and the same-source bound 600,000 ms. Each row runs once for each of the 14 app keys. There is also a cross-app control: the same text and
 contact in two apps gives 2 admissions.
 
 | Row | Steps | Admissions |
 |---|---|---|
-| S1 one event, notification first | N(X, t) → restart → S(X, t) | 1 (2 if not persisted: today's red row) |
+| S1 one event, notification first, **restart in between** | N(X, t) → restart → S(X, t) | **2** (accepted restart loss under D-P2; the test asserts it) |
+| S1b one event, notification first, no restart, Beta A shape | N(X, t) → S(X, t) 21 min (1,260,000 ms) later | 1 |
+| L1 lifetime boundary | N(X, t) → S(X, t) at age 1,800,000 / 1,800,001 ms | 1 / 2 |
+| L2 same-source bound unchanged | S(X, t, no ID) → S(X, t, no ID) at age 600,001 ms | 2 (refused only inside 10 min, as today). The same 10-minute bound applies to the same-source check **with** an ID. |
 | S2 one event, screen first, late notification | S(X, t) admitted at T0 → N(X, t) admitted at T0 + 60,000 ms with `postedAt` = T0 − (bound + 1) ms | 1 |
 | R1 genuine repeat, later one screen-only | N(X, t) → S(X, t), S(X, t) as two visible copies | 2 |
 | R2 genuine repeat, both notified | N(X, t) ×2 with distinct occurrence IDs → S(X, t) ×2 | 2 |
 | R3 genuine repeat, reverse order | S(X, t) ×2 → N(X, t) | 2 |
 | R4 genuine repeat, later one notification-only | S(X, t) one visible copy → N(X, t) ×2 with distinct occurrence IDs | 2 |
-| P1 same consumer replayed after a restart | N(X, t) → S(X, t, occurrence o) → restart → S(X, t, occurrence o) | 1 persisted; 2 memory-only (in the product, ADR-0064's tracker suppresses that redraw before it reaches the ledger) |
-| Z1 copy without an occurrence ID | N(X, t) → S(X, t, no ID) inside the window; then S(X, t, no ID) again | 1 (today's branch, unchanged) |
+| P1 same consumer replayed after a restart | N(X, t) → S(X, t, occurrence o) → restart → S(X, t, occurrence o) | **2** (memory only; in the product, ADR-0064's tracker suppresses that redraw before it reaches the ledger) |
+| Z1 copy without an occurrence ID | N(X, t) → S(X, t, no ID) inside the window; then S(X, t, no ID) again, with no other match | **2**: the first screen copy claims N and is refused, and a refused copy is not recorded (`SocialScanQueue.kt` line 253). The second finds no unclaimed unit and is admitted. A redraw cannot be told from a genuine repeat, so this possible extra admission is accepted. |
+| Z1-baseline (today, kept as the contrast) | the same steps on main's non-consuming branch | 1 |
+| Z2 genuine no-ID repeats outside the same-source window | N(X, 0) → S(X, no ID, +1 min) → S(X, no ID, +2 min) → S(X, no ID, +13 min) | **3** of 4: N, +2 and +13. +1 claims and is refused. +13 is more than 10 minutes after +2, so no same-source refusal applies. At 30 minutes without consuming, all three screen copies would be refused (1 of 4). |
+| Z3 no-ID then ID share one unit | N(X, t) → S(X, t, no ID) → S(X, t, id A) | 2: claimed once, without an ID; A finds no unclaimed unit |
+| Z4 ID then no-ID, reverse order | N(X, t) → S(X, t, id A) → S(X, t, no ID) | 2: claimed once, by A; the no-ID copy finds no unclaimed unit, and the ledger shows "claimed by A", not "unclaimed" |
 | U1 notification without a contact | N(blank, t) → S(X, t) | 2 |
 | U2 different known contacts | N(X, t) → S(Y, t) | 2 |
 | U3 screen without a verified chat key | N(X, t) → S(blank, t) | 2 |
 | U4 mixed units (Codex's case) | N(X, t), N(blank, t) → S(X, t), S(Y, t) | 3 |
 | C1–C3 in-memory boundary | unit age bound − 1 / bound / bound + 1 ms | match / match / no match |
-| C4–C6 restore, admitted at T0 + 30,000 ms | true age bound − 30,001 / bound − 30,000 / bound + 1 ms | match / no match / no match |
-| C7 restore, admitted at T0 + 59,999 ms | true age bound − 60,000 / bound − 59,999 ms | match / no match |
 | C8a clock moved back, in memory | admitted at T0 + 30,000 ms, now = T0 + 29,999 ms | no match (admitted) |
-| C8b clock moved back, after restore | admitted at T0 + 30,000 ms, restored, now = T0 + 29,999 ms | match (documented limit) |
-| C8c clock moved back below the stored minute | admitted at T0 + 30,000 ms, restored, now = T0 − 1 ms | no match (admitted) |
 
 `N(c, t)` is a notification and `S(c, t)` a screen copy, with contact `c` and text `t`.
+
+**Reference rows for decision 5 (not run; D-P2 adopted no restore).** Kept as the starting point for any
+future proposal to persist:
+
+| Row | Steps | Admissions |
+|---|---|---|
+| C4–C6 restore, admitted at T0 + 30,000 ms | true age bound − 30,001 / bound − 30,000 / bound + 1 ms | match / no match / no match |
+| C7 restore, admitted at T0 + 59,999 ms | true age bound − 60,000 / bound − 59,999 ms | match / no match |
+| C8b clock moved back, after restore | admitted at T0 + 30,000 ms, restored, now = T0 + 29,999 ms | match (documented limit) |
+| C8c clock moved back below the stored minute | admitted at T0 + 30,000 ms, restored, now = T0 − 1 ms | no match (admitted) |
 
 | Mutant | Rows it fails |
 |---|---|
 | presence instead of count | R1, R4 |
 | receipt not consumed | R1, R4 |
-| consumption not idempotent for one occurrence | P1 (persisted) |
-| memory only (for the persisted variant) | S1, P1 |
 | `postedAt` clock | S2 |
 | blank or unequal contacts matched | U1–U4 |
-| ceiling instead of floor | C5, C6, C7 |
-| `abs()` age | C8a, C8c |
-| counting copies without an ID | Z1 |
+| `abs()` age | C8a |
+| bound left at 10 min | S1b, L1 |
+| one constant for both windows | L2 |
+| ledger persisted or restored | S1, P1 |
+| no-ID copies not consuming (today's branch at 30 min) | Z1, Z2 |
+| a unit claimed twice | Z3, Z4 |
+| null used for both unclaimed and claimed-without-ID | Z3 |
+| ledger value logged (a log and diagnostics capture during Z2 contains a hash, occurrence ID or match state) | Z2 |
+
+The persisted-only mutants (consumption not idempotent after a restore, memory only for the persisted
+variant, ceiling instead of floor) belong with decision 5's reference rows. The earlier "counting copies
+without an ID" mutant is replaced by the no-ID consumption rule; Z1-baseline keeps today's expectation as
+the contrast.
 
 **Precondition.** The screen source must report each visible copy separately. If a capture path collapses
 identical adjacent lines, R1 is red for that path and the fix belongs there.
@@ -238,6 +292,8 @@ outside this ADR: it uses permanent markers on real message IDs (ADR-0064 §5) a
   you?") for the whole window. Counting units keeps repeats.
 - **Reuse ADR-0064's seven-day visible state:** rejected. It holds different data (occurrence continuity
   inside a named conversation). Its seven-day bound was not chosen for notification-to-screen matching.
+- **Persist the record (10 min, 30 min or 24 h):** not chosen (D-P2). It is a retention increase without a
+  measured restart rate; 24 h was also outside Ahmed's privacy read.
 - **Persist exact millisecond times:** not chosen. Minute flooring keeps less timing detail and is provably
   conservative. The cost is stopping up to 60 seconds early after a restart.
 
@@ -247,11 +303,15 @@ outside this ADR: it uses permanent markers on real message IDs (ADR-0064 §5) a
   admits the screen copy again. A longer in-memory bound covers that only while the process lives. The
   design still fixes the mixed clock and removes the blank-contact match. Whether a second admission
   becomes a second alert is decided by scoring and delivery, not here.
-- After a restore, a backwards clock jump inside the same minute cannot be detected (row C8b), so the
-  "never late" property holds only for a wall clock that does not go backwards.
+- **Restart loss.** After a capture-process restart, a first open still admits the screen copy again (S1).
+  This is accepted by D-P2.
+- **Missed genuine repeats.** With one consumption per unit, at most one other-source copy per unit is
+  refused, inside 30 minutes while the process lives. Later genuine repeats are admitted **only when they fall
+  outside every applicable same-source refusal window** (10 minutes, Z2). Inside that window they are still
+  refused, as today.
+- **Possible extra admission.** A no-ID redraw after its unit is claimed is admitted (Z1). This is accepted,
+  because a redraw without an ID cannot be told from a genuine repeat.
 - Not matching blank or unequal contacts may add duplicates where today's string-equal match folded them,
   mainly for group notifications. This is accepted under the duplicate bias.
-- A persisted ledger adds local writes on the capture path. Those are bounded by the 512-unit cap and
-  #1846's write-on-change.
 - JVM rows prove the decision rules only. Accessibility capture, notification behaviour on real apps,
   process death and Keystore behaviour need a separately scheduled device row.

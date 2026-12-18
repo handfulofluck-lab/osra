@@ -155,6 +155,12 @@ class Child {
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
+
+  /// Whether the server supplied a valid non-negative numeric
+  /// `screenTimeTodayMinutes`. Missing, null, negative or malformed input is
+  /// kept distinct for Home's recorded-time states while [screenTimeTodayMinutes]
+  /// keeps its existing normalized value for other consumers.
+  final bool screenTimeTodayMinutesValid;
   final String? screenTimeUsageDay;
 
   /// Issue #475: the ruleset's version and the version the child's phones report they have applied.
@@ -173,19 +179,29 @@ class Child {
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
+    this.screenTimeTodayMinutesValid = true,
     this.screenTimeUsageDay,
     this.rulesVersion,
     this.appliedRulesVersion,
   });
 
-  factory Child.fromJson(Map<String, dynamic> json) => Child(
+  factory Child.fromJson(Map<String, dynamic> json) {
+    final rawMinutes = json['screenTimeTodayMinutes'];
+    final minutesValid = rawMinutes is int
+        ? rawMinutes >= 0
+        : rawMinutes is num &&
+            rawMinutes.isFinite &&
+            rawMinutes >= 0 &&
+            rawMinutes == rawMinutes.roundToDouble();
+    return Child(
         id: _str(json['id']),
         familyId: _str(json['familyId']),
         displayName: _str(json['displayName']),
         birthYear: _int(json['birthYear']),
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
-        screenTimeTodayMinutes: _int(json['screenTimeTodayMinutes']),
+        screenTimeTodayMinutes: _int(rawMinutes),
+        screenTimeTodayMinutesValid: minutesValid,
         screenTimeUsageDay: _strOrNull(json['screenTimeUsageDay']),
         rulesVersion:
             json['rulesVersion'] is num ? _int(json['rulesVersion']) : null,
@@ -193,6 +209,7 @@ class Child {
             ? _int(json['appliedRulesVersion'])
             : null,
       );
+  }
 
   /// First letters of the display name, for avatar initials.
   String get initials {

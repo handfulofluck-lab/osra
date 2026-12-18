@@ -400,6 +400,58 @@ class AppLocalizationsAr extends AppLocalizations {
   String get internet => 'الإنترنت';
 
   @override
+  String get internetPausing => 'جارٍ إيقاف الإنترنت…';
+
+  @override
+  String get internetResuming => 'جارٍ استئناف الإنترنت…';
+
+  @override
+  String get internetPauseConfirmed => 'تم إيقاف الإنترنت';
+
+  @override
+  String get internetResumeConfirmed => 'تم استئناف الإنترنت';
+
+  @override
+  String get internetPausePartial => 'تم الإيقاف على بعض الأجهزة';
+
+  @override
+  String get internetResumePartial => 'تم الاستئناف على بعض الأجهزة';
+
+  @override
+  String get internetPauseUnconfirmed => 'لم يُؤكَّد الإيقاف';
+
+  @override
+  String get internetResumeUnconfirmed => 'لم يُؤكَّد الاستئناف';
+
+  @override
+  String get internetConfirmAll => 'تم التأكيد على جميع الأجهزة';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'الأجهزة التي أكّدت الطلب: $done من $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return 'لا يشمل الطلب جهاز $device';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return 'لم يؤكّد جهاز $device الطلب بعد';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'بانتظار التأكيد من جهاز $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return 'لم يؤكّد جهاز $device الطلب';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'إيقاف الإنترنت مؤقتًا لـ$name؟';
   }
@@ -413,7 +465,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
 
   @override
-  String get resumeInternetBody => 'ستعمل جميع التطبيقات والمواقع مرة أخرى.';
+  String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
+
+  @override
+  String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
+
+  @override
+  String get resumeInternetBody =>
+      'تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.';
 
   @override
   String get pause => 'إيقاف مؤقت';
@@ -4507,6 +4566,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pairP05InstallLinkCopied => 'تم نسخ رابط التثبيت للمشاركة.';
 
   @override
+  String get pairP05InstallShareText =>
+      'افتح هذا الرابط على جهاز الطفل لتثبيت تطبيق أسرة للأطفال.';
+
+  @override
   String get pairP05SkipForNow => 'التخطي حاليًا';
 
   @override
@@ -4768,6 +4831,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get privacyStorageIreland => 'الاتحاد الأوروبي (أيرلندا)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count يوم',
+      many: '$count يومًا',
+      few: '$count أيام',
+      two: 'يومان',
+      one: 'يوم واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4891,6 +4968,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours و$minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return 'المسجَّل اليوم: $used · الحد: $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return 'المسجَّل اليوم: $used';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'الحد: $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return 'المسجَّل اليوم: $used · بلا حد اليوم';
+  }
+
+  @override
+  String get homeNoLimitToday => 'بلا حد اليوم';
+
+  @override
+  String get homeRecordedUnavailable => 'الوقت المسجَّل اليوم غير متاح بعد.';
+
+  @override
+  String get homeNoDailyLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get homeLimitUnavailable => 'لا يمكن عرض الحد حاليًا';
 
   @override
   String homeTimeLeft(String duration) {
@@ -5155,6 +5264,60 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return 'المتبقي: $minutes';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'وقت الشاشة المسجَّل';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'قد يكون الوقت المسجَّل غير مكتمل أو يتغيّر لاحقًا.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return 'المسجَّل: $used';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'الحد: $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'الوقت المحسوب للتطبيقات';
+
+  @override
+  String get insightsAttributedCenterCaption => 'في كل التطبيقات';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'قد يكون مجموع أوقات التطبيقات أكثر أو أقل من إجمالي الوقت المسجَّل.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'تفاصيل الاستخدام لكل تطبيق غير متاحة لهذه الفترة';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis، $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app، $amount، $pct بالمئة';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'الوقت المسجَّل: الأعلى $peak، المتوسط $avg يوميًا';
+  }
+
+  @override
+  String get insightsTrendDayList => 'الوقت المسجَّل حسب اليوم';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date، المسجَّل: $amount';
   }
 
   @override

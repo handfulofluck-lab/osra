@@ -113,10 +113,26 @@
   "wellbeingSafety": "السلامة",
   "paused": "متوقف مؤقتًا",
   "internet": "الإنترنت",
+  "internetPausing": "جارٍ إيقاف الإنترنت…",
+  "internetResuming": "جارٍ استئناف الإنترنت…",
+  "internetPauseConfirmed": "تم إيقاف الإنترنت",
+  "internetResumeConfirmed": "تم استئناف الإنترنت",
+  "internetPausePartial": "تم الإيقاف على بعض الأجهزة",
+  "internetResumePartial": "تم الاستئناف على بعض الأجهزة",
+  "internetPauseUnconfirmed": "لم يُؤكَّد الإيقاف",
+  "internetResumeUnconfirmed": "لم يُؤكَّد الاستئناف",
+  "internetConfirmAll": "تم التأكيد على جميع الأجهزة",
+  "internetConfirmCount": "الأجهزة التي أكّدت الطلب: {done} من {total}",
+  "internetExcluded": "لا يشمل الطلب جهاز {device}",
+  "internetUnavailable": "لم يؤكّد جهاز {device} الطلب بعد",
+  "internetWaitingOn": "بانتظار التأكيد من جهاز {device}",
+  "internetNotConfirmed": "لم يؤكّد جهاز {device} الطلب",
   "pauseInternetTitle": "إيقاف الإنترنت مؤقتًا لـ{name}؟",
   "resumeInternetTitle": "استئناف الإنترنت لـ{name}؟",
   "pauseInternetBody": "تظل التطبيقات التعليمية تعمل.",
-  "resumeInternetBody": "ستعمل جميع التطبيقات والمواقع مرة أخرى.",
+  "internetRetryPause": "إعادة إرسال الإيقاف إلى جميع الأجهزة",
+  "internetRetryResume": "إعادة إرسال الاستئناف إلى جميع الأجهزة",
+  "resumeInternetBody": "تبقى القواعد المحفوظة للتطبيقات والمواقع سارية.",
   "pause": "إيقاف مؤقت",
   "resume": "استئناف",
   "internetChangeFailed": "تعذّر تغيير الوصول إلى الإنترنت. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
@@ -1478,6 +1494,7 @@
   "pairP05Connected": "تم ربط الهاتف.",
   "pairP05SendInstallLink": "إرسال رابط التثبيت",
   "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",
+  "pairP05InstallShareText": "افتح هذا الرابط على جهاز الطفل لتثبيت تطبيق أسرة للأطفال.",
   "pairP05SkipForNow": "التخطي حاليًا",
   "timeRequestTitle": "طلب من {child}: {minutes, plural, =1{دقيقة إضافية واحدة} =2{دقيقتان إضافيتان} few{{minutes} دقائق إضافية} many{{minutes} دقيقة إضافية} other{{minutes} دقيقة إضافية}} اليوم",
   "timeRequestTitleOnDate": "طلب من {child}: {minutes, plural, =1{دقيقة إضافية واحدة} =2{دقيقتان إضافيتان} few{{minutes} دقائق إضافية} many{{minutes} دقيقة إضافية} other{{minutes} دقيقة إضافية}} في {date}",
@@ -1558,8 +1575,16 @@
   "privacyStorageFrankfurt": "الاتحاد الأوروبي (فرانكفورت، ألمانيا)",
   "privacyStorageStockholm": "الاتحاد الأوروبي (ستوكهولم، السويد)",
   "privacyStorageIreland": "الاتحاد الأوروبي (أيرلندا)",
+  "reportWindowDays": "{count, plural, =1{يوم واحد} =2{يومان} few{{count} أيام} many{{count} يومًا} other{{count} يوم}}",
   "privacyDays": "{count, plural, =1{يوم واحد} =2{يومان} few{{count} أيام} many{{count} يومًا} other{{count} يوم}}",
   "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportWindowDays": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1618,6 +1643,14 @@
       }
     }
   },
+  "homeRecordedOfLimit": "المسجَّل اليوم: {used} · الحد: {limit}",
+  "homeRecordedOnly": "المسجَّل اليوم: {used}",
+  "homeLimitOnly": "الحد: {limit}",
+  "homeRecordedNoLimit": "المسجَّل اليوم: {used} · بلا حد اليوم",
+  "homeNoLimitToday": "بلا حد اليوم",
+  "homeRecordedUnavailable": "الوقت المسجَّل اليوم غير متاح بعد.",
+  "homeNoDailyLimitSet": "لم يُضبط حد يومي",
+  "homeLimitUnavailable": "لا يمكن عرض الحد حاليًا",
   "homeTimeLeft": "المتبقي {duration}",
   "@homeTimeLeft": {
     "placeholders": {
@@ -1796,6 +1829,19 @@
       }
     }
   },
+  "insightsRecordedScreenTime": "وقت الشاشة المسجَّل",
+  "insightsRecordedMayBeIncomplete": "قد يكون الوقت المسجَّل غير مكتمل أو يتغيّر لاحقًا.",
+  "insightsRingRecordedOnly": "المسجَّل: {used}",
+  "insightsRingLimitOnly": "الحد: {limit}",
+  "insightsAttributedToApps": "الوقت المحسوب للتطبيقات",
+  "insightsAttributedCenterCaption": "في كل التطبيقات",
+  "insightsAppTimesMayDiffer": "قد يكون مجموع أوقات التطبيقات أكثر أو أقل من إجمالي الوقت المسجَّل.",
+  "insightsAppBreakdownUnavailable": "تفاصيل الاستخدام لكل تطبيق غير متاحة لهذه الفترة",
+  "insightsBreakdownHeaderA11y": "{basis}، {total}",
+  "insightsAppShareA11y": "{app}، {amount}، {pct} بالمئة",
+  "insightsTrendRecordedPeakAndAvg": "الوقت المسجَّل: الأعلى {peak}، المتوسط {avg} يوميًا",
+  "insightsTrendDayList": "الوقت المسجَّل حسب اليوم",
+  "insightsTrendDayPointA11y": "{date}، المسجَّل: {amount}",
   "insightsCategoriesTitle": "الوقت حسب الفئة",
   "insightsAllCategories": "الكل",
   "insightsCategorySocial": "التواصل الاجتماعي",

@@ -379,6 +379,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Pausing internet…';
+
+  @override
+  String get internetResuming => 'Resuming internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet paused';
+
+  @override
+  String get internetResumeConfirmed => 'Internet resumed';
+
+  @override
+  String get internetPausePartial => 'Paused on some devices';
+
+  @override
+  String get internetResumePartial => 'Resumed on some devices';
+
+  @override
+  String get internetPauseUnconfirmed => 'Pause not confirmed';
+
+  @override
+  String get internetResumeUnconfirmed => 'Resume not confirmed';
+
+  @override
+  String get internetConfirmAll => 'Confirmed on all devices';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Confirmed on $done of $total devices';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device is not included';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device has not confirmed yet';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Waiting for $device to confirm';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device did not confirm';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Pause internet for $name?';
   }
@@ -392,7 +444,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseInternetBody => 'Educational apps keep working.';
 
   @override
-  String get resumeInternetBody => 'All apps and sites work again.';
+  String get internetRetryPause => 'Send pause to all devices again';
+
+  @override
+  String get internetRetryResume => 'Send resume to all devices again';
+
+  @override
+  String get resumeInternetBody => 'Saved app and website rules still apply.';
 
   @override
   String get pause => 'Pause';
@@ -4263,6 +4321,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairP05InstallLinkCopied => 'Install link copied to share.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Open this link on the child\'s device to install OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Skip for now';
 
   @override
@@ -4460,6 +4522,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyStorageIreland => 'European Union (Ireland)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4574,6 +4647,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used recorded · Limit $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used recorded';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Limit $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used recorded · No limit today';
+  }
+
+  @override
+  String get homeNoLimitToday => 'No limit today';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Today\'s recorded time isn\'t available yet.';
+
+  @override
+  String get homeNoDailyLimitSet => 'No daily limit set';
+
+  @override
+  String get homeLimitUnavailable => 'Limit not available right now';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4820,6 +4926,60 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return '$minutes left';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'Recorded screen time';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Recorded time may be incomplete or change later.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used recorded';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Limit $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Time attributed to apps';
+
+  @override
+  String get insightsAttributedCenterCaption => 'across apps';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'App times can add up to more or less than the recorded total.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'App breakdown unavailable for this period';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct percent';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Recorded time · Highest $peak · Average $avg a day';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Recorded time by day';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount recorded';
   }
 
   @override
