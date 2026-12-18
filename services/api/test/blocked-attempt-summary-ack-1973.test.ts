@@ -50,6 +50,7 @@ vi.mock("../src/realtime/gateway.js", () => ({
 const { blockedBudgetName, recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
 const { runBlockedAttemptSummarySweep } = await import("../src/jobs/blockedAttemptSummary.js");
 const { socialPushBudgetKey } = await import("../src/lib/socialAlertWindow.js");
+const { publishFamilyEvent } = await import("../src/realtime/gateway.js");
 const { getRedis } = await import("../src/redis.js");
 
 type Row = {
@@ -543,4 +544,405 @@ describe("#1973 blockedAttemptSummary must preserve explicit acknowledgement wit
       }
     },
   );
+
+  async function seedTwoSilentDueRows(): Promise<{ newest: Row; older: Row }> {
+    // Spend the 3-push budget on TikTok (pushedCount=3, summaryPending=false so TikTok is NOT due).
+    for (const m of [0, 1, 2]) await attempt("app_blocked", m);
+    // Two newer ordinary app_blocked rows are both initially silent (pushDeliverySeq=0) and due at at(14).
+    await attempt("app_blocked", 3, {
+      metadata: { packageId: "com.roblox.client", appName: "Roblox" },
+    });
+    await attempt("app_blocked", 4, {
+      metadata: { packageId: "com.google.android.youtube", appName: "YouTube" },
+    });
+    expect(rows).toHaveLength(3);
+    expect(pushes).toHaveLength(3);
+    events.length = 0;
+    const older = rows[1];
+    const newest = rows[2];
+    expect(older.metadata.pushDeliverySeq).toBe(0);
+    expect(newest.metadata.pushDeliverySeq).toBe(0);
+    return { newest, older };
+  }
+
+  it("mixed group (both initially pushDeliverySeq 0): newest acknowledged before read -> older unread row carries push with seq 1", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    newest.acknowledged = true;
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    // Fails on 23d257bc78: acknowledged newest takes pushDeliverySeq=1 while older unread gets grouped with seq=0.
+    expect(older.metadata.pushDeliverySeq).toBe(1);
+    expect(newest.metadata.pushDeliverySeq).toBe(0);
+    expect(newest.metadata.summaryGroupedInto).toBe(older.id);
+    expect(newest.acknowledged).toBe(true);
+    expect(older.acknowledged).toBe(false);
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: older.id,
+        delta: 2,
+        groupedAlertIds: [newest.id],
+      }),
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: older.id, seq: 1, acknowledged: false }]);
+  });
+
+  it("mixed group (older unread already shown seq 3): newest acknowledged before read -> older unread carries push and advances seq 3 -> 4", async () => {
+    const { primary: newest, companion: older } = await seedPrimaryAndCompanion();
+    expect(older.metadata.pushDeliverySeq).toBe(3);
+    expect(newest.metadata.pushDeliverySeq).toBe(0);
+    newest.acknowledged = true;
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    // Fails on 23d257bc78: older unread already had seq=3 and gets grouped at seq=3 instead of seq=4.
+    expect(older.metadata.pushDeliverySeq).toBe(4);
+    expect(newest.metadata.pushDeliverySeq).toBe(0);
+    expect(newest.metadata.summaryGroupedInto).toBe(older.id);
+    expect(newest.acknowledged).toBe(true);
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: older.id,
+        delta: 2,
+        groupedAlertIds: [newest.id],
+      }),
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: older.id, seq: 4, acknowledged: false }]);
+  });
+
+  it.each(["both initially silent (seq 0)", "older unread previously shown (seq 3)"] as const)(
+    "mixed group race (%s): newest acknowledged between read and update -> surviving older unread carries fresh delivery seq",
+    async (mode) => {
+      const pair =
+        mode === "both initially silent (seq 0)"
+          ? await seedTwoSilentDueRows()
+          : await (async () => {
+              const seeded = await seedPrimaryAndCompanion();
+              return { newest: seeded.primary, older: seeded.companion };
+            })();
+      const { newest, older } = pair;
+      const expectedSeq = mode === "both initially silent (seq 0)" ? 1 : 4;
+
+      const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      const read = a.findMany.getMockImplementation()!;
+      a.findMany.mockImplementationOnce(async (args: unknown) => {
+        const snapshot = await read(args);
+        newest.acknowledged = true;
+        return snapshot;
+      });
+
+      nowMs = at(14).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+      // Sorting before read cannot catch an interleaved ack; fails on 23d257bc78.
+      expect(older.metadata.pushDeliverySeq).toBe(expectedSeq);
+      expect(newest.metadata.pushDeliverySeq).toBe(0);
+      expect(newest.metadata.summaryGroupedInto).toBe(older.id);
+      expect(newest.acknowledged).toBe(true);
+      expect(older.acknowledged).toBe(false);
+      expect(run.pushed).toEqual([
+        expect.objectContaining({
+          alertId: older.id,
+          delta: 2,
+          groupedAlertIds: [newest.id],
+        }),
+      ]);
+      expect(pushes.slice(3)).toEqual([{ id: older.id, seq: expectedSeq, acknowledged: false }]);
+    },
+  );
+
+  it("mixed group control: older only acknowledged -> newest unread carries delivery seq 1, older stays acknowledged", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    older.acknowledged = true;
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    expect(newest.metadata.pushDeliverySeq).toBe(1);
+    expect(older.metadata.pushDeliverySeq).toBe(0);
+    expect(older.metadata.summaryGroupedInto).toBe(newest.id);
+    expect(older.acknowledged).toBe(true);
+    expect(newest.acknowledged).toBe(false);
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: newest.id,
+        delta: 2,
+        groupedAlertIds: [older.id],
+      }),
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: newest.id, seq: 1, acknowledged: false }]);
+  });
+
+  it("mixed group control: all acknowledged -> newest remains fallback carrier under #1139 policy with both acknowledged", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    newest.acknowledged = true;
+    older.acknowledged = true;
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    expect(newest.metadata.pushDeliverySeq).toBe(1);
+    expect(older.metadata.summaryGroupedInto).toBe(newest.id);
+    expect(newest.acknowledged).toBe(true);
+    expect(older.acknowledged).toBe(true);
+    expect(events.filter((e) => e.payload.acknowledged === false)).toEqual([]);
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: newest.id,
+        delta: 2,
+        groupedAlertIds: [older.id],
+      }),
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: newest.id, seq: 1, acknowledged: true }]);
+  });
+
+  it("pass 2 fallback continues past a resolved/changed candidate to a later eligible acknowledged row", async () => {
+    // 1. Concurrent attemptCount change on newest (initially acknowledged) -> older acknowledged carries fallback.
+    {
+      const { newest, older } = await seedTwoSilentDueRows();
+      newest.acknowledged = true;
+      older.acknowledged = true;
+
+      const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      const read = a.findMany.getMockImplementation()!;
+      a.findMany.mockImplementationOnce(async (args: unknown) => {
+        const snapshot = await read(args);
+        newest.attemptCount += 1;
+        return snapshot;
+      });
+
+      nowMs = at(14).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+      expect(run.pushed).toEqual([expect.objectContaining({ alertId: older.id, delta: 1 })]);
+      expect(pushes.slice(3)).toEqual([{ id: older.id, seq: 1, acknowledged: true }]);
+      expect(older.metadata.pushDeliverySeq).toBe(1);
+      expect(newest.metadata.blockGroup).toMatchObject({ summaryPending: true });
+    }
+
+    // 2. Access request answered between read and write ahead of an eligible acknowledged row -> later row carries fallback.
+    {
+      rows = [];
+      pushes.length = 0;
+      events.length = 0;
+      kv.clear();
+      installPrisma();
+
+      for (const m of [0, 1, 2]) await attempt("app_blocked", m);
+      await attempt("app_blocked", 3, {
+        metadata: { packageId: "com.roblox.client", appName: "Roblox" },
+      });
+      await attempt("app_blocked", 4, {
+        title: "Access requested",
+        metadata: { packageId: "com.google.android.youtube", appName: "YouTube", requestType: "access" },
+      });
+      const olderOrdinary = rows[1];
+      const newerRequest = rows[2];
+      olderOrdinary.acknowledged = true;
+      events.length = 0;
+
+      const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      const read = a.findMany.getMockImplementation()!;
+      a.findMany.mockImplementationOnce(async (args: unknown) => {
+        const snapshot = await read(args);
+        newerRequest.accessRequestResolution = { alertId: newerRequest.id };
+        newerRequest.acknowledged = true;
+        return snapshot;
+      });
+
+      nowMs = at(14).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+      expect(run.pushed).toEqual([expect.objectContaining({ alertId: olderOrdinary.id, delta: 1 })]);
+      expect(pushes.slice(3)).toEqual([{ id: olderOrdinary.id, seq: 1, acknowledged: true }]);
+      expect(newerRequest.acknowledged).toBe(true);
+      expect(newerRequest.metadata.blockGroup).toMatchObject({ summaryPending: true });
+    }
+  });
+
+  it("vanished unread middle candidate between acknowledged newest and live older unread picks the live older unread carrier", async () => {
+    for (const m of [0, 1, 2]) await attempt("app_blocked", m);
+    await attempt("app_blocked", 3, {
+      metadata: { packageId: "com.roblox.client", appName: "Roblox" },
+    });
+    await attempt("app_blocked", 4, {
+      metadata: { packageId: "com.google.android.youtube", appName: "YouTube" },
+    });
+    await attempt("app_blocked", 5, {
+      metadata: { packageId: "com.discord", appName: "Discord" },
+    });
+    const oldestLiveUnread = rows[1];
+    const vanishedMiddleUnread = rows[2];
+    const newestAcked = rows[3];
+    newestAcked.acknowledged = true;
+    events.length = 0;
+
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    a.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
+      if (where.id === vanishedMiddleUnread.id) return null;
+      const row = rows.find((r) => r.id === where.id);
+      return row ? { ...row, metadata: { ...row.metadata } } : null;
+    });
+
+    nowMs = at(16).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(16), env);
+
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: oldestLiveUnread.id,
+        delta: 2,
+        groupedAlertIds: [newestAcked.id],
+      }),
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: oldestLiveUnread.id, seq: 1, acknowledged: false }]);
+    expect(oldestLiveUnread.metadata.pushDeliverySeq).toBe(1);
+    expect(newestAcked.metadata.summaryGroupedInto).toBe(oldestLiveUnread.id);
+    expect(newestAcked.acknowledged).toBe(true);
+    expect(events.map((e) => e.payload.id)).toEqual([oldestLiveUnread.id, newestAcked.id]);
+  });
+
+  it("timing control: carrier acknowledged after updateMany succeeds and before reread emits single push without a second delivery", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const update = a.updateMany.getMockImplementation()!;
+    const callsById = new Map<string, number>();
+    a.updateMany.mockImplementation(async (args: { where: { id: string } }) => {
+      callsById.set(args.where.id, (callsById.get(args.where.id) ?? 0) + 1);
+      const res = await update(args);
+      if (args.where.id === newest.id && res.count === 1) {
+        newest.acknowledged = true;
+      }
+      return res;
+    });
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: newest.id,
+        delta: 2,
+        groupedAlertIds: [older.id],
+      }),
+    ]);
+    // Single push recorded; no second delivery is manufactured on older even though newest became read post-write.
+    expect(pushes.slice(3)).toEqual([{ id: newest.id, seq: 1, acknowledged: true }]);
+    expect(newest.metadata.pushDeliverySeq).toBe(1);
+    expect(older.metadata.pushDeliverySeq).toBe(0);
+    expect(older.metadata.summaryGroupedInto).toBe(newest.id);
+    expect(events.find((e) => e.payload.id === newest.id)?.payload.acknowledged).toBe(true);
+    expect(Math.max(...callsById.values())).toBeLessThanOrEqual(2);
+  });
+
+  it.each(["updateMany throws", "publishFamilyEvent throws"] as const)(
+    "lazy claim: %s on group 1 leaves untouched groups 2 & 3 unclaimed so they dispatch on the next 30s tick",
+    async (failureMode) => {
+      // Seed 3 independent groups ordered createdAt desc: child-1 (newest), child-2, child-3 (oldest).
+      for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m, { childId: "child-3" });
+      for (const m of [4, 5, 6, 7]) await attempt("app_blocked", m, { childId: "child-2" });
+      for (const m of [8, 9, 10, 11]) await attempt("app_blocked", m, { childId: "child-1" });
+      expect(rows).toHaveLength(3);
+      const [g3, g2, g1] = rows;
+      const pushesBeforeSweep = pushes.length;
+      events.length = 0;
+
+      const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      if (failureMode === "updateMany throws") {
+        a.updateMany.mockRejectedValueOnce(new Error("transient db failure"));
+      } else {
+        vi.mocked(publishFamilyEvent).mockRejectedValueOnce(new Error("transient realtime failure"));
+      }
+
+      // Sweep 1 at at(22) fails on group 1 (child-1) inside the 600s window.
+      nowMs = at(22).getTime();
+      await expect(runBlockedAttemptSummarySweep(at(22), env)).rejects.toThrow(/transient/);
+
+      // Next 30-second tick with the EXACT same Redis kv state and restored dependencies:
+      // untouched groups 2 & 3 must still be unclaimed and dispatch immediately.
+      nowMs = at(22).getTime() + 30_000;
+      const tick2 = await runBlockedAttemptSummarySweep(new Date(nowMs), env);
+
+      expect(tick2.pushed.map((p) => p.alertId)).toEqual([g2.id, g3.id]);
+      expect(pushes.slice(pushesBeforeSweep).map((p) => p.id)).toEqual([g2.id, g3.id]);
+      expect(g1.metadata.blockGroup).toMatchObject({
+        summaryPending: failureMode === "updateMany throws",
+      });
+      expect(g2.metadata.blockGroup).toMatchObject({ summaryPending: false });
+      expect(g3.metadata.blockGroup).toMatchObject({ summaryPending: false });
+    },
+  );
+
+  it("denied claim on newest unread row leaves it untouched and lets older unread row carry the single push", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    const newestGroup = newest.metadata.blockGroup as { summaryDueAt: string };
+    nowMs = at(14).getTime();
+    const redis = getRedis();
+    await redis.set(`jobs:blocked-summary:${newest.id}:${newestGroup.summaryDueAt}`, "claimed-by-peer", "EX", 600, "NX");
+
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    expect(run.pushed).toEqual([
+      {
+        alertId: older.id,
+        childId: "child-1",
+        kind: "app",
+        delta: 1,
+      },
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: older.id, seq: 1, acknowledged: false }]);
+    expect(older.metadata.pushDeliverySeq).toBe(1);
+    expect(newest.metadata.pushDeliverySeq).toBe(0);
+    expect(newest.metadata.summaryGroupedInto).toBeUndefined();
+    expect(newest.metadata.blockGroup).toMatchObject({ summaryPending: true });
+    expect(events.map((e) => e.payload.id)).toEqual([older.id]);
+  });
+
+  it("denied claim on a companion leaves the companion ungrouped and excluded from carrier delta", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    const olderGroup = older.metadata.blockGroup as { summaryDueAt: string };
+    nowMs = at(14).getTime();
+    const redis = getRedis();
+    await redis.set(`jobs:blocked-summary:${older.id}:${olderGroup.summaryDueAt}`, "claimed-by-peer", "EX", 600, "NX");
+
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    expect(run.pushed).toEqual([
+      {
+        alertId: newest.id,
+        childId: "child-1",
+        kind: "app",
+        delta: 1,
+      },
+    ]);
+    expect(pushes.slice(3)).toEqual([{ id: newest.id, seq: 1, acknowledged: false }]);
+    expect(older.metadata.summaryGroupedInto).toBeUndefined();
+    expect(older.metadata.blockGroup).toMatchObject({ summaryPending: true });
+    expect(events.map((e) => e.payload.id)).toEqual([newest.id]);
+  });
+
+  it("all-acknowledged Pass 2 fallback reuses Pass 1 Redis claims without claiming a second time", async () => {
+    const { newest, older } = await seedTwoSilentDueRows();
+    newest.acknowledged = true;
+    older.acknowledged = true;
+
+    const redis = getRedis() as unknown as { set: ReturnType<typeof vi.fn> };
+    redis.set.mockClear();
+
+    nowMs = at(14).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(14), env);
+
+    const claimCalls = redis.set.mock.calls
+      .map((args) => String(args[0]))
+      .filter((key) => key.startsWith("jobs:blocked-summary:"));
+    expect(claimCalls).toHaveLength(2);
+    expect(run.pushed).toEqual([
+      expect.objectContaining({
+        alertId: newest.id,
+        delta: 2,
+        groupedAlertIds: [older.id],
+      }),
+    ]);
+  });
 });
