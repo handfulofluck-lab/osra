@@ -1373,6 +1373,101 @@ class _InsightsTrendCard extends StatelessWidget {
     );
   }
 
+  static Map<int, String> _visibleBottomLabels(
+    BuildContext context,
+    List<InsightsTrendPoint> trend,
+    double plotWidth,
+    String Function(String iso) shortDay,
+    String Function(String iso) shortNumericDay,
+    String Function(String iso) shortDayNumber,
+  ) {
+    final n = trend.length;
+    if (n == 0 || plotWidth <= 0) return const <int, String>{};
+    final first = 0;
+    final last = n - 1;
+    final mid = n > 2 ? n ~/ 2 : null;
+
+    Map<int, String> selectTier(
+      String Function(String iso) formatLabel, {
+      bool requireUniqueLabels = false,
+    }) {
+      final labels = <int, String>{};
+      final widths = <int, double>{};
+
+      String labelFor(int idx) =>
+          labels.putIfAbsent(idx, () => formatLabel(trend[idx].day));
+
+      double widthFor(int idx) => widths.putIfAbsent(idx, () {
+            final painter = TextPainter(
+              text: TextSpan(
+                text: labelFor(idx),
+                style: AppType.chartTick,
+              ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            return painter.width;
+          });
+
+      bool fits(Iterable<int> indices) {
+        final entries = <(double, double)>[];
+        final seenLabels = <String>{};
+        for (final idx in indices) {
+          if (requireUniqueLabels && !seenLabels.add(labelFor(idx))) {
+            return false;
+          }
+          final width = widthFor(idx);
+          if (width > plotWidth) return false;
+          final portion = n > 1 ? idx / (n - 1) : 0.5;
+          final position = portion * plotWidth;
+          final left =
+              math.min(math.max(position - width / 2, 0.0), plotWidth - width);
+          entries.add((left, left + width));
+        }
+        entries.sort((a, b) => a.$1.compareTo(b.$1));
+        for (var i = 0; i + 1 < entries.length; i++) {
+          if (entries[i + 1].$1 < entries[i].$2 + AppSpace.sm) return false;
+        }
+        return true;
+      }
+
+      Map<int, String> result(Iterable<int> indices) =>
+          {for (final idx in indices) idx: labelFor(idx)};
+
+      final triple = <int>[
+        first,
+        if (mid != null) mid,
+        if (last != first) last,
+      ];
+      if (fits(triple)) return result(triple);
+      if (mid != null) {
+        for (final pair in <List<int>>[
+          [first, last],
+          [first, mid],
+          [mid, last],
+        ]) {
+          if (fits(pair)) return result(pair);
+        }
+      } else if (n > 1 && fits([first, last])) {
+        return result([first, last]);
+      }
+      for (final single in <int>[
+        last,
+        first,
+        if (mid != null) mid,
+      ]) {
+        if (fits([single])) return result([single]);
+      }
+      return const <int, String>{};
+    }
+
+    final fullDates = selectTier(shortDay);
+    if (fullDates.isNotEmpty) return fullDates;
+    final numericDates = selectTier(shortNumericDay);
+    if (numericDates.isNotEmpty) return numericDates;
+    return selectTier(shortDayNumber, requireUniqueLabels: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1387,15 +1482,19 @@ class _InsightsTrendCard extends StatelessWidget {
             1.6 +
         AppSpace.sm;
 
-    final bottomIndices = <int>{
-      0,
-      if (trend.length > 2) trend.length ~/ 2,
-      if (trend.length > 1) trend.length - 1,
-    };
-
     String shortDay(String iso) {
       final d = DateTime.tryParse(iso);
       return d == null ? iso : DateFormat.MMMd(locale).format(d);
+    }
+
+    String shortNumericDay(String iso) {
+      final d = DateTime.tryParse(iso);
+      return d == null ? iso : DateFormat.Md(locale).format(d);
+    }
+
+    String shortDayNumber(String iso) {
+      final d = DateTime.tryParse(iso);
+      return d == null ? iso : DateFormat.d(locale).format(d);
     }
 
     final trendTitle = l10n.insightsTrendTitle;
@@ -1472,6 +1571,18 @@ class _InsightsTrendCard extends StatelessWidget {
               builder: (context, constraints) {
                 final axisWidth =
                     _axisWidth(context, maxY, constraints.maxWidth);
+                final plotWidth = math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpace.md - axisWidth,
+                );
+                final bottomLabels = _visibleBottomLabels(
+                  context,
+                  trend,
+                  plotWidth,
+                  shortDay,
+                  shortNumericDay,
+                  shortDayNumber,
+                );
                 return Padding(
                   padding: const EdgeInsets.only(right: AppSpace.md),
                   child: SizedBox(
@@ -1585,7 +1696,8 @@ class _InsightsTrendCard extends StatelessWidget {
                               interval: 1,
                               getTitlesWidget: (value, meta) {
                                 final idx = value.round();
-                                if (!bottomIndices.contains(idx) ||
+                                final label = bottomLabels[idx];
+                                if (label == null ||
                                     idx < 0 ||
                                     idx >= trend.length) {
                                   return const SizedBox.shrink();
@@ -1599,7 +1711,7 @@ class _InsightsTrendCard extends StatelessWidget {
                                     distanceFromEdge: 0,
                                   ),
                                   child: Text(
-                                    shortDay(trend[idx].day),
+                                    label,
                                     style: AppType.chartTick,
                                   ),
                                 );
