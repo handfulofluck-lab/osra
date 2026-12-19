@@ -36,6 +36,8 @@ internal class MessageContextBuffer(
         val before: List<ContextLine>,
         val after: List<ContextLine>,
         val closed: Boolean,
+        /** Originating pairing generation from [ConversationScope]; stays on-device for transport scope revalidation. */
+        val pairingGeneration: String = "",
     )
 
     private data class BufferedEntry(
@@ -121,6 +123,7 @@ internal class MessageContextBuffer(
                         before = emptyList(),
                         after = window.collected.toList(),
                         closed = true,
+                        pairingGeneration = window.scope.pairingGeneration,
                     )
                 }
                 continue
@@ -139,6 +142,7 @@ internal class MessageContextBuffer(
                 before = emptyList(),
                 after = window.collected.toList(),
                 closed = closed,
+                pairingGeneration = window.scope.pairingGeneration,
             )
             if (closed) toRemove += receipt
         }
@@ -223,6 +227,7 @@ internal class MessageContextBuffer(
             before = record.before,
             after = after.toList(),
             closed = closed,
+            pairingGeneration = record.scope.pairingGeneration,
         )
     }
 
@@ -240,6 +245,7 @@ internal class MessageContextBuffer(
                         before = emptyList(),
                         after = window.collected.toList(),
                         closed = true,
+                        pairingGeneration = window.scope.pairingGeneration,
                     )
                 }
             }

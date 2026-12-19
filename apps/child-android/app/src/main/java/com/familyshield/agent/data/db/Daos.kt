@@ -187,6 +187,14 @@ interface PendingScanDao {
     @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")
     suspend fun oldest(limit: Int): List<PendingScanEntity>
 
+    /** Scoped oldest-first selection: admits only rows bound to the active opaque [scanScope] and [consentEpoch]. */
+    @Query(
+        "SELECT * FROM pending_scans " +
+            "WHERE scanScope = :scanScope AND consentEpoch = :consentEpoch " +
+            "ORDER BY createdAt ASC LIMIT :limit",
+    )
+    suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity>
+
     @Query("DELETE FROM pending_scans WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -198,4 +206,11 @@ interface PendingScanDao {
 
     @Query("DELETE FROM pending_scans WHERE createdAt < :olderThanMs OR attempts >= :maxAttempts")
     suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int
+
+    /** Deletes rows whose [scanScope] or [consentEpoch] does not match the active authorized scope (including pre-v9 migrated rows). */
+    @Query(
+        "DELETE FROM pending_scans " +
+            "WHERE scanScope = '' OR scanScope != :scanScope OR consentEpoch != :consentEpoch",
+    )
+    suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int
 }

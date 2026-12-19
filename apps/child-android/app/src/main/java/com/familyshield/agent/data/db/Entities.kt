@@ -81,6 +81,10 @@ data class PendingScanEntity(
     val secondCopy: Boolean = false,
     /** #1708: "inbound" | "outbound" when verified, or null when direction could not be confirmed. */
     val direction: String? = null,
+    /** Opaque local-only scan scope binding this row to the pairing that captured it (never sent on wire or logged). */
+    val scanScope: String = "",
+    /** Persisted consent pause epoch at capture time (`-1` on pre-v9 migrated rows, which are discarded fail-closed). */
+    val consentEpoch: Long = -1L,
 )
 
 /**
