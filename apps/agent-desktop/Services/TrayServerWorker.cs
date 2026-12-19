@@ -32,6 +32,25 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly IDesktopSessionFallback _fallback;
     private readonly Func<DateTime> _clock;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    /// <summary>
+    /// #1066 part C: the first-use decision, fed by the samples the user session sends. Null in hosts
+    /// that do not run the watcher, so every existing construction stays valid.
+    /// </summary>
+    private readonly AppFirstRunReporter? _firstRun;
+
+    /// <summary>
+    /// #1066 part C: the install decision, fed by the per-user inventory the child's session sends.
+    /// Null in hosts that do not carry it, so every existing construction stays valid.
+    /// </summary>
+    private readonly AppInstallReporter? _installs;
+
+    /// <summary>
+    /// #1722 review: reassembles a chunked per-user inventory, one per connected session so two live
+    /// sessions cannot discard each other's half-received transfer. Cleared when the session's slot is
+    /// replaced or dropped.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, UserInstallAssembler> _userAssemblers = new();
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
@@ -42,7 +61,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         ILogger<TrayServerWorker> log, ForegroundActivityAccumulator activity, ApiClient api,
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
-        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        AppFirstRunReporter? firstRun = null, AppInstallReporter? installs = null)
     {
         _sessions = sessions;
         _factory = factory;
@@ -55,6 +75,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _restrictions = restrictions ?? new DesktopRestrictionState();
         _restrictions.PersistenceFailed += ReportPersistenceFailure;
         _fallback = fallback ?? new WtsSessionFallback();
+        _firstRun = firstRun;
+        _installs = installs;
         _clock = clock ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
     }
@@ -108,6 +130,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     {
                         existing.Dispose();
                         _slots.Remove(session.SessionId);
+                        // A reconnect starts a fresh transfer: a half-received one from the old
+                        // connection must not complete with the new session's parts.
+                        ForgetSession(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock);
                     if (pending is not null)
@@ -207,16 +232,67 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         Metadata = new Dictionary<string, object> { ["type"] = type },
     });
 
-    private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    /// <summary>The transfer assembler for one connected session. Internal so the lifecycle has rows.</summary>
+    internal UserInstallAssembler AssemblerFor(int sessionId) =>
+        _userAssemblers.GetOrAdd(sessionId, _ => new UserInstallAssembler());
+
+    /// <summary>Drops a session's half-received transfer; called when its slot ends or is replaced.</summary>
+    internal void ForgetSession(int sessionId) => _userAssemblers.TryRemove(sessionId, out _);
+
+    private async Task<TrayMessage?> HandleMessage(int sessionId, string userSid, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
             case TrayMessageKind.foreground_sample:
-                _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
+                var payload = message.Payload!.Value;
+                var processName = payload.GetProperty("processName").GetString()!;
+                _activity.AddSample(sessionId, processName, DateTime.UtcNow);
+                // #1066 part C: the same sample decides first use, using the path and label the user
+                // session resolved. Codex's review (finding 1): a service-hosted GetForegroundWindow
+                // would observe the service desktop, so the sample has to come from here.
+                if (_firstRun is not null)
+                {
+                    var appPath = payload.TryGetProperty("appPath", out var pathElement) ? pathElement.GetString() : null;
+                    var appDisplay = payload.TryGetProperty("appDisplay", out var displayElement) ? displayElement.GetString() : null;
+                    var fileName = string.IsNullOrWhiteSpace(appPath) ? processName + ".exe" : Path.GetFileName(appPath);
+                    await _firstRun.ObserveAsync(appPath, fileName, appDisplay, cancellationToken).ConfigureAwait(false);
+                }
+                break;
+            case TrayMessageKind.user_installs:
+                // #1722 review point 1: the child's own registry, read in their session and decided here,
+                // because this host's HKCU belongs to the service account. A snapshot may arrive in parts;
+                // it is applied only once the assembler has every part of one transfer.
+                if (_installs is not null)
+                {
+                    var inventory = message.Payload!.Value;
+                    var apps = inventory.TryGetProperty("apps", out var appsElement) && appsElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                        ? appsElement.EnumerateArray()
+                            .Select(entry => new InstalledApp(
+                                entry.TryGetProperty("id", out var idElement) ? idElement.GetString() ?? string.Empty : string.Empty,
+                                entry.TryGetProperty("label", out var labelElement) ? labelElement.GetString() ?? string.Empty : string.Empty,
+                                entry.TryGetProperty("exe", out var exeElement) ? exeElement.GetString() : null))
+                            .ToList()
+                        : new List<InstalledApp>();
+                    var session = inventory.TryGetProperty("session", out var sessionElement) ? sessionElement.GetInt32() : 0;
+                    var at = inventory.TryGetProperty("at", out var atElement) &&
+                             DateTimeOffset.TryParse(atElement.GetString(), out var parsedAt)
+                        ? parsedAt
+                        : DateTimeOffset.UtcNow;
+                    var transferId = inventory.TryGetProperty("transferId", out var transferElement) ? transferElement.GetString() : null;
+                    var part = inventory.TryGetProperty("part", out var partElement) ? partElement.GetInt32() : 0;
+                    var parts = inventory.TryGetProperty("parts", out var partsElement) ? partsElement.GetInt32() : 0;
+                    var complete = AssemblerFor(sessionId).Add(transferId, part, parts, session, at, apps);
+                    if (complete is not null)
+                    {
+                        // A validated, complete transfer is a complete read by construction: the tray sends
+                        // a partial read as nothing at all rather than as a shorter list.
+                        await _installs.ObserveUserInventoryAsync(complete.Apps, complete.Session, userSid, complete.At, complete: true, string.Empty, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
                 break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
+                var now = _clock();                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
                 {
                     _log.LogInformation("SOS ignored inside the per-device 60-second window");
                     return new TrayMessage(TrayMessageKind.sos_result,
@@ -268,7 +344,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         private readonly InteractiveSession _session;
         private readonly ITrayServer _server;
-        private readonly Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
+        private readonly Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
@@ -285,7 +361,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
-            Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
+            Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
             DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
         {
             _session = session;
@@ -372,7 +448,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                if (await _handle(_session.SessionId, _session.UserSid, message, cancellationToken) is { } response)
                     Enqueue(response);
             }
         }

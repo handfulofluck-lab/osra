@@ -17,6 +17,20 @@ public static class DesktopRuntime
         services.AddSingleton<DesktopCapabilitiesStore>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
+        // #1066 part C: first-use decisions run beside the tray server, because the samples arrive there.
+        // The foreground read happens in the user session (`AddTray`), never in this host.
+        services.AddSingleton(provider => new AppFirstRunReporter(
+            provider.GetRequiredService<LocalRuleStore>(),
+            provider.GetRequiredService<ApiClient>(),
+            provider.GetRequiredService<AgentConfig>()));
+        // #1066 part C: the install decision is shared, because two pictures feed it — the machine
+        // registry read here, and the child's own HKCU inventory the tray sends over the pipe.
+        services.AddSingleton<IInstalledAppSource>(_ => new RegistryInstalledApps(InstallHives.Machine));
+        services.AddSingleton(provider => new AppInstallReporter(
+            provider.GetRequiredService<IInstalledAppSource>(),
+            provider.GetRequiredService<LocalRuleStore>(),
+            provider.GetRequiredService<ApiClient>(),
+            provider.GetRequiredService<AgentConfig>()));
         services.AddSingleton<TrayServerWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayServerWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayServerWorker>());
@@ -57,6 +71,11 @@ public static class DesktopRuntime
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
         services.AddHostedService<TelemetryUploader>();
+        // #1066 part C: diff the installed inventory on a timer and tell the parent about new apps.
+        services.AddHostedService<AppInstallMonitor>();
+        // #1066 part C: the foreground watcher for "first use", a separate service so its path
+        // resolution cannot couple to the enforcement loop.
+
         return services;
     }
 
@@ -77,6 +96,12 @@ public static class DesktopRuntime
         services.AddSingleton<ITrayClient, TrayPipeClient>();
         services.AddSingleton<TrayPipeClientWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
+        // #1066 part C: the child's own registry inventory, read here where HKCU is their hive.
+        services.AddSingleton<IInstalledAppSource>(_ => new RegistryInstalledApps(InstallHives.User));
+        services.AddHostedService(provider => new UserInstallSender(
+            provider.GetRequiredService<ITrayCommandSink>(),
+            provider.GetRequiredService<ILogger<UserInstallSender>>(),
+            provider.GetRequiredService<IInstalledAppSource>()));
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();
