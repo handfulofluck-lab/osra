@@ -9,6 +9,7 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanItemResultDto
+import com.familyshield.agent.social.NotificationCapturePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,6 +34,106 @@ import org.mockito.Mockito
  * The worker race waits beyond the original delay so a second scheduled POST cannot pass unnoticed.
  */
 class SocialScanQueueFlushTest {
+    @Test
+    fun `screen and notification copies match in both orders and in both preview formats`() = runBlocking {
+        // Mutant: canonicalizing only the stored entity leaves raw and formatted hashes unequal.
+        val raw = "Contact person@example.test at 123456789012"
+        val safe = "Contact [email] at [phone]"
+        val now = System.currentTimeMillis()
+        for (style in listOf(false, true)) {
+            val snapshot = NotificationCapturePolicy.Snapshot(
+                packageId = "com.whatsapp", key = "fixture", title = "Sample", postedAtMs = now,
+                text = if (style) null else raw,
+                messages = if (style) listOf(raw) else emptyList(),
+                messageTimesMs = if (style) listOf(now) else emptyList(),
+            )
+            val capture = NotificationCapturePolicy.capturesFor(
+                snapshot, NotificationCapturePolicy.BurstTracker(),
+            ) { _, _ -> true }.single()
+            for (screenFirst in listOf(true, false)) {
+                val dao = FakePendingScanDao()
+                val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+                val queue = queue(dao, posts)
+                for (screen in listOf(screenFirst, !screenFirst)) {
+                    assertTrue(queue.enqueueDurable(
+                        capture.appKey, capture.contact, if (screen) safe else capture.text, nowMs = now,
+                        source = if (screen) "screen" else "notification",
+                        occurrenceId = if (screen) "fixture:screen" else NotificationCapturePolicy.occurrenceIdOf(capture),
+                    ))
+                }
+                assertEquals(listOf(safe), dao.rows().map { it.text })
+                queue.flush()
+                assertEquals(listOf(safe), posts.single().items.map { it.text })
+            }
+        }
+    }
+
+    @Test
+    fun `separate notification occurrences keep their identities after body formatting`() = runBlocking {
+        // Mutants: passing the original body to storage fails the first check.
+        // Merging by formatted text alone loses the second distinct occurrence.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        val safe = "Send your code to [email] [num]"
+        val now = System.currentTimeMillis()
+        suspend fun add(text: String, id: String) {
+            assertTrue(queue.enqueueDurable("whatsapp", null, text, nowMs = now, source = "notification", occurrenceId = id))
+        }
+        add("Send your code to person@example.test 45678", "test:111")
+        assertEquals(safe, dao.rows().single().text)
+        add("Send your code to person@example.test 45678", "test:111")
+        add("Send your code to other@example.test 98765", "test:222")
+        assertEquals(listOf(safe, safe), dao.rows().map { it.text })
+        queue.flush()
+        assertEquals(listOf(safe, safe), posts.single().items.map { it.text })
+    }
+
+    @Test
+    fun `notification fallback and retry use the same body policy`() = runBlocking {
+        // Mutant: formatting only at insert misses a row read back after a restart.
+        val dao = FakePendingScanDao(initialRows = listOf(
+            scan().copy(text = "Contact person@example.test 45678", attempts = 1),
+        ))
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        assertTrue(queue.enqueueDurable("whatsapp", null, "Second 12345", source = "notification", occurrenceId = "test:fallback:333"))
+        queue.flush()
+        assertEquals(listOf("Contact [email] [num]", "Second [num]"), posts.single().items.map { it.text })
+        assertTrue(dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `legacy screen and SMS retries mask decimal digits across scripts before upload`() = runBlocking {
+        // Mutant: gating retry formatting on notification source leaks both old bodies.
+        val dao = FakePendingScanDao(initialRows = listOf(
+            scan().copy(id = 1L, source = "screen", text = "رمز التحقق ٩٢٣٤٣", attempts = 1),
+            scan().copy(id = 2L, app = "sms", source = "sms", text = "Call ۲۰۲-۵۵۵-۰۱۲۳", attempts = 1),
+        ))
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        queue(dao, posts).flush()
+        val items = posts.single().items
+        assertEquals(listOf("screen", "sms"), items.map { it.source })
+        assertEquals(listOf("رمز التحقق [num]", "Call [phone]"), items.map { it.text })
+        assertTrue(dao.rows().isEmpty())
+    }
+
+    @Test
+    fun `every admitted source uses the same format before storage`() = runBlocking {
+        // Mutant: masking only at upload leaves the local queue unprotected.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+        for (source in listOf("screen", "sms")) {
+            val app = if (source == "sms") "sms" else "whatsapp"
+            assertTrue(queue.enqueueDurable(app, null, "Send ٩٢٣٤٣ to [email]", source = source, occurrenceId = "$source:101"))
+        }
+        val expected = listOf("Send [num] to [email]", "Send [num] to [email]")
+        assertEquals(expected, dao.rows().map { it.text })
+        queue.flush()
+        assertEquals(expected, posts.single().items.map { it.text })
+    }
+
     @Test
     fun `delayed enqueue uploads and deletes the durable row`() = runBlocking {
         val dao = FakePendingScanDao()
