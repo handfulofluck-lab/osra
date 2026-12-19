@@ -2,6 +2,7 @@ package com.familyshield.agent.setup
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -462,6 +463,51 @@ class FirstRunOrderPolicyTest {
             val arLine = arStrings.lineSequence().firstOrNull { it.contains("name=\"$key\"") }.orEmpty()
             assertFalse("AR string $key must not contain Latin OSRA: $arLine", arLine.contains("OSRA"))
         }
+    }
+
+    /**
+     * #1856 / #1882 (#1793#7696916686): with `in_app_search` defaulting ON for new child profiles
+     * while existing profiles stay OFF unless turned on, C-05's search transparency subtitle must
+     * describe the active state across all seven locales rather than implying the parent manually
+     * turned it on.
+     *
+     * Mutant: reverting any of the seven locale entries to its prior opt-in-action wording
+     * (e.g., EN "if your parent turns it on" or AR "إذا فعّل أهلك ذلك") fails this test.
+     */
+    @Test
+    fun c05SearchesSubtitleMatchesDefaultOnAcrossAllSevenLocales() {
+        val root = findAppSrcRoot()
+        val forbiddenOldWording = mapOf(
+            "values" to "if your parent turns it on",
+            "values-ar" to "إذا فعّل أهلك ذلك",
+            "values-fr" to "si votre parent l’active",
+            "values-in" to "jika diaktifkan orang tuamu",
+            "values-ms" to "jika dihidupkan oleh ibu bapa anda",
+            "values-tr" to "ebeveynin açarsa",
+            "values-ur" to "اگر آپ کے والدین آن کریں",
+        )
+        val tagRegex = Regex("""<string name="c05_checks_searches_subtitle">([^<]+)</string>""")
+        val values = mutableMapOf<String, String>()
+        for ((dir, forbidden) in forbiddenOldWording) {
+            val file = File(root, "res/$dir/strings.xml")
+            val match = tagRegex.find(file.readText())
+            assertNotNull("$dir/strings.xml missing c05_checks_searches_subtitle", match)
+            val text = match!!.groupValues[1]
+            assertFalse(
+                "$dir c05_checks_searches_subtitle regressed to opt-in-action wording: $text",
+                text.contains(forbidden),
+            )
+            values[dir] = text
+        }
+        assertEquals(
+            "In browsers, and in other apps if your parent has it on. Never maps, banking, health or helplines.",
+            values["values"],
+        )
+        assertEquals(
+            "في المتصفحات، وفي التطبيقات الأخرى إذا كان ذلك مفعّلًا لدى أهلك. لا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.",
+            values["values-ar"],
+        )
+        assertFalse("AR string must not contain Latin OSRA", values["values-ar"]!!.contains("OSRA"))
     }
 
     private fun findAppSrcRoot(): File {

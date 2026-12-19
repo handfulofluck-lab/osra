@@ -135,7 +135,7 @@
     <string name="c05_checks_messages_title">Risky messages only</string>
     <string name="c05_checks_messages_subtitle">Parents only see messages that look risky</string>
     <string name="c05_checks_searches_title">Searches</string>
-    <string name="c05_checks_searches_subtitle">In browsers, and in other apps if your parent turns it on. Never maps, banking, health or helplines.</string>
+    <string name="c05_checks_searches_subtitle">In browsers, and in other apps if your parent has it on. Never maps, banking, health or helplines.</string>
     <string name="c05_roadmap_heading">Next</string>
     <string name="c05_roadmap_step_1">1 · Allow a few things, one at a time. Each one says why.</string>
     <string name="c05_roadmap_step_2">2 · Connect your phone with your parent\'s code.</string>
