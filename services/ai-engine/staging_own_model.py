@@ -27,6 +27,7 @@ ENDPOINTS = {
     "v9b": "osra-staging-own-v9b",
     "v11": "osra-staging-own-v11",
     "v11b": "osra-staging-own-v11b",
+    "r14b": "osra-staging-own-r14b",
 }
 MODEL_NAMES_TO_TAG = {f"osra-own-{tag}": tag for tag in ENDPOINTS}
 LANGUAGES = {"v9": {"en", "id", "ms", "tr", "ur"}, "v9b": {"ar", "fr"}}

@@ -61,7 +61,7 @@ MANIFEST_FILES: tuple[str, ...] = (
     "special_tokens_map.json",
 )
 
-SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b")
+SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b", "r14b")
 
 DEFAULT_SERVING_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v9-v9b.json"
 # Canonical LF SHA-256 of serving-v9-v9b.json (Windows CRLF copy on PC is 12cccbf4e1700d82...).
