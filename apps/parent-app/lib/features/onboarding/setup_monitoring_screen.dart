@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +43,36 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   bool _preInventoryRulesApplied = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
+  String? _generationChildId;
+  bool _hasGenerationChild = false;
+  int _childGeneration = 0;
+
+  void _syncChildGeneration(String? childId) {
+    if (_hasGenerationChild && _generationChildId == childId) return;
+    final changedVisit = _hasGenerationChild;
+    _hasGenerationChild = true;
+    _generationChildId = childId;
+    _childGeneration++;
+    if (!changedVisit) return;
+    _saving = false;
+    final generation = _childGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && generation == _childGeneration) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
+    });
+  }
+
+  bool _isCurrentSave(String childId, int generation) {
+    return mounted &&
+        generation == _childGeneration &&
+        _resolveChildId(watch: false) == childId;
+  }
+
+  void _retryFinish(String childId, int generation) {
+    if (_saving || !_isCurrentSave(childId, generation)) return;
+    _finish();
+  }
 
   bool _hasInventory(InstalledAppsReport report) =>
       report.reportedAt != null || report.apps.isNotEmpty;
@@ -105,24 +136,36 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       return;
     }
     if (_xChoiceInitialized) return;
+    if (ruleSet.socialMonitoringOrigin == 'seeded') return;
+    if (ruleSet.socialMonitoringOrigin == 'submitted' ||
+        ruleSet.socialMonitoringOrigin == 'unknown') {
+      for (final app in kSocialApps) {
+        if (_userTouched.contains(app.appKey)) continue;
+        if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
+          _selected.add(app.appKey);
+        } else {
+          _selected.remove(app.appKey);
+        }
+      }
+      _xChoiceInitialized = true;
+      return;
+    }
     if (!ruleSet.socialMonitoring.containsKey('twitter') &&
         !ruleSet.socialMonitoring.containsKey('x')) {
       return;
     }
-    // #1142: the uniform server default is not an explicit parental X choice. Preserve
-    // decision 14 A's installed-app preselection instead of enabling an uninstalled app.
-    // #1470: "uniform" is not "every stored value is true" on its own — a sparse `{twitter: true}` is a
-    // real explicit choice. It must be all-true AND cover a complete catalog: today's 14 keys, or the
-    // 13-key map written before Facebook Lite existed (Kimi's verification of #1474).
-    final storedKeys = ruleSet.socialMonitoring.keys.toSet();
-    final catalogKeys = kSocialApps.map((app) => app.appKey).toSet();
-    final legacyKeys = catalogKeys.difference({'facebook_lite'});
-    final allTrue = ruleSet.socialMonitoring.values.every((value) => value);
-    final coversCatalog = storedKeys.containsAll(catalogKeys);
-    final coversLegacy = storedKeys.containsAll(legacyKeys) && !storedKeys.contains('facebook_lite');
-    final isUniformDefault = allTrue && (coversCatalog || coversLegacy);
-    if (isUniformDefault && !installedSocialAppsByKey(report).containsKey('twitter')) {
-      return;
+    if (ruleSet.socialMonitoringOrigin == null) {
+      // Older API compatibility: retain the previous map-shape heuristic only when provenance is absent.
+      final storedKeys = ruleSet.socialMonitoring.keys.toSet();
+      final catalogKeys = kSocialApps.map((app) => app.appKey).toSet();
+      final legacyKeys = catalogKeys.difference({'facebook_lite'});
+      final allTrue = ruleSet.socialMonitoring.values.every((value) => value);
+      final coversCatalog = storedKeys.containsAll(catalogKeys);
+      final coversLegacy = storedKeys.containsAll(legacyKeys) && !storedKeys.contains('facebook_lite');
+      final isUniformDefault = allTrue && (coversCatalog || coversLegacy);
+      if (isUniformDefault && !installedSocialAppsByKey(report).containsKey('twitter')) {
+        return;
+      }
     }
     _xChoiceInitialized = true;
     if (_userTouched.contains('twitter')) return;
@@ -377,6 +420,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       GoRouter.maybeOf(context)?.go('/setup/done');
       return;
     }
+    final generation = _childGeneration;
     // F1 (#1591): never PATCH an uninitialized empty selection while inventory is loading or errored.
     if (!_selectionInitialized || _initializedForChildId != childId) return;
     // #1856 / #1882 (#1882#7700893926): never finish before fresh rules for this child have loaded
@@ -384,6 +428,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     if (!_hasFreshRulesForChild(childId, ref.read(rulesProvider(childId)))) {
       return;
     }
+    final selectionVersion = socialMonitoringSelectionVersion(
+      ref.read(rulesProvider(childId)).requireValue,
+    );
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -396,21 +443,36 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         'socialMonitoring': {
           for (final a in kSocialApps) a.appKey: _selected.contains(a.appKey)
         },
+        if (selectionVersion != null) 'expectedRulesVersion': selectionVersion,
+        if (selectionVersion != null) 'socialMonitoringSelection': true,
       });
+      if (!_isCurrentSave(childId, generation)) return;
       ref.invalidate(rulesProvider(childId));
       ref.invalidate(familyProvider);
       ref.read(onboardingProvider.notifier).monitoringFinished();
-      if (mounted) GoRouter.maybeOf(context)?.go('/setup/done');
+      GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.saveFailed),
-          onRetry: _finish,
-        );
+      if (!_isCurrentSave(childId, generation)) return;
+      if (e is DioException && e.response?.statusCode == 409) {
+        _preInventoryRulesApplied = false;
+        _xChoiceInitialized = false;
+        ref.invalidate(rulesProvider(childId));
+        try {
+          await ref.read(rulesProvider(childId).future);
+        } catch (_) {
+          // The recoverable error view keeps Continue disabled until a later reload succeeds.
+        }
+        if (!_isCurrentSave(childId, generation)) return;
       }
+      showErrorSnackBar(
+        context,
+        saveErrorText(l10n, e),
+        onRetry: () => _retryFinish(childId, generation),
+      );
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (_isCurrentSave(childId, generation)) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -423,6 +485,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final childId = _resolveChildId(watch: true);
+    _syncChildGeneration(childId);
     final inventory =
         childId == null ? null : ref.watch(installedAppsProvider(childId));
     final rules = childId == null ? null : ref.watch(rulesProvider(childId));
