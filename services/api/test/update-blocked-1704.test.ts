@@ -175,6 +175,56 @@ describe("#1704 POST /v1/alerts/internal update_blocked", () => {
     });
     expect(alert.dedupeKey).toBe(updateDeclinedDedupeKey("dev-1", 1788));
   });
+
+  it("#1833 keeps a device-signed system refusal separate from an older decline for the same build", async () => {
+    const deviceSecret = "fixture-device-signing-key";
+    const declined = {
+      id: "older-decline",
+      deviceId: "dev-1",
+      category: "update_declined",
+      dedupeKey: updateDeclinedDedupeKey("dev-1", 1963),
+      metadata: { type: "update_declined", bodyKey: "alertBodyUpdateDeclined" },
+    };
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      internalSecret: deviceSecret,
+      revokedAt: null,
+    });
+    prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
+      where.dedupeKey === declined.dedupeKey ? declined : null);
+    prismaMock.alert.create.mockImplementation(async ({ data }) => ({
+      id: "system-refusal",
+      ...data,
+    }));
+
+    const raw = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "update_declined",
+      title: "OSRA update needed",
+      body: "The phone could not install the update automatically.",
+      metadata: { type: "update_blocked", targetBuild: "1963", reason: "system_blocked" },
+      dedupeKey: "dev-1|update_blocked|1963",
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: { "content-type": "application/json", "x-device-id": "dev-1", ...signV2(deviceSecret, raw) },
+      payload: raw,
+    });
+
+    // Mutant: canonicalize the blocked subtype through the declined branch. It reuses the old row.
+    expect(response.statusCode).toBe(201);
+    expect(response.json().alert).toMatchObject({
+      id: "system-refusal",
+      title: "OSRA update needed on Zayd's phone",
+      body: "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
+      dedupeKey: updateBlockedDedupeKey("dev-1", 1963),
+      metadata: { type: "update_blocked", bodyKey: "alertBodyUpdateBlocked", reason: "system_blocked", targetBuild: 1963 },
+    });
+  });
 });
 
 describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
