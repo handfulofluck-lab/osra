@@ -1,0 +1,1 @@
+- **Android AQ01 SOS-over-Lock emulator regression test (`#1852`, `#741`):** added standalone `SosOverLockEscapeInstrumentedTest#aq01_sosOpensOverActiveLockWithoutClearingLockState` on `main` (verifying `#1854` on hosted API 34 KVM with 5 consecutive passes, zero production code changes).
