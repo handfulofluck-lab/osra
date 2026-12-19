@@ -155,6 +155,13 @@ export default {
     safe: { h2: "Only download OSRA from here", text: "Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you." },
   },
 
+  install: {
+    title: "Install OSRA Kids",
+    description: "Find the official OSRA Kids installation link for your child’s phone.",
+    unavailable: "Android and iPhone download links will appear here when OSRA Kids is available for your device.",
+    beta: "Get beta access",
+  },
+
   guide: {
     title: "OSRA guide",
     description: "How to set up OSRA: install the apps, pair your child's devices, set rules, and use location, alerts and SOS.",

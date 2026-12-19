@@ -48,6 +48,8 @@ jobs:
           test ! -e _site/android
           # The Arabic marketing pages are signed by the Arabic Language Bureau (#670) and published with the rest.
           test -f _site/ar/index.html
+          test -f _site/install/index.html
+          test -f _site/ar/install/index.html
           test -f _site/privacy/index.html
           test -f _site/delete-account/index.html
           printf 'osratech.com\n' > _site/CNAME
