@@ -19,6 +19,19 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
 
+For #1879, AB01 launcher and Recents, AB05, AR02, AS01 and AS11 Block assertion failures include a lifecycle trace. On a local
+emulator, use `adb logcat -s OsraCoverTrace:I` for successful controls too. Times are
+milliseconds from the start of the observation. A null resume means no matching callback
+was observed during that interval. A resume does not prove title visibility. The trace records
+whether the matching activity was finishing at first resume and last pause. AB01 and AB05
+record the Recents selection method when used. AS11 starts the target directly. Foreground
+sampling and the AB01/AB05 policy check run only after failure. `stillBlocked` reports whether
+the rule still returns BLOCK at sampling time. A null sample means unavailable. A sample cannot establish which
+task opened earlier or why an activity finished.
+`CoverTraceInstrumentedTest` checks that failures retain their cause without retries,
+even if the foreground sample throws.
+The diagnostic control does not replace any required escape row.
+
 For persistent visible-chat continuity (#1800, ADR-0064), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
 
 ```bash
