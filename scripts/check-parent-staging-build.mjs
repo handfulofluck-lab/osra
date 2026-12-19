@@ -33,6 +33,10 @@ function contractErrors(workflow, script) {
   const active = uncommented(script);
   require(active.includes("flutter build apk --release"), "missing_apk_build");
   require(active.includes("google_app_id") && active.includes("project_id") && active.includes("VALUES_XML"), "missing_google_services_assertion");
+  require(
+    active.includes('com\\.google\\.android\\.geo\\.API_KEY') && active.includes('"dump", "xmltree"'),
+    "missing_packaged_maps_assertion",
+  );
   require(active.includes("android.permission.POST_NOTIFICATIONS"), "missing_post_notifications_assertion");
   require(active.includes("android.permission.INTERNET"), "missing_internet_assertion");
   require(active.includes("package: name='com.osratech.parent' versionCode="), "missing_package_version_assertion");
@@ -79,6 +83,7 @@ fi
 rm -f "$VALUES_XML"
 flutter build apk --release
 google_app_id project_id VALUES_XML
+com\\.google\\.android\\.geo\\.API_KEY "dump", "xmltree"
 android.permission.POST_NOTIFICATIONS
 android.permission.INTERNET
 package: name='com.osratech.parent' versionCode=
@@ -96,6 +101,7 @@ const cases = [
   ["commented-out invocation", uncommented(validWorkflow).replace(/^/gm, "# "), validScript, "missing_ci_invocation"],
   ["public APK artifact", `${validWorkflow}\n- name: upload\n  uses: actions/upload-artifact@v4\n  with:\n    path: build/app/outputs/flutter-apk/*.apk`, validScript, "public_apk_artifact"],
   ["missing Google Services assertion", validWorkflow, validScript.replace("google_app_id", ""), "missing_google_services_assertion"],
+  ["missing packaged Maps assertion", validWorkflow, validScript.replace('"dump", "xmltree"', ""), "missing_packaged_maps_assertion"],
   ["missing notification assertion", validWorkflow, validScript.replace("android.permission.POST_NOTIFICATIONS", ""), "missing_post_notifications_assertion"],
   ["missing INTERNET assertion", validWorkflow, validScript.replace("android.permission.INTERNET", ""), "missing_internet_assertion"],
   ["missing package/version assertion", validWorkflow, validScript.replace("package: name='com.osratech.parent' versionCode=", ""), "missing_package_version_assertion"],
