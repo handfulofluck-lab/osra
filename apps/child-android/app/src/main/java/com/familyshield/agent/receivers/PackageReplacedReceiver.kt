@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  * // NOTE: Android exposes no way to distinguish an update from a sideloaded reinstall here
  * (both come through as ACTION_MY_PACKAGE_REPLACED), so the alert says "reinstalled/updated".
  */
-class PackageReplacedReceiver : BroadcastReceiver() {
+open class PackageReplacedReceiver : BroadcastReceiver() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -57,7 +57,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     }
 
     /** Posts the tamper alert when the device is paired; errors are logged, never thrown. */
-    private suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
+    protected open suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
         if (!settings.isPaired()) return
         // osra-security#8 F6: only when our own package really was replaced just now, not on a sent intent.
         val nowMs = System.currentTimeMillis()
@@ -91,7 +91,10 @@ class PackageReplacedReceiver : BroadcastReceiver() {
                 ),
             )
         }
+        onGenuinePackageReplaced(context, settings)
     }
+
+    protected open suspend fun onGenuinePackageReplaced(context: Context, settings: AgentSettings) = Unit
 
     @Suppress("DEPRECATION") // flag-based getPackageInfo is deprecated at 33 but valid ≥26
     private fun ownFacts(context: Context): BroadcastGate.PackageFacts? = runCatching {

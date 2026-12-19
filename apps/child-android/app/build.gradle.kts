@@ -429,6 +429,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
     // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
     // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.

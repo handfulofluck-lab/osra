@@ -19,34 +19,65 @@ import java.time.Instant
 import java.util.Base64
 
 class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result = synchronized(updateLock) {
-        val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
-            EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-                .agentSettings().usesStagingTestUpdateChannel()
-        val config = FullUpdateConfig.forBuild(useStagingTestChannel) ?: return@synchronized Result.success()
+    override fun doWork(): Result {
         try {
-            checkAndUpdate(config)
-            Result.success()
-        } catch (error: UpdateTransportRefusal) {
-            refuse(error.reason)
-            Result.success()
-        } catch (_: IOException) {
-            if (runAttemptCount < 2) Result.retry() else Result.success()
-        } catch (_: SecurityException) {
-            Log.w(TAG, "update_install_permission_unavailable")
-            Result.success()
+            if (FullUpdateConfig.channelForBuild() == null) return Result.success()
+            return synchronized(updateLock) {
+                val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
+                    entry.agentSettings().usesStagingTestUpdateChannel()
+                val channel = FullUpdateConfig.channelForBuild(useStagingTestChannel)
+                    ?: return@synchronized Result.success()
+                val state = FullUpdateState(applicationContext)
+                val previous = state.updateReport()
+                val checkStartedAt = System.currentTimeMillis()
+                val outcome = try {
+                    val config = FullUpdateConfig.forBuild(useStagingTestChannel)
+                    if (config == null) UpdateCheckOutcome("failed", "other") else checkAndUpdate(config)
+                } catch (error: UpdateTransportRefusal) {
+                    refuse(error.reason)
+                } catch (error: UpdateStageIOException) {
+                    UpdateCheckOutcome("failed", error.failureCode, retry = error.failureCode == "network" && runAttemptCount < 2)
+                } catch (_: IOException) {
+                    UpdateCheckOutcome("failed", "network", retry = runAttemptCount < 2)
+                } catch (_: SecurityException) {
+                    Log.w(TAG, "update_install_permission_unavailable")
+                    UpdateCheckOutcome("failed", "install_denied")
+                }
+                val checkedAt = System.currentTimeMillis()
+                val record = state.recordCheckResult(
+                    channel = channel,
+                    checkedAtMs = checkedAt,
+                    result = outcome.result,
+                    failureCode = outcome.failureCode,
+                    onlyIfPreviousBeforeMs = checkStartedAt.takeIf { outcome.result == "downloaded" },
+                )
+                when (record) {
+                    UpdateRecordResult.WRITTEN -> {
+                        val next = state.updateReport() ?: return@synchronized Result.failure()
+                        if (UpdateReportPolicy.shouldReportImmediately(previous, next)) {
+                            kotlinx.coroutines.runBlocking { entry.usageReporter().reportCapabilitiesIfChanged() }
+                        }
+                    }
+                    UpdateRecordResult.FAILED -> {
+                        return@synchronized if (runAttemptCount < 2) Result.retry() else Result.failure()
+                    }
+                    UpdateRecordResult.SKIPPED -> Unit
+                }
+                if (outcome.retry) Result.retry() else Result.success()
+            }
         } finally {
             com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 
-    private fun checkAndUpdate(config: FullUpdateConfig) {
+    internal fun checkAndUpdate(config: FullUpdateConfig): UpdateCheckOutcome {
         FullUpdater.cleanupInstalledRetainedApk(applicationContext, BuildConfig.VERSION_CODE.toLong())
         val transport = FullUpdateTransport(config.endpoints)
         val store = FullUpdateState(applicationContext)
         val bytes = transport.read(config.endpoints.manifestUrl, FullUpdatePolicy.MAX_MANIFEST_BYTES.toLong()) {
             readBounded(it, FullUpdatePolicy.MAX_MANIFEST_BYTES)
-        } ?: return
+        } ?: return refuse(UpdateRefusal.BAD_MANIFEST)
         val signature = transport.read(config.endpoints.signatureUrl, SIGNATURE_BYTES.toLong()) {
             try {
                 Base64.getDecoder().decode(readBounded(it, SIGNATURE_BYTES).decodeToString().trim())
@@ -64,11 +95,15 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         val result = policy.verifyManifest(bytes, signature, store.checkpoint())
         val manifest = result.manifest ?: return refuse(requireNotNull(result.refusal))
         // Do not proceed if the anti-rollback state could not be made durable.
-        if (!store.accept(manifest)) throw IOException("Could not save the update checkpoint")
+        if (!store.accept(manifest)) throw UpdateStageIOException("storage")
         val now = System.currentTimeMillis()
-        if (!applicationContext.packageManager.canRequestPackageInstalls()) {
+        val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
+        if (!canInstall) {
             store.recordPermissionMissing(manifest.versionCode)
-            if (!store.mayShowPermissionNotice(manifest.versionCode, now)) return
+            if (!store.mayShowPermissionNotice(manifest.versionCode, now)) {
+                val previous = store.updateReport()
+                return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
+            }
             val settings = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.fromParts("package", applicationContext.packageName, null),
@@ -76,11 +111,14 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
             if (FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)) {
                 store.permissionNoticePosted(manifest.versionCode, now)
             }
-            return
+            return UpdateCheckOutcome("prompted")
         }
 
         val updater = FullUpdater(applicationContext, policy)
-        if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store, now))) return
+        if (!store.mayInstall(manifest.versionCode, now, updater.hasOutstandingSession(store, now))) {
+            val previous = store.updateReport()
+            return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
+        }
         val pairingKey = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .agentSettings().enrollmentKeySync()
@@ -94,22 +132,43 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
                 targetVersion = manifest.versionCode,
             )
         ) {
-            return
+            val previous = store.updateReport()
+            return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
         }
         val retained = updater.findVerifiedRetained(manifest)
-        val refusal = if (retained != null) {
+        var refusal: UpdateRefusal? = null
+        val transfer = if (retained != null) {
             Log.i(TAG, "update_retry_retained")
-            updater.writeSession(retained, manifest)
+            refusal = updater.writeSession(retained, manifest)
+            true
         } else {
-            transport.read(manifest.url, manifest.size) { body -> updater.stage(body, manifest) }
+            try {
+                transport.read(manifest.url, manifest.size) { body ->
+                    refusal = updater.stage(body, manifest)
+                    refusal == null
+                }
+            } catch (error: UpdateStageIOException) {
+                throw error
+            } catch (error: UpdateTransportRefusal) {
+                throw error
+            } catch (_: IOException) {
+                throw UpdateStageIOException("download")
+            }
         }
-        if (refusal != null) refuse(refusal)
+        if (refusal != null) return refuse(requireNotNull(refusal))
+        if (transfer != true) return UpdateCheckOutcome("failed", "download")
+        return UpdateCheckOutcome("downloaded")
     }
 
-    private fun refuse(reason: UpdateRefusal) {
+    private fun refuse(reason: UpdateRefusal): UpdateCheckOutcome {
         val event = if (reason == UpdateRefusal.STALE_MANIFEST) "update_stale" else "update_refused:${reason.name.lowercase()}"
         Log.i(TAG, event)
         if (reason == UpdateRefusal.STALE_MANIFEST) FullUpdateState(applicationContext).stale()
+        return if (reason == UpdateRefusal.NOT_NEWER) {
+            UpdateCheckOutcome("up_to_date")
+        } else {
+            UpdateCheckOutcome("failed", UpdateReportPolicy.refusalCode(reason))
+        }
     }
 
     private fun readBounded(input: InputStream, max: Int): ByteArray {
@@ -129,6 +188,12 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         private val updateLock = Any()
     }
 }
+
+internal data class UpdateCheckOutcome(val result: String, val failureCode: String? = null, val retry: Boolean = false)
+
+internal class UpdateStageIOException(val failureCode: String) : IOException()
+
+internal enum class UpdateRecordResult { WRITTEN, SKIPPED, FAILED }
 
 internal class FullUpdateState(context: Context) {
     private val prefs = context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)
@@ -270,6 +335,50 @@ internal class FullUpdateState(context: Context) {
             .commit()
     }
 
+    fun updateReport(): UpdateProgressReport? = synchronized(reportLock) {
+        readUpdateReport(prefs.all)
+    }
+
+    private fun readUpdateReport(values: Map<String?, *>): UpdateProgressReport? {
+        val channel = values["update_channel"] as? String ?: return null
+        val lastCheckAt = values["update_last_check_at"] as? String ?: return null
+        val lastResult = values["update_last_result"] as? String ?: return null
+        return UpdateProgressReport(
+            channel = channel,
+            lastCheckAt = lastCheckAt,
+            lastResult = lastResult,
+            failureCode = values["update_failure_code"] as? String,
+        )
+    }
+
+    fun recordCheckResult(
+        channel: String,
+        checkedAtMs: Long,
+        result: String,
+        failureCode: String? = null,
+        onlyIfPreviousBeforeMs: Long? = null,
+    ): UpdateRecordResult = synchronized(reportLock) {
+        require(channel in UpdateReportPolicy.CHANNELS)
+        require(result in UpdateReportPolicy.RESULTS)
+        require(if (result == "failed") failureCode in UpdateReportPolicy.FAILURE_CODES else failureCode == null)
+        if (onlyIfPreviousBeforeMs != null) {
+            val previous = readUpdateReport(prefs.all)
+            val previousMs = previous?.let {
+                runCatching { Instant.parse(it.lastCheckAt).toEpochMilli() }.getOrNull()
+            }
+            if (previousMs != null && previousMs >= onlyIfPreviousBeforeMs) {
+                return UpdateRecordResult.SKIPPED
+            }
+        }
+        val committed = prefs.edit()
+            .putString("update_channel", channel)
+            .putString("update_last_check_at", UpdateReportPolicy.checkedAt(checkedAtMs))
+            .putString("update_last_result", result)
+            .putString("update_failure_code", failureCode)
+            .commit()
+        if (committed) UpdateRecordResult.WRITTEN else UpdateRecordResult.FAILED
+    }
+
     fun isStale(): Boolean = prefs.getBoolean("stale", false)
 
     fun stale() {
@@ -395,6 +504,7 @@ internal class FullUpdateState(context: Context) {
         private val declinedLock = Any()
         private val blockedLock = Any()
         private val retainedLock = Any()
+        private val reportLock = Any()
         private val refusalLock = Any()
     }
 }
