@@ -17,6 +17,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -412,7 +414,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          script: python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |
