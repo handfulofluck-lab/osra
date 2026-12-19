@@ -419,6 +419,223 @@ class ShadePolicyTest {
         assertTrue(source.contains("shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }\n        shadeResyncDismiss = null"))
     }
 
+    @Test
+    fun `AL01 E06 diagnostics - first event survives a full buffer, reset isolates tests, and tokens stay allowlisted`() {
+        // Mutant M10 (#741 E06): drop firstEntry pinning in ShadePolicy.TraceBuffer -> overflowing the
+        // tail evicts the initial trigger event so the start of the shade episode is lost.
+        val buffer = ShadePolicy.TraceBuffer(maxTail = 3)
+        buffer.record(1_000L, "trigger:windowState dismissed=true")
+        buffer.record(1_135L, "lockFocusLost locked=true ringing=false")
+        buffer.record(1_250L, "pulse:STATE dismissed=false")
+        buffer.record(1_700L, "pulse:LATE dismissed=false")
+        buffer.record(2_200L, "pulse:TAIL dismissed=false")
+        buffer.record(3_000L, "pulse:FINAL dismissed=false")
+
+        val snap = buffer.snapshot()
+        assertTrue("first event must survive overflow: $snap", snap.contains("first=[1000 trigger:windowState dismissed=true]"))
+        assertTrue("dropped count must be recorded: $snap", snap.contains("dropped=2"))
+        assertTrue("tail keeps newest 3 entries: $snap", snap.contains("tail=[1700 pulse:LATE dismissed=false | 2200 pulse:TAIL dismissed=false | 3000 pulse:FINAL dismissed=false]"))
+        assertFalse("evicted middle entries are not in tail", snap.contains("1135 lockFocusLost"))
+
+        // Reset isolates the current test so the next test pins its own first event.
+        assertEquals("", buffer.reset())
+        buffer.record(5_000L, "trigger:ringEnd dismissed=false")
+        assertEquals("5000 trigger:ringEnd dismissed=false", buffer.snapshot())
+
+        // Allowlist strips newlines and unexpected punctuation so no raw system/user strings enter.
+        val sanitized = ShadePolicy.sanitizeTraceEntry("trigger:windowState\ndismissed=true;\"raw\"<>")
+        assertFalse(sanitized.contains("\n"))
+        assertFalse(sanitized.contains(";"))
+        assertFalse(sanitized.contains("\""))
+    }
+
+    @Test
+    fun `AL01 E06 diagnostics - each dismiss action runs exactly once and records trigger type and boolean result`() {
+        // Mutant M11 (#741 E06): invoke dismiss() twice (e.g. once for action and once for logging) ->
+        // calls != 1 fails immediately; omitting boolean result fails recorded entry assertion.
+        var trueCalls = 0
+        val recorded = mutableListOf<String>()
+        val r1 = ShadePolicy.runDismissAndRecord(
+            trigger = "trigger:windowState",
+            dismiss = {
+                trueCalls += 1
+                true
+            },
+            record = { recorded.add(it) },
+        )
+        assertTrue(r1)
+        assertEquals(1, trueCalls)
+        assertEquals(listOf("trigger:windowState dismissed=true"), recorded)
+
+        var falseCalls = 0
+        val r2 = ShadePolicy.runDismissAndRecord(
+            trigger = "trigger:ringEnd",
+            dismiss = {
+                falseCalls += 1
+                false
+            },
+            record = { recorded.add(it) },
+        )
+        assertFalse(r2)
+        assertEquals(1, falseCalls)
+        assertEquals("trigger:ringEnd dismissed=false", recorded.last())
+
+        // Wiring check: all three fixed dismiss sites use runDismissAndRecord with distinct trigger types,
+        // monotonic elapsedRealtime timestamps, and LockEscapeInstrumentedTest resets & logs pass/fail traces.
+        val service = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        assertEquals(3, service.split("ShadePolicy.runDismissAndRecord(").size - 1)
+        assertTrue(service.contains("trigger = \"trigger:windowState\""))
+        assertTrue(service.contains("trigger = \"trigger:ringEnd\""))
+        assertTrue(service.contains("trigger = \"pulse:\$slot\""))
+        assertTrue(service.contains("shadeTrace.record(SystemClock.elapsedRealtime(), entry)"))
+
+        val testSrc = source("apps/child-android/app/src/androidTest/java/com/familyshield/agent/escape/LockEscapeInstrumentedTest.kt")
+        assertTrue(testSrc.contains("resetShadeTraceForTest()"))
+        assertTrue(testSrc.contains("outcome = \"PASS\""))
+        assertTrue(testSrc.contains("outcome = \"FAIL\""))
+        assertTrue(testSrc.contains("AL01_E06_TRACE outcome=\$outcome openRequested=\$openRequested"))
+        assertTrue("original 8-second E06 assertion stays intact", testSrc.contains("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L"))
+    }
+
+    @Test
+    fun `AL01 E06 empty-trace synthetic control - distinguishes no service event, unbound service, and events without sleeps or extra opens`() {
+        // Mutant M13 (#1902 Codex review 7702494890): collapse blank reset output and unbound sentinel
+        // into one state or discard UiDevice.openNotification()'s boolean return -> an empty passing
+        // trace becomes indistinguishable from an unbound service or an actual collapse.
+        val buffer = ShadePolicy.TraceBuffer()
+        assertEquals("reset must start empty for the no-event synthetic control", "", buffer.reset())
+
+        fun classify(rawTrace: String): String = when {
+            rawTrace == "service not bound" -> "service_unbound"
+            rawTrace.isBlank() -> "no_service_event"
+            else -> "events"
+        }
+
+        // Synthetic control: service bound, reset called, zero service events observed after openNotification().
+        assertEquals("no_service_event", classify(buffer.snapshot()))
+        // Distinct state: service unbound sentinel.
+        assertEquals("service_unbound", classify("service not bound"))
+        // Distinct state: at least one service event observed.
+        val nonEmpty = buffer.record(1_000L, "trigger:windowState dismissed=true")
+        assertEquals("events", classify(nonEmpty))
+
+        // Verify LockEscapeInstrumentedTest keeps a single openNotification() call, captures its boolean,
+        // records monotonic elapsedMs to the existing observation, distinguishes all 3 states, adds no
+        // sleeps, and puts no raw window/focus data into AL01_E06_TRACE.
+        val testSrc = source("apps/child-android/app/src/androidTest/java/com/familyshield/agent/escape/LockEscapeInstrumentedTest.kt")
+        val e06Method = testSrc
+            .substringAfter("fun al01_e06_notificationShadeCollapsesAndStaysLocked()")
+            .substringBefore("fun al01_e10_powerMenuDoesNotUnlockOrBypassLock()")
+        assertEquals("exactly one openNotification() call (no extra opening)", 1, e06Method.split("device.openNotification()").size - 1)
+        assertTrue("captures openNotification() boolean result", e06Method.contains("val openRequested = device.openNotification()"))
+        assertTrue("records monotonic start timestamp before request", e06Method.contains("val requestStartMs = android.os.SystemClock.elapsedRealtime()"))
+        assertTrue("records monotonic elapsedMs after observation", e06Method.contains("val elapsedMs = (android.os.SystemClock.elapsedRealtime() - requestStartMs).coerceAtLeast(0L)"))
+        assertTrue(e06Method.indexOf("requestStartMs") < e06Method.indexOf("device.openNotification()"))
+        assertTrue(e06Method.indexOf("Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L") < e06Method.indexOf("val elapsedMs ="))
+        assertFalse("no new sleeps in E06", e06Method.contains("Thread.sleep") || e06Method.contains("SystemClock.sleep"))
+        assertTrue(testSrc.contains("TRACE_STATE_UNBOUND = \"service_unbound\""))
+        assertTrue(testSrc.contains("TRACE_STATE_NO_EVENT = \"no_service_event\""))
+        assertTrue(testSrc.contains("TRACE_STATE_EVENTS = \"events\""))
+        val formatter = testSrc.substringAfter("internal fun formatE06DiagnosticLine(")
+        assertFalse("formatter carries no raw window dumps", formatter.contains("focusDump") || formatter.contains("visibleWindows") || formatter.contains("shadeDump"))
+    }
+
+    @Test
+    fun `AL01 E06 workflow - emulator script preserves Gradle exit status across runner line splitting and logcat states`() {
+        // Mutant M12 (#1902 Codex review 7701667242): split `script:` across multiple lines in
+        // child-android.yml (`script: |`) -> android-emulator-runner runs each line in a fresh shell,
+        // so `$rc` is lost before `exit $rc` and a Gradle exit 17 silently turns into exit 0.
+        val workflow = source(".github/workflows/child-android.yml")
+        val emulatorSection = workflow
+            .substringAfter("name: Run child-escape instrumentation tests on API 34 emulator")
+            .substringBefore("name: Verify non-zero instrumentation test execution")
+        val lines = emulatorSection.lines()
+        val scriptIdx = lines.indexOfFirst { it.trimStart().startsWith("script:") }
+        assertTrue("emulator step must define script:", scriptIdx >= 0)
+        val scriptLine = lines[scriptIdx]
+        val baseIndent = scriptLine.indexOf("script:")
+        val inlineValue = scriptLine.substringAfter("script:").trim()
+        val rawScript = if (inlineValue.isNotEmpty() && inlineValue != "|" && inlineValue != "|-" && inlineValue != ">") {
+            inlineValue
+        } else {
+            lines.drop(scriptIdx + 1)
+                .takeWhile { it.isBlank() || it.indexOfFirst { ch -> !ch.isWhitespace() } > baseIndent }
+                .joinToString("\n")
+        }
+        // Replicate reactivecircus/android-emulator-runner script-parser.ts:4-11 + main.ts:215-228:
+        // split by newline, trim, drop empty, execute each line in its own fresh `sh -c` process.
+        val runnerCommands = rawScript.split(Regex("\\r?\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        assertEquals("workflow script must stay a single runner line so rc stays in one shell", 1, runnerCommands.size)
+
+        val sh = listOf("/bin/sh", "C:\\Program Files\\Git\\bin\\sh.exe", "sh")
+            .firstOrNull { candidate -> candidate == "sh" || File(candidate).isFile }
+            ?: "sh"
+        val tmpDir = java.nio.file.Files.createTempDirectory("e06-workflow-script-test").toFile()
+        try {
+            val gradlew = File(tmpDir, "gradlew").apply {
+                writeText("#!/bin/sh\nexit \"\${FAKE_GRADLE_EXIT:-0}\"\n")
+                setExecutable(true)
+            }
+            File(tmpDir, "adb").apply {
+                writeText(
+                    "#!/bin/sh\n" +
+                        "case \"\${FAKE_ADB_MODE:-present}\" in\n" +
+                        "  present) printf 'I/OsraE06Trace( 1): AL01_E06_TRACE outcome=PASS trace=[1000 trigger:windowState dismissed=true]\\n'; exit 0 ;;\n" +
+                        "  absent) exit 0 ;;\n" +
+                        "  fail) exit 2 ;;\n" +
+                        "esac\n",
+                )
+                setExecutable(true)
+            }
+            assertTrue(gradlew.isFile)
+
+            fun runAsEmulatorRunner(gradleExit: Int, adbMode: String): Pair<Int, String> {
+                val out = StringBuilder()
+                for (cmd in runnerCommands) {
+                    val pb = ProcessBuilder(sh, "-c", cmd).directory(tmpDir).redirectErrorStream(true)
+                    val env = pb.environment()
+                    val existingPath = env["PATH"] ?: env["Path"] ?: ""
+                    val tmpPosix = tmpDir.absolutePath.replace('\\', '/')
+                    env["PATH"] = "$tmpPosix:$existingPath"
+                    env["FAKE_GRADLE_EXIT"] = gradleExit.toString()
+                    env["FAKE_ADB_MODE"] = adbMode
+                    val proc = pb.start()
+                    out.append(proc.inputStream.bufferedReader().readText())
+                    val code = proc.waitFor()
+                    if (code != 0) return code to out.toString()
+                }
+                return 0 to out.toString()
+            }
+
+            for (gradleExit in listOf(0, 17)) {
+                for (adbMode in listOf("present", "absent", "fail")) {
+                    val (exitCode, stdout) = runAsEmulatorRunner(gradleExit, adbMode)
+                    assertEquals(
+                        "gradleExit=$gradleExit adbMode=$adbMode must preserve exact exit status; out=$stdout",
+                        gradleExit,
+                        exitCode,
+                    )
+                    if (adbMode == "present") {
+                        assertTrue(
+                            "trace must survive stdout for gradleExit=$gradleExit; out=$stdout",
+                            stdout.contains("AL01_E06_TRACE outcome=PASS trace=[1000 trigger:windowState dismissed=true]"),
+                        )
+                    } else {
+                        assertFalse(
+                            "no phantom trace when adbMode=$adbMode; out=$stdout",
+                            stdout.contains("AL01_E06_TRACE "),
+                        )
+                    }
+                }
+            }
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+
+        // Verify the XML summary gate stays intact.
+        assertTrue(workflow.contains("if tests < 38 or failures != 0 or errors != 0 or skipped != 0:"))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

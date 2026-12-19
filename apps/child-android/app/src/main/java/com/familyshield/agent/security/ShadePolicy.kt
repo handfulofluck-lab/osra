@@ -169,4 +169,80 @@ object ShadePolicy {
         followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
             !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
+
+    /** #741 AL01 E06: default bounded tail capacity after the preserved first event. */
+    const val DEFAULT_SHADE_TRACE_TAIL = 24
+
+    /** #741 AL01 E06: strict allowlist for compact diagnostic trace tokens (no raw titles/packages/newlines). */
+    private val ALLOWLISTED_TRACE_CHARS = Regex("[^A-Za-z0-9_.:=#| ()\\[\\]+/-]")
+    const val MAX_SHADE_TRACE_ENTRY_LEN = 180
+
+    fun sanitizeTraceEntry(entry: String): String =
+        entry.replace(ALLOWLISTED_TRACE_CHARS, "_").take(MAX_SHADE_TRACE_ENTRY_LEN)
+
+    /**
+     * #741 AL01 E06: invokes [dismiss] exactly once and records the trigger type and boolean result.
+     */
+    inline fun runDismissAndRecord(
+        trigger: String,
+        dismiss: () -> Boolean,
+        record: (String) -> Unit,
+    ): Boolean {
+        val dismissed = dismiss()
+        record("$trigger dismissed=$dismissed")
+        return dismissed
+    }
+
+    /**
+     * #741 AL01 E06: bounded shade trace that preserves the first event for the current test
+     * alongside a bounded tail of recent events. Only compact allowlisted tokens are stored
+     * (no raw system, window, or user data).
+     */
+    class TraceBuffer(
+        private val maxTail: Int = DEFAULT_SHADE_TRACE_TAIL,
+    ) {
+        private var firstEntry: String? = null
+        private val tail = ArrayDeque<String>()
+        private var dropped = 0
+
+        @Synchronized
+        fun record(monotonicMs: Long, entry: String): String {
+            val formatted = "$monotonicMs ${sanitizeTraceEntry(entry)}"
+            if (firstEntry == null) {
+                firstEntry = formatted
+            } else {
+                if (maxTail > 0) {
+                    while (tail.size >= maxTail) {
+                        tail.removeFirst()
+                        dropped += 1
+                    }
+                    tail.addLast(formatted)
+                } else {
+                    dropped += 1
+                }
+            }
+            return snapshotLocked()
+        }
+
+        @Synchronized
+        fun reset(): String {
+            firstEntry = null
+            tail.clear()
+            dropped = 0
+            return ""
+        }
+
+        @Synchronized
+        fun snapshot(): String = snapshotLocked()
+
+        private fun snapshotLocked(): String {
+            val head = firstEntry ?: return ""
+            if (tail.isEmpty() && dropped == 0) return head
+            return if (dropped > 0) {
+                "first=[$head] dropped=$dropped tail=[${tail.joinToString(" | ")}]"
+            } else {
+                "$head | ${tail.joinToString(" | ")}"
+            }
+        }
+    }
 }
