@@ -6,6 +6,9 @@ locals {
   # Two AZs because an ALB requires at least two subnets in different AZs; the second no longer
   # backs an RDS standby now that staging runs single-AZ by default.
   azs = slice(data.aws_availability_zones.available.names, 0, 2)
+
+  # Behind the closed exit (closed_exit.tf) the private subnets have no way out, so there is nothing to translate.
+  nat_count = var.closed_exit ? 0 : var.nat_gateway_count
 }
 
 resource "aws_vpc" "main" {
@@ -52,7 +55,7 @@ resource "aws_internet_gateway" "main" {
 }
 
 resource "aws_eip" "nat" {
-  count  = var.nat_gateway_count
+  count  = local.nat_count
   domain = "vpc"
 
   tags = {
@@ -66,7 +69,7 @@ resource "aws_eip" "nat" {
 # roughly US$39/month plus data processing to a stack that is destroyed after each session.
 # Production (#714): one per AZ, so losing an AZ does not also cut the surviving tasks' route out.
 resource "aws_nat_gateway" "main" {
-  count         = var.nat_gateway_count
+  count         = local.nat_count
   allocation_id = aws_eip.nat[count.index].id
   subnet_id     = aws_subnet.public[count.index].id
 
@@ -99,7 +102,7 @@ resource "aws_route_table_association" "public" {
 # One private route table per NAT gateway: staging's two private subnets share one table and NAT;
 # production gives each AZ its own.
 resource "aws_route_table" "private" {
-  count  = var.nat_gateway_count
+  count  = local.nat_count
   vpc_id = aws_vpc.main.id
 
   route {
@@ -115,7 +118,7 @@ resource "aws_route_table" "private" {
 resource "aws_route_table_association" "private" {
   count          = 2
   subnet_id      = aws_subnet.private[count.index].id
-  route_table_id = aws_route_table.private[min(count.index, var.nat_gateway_count - 1)].id
+  route_table_id = var.closed_exit ? aws_route_table.closed[0].id : aws_route_table.private[min(count.index, local.nat_count - 1)].id
 }
 
 # The NAT pieces became counted in #714; these keep a live staging env from being replaced by the rename.
@@ -221,13 +224,15 @@ resource "aws_vpc_security_group_ingress_rule" "api_from_alb" {
 # Tasks leave the VPC only over HTTPS (#766 item 6): ECR pulls, CloudWatch Logs, Secrets Manager, Resend,
 # FCM, APNs and the AI engine all speak 443. Inside the VPC they reach only PostgreSQL and Redis. DNS to
 # the VPC resolver is not filtered by security groups, so it needs no rule.
+# Behind the closed exit (closed_exit.tf) this same rule reaches only the private AWS endpoints.
 resource "aws_vpc_security_group_egress_rule" "api_https" {
-  security_group_id = aws_security_group.api.id
-  description       = "HTTPS to AWS APIs and external providers through the NAT"
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 443
-  to_port           = 443
-  ip_protocol       = "tcp"
+  security_group_id            = aws_security_group.api.id
+  description                  = var.closed_exit ? "HTTPS to the private AWS endpoints" : "HTTPS to AWS APIs and external providers through the NAT"
+  cidr_ipv4                    = var.closed_exit ? null : "0.0.0.0/0"
+  referenced_security_group_id = var.closed_exit ? one(aws_security_group.ai_engine_endpoints[*].id) : null
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
 }
 
 resource "aws_vpc_security_group_egress_rule" "api_to_rds" {

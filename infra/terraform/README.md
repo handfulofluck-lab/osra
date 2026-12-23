@@ -707,10 +707,131 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
 4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
 5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
    (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
-   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+   use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
 before AWS would review the account: bounces above 3% and complaints above 0.05%.
+
+**Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
+
+1. One message the API sent, delivered to a tester, whose `Authentication-Results` header shows `dkim=pass` and
+   `dmarc=pass` for `osratech.com`.
+2. One send from another domain, made with the task role, refused with `AccessDenied`.
+3. While the account is in the sandbox: one send to a tester, made with the task role. Expect a refusal for an address
+   verified on its own, because in the sandbox SES also asks for permission on the recipient's identity (staging
+   needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
+   **Never widen the role to `identity/*`.** Another address needs a security review first.
+
+**A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
+accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
+role, and only after the parent wrote to support from another address or confirmed by another channel:
+
+1. Look: `aws sesv2 get-suppressed-destination --region eu-central-1 --email-address <address>`. `NotFoundException`
+   means it is not suppressed, so look elsewhere. Otherwise note the `Reason` and the date.
+2. `BOUNCE`: ask the parent to check that the address is right and the mailbox takes mail. `COMPLAINT`: the parent
+   marked OSRA as spam, so remove it only if they ask for our mail again.
+3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
+   parent to request the message again. If it bounces again, do not repeat this: change the account's address.
+4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
+
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
+
+### The closed exit (`env/closed_exit.tf`)
+
+With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages go
+through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+`dist/egress/sender.js`. The API asks it to send one push. It accepts only messages that OSRA builds
+(`services/api/src/lib/push/messages.ts`), and sends them to our own Firebase project and Apple apps. It holds the two
+push keys, and the API then holds none.
+
+A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
+logged. A request that is not valid HTTP counts as refused too. The resolver's own query log
+(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+
+**What catches an attempt to get out:**
+
+| Attempt by an API task | What stops it | Log | Alarm |
+|---|---|---|---|
+| Direct connection to a listed name, such as `fcm.googleapis.com` | The name resolves, then the security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| Direct connection to a raw address, any port | The security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| A name that is not listed | The DNS filter answers that it does not exist | `/aws/vendedlogs/route53/osra-production` | `osra-production-dns-blocked` |
+| Anything but one of OSRA's messages, sent to the push sender | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
+| Another account's S3 bucket | The endpoint policy refuses | None: a gateway endpoint keeps no log | None |
+| Very many valid pushes | Nothing. They are sent | `/ecs/osra-production-exit` | `osra-production-exit-volume-burst` over 100 in 5 minutes, `-hour` over 400 in an hour |
+
+**What remains open, for acceptance on #637:**
+
+- A taken-over API can still choose the device token and, for some messages, a delivery id in the shape of a UUID.
+  That is a narrow way out: to our own Firebase project, to Apple, or to a phone the attacker controls whose token
+  is valid for our apps. A few hundred pushes an hour stay under the alarm. The token field holds up to 4,096
+  characters, so small pieces of data could leave in it.
+- The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
+  contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
+  reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
+  the tokens that pass through.
+- An attempt on another account's S3 bucket is refused but not seen.
+
+**The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
+endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
+and nothing else: no write and no list. Without it no task starts.
+
+**Adding a call to another provider,** such as store billing, means adding a named operation to the sender, with its own
+fixed address and fields. There is no general tunnel.
+
+It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
+few minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
+
+**Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
+and security group, and a `node` command. Post the results on #637:
+
+1. Direct connections to `1.1.1.1:443`, to `1.1.1.1:53` and to `fcm.googleapis.com:443` time out, over IPv4 and IPv6,
+   and a lookup of `example.com` fails. The table's two logs show them, and the two alarms ring.
+2. The API's running task definition holds no push key (`node scripts/check-production-taskdef.mjs`).
+3. The sender answers 400 to a push with a title of the caller's own and to one with an extra data field, and 404 to
+   any other path. `CONNECT example.com:443` gets 405, and bytes that are not HTTP get 400.
+4. The alarm `osra-production-exit-refused` rang for step 3.
+5. A real alert reaches an Android and an iPhone parent, a wake and a ring reach a child iPhone, the API starts from its
+   secrets, and one e-mail goes out.
+6. Cold start in each zone: with the service limited to one private subnet, then to the other, a fresh task pulls its
+   image, reads its secrets and becomes healthy.
+7. Stop one of the two sender tasks while pushes run. Google and Apple pushes both go on through the other. Check each
+   on its own. The task that replaces the stopped one opens its own HTTP/2 connection to Apple.
+8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
+9. Stop both. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and the alarm
+   `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
+10. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+    `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
+
+OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
+the internet. It starts only from a pinned image and a pinned release record, and counts as healthy only when
+every released language has passed its controls. In this order:
+
+1. Set `ai_engine_enabled = true` in `base/production.tfvars`, then plan and apply base.
+2. Copy each archive the release record names to the `ai_release_bucket` output, under the exact key in the record.
+3. Publish the image: `gh workflow run ai-engine-publish.yml`. Its summary prints the digest.
+4. Set `ai_engine` in `env/production.tfvars` without `approval_sha256`, plan, review and apply. No task serves yet.
+5. Prove the release: run the task definition once, in the same subnets and security group, with the command
+   `python -m production_scoring`. It prints one JSON line and exits.
+6. Get the four reviews and store the approval file, as `services/ai-engine/releases/README.md` describes.
+7. Set `approval_sha256`, plan and review. Before the apply, open all four review comments and check who wrote them,
+   in which role and for which subject digest. No script does this yet.
+8. Apply, then check the task that runs, at the released commit: `aws ecs describe-task-definition --task-definition
+   osra-production-ai-engine > engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json
+   --approval approval.json --account <12 digits>`. It fails if the approval names another record or image.
+
+**Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
+until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
+The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
+
+The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
@@ -904,7 +1025,8 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | AWS Config | management account, IAM users only, one rule | <1 |
 | **Total** | at minimum scale (2 tasks) | **~US$330–340** |
 
-Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
+With `closed_exit`: NAT gateways −83, public addresses +7, exit tasks +21, endpoints for secrets and mail +35, so about
+US$20 a month less. Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
 excluded. The audit and security lines (GuardDuty to backups) were added with the #766 hardening and raise the
 ~US$300 first estimate by ~US$30–40. **This is an estimate, not a quote**; the budget alarm at US$400 is the real check.
 
