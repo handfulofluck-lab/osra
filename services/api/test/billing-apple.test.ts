@@ -26,7 +26,7 @@ const BUNDLE = "com.osratech.parent";
 const APP_ID = 1234567890;
 const PRODUCT = "family.monthly";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
-const APP_TOKEN = "01234567-89ab-cdef-0123-456789abcdef";
+const APP_ACCOUNT_UUID = "01234567-89ab-cdef-0123-456789abcdef";
 const DAY = 86_400_000;
 
 interface Party { name: string; key: KeyObject; pub: KeyObject }
@@ -84,7 +84,7 @@ const tick = () => Date.now() - DAY + clock++ * 1000;
 
 const transaction = (over: Row = {}): Row => ({
   originalTransactionId: "100", transactionId: "100", bundleId: BUNDLE, productId: PRODUCT, type: "Auto-Renewable Subscription",
-  purchaseDate: Date.now() - DAY, expiresDate: Date.now() + 29 * DAY, appAccountToken: APP_TOKEN, environment: "Production",
+  purchaseDate: Date.now() - DAY, expiresDate: Date.now() + 29 * DAY, appAccountToken: APP_ACCOUNT_UUID, environment: "Production",
   signedDate: tick(), ...over,
 });
 function notice(type: string, status: number | undefined, tx: Row = {}, renewal: Row = {}, over: Row = {}): string {
@@ -325,7 +325,7 @@ describe("refunds follow the paid period, because Apple reuses one purchase id f
 });
 
 it("reads the family token in the form StoreKit sends it", () => {
-  expect(accountIdFromAppToken(APP_TOKEN.toUpperCase())).toBe(ACCOUNT);
+  expect(accountIdFromAppToken(APP_ACCOUNT_UUID.toUpperCase())).toBe(ACCOUNT);
   expect(accountIdFromAppToken("not-a-uuid")).toBeNull();
   expect(accountIdFromAppToken(undefined)).toBeNull();
 });
