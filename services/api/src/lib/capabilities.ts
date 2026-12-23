@@ -156,8 +156,8 @@ export const CapabilitiesSchema = z
         flavour: z.enum(CAPABILITY_FLAVOURS),
       })
       .strict(),
-    // `z.record` with an enum key validates every key against it, so an unknown grant or feature is a
-    // parse error rather than a field the server quietly keeps.
+    // `z.record` with an enum key validates every key against it, so nothing outside the vocabulary is ever
+    // stored. [parseCapabilities] drops a newer app's unknown names before this (ADR-0080).
     grants: z.record(z.enum(GRANT_KEYS), z.enum(GRANT_STATES)),
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
     // Windows: the interactive tray supplied this report; it is not a service attestation.
@@ -240,11 +240,45 @@ const APP_FOR_PLATFORM: Record<string, CapabilityApp | undefined> = {
  */
 const COMPUTER_APPS: readonly CapabilityApp[] = ["agent-desktop", "agent-macos"];
 
+/** ADR-0080: more unknown names than this is not a newer app, and refuses the report. */
+export const UNKNOWN_NAMES_MAX = 10;
+
+/**
+ * ADR-0080: a newer app may report a grant or feature this server does not know yet. The name is dropped and only
+ * counted; it is never stored, logged or put in an answer. Its value must still be an allowed one. A known name is
+ * never touched, so a missing one stays missing.
+ */
+function withoutUnknownNames(raw: unknown): { ok: true; value: unknown; dropped: number } | { ok: false; issue: string } {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { ok: true, value: raw, dropped: 0 };
+  const value: Record<string, unknown> = { ...raw };
+  let dropped = 0;
+  for (const [field, names, states] of [
+    ["grants", GRANT_KEYS, GRANT_STATES],
+    ["features", FEATURE_KEYS, FEATURE_STATES],
+  ] as const) {
+    const map = value[field];
+    if (map === null || typeof map !== "object" || Array.isArray(map)) continue; // the schema refuses it
+    const known = new Set<string>(names);
+    const allowed = new Set<unknown>(states);
+    const entries = Object.entries(map);
+    const unknown = entries.filter(([name]) => !known.has(name));
+    if (unknown.some(([, state]) => !allowed.has(state))) {
+      return { ok: false, issue: `${field}: an unknown name has a value that is not allowed` };
+    }
+    dropped += unknown.length;
+    value[field] = Object.fromEntries(entries.filter(([name]) => known.has(name)));
+  }
+  if (dropped > UNKNOWN_NAMES_MAX) {
+    return { ok: false, issue: `${dropped} unknown names; at most ${UNKNOWN_NAMES_MAX} are ignored` };
+  }
+  return { ok: true, value, dropped };
+}
+
 /** The one entry point the routes use: the cap first, the schema second, then the app must match the platform. */
 export function parseCapabilities(
   raw: unknown,
   platform?: string | null,
-): { ok: true; value: Capabilities } | { ok: false; issue: string } {
+): { ok: true; value: Capabilities; unknownNames: number } | { ok: false; issue: string } {
   const bytes = capabilitiesInputBytes(withoutGroups(raw));
   if (bytes != null && bytes > CAPABILITIES_MAX_BYTES) {
     return { ok: false, issue: `capabilities is ${bytes} bytes; the cap is ${CAPABILITIES_MAX_BYTES}` };
@@ -255,7 +289,9 @@ export function parseCapabilities(
   if (groupBytes != null && groupBytes > APP_GROUPS_MAX_BYTES) {
     return { ok: false, issue: `groups is ${groupBytes} bytes; the cap is ${APP_GROUPS_MAX_BYTES}` };
   }
-  const parsed = CapabilitiesSchema.safeParse(raw);
+  const cleaned = withoutUnknownNames(raw);
+  if (!cleaned.ok) return cleaned;
+  const parsed = CapabilitiesSchema.safeParse(cleaned.value);
   if (!parsed.success) {
     return {
       ok: false,
@@ -274,7 +310,7 @@ export function parseCapabilities(
       issue: `features.child_account_admin: ${client.app} cannot report it; only agent-desktop and agent-macos have a Windows or Mac account`,
     };
   }
-  return { ok: true, value: parsed.data };
+  return { ok: true, value: parsed.data, unknownNames: cleaned.dropped };
 }
 
 /**

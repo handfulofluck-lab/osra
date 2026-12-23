@@ -19,7 +19,7 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles, type Capabilities } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -491,6 +491,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { code, platform, model, osVersion, deviceName, pushToken, deviceFingerprint, dataCleared, capabilities } = parsed.data;
     // ADR-0034 A2: the strict schema, the same one telemetry uses. A claim has nothing else to keep, so a
     // bad report refuses the claim rather than half-describing the phone.
+    let claimReport: Capabilities | undefined;
     if (capabilities !== undefined) {
       const parsedCapabilities = parseCapabilities(capabilities, platform);
       if (!parsedCapabilities.ok) {
@@ -498,6 +499,11 @@ export async function deviceRoutes(app: FastifyInstance) {
           error: "invalid_capabilities",
           fieldErrors: { capabilities: parsedCapabilities.issue },
         });
+      }
+      // ADR-0080: the checked report is kept, never the raw one, which may still hold unknown names.
+      claimReport = parsedCapabilities.value;
+      if (parsedCapabilities.unknownNames > 0) {
+        req.log.info({ unknownNames: parsedCapabilities.unknownNames }, "capabilities report: unknown names ignored");
       }
     }
     const reserved = await reserveClaim(code, {
@@ -508,8 +514,8 @@ export async function deviceRoutes(app: FastifyInstance) {
       pushToken,
       ...(deviceFingerprint ? { deviceFingerprint } : {}),
       ...(dataCleared ? { dataCleared: true } : {}),
-      ...(capabilities !== undefined
-        ? { capabilities, capabilitiesReportedAt: new Date().toISOString() }
+      ...(claimReport !== undefined
+        ? { capabilities: claimReport, capabilitiesReportedAt: new Date().toISOString() }
         : {}),
     });
     if (reserved.kind === "unknown") {
@@ -1230,6 +1236,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     // `TelemetrySchema` so a bad one costs this field only — the rest of the upload is stored.
     const capabilityParse = parsed.data.capabilities === undefined ? null : parseCapabilities(parsed.data.capabilities, device?.platform);
     const capabilitiesOk = capabilityParse?.ok ?? false;
+    if (capabilityParse?.ok && capabilityParse.unknownNames > 0) {
+      req.log.info({ deviceId: id, unknownNames: capabilityParse.unknownNames }, "capabilities report: unknown names ignored");
+    }
     let capabilitiesParsed = capabilityParse?.ok ? capabilityParse.value : undefined;
     // osra-security#6 item 2: a report without `profiles` keeps the stored value (decision 2, one level down).
     // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both.
