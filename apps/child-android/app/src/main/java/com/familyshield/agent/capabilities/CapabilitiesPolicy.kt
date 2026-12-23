@@ -35,8 +35,8 @@ object CapabilitiesPolicy {
         "battery",
         "usb_debugging",
         "notification_listener",
-        "install_updates",
         "notifications",
+        "install_updates",
         // `full_screen_intent` is iOS/desktop vocabulary and Android has no row for it on this build.
     )
 

@@ -360,7 +360,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_MIUI_LAUNCH_BLOCKED to "Xiaomi MIUI blocked OSRA from opening a protection screen. OSRA raised a fallback cover — check \"Display pop-up windows while running in the background\" in MIUI Other permissions.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
-            TYPE_NOTIFICATIONS_OFF to "OSRA Kids must show a notice on this phone while it is working, and its notifications are off. On the phone, open OSRA Kids and turn them on.",
+            TYPE_NOTIFICATIONS_OFF to "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
         )
 

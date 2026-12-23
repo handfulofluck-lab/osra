@@ -110,7 +110,7 @@ object TamperScreenPolicy {
      * language-independently and whatever the toolbar says. The VPN gear page is `SubSettings` and split-screen
      * passes a null class, so the words still carry those.
      */
-    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN }
+    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, OWN_NOTICES }
 
     /**
      * The five pages whose activity class names the access, from the Flip4 pass (One UI 8.0, SDK 36) and AOSP. A class
@@ -122,6 +122,10 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
+        // osra-security#219: OSRA's own notification page and its channel page. By class only: the words on them
+        // ("Notifications") stand on many harmless pages.
+        "AppNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
+        "ChannelNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
     )
 
     private val SPECIAL_ACCESS_WORDS: Map<SpecialAccess, List<String>> = mapOf(

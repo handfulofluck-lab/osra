@@ -234,6 +234,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         val listeners = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
         if (listeners.contains(packageName)) held += TamperScreenPolicy.SpecialAccess.NOTIFICATIONS
         if (com.familyshield.agent.vpn.VpnState.isEnabled(this)) held += TamperScreenPolicy.SpecialAccess.VPN
+        // While the notice cannot be shown, the child is on these pages to turn it back on.
+        if (com.familyshield.agent.monitoring.MonitoringNotice.canShow(this)) held += TamperScreenPolicy.SpecialAccess.OWN_NOTICES
         return held
     }
 

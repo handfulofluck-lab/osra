@@ -771,6 +771,8 @@ class TamperScreenPolicyTest {
             "com.android.settings.Settings\$AppUsageAccessSettingsActivity" to TamperScreenPolicy.SpecialAccess.USAGE,
             "com.android.settings.Settings\$NotificationAccessSettingsActivity" to TamperScreenPolicy.SpecialAccess.NOTIFICATIONS,
             "com.android.settings.Settings\$NotificationAccessDetailsActivity" to TamperScreenPolicy.SpecialAccess.NOTIFICATIONS,
+            "com.android.settings.Settings\$AppNotificationSettingsActivity" to TamperScreenPolicy.SpecialAccess.OWN_NOTICES,
+            "com.android.settings.Settings\$ChannelNotificationSettingsActivity" to TamperScreenPolicy.SpecialAccess.OWN_NOTICES,
         )
         for ((cls, access) in cases) {
             assertEquals("$access by class", TamperScreen.SPECIAL_ACCESS, byClass(cls, access))

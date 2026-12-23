@@ -3,7 +3,6 @@ package com.familyshield.agent.escape
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,6 +10,8 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.monitoring.MonitoringNoticeWatch
@@ -55,12 +56,15 @@ class MonitoringNoticeInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "pm grant ${targetContext.packageName} android.permission.POST_NOTIFICATIONS")
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        EscapeTestSupport.seedParentCode(targetContext)
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
             assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", TEST_DEVICE_ID, "test-child-219"))
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        // A paired phone with no rules blocks Android's settings too. This rule set blocks nothing.
+        assertNotNull("rules load from LocalRulesServer", runBlocking { entry.ruleRepository().refresh() })
         // The web filter and location stay off in every test here.
         app.stopService(Intent(app, LocationService::class.java))
         assertFalse("the web filter is off", VpnState.isEnabled(app))
@@ -69,6 +73,7 @@ class MonitoringNoticeInstrumentedTest {
 
     @After
     fun tearDown() {
+        runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
         device.pressHome()
@@ -109,10 +114,9 @@ class MonitoringNoticeInstrumentedTest {
     fun blockedChannelIsNoticedAndTheChildCanTurnItBackOn() {
         MonitoringNoticeWatch.check(app, "test")
         eventually("the notice is up") { notice() }
-        val channelPage = MonitoringNotice.settingsIntent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        app.startActivity(channelPage)
+        TamperState.grantGrace(app, System.currentTimeMillis() + 120_000L) // the parent's code was entered
+        app.startActivity(channelPage())
         val switch = eventually("the channel page has a switch") { device.findObject(By.pkg("com.android.settings").checkable(true)) }
-        Log.i(TAG, "channel page: ${EscapeTestSupport.focusSummary(instrumentation)}")
         assertTrue(switch.isChecked)
         switch.click()
 
@@ -130,19 +134,37 @@ class MonitoringNoticeInstrumentedTest {
         again.click()
         eventually("the notice is back") { notice() }
         eventually("the loss is closed") { if (MonitoringNoticeWatch.offSinceMs(app) == null) true else null }
-
-        app.startActivity(
-            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, app.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
-        device.wait(Until.hasObject(By.pkg("com.android.settings")), 5_000L)
-        device.waitForIdle()
-        Log.i(TAG, "app page: ${EscapeTestSupport.focusSummary(instrumentation)}")
     }
 
+    /** Also the proof of the two class names the guard relies on. */
+    @Test
+    fun bothNotificationPagesAskForTheParentCode() {
+        MonitoringNoticeWatch.check(app, "test")
+        eventually("the notice is up") { notice() }
+        for ((page, name) in listOf(channelPage() to "ChannelNotificationSettings", appPage() to "AppNotificationSettings")) {
+            TamperState.grantGrace(app, System.currentTimeMillis() + 60_000L)
+            app.startActivity(page)
+            eventually("$name is the page in front") {
+                if (EscapeTestSupport.focusSummary(instrumentation).contains(name)) true else null
+            }
+            device.pressHome()
+            device.wait(Until.gone(By.pkg("com.android.settings")), 5_000L)
+            TamperState.grantGrace(app, 0L)
+            val gate = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { app.startActivity(page) }
+            instrumentation.runOnMainSync { gate.finish() }
+            device.pressHome()
+            device.waitForIdle()
+        }
+    }
+
+    private fun channelPage() = MonitoringNotice.settingsIntent(app)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+
+    private fun appPage() = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, app.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+
     private companion object {
-        const val TAG = "MonitoringNoticeTest"
         const val TEST_DEVICE_ID = "test-device-219"
     }
 }
