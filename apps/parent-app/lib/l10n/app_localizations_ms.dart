@@ -843,6 +843,18 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tandakan kotak untuk mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
+  String get editBirthYearTitle => 'Betulkan tahun lahir';
+
+  @override
+  String get editBirthYearNote =>
+      'Peraturan umur OSRA menggunakan tahun ini, jadi perubahan boleh menghidupkan atau mematikan ciri. OSRA menyimpan rekod perubahan ini.';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'Tahun lahir ini tidak boleh diubah di sini. Tulis ke $email untuk bantuan.';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'Contoh: $year';
   }

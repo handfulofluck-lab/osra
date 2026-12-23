@@ -840,6 +840,18 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
+  String get editBirthYearTitle => 'پیدائش کا سال درست کریں';
+
+  @override
+  String get editBirthYearNote =>
+      'OSRA کے عمر کے اصول یہی سال استعمال کرتے ہیں، اس لیے تبدیلی سے کچھ فیچرز آن یا آف ہو سکتے ہیں۔ OSRA اس تبدیلی کا ریکارڈ رکھتا ہے۔';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'پیدائش کا یہ سال یہاں تبدیل نہیں ہو سکتا۔ مدد کے لیے $email پر لکھیں۔';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'مثال: $year';
   }

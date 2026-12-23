@@ -311,6 +311,7 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
@@ -325,6 +326,21 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's birth year, from what, to what and when, because the year decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the

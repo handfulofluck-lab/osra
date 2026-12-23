@@ -56,6 +56,7 @@ export const MOCKED_MODELS = [
   "childInternetOperation",
   "deviceApp",
   "pairingDecision",
+  "childBirthYearChange",
   "installRequest",
   "appUsageDaily",
   "appUsageLocalDaily",

@@ -428,6 +428,7 @@ describe("family routes", () => {
     expect(prismaMock.deviceApp.deleteMany).toHaveBeenCalledWith({ where: { deviceId: { in: ["dev-1", "dev-2"] } } });
     // Plan 2.7: who allowed or refused which phone is child data too.
     expect(prismaMock.pairingDecision.deleteMany).toHaveBeenCalledWith(cascade);
+    expect(prismaMock.childBirthYearChange.deleteMany).toHaveBeenCalledWith(cascade);
     expect(prismaMock.child.delete).toHaveBeenCalledWith({ where: { id: CHILD_ID } });
     const txCalls = prismaMock.$transaction.mock.calls[0][0] as unknown[];
     expect(txCalls).toHaveLength(1 + CHILD_SCOPED_DELETE_ORDER.length);

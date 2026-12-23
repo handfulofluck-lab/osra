@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { updateChildProfile } from "../lib/childProfile.js";
 import { checkConsentRecord } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -306,13 +307,17 @@ export async function familyRoutes(app: FastifyInstance) {
    * Plan 2.7 F3 (Claude, #329, 2026-10-23): `birthYear` sets the age risk scoring uses
    * (social.ts, content.ts), so editing the profile is a rules decision — the owner passes, a
    * co-parent or guardian needs the `rules` permission.
+   * #1372: it also decides the age gate, so a change is checked, recorded and sent to the phones
+   * (`updateChildProfile`).
    */
   app.patch("/children/:id", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ model: "child" }), requireConsent({ param: "id" })] }, async (req, reply) => {
     const parsed = ChildPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
-    const child = await prisma.child.update({ where: { id }, data: parsed.data });
-    return child;
+    const { sub: parentId } = req.user as AuthedUser;
+    const result = await updateChildProfile({ childId: id, parentId, data: parsed.data });
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    return result.child;
   });
 
   /**
@@ -496,6 +501,7 @@ export async function familyRoutes(app: FastifyInstance) {
             geofences: true,
             alerts: { where: { heldDuringSetup: false } },
             pairingDecisions: true,
+            birthYearChanges: true,
           },
         },
       },

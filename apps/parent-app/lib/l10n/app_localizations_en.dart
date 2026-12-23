@@ -834,6 +834,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tick the box to confirm you\'re this child\'s parent or guardian.';
 
   @override
+  String get editBirthYearTitle => 'Correct birth year';
+
+  @override
+  String get editBirthYearNote =>
+      'OSRA\'s age rules use this year, so a change can turn features on or off. OSRA keeps a record of the change.';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'This birth year can\'t be changed here. Write to $email for help.';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'For example, $year';
   }

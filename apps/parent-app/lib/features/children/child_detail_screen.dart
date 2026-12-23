@@ -44,6 +44,7 @@ import 'child_platform.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'edit_birth_year_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
@@ -226,6 +227,9 @@ class _OverviewTab extends ConsumerWidget {
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
+    // The server asks for the same permission (`PATCH /v1/family/children/:id`).
+    final canEditChild = overview?.parent.role == 'owner' ||
+        overview?.parent.permissions.contains('rules') == true;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -467,6 +471,14 @@ class _OverviewTab extends ConsumerWidget {
                   leading: CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
                   subtitle: Text(l10n.bornYear(child.birthYear)),
+                  trailing: canEditChild
+                      ? IconButton(
+                          key: const ValueKey('editBirthYear'),
+                          icon: const Icon(Icons.edit_outlined),
+                          tooltip: l10n.editBirthYearTitle,
+                          onPressed: () => showEditBirthYearSheet(context, child),
+                        )
+                      : null,
                 ),
               ),
               if (iphoneOnly) ...[

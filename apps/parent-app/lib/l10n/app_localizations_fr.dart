@@ -848,6 +848,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.';
 
   @override
+  String get editBirthYearTitle => 'Corriger l\'année de naissance';
+
+  @override
+  String get editBirthYearNote =>
+      'Les règles d\'âge d\'OSRA utilisent cette année : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'Cette année de naissance ne peut pas être modifiée ici. Écrivez à $email pour obtenir de l\'aide.';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'Par exemple : $year';
   }

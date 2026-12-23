@@ -1264,6 +1264,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "consentRecord",
   // Plan 2.7: who allowed or refused which phone for this child.
   "pairingDecision",
+  // #1372: who corrected this child's birth year.
+  "childBirthYearChange",
   "child",
 ] as const;
 
@@ -1309,6 +1311,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.geofence.deleteMany({ where: { childId } }),
     prisma.consentRecord.deleteMany({ where: { childId } }),
     prisma.pairingDecision.deleteMany({ where: { childId } }),
+    prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),
   ]);
   const rows: Record<string, number> = {};

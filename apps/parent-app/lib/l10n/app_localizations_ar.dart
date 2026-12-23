@@ -860,6 +860,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.';
 
   @override
+  String get editBirthYearTitle => 'تصحيح سنة الميلاد';
+
+  @override
+  String get editBirthYearNote =>
+      'تعتمد قواعد العمر في أسرة على هذه السنة، لذلك قد يؤدي تغييرها إلى تشغيل ميزات أو إيقافها. تحتفظ أسرة بسجل لهذا التغيير.';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'لا يمكن تغيير سنة الميلاد هذه هنا. راسلنا على $email للمساعدة.';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'مثال: $year';
   }

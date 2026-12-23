@@ -1482,6 +1482,24 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
+  /// No description provided for @editBirthYearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct birth year'**
+  String get editBirthYearTitle;
+
+  /// No description provided for @editBirthYearNote.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s age rules use this year, so a change can turn features on or off. OSRA keeps a record of the change.'**
+  String get editBirthYearNote;
+
+  /// No description provided for @editBirthYearLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This birth year can\'t be changed here. Write to {email} for help.'**
+  String editBirthYearLocked(String email);
+
   /// No description provided for @birthYearExample.
   ///
   /// In en, this message translates to:

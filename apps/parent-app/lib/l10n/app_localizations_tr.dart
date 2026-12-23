@@ -838,6 +838,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
 
   @override
+  String get editBirthYearTitle => 'Doğum yılını düzelt';
+
+  @override
+  String get editBirthYearNote =>
+      'OSRA\'nın yaş kuralları bu yılı kullanır; değişiklik bazı özellikleri açabilir veya kapatabilir. OSRA bu değişikliğin kaydını tutar.';
+
+  @override
+  String editBirthYearLocked(String email) {
+    return 'Bu doğum yılı buradan değiştirilemez. Yardım için $email adresine yazın.';
+  }
+
+  @override
   String birthYearExample(String year) {
     return 'Örneğin: $year';
   }
