@@ -190,7 +190,7 @@ void main() {
         'id': 'Pukul $clock. ',
         'ms': 'Pada $clock. ',
         'tr': 'Saat $clock. ',
-        'ur': 'بوقت $clock۔ ',
+        'ur': '$clock پر۔ ',
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {
         expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
