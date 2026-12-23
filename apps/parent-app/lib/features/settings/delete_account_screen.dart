@@ -223,7 +223,6 @@ class _StillBilledNotice extends ConsumerWidget {
       padding: const EdgeInsets.only(top: AppSpace.lg),
       child: Card(
         key: const ValueKey('deleteAccountStillBilled'),
-        margin: EdgeInsets.zero,
         color: context.tokens.surfaceVariant,
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.md),
