@@ -624,6 +624,13 @@ class ShadePolicyTest {
         assertTrue(homeBlock.contains("ShadePolicy.isPanelMarker(id)"))
         assertTrue(homeBlock.contains("acquired.forEach { runCatching { it.recycle() } }"))
         assertTrue(homeBlock.contains("if (homeSent) onShadeHomeFallbackDispatched()"))
+        assertTrue(
+            "immediate post-Home Lock raise must dispatch before debug post-call trace IPC",
+            homeBlock.indexOf("if (homeSent) onShadeHomeFallbackDispatched()") <
+                homeBlock.indexOf("recordE06HomeFallbackPostCall("),
+        )
+        assertTrue(service.contains("ShadePolicy.SHADE_POST_HOME_RECHECK_3_MS"))
+        assertTrue(service.contains("if (isHomePackage && hasActivePostHomeRechecks())"))
         assertTrue(service.contains("cancelPostHomeLockRechecks()"))
         assertTrue(service.contains("ShadePolicy.shouldRaiseLockAfterShadeHome("))
         assertTrue(service.contains("ShadePolicy.shouldRecheckRaiseLockAfterShadeHome("))

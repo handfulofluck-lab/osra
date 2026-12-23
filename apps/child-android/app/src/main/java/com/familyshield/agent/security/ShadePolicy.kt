@@ -67,6 +67,7 @@ object ShadePolicy {
     /** #741 AL01 / osra-security#161: post-Home Lock re-raise verification delays. */
     const val SHADE_POST_HOME_RECHECK_1_MS = 200L
     const val SHADE_POST_HOME_RECHECK_2_MS = 450L
+    const val SHADE_POST_HOME_RECHECK_3_MS = 700L
 
     /**
      * After the fixed pulses, dismiss again only while the shade still holds focus, Lock is on, no call

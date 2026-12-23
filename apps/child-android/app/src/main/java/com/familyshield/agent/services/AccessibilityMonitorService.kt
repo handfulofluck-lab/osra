@@ -274,6 +274,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var shadeResyncDismiss: Runnable? = null
     private var shadePostHomeRecheck1: Runnable? = null
     private var shadePostHomeRecheck2: Runnable? = null
+    private var shadePostHomeRecheck3: Runnable? = null
     @Volatile private var e06HomeSentAtElapsedMs = 0L
     @Volatile private var e06LauncherSeenAtElapsedMs = 0L
     @Volatile private var e06HomeFallbackCount = 0
@@ -972,18 +973,32 @@ class AccessibilityMonitorService : AccessibilityService() {
         // WM-Shell reports the Home transition under the framework package `android`; deciding from
         // that name answered BLOCK for a screen that is not an app and the overlay covered the launcher.
         val foreground = resolveForeground(event, eventPkg, snapshot)
-        if (BuildConfig.DEBUG && e06HomeSentAtElapsedMs != 0L && e06LauncherSeenAtElapsedMs == 0L) {
-            val fgCandidate = foreground ?: eventPkg
-            if (fgCandidate in packageFacts.homePackages()) {
-                e06LauncherSeenAtElapsedMs = SystemClock.elapsedRealtime()
-                val e06LauncherGen = e06TraceBuffer.currentGeneration()
-                if (e06LauncherGen != 0L) {
-                    recordE06LauncherSeen(
-                        generation = e06LauncherGen,
-                        locked = isEffectiveLockActive(),
-                        ringing = calls.isRinging(),
-                    )
-                }
+        val fgCandidate = foreground ?: eventPkg
+        val isHomePackage = fgCandidate in packageFacts.homePackages()
+        if (BuildConfig.DEBUG && e06HomeSentAtElapsedMs != 0L && e06LauncherSeenAtElapsedMs == 0L && isHomePackage) {
+            e06LauncherSeenAtElapsedMs = SystemClock.elapsedRealtime()
+            val e06LauncherGen = e06TraceBuffer.currentGeneration()
+            if (e06LauncherGen != 0L) {
+                recordE06LauncherSeen(
+                    generation = e06LauncherGen,
+                    locked = isEffectiveLockActive(),
+                    ringing = calls.isRinging(),
+                )
+            }
+        }
+        if (isHomePackage && hasActivePostHomeRechecks()) {
+            val lockedNow = isEffectiveLockActive()
+            val ringingNow = calls.isRinging()
+            if (ShadePolicy.shouldRaiseLockAfterShadeHome(
+                    locked = lockedNow,
+                    keyguardLocked = shadeKeyguardLocked(),
+                    sosShowing = SosActivity.isShowing,
+                    inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), ringingNow),
+                    pinGateShowing = GuardGateState.showing,
+                    alarmRinging = Ringer.isRinging,
+                )
+            ) {
+                raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE)
             }
         }
         ensureLocationServiceRunning()
@@ -1884,7 +1899,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
             if (shadeHomeFallbacks >= ShadePolicy.MAX_SHADE_HOME_FALLBACKS &&
                 !systemUiFocused &&
-                lockUnfocused &&
+                (!LockActivity.isShowing || lockUnfocused) &&
                 ShadePolicy.shouldRaiseLockAfterShadeHome(
                     locked = locked,
                     keyguardLocked = keyguardLocked,
@@ -2041,6 +2056,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
             performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
         ) ?: return
+        // Dispatch the immediate post-Home Lock raise BEFORE debug post-call IPC tracing so
+        // trace reads never delay LockActivity by 150-260 ms.
+        if (homeSent) onShadeHomeFallbackDispatched()
         val e06HomeGen = if (BuildConfig.DEBUG) e06TraceBuffer.currentGeneration() else 0L
         if (e06HomeGen != 0L) {
             recordE06HomeFallbackPostCall(
@@ -2051,7 +2069,6 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
         }
         noteShade("resync home=$homeSent")
-        if (homeSent) onShadeHomeFallbackDispatched()
     }
 
     /**
@@ -2223,24 +2240,32 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) {
             raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_LOCK_RAISE)
         }
+        // Never cancel later rechecks from an earlier OK: a late-landing GLOBAL_ACTION_HOME
+        // can bury LockActivity 240-550 ms after Home even if Lock briefly held focus at 200 ms.
         val check1 = Runnable {
             shadePostHomeRecheck1 = null
-            recheckLockAfterShadeHome(cancelRemaining = {
-                shadePostHomeRecheck2?.let { ringRecheckHandler.removeCallbacks(it) }
-                shadePostHomeRecheck2 = null
-            })
+            recheckLockAfterShadeHome()
         }
         val check2 = Runnable {
             shadePostHomeRecheck2 = null
-            recheckLockAfterShadeHome(cancelRemaining = {})
+            recheckLockAfterShadeHome()
+        }
+        val check3 = Runnable {
+            shadePostHomeRecheck3 = null
+            recheckLockAfterShadeHome()
         }
         shadePostHomeRecheck1 = check1
         shadePostHomeRecheck2 = check2
+        shadePostHomeRecheck3 = check3
         ringRecheckHandler.postDelayed(check1, ShadePolicy.SHADE_POST_HOME_RECHECK_1_MS)
         ringRecheckHandler.postDelayed(check2, ShadePolicy.SHADE_POST_HOME_RECHECK_2_MS)
+        ringRecheckHandler.postDelayed(check3, ShadePolicy.SHADE_POST_HOME_RECHECK_3_MS)
     }
 
-    private fun recheckLockAfterShadeHome(cancelRemaining: () -> Unit) {
+    private fun hasActivePostHomeRechecks(): Boolean =
+        shadePostHomeRecheck1 != null || shadePostHomeRecheck2 != null || shadePostHomeRecheck3 != null
+
+    private fun recheckLockAfterShadeHome() {
         val locked = isEffectiveLockActive()
         val ringing = calls.isRinging()
         val lockHasFocus = LockActivity.isShowing && !lockFocus.lockUnfocused
@@ -2258,7 +2283,6 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (shouldRaise) {
             raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE)
         } else if (lockHasFocus && !shadeFocused) {
-            cancelRemaining()
             resetShadeEpisodeOnLockFocusGained()
             recordE06PostHomeSlot(
                 slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_OK,
@@ -2309,6 +2333,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadePostHomeRecheck1 = null
         shadePostHomeRecheck2?.let { ringRecheckHandler.removeCallbacks(it) }
         shadePostHomeRecheck2 = null
+        shadePostHomeRecheck3?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadePostHomeRecheck3 = null
     }
 
     /** True while a SystemUI window (the expanded shade) holds input focus; false if the list is unreadable. */
