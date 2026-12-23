@@ -98,6 +98,18 @@ final class ProtectionEndTests: XCTestCase {
         }
     }
 
+    /// Mutant: treat an unmarked 428 like any other failure.
+    func testAPauseWithoutTheMarkStopsARingAndKeepsTheRules() async {
+        var ringsStopped = 0
+        DeviceRevocation.stopRing = { ringsStopped += 1 }
+        StubProtocol.response = (428, body(#"{"error":"something_new"}"#))
+        let outcome = await sync()
+        XCTAssertEqual(outcome, .consentWithdrawn)
+        XCTAssertEqual(ringsStopped, 1)
+        XCTAssertTrue(hasRules)
+        XCTAssertEqual(shieldsCleared, 0)
+    }
+
     func testTheRuleSyncLetsGoAndItIsRemembered() async {
         StubProtocol.response = (428, ended)
         let outcome = await sync()

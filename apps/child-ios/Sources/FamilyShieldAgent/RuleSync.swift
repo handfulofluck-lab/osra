@@ -356,7 +356,8 @@ public enum RuleSyncer {
     public enum Outcome: Equatable {
         case notPaired
         case synced(RuleSet)
-        /// 428: protection is off, so every stored rule and shield was removed (ADR-0008 §2b, `ProtectionEnd`).
+        /// 428: monitoring is paused (ADR-0008 §2b). Stored rules and shields are removed only with the server's mark
+        /// (`ProtectionEnd`).
         case consentWithdrawn
         /// Any other failure; the last stored rules stay in force.
         case failed(String)
@@ -435,6 +436,11 @@ public enum RuleSyncer {
         } catch RuleSyncClient.SyncError.protectionEnded {
             guard AgentIdentityStore.load() == identity else { return .notPaired }
             ProtectionEnd.release(identity)
+            return .consentWithdrawn
+        } catch RuleSyncClient.SyncError.httpError(status: 428) {
+            // A pause without the server's mark: a running ring stops, the rules stay.
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
+            DeviceRevocation.stopRing()
             return .consentWithdrawn
         } catch RuleSyncClient.SyncError.deviceRevoked {
             guard AgentIdentityStore.load() == identity else { return .notPaired }
