@@ -387,11 +387,16 @@ private fun SosScreen(
     var state by remember { mutableStateOf(machine.state) }
     val delivery by progress.status.collectAsState()
 
-    // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
+    // Countdown ticker, ~10 Hz. The page is drawn again only when the number on it changes: a page that scrolls
+    // tells screen readers each time it is drawn, and at 10 Hz they never came to rest during the countdown.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
-            delay(100)
-            state = machine.tick(SystemClock.elapsedRealtime())
+            val shown = (state as? SosStateMachine.State.Counting)?.secondsLeft
+            do {
+                delay(100)
+                val next = machine.tick(SystemClock.elapsedRealtime())
+            } while ((next as? SosStateMachine.State.Counting)?.secondsLeft == shown)
+            state = machine.state
             if (state == SosStateMachine.State.Fired) onFired()
         }
     }
@@ -407,7 +412,7 @@ private fun SosScreen(
         when (val s = state) {
             is SosStateMachine.State.Counting -> {
                 Text(
-                    text = stringResource(R.string.sos_sending, (s.remainingMs + 999) / 1000),
+                    text = stringResource(R.string.sos_sending, s.secondsLeft),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,

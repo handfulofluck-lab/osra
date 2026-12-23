@@ -82,6 +82,8 @@ class ArabicChildAppName1814Test {
             "pair_consent",
             "pair_qr_invalid",
             "call_parent_no_number_body",
+            // #2030: OSRA itself received the SOS, not the app on this phone (Arabic Bureau's text).
+            "sos_sent_body",
         )
         val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val offenders = mutableListOf<String>()
