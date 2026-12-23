@@ -235,7 +235,8 @@ async function push(pause: ServicePause, { pausesAt, reason }: { pausesAt: Date;
     // For an app that does not know this category yet. The Parent app's own words come with its part of #2024.
     title: reason !== "ended" ? "Protection will pause soon" : pause.reminded ? "Protection will stop soon" : "Your family plan is ending",
     body,
-    metadata: { type: "pause_announced", reason, pausesAt: pausesAt.toISOString() },
+    // The Parent app picks its own words by the type.
+    metadata: { type: reason !== "ended" ? "pause_announced" : pause.reminded ? "stop_announced" : "plan_ending", pausesAt: pausesAt.toISOString() },
     dedupeKey: `service-pause:${pause.familyId}:${pausesAt.toISOString()}:${reason}:${pause.reminded}`,
     skipPush: true,
   });

@@ -344,6 +344,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       expect([mails.length, pushed.mock.calls.length]).toEqual([4, 2]);
       expect(mails[2].subject).toContain("Protection will stop soon");
       expect(pushed.mock.calls.map(([, alert]: unknown[]) => (alert as { title: string }).title)).toEqual(["Your family plan is ending", "Protection will stop soon"]);
+      expect(pushed.mock.calls.map(([, alert]: unknown[]) => (alert as { metadata: object }).metadata)).toMatchObject([{ type: "plan_ending" }, { type: "stop_announced" }]);
       expect(new Set(mails.map((mail) => mail.idempotencyKey)).size).toBe(4);
       expect(await pauseOf(id)).toMatchObject({ reminded: true, pausesAt: new Date(SATURDAY_TEN), warnedAt: now });
       await runAt(SATURDAY_TEN - 54 * HOUR + 10 * MIN);
