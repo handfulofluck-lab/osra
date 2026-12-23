@@ -4,6 +4,7 @@ import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js"
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
 vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
 
+import { checkActiveConsent } from "../src/lib/consent.js";
 import { updateChildProfile } from "../src/lib/childProfile.js";
 import { familyRoutes } from "../src/routes/family.js";
 
@@ -13,7 +14,7 @@ const UAE = { region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" 
 const born = (day: string) => new Date(`${day}T00:00:00Z`);
 
 function stored(day: string | null, family = UAE, birthYear = Number(day?.slice(0, 4))) {
-  const child = { id: "child-1", familyId: "fam-1", birthYear, birthDate: day === null ? null : born(day) };
+  const child = { id: "child-1", familyId: "fam-1", displayName: "Layla", birthYear, birthDate: day === null ? null : born(day) };
   prismaMock.child.findUnique.mockResolvedValue({ ...child, family });
   prismaMock.child.update.mockImplementation(async ({ data }: { data: object }) => ({ ...child, ...data }));
   prismaMock.ruleSet.updateMany.mockResolvedValue({ count: 1 });
@@ -63,6 +64,57 @@ describe("correcting a child's date of birth (#1372)", () => {
     expect(prismaMock.ruleSet.updateMany).not.toHaveBeenCalled();
     stored("2012-06-15", family);
     expect(await edit(from)).toMatchObject({ ok: true });
+  });
+
+  // Mutants: skip the owner check; skip the notice; put the date or the age in it.
+  describe("a date that would close the child, sent with the confirmation", () => {
+    const confirm = (day: string) => updateChildProfile({
+      childId: "child-1", parentId: "parent-1", data: { birthDate: born(day) }, confirmEndsProtection: true,
+    });
+    const parent = (role: string) => prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1", familyId: "fam-1", role, displayName: "Nadia", email: "nadia@example.test",
+    });
+    beforeEach(() => {
+      prismaMock.parent.findMany.mockResolvedValue([]);
+      prismaMock.device.findMany.mockResolvedValue([]);
+      prismaMock.alert.create.mockImplementation(async ({ data }: { data: object }) => ({ id: "alert-1", ...data }));
+    });
+
+    it.each([["2013-12-23", "2013-12-24", US], ["2008-12-24", "2008-12-23", UAE]])("is saved for the owner, closes the child and tells the other parents (%s to %s)", async (from, to, family) => {
+      stored(from, family);
+      parent("owner");
+      expect(await confirm(to)).toMatchObject({ ok: true, child: { birthDate: born(to) } });
+      expect(prismaMock.childBirthYearChange.create).toHaveBeenCalledTimes(1);
+      const alerts = prismaMock.alert.create.mock.calls.map(([call]: [{ data: Record<string, unknown> }]) => call.data);
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({
+        childId: "child-1", familyId: "fam-1", category: "tamper", severity: "critical",
+        metadata: { type: "protection_ended", bodyKey: "alertBodyProtectionEnded", bodyParams: { who: "Nadia", child: "Layla" } },
+      });
+      expect(alerts[0]!.body).toContain("SOS no longer work");
+      expect(JSON.stringify(alerts)).not.toMatch(/20\d\d|\b1[38]\b/);
+      stored(to, family);
+      prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "c1", childId: "child-1", jurisdiction: family.region, revokedAt: null, expiresAt: null });
+      expect((await checkActiveConsent("child-1", family.region)).active).toBe(false);
+    });
+
+    it.each(["co-parent", "guardian"])("is refused for a %s and changes nothing", async (role) => {
+      stored("2013-12-23", US);
+      parent(role);
+      expect(await confirm("2013-12-24")).toEqual({ ok: false, status: 403, error: "owner_role_required" });
+      expect(prismaMock.child.update).not.toHaveBeenCalled();
+      expect(prismaMock.childBirthYearChange.create).not.toHaveBeenCalled();
+      expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    });
+
+    it("never opens a closed child, and an ordinary correction tells nobody", async () => {
+      parent("owner");
+      stored("2015-06-15", US);
+      expect(await confirm("2011-06-15")).toEqual(LOCKED);
+      stored("2016-06-15");
+      expect(await confirm("2015-01-31")).toMatchObject({ ok: true });
+      expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    });
   });
 
   // Mutant: accept any first date, so an old US child under 13 is unblocked by typing another year.

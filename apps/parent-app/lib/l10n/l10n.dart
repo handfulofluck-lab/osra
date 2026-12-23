@@ -197,6 +197,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'app_uninstalled' => alertTitleAppUninstalled,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
+            'protection_ended' => alertTitleProtectionEnded,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,

@@ -857,7 +857,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editBirthDateWouldEnd =>
-      'This date would end OSRA for this child, so it wasn\'t saved. Check the date, or remove the child if you no longer want to use OSRA.';
+      'This date would end OSRA for this child, so it wasn\'t saved. Check the date. Only the family owner can confirm it.';
+
+  @override
+  String get endOsraTitle => 'Is this date right?';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return 'With $date, OSRA ends for $child. Rules, Lock, location, alerts and SOS all stop, and the other parents are told. You can\'t change the date back in the app.';
+  }
+
+  @override
+  String get endOsraConfirm => 'End OSRA for this child';
+
+  @override
+  String get goBack => 'Go back';
+
+  @override
+  String get alertTitleProtectionEnded => 'OSRA protection has ended';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return '$who confirmed a date of birth that ends OSRA for $child. Rules, Lock, location, alerts and SOS no longer work on $child\'s phones.';
+  }
 
   @override
   String get p04AddTitle => 'Add a child';

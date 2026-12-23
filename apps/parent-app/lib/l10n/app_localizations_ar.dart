@@ -884,7 +884,29 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get editBirthDateWouldEnd =>
-      'هذا التاريخ يُنهي استخدام تطبيق أسرة لهذا الطفل، لذلك لم يُحفظ. تحقّق من التاريخ، أو أزل الطفل إذا لم تعد تريد استخدام تطبيق أسرة.';
+      'هذا التاريخ يُنهي استخدام تطبيق أسرة لهذا الطفل، لذلك لم يُحفظ. تحقّق من التاريخ. مدير العائلة فقط يمكنه تأكيده.';
+
+  @override
+  String get endOsraTitle => 'هل هذا التاريخ صحيح؟';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return 'بتاريخ $date ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها، ويُبلَّغ الوالدان الآخران. لا يمكنك إعادة التاريخ السابق من التطبيق.';
+  }
+
+  @override
+  String get endOsraConfirm => 'إنهاء تطبيق أسرة لهذا الطفل';
+
+  @override
+  String get goBack => 'رجوع';
+
+  @override
+  String get alertTitleProtectionEnded => 'انتهت حماية تطبيق أسرة';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return 'أكّد $who تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على هواتف $child.';
+  }
 
   @override
   String get p04AddTitle => 'إضافة طفل';

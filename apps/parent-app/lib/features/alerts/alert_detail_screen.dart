@@ -169,6 +169,7 @@ String formatGeneralAlertBody(
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
+    'alertBodyProtectionEnded',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -253,6 +254,12 @@ String formatGeneralAlertBody(
           firstStrongIsolate(who),
           firstStrongIsolate(child),
         );
+      }
+    case 'alertBodyProtectionEnded':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');

@@ -67,6 +67,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyDataCleared",
   "alertBodyAppUninstalled",
   "alertBodyProtectionRemovedForUninstall",
+  // #1372: the owner confirmed a date of birth that ends OSRA for a child.
+  "alertBodyProtectionEnded",
   "alertBodyUnpairedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",

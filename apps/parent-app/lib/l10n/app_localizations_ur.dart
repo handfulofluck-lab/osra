@@ -863,7 +863,29 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get editBirthDateWouldEnd =>
-      'اس تاریخ سے اس بچے کے لیے OSRA ختم ہو جاتا، اس لیے اسے محفوظ نہیں کیا گیا۔ تاریخ چیک کریں، یا اگر آپ مزید OSRA استعمال نہیں کرنا چاہتے تو بچے کو ہٹا دیں۔';
+      'اس تاریخ سے اس بچے کے لیے OSRA ختم ہو جاتا، اس لیے اسے محفوظ نہیں کیا گیا۔ تاریخ چیک کریں۔ صرف خاندان کا مالک ہی اس کی تصدیق کر سکتا ہے۔';
+
+  @override
+  String get endOsraTitle => 'کیا یہ تاریخ درست ہے؟';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return '$date کی تاریخ کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں، اور دوسرے والدین کو بتایا جاتا ہے۔ آپ ایپ میں پرانی تاریخ واپس نہیں لا سکتے۔';
+  }
+
+  @override
+  String get endOsraConfirm => 'اس بچے کے لیے OSRA ختم کریں';
+
+  @override
+  String get goBack => 'واپس جائیں';
+
+  @override
+  String get alertTitleProtectionEnded => 'OSRA کا تحفظ ختم ہو گیا';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return '$who نے ایسی تاریخِ پیدائش کی تصدیق کی ہے جس سے $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے فونز پر کام نہیں کرتے۔';
+  }
 
   @override
   String get p04AddTitle => 'بچہ شامل کریں';
