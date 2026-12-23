@@ -23,6 +23,17 @@ enum SosText {
         }
     }
 
+    /// A sent alert and one that failed must differ by more than their colour (UI/UX Bureau, 23 Dec).
+    static func icon(_ phase: SosController.Phase) -> String? {
+        switch phase {
+        case .idle, .counting, .cancelled: return nil
+        case .sending: return "paperplane"
+        case .queued: return "clock"
+        case .delivered: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.triangle.fill"
+        }
+    }
+
     /// The line under the button on the home screen; nil when there is nothing to report.
     static func home(_ phase: SosController.Phase) -> String? {
         switch phase {
@@ -35,6 +46,20 @@ enum SosText {
 #if os(iOS)
 import UIKit
 
+/// An outline and an icon make a home row look like a button without a strong colour.
+struct HomeButtonLabel: View {
+    let text: String
+    let icon: String
+
+    var body: some View {
+        Label(text, systemImage: icon)
+            .font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary, lineWidth: 1.5))
+            .contentShape(Rectangle())
+    }
+}
+
 /// The row on the home screen: calm, never red (Karim, 26 Nov, for the same row on Android).
 struct SosHomeSection: View {
     @ObservedObject var sos: SosController
@@ -43,16 +68,15 @@ struct SosHomeSection: View {
     var body: some View {
         Section {
             Button(action: open) {
-                Text(L10n.tr("sos_button"))
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                HomeButtonLabel(text: L10n.tr("sos_button"), icon: "light.beacon.max")
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier(A11yID.sosOpen)
             // The separator follows the row's text, so a centred label would start it in the middle.
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if let line = SosText.home(sos.homePhase) {
-                Text(line)
+                Label(line, systemImage: SosText.icon(sos.homePhase) ?? "clock")
+                    .foregroundStyle(.primary)
                     .accessibilityIdentifier(A11yID.sosHomeStatus)
             }
         } header: {
@@ -69,15 +93,22 @@ struct SosView: View {
     private static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
     private static let muted = Color(red: 0xAE / 255, green: 0xB0 / 255, blue: 0xB8 / 255)
     private static let result = Color(red: 0xEF / 255, green: 0x9A / 255, blue: 0x9A / 255)
+    private static let sent = Color(red: 0xA5 / 255, green: 0xD6 / 255, blue: 0xA7 / 255)
     private static let red = Color(red: 0xD3 / 255, green: 0x2F / 255, blue: 0x2F / 255)
 
     var body: some View {
         GeometryReader { screen in
             ScrollView {
                 VStack(spacing: 24) {
+                    if let icon = SosText.icon(sos.phase) {
+                        Image(systemName: icon)
+                            .font(.largeTitle)
+                            .foregroundStyle(titleColor)
+                            .accessibilityHidden(true) // the title says it
+                    }
                     Text(SosText.title(sos.phase))
                         .font(.title.bold())
-                        .foregroundStyle(isResult ? Self.result : .white)
+                        .foregroundStyle(titleColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(A11yID.sosTitle)
@@ -97,10 +128,12 @@ struct SosView: View {
         .onChange(of: sos.phase) { phase in announce(phase) }
     }
 
-    private var isResult: Bool {
+    /// Only a failure has the warning colour.
+    private var titleColor: Color {
         switch sos.phase {
-        case .sending, .queued, .delivered, .failed: return true
-        case .idle, .counting, .cancelled: return false
+        case .failed: return Self.result
+        case .delivered: return Self.sent
+        case .idle, .counting, .cancelled, .sending, .queued: return .white
         }
     }
 
