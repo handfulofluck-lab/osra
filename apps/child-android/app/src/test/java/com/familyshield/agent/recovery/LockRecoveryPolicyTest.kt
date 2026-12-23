@@ -1,5 +1,7 @@
 package com.familyshield.agent.recovery
 
+import com.familyshield.agent.enforcement.CallAudioMode
+import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.recovery.LockRecoveryPolicy.Action
 import com.familyshield.agent.sos.SosOpening
 import org.junit.Assert.assertEquals
@@ -52,6 +54,25 @@ class LockRecoveryPolicyTest {
         assertEquals(Action.WAIT, decide(locked.copy(pinShowing = true)))
         assertEquals(Action.WAIT, decide(locked.copy(ringing = true)))
         assertEquals(Action.WAIT, decide(locked.copy(callRunning = true)))
+    }
+
+    @Test
+    fun `a ring counts only when a real call is known to own it`() {
+        // Mutant: counting every ring tone mode would let any app that sets it keep Lock away.
+        fun ringOwnedBy(known: Boolean) = locked.copy(
+            ringing = IncomingRingWindow.isRinging(CallAudioMode.RINGTONE, nowMs = 1_000L, ringUntilMs = 0L, trustedRingOwner = known),
+        )
+        assertEquals(Action.WAIT, decide(ringOwnedBy(known = true)))
+        assertEquals(Action.START, decide(ringOwnedBy(known = false)))
+    }
+
+    @Test
+    fun `a call that becomes active holds Lock back, whoever owned the ring`() {
+        // Mutant: deciding once at the ring, or a time limit on the wait, would put Lock over the running call.
+        for (ringing in listOf(true, false)) {
+            assertEquals(Action.WAIT, decide(locked.copy(ringing = ringing, callRunning = true)))
+        }
+        assertEquals("the call has ended", Action.START, decide(locked))
     }
 
     @Test
