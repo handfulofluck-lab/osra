@@ -95,6 +95,7 @@ const FORBIDDEN = {
   OSRA_STAGING_QA_DEVICE_ID: 'restricts the synthetic staging model test to its QA device (#962)',
   OSRA_STAGING_QA_EXPIRES_AT: 'expiry for the synthetic staging model test (#962)',
   OSRA_STAGING_QA_FIXTURE_SHA256: 'approved synthetic fixture digests for the staging model test (#962)',
+  EXIT_ALLOWED_HOSTS: 'read by the exit service only, from its own task definition (ADR-0077 D1)',
   INTERNAL_SIGNING_ALLOW_V1: 'honours the legacy internal signature',
   FCM_SERVICE_ACCOUNT_FILE: 'a credential read from a file in the image; production uses the secret entry',
   CLIENT_POLICY: 'set only by a reviewed change; a stray policy locks clients out or lets old ones in',
@@ -138,6 +139,8 @@ const OPTIONAL = {
   APNS_DEVICE_BUNDLE_ID: null,
   // ADR-0033: the scorer is a private service in the same VPC. A public address would send a child's text out.
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
+  // ADR-0077 D1: the API's only way out. A public proxy would see every host the API talks to.
+  OSRA_EXIT_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the exit service inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   DIGEST_HOUR: null,
@@ -660,6 +663,7 @@ function selftest() {
     ['internet retry advertisement malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'true'), 'INTERNET_CONDITIONAL_RETRY_ADVERTISE: must be "0" or "1"'],
     ['internet retry reject-all malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'yes'), 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL: must be "0" or "1"'],
     ['sandbox push', (t) => setEnv(t, 'APNS_ENV', 'sandbox'), 'APNS_ENV: must be "production"'],
+    ['exit outside the VPC', (t) => setEnv(t, 'OSRA_EXIT_URL', 'http://proxy.example.com:3128'), 'OSRA_EXIT_URL: must be the exit service'],
     ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
       .map((name) => [`consented staging setting ${name} forbidden in production`, (t) => setEnv(t, name, '0'), `${name}: not allowed`]),

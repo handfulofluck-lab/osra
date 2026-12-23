@@ -38,6 +38,7 @@ import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummar
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
+import { routeFetchThroughExit } from "./lib/egress.js";
 import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
@@ -56,6 +57,8 @@ import { assertDatabaseTls } from "./lib/databaseTls.js";
 import { assertStagingAiScope } from "./lib/stagingQaModel.js";
 
 assertStagingAiScope();
+// Before anything can call a provider: in production there is no other way out (ADR-0077 D1).
+routeFetchThroughExit();
 
 // Review 3.7: fail fast on missing/known-dev secrets instead of booting insecurely.
 const JWT_SECRET = process.env.JWT_SECRET;

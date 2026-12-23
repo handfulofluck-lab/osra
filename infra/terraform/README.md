@@ -685,6 +685,29 @@ Production's network resolves only the names listed there. Every other lookup fa
 apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
 `bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
 
+### The closed exit (`env/closed_exit.tf`)
+
+With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Google and Apple
+are reached through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+`dist/egress/exit.js`. It opens a tunnel only to an exact host on its list, on port 443, when the TLS greeting asks for
+that same host. It holds no secret and no AWS permission, and logs the host and the decision only.
+
+It needs `ai_engine` (its endpoints and private zone). Switching it on or off interrupts outgoing calls for a few
+minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
+
+**Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
+and security group, and a `node` command. Post the results on #637:
+
+1. Direct connections to `1.1.1.1:443` and to an address that `fcm.googleapis.com` resolves to, both time out.
+2. `CONNECT fcm.googleapis.com:443` through the exit gets a TLS connection whose certificate is Google's.
+3. `CONNECT` to `example.com:443`, to `1.1.1.1:443` and to `fcm.googleapis.com:80` gets 403. A TLS greeting for
+   `generativelanguage.googleapis.com` inside a tunnel to `fcm.googleapis.com` is cut off.
+4. The alarm `osra-production-exit-refused` rang for step 3.
+5. A real notification reaches a test phone, the API starts from its secrets, and one e-mail goes out.
+6. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+   `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
 OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
@@ -902,7 +925,8 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | AWS Config | management account, IAM users only, one rule | <1 |
 | **Total** | at minimum scale (2 tasks) | **~US$330–340** |
 
-Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
+With `closed_exit`: NAT gateways −83, public addresses +7, exit tasks +21, endpoints for secrets and mail +35, so about
+US$20 a month less. Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
 excluded. The audit and security lines (GuardDuty to backups) were added with the #766 hardening and raise the
 ~US$300 first estimate by ~US$30–40. **This is an estimate, not a quote**; the budget alarm at US$400 is the real check.
 

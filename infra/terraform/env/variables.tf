@@ -571,6 +571,17 @@ variable "ai_engine" {
   }
 }
 
+variable "closed_exit" {
+  description = "Production: the API's tasks get no route to the internet, only a small exit service that connects to named hosts (closed_exit.tf, ADR-0077 D1). It uses the network pieces that come with ai_engine."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.closed_exit || (var.environment == "production" && var.ai_engine != null)
+    error_message = "closed_exit is for production only and needs ai_engine, whose private AWS endpoints it uses."
+  }
+}
+
 variable "test_plan_time" {
   description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
   type        = string

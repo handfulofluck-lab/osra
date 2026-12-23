@@ -86,6 +86,7 @@ resource "aws_ecs_task_definition" "api" {
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
         local.ai_engine_api_env,
+        var.closed_exit ? [{ name = "OSRA_EXIT_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
         local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
@@ -384,6 +385,11 @@ resource "aws_ecs_service" "api" {
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
     aws_ecs_service.ai_engine,
+    aws_ecs_service.exit,
+    aws_vpc_endpoint.ai_engine,
+    aws_vpc_endpoint.ai_engine_s3,
+    aws_vpc_security_group_egress_rule.api_to_exit,
+    aws_vpc_security_group_egress_rule.api_to_s3,
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,
