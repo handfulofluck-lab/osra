@@ -39,7 +39,8 @@ const fakeRedis = {
   },
 };
 vi.mock("../src/redis.js", () => ({
-  getRedis: () => fakeRedis, publishJson: vi.fn(), getJson: vi.fn(async () => null), setJson: vi.fn(), setJsonNx: vi.fn(),
+  getRedis: () => fakeRedis, publishJson: vi.fn(async () => undefined), getJson: vi.fn(async () => null),
+  setJson: vi.fn(async () => undefined), setJsonNx: vi.fn(async () => undefined),
 }));
 vi.mock("../src/lib/push/notify.js", async (original) => ({
   ...(await original<typeof import("../src/lib/push/notify.js")>()), notifyParentsOfAlert: vi.fn(async () => undefined),
