@@ -860,7 +860,8 @@ and are deleted explicitly in the GDPR erasure cascade.
 finite expiry, renewal flag, last effective verification and cause. `(source, store_ref)` is unique;
 the raw store reference is never persisted or logged. Store changes are idempotent by effective time
 and cannot rebind a purchase to another family. `ended_at` records only the first transition into a
-revoking state; later verification cannot move that end forward. Serialization conflicts retry once.
+revoking state; later verification cannot move that end forward. Serialization conflicts
+retry the whole transaction, up to six attempts with random, growing waits; after that the route answers 503.
 `Family.storeAccountId` is random 128-bit hex, created
 on first use, stable, and removed with the family and its purchase rows on erasure.
 

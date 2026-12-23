@@ -121,18 +121,26 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     await active("new", replacing("old"));
     const first = familyId;
     familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
-    expect(await active("old")).toMatchObject({ result: "applied", state: "active" });
+    expect(await active("old")).toMatchObject({ result: "applied", state: "active", replacedAcrossFamilies: true });
     await prisma.family.delete({ where: { id: first } });
     expect(await prisma.replacedPurchase.count({ where: { familyId: first } })).toBe(0);
   });
 
+  it("leaves a purchase of another family alone, and reports it once", async () => {
+    await active("old");
+    const first = familyId;
+    familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
+    expect(await active("new", replacing("old"))).toMatchObject({ result: "applied", replacedAcrossFamilies: true });
+    expect(await active("new", replacing("old"))).not.toHaveProperty("replacedAcrossFamilies");
+    expect((await entitlement(first)).plan).toBe("family");
+  });
+
   it("whichever of the two is stored first when both arrive together", async () => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 25; i++) {
       const [old, next] = [change(`old-${i}`), change(`new-${i}`)];
-      const attempt = (work: () => Promise<unknown>) => work().catch(work); // the store sends a failed notice again
       await Promise.all([
-        attempt(() => grantEntitlement({ ...old, state: "active" })),
-        attempt(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
+        grantEntitlement({ ...old, state: "active" }),
+        grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef }),
       ]);
       await refundEntitlement({ ...next });
       expect(await grantEntitlement({ ...old, state: "active", effectiveAt: new Date().toISOString() })).toMatchObject({ state: "superseded" });

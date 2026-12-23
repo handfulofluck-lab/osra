@@ -60,6 +60,8 @@ function installTables() {
   const replacedRow = (where: Row) => replaced.find((r) =>
     Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;
   prismaMock.replacedPurchase.findUnique.mockImplementation(async ({ where }: Row) => replacedRow(where));
+  prismaMock.replacedPurchase.findFirst.mockImplementation(async ({ where }: Row) =>
+    replaced.find((r) => r.source === where.source && r.storeRefHash === where.storeRefHash && r.familyId !== where.familyId.not) ?? null);
   prismaMock.replacedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
     if (!replacedRow(where)) replaced.push(create);
     return create;
@@ -284,6 +286,46 @@ describe("the store is told the plan was delivered only when it was", () => {
   });
 });
 
+describe("two store notices that collide in the database", () => {
+  const real = () => prismaMock.$transaction.getMockImplementation()!;
+  function collide(times: number, code = "P2034") {
+    const run = real();
+    let left = times;
+    prismaMock.$transaction.mockImplementation(async (work: unknown) => {
+      if (left-- > 0) throw Object.assign(new Error("conflict"), { code });
+      return run(work);
+    });
+  }
+
+  it.each(["P2034", "P2002"])("are tried again after two conflicts (%s) and then count once", async (code) => {
+    const app = await start();
+    playSays("t1", "ACTIVE");
+    collide(2, code);
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "active" });
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
+    expect(acknowledged).toEqual(["t1"]);
+  });
+
+  it("give up after a few attempts, without a plan or an acknowledgement, and ask the store to send it again", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE");
+    collide(Infinity);
+    expect((await app.verify("t1")).statusCode).toBe(503);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(6);
+    expect((await app.push(event("t1"))).statusCode).toBe(503);
+    expect(acknowledged).toEqual([]);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+  });
+
+  it("are the only thing tried again", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE");
+    collide(1, "P1001");
+    expect((await app.verify("t1")).statusCode).toBe(503);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("one family, more than one purchase", () => {
   it("binds a plan change that only Play told us about, and retires the purchase it replaces", async () => {
     const app = await start();
@@ -372,6 +414,17 @@ describe("one family, more than one purchase", () => {
     const events = log.mock.calls.filter(([name]) => name === "billing.duplicate_family_plan");
     expect(events).toEqual([["billing.duplicate_family_plan", { familyId: "fam-1", source: "google_play", other: "app_store" }]]);
     expect(rows.filter((r) => r.status === "active")).toHaveLength(3);
+  });
+
+  it("logs a replacement across two families without saying whose", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE");
+    await app.verify("t1");
+    row("t1")!.familyId = "fam-2";
+    playSays("t2", "ACTIVE", { linkedPurchaseToken: "t1" });
+    await app.verify("t2");
+    expect(log).toHaveBeenCalledWith("billing.replaced_across_families", { source: "google_play" });
+    expect(row("t1")).toMatchObject({ familyId: "fam-2", status: "active" });
   });
 
   it("answers 403, not a retryable error, for a purchase bound to another family", async () => {
