@@ -378,6 +378,14 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    /** When set, the signed-in reads of the rules and commands get this status and body instead of their own answer. */
+    @Volatile
+    var refusal: Pair<Int, String>? = null
+
+    /** When true, the server closes the connection without an answer, as a phone without a working network sees it. */
+    @Volatile
+    var silent: Boolean = false
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
     val baseUrl: String
@@ -411,10 +419,19 @@ internal class LocalRulesServer : Closeable {
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    if (silent) return@use
+                    val isRead = requestLine.startsWith("GET") &&
+                        (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
+                    val refused = refusal?.takeIf { isRead }
+                    val body = when {
+                        refused != null -> refused.second
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        isRead -> "[]"
+                        else -> """{"ok":true}"""
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append("HTTP/1.1 ${refused?.first ?: 200} Test\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")

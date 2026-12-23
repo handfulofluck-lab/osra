@@ -158,9 +158,9 @@ class ProtectionEndTest {
         val poller = source("commands/CommandPoller.kt")
         assertTrue(poller.contains("consent.onReadRefused(response.code(), body)"))
         assertTrue(poller.contains("if (consent.isPaused()) rules.refresh()"))
-        assertTrue(poller.contains("if (!protectionRuns()) return"))
+        assertTrue(poller.contains("val commands = runnable(response.body().orEmpty())"))
         val service = source("services/LocationService.kt")
-        assertTrue(service.contains("if (!commandPoller.protectionRuns()) return"))
+        assertTrue(service.contains("val commands = commandPoller.runnable(response.body().orEmpty())"))
         assertFalse("a commands 200 must not switch collection on", service.contains("consentState.onPollStatus(200)"))
     }
 
@@ -178,6 +178,7 @@ class ProtectionEndTest {
         val app = source("FamilyShieldApp.kt")
         assertTrue(app.contains("addEndListener(entry.commandDispatcher()::releaseForProtectionEnd)"))
         assertTrue(app.contains("protectionEnd()?.let"))
+        assertTrue("open block screens close", source("commands/CommandDispatcher.kt").contains("rules.recheckOpenScreens()"))
     }
 
     private fun source(relative: String): String {

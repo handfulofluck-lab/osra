@@ -5,6 +5,7 @@ import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -74,8 +75,7 @@ class CommandPoller @Inject constructor(
         // Issue #319: the poll is also the retry path for a token minted before pairing. Never throws,
         // so a failed token upload does not turn a good poll red.
         syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-        if (!protectionRuns()) return
-        val commands = response.body().orEmpty()
+        val commands = runnable(response.body().orEmpty())
         if (commands.isNotEmpty()) {
             Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
@@ -84,11 +84,12 @@ class CommandPoller @Inject constructor(
 
     /**
      * A good read of the commands does not say that protection is back; only the rules do. So a paused phone reads the
-     * rules first, and runs the commands once they arrived. Otherwise the server offers the commands again.
+     * rules first. If they do not arrive, only the safe commands run: an Unlock must never wait. The others stay without
+     * an ack, and the server offers them again.
      */
-    suspend fun protectionRuns(): Boolean {
+    suspend fun runnable(commands: List<DeviceCommandDto>): List<DeviceCommandDto> {
         if (consent.isPaused()) rules.refresh()
-        return !consent.isPaused()
+        return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
     }
 
     private suspend fun dispatchAll(commands: List<DeviceCommandDto>) {

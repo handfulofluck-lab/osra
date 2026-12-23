@@ -552,6 +552,7 @@ class CommandDispatcher @Inject constructor(
         }.onFailure { Log.w(TAG, "internet not released", it) }
         runCatching { if (Ringer.isRinging) Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND) }
             .onFailure { Log.w(TAG, "ring not stopped", it) }
+        runCatching { rules.recheckOpenScreens() }.onFailure { Log.w(TAG, "open screens not rechecked", it) }
         if (kind == ProtectionEnd.Kind.FINAL) {
             runCatching { if (deviceAdmin.isAdminActive()) deviceAdmin.removeAdmin() }
                 .onFailure { Log.w(TAG, "removal protection not released", it) }

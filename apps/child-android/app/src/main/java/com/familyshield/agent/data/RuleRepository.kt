@@ -363,6 +363,9 @@ class RuleRepository @Inject constructor(
         appScope.launch { refresh() }
     }
 
+    /** Open block, limit and bedtime screens check themselves again: the rules stayed, but whether they apply changed. */
+    fun recheckOpenScreens() = notifyRulesChanged()
+
     private fun notifyRulesChanged() {
         for (listener in rulesChangedListeners) {
             runCatching { listener() }
