@@ -477,7 +477,7 @@ class FirstRunOrderPolicyTest {
         val phrases = mapOf(
             "values" to listOf("in other apps if your parent has it on", "in other apps if your parent has that on"),
             "values-ar" to listOf("إذا كان ذلك مفعّلًا لدى أهلك"),
-            "values-fr" to listOf("si c’est activé dans les réglages de votre parent"),
+            "values-fr" to listOf("si c’est activé dans les paramètres de votre parent"),
             "values-in" to listOf("jika aktif di pengaturan orang tuamu"),
             "values-ms" to listOf("jika aktif dalam tetapan ibu bapa anda"),
             "values-tr" to listOf("ebeveyninin ayarlarında açıksa"),
@@ -487,8 +487,6 @@ class FirstRunOrderPolicyTest {
             val xml = File(findAppSrcRoot(), "res/$dir/strings.xml").readText()
             for (key in listOf("c05_checks_searches_subtitle", "disclosure_accessibility_point_search")) {
                 val text = Regex("<string name=\"$key\">([^<]+)</string>").find(xml)?.groupValues?.get(1)
-                // Indonesian and Malay get the disclosure text with their other lines; the parity test waits for it.
-                if (text == null && key == "disclosure_accessibility_point_search" && dir in setOf("values-in", "values-ms")) continue
                 assertTrue("$dir $key: $text", text != null && allowed.any { it in text })
             }
         }

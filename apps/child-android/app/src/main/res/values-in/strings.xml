@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
-    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya.</string>
     <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
     <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
@@ -86,8 +86,8 @@
     <string name="c05_checks_screen_time_subtitle">Seperti batas harian dan waktu tidurmu</string>
     <string name="c05_checks_location_title">Di mana ponselmu berada</string>
     <string name="c05_checks_location_subtitle">Supaya orang tuamu bisa menemukanmu</string>
-    <string name="c05_checks_messages_title">Hanya pesan berisiko</string>
-    <string name="c05_checks_messages_subtitle">Orang tua hanya melihat pesan yang tampak berisiko</string>
+    <string name="c05_checks_messages_title">Teks di aplikasi obrolan, media sosial, dan video</string>
+    <string name="c05_checks_messages_subtitle">OSRA memeriksa pesan baru dan teks lain di layar, kecuali jika orang tuamu menonaktifkannya. Jika ada yang tampak berisiko, orang tuamu bisa melihat bagian awal teks tersebut.</string>
     <string name="c05_checks_searches_title">Pencarian</string>
     <string name="c05_checks_searches_subtitle">Di browser, dan di aplikasi lain jika aktif di pengaturan orang tuamu. Tidak pernah di peta, perbankan, kesehatan, atau saluran bantuan.</string>
     <string name="c05_roadmap_heading">Berikutnya</string>
@@ -121,7 +121,7 @@
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Obrolan</string>
     <string name="c05_grant_accessibility_title">Aksesibilitas</string>
-    <string name="c05_grant_accessibility_why">Memungkinkan OSRA Kids memblokir aplikasi, menjaga batas waktu, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu. OSRA Kids tidak bisa bekerja tanpanya.</string>
+    <string name="c05_grant_accessibility_why">Memungkinkan OSRA Kids memblokir aplikasi, menjaga batas waktu, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. OSRA Kids tidak bisa bekerja tanpanya.</string>
     <string name="c05_grant_accessibility_button">Izinkan aksesibilitas</string>
     <string name="setup_accessibility_settings_unavailable">Pengaturan Aksesibilitas tidak dapat dibuka. Buka Pengaturan → Aksesibilitas → Aplikasi yang diunduh → OSRA Kids lalu aktifkan OSRA Kids.</string>
     <string name="c05_grant_usage_title">Akses penggunaan</string>
@@ -191,7 +191,7 @@
     <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>
     <string name="setup_error_unfinished">pemasangan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
-    <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pesan dan pencarian yang diaktifkan orang tuamu. Tidak ada yang bisa bekerja tanpanya.</string>
+    <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Tidak ada yang bisa bekerja tanpanya.</string>
     <string name="restricted_settings_step_1">Ketuk %1$s sekali. Android akan menampilkan \"Pengaturan terbatas\". Ketuk OK.</string>
     <string name="restricted_settings_open_app_info">Buka info aplikasi</string>
     <string name="restricted_settings_step_2">Ketuk ⋮ (kanan atas), lalu \"Izinkan pengaturan terbatas\", lalu konfirmasi.</string>
@@ -510,4 +510,19 @@
     <string name="disclosure_preview_why">OSRA Kids mengirim teks pratinjau ke OSRA untuk pemeriksaan keamanan. Pertama, OSRA Kids mengganti nomor telepon, alamat email, dan deretan angka panjang yang dikenalinya di dalam teks pesan. OSRA Kids juga mengirim nama atau nomor pengirim jika ditampilkan, dan bagian ini tidak disembunyikan. Jika sebuah pesan tampak mengkhawatirkan, orang tuamu dapat menerima peringatan berisi kutipan singkat serta nama atau nomor pengirim.</string>
     <string name="disclosure_preview_exclusions">Pemeriksaan pratinjau pesan tidak memeriksa pesan yang kamu kirim, isi foto, video, atau pesan suara, maupun notifikasi dari aplikasi lain.</string>
     <string name="disclosure_preview_control">Fitur ini opsional dan awalnya nonaktif. Orang tuamu dapat menonaktifkan pemeriksaan pratinjau pesan atau mencabut persetujuan.</string>
+    <!-- #442: the disclosure before Accessibility, location and the web filter. -->
+    <string name="disclosure_agree">Setuju dan lanjutkan</string>
+    <string name="disclosure_not_now">Nanti saja</string>
+    <string name="disclosure_accessibility_title">Cara OSRA Kids menggunakan Aksesibilitas</string>
+    <string name="disclosure_accessibility_intro">OSRA Kids menggunakan layanan Aksesibilitas Android untuk menerapkan aturan yang ditetapkan orang tuamu. Layanan ini memungkinkan OSRA Kids untuk:</string>
+    <string name="disclosure_accessibility_point_apps">melihat aplikasi apa yang sedang terbuka, untuk memblokir aplikasi serta menjaga batas waktu dan waktu tidur. Aplikasi yang digunakan dan durasi pemakaiannya dikirim ke server OSRA untuk orang tuamu</string>
+    <string name="disclosure_accessibility_point_settings">melindungi pengaturan yang dapat menonaktifkan OSRA Kids</string>
+    <string name="disclosure_accessibility_point_web">membaca alamat web di browser, untuk memblokir halaman yang tidak aman</string>
+    <string name="disclosure_accessibility_point_text">membaca pesan dan teks lain di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Ini dapat mencakup unggahan, komentar, dan judul video. Potongan teks ini dikirim ke server OSRA dan diperiksa untuk tanda bahaya, seperti perundungan, pendekatan manipulatif, atau menyakiti diri</string>
+    <string name="disclosure_accessibility_point_search">membaca pencarian di browser, YouTube, aplikasi Google, dan beberapa aplikasi obrolan serta media sosial, kecuali jika orang tuamu menonaktifkannya, dan di aplikasi lain jika aktif di pengaturan orang tuamu. Pencarian dikirim ke server OSRA dan diperiksa untuk tanda bahaya</string>
+    <string name="disclosure_accessibility_closing">Nomor telepon dan alamat email dalam format yang dikenali OSRA Kids disembunyikan di dalam teks dan pencarian sebelum apa pun dikirim. Jika obrolan menampilkan nama atau nomor orang lain, informasi itu juga dikirim dan tidak disembunyikan. Jika ada yang tampak berisiko, orang tuamu bisa melihat bagian awal teks tersebut. Orang tuamu juga bisa melihat pratinjau setiap pencarian yang dikumpulkan OSRA, bahkan yang tidak berbahaya. OSRA tidak menggunakannya untuk iklan dan tidak menjualnya.</string>
+    <string name="disclosure_location_title">Cara OSRA Kids menggunakan lokasi</string>
+    <string name="disclosure_location_intro">OSRA Kids mengumpulkan lokasi ponsel ini agar orang tuamu dapat melihat keberadaannya dan menerima peringatan saat ponsel tiba di atau meninggalkan tempat tersimpan, bahkan saat aplikasi ditutup atau tidak sedang digunakan. Lokasi dikirim ke server OSRA. OSRA tidak menggunakannya untuk iklan dan tidak menjualnya.</string>
+    <string name="disclosure_web_filter_title">Cara OSRA Kids menggunakan filter web</string>
+    <string name="disclosure_web_filter_intro">OSRA Kids menyiapkan VPN di ponsel ini untuk memeriksa nama situs web dan memblokir situs yang tidak aman. Pemeriksaan dilakukan di ponsel ini. Lalu lintas webmu tidak melewati server OSRA. OSRA dapat memberi tahu orang tuamu saat ponsel ini mencoba membuka situs yang diblokir atau layanan bantuan maupun layanan krisis. Untuk layanan bantuan atau layanan krisis, peringatan akan menyertakan namanya.</string>
 </resources>
