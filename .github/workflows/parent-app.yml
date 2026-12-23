@@ -7,6 +7,11 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+        font: ['1.0', '2.0']
     defaults:
       run:
         working-directory: apps/parent-app
@@ -23,6 +28,8 @@ jobs:
           cache: true
       - run: flutter config --no-enable-swift-package-manager
       - run: flutter pub get
+      - if: matrix.variant == 'after'
+        run: cp shots_notifier.txt lib/push/local_notifier.dart
       - run: flutter build apk --debug -t lib/shots_main.dart --target-platform android-x64
       - name: Enable KVM
         run: |
@@ -38,10 +45,10 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 300
           working-directory: apps/parent-app
-          script: bash shots.sh
+          script: bash shots.sh ${{ matrix.font }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.variant }}-${{ matrix.font }}
           path: apps/parent-app/shots
           retention-days: 7
