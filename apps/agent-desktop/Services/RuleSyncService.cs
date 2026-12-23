@@ -74,8 +74,7 @@ public sealed class RuleSyncService : BackgroundService
             var rules = await _api.GetRules(childId, ct);
             if (rules is not null)
             {
-                _store.Sync(rules);
-                if (_tray is not null)
+                if (_store.Sync(rules) && _tray is not null)
                     _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
                 _log.LogDebug("Rule set synced for child {ChildId}", childId);
             }
@@ -149,6 +148,7 @@ public sealed class RuleSyncService : BackgroundService
     internal void CheckTamperAndVpn()
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (_store.ServicePaused) return; // #2024: the filter is off, so there is nothing to bypass
 
         // Feature #19: the agent proxy is running but the WinINET proxy is off or repointed —
         // the child disabled it in Windows settings.
@@ -270,8 +270,7 @@ public sealed class RuleSyncService : BackgroundService
             var rules = await _api.GetRules(childId);
             if (rules is not null)
             {
-                _store.Sync(rules);
-                if (_tray is not null)
+                if (_store.Sync(rules) && _tray is not null)
                     _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
             }
             var pack = await _api.GetBlocklists();
