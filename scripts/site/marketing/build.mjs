@@ -4,6 +4,7 @@
  *
  *   site/index.html            site/ar/index.html            home
  *   site/download/index.html   site/ar/download/index.html   downloads
+ *   site/install/index.html    site/ar/install/index.html    child app install link
  *   site/guide/index.html      site/ar/guide/index.html      the public guide
  *
  * and gives the legal pages (privacy, terms, delete-account) the same top bar and footer, leaving their text
@@ -247,6 +248,24 @@ ${comp(d.mac, "laptop", " later")}
   return page(c, { key: "download", path: p(c, "/download/"), alt: c.lang === "ar" ? "/download/" : "/ar/download/", title: d.title, description: d.description, body });
 }
 
+function install(c) {
+  const copy = c.install;
+  const body = `<section class="band"><div class="wrap"><article class="card">
+<h1>${esc(copy.title)}</h1>
+<p>${esc(copy.unavailable)}</p>
+<p><a class="button" href="${c.beta}">${esc(copy.beta)}</a></p>
+</article></div></section>
+`;
+  return page(c, {
+    key: "install",
+    path: p(c, "/install/"),
+    alt: c.lang === "ar" ? "/install/" : "/ar/install/",
+    title: copy.title,
+    description: copy.description,
+    body,
+  });
+}
+
 function guide(c, html) {
   const g = c.guide;
   const content = html.replace(/<!--[\s\S]*?-->\s*/, "");
@@ -285,6 +304,8 @@ const pages = {
   "ar/index.html": home(ar),
   "download/index.html": download(en),
   "ar/download/index.html": download(ar),
+  "install/index.html": install(en),
+  "ar/install/index.html": install(ar),
   "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
   "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
 };
