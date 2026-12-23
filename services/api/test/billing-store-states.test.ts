@@ -268,6 +268,50 @@ describe("one family, more than one purchase", () => {
     expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
   });
 
+  describe.each(["verify", "push"])("a replacement first heard of by %s", (path) => {
+    const hear = async (app: Awaited<ReturnType<typeof start>>, token: string) =>
+      path === "verify" ? app.verify(token) : app.push(event(token, 13));
+    const ended = { linkedPurchaseToken: "t1", acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+      lineItems: [{ productId: PRODUCT, expiryTime: PAST, autoRenewingPlan: { autoRenewEnabled: false } }] };
+
+    it("after it had already expired still retires the old purchase, which is not acknowledged later", async () => {
+      const app = await start();
+      playSays("t1", "ACTIVE", { acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+      await app.verify("t1");
+      playSays("t2", "EXPIRED", ended);
+      await hear(app, "t2");
+      expect(row("t1")!.status).toBe("superseded");
+      expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+
+      playSays("t1", "ACTIVE");
+      await new Promise((r) => setTimeout(r, 5));
+      await app.push(event("t1"));
+      expect(acknowledged).toEqual([]);
+      expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+    });
+
+    it("after it had already expired keeps an old purchase out that is seen later", async () => {
+      const app = await start();
+      playSays("t2", "EXPIRED", ended);
+      await hear(app, "t2");
+      playSays("t1", "ACTIVE");
+      expect((await app.verify("t1")).json()).toMatchObject({ state: "superseded" });
+      expect(acknowledged).toEqual([]);
+      expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+    });
+
+    it.each(["PENDING", "PENDING_PURCHASE_CANCELED"])("as %s leaves the old purchase alone", async (state) => {
+      const app = await start();
+      playSays("t1", "ACTIVE");
+      await app.verify("t1");
+      playSays("t2", state, { linkedPurchaseToken: "t1" });
+      await hear(app, "t2");
+      expect(row("t1")!.status).toBe("active");
+      expect(tables.replaced).toEqual([]);
+      expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    });
+  });
+
   it("records a double payment across stores once, keeps both, and leaves a free grant out of it", async () => {
     const app = await start();
     const other = { familyId: "fam-1", productId: PRODUCT, status: "active", expiresAt: new Date(FUTURE), autoRenews: true, lastVerifiedAt: new Date(0) };

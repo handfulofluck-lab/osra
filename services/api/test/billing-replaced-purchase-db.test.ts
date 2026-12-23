@@ -44,7 +44,8 @@ const change = (storeRef: string) => ({
 });
 const active = (storeRef: string, extra: Partial<EntitlementGrant> = {}) =>
   grantEntitlement({ ...change(storeRef), state: "active", ...extra });
-const expired = (storeRef: string) => revokeEntitlement({ ...change(storeRef), state: "expired" } as EntitlementRevocation);
+const expired = (storeRef: string, extra: Partial<EntitlementRevocation> = {}) =>
+  revokeEntitlement({ ...change(storeRef), state: "expired", ...extra });
 const refunded = (storeRef: string) => refundEntitlement(change(storeRef));
 const replacing = (storeRef: string) => ({ replacesStoreRef: `${storeRef}-${n}` });
 const plan = async () => (await entitlement(familyId)).plan;
@@ -94,6 +95,16 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     await refunded("new");
     expect(await active("new", replacing("old"))).toEqual({ result: "refunded", state: "refunded" });
     expect(await active("old")).toMatchObject({ state: "superseded" });
+    expect(await plan()).toBeNull();
+  });
+
+  it("when the replacement is first seen already expired, with the old one bound or not", async () => {
+    await active("old");
+    expect(await expired("new", replacing("old"))).toEqual({ result: "applied", state: "expired" });
+    expect(await plan()).toBeNull();
+    expect(await active("old")).toMatchObject({ state: "superseded" });
+    await expired("new2", replacing("unseen"));
+    expect(await active("unseen")).toMatchObject({ state: "superseded" });
     expect(await plan()).toBeNull();
   });
 
