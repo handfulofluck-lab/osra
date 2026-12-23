@@ -384,7 +384,7 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -412,7 +412,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash ../../scripts/repeat-aq01.sh
+          script: bash ../../scripts/repeat-suite.sh
 
   publish-staging:
     needs: child-android
