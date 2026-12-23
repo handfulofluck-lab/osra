@@ -14,20 +14,21 @@ import { notifyParentsOfAlert } from "./push/notify.js";
  * - No AI reads it.
  */
 
-/** Every message is deleted 30 days after it was sent, opened or not. */
+/** No message is kept longer than 30 days after it was sent, opened or not. */
 export const HELP_REQUEST_RETENTION_DAYS = 30;
 /** Per message, in characters. */
 export const HELP_REQUEST_MAX_LENGTH = 500;
 /** Per child. SOS is not counted here and has no such limit. */
 export const HELP_REQUEST_MAX_PER_HOUR = 5;
 export const HELP_REQUEST_MAX_PER_DAY = 20;
-const RETENTION_MS = HELP_REQUEST_RETENTION_DAYS * 86_400_000;
+/** Hidden and deleted two hours early, so that the row is gone within the 30 days even if one hourly run fails. */
+const RETENTION_MS = HELP_REQUEST_RETENTION_DAYS * 86_400_000 - 2 * 3_600_000;
 
 export function helpRequestsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.HELP_REQUESTS_ENABLED === "1";
 }
 
-/** Requests created before this instant are expired: unreadable at once, deleted within the hour. */
+/** Requests created before this instant are expired: unreadable at once, deleted by the next hourly run. */
 export function helpRequestCutoff(now: Date = new Date()): Date {
   return new Date(now.getTime() - RETENTION_MS);
 }
@@ -37,8 +38,8 @@ export function helpRequestDeleteAfter(createdAt: Date): Date {
 }
 
 /**
- * The privacy text says up to 30 days, and the 14 days of a backup start when the row is gone. A nightly job alone
- * would keep a row for up to a day more, so the hourly tick calls this too. Safe to run on several servers at once.
+ * The privacy text says never longer than 30 days, and the 14 days of a backup start when the row is gone. A nightly
+ * job alone could keep a row for up to a day more, so the hourly tick calls this too. Safe to run on several servers at once.
  */
 export async function purgeExpiredHelpRequests(now: Date = new Date()): Promise<number> {
   return (await prisma.helpRequest.deleteMany({ where: { createdAt: { lte: helpRequestCutoff(now) } } })).count;

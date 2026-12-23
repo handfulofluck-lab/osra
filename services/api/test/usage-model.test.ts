@@ -163,8 +163,10 @@ describe("usage model — reads and rollup", () => {
     expect(prismaMock.webVisit.deleteMany).toHaveBeenCalledWith({ where: { ts: { lt: rawCutoff } } });
     expect(prismaMock.socialEvent.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });
     expect(prismaMock.locationPing.deleteMany).toHaveBeenCalledWith({ where: { timestamp: { lt: locationCutoff } } });
-    // #2031: "Ask for help" messages go at 30 days too.
-    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lte: locationCutoff } } });
+    // #2031: "Ask for help" messages go two hours before their 30 days are over.
+    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({
+      where: { createdAt: { lte: new Date(locationCutoff.getTime() + 2 * 3_600_000) } },
+    });
     expect(prismaMock.appUsageDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     expect(prismaMock.appUsageLocalDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });

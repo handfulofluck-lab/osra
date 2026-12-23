@@ -56,7 +56,7 @@ const { helpRequestRoutes } = await import("../src/routes/helpRequests.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const SECRET = "device-secret-1";
 const MESSAGE = "please talk to me tonight";
-const DAY = 86_400_000;
+const KEPT = 30 * 86_400_000 - 2 * 3_600_000;
 let n = 0;
 let app: FastifyInstance;
 let ids: { family: string; child: string; device: string; owner: string; coParent: string; guardian: string };
@@ -172,10 +172,10 @@ describeDatabase("Ask for help messages (real Postgres)", () => {
 
     const third = (await send(uuid(3))).json().id;
     const now = Date.now();
-    await prisma.helpRequest.update({ where: { id: third }, data: { createdAt: new Date(now - 30 * DAY + 60_000) } });
+    await prisma.helpRequest.update({ where: { id: third }, data: { createdAt: new Date(now - KEPT + 60_000) } });
     expect(await purgeExpiredHelpRequests(new Date(now))).toBe(0);
     expect((await read(ids.owner, `/${third}`)).statusCode).toBe(200);
-    await prisma.helpRequest.update({ where: { id: third }, data: { createdAt: new Date(now - 30 * DAY) } });
+    await prisma.helpRequest.update({ where: { id: third }, data: { createdAt: new Date(now - KEPT) } });
     expect((await read(ids.owner, `/${third}`)).statusCode).toBe(404);
     expect(await purgeExpiredHelpRequests(new Date(now))).toBe(1);
     expect(await left()).toBe(0);

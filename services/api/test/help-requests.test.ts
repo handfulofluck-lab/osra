@@ -107,14 +107,14 @@ describe("the switch and its limits", () => {
     }
   });
 
-  it("keeps a message for 30 days", () => {
-    expect(helpRequestCutoff(new Date("2027-01-31T00:00:00Z")).toISOString()).toBe("2027-01-01T00:00:00.000Z");
+  it("expires a message two hours before 30 days, so one failed hourly run keeps none longer", () => {
+    expect(helpRequestCutoff(new Date("2027-01-31T00:00:00Z")).toISOString()).toBe("2027-01-01T02:00:00.000Z");
   });
 
   it("the hourly job deletes expired messages, also when the feature is off", async () => {
     vi.stubEnv("HELP_REQUESTS_ENABLED", "0");
     expect(await purgeExpiredHelpRequests(new Date("2027-01-31T00:00:00Z"))).toBe(1);
-    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lte: new Date("2027-01-01T00:00:00Z") } } });
+    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lte: new Date("2027-01-01T02:00:00Z") } } });
   });
 });
 
@@ -269,7 +269,8 @@ describe("the parent reads and deletes", () => {
     expect(one.headers["cache-control"]).toBe("no-store");
     for (const where of [prismaMock.helpRequest.findMany.mock.calls[0][0].where, prismaMock.helpRequest.findFirst.mock.calls[0][0].where]) {
       expect(where).toMatchObject({ familyId: "fam-1", recipientIds: { has: "parent-1" } });
-      expect(Date.now() - where.createdAt.gt.getTime()).toBeGreaterThanOrEqual(30 * 86_400_000);
+      expect(Date.now() - where.createdAt.gt.getTime()).toBeGreaterThanOrEqual(30 * 86_400_000 - 2 * 3_600_000);
+      expect(Date.now() - where.createdAt.gt.getTime()).toBeLessThan(30 * 86_400_000);
     }
   });
 
