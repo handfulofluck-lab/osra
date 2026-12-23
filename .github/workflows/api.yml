@@ -13,6 +13,7 @@ name: API
 # checks the privacy screen's log and backup periods against the published policy values.
 # family_plan_alarms.tf is read by `services/api/test/family-plan-alarms.test.ts` (#816), which pins the
 # production alarm patterns to the events entitlement.ts writes.
+# sms_spend_alarms.tf is read by `services/api/test/sms-spend-2027.test.ts` (#2027) for the same reason.
 # infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
 # (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
 on:
@@ -29,6 +30,7 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/LocationService.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/IdleCadence.kt"
       - "infra/terraform/env/family_plan_alarms.tf"
+      - "infra/terraform/env/sms_spend_alarms.tf"
       - "infra/terraform/env/production.tfvars.example"
       - "infra/terraform/base/production.tfvars.example"
       - "infra/whatsapp/**"
@@ -46,6 +48,7 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/LocationService.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/IdleCadence.kt"
       - "infra/terraform/env/family_plan_alarms.tf"
+      - "infra/terraform/env/sms_spend_alarms.tf"
       - "infra/terraform/env/production.tfvars.example"
       - "infra/terraform/base/production.tfvars.example"
       - "infra/whatsapp/**"

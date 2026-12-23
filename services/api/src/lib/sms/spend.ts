@@ -135,7 +135,8 @@ export class SpendLimitedSmsSender implements SmsSender {
 
   async send(message: SmsMessage): Promise<SmsResult> {
     if (!(await reserveSmsSpend(message))) {
-      console.warn(`[sms] refused reason=monthly_spend_limit purpose=${message.purpose ?? "other"}`);
+      const kind = message.purpose === "sos" ? "sos" : "other";
+      console.warn(`[sms] refused reason=monthly_spend_limit kind=${kind}`);
       return { status: "temporarily_failed", reason: "monthly_spend_limit" };
     }
     return this.inner.send(message);
