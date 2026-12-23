@@ -114,6 +114,11 @@ class SosEscapeInstrumentedTest {
         }
 
         val sosBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(sosBtnPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        if (sosBtn == null) {
+            fun sh(c: String) = EscapeTestSupport.runShell(instrumentation, c)
+            android.util.Log.i("PROBE", "FOCUS " + sh("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it })
+            sh("mkdir -p /sdcard/Download/shots"); sh("screencap -p /sdcard/Download/shots/fail-${System.currentTimeMillis()}.png")
+        }
         assertNotNull("SOS button must be visible on SosActivity", sosBtn)
         sosBtn.click()
 
