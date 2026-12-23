@@ -1,6 +1,7 @@
 """ADR-0077 (#1963): production serves OSRA's own pinned models or says it cannot. Synthetic text only."""
 
 import asyncio
+import dataclasses
 import hashlib
 import json
 import logging
@@ -62,6 +63,7 @@ def write_release(directory: Path, *, config=None, controls=None, record=None) -
         "serving_config": {"file": "serving.json", "sha256": config_sha},
         "controls": {"file": "controls.json", "sha256": controls_sha},
         "models": models,
+        "approvals": dict.fromkeys(ps.APPROVALS),
         **(record or {}),
     })
 
@@ -170,6 +172,9 @@ V9B = _model("v9b", "b")
     ({"config": {"model_by_lang": {}, "thresholds": {}}}, "serving_config"),
     ({"controls": {"en": CONTROLS["en"]}}, "controls_do_not_match_routes"),
     ({"record": {"schema": "other"}}, "release_schema"),
+    ({"record": {"approvals": None}}, "release_approvals"),
+    ({"record": {"approvals": {"security_review": "https://example.test/1"}}}, "release_approvals"),
+    ({"record": {"approvals": dict.fromkeys(ps.APPROVALS, "yes")}}, "release_approvals"),
     ({"record": {"models": {"v11": _model()}}}, "models_do_not_match_routes"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(archive_key="own-model/v11.tar.gz")}}}, "archive_key_not_immutable"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(manifest={"config.json": "c" * 64})}}}, "model_manifest"),
@@ -240,12 +245,85 @@ def test_background_controls_recover_or_give_up(production):
     assert client.get("/health").status_code == client.get("/health/ready").status_code == 200
 
 
+def _control(scorer, during):
+    """Run one background control for `en`, with `during` happening after it scored and before it reports."""
+    real = scorer.run_control
+
+    def run(route):
+        try:
+            real(route)
+        finally:
+            during()
+
+    scorer.run_control = run
+    try:
+        asyncio.run(ps.retry_degraded_routes(scorer))
+    finally:
+        scorer.run_control = real
+
+
+def test_a_newer_failure_survives_an_older_success(production):
+    scorer, client = production()
+    scorer.failed("en", "timeout")
+    _control(scorer, lambda: scorer.failed("en", "inference_error"))
+    assert scorer.degraded_routes() == ["en"]
+    # The same for a live call that began before the failure.
+    began = scorer.begin()
+    scorer.failed("en", "timeout")
+    scorer.succeeded("en", began)
+    assert client.get("/health/ready").json()["routes"]["en"] == "timeout"
+    asyncio.run(ps.retry_degraded_routes(scorer))
+    assert scorer.degraded_routes() == []
+
+
+def test_an_old_failed_control_does_not_count_in_the_next_outage(production):
+    scorer, client = production()
+    production.stub.broken = {"v11"}
+    scorer.failed("en", "timeout")
+    _control(scorer, lambda: scorer.succeeded("en", scorer.begin()))
+    assert scorer._control_failures == {}
+    # Also when the next outage has already begun by the time it reports.
+    scorer.failed("en", "timeout")
+    _control(scorer, lambda: (scorer.succeeded("en", scorer.begin()), scorer.failed("en", "timeout")))
+    assert scorer._control_failures == {}
+    for _ in range(ps.MAX_CONTROL_FAILURES - 1):
+        asyncio.run(ps.retry_degraded_routes(scorer))
+    assert client.get("/health/ready").status_code == 200
+
+
+def test_live_failures_cannot_postpone_giving_up(production):
+    scorer, client = production()
+    production.stub.broken = {"v11"}
+    scorer.failed("en", "timeout")
+    for _ in range(ps.MAX_CONTROL_FAILURES):
+        _control(scorer, lambda: scorer.failed("en", "timeout"))
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
+
+
+@pytest.mark.parametrize("change", [{"model_sha256": "d" * 64}, {"tag": "v9b"}])
+def test_a_swapped_model_gets_no_verdict(production, change):
+    scorer, client = production()
+    models = scorer._registry._models
+    models["v11"] = dataclasses.replace(models["v11"], **change)
+    with pytest.raises(ps.RouteUnavailable, match="identity_mismatch"):
+        scorer.score("are you coming to the party")
+    if "model_sha256" in change:
+        assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
+
+
+def test_an_unapproved_release_says_so(production):
+    _, client = production()
+    assert client.get("/health/ready").json()["approved"] is False
+    _, client = production(record={"approvals": dict.fromkeys(ps.APPROVALS, "https://example.test/1")})
+    assert client.get("/health/ready").json()["approved"] is True
+
+
 def test_a_lost_model_fails_both_checks_whatever_another_route_does(production):
     scorer, client = production()
     del scorer._registry._models["v11"]
     # The other route still works inside the process, and readiness must not follow it.
     assert scorer.score(CONTROLS["fr"]["plain_negative"])["path"] == "own"
-    scorer.succeeded("fr")
+    scorer.succeeded("fr", scorer.begin())
     assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
     with pytest.raises(ps.RouteUnavailable, match="model_lost"):
         scorer.score("are you coming to the party")
