@@ -55,17 +55,4 @@ class MonitoringNoticePolicyTest {
         assertFalse("a first No is an answer", MonitoringNoticePolicy.openSettingsAfterPrompt(false, rationaleBefore = false, rationaleAfter = true))
         assertFalse(MonitoringNoticePolicy.openSettingsAfterPrompt(true, rationaleBefore = false, rationaleAfter = false))
     }
-
-    /** Open decision: this row changes together with the answer, never before it. */
-    @Test
-    fun `nothing pauses until the decision is made, and Full never pauses`() {
-        assertEquals(emptySet<MonitoringPausePolicy.Check>(), MonitoringPausePolicy.PAUSED_WITHOUT_NOTICE)
-        val all = MonitoringPausePolicy.Check.values().toSet()
-        for (check in all) {
-            assertFalse(MonitoringPausePolicy.isPaused(check, noticeVisible = false, playBuild = true))
-            assertTrue("the switch works", MonitoringPausePolicy.isPaused(check, noticeVisible = false, playBuild = true, paused = all))
-            assertFalse(MonitoringPausePolicy.isPaused(check, noticeVisible = true, playBuild = true, paused = all))
-            assertFalse(MonitoringPausePolicy.isPaused(check, noticeVisible = false, playBuild = false, paused = all))
-        }
-    }
 }

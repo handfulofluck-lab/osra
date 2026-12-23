@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.monitoring.MonitoringPausePolicy
 import com.familyshield.agent.receivers.InstallAlertDelivery
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
@@ -798,12 +797,6 @@ class AccessibilityMonitorService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun noticePauses(check: MonitoringPausePolicy.Check): Boolean = MonitoringPausePolicy.isPaused(
-        check = check,
-        noticeVisible = com.familyshield.agent.monitoring.MonitoringNoticeWatch.noticeVisible,
-        playBuild = !com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
-    )
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Issue #444: notification events carry calls only; they never feed the window logic below.
         // RuleRepository.evaluate already answers ALLOW for everything while consent is paused.
@@ -958,19 +951,15 @@ class AccessibilityMonitorService : AccessibilityService() {
         // unresolved framework package are neither.
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
-            if (!noticePauses(MonitoringPausePolicy.Check.CHAT_TEXT)) {
-                social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
-            }
+            social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
             // #1305 item 4 / #1580: YouTube & web searches, passing the resolved foreground package
             // (matching SocialCapture above) and a matching-window fallback when rootInActiveWindow is
             // null or belongs to a foreign window (e.g. IME or MIUI overlay).
-            if (!noticePauses(MonitoringPausePolicy.Check.SEARCHES)) {
-                searches.onAccessibilityEvent(
-                    event = event,
-                    root = { browserOrActiveRoot(event, foreground) },
-                    foregroundPackage = foreground,
-                )
-            }
+            searches.onAccessibilityEvent(
+                event = event,
+                root = { browserOrActiveRoot(event, foreground) },
+                foregroundPackage = foreground,
+            )
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
@@ -1985,6 +1974,12 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            ownNoticeDescription = com.familyshield.agent.monitoring.MonitoringNotice.pageDescription(this),
+            ownChannelNames = if (pkg == "com.android.settings") {
+                com.familyshield.agent.monitoring.MonitoringNotice.channelNames(this)
+            } else {
+                emptyList()
+            },
         )
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
             clearGuardBackstop()

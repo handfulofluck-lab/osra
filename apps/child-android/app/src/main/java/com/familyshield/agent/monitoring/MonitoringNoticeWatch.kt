@@ -26,11 +26,6 @@ object MonitoringNoticeWatch {
     private const val KEY_ALERTED_FOR = "alerted_for_ms"
     private const val WORK_REPORT = "telemetry_monitoring_notice"
 
-    /** The last answer, for the text checks that run on every screen change. False until the first [check]. */
-    @Volatile
-    var noticeVisible: Boolean = false
-        private set
-
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** When the present loss was first seen, or null while the notice can be shown. */
@@ -42,7 +37,6 @@ object MonitoringNoticeWatch {
         val app = context.applicationContext
         val settings = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).agentSettings()
         val canShow = MonitoringNotice.canShow(app)
-        noticeVisible = canShow
         if (!settings.isPairedSync()) {
             onPairingCleared(app)
             return canShow

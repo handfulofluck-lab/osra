@@ -136,17 +136,15 @@ class MonitoringNoticeInstrumentedTest {
         eventually("the loss is closed") { if (MonitoringNoticeWatch.offSinceMs(app) == null) true else null }
     }
 
-    /** Also the proof of the two class names the guard relies on. */
+    /** Android 14 opens the channel page in its shared `SubSettings` host, so the guard must know it by its text. */
     @Test
     fun bothNotificationPagesAskForTheParentCode() {
         MonitoringNoticeWatch.check(app, "test")
         eventually("the notice is up") { notice() }
-        for ((page, name) in listOf(channelPage() to "ChannelNotificationSettings", appPage() to "AppNotificationSettings")) {
+        for ((page, name) in listOf(channelPage() to "the channel page", appPage() to "the app's notification page")) {
             TamperState.grantGrace(app, System.currentTimeMillis() + 60_000L)
             app.startActivity(page)
-            eventually("$name is the page in front") {
-                if (EscapeTestSupport.focusSummary(instrumentation).contains(name)) true else null
-            }
+            eventually("$name opens for the parent") { device.findObject(By.pkg("com.android.settings").checkable(true)) }
             device.pressHome()
             device.wait(Until.gone(By.pkg("com.android.settings")), 5_000L)
             TamperState.grantGrace(app, 0L)
@@ -157,7 +155,9 @@ class MonitoringNoticeInstrumentedTest {
         }
     }
 
-    private fun channelPage() = MonitoringNotice.settingsIntent(app)
+    private fun channelPage() = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, app.packageName)
+        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, MonitoringNotice.CHANNEL)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     private fun appPage() = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

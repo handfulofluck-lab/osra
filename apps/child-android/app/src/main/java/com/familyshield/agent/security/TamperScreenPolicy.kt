@@ -122,8 +122,8 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
-        // osra-security#219: OSRA's own notification page and its channel page. By class only: the words on them
-        // ("Notifications") stand on many harmless pages.
+        // osra-security#219: OSRA's own notification page and its channel page. Android also opens both in a shared
+        // host class, where [isOwnNoticePage] knows them by our own texts.
         "AppNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
         "ChannelNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
     )
@@ -342,6 +342,9 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        /** osra-security#219: our notice channel's description, and the names of all our channels, as Android prints them. */
+        ownNoticeDescription: String = "",
+        ownChannelNames: List<String> = emptyList(),
     ): TamperScreen {
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return TamperScreen.NONE
@@ -426,6 +429,9 @@ object TamperScreenPolicy {
             // replaces the page title) cannot hide them. Held → protected; not held → this is the parent granting it.
             val byClass = simpleName(windowClass)?.let { SPECIAL_ACCESS_CLASSES[it] }
             if (byClass != null) return if (byClass in ourSpecialAccess) TamperScreen.SPECIAL_ACCESS else TamperScreen.NONE
+            if (SpecialAccess.OWN_NOTICES in ourSpecialAccess &&
+                isOwnNoticePage(lower, names, normalize(ownNoticeDescription), ownChannelNames.map { normalize(it) })
+            ) return TamperScreen.SPECIAL_ACCESS
             val holds = SPECIAL_ACCESS_WORDS.filterKeys { it in ourSpecialAccess }
             if (holds.any { (_, words) -> words.any { joinedAll.contains(normalize(it)) } }) {
                 return TamperScreen.SPECIAL_ACCESS
@@ -443,6 +449,21 @@ object TamperScreenPolicy {
             anyOf(APP_INFO_VERBS) -> TamperScreen.APP_INFO
             else -> TamperScreen.NONE
         }
+    }
+
+    /**
+     * osra-security#219: the channel page prints our own description, and the app's notification page lists our
+     * channels by name. Neither depends on the class or the language. One name is not enough, because a channel may
+     * carry the app's name, which stands on every page about us.
+     */
+    private fun isOwnNoticePage(
+        texts: List<String>,
+        appNames: List<String>,
+        description: String,
+        channelNames: List<String>,
+    ): Boolean {
+        if (description.length >= 24 && texts.any { it.contains(description) }) return true
+        return channelNames.filter { it.isNotEmpty() && it !in appNames }.distinct().count { it in texts } >= 2
     }
 
     /**

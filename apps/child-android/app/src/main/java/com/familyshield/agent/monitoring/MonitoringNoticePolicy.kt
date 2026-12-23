@@ -49,23 +49,3 @@ object MonitoringNoticePolicy {
     fun openSettingsAfterPrompt(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): Boolean =
         !granted && !rationaleBefore && !rationaleAfter
 }
-
-/**
- * The one place that decides which checks stop while the notice cannot be shown.
- *
- * **Open decision (Karim, osra-security#219).** The set is empty until then, so nothing stops. Limits, blocks, bedtime,
- * lock, SOS and urgent help are not in [Check] at all: they never pause.
- */
-object MonitoringPausePolicy {
-
-    enum class Check { CHAT_TEXT, SEARCHES, LOCATION }
-
-    val PAUSED_WITHOUT_NOTICE: Set<Check> = emptySet()
-
-    fun isPaused(
-        check: Check,
-        noticeVisible: Boolean,
-        playBuild: Boolean,
-        paused: Set<Check> = PAUSED_WITHOUT_NOTICE,
-    ): Boolean = playBuild && !noticeVisible && check in paused
-}

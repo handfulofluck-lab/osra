@@ -6,5 +6,5 @@
   right setting, and the parent gets one alert per loss with the time it started. A state that cannot be read counts
   as off.
 - The phone reports `notifications` and `notificationsOffSince`. The server must know both first (#2016).
-- Nothing is paused while the notice is off. `MonitoringPausePolicy` holds that choice in one place, still open.
+- Nothing is paused while the notice is off (Karim, 23 Dec, #617). Every check keeps running and the parent is told.
 - Not yet run on a physical phone.

@@ -27,9 +27,19 @@ object MonitoringNotice {
     private fun createChannel(context: Context) {
         manager(context)?.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW)
-                .apply { setShowBadge(false) },
+                .apply {
+                    setShowBadge(false)
+                    description = pageDescription(context)
+                },
         )
     }
+
+    /** What Android prints on the channel's own page. The settings guard knows the page by it, so it must be ours alone. */
+    fun pageDescription(context: Context): String = context.getString(R.string.c05_grant_notifications_why)
+
+    /** The names Android lists on OSRA's notification page, for the settings guard. */
+    fun channelNames(context: Context): List<String> =
+        runCatching { manager(context)?.notificationChannels?.mapNotNull { it.name?.toString() } }.getOrNull().orEmpty()
 
     /** Asks Android now, never a stored answer. */
     fun canShow(context: Context): Boolean = MonitoringNoticePolicy.canShow(
