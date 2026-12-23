@@ -68,6 +68,12 @@ object BatteryExemptionWatchdog {
             context.getSystemService(PowerManager::class.java)
                 ?.isIgnoringBatteryOptimizations(context.packageName)
 
+        override fun lastUpdateAtMs(): Long? {
+            @Suppress("DEPRECATION") // flag-based getPackageInfo is deprecated at 33 but valid from 26
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            return info.lastUpdateTime.takeIf { it > info.firstInstallTime }
+        }
+
         /** #1707: the validated parent confirmation of the MIUI PowerKeeper step. */
         override fun powerKeeperAttested(): Boolean = MiuiAutostartPolicy.isBatterySaverConfirmed(context)
 

@@ -30,6 +30,9 @@ class BatteryParentAlertDelivery1636Test {
         var killedBeforeAlert = false
         var serverAccepts = true
         var postedByOlderBuild: Long? = null
+        var updatedAt: Long? = null
+        var updateTimeUnreadable = false
+        val logs = mutableListOf<String>()
 
         val steps = mutableListOf<String>()
         val attempts = mutableListOf<Long>()
@@ -69,7 +72,8 @@ class BatteryParentAlertDelivery1636Test {
                 stored = stored?.copy(alertDelivered = true)
             }
         }
-        override fun log(line: String) = Unit
+        override fun lastUpdateAtMs() = if (updateTimeUnreadable) error("no package info") else updatedAt
+        override fun log(line: String) { logs += line }
     }
 
     private val phone = FakePhone()
@@ -220,6 +224,81 @@ class BatteryParentAlertDelivery1636Test {
         phone.writesFail = false
         sample()
         assertEquals(listOf("save", "notice", "alert"), phone.steps)
+    }
+
+    private val minute = 60_000L
+
+    /** MIUI's update: exempt for the first reads, gone seconds later. */
+    private fun updateWithFlicker() {
+        phone.updatedAt = now
+        phone.exempt = true
+        sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)
+        sample()
+        phone.exempt = false
+        sample()
+    }
+
+    @Test
+    fun theFlickerDuringAnUpdateDoesNotWarnAnAttestedFamily() {
+        phone.attested = true
+        repeat(3) { updateWithFlicker(); now += 60 * minute; sample() }
+        assertEquals(emptyList<String>(), phone.steps)
+        assertEquals("never recorded as seen exempt", false, phone.observed)
+    }
+
+    @Test
+    fun theFlickerDuringAnUpdateDoesNotRepeatAWarningAlreadyGiven() {
+        sample()
+        assertEquals(listOf("save", "notice", "alert"), phone.steps)
+        updateWithFlicker()
+        assertEquals("not withdrawn and not repeated", listOf("save", "notice", "alert"), phone.steps)
+    }
+
+    @Test
+    fun aRealLossAnHourAfterAnUpdateStillWarnsOnce() {
+        phone.attested = true
+        phone.exempt = true
+        phone.updatedAt = now
+        sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)
+        now += 20 * minute
+        assertEquals(BatteryExemptionVerdict.HELD, sample())
+        now += 40 * minute
+        phone.exempt = false
+        repeat(3) { sample() }
+        assertEquals(1, phone.notices)
+        assertEquals(1, phone.parentAlerts.size)
+    }
+
+    @Test
+    fun aLossByTheUpdateItselfIsToldAtOnce() {
+        phone.exempt = true
+        sample()
+        phone.updatedAt = now
+        phone.exempt = false
+        assertEquals(BatteryExemptionVerdict.DROPPED, sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED))
+        assertEquals(1, phone.notices)
+    }
+
+    @Test
+    fun onlyARegularSampleFifteenMinutesAfterAnUpdateCountsAsHeld() {
+        val wait = BatteryExemptionWatch.SETTLE_AFTER_UPDATE_MS
+        assertFalse(BatteryExemptionWatch.heldReadCounts(true, lastUpdateAtMs = 1_000L, nowMs = 1_000L + wait - 1))
+        assertTrue(BatteryExemptionWatch.heldReadCounts(true, lastUpdateAtMs = 1_000L, nowMs = 1_000L + wait))
+        assertFalse("boot and update events", BatteryExemptionWatch.heldReadCounts(false, 1_000L, 1_000L + 10 * wait))
+        assertTrue("never updated", BatteryExemptionWatch.heldReadCounts(true, null, 5L))
+        assertTrue("clock set back", BatteryExemptionWatch.heldReadCounts(true, 10_000L, 5_000L))
+    }
+
+    @Test
+    fun anUnbelievedReadIsNamedInTheLogAndAnUnreadableUpdateTimeIsNotBelieved() {
+        phone.exempt = true
+        phone.updateTimeUnreadable = true
+        assertEquals(BatteryExemptionVerdict.UNKNOWN, sample())
+        assertEquals(
+            listOf("battery_exemption verdict=unknown reason=health_sample exempt_read=unsettled"),
+            phone.logs,
+        )
+        assertEquals(false, phone.observed)
     }
 
     @Test
