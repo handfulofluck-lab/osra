@@ -36,13 +36,15 @@ interface EntitlementChangeCore {
   cause: string;
 }
 
-export type EntitlementGrant = EntitlementChangeCore & {
-  source: EntitlementSource;
-  state: GrantingState | SuspendedState;
+interface Replacing {
   /** The raw reference of the purchase this one replaces (an upgrade, a downgrade, a resubscribe). */
   replacesStoreRef?: string | null;
+}
+export type EntitlementGrant = EntitlementChangeCore & Replacing & {
+  source: EntitlementSource;
+  state: GrantingState | SuspendedState;
 };
-export type EntitlementRevocation = EntitlementChangeCore & { source: EntitlementSource; state: RevokingState };
+export type EntitlementRevocation = EntitlementChangeCore & Replacing & { source: EntitlementSource; state: RevokingState };
 export type EntitlementChange = EntitlementGrant | EntitlementRevocation;
 
 /** A refund names a purchase, not a family: it can arrive before any family is bound to it. */
@@ -170,7 +172,7 @@ class PrismaEntitlementStore implements EntitlementStore {
     return serializable(async (tx) => {
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
-      if ("replacesStoreRef" in change && change.replacesStoreRef) {
+      if (change.replacesStoreRef) {
         await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
       if (!isRevoking(change.state)) {
@@ -226,9 +228,9 @@ class PrismaEntitlementStore implements EntitlementStore {
    * Remember for good that a paid purchase replaced this one, and end its row if there is one. The record is
    * apart from the row because the row may not exist yet, and because a later expiry overwrites its status.
    */
-  private async retire(tx: Prisma.TransactionClient, by: EntitlementGrant, storeRefHash: string, effectiveAt: Date): Promise<void> {
-    // An unpaid replacement has replaced nothing yet.
-    if (by.state === "pending") return;
+  private async retire(tx: Prisma.TransactionClient, by: EntitlementChange, storeRefHash: string, effectiveAt: Date): Promise<void> {
+    // A replacement that was never paid replaced nothing. One we first hear of after it ended was paid, and did.
+    if (by.state === "pending" || by.state === "abandoned") return;
     const replaced = { source: by.source, storeRefHash, familyId: by.familyId };
     await tx.replacedPurchase.upsert({ where: { source_storeRefHash_familyId: replaced }, create: replaced, update: {} });
     await tx.familyPurchase.updateMany({

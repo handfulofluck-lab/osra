@@ -159,13 +159,14 @@ async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause
     expiresAt: purchase.expiryTime,
     autoRenews: purchase.autoRenews,
     storeRef: purchase.storeRef,
+    replacesStoreRef: purchase.linkedStoreRef,
     effectiveAt: at,
     cause,
   };
   if (isRevoking(purchase.state)) {
     return (await revokeEntitlement({ ...base, state: purchase.state })).state;
   }
-  const outcome = await grantEntitlement({ ...base, state: purchase.state, replacesStoreRef: purchase.linkedStoreRef });
+  const outcome = await grantEntitlement({ ...base, state: purchase.state });
   if (outcome.result === "refunded") {
     log("billing.refunded_purchase_refused", { familyId, cause });
   }
