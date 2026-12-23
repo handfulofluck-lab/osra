@@ -305,6 +305,8 @@ On later sessions only `up.sh` is needed: base already has the repository, secre
 
 Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
 key, stop: this setup does not use one. Do staging first, then production with its own pool.
+**In production** the API cannot reach Google. The exit service makes these calls with its own role (#637), so a
+production plan with `play_billing` and without `closed_exit` fails. Do production's step 1 only once `closed_exit` is on.
 
 **1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
 `play_billing_role_arn` output. In production it is always `osra-production-exit`, the exit service's role, which has
@@ -338,7 +340,7 @@ publish to it, name the topic in Play Console under Monetisation setup, and add 
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
 
 **5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
-Production accepts `play_billing` only with `closed_exit`. With one missing, that store's routes answer 503 and everything else works.
+With one missing, that store's routes answer 503 and everything else works.
 
 ## Publishing the image
 

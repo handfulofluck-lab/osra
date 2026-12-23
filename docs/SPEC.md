@@ -860,7 +860,8 @@ and are deleted explicitly in the GDPR erasure cascade.
 finite expiry, renewal flag, last effective verification and cause. `(source, store_ref)` is unique;
 the raw store reference is never persisted or logged. Store changes are idempotent by effective time
 and cannot rebind a purchase to another family. `ended_at` records only the first transition into a
-revoking state; later verification cannot move that end forward. Serialization conflicts retry once.
+revoking state; later verification cannot move that end forward. Serialization conflicts
+retry the whole transaction, up to six attempts with random, growing waits; after that the route answers 503.
 `Family.storeAccountId` is random 128-bit hex, created
 on first use, stable, and removed with the family and its purchase rows on erasure.
 
@@ -883,7 +884,8 @@ whose expiry is past or missing. A `refunded`
 purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
 a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
 plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
-never grants again even if it expires in between or is first seen after its replacement. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+never grants again even if it expires in between or is first seen after its replacement, and even if the
+replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
 ```

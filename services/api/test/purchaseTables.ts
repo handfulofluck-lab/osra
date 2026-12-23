@@ -39,6 +39,8 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
   const replacedRow = (where: Row) => t.replaced.find((r) =>
     Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;
   prismaMock.replacedPurchase.findUnique.mockImplementation(async ({ where }: Row) => replacedRow(where));
+  prismaMock.replacedPurchase.findFirst.mockImplementation(async ({ where }: Row) =>
+    t.replaced.find((r) => r.source === where.source && r.storeRefHash === where.storeRefHash && r.familyId !== where.familyId.not) ?? null);
   prismaMock.replacedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
     if (!replacedRow(where)) t.replaced.push(create);
     return create;

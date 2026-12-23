@@ -44,7 +44,8 @@ const change = (storeRef: string) => ({
 });
 const active = (storeRef: string, extra: Partial<EntitlementGrant> = {}) =>
   grantEntitlement({ ...change(storeRef), state: "active", ...extra });
-const expired = (storeRef: string) => revokeEntitlement({ ...change(storeRef), state: "expired" } as EntitlementRevocation);
+const expired = (storeRef: string, extra: Partial<EntitlementRevocation> = {}) =>
+  revokeEntitlement({ ...change(storeRef), state: "expired", ...extra });
 const refunded = (storeRef: string) => refundEntitlement(change(storeRef));
 const replacing = (storeRef: string) => ({ replacesStoreRef: `${storeRef}-${n}` });
 const plan = async () => (await entitlement(familyId)).plan;
@@ -97,6 +98,16 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     expect(await plan()).toBeNull();
   });
 
+  it("when the replacement is first seen already expired, with the old one bound or not", async () => {
+    await active("old");
+    expect(await expired("new", replacing("old"))).toEqual({ result: "applied", state: "expired" });
+    expect(await plan()).toBeNull();
+    expect(await active("old")).toMatchObject({ state: "superseded" });
+    await expired("new2", replacing("unseen"));
+    expect(await active("unseen")).toMatchObject({ state: "superseded" });
+    expect(await plan()).toBeNull();
+  });
+
   it("while a new, unrelated purchase and another store still do", async () => {
     await active("old");
     await active("new", replacing("old"));
@@ -110,22 +121,31 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     await active("new", replacing("old"));
     const first = familyId;
     familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
-    expect(await active("old")).toMatchObject({ result: "applied", state: "active" });
+    expect(await active("old")).toMatchObject({ result: "applied", state: "active", replacedAcrossFamilies: true });
     await prisma.family.delete({ where: { id: first } });
     expect(await prisma.replacedPurchase.count({ where: { familyId: first } })).toBe(0);
   });
 
+  it("leaves a purchase of another family alone, and reports it once", async () => {
+    await active("old");
+    const first = familyId;
+    familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
+    expect(await active("new", replacing("old"))).toMatchObject({ result: "applied", replacedAcrossFamilies: true });
+    expect(await active("new", replacing("old"))).not.toHaveProperty("replacedAcrossFamilies");
+    expect((await entitlement(first)).plan).toBe("family");
+  });
+
   it("whichever of the two is stored first when both arrive together", async () => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 25; i++) {
       const [old, next] = [change(`old-${i}`), change(`new-${i}`)];
-      const attempt = (work: () => Promise<unknown>) => work().catch(work); // the store sends a failed notice again
       await Promise.all([
-        attempt(() => grantEntitlement({ ...old, state: "active" })),
-        attempt(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
+        // The app and the store report each of the two at the same moment.
+        ...[0, 1].map(() => grantEntitlement({ ...old, state: "active" })),
+        ...[0, 1].map(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
       ]);
       await refundEntitlement({ ...next });
       expect(await grantEntitlement({ ...old, state: "active", effectiveAt: new Date().toISOString() })).toMatchObject({ state: "superseded" });
       expect(await plan()).toBeNull();
     }
-  });
+  }, 60_000);
 });

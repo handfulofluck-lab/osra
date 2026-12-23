@@ -1358,7 +1358,7 @@ run "store_billing_mapped_when_set" {
   }
 }
 
-run "production_play_needs_the_closed_exit" {
+run "production_refuses_play_on_the_api_role" {
   command = plan
 
   variables {
@@ -1403,7 +1403,7 @@ run "production_play_needs_the_closed_exit" {
     }
   }
 
-  expect_failures = [var.play_billing]
+  expect_failures = [terraform_data.production_guard]
 }
 
 run "store_billing_refuses_a_personal_account" {
