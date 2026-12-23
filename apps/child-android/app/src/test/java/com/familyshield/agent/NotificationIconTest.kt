@@ -11,7 +11,8 @@ import org.w3c.dom.Element
  * #442, ADR-0021 decision 4: every notification carries OSRA's own single-colour icon.
  *
  * Mutants: put `android.R.drawable.ic_dialog_info` back on one notification, or build a new one without
- * `setSmallIcon` -> [every notification uses the OSRA icon] fails. Give the dot its own colour in
+ * `setSmallIcon` -> [every notification uses the OSRA icon] fails. Take the icon off one notification and set it twice
+ * on another in the same file, so the count stays right -> the same test fails (Codex, #1990). Give the dot its own colour in
  * `ic_stat_osra.xml` -> [the icon is one opaque colour and the brand mark] fails.
  */
 class NotificationIconTest {
@@ -32,6 +33,16 @@ class NotificationIconTest {
                 List(count) { "R.drawable.ic_stat_osra" },
                 icons.findAll(text).map { it.groupValues[1].trim() }.toList(),
             )
+            for (start in builders.findAll(text).map { it.range.first }) {
+                val end = text.indexOf(".build()", start)
+                val line = text.substring(0, start).count { it == '\n' } + 1
+                assertTrue("${file.name}:$line: the notification is built", end > start)
+                assertEquals(
+                    "${file.name}:$line: this notification sets the OSRA icon once, before its own build()",
+                    listOf("R.drawable.ic_stat_osra"),
+                    icons.findAll(text.substring(start, end)).map { it.groupValues[1].trim() }.toList(),
+                )
+            }
         }
         assertTrue("the search found the notifications", built >= 10)
     }
