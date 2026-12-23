@@ -18,6 +18,7 @@ import {
   hashStoreRef,
   setEntitlementStore,
   type EntitlementGrant,
+  type EntitlementRefund,
   type EntitlementRevocation,
   type EntitlementStore,
 } from "../src/lib/entitlement.js";
@@ -47,9 +48,25 @@ function recordingStore() {
   const accountIds = new Map<string, string>();
   const remember = (change: EntitlementGrant | EntitlementRevocation) =>
     bindings.set(`${change.source}:${hashStoreRef(change.storeRef)}`, change.familyId);
+  const revoke = vi.fn(async (change: EntitlementRevocation) => {
+    remember(change);
+    return { result: "applied" as const, state: change.state };
+  });
   return {
-    grant: vi.fn(async (change: EntitlementGrant) => remember(change)),
-    revoke: vi.fn(async (change: EntitlementRevocation) => remember(change)),
+    grant: vi.fn(async (change: EntitlementGrant) => {
+      remember(change);
+      return { result: "applied" as const, state: change.state };
+    }),
+    revoke,
+    // The real store ends a bound purchase in one step; here that step is the same recorded revoke.
+    refund: vi.fn(async (change: EntitlementRefund) => {
+      const familyId = bindings.get(`${change.source}:${hashStoreRef(change.storeRef)}`);
+      if (!familyId) return null;
+      await revoke({ ...change, familyId, state: "refunded" });
+      return familyId;
+    }),
+    reverseRefund: vi.fn(async () => undefined),
+    findFamilyByAccountId: vi.fn(async (id: string) => [...accountIds].find(([, value]) => value === id)?.[0] ?? null),
     findFamily: vi.fn(async (source: string, storeRef: string) => bindings.get(`${source}:${hashStoreRef(storeRef)}`) ?? null),
     storeAccountId: vi.fn(async (familyId: string) => {
       const existing = accountIds.get(familyId);
@@ -82,6 +99,7 @@ function verified(overrides: Partial<VerifiedPurchase> = {}): VerifiedPurchase {
     storeRef: TOKEN,
     expiryTime: "2026-12-13T00:00:00.000Z",
     productId: PRODUCT,
+    linkedStoreRef: null,
     autoRenews: true,
     acknowledgementState: "pending",
     ...overrides,
@@ -811,19 +829,19 @@ describe("POST /v1/billing/google/rtdn", () => {
     await app.close();
   });
 
-  it("answers 204 for a purchase it never stored, without calling Play", async () => {
+  it("answers 204 for a purchase no family of ours made, and writes nothing", async () => {
     const store = recordingStore();
     setEntitlementStore(store as unknown as EntitlementStore);
     const log = vi.fn();
-    const play = fakePlay();
+    const play = fakePlay({ verifySubscription: vi.fn(async () => verified({ familyIdFromObfuscatedAccountId: "acct-stranger" })) });
     await bindPurchase(store);
     const app = await buildApp((a) => billingRoutes(a, deps({ play, log })), "/v1/billing");
 
     const res = await app.inject({ method: "POST", url: "/v1/billing/google/rtdn", ...pushPayload(subscriptionNotification(2, "tok-never-verified"), "msg-stranger") });
 
     expect(res.statusCode).toBe(204);
-    expect(play.verifySubscription).not.toHaveBeenCalled();
     expect(store.grant).not.toHaveBeenCalled();
+    expect(play.acknowledgeSubscription).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith("billing.rtdn.unknown_purchase", expect.objectContaining({ messageId: "msg-stranger" }));
     await app.close();
   });

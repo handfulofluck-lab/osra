@@ -101,8 +101,9 @@ approved OSRA model is the one answering, and what happens when it stops answeri
     route to the internet. AWS is reached through private endpoints that accept only our own account's identities,
     and nothing else is reachable except OSRA's own push sender (`services/api/src/egress/sender.ts`). It holds the
     push keys, so the API holds none. It sends only messages that OSRA builds, to OSRA's own Firebase project and
-    Apple apps. Refused attempts, direct or through the sender, are logged and ring. What remains, and needs a written
-    acceptance in the #637 sign-off: the device token and a UUID as a narrow way out, and the exit's own route to any
+    Apple apps. With Play payments on it also checks and confirms purchases of our own app, with its own Google sign-in
+    (#685). Refused attempts, direct or through the sender, are logged and ring. What remains, and needs a written
+    acceptance in the #637 sign-off: the device token, a purchase token and a UUID as a narrow way out, and the exit's own route to any
     address on port 443 with the same image as the API (`infra/terraform/README.md`, "The closed exit").
 - Bedrock and `eval/deepseek_scorer.py` stay where ADR-0033 Decision 7 put them: staging and evaluation, on
   synthetic text, for pre-launch development and testing only. Offline synthetic research, such as the approved

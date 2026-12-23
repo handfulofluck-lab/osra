@@ -24,6 +24,7 @@ model Family {
   children  Child[]
   alerts    Alert[]
   purchases FamilyPurchase[]
+  replacedPurchases ReplacedPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -66,6 +67,12 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
+  /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
+  periodRefHash  String?   @map("period_ref") @db.Char(64)
+  periodStartedAt DateTime? @map("period_started_at") @db.Timestamptz(3)
+  /// Only while a refund holds the plan off: what the store last said about this period apart from the refund.
+  heldCoverage   Json?     @map("held_coverage")
   /// The first transition into a revoking state. Re-verification never moves this end forward.
   endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
   autoRenews     Boolean  @map("auto_renews")
@@ -77,6 +84,36 @@ model FamilyPurchase {
   @@unique([source, storeRefHash])
   @@index([familyId])
   @@map("family_purchases")
+}
+
+/// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
+/// can arrive before any family is bound to the purchase, so this row names no family: only the store and
+/// the SHA-256 of the store's reference. A reversed refund keeps its row, so a late copy of the refund stays
+/// undone; `decidedAt` is the store's time of whichever came last.
+model RefundedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  reversed     Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash], name: "source_storeRefHash")
+  @@map("refunded_purchases")
+}
+
+/// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
+/// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
+/// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
+model ReplacedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  familyId     String   @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([source, storeRefHash, familyId])
+  @@index([familyId])
+  @@map("replaced_purchases")
 }
 
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
