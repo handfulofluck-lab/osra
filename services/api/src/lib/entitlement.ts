@@ -66,6 +66,8 @@ export interface EntitlementOutcome {
   state: EntitlementState;
   /** Another paid purchase already covered this family when this one started to. Recorded, never acted on. */
   duplicateOf?: EntitlementSource;
+  /** The replaced and the replacing purchase belong to two families. Recorded, never acted on here (#815). */
+  replacedAcrossFamilies?: true;
 }
 
 /** The purchase already belongs to another family. */
@@ -146,14 +148,23 @@ function reportedState(row: { status: string; expiresAt: Date | null }): Entitle
   return isGranting(status) && coverage(row, new Date()) !== "covers" ? "expired" : status;
 }
 
-/** Serializable, with one retry: a unique race or a write conflict means another delivery got there first. */
+const CONFLICT_ATTEMPTS = 6;
+const CONFLICT_DELAY_MS = 20;
+
+/**
+ * Serializable, and run again from the start when Postgres refused it: a unique race or a write conflict means
+ * another delivery got there first. Two writers that retry at once collide again, so each waits a random time
+ * from a window that doubles. After the last attempt the error goes to the caller, which answers 503, and the
+ * store or the app sends it again.
+ */
 async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable" });
     } catch (error) {
       const code = (error as { code?: unknown }).code;
-      if (attempt > 0 || (code !== "P2002" && code !== "P2034")) throw error;
+      if (attempt >= CONFLICT_ATTEMPTS || (code !== "P2002" && code !== "P2034")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * CONFLICT_DELAY_MS * 2 ** attempt));
     }
   }
 }
@@ -177,15 +188,17 @@ class PrismaEntitlementStore implements EntitlementStore {
     return this.apply(change);
   }
 
-  private apply(change: EntitlementGrant | EntitlementRevocation): Promise<EntitlementOutcome> {
+  private async apply(change: EntitlementGrant | EntitlementRevocation): Promise<EntitlementOutcome> {
     const effectiveAt = new Date(change.effectiveAt);
     const storeRefHash = hashStoreRef(change.storeRef);
     const where = { source_storeRefHash: { source: change.source, storeRefHash } };
-    return serializable(async (tx) => {
+    let across = false;
+    const outcome = await serializable<EntitlementOutcome>(async (tx) => {
+      across = false;
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
       if (change.replacesStoreRef) {
-        await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
+        across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
       if (!isRevoking(change.state)) {
         // A refund is final for what it refunded, whatever the store says later and whatever the clocks say.
@@ -217,7 +230,13 @@ class PrismaEntitlementStore implements EntitlementStore {
         cause: change.cause,
       };
       if (existing) await tx.familyPurchase.update({ where, data });
-      else await tx.familyPurchase.create({ data });
+      else {
+        await tx.familyPurchase.create({ data });
+        const elsewhere = await tx.replacedPurchase.findFirst({
+          where: { source: change.source, storeRefHash, familyId: { not: change.familyId } },
+        });
+        across ||= elsewhere !== null;
+      }
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
@@ -235,21 +254,28 @@ class PrismaEntitlementStore implements EntitlementStore {
         ? { ...applied, duplicateOf: other.source as EntitlementSource }
         : applied;
     });
+    return across ? { ...outcome, replacedAcrossFamilies: true } : outcome;
   }
 
   /**
    * Remember for good that a paid purchase replaced this one, and end its row if there is one. The record is
    * apart from the row because the row may not exist yet, and because a later expiry overwrites its status.
+   * Answers whether this is news and the replaced purchase belongs to another family, whose row is left alone.
    */
-  private async retire(tx: Prisma.TransactionClient, by: EntitlementChange, storeRefHash: string, effectiveAt: Date): Promise<void> {
+  private async retire(tx: Prisma.TransactionClient, by: EntitlementChange, storeRefHash: string, effectiveAt: Date): Promise<boolean> {
     // A replacement that was never paid replaced nothing. One we first hear of after it ended was paid, and did.
-    if (by.state === "pending" || by.state === "abandoned") return;
+    if (by.state === "pending" || by.state === "abandoned") return false;
     const replaced = { source: by.source, storeRefHash, familyId: by.familyId };
-    await tx.replacedPurchase.upsert({ where: { source_storeRefHash_familyId: replaced }, create: replaced, update: {} });
+    const where = { source_storeRefHash_familyId: replaced };
+    const known = await tx.replacedPurchase.findUnique({ where });
+    await tx.replacedPurchase.upsert({ where, create: replaced, update: {} });
     await tx.familyPurchase.updateMany({
       where: { ...replaced, status: { in: ["active", "grace", "on_hold", "paused"] } },
       data: { status: "superseded", autoRenews: false, endedAt: effectiveAt, cause: "replaced" },
     });
+    if (known) return false;
+    const row = await tx.familyPurchase.findUnique({ where: { source_storeRefHash: { source: by.source, storeRefHash } } });
+    return !!row && row.familyId !== by.familyId;
   }
 
   refund(change: EntitlementRefund): Promise<string | null> {
