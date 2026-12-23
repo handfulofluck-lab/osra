@@ -200,22 +200,43 @@ final class SosTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(duringSend, 1)
     }
 
-    /// The phone froze the app mid-countdown: opening it later must not send a new SOS by itself.
-    func testAFrozenCountdownNeverFiresLater() async {
+    /// iOS froze the app mid-countdown: the SOS goes out when the app runs again, with the time of the tap everywhere.
+    /// Mutant: build the record with the time of the send -> the parent sees a wrong time and the day starts anew.
+    func testAFrozenCountdownSendsWithTheTimeOfTheTap() async throws {
         countdownStep = 600
+        cached = fix(ageSeconds: 10)
+        let tap = now
         let sos = makeController()
         sos.start()
-        await wait("cancelled") { sos.phase == .cancelled }
-        XCTAssertTrue(sent.isEmpty)
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(now, tap.addingTimeInterval(600), "it does not count the other four seconds first")
+        XCTAssertEqual(sent.count, 1)
+        let record = try XCTUnwrap(sent.first)
+        XCTAssertEqual(record.pressedAt, tap)
+        XCTAssertEqual(record.dedupeKey, SosDeliveryPolicy.dedupeKey(deviceId: "dev-1", pressedAt: tap))
+        XCTAssertEqual(record.metadata["tappedAt"], SosLocation.iso(tap))
+        // The position keeps its own time, and its age is the age at the send.
+        XCTAssertEqual(record.metadata["takenAt"], SosLocation.iso(tap.addingTimeInterval(-10)))
+        XCTAssertEqual(record.metadata["ageSeconds"], "610")
     }
 
-    /// Mutant: read the start time inside the countdown task -> a freeze before its first turn is not counted.
+    /// Mutant: read the press time inside the countdown task -> a freeze before its first turn is not counted.
     func testAFreezeBeforeTheFirstSecondCountsFromTheTap() async {
-        fresh = fix(ageSeconds: 0)
+        let tap = now
         let sos = makeController()
         sos.start()
         now += 31 // nothing has awaited yet, so no task of this press has run
-        await wait("cancelled") { sos.phase == .cancelled && self.backgroundTime == 0 }
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(now, tap.addingTimeInterval(31), "sent at once")
+        XCTAssertEqual(sent.map(\.pressedAt), [tap])
+    }
+
+    func testCancelBeforeTheFreezeStillCounts() async {
+        fresh = fix(ageSeconds: 0)
+        let sos = makeController()
+        sos.start()
+        sos.cancel()
+        now += 31
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(sos.phase, .cancelled)
         XCTAssertTrue(sent.isEmpty)
@@ -223,13 +244,44 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty)
     }
 
-    /// The limit does not touch a countdown that is only a little late: 20 seconds late and 5 seconds long still goes.
+    /// The same day as for an SOS that waits for a connection, counted from the tap.
+    func testAFrozenPressGoesOutForADayAndNotLonger() async {
+        let day = SosDeliveryPolicy.giveUpAfter
+        let sos = makeController()
+        sos.start()
+        now += day - 1
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(sent.count, 1)
+
+        fresh = fix(ageSeconds: 0)
+        sos.start()
+        now += day
+        await wait("not sent") { sos.phase == .failed && self.backgroundTime == 0 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(uploaded.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    func testAFrozenPressNeverGoesToAnotherFamily() async {
+        let sos = makeController()
+        sos.start()
+        now += 600
+        pair(device: "dev-2", child: "child-2")
+        await wait("not sent") { sos.phase == .failed && self.backgroundTime == 0 }
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    /// A short hiccup still counts down all five seconds, so the child can cancel.
     func testAShortDelayBeforeTheFirstSecondStillSends() async {
+        let tap = now
         let sos = makeController()
         sos.start()
         now += 20
         await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
-        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(now, tap.addingTimeInterval(25))
+        XCTAssertEqual(sent.map(\.pressedAt), [tap])
     }
 
     // MARK: - The queue

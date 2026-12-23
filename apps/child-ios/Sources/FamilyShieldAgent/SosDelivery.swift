@@ -7,9 +7,10 @@ public enum SosDeliveryPolicy {
     /// Seconds between the press and the send, with Cancel on screen (Android `DEFAULT_COUNTDOWN_MS`).
     public static let countdownSeconds = 5
 
-    /// A countdown the phone froze for longer than this never fires when it wakes: a press from an hour ago must
-    /// not send a new SOS because the app was opened again.
-    public static let staleCountdown: TimeInterval = 30
+    /// A press older than this whose countdown has not ended was frozen by iOS. It goes out at once when the app runs
+    /// again, with the time of the tap: a lost SOS is worse than a false alarm (Ahmed, 23 Dec). A shorter hiccup only
+    /// finishes its countdown, so the child can still cancel.
+    public static let frozenAfter: TimeInterval = 30
 
     /// Android's `PERSISTENT_GIVE_UP_AFTER_MS` (#1507): after a day the SOS is no longer tried.
     public static let giveUpAfter: TimeInterval = 24 * 60 * 60
@@ -108,14 +109,16 @@ public struct SosRecord: Codable, Equatable {
     /// Tries that ended without an answer that settles it.
     public var attempts: Int
 
-    public init(identity: AgentIdentity, deviceModel: String, pressedAt: Date, fix: CLLocation?) {
+    /// `pressedAt` is the child's tap. `now` is when the record is made, which is much later after a freeze; only the
+    /// age of the position is counted from it.
+    public init(identity: AgentIdentity, deviceModel: String, pressedAt: Date, now: Date? = nil, fix: CLLocation?) {
         dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId: identity.deviceId, pressedAt: pressedAt)
         childId = identity.childId
         deviceId = identity.deviceId
         title = "SOS from \(deviceModel)"
         self.pressedAt = pressedAt
         // The time of the press travels too: a queued SOS can arrive hours later, also without a position.
-        metadata = SosLocation.metadata(fix, now: pressedAt)
+        metadata = SosLocation.metadata(fix, now: now ?? pressedAt)
             .merging(["deviceId": identity.deviceId, "tappedAt": SosLocation.iso(pressedAt)]) { old, _ in old }
         attempts = 0
     }

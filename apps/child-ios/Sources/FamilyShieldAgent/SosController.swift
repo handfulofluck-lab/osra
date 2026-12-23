@@ -94,10 +94,11 @@ public final class SosController: ObservableObject {
         let mine = press
         // Read here and not in the task: the time until the task gets its first turn counts too.
         let pressedAt = environment.now()
+        let pairing = environment.identity()
         let endBackground = environment.beginBackground()
         Task { await self.findPosition(mine) }
         Task {
-            await self.countDown(mine, since: pressedAt)
+            await self.countDown(mine, pressedAt: pressedAt, pairing: pairing)
             endBackground()
         }
     }
@@ -133,30 +134,31 @@ public final class SosController: ObservableObject {
         send(record)
     }
 
-    private func countDown(_ mine: Int, since startedAt: Date) async {
+    /// iOS can freeze the app anywhere in here. The SOS then goes out when the app runs again, for as long as an SOS
+    /// that waits for a connection would. Known limit: an app that is closed before the countdown ends has saved
+    /// nothing yet, so that press is lost.
+    private func countDown(_ mine: Int, pressedAt: Date, pairing: AgentIdentity?) async {
         for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
             guard press == mine else { return }
-            guard !isStale(startedAt) else { return cancel() }
+            if environment.now().timeIntervalSince(pressedAt) > SosDeliveryPolicy.frozenAfter { break }
             phase = .counting(secondsLeft: left)
             do { try await environment.sleep(1) } catch { return }
         }
         guard press == mine else { return }
-        guard !isStale(startedAt) else { return cancel() }
         let now = environment.now()
-        pressFired = true
-        guard let identity = environment.identity() else {
+        guard SosDeliveryPolicy.shouldKeepTrying(now: now, pressedAt: pressedAt),
+              let identity = environment.identity(),
+              // Paired to another family during the freeze: this press has no family to go to.
+              pairing == nil || (pairing?.deviceId == identity.deviceId && pairing?.childId == identity.childId) else {
+            pressFix = nil
             phase = .failed
             return
         }
-        let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: now,
-                               fix: SosLocation.newest(pressFix, environment.cachedFix()))
+        pressFired = true
+        let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: pressedAt,
+                               now: now, fix: SosLocation.newest(pressFix, environment.cachedFix()))
         if let fix = pressFix { Task { await self.environment.uploadFix(fix) } }
         await send(record).value
-    }
-
-    /// The phone froze the app during the countdown: the child is no longer waiting for this SOS.
-    private func isStale(_ startedAt: Date) -> Bool {
-        environment.now().timeIntervalSince(startedAt) > SosDeliveryPolicy.staleCountdown
     }
 
     /// Uses the five seconds to get a fresh position. The alert never waits for it: one that comes later goes to the
