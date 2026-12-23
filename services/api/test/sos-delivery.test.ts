@@ -4,14 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 const fakeRedisStore = new Map<string, string>();
+async function redisGet(key: string): Promise<string | null> {
+  return fakeRedisStore.get(key) ?? null;
+}
+async function redisSet(key: string, value: string, ...args: unknown[]): Promise<string | null> {
+  if (args.includes("NX") && fakeRedisStore.has(key)) return null;
+  fakeRedisStore.set(key, value);
+  return "OK";
+}
 const fakeRedis = {
-  get: vi.fn(async (key: string) => fakeRedisStore.get(key) ?? null),
-  set: vi.fn(async (key: string, value: string, ...args: unknown[]) => {
-    const hasNx = args.includes("NX");
-    if (hasNx && fakeRedisStore.has(key)) return null;
-    fakeRedisStore.set(key, value);
-    return "OK";
-  }),
+  get: vi.fn(redisGet),
+  set: vi.fn(redisSet),
   incr: vi.fn(async (key: string) => {
     const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
     fakeRedisStore.set(key, String(next));
@@ -75,7 +78,12 @@ import {
   sosSmsHourlyCap,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
-import { SOS_REPEAT_MISSED_EVENT, runSosReminderSweep } from "../src/jobs/sosReminder.js";
+import {
+  SOS_REPEAT_BLOCKED_EVENT,
+  SOS_REPEAT_MISSED_EVENT,
+  resetSosReminderStateForTest,
+  runSosReminderSweep,
+} from "../src/jobs/sosReminder.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
@@ -142,6 +150,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     process.env.SOS_SMS_ENABLED = "true";
     delete process.env.SOS_SMS_HOURLY_CAP_PER_FAMILY;
     delete process.env.SOS_REMINDER_INTERVAL_SECONDS;
+    resetSosReminderStateForTest();
     delete process.env.SOS_REMINDER_MAX_ATTEMPTS;
     delete process.env.SOS_REMINDER_MAX_WINDOW_MINUTES;
     process.env.INTERNAL_HMAC_SECRET = "sos-test-secret";
@@ -446,11 +455,13 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     offsetSeconds?: number;
     /** The server does not run in these minutes. */
     down?: (minute: number) => boolean;
+    /** Redis refuses in these minutes. */
+    redisDown?: (minute: number) => boolean;
     /** What the fresh read right before a repeat finds. */
     read?: (minute: number) => "open" | "dismissed" | "held" | "gone" | "fails";
   };
   async function sweepSos(untilMinute: number, options: SweepOptions = {}) {
-    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, read = () => "open" } = options;
+    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, redisDown = () => false, read = () => "open" } = options;
     const start = Date.parse("2026-11-29T00:00:00.000Z");
     let minute = 0;
     const row = {
@@ -483,8 +494,14 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date(start) },
     ]);
     const missed: string[] = [];
+    const blocked: string[] = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => {
       const event = JSON.parse(String(line));
+      if (event.event === SOS_REPEAT_BLOCKED_EVENT) {
+        expect(Object.keys(event)).toEqual(["event", "channel", "dueMinute"]);
+        blocked.push(`${event.channel}:${event.dueMinute}@${minute}`);
+        return;
+      }
       expect(event.event).toBe(SOS_REPEAT_MISSED_EVENT);
       missed.push(`${event.channel}:${event.dueMinute}@${minute}`);
     });
@@ -493,11 +510,17 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     for (let ms = offsetSeconds * 1000; ms <= untilMinute * 60_000; ms += 30_000) {
       minute = ms / 60_000;
       if (down(minute)) continue;
+      if (redisDown(minute)) {
+        fakeRedis.get.mockRejectedValueOnce(new Error("redis_down"));
+        fakeRedis.set.mockRejectedValueOnce(new Error("redis_down"));
+      }
       const run = await runSosReminderSweep(new Date(start + ms));
+      fakeRedis.get.mockReset().mockImplementation(redisGet);
+      fakeRedis.set.mockReset().mockImplementation(redisSet);
       for (const _ of run.pushed) pushMinutes.push(minute);
       for (const f of run.followUps) followUps.push(`${f.channel}${f.attempt}@${minute}`);
     }
-    return { pushMinutes, followUps, missed };
+    return { pushMinutes, followUps, missed, blocked };
   }
 
   // Mutants: count from the last repeat (a late sweep then moves every later one), or start one after 24 hours.
@@ -561,12 +584,38 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(late.missed).toEqual(["app:75@85"]);
   });
 
-  it("the alarm matches the event the job writes (#2027)", () => {
+  // Mutant: stay silent while Redis is away, report every sweep, or report when no repeat is due.
+  it("tells the team while Redis holds the repeats up, at most every 10 minutes (#2027)", async () => {
+    const run = await sweepSos(30, { redisDown: (m) => m >= 4.5 && m < 27 });
+    expect(run.blocked).toEqual(["sms:5@5", "app:14@15", "app:24@25"]);
+    expect(run.pushMinutes).toEqual([2, 4, 27, 28, 30]);
+    // The text was due at 5 and is too late at 27; the email due at 15 is too late as well.
+    expect(run.missed).toEqual(["sms:5@27", "email:15@27"]);
+    expect(run.followUps).toEqual(["email3@30"]);
+    fakeRedisStore.clear();
+    expect((await sweepSos(1.5, { redisDown: () => true })).blocked).toEqual([]);
+  });
+
+  // Mutant: wait for Redis without a limit. The sweep would hang, and nobody would be told.
+  it("does not hang with a Redis that never answers (#2027)", async () => {
+    await sweepSos(0);
+    resetSosReminderStateForTest();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+    fakeRedis.get.mockReturnValueOnce(new Promise(() => undefined));
+    const run = await runSosReminderSweep(new Date("2026-11-29T00:02:00.000Z"));
+    expect(run.pushed).toEqual([]);
+    expect(lines).toEqual([JSON.stringify({ event: SOS_REPEAT_BLOCKED_EVENT, channel: "app", dueMinute: 2 })]);
+  });
+
+  it("the alarms match the events the job writes (#2027)", () => {
     const tf = readFileSync(
       fileURLToPath(new URL("../../../infra/terraform/env/sos_repeat_alarms.tf", import.meta.url)),
       "utf8",
     );
-    expect(tf).toContain(`{ $.event = \\"${SOS_REPEAT_MISSED_EVENT}\\" }`);
+    for (const event of [SOS_REPEAT_MISSED_EVENT, SOS_REPEAT_BLOCKED_EVENT]) {
+      expect(tf).toContain(`{ $.event = \\"${event}\\" }`);
+    }
   });
 
   // Mutant: give the 24-hour plan to every open SOS. An SOS from yesterday would ring again after the deploy.

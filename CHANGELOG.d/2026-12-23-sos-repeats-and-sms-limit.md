@@ -8,4 +8,4 @@
   - When the $100 is used up, the first SOS text refused that month raises its own alarm to the team.
   - The monthly count is one row in Postgres, shared by all servers, so the limit also holds while Redis is down.
   - **What changes on deploy, even with SOS texts off:** SOS emails go out in one language once it is known (#2036), the app alert repeats for up to 24 hours, a second and third email follow after 15 and 30 minutes, and sign-in codes by SMS stop at $75 a month. An SOS raised before the deploy keeps its old, short repeats, so it does not start ringing again.
-  - **Known limit:** while Redis is down, the app repeats and the later emails and texts do not go out. The first alert, email and text still do.
+  - **Known limit:** while Redis is down, the app repeats and the later emails and texts do not go out. The first alert, email and text still do, and the team is alarmed at the first repeat that is held up.
