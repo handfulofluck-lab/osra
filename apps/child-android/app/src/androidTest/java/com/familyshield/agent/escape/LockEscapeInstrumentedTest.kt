@@ -41,6 +41,7 @@ class LockEscapeInstrumentedTest {
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
+        EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
         EscapeTestSupport.clearLockAndDismiss(targetContext)
         touchedTargetPackages.clear()
@@ -67,9 +68,13 @@ class LockEscapeInstrumentedTest {
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
             )
         }
+        var visible = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        if (!visible && EscapeTestSupport.dismissSystemNotRespondingDialog(device) != null) {
+            visible = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        }
         assertTrue(
-            "LockActivity title must be visible after locking",
-            device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            "LockActivity title must be visible after locking (focus=[${EscapeTestSupport.focusSummary(instrumentation)}])",
+            visible,
         )
         return activity
     }
