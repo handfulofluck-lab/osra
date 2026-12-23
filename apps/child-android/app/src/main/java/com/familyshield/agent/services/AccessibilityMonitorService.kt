@@ -2442,7 +2442,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 alwaysAllowedPackages = alwaysAllowed,
                 ownWindowClass = resolveOwnLockWindowClass(),
                 lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
-                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing,
+                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock,
                 callRinging = calls.isRinging(),
                 inCall = inCall,
                 alarmRinging = Ringer.isRinging,
@@ -2471,7 +2471,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing
+        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,
@@ -2693,6 +2693,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
+        /** Background recovery hands a lock in force to the running service, which knows what is in front. */
+        internal fun requestLockCheck() {
+            val service = activeInstance ?: return
+            service.main.post { service.onUserPresentLockCheck() }
+        }
 
         internal fun onLockActivated() {
             if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return

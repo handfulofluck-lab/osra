@@ -17,6 +17,7 @@ import android.service.quicksettings.TileService
 class SosTileService : TileService() {
 
     override fun onClick() {
+        SosActivity.noteOpening()
         val intent = Intent(this, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pending = PendingIntent.getActivity(

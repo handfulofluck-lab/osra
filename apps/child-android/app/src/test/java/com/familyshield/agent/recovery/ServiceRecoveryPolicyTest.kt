@@ -97,6 +97,14 @@ class ServiceRecoveryPolicyTest {
     }
 
     @Test
+    fun `a lock that is on screen is no gap`() {
+        // Mutant: counting it as one starts Lock again over itself, and uses up the watchdog's three tries.
+        val plan = ServiceRecoveryPolicy.plan(state(lockActive = true).copy(lockShowing = true))
+        assertFalse(plan.showLock)
+        assertTrue(plan.isEmpty)
+    }
+
+    @Test
     fun `a service enabled in Settings but not bound here is a distinct gap`() {
         // #1085 requirement 2, Hydrogen's #1098 review: after MIUI's kill Settings still lists the service
         // while this process has it unbound. Mutant: reporting ACCESSIBILITY_OFF sends the parent to a switch

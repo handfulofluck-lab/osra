@@ -14,6 +14,7 @@ import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.recovery.ServiceRecovery
+import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.EntryPointAccessors
@@ -21,6 +22,7 @@ import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -54,6 +56,7 @@ class LockRecoveryInstrumentedTest {
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
         assertEquals(1, runBlocking { entry.ruleRepository().refresh() }?.rulesVersion)
 
+        device.pressHome()
         LockState.set(app, LockActivity.MODE_LOCKED)
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
             app.startActivity(
@@ -80,44 +83,119 @@ class LockRecoveryInstrumentedTest {
         device.wait(Until.gone(By.pkg(app.packageName)), 3_000L)
     }
 
-    /** The countdown stays in front and the SOS arrives. Whether it arrived is in the message of a failure too. */
+    /** Recovery runs after SOS has opened and before the button is tapped: it stays in front and works. */
+    @Test
+    fun recoveryKeepsTheSosButtonInFront() {
+        openSos()
+        runRecovery()
+
+        assertFalse(inFront("lock over SOS before the tap"), lockComesBack())
+        tap(R.string.sos_button)
+        assertTrue(inFront("the SOS arrives"), eventually { sosKeys().isNotEmpty() })
+    }
+
+    /** The countdown stays visible and the SOS arrives. A resend carries the same key, so one key is one SOS. */
     @Test
     fun recoveryKeepsTheSosCountdownInFront() {
-        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
-        tap(R.string.sos_button)
-        assertNotNull("the countdown runs", device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
-
-        ServiceRecovery.run(app)
+        openSos()
+        startCountdown()
+        runRecovery()
 
         val covered = lockComesBack()
-        val sent = sosArrives()
-        val state = "lock over SOS=$covered, SOS arrived=$sent, ${EscapeTestSupport.focusSummary(instrumentation)}"
-        assertTrue(state, !covered && sent)
+        val sent = eventually { sosKeys().isNotEmpty() }
+        assertTrue(inFront("lock over SOS=$covered, SOS arrived=$sent"), !covered && sent)
+        assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), 5_000L))
+        assertEquals("one SOS", 1, sosKeys().toSet().size)
+    }
+
+    /** Cancel can still be tapped, and then nothing is sent. */
+    @Test
+    fun recoveryLeavesCancelWithinReach() {
+        openSos()
+        startCountdown()
+        runRecovery()
+
+        tap(R.string.sos_cancel)
+        assertNotNull(inFront("cancelled"), device.wait(Until.findObject(text(R.string.sos_cancelled)), 4_000L))
+        assertFalse(inFront("lock over the cancelled SOS"), lockComesBack())
+        assertEquals(emptyList<String>(), sosKeys())
+    }
+
+    /** SOS holds Lock back only while it is open. */
+    @Test
+    fun lockIsBackWhenSosIsClosed() {
+        openSos()
+        runRecovery()
+        assertFalse(inFront("lock over the open SOS"), lockComesBack())
+
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { tap(R.string.sos_close) }
+        assertTrue(inFront("lock after SOS"), lockComesBack())
     }
 
     /** The emergency control of Lock opens the phone's dialer, and it stays in front. */
     @Test
-    fun recoveryKeepsTheEmergencyDialerInFront() {
+    fun recoveryKeepsTheEmergencyDialerInFront() = dialerStaysInFront()
+
+    /** The same without our service, where Lock itself has to remember that it opened the dialer. */
+    @Test
+    fun recoveryKeepsTheEmergencyDialerInFrontWithoutTheService() {
+        stopService()
+        dialerStaysInFront()
+    }
+
+    /** Without our service recovery is what brings Lock back, so it still has to. */
+    @Test
+    fun recoveryBringsLockBackWithoutTheService() {
+        stopService()
+        device.pressHome()
+        assertTrue("home is in front", device.wait(Until.gone(By.pkg(app.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { runRecovery() }
+        assertTrue(inFront("lock"), lockComesBack())
+    }
+
+    private fun dialerStaysInFront() {
         tap(R.string.lock_emergency_call)
         assertTrue(
             "the dialer opens",
             device.wait(Until.gone(By.pkg(app.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
         )
         val dialer = device.currentPackageName
-
-        ServiceRecovery.run(app)
+        runRecovery()
 
         val covered = lockComesBack()
-        val state = "lock over $dialer=$covered, ${EscapeTestSupport.focusSummary(instrumentation)}"
-        assertTrue(state, !covered && device.currentPackageName == dialer)
+        assertTrue(inFront("lock over $dialer=$covered"), !covered && device.currentPackageName == dialer)
     }
+
+    private fun openSos() {
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+    }
+
+    private fun startCountdown() {
+        tap(R.string.sos_button)
+        assertNotNull("the countdown runs", device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
+    }
+
+    private fun runRecovery() {
+        ServiceRecovery.run(app)
+    }
+
+    private fun stopService() {
+        EscapeTestSupport.runShell(instrumentation, "settings put secure accessibility_enabled 0")
+        assertTrue("our service stops", eventually { !AccessibilityMonitorService.isRunning })
+    }
+
+    private fun inFront(what: String) = "$what, ${EscapeTestSupport.focusSummary(instrumentation)}"
+
+    private fun sosKeys(): List<String> = server.alertBodies.filter { it.contains("\"sos\"") }
+        .map { it.substringAfter("\"dedupeKey\":\"").substringBefore('"') }
 
     private fun lockComesBack(): Boolean = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
 
-    private fun sosArrives(): Boolean {
+    private fun eventually(check: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
         while (System.currentTimeMillis() < end) {
-            if (server.alertBodies.any { it.contains("\"sos\"") }) return true
+            if (check()) return true
             device.waitForIdle(250)
         }
         return false

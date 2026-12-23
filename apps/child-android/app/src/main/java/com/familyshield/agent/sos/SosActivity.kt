@@ -152,12 +152,14 @@ class SosActivity : ComponentActivity() {
     }
 
     private fun closeSos() {
+        opening.closed()
         returnToLockIfActive()
         finish()
     }
 
     override fun onStart() {
         super.onStart()
+        opening.started()
         // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
         // and Location-off overlays never re-raise over SOS during task-switch transitions.
         if (!markedVisible) {
@@ -185,6 +187,7 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            opening.closed()
             returnToLockIfActive()
             finish()
             return
@@ -192,6 +195,7 @@ class SosActivity : ComponentActivity() {
         progress = SosDeliveryProgress()
         retry = null
         machine.restart(SystemClock.elapsedRealtime())
+        noteCounting()
         cycle += 1
     }
 
@@ -353,6 +357,21 @@ class SosActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        private val opening = SosOpening()
+
+        /** SOS was tapped and its screen is about to start. */
+        fun noteOpening() = opening.asked(SystemClock.elapsedRealtime())
+
+        internal fun noteCounting() = opening.counting(SystemClock.elapsedRealtime())
+
+        /** Lock must not come up: SOS is visible, or was tapped and is about to be. */
+        val holdsLock: Boolean
+            get() = isShowing || opening.isOpening(SystemClock.elapsedRealtime())
+
+        /** The countdown was started a moment ago and SOS has not been closed since. */
+        val isCounting: Boolean
+            get() = opening.isCounting(SystemClock.elapsedRealtime())
+
         internal fun onStartedVisible() = visible.started()
 
         internal fun onStoppedVisible() = visible.stopped()
@@ -443,7 +462,10 @@ private fun SosScreen(
                 )
                 Spacer(modifier = Modifier.height(40.dp))
                 Button(
-                    onClick = { state = machine.start(SystemClock.elapsedRealtime()) },
+                    onClick = {
+                        state = machine.start(SystemClock.elapsedRealtime())
+                        SosActivity.noteCounting()
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                 ) {
                     Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)
