@@ -11,10 +11,18 @@ rows="$rows,$p.CrossGateEscapeInstrumentedTest#ab05_afterLockDismissedBlockedApp
 rows="$rows,$p.CrossGateEscapeInstrumentedTest#ab05_afterRingDismissedBlockedAppReopenedFromRecentsStillShowsBlock"
 end=$((SECONDS + 1500))
 n=0
+bad=0
 while [ $SECONDS -lt $end ]; do
   n=$((n + 1))
   echo "ATTEMPT $n"
+  # am instrument force-stops the app. The service only binds again if the setting really changes.
+  adb shell settings delete secure enabled_accessibility_services > /dev/null
+  adb shell settings put secure accessibility_enabled 0
+  adb shell am force-stop com.osratech.child
+  sleep 2
   adb shell am instrument -w -r -e class "$rows" com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
-  grep -E 'STATUS: (test|passOrder)=|STATUS_CODE: (0|-[0-9])|blockOrder=|^OK|^Tests run|INSTRUMENTATION_FAILED|crash' out.txt | awk '!seen[$0]++ || /STATUS_CODE/'
+  grep -E 'STATUS: (test|passOrder|stack)=|STATUS_CODE: (0|-[0-9])|blockOrder=|^OK|^Tests run|INSTRUMENTATION_FAILED|crash' out.txt | awk '!seen[$0]++ || /STATUS_CODE/'
+  if grep -q 'Tests run: 4,  Failures: 4' out.txt; then bad=$((bad + 1)); else bad=0; fi
+  if [ $bad -ge 3 ]; then echo "STOPPED: three attempts in a row failed every row, so the setup is broken"; break; fi
 done
 echo "ATTEMPTS $n"
