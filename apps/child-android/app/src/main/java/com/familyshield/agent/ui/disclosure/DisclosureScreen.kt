@@ -40,6 +40,8 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
+    /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). */
+    val whoAgrees: String,
     val agree: String,
     val notNow: String,
     val names: String? = null,
@@ -101,6 +103,7 @@ fun DisclosureScreen(
             }
             copy.paragraphs.forEach { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
+            Paragraph(copy.whoAgrees, MaterialTheme.typography.bodyLarge, palette.ink)
             if (buttonsScroll) Choices(copy, onAgree, onNotNow)
         }
         if (!buttonsScroll) Choices(copy, onAgree, onNotNow)

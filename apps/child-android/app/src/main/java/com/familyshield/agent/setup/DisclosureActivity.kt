@@ -21,7 +21,7 @@ import com.familyshield.agent.ui.theme.OsraTheme
  * filter. It opens nothing itself. It returns the topic when the person taps Agree, and nothing otherwise, so a
  * caller can only reach Android's screen through [Contract]'s non-null result.
  *
- * Agreement is not stored: the screen shows every time one of these is about to be opened, also after a restart.
+ * Agreement is not stored and is nobody's consent on record, because a parent often sets up this phone: the screen shows every time one of these is about to be opened, also after a restart.
  */
 class DisclosureActivity : ComponentActivity() {
 
@@ -43,6 +43,7 @@ class DisclosureActivity : ComponentActivity() {
                 ListFormatter.getInstance(resources.configuration.locales[0]).format(*resources.getStringArray(it))
             },
             paragraphs = topic.paragraphRes.map { getString(it) },
+            whoAgrees = getString(R.string.disclosure_who_agrees),
             agree = getString(R.string.disclosure_agree),
             notNow = getString(R.string.disclosure_not_now),
         )
