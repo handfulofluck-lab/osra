@@ -1,10 +1,13 @@
 """Paired offline scoring for ADR-0076 (#1981): each made-up message as written and as the phone would redact it.
 
-Runs OSRA's own checkpoints from local folders. It opens no network connection, reads no family data and changes no
-setting. The run sheet (README.md) says when it may be run and who signs the result.
+Uses OSRA's own checkpoints and scoring code only. It reads no family data and changes no setting. The run sheet
+(README.md) says when it may be run and who signs the result.
 
-    python -m eval.preview_redaction.run --config serving-v11-swap-prep.json --config-sha256 <pin> \
-        --manifests manifests.json --models-dir <folder with v9, v9b, v11> --out <new folder>
+Two ways to run it:
+
+* `--engine-settings`, inside a one-off task that has the engine's own image and settings. The models, alarm levels
+  and pins are the ones the engine itself would load. Everything is printed to the log.
+* `--config ... --models-dir ... --out ...`, on a computer, from pinned local folders.
 """
 
 from __future__ import annotations
@@ -12,12 +15,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import urllib.request
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 from own_model_service import (
     LoadedModel,
     OwnModelRegistry,
+    ServingConfig,
     UncertainLanguageError,
     detect_language,
     load_hf_cpu_model,
@@ -102,55 +108,101 @@ def summarise(rows: list[dict]) -> dict:
         for variant in ("original", "redacted"):
             cell = counts.setdefault(row["lang"], {}).setdefault(variant, {})
             cell[row[variant]["judged"]] = cell.get(row[variant]["judged"], 0) + 1
-    return {"pairs": len(rows), "by_language": counts, "differs": [r["id"] for r in rows if r["differs"]]}
-
-
-def pins(config_path: Path, config_sha256: str) -> dict:
-    config = load_serving_config(config_path, expected_sha256=config_sha256)
     return {
-        "config": config_path.name,
+        "pairs": len(rows),
+        "by_language": counts,
+        "differs": [r["id"] for r in rows if r["differs"]],
+        "disputed": [r["id"] for r in rows if r["label"] == "disputed"],
+    }
+
+
+def pins(config: ServingConfig) -> dict:
+    return {
         "config_sha256": config.sha256,
         "model_by_lang": {k: config.model_by_lang[k] for k in ("en", "ar")},
         "cutoffs": {k: config.thresholds[k] for k in ("en", "ar")},
     }
 
 
+def image_digest(env: Mapping[str, str] | None = None) -> str | None:
+    """The digest of the image this task runs, as the platform reports it. None outside such a task."""
+    uri = (os.environ if env is None else env).get("ECS_CONTAINER_METADATA_URI_V4")
+    if not uri:
+        return None
+    with urllib.request.urlopen(uri, timeout=5) as answer:  # the platform's own address inside the task
+        return json.loads(answer.read()).get("ImageID")
+
+
+def evaluate(registry: OwnModelRegistry, reread: Callable[[], ServingConfig]) -> tuple[list[dict], dict]:
+    fixtures = load_fixtures()
+    config = registry.get_config()
+    before = pins(config)
+    models_before = registry.preload_models(sorted({config.model_by_lang["en"], config.model_by_lang["ar"]}))
+    rows = run_pairs(registry, fixtures)
+    after = pins(reread())
+    models_after = registry.loaded_summary()
+    if before != after or models_before != models_after:
+        raise SystemExit("the serving configuration or a model changed during the run")
+    summary = {
+        "fixtures_sha256": FIXTURES_SHA256,
+        "before": {**before, "models": models_before},
+        "after": {**after, "models": models_after},
+        **summarise(rows),
+    }
+    return rows, summary
+
+
+def run_with_engine_settings(make_registry: Callable[[], OwnModelRegistry] = OwnModelRegistry) -> int:
+    # Without these the engine falls back to a file in the repository, which may not be what is being served.
+    for name in ("OSRA_OWN_MODEL_SERVING_CONFIG", "OSRA_OWN_MODEL_SERVING_CONFIG_SHA256"):
+        if not os.environ.get(name):
+            raise SystemExit(f"{name} is not set; this is not the engine's own environment")
+    image_before = image_digest()
+    rows, summary = evaluate(make_registry(), reread=lambda: make_registry().get_config())
+    if image_before != image_digest():
+        raise SystemExit("the image digest changed during the run")
+    for row in rows:
+        print("PREVIEW_EVAL_ROW " + json.dumps(row, sort_keys=True), flush=True)
+    print("PREVIEW_EVAL_SUMMARY " + json.dumps({"image": image_before, **summary}, sort_keys=True), flush=True)
+    return 0
+
+
 def main(argv: list[str] | None = None, loader: Callable[..., LoadedModel] = load_hf_cpu_model) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--config-sha256", required=True)
-    parser.add_argument("--manifests", type=Path, required=True, help='{"v9b": {"model.safetensors": "<sha256>", ...}, ...}')
-    parser.add_argument("--models-dir", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--engine-settings", action="store_true")
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--config-sha256")
+    parser.add_argument("--manifests", type=Path, help='{"v9b": {"model.safetensors": "<sha256>", ...}, ...}')
+    parser.add_argument("--models-dir", type=Path)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
+    local = [args.config, args.config_sha256, args.manifests, args.models_dir, args.out]
+    if args.engine_settings:
+        if any(value is not None for value in local):
+            parser.error("--engine-settings takes no other option")
+        return run_with_engine_settings()
+    if any(value is None for value in local):
+        parser.error("give --engine-settings, or all of --config --config-sha256 --manifests --models-dir --out")
     if args.out.exists():
         raise SystemExit("the output folder exists; a run is never overwritten")
 
-    fixtures = load_fixtures()
-    before = pins(args.config, args.config_sha256)
-    config = load_serving_config(args.config, expected_sha256=args.config_sha256)
-    manifests = json.loads(args.manifests.read_text(encoding="utf-8"))
-    tags = sorted({config.model_by_lang["en"], config.model_by_lang["ar"]})
-    # Loaded here, from pinned local folders only, so nothing can be fetched or picked by an environment setting.
-    models = {tag: loader(tag, args.models_dir / tag, max_len=config.max_len, expected_manifest=manifests[tag]) for tag in tags}
-    rows = run_pairs(OwnModelRegistry(config=config, models=models), fixtures)
-    after = pins(args.config, args.config_sha256)
-    if before != after:
-        raise SystemExit("the serving configuration changed during the run")
+    def read() -> ServingConfig:
+        return load_serving_config(args.config, expected_sha256=args.config_sha256)
 
+    config = read()
+    manifests = json.loads(args.manifests.read_text(encoding="utf-8"))
+    # Loaded here, from pinned local folders only, so nothing can be fetched or picked by an environment setting.
+    models = {
+        tag: loader(tag, args.models_dir / tag, max_len=config.max_len, expected_manifest=manifests[tag])
+        for tag in sorted({config.model_by_lang["en"], config.model_by_lang["ar"]})
+    }
+    rows, summary = evaluate(OwnModelRegistry(config=config, models=models), reread=read)
     args.out.mkdir(parents=True)
     with open(args.out / "rows.jsonl", "w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-    result = {
-        "fixtures_sha256": FIXTURES_SHA256,
-        "before": before,
-        "after": after,
-        "models": {tag: model.model_sha256 for tag, model in models.items()},
-        **summarise(rows),
-    }
-    (args.out / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps(result, ensure_ascii=False, indent=1))
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=1))
     return 0
 
 

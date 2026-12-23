@@ -1,10 +1,15 @@
 """The paired preview evaluation (ADR-0076, #1981). No real model is loaded; each test names what it guards."""
 
 import json
+import os
 import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
+from eval.preview_redaction import pack
 from eval.preview_redaction import run as ev
 from own_model_service import LABELS, SWAP_PREP_V11_CONFIG_PATH, SWAP_PREP_V11_CONFIG_SHA256, LoadedModel, OwnModelRegistry, detect_language, load_serving_config
 
@@ -86,3 +91,44 @@ def test_main_records_the_pins_and_never_overwrites(tmp_path):
     assert "Keep this between us" not in (tmp_path / "out" / "rows.jsonl").read_text(encoding="utf-8")
     with pytest.raises(SystemExit, match="never overwritten"):
         ev.main(args, loader=loader)
+
+
+def test_engine_mode_uses_the_engines_own_settings_and_prints_no_text(monkeypatch, capsys):
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", SWAP_PREP_V11_CONFIG_PATH.name)
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", SWAP_PREP_V11_CONFIG_SHA256)
+    monkeypatch.setattr(ev, "image_digest", lambda: "sha256:made-up")
+    models = {t: LoadedModel(tag=t, model_name=t, model_sha256=t, scorer=lambda _t: probs(grooming=0.6)) for t in ("v11", "v9b")}
+    assert ev.run_with_engine_settings(lambda: OwnModelRegistry(models=models)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    rows = [json.loads(x.split(" ", 1)[1]) for x in lines if x.startswith("PREVIEW_EVAL_ROW ")]
+    summary = json.loads(lines[-1].removeprefix("PREVIEW_EVAL_SUMMARY "))
+    # 0.6 is under the English cut-off of this file and over the Arabic one, so the engine's settings decided.
+    assert {(r["lang"], r["original"]["outcome"]) for r in rows} == {("en", "not_flagged"), ("ar", "flagged")}
+    assert summary["image"] == "sha256:made-up" and summary["before"] == summary["after"]
+    assert summary["before"]["models"] == {"v11": "v11", "v9b": "v9b"}
+    assert not any(item["original"] in line or item["redacted"] in line for line in lines for item in ev.load_fixtures())
+
+
+def test_engine_mode_refuses_a_missing_or_changed_configuration(monkeypatch):
+    monkeypatch.delenv("OSRA_OWN_MODEL_SERVING_CONFIG", raising=False)
+    with pytest.raises(SystemExit, match="is not set"):
+        ev.run_with_engine_settings()
+    models = {t: LoadedModel(tag=t, model_name=t, model_sha256=t, scorer=lambda _t: probs()) for t in ("v11", "v9", "v9b")}
+    with pytest.raises(SystemExit, match="changed during the run"):
+        ev.evaluate(OwnModelRegistry(config=CONFIG, models=models), reread=load_serving_config)
+
+
+def test_image_digest_is_read_from_the_platform(tmp_path):
+    answer = tmp_path / "meta.json"
+    answer.write_text(json.dumps({"ImageID": "sha256:abc"}))
+    assert ev.image_digest({"ECS_CONTAINER_METADATA_URI_V4": answer.as_uri()}) == "sha256:abc"
+    assert ev.image_digest({}) is None
+
+
+def test_the_packed_command_fits_and_reaches_the_runner():
+    # Run for real as the task would: unpacked elsewhere, engine code found in the working folder, and stopped by the
+    # missing settings before any model is touched.
+    argv = pack.command()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OSRA_")}
+    done = subprocess.run([sys.executable, *argv[1:]], cwd=Path(__file__).parents[1], env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 1 and "OSRA_OWN_MODEL_SERVING_CONFIG is not set" in done.stderr
