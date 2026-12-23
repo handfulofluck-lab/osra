@@ -19,3 +19,12 @@ regexes = [
   '''^\s*(password|token)\s*:\s*"''',
   '''^\s*const (oldSecret|attackerSecret)\s*=\s*"''',
 ]
+
+[[allowlists]]
+description = "SHA-256 of public tokenizer files in production AI release records (#1963)"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^services/ai-engine/releases/release-[a-z0-9.-]+\.json$''']
+regexTarget = "line"
+# The file names contain "token", which is all the rule sees. Exact names and a bare digest only.
+regexes = ['''^\s*"(tokenizer|tokenizer_config|special_tokens_map)\.json"\s*:\s*"[0-9a-f]{64}",?\s*$''']

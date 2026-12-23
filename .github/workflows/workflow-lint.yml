@@ -27,7 +27,7 @@ jobs:
           node-version: 20
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
-      # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).
+      # (default rules plus reviewed fixtures and the model file digests) and `.gitleaksignore` (one reviewed historical line).
       # The whole history is scanned, not just this PR's commits: about 7 s for the repo today.
       - uses: actions/setup-go@v5
         with:
@@ -46,8 +46,8 @@ jobs:
         run: |
           GL="$(go env GOPATH)/bin/gitleaks"
           canary="$(printf '%s-%s-%s-%s' '9Q7mZ2vX' '4nL8wR3j' '6bH5cF1g' '8pK2xN9q')"
-          trap 'git checkout -- services/api/test/auth.test.ts scripts/hardware/scenario-family.test.mjs' EXIT
-          for f in services/api/test/auth.test.ts scripts/hardware/scenario-family.test.mjs; do
+          trap 'git checkout -- services/api/test/auth.test.ts scripts/hardware/scenario-family.test.mjs services/ai-engine/releases/release-2026-12-23.json' EXIT
+          for f in services/api/test/auth.test.ts scripts/hardware/scenario-family.test.mjs services/ai-engine/releases/release-2026-12-23.json; do
             printf '\nconst unapprovedProbeKey = "%s";\n' "$canary" >> "$f"
             if "$GL" dir --config .gitleaks.toml --redact --no-banner --exit-code 1 "$f" >/dev/null 2>&1; then
               echo "::error file=.gitleaks.toml::a new key in $f was not reported; the allowlist exempts the whole file"
