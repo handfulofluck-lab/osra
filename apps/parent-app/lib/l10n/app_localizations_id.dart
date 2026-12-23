@@ -6714,4 +6714,138 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String get planTitle => 'Paket keluarga';
+
+  @override
+  String get planIntro =>
+      'Satu paket mencakup semua anak dan perangkat di keluarga Anda.';
+
+  @override
+  String get planActive => 'Paket keluarga Anda aktif.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Diperpanjang pada $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Berakhir pada $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'Pembayaran terakhir Anda gagal. Segera perbarui metode pembayaran di $store, atau layanan akan dijeda.';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'Layanan dijeda karena pembayaran Anda gagal. Perbarui metode pembayaran di $store untuk mengaktifkannya lagi. Perangkat anak Anda tetap terhubung.';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'Layanan dijeda karena langganan dijeda di $store. Lanjutkan langganan di sana untuk memulai lagi.';
+  }
+
+  @override
+  String planPending(String store) {
+    return '$store masih memproses pembayaran Anda. Paket dimulai setelah pembayaran berhasil.';
+  }
+
+  @override
+  String get planEnded => 'Paket keluarga Anda telah berakhir.';
+
+  @override
+  String get planNone => 'Keluarga Anda belum memiliki paket.';
+
+  @override
+  String get planUnknown =>
+      'Paket Anda tidak dapat ditampilkan di versi ini. Perbarui aplikasi.';
+
+  @override
+  String get planMonthly => 'Bulanan';
+
+  @override
+  String get planYearly => 'Tahunan';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price per bulan';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price per tahun';
+  }
+
+  @override
+  String get planSubscribe => 'Berlangganan';
+
+  @override
+  String get planResubscribe => 'Berlangganan lagi';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'Langganan diperpanjang otomatis sampai Anda membatalkannya. Anda dapat membatalkan kapan saja di $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Ketentuan penggunaan';
+
+  @override
+  String get planPrivacyLink => 'Kebijakan privasi';
+
+  @override
+  String get planRestore => 'Pulihkan pembelian';
+
+  @override
+  String get planRestoreNone =>
+      'Tidak ada pembelian yang ditemukan untuk akun toko ini.';
+
+  @override
+  String planManage(String store) {
+    return 'Kelola di $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Perbarui pembayaran';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Paket ini dibeli di $store dan dikelola di sana.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Hanya pemilik keluarga yang dapat berlangganan atau mengubah paket.';
+
+  @override
+  String get planConfirmEmail =>
+      'Konfirmasi alamat email Anda dahulu, lalu berlangganan. Anda belum dikenai biaya.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store tidak tersedia saat ini. Coba lagi nanti.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'Tidak berhasil. Jika ada pembayaran di $store, ketuk Pulihkan pembelian.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Pembayaran Anda berhasil dan kami masih mengonfirmasinya. Jangan membayar lagi.';
+
+  @override
+  String get planCheckAgain => 'Periksa lagi';
+
+  @override
+  String get planOtherFamily => 'Pembelian ini milik akun keluarga lain.';
+
+  @override
+  String get planLoadFailed => 'Paket Anda tidak dapat dimuat.';
 }

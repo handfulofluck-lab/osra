@@ -6713,4 +6713,137 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get planTitle => 'فیملی پلان';
+
+  @override
+  String get planIntro =>
+      'ایک ہی پلان آپ کے خاندان کے تمام بچوں اور آلات کے لیے ہے۔';
+
+  @override
+  String get planActive => 'آپ کا فیملی پلان فعال ہے۔';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'تجدید کی تاریخ: $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'ختم ہونے کی تاریخ: $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'آپ کی آخری ادائیگی نہیں ہو سکی۔ جلد $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ سروس عارضی طور پر رک جائے گی۔';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'ادائیگی نہ ہونے کی وجہ سے سروس عارضی طور پر رکی ہوئی ہے۔ $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں تو یہ دوبارہ شروع ہو جائے گی۔ آپ کے بچوں کے آلات منسلک رہیں گے۔';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'سروس رکی ہوئی ہے کیونکہ سبسکرپشن $store میں روکی گئی ہے۔ دوبارہ شروع کرنے کے لیے اسے وہیں سے بحال کریں۔';
+  }
+
+  @override
+  String planPending(String store) {
+    return '$store ابھی آپ کی ادائیگی پر کارروائی کر رہا ہے۔ ادائیگی مکمل ہونے پر پلان شروع ہو جائے گا۔';
+  }
+
+  @override
+  String get planEnded => 'آپ کا فیملی پلان ختم ہو گیا ہے۔';
+
+  @override
+  String get planNone => 'آپ کے خاندان کا ابھی کوئی پلان نہیں ہے۔';
+
+  @override
+  String get planUnknown =>
+      'اس ورژن میں آپ کا پلان نہیں دکھایا جا سکتا۔ ایپ اپ ڈیٹ کریں۔';
+
+  @override
+  String get planMonthly => 'ماہانہ';
+
+  @override
+  String get planYearly => 'سالانہ';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price فی مہینہ';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price فی سال';
+  }
+
+  @override
+  String get planSubscribe => 'سبسکرائب کریں';
+
+  @override
+  String get planResubscribe => 'دوبارہ سبسکرائب کریں';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'سبسکرپشن خود بخود تجدید ہوتی رہے گی جب تک آپ اسے منسوخ نہ کریں۔ آپ کسی بھی وقت $store میں منسوخ کر سکتے ہیں۔';
+  }
+
+  @override
+  String get planTermsLink => 'استعمال کی شرائط';
+
+  @override
+  String get planPrivacyLink => 'رازداری کی پالیسی';
+
+  @override
+  String get planRestore => 'خریداریاں بحال کریں';
+
+  @override
+  String get planRestoreNone => 'اس اسٹور اکاؤنٹ میں کوئی خریداری نہیں ملی۔';
+
+  @override
+  String planManage(String store) {
+    return '$store میں نظم کریں';
+  }
+
+  @override
+  String get planUpdatePayment => 'ادائیگی اپ ڈیٹ کریں';
+
+  @override
+  String planOtherStore(String store) {
+    return 'یہ پلان $store پر خریدا گیا تھا اور وہیں سے اس کا نظم ہوتا ہے۔';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'صرف خاندان کا مالک سبسکرائب یا پلان تبدیل کر سکتا ہے۔';
+
+  @override
+  String get planConfirmEmail =>
+      'پہلے اپنے ای میل پتے کی تصدیق کریں، پھر سبسکرائب کریں۔ آپ سے کوئی رقم نہیں لی گئی۔';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store اس وقت دستیاب نہیں ہے۔ بعد میں دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'یہ عمل مکمل نہیں ہوا۔ اگر آپ کو $store میں ادائیگی نظر آئے تو «خریداریاں بحال کریں» پر ٹیپ کریں۔';
+  }
+
+  @override
+  String get planConfirming =>
+      'آپ کی ادائیگی ہو گئی ہے اور ہم ابھی اس کی تصدیق کر رہے ہیں۔ دوبارہ ادائیگی نہ کریں۔';
+
+  @override
+  String get planCheckAgain => 'دوبارہ چیک کریں';
+
+  @override
+  String get planOtherFamily => 'یہ خریداری کسی دوسرے فیملی اکاؤنٹ کی ہے۔';
+
+  @override
+  String get planLoadFailed => 'آپ کا پلان لوڈ نہیں ہو سکا۔';
 }

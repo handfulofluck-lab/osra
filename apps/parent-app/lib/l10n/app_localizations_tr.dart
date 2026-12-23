@@ -6696,4 +6696,137 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Mevcut arama ayarı yüklenemedi.';
+
+  @override
+  String get planTitle => 'Aile planı';
+
+  @override
+  String get planIntro =>
+      'Tek plan, ailenizdeki tüm çocukları ve cihazları kapsar.';
+
+  @override
+  String get planActive => 'Aile planınız etkin.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Yenilenme tarihi: $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Bitiş tarihi: $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'Son ödemeniz alınamadı. $store üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde hizmet duraklatılacak.';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'Ödemeniz alınamadığı için hizmet duraklatıldı. $store üzerinden ödeme yönteminizi güncellediğinizde hizmet yeniden başlar. Çocuklarınızın cihazları bağlı kalır.';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'Abonelik $store üzerinde duraklatıldığı için hizmet duraklatıldı. Yeniden başlatmak için aboneliği oradan sürdürün.';
+  }
+
+  @override
+  String planPending(String store) {
+    return '$store ödemenizi hâlâ işliyor. Ödeme tamamlandığında plan başlar.';
+  }
+
+  @override
+  String get planEnded => 'Aile planınız sona erdi.';
+
+  @override
+  String get planNone => 'Ailenizin henüz bir planı yok.';
+
+  @override
+  String get planUnknown =>
+      'Planınız bu sürümde gösterilemiyor. Uygulamayı güncelleyin.';
+
+  @override
+  String get planMonthly => 'Aylık';
+
+  @override
+  String get planYearly => 'Yıllık';
+
+  @override
+  String planPricePerMonth(String price) {
+    return 'Ayda $price';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return 'Yılda $price';
+  }
+
+  @override
+  String get planSubscribe => 'Abone ol';
+
+  @override
+  String get planResubscribe => 'Yeniden abone ol';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'Abonelik, siz iptal edene kadar otomatik olarak yenilenir. İstediğiniz zaman $store üzerinden iptal edebilirsiniz.';
+  }
+
+  @override
+  String get planTermsLink => 'Kullanım koşulları';
+
+  @override
+  String get planPrivacyLink => 'Gizlilik politikası';
+
+  @override
+  String get planRestore => 'Satın alımları geri yükle';
+
+  @override
+  String get planRestoreNone => 'Bu mağaza hesabında satın alım bulunamadı.';
+
+  @override
+  String planManage(String store) {
+    return '$store üzerinden yönet';
+  }
+
+  @override
+  String get planUpdatePayment => 'Ödemeyi güncelle';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Bu plan $store üzerinden satın alındı ve oradan yönetiliyor.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Yalnızca aile sahibi abone olabilir veya planı değiştirebilir.';
+
+  @override
+  String get planConfirmEmail =>
+      'Önce e-posta adresinizi doğrulayın, ardından abone olun. Sizden ücret alınmadı.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store şu anda kullanılamıyor. Daha sonra tekrar deneyin.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'İşlem tamamlanamadı. $store üzerinde bir ödeme görüyorsanız Satın alımları geri yükle’ye dokunun.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Ödemeniz alındı, onaylamamız sürüyor. Tekrar ödeme yapmayın.';
+
+  @override
+  String get planCheckAgain => 'Yeniden kontrol et';
+
+  @override
+  String get planOtherFamily => 'Bu satın alım başka bir aile hesabına ait.';
+
+  @override
+  String get planLoadFailed => 'Planınız yüklenemedi.';
 }

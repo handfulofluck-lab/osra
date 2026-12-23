@@ -1,0 +1,474 @@
+import 'dart:async';
+
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/plan_screen.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
+import 'test_app.dart';
+
+/// #620 / #621, ADR-0041 D3: the family plan screen. The store is a fake, so no row can open a purchase sheet
+/// or charge anyone; `buys` counts every time the app would have.
+const _account = '0123456789abcdef0123456789abcdef';
+
+class FakeStore implements StoreBilling {
+  FakeStore(this.store);
+
+  @override
+  final PlanStore store;
+  final _out = StreamController<List<StorePurchase>>.broadcast();
+  final List<(PlanPeriod, String)> buys = [];
+  final List<String> finished = [];
+  int restores = 0;
+  int managed = 0;
+
+  /// What this store account already owns: `restore` hands it over.
+  List<StorePurchase> owned = const [];
+  List<PlanOffer> onSale = const [
+    PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+    PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+  ];
+  Object? buyError;
+
+  void report(StorePurchaseStatus status, {String proof = 'proof-1'}) => _out.add([
+        StorePurchase(status: status, productId: PlanPeriod.monthly.productId, proof: proof),
+      ]);
+
+  @override
+  Stream<List<StorePurchase>> get purchases => _out.stream;
+  @override
+  Future<List<PlanOffer>> offers() async => onSale;
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async {
+    buys.add((offer.period, accountId));
+    if (buyError case final error?) throw error;
+    return true;
+  }
+
+  @override
+  Future<void> restore() async {
+    restores++;
+    _out.add(owned);
+  }
+
+  @override
+  Future<void> finish(StorePurchase purchase) async => finished.add(purchase.proof);
+  @override
+  Future<bool> manage() async {
+    managed++;
+    return true;
+  }
+}
+
+Map<String, dynamic> _plan(String status, {String? on, bool owner = true, bool renews = false}) => {
+      'plan': status == 'active' || status == 'grace' ? 'family' : null,
+      'status': status,
+      'until': status == 'active' ? '2027-01-12T09:00:00.000Z' : null,
+      'auto_renews': renews,
+      'source': on,
+      'manage_on': on,
+      if (owner) 'store_account_id': _account,
+    };
+
+class _Rig {
+  _Rig({this.store = PlanStore.googlePlay, required Map<String, dynamic> plan, this.emailVerified = true})
+      : serverPlan = plan;
+
+  final PlanStore store;
+  Map<String, dynamic> serverPlan;
+  bool emailVerified;
+  Object? Function()? verify;
+  late final billing = FakeStore(store);
+  late final api = FakeApiClient({
+    'GET /v1/family/entitlement': (_) => serverPlan,
+    'GET /v1/family/me': (_) => {
+          'family': {'id': 'f', 'name': 'F', 'region': 'AE'},
+          'parent': {'id': 'p', 'email': 'p@example.com', 'emailVerified': emailVerified},
+        },
+    'POST /v1/billing/google/verify': (_) => _verified(),
+    'POST /v1/billing/apple/verify': (_) => _verified(),
+  });
+
+  Object? _verified() {
+    if (verify case final answer?) return answer();
+    serverPlan = _plan('active', on: store.wire, renews: true);
+    return {'state': 'active'};
+  }
+
+  List<RecordedRequest> get reports => [
+        for (final r in api.requests)
+          if (r.method == 'POST') r
+      ];
+
+  Future<void> pump(WidgetTester tester,
+      {Widget home = const PlanScreen(),
+      Locale locale = const Locale('en'),
+      bool enabled = true,
+      bool frame = false}) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        storeBillingProvider.overrideWithValue(billing),
+        planEnabledProvider.overrideWithValue(enabled),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('frameRoot'),
+        child: localizedTestApp(home,
+            locale: locale, theme: frame ? withFrameFonts(AppTheme.light) : AppTheme.light),
+      ),
+    ));
+    await _settle(tester);
+  }
+}
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+final _buy = _key('planBuy-monthly');
+AppLocalizations _l10n(WidgetTester tester) => AppLocalizations.of(tester.element(find.byType(PlanScreen)));
+bool _enabled(WidgetTester tester, Finder finder) =>
+    tester.widget<ButtonStyleButton>(finder).onPressed != null;
+
+/// The fake server answers on a timer, which a settled screen does not wait for.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(finder, 100, scrollable: find.byType(Scrollable).first);
+  }
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await _settle(tester);
+}
+
+void main() {
+  group('who may buy', () {
+    testWidgets('an owner with no plan sees both prices as the store writes them, and the terms',
+        (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      expect(find.textContaining(r'$1.23'), findsOneWidget);
+      expect(find.textContaining(r'$12.34'), findsOneWidget);
+      expect(find.text(_l10n(tester).planSubscribe), findsNWidgets(2));
+      expect(_key('planLink-terms'), findsOneWidget);
+      expect(_key('planLink-privacy'), findsOneWidget);
+    });
+
+    testWidgets('a family whose plan ended is asked to subscribe again', (tester) async {
+      final rig = _Rig(plan: _plan('ended'));
+      await rig.pump(tester);
+      expect(find.text(_l10n(tester).planResubscribe), findsNWidgets(2));
+    });
+
+    for (final (status, on) in [
+      ('active', 'google_play'),
+      ('active', 'app_store'),
+      ('active', null),
+      ('grace', 'google_play'),
+      ('on_hold', 'google_play'),
+      ('on_hold', 'app_store'),
+      ('paused', 'google_play'),
+      ('pending', 'google_play'),
+      ('something_new', null),
+    ]) {
+      testWidgets('nothing can be bought while the plan is $status on ${on ?? 'no store'}', (tester) async {
+        final rig = _Rig(plan: _plan(status, on: on));
+        await rig.pump(tester);
+        expect(_buy, findsNothing);
+        expect(_key('planManage'), on == 'google_play' ? findsOneWidget : findsNothing);
+        expect(_key('planOtherStore'), on == 'app_store' ? findsOneWidget : findsNothing);
+        expect(rig.billing.buys, isEmpty);
+      });
+    }
+
+    testWidgets('a parent who is not the owner sees the plan and no way to buy or restore', (tester) async {
+      final rig = _Rig(plan: _plan('none', owner: false))
+        ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'theirs')];
+      await rig.pump(tester);
+      expect(_key('planOwnerOnly'), findsOneWidget);
+      expect(_buy, findsNothing);
+      expect(_key('planRestore'), findsNothing);
+      rig.billing.report(StorePurchaseStatus.paid);
+      await _settle(tester);
+      expect(rig.reports, isEmpty);
+    });
+
+    testWidgets('a store that sells nothing says so', (tester) async {
+      final rig = _Rig(plan: _plan('none'))..billing.onSale = const [];
+      await rig.pump(tester);
+      expect(_key('planStoreUnavailable'), findsOneWidget);
+    });
+  });
+
+  group('buying', () {
+    testWidgets('on Android: the family id goes to Play, the token to our server, and the plan shows',
+        (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      await _tap(tester, _buy);
+      expect(rig.billing.buys, [(PlanPeriod.monthly, _account)]);
+      expect(_enabled(tester, _buy), isFalse);
+
+      rig.billing.report(StorePurchaseStatus.paid);
+      await _settle(tester);
+      expect(rig.reports.single.path, '/v1/billing/google/verify');
+      expect(
+          rig.reports.single.body, {'purchaseToken': 'proof-1', 'productId': 'com.osratech.family.monthly'});
+      expect(rig.billing.finished, ['proof-1']);
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+      expect(find.text(_l10n(tester).planRenewsOn('January 12, 2027')), findsOneWidget);
+      expect(_buy, findsNothing);
+    });
+
+    testWidgets('on iPhone: the signed transaction goes to the Apple route', (tester) async {
+      final rig = _Rig(store: PlanStore.appStore, plan: _plan('none'));
+      await rig.pump(tester);
+      rig.billing.report(StorePurchaseStatus.paid);
+      await _settle(tester);
+      expect(rig.reports.single.path, '/v1/billing/apple/verify');
+      expect(rig.reports.single.body, {'signedTransaction': 'proof-1'});
+    });
+
+    testWidgets('stops when another phone has bought it since the screen opened', (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      rig.serverPlan = _plan('active', on: 'app_store');
+      await _tap(tester, _buy);
+      expect(rig.billing.buys, isEmpty);
+      expect(_key('planOtherStore'), findsOneWidget);
+    });
+
+    testWidgets('asks for a confirmed email before any money, not after', (tester) async {
+      final rig = _Rig(plan: _plan('none'), emailVerified: false);
+      await rig.pump(tester);
+      await _tap(tester, _buy);
+      expect(rig.billing.buys, isEmpty);
+      expect(find.text(_l10n(tester).planConfirmEmail), findsOneWidget);
+    });
+
+    testWidgets('a cancelled sheet leaves the screen as it was', (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      await _tap(tester, _buy);
+      rig.billing.report(StorePurchaseStatus.cancelled);
+      await _settle(tester);
+      expect(_key('planNotice'), findsNothing);
+      expect(_enabled(tester, _buy), isTrue);
+      expect(rig.reports, isEmpty);
+    });
+
+    testWidgets('a payment that has not cleared cannot be paid twice', (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      await _tap(tester, _buy);
+      rig.billing.report(StorePurchaseStatus.pending);
+      await _settle(tester);
+      expect(_key('planNotice'), findsOneWidget);
+      expect(_buy, findsNothing);
+      expect(rig.reports, isEmpty);
+    });
+
+    testWidgets(
+        'paid but not confirmed: stays open in the store, blocks a second payment, and can be retried',
+        (tester) async {
+      final rig = _Rig(plan: _plan('none'))..verify = () => const FakeHttpError(503);
+      await rig.pump(tester);
+      await _tap(tester, _buy);
+      rig.billing.report(StorePurchaseStatus.paid);
+      await _settle(tester);
+      expect(find.text(_l10n(tester).planConfirming), findsOneWidget);
+      expect(rig.billing.finished, isEmpty);
+      expect(_buy, findsNothing);
+
+      rig
+        ..verify = null
+        ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'proof-1')];
+      await _tap(tester, _key('planCheckAgain'));
+      expect(rig.billing.finished, ['proof-1']);
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+      expect(rig.billing.buys, hasLength(1));
+    });
+
+    testWidgets('a store that refuses because of an unfinished purchase is asked for it, not paid again',
+        (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      rig.billing
+        ..buyError = StateError('duplicate')
+        ..owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'earlier')];
+      await _tap(tester, _buy);
+      expect(rig.reports.single.body['purchaseToken'], 'earlier');
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+    });
+  });
+
+  group('restoring', () {
+    testWidgets('a purchase the server never heard about comes back by itself', (tester) async {
+      final rig = _Rig(plan: _plan('none'))
+        ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'lost')];
+      await rig.pump(tester);
+      expect(rig.reports.single.body['purchaseToken'], 'lost');
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+      expect(rig.billing.buys, isEmpty);
+    });
+
+    testWidgets('finds nothing, says so, and never opens a purchase', (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester);
+      await _tap(tester, _key('planRestore'));
+      expect(find.text(_l10n(tester).planRestoreNone), findsOneWidget);
+      expect(rig.billing.buys, isEmpty);
+    });
+
+    testWidgets('a purchase of another family is refused in words', (tester) async {
+      final rig = _Rig(plan: _plan('none'))
+        ..verify = (() => const FakeHttpError(403, {'error': 'purchase_owned_by_another_family'}))
+        ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'other')];
+      await rig.pump(tester);
+      await _tap(tester, _key('planRestore'));
+      expect(find.text(_l10n(tester).planOtherFamily), findsOneWidget);
+    });
+  });
+
+  testWidgets('restoring for a family that has a plan never says that nothing was found', (tester) async {
+    final rig = _Rig(plan: _plan('grace', on: 'google_play'))
+      ..verify = (() => {'state': 'expired'})
+      ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'same')];
+    await rig.pump(tester);
+    await _tap(tester, _key('planRestore'));
+    expect(rig.reports, hasLength(1));
+    expect(_key('planNotice'), findsNothing);
+  });
+
+  testWidgets('an old purchase the server refuses does not stop a new one', (tester) async {
+    final rig = _Rig(plan: _plan('none'))
+      ..verify = (() => const FakeHttpError(400, {'error': 'purchase_rejected'}))
+      ..billing.owned = const [StorePurchase(status: StorePurchaseStatus.restored, proof: 'old')];
+    await rig.pump(tester);
+    expect(rig.reports, hasLength(1));
+    expect(_enabled(tester, _buy), isTrue);
+  });
+
+  testWidgets('a paid purchase the server refuses still warns against paying again', (tester) async {
+    final rig = _Rig(plan: _plan('none'))
+      ..verify = (() => const FakeHttpError(400, {'error': 'purchase_rejected'}));
+    await rig.pump(tester);
+    rig.billing.report(StorePurchaseStatus.paid);
+    await _settle(tester);
+    expect(find.text(_l10n(tester).planConfirming), findsOneWidget);
+    expect(_buy, findsNothing);
+  });
+
+  testWidgets('signing out while the server is answering is quiet', (tester) async {
+    final rig = _Rig(plan: _plan('none'));
+    await rig.pump(tester);
+    rig.billing.report(StorePurchaseStatus.paid);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  group('the notice on Home', () {
+    const banner = Scaffold(body: SingleChildScrollView(child: PlanBanner()));
+
+    for (final status in ['grace', 'on_hold', 'paused', 'pending']) {
+      testWidgets('shows for $status, to every parent', (tester) async {
+        await _Rig(plan: _plan(status, on: 'google_play', owner: false)).pump(tester, home: banner);
+        expect(_key('planBanner'), findsOneWidget);
+      });
+    }
+
+    for (final status in ['active', 'ended', 'none', 'something_new']) {
+      testWidgets('is silent for $status', (tester) async {
+        await _Rig(plan: _plan(status)).pump(tester, home: banner);
+        expect(_key('planBanner'), findsNothing);
+      });
+    }
+
+    testWidgets('with the feature off nothing is asked of the server or the store', (tester) async {
+      final rig = _Rig(plan: _plan('on_hold', on: 'google_play'));
+      await rig.pump(tester, home: banner, enabled: false);
+      expect(_key('planBanner'), findsNothing);
+      expect(rig.api.requests, isEmpty);
+      expect(rig.billing.restores, 0);
+    });
+  });
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('fits a small phone with large text in $locale', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      for (final plan in [
+        _plan('none'),
+        _plan('on_hold', on: 'google_play'),
+        _plan('active', on: 'app_store')
+      ]) {
+        await _Rig(plan: plan).pump(tester, locale: locale);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
+  group('review frames', () {
+    const home = Scaffold(
+      body: SafeArea(child: SingleChildScrollView(padding: EdgeInsets.all(16), child: PlanBanner())),
+    );
+    final frames = <String, (Map<String, dynamic>, Widget, Future<void> Function(WidgetTester, _Rig)?)>{
+      'choose': (_plan('none'), const PlanScreen(), null),
+      'active': (_plan('active', on: 'google_play', renews: true), const PlanScreen(), null),
+      'grace': (_plan('grace', on: 'google_play'), const PlanScreen(), null),
+      'on_hold': (_plan('on_hold', on: 'google_play'), const PlanScreen(), null),
+      'other_store': (_plan('active', on: 'app_store'), const PlanScreen(), null),
+      'not_owner': (_plan('none', owner: false), const PlanScreen(), null),
+      'confirming': (
+        _plan('none'),
+        const PlanScreen(),
+        (tester, rig) async {
+          rig.verify = () => const FakeHttpError(503);
+          rig.billing.report(StorePurchaseStatus.paid);
+          await _settle(tester);
+        },
+      ),
+      'home_grace': (_plan('grace', on: 'google_play'), home, null),
+      'home_on_hold': (_plan('on_hold', on: 'google_play'), home, null),
+    };
+    setUpAll(loadFrameFonts);
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final MapEntry(key: name, value: (plan, screen, act)) in frames.entries) {
+        testWidgets('$name in $locale', (tester) async {
+          tester.view
+            ..physicalSize = const Size(390, 760)
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final rig = _Rig(plan: plan);
+          await rig.pump(tester, home: screen, locale: locale, frame: true);
+          await act?.call(tester, rig);
+          expect(tester.takeException(), isNull);
+          await maybeCaptureFrame(tester, 'plan-${locale.languageCode}-$name.png');
+        });
+      }
+    }
+  });
+
+  test('the App Store gets the family id as a UUID, with the same digits the server compares', () {
+    expect(appAccountToken(_account), '01234567-89ab-cdef-0123-456789abcdef');
+    expect(appAccountToken(_account).replaceAll('-', ''), _account);
+  });
+}

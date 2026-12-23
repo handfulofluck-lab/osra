@@ -6993,4 +6993,134 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'تعذّر تحميل إعداد البحث الحالي.';
+
+  @override
+  String get planTitle => 'باقة العائلة';
+
+  @override
+  String get planIntro => 'باقة واحدة تشمل جميع الأطفال والأجهزة في عائلتك.';
+
+  @override
+  String get planActive => 'باقة عائلتك مفعّلة.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'تتجدد في $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'تنتهي في $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'لم تنجح آخر عملية دفع. حدّث طريقة الدفع في $store قريبًا، وإلا فستتوقف الخدمة مؤقتًا.';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. حدّث طريقة الدفع في $store لتعود الخدمة. تبقى أجهزة أطفالك مرتبطة.';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف في $store. استأنفه من هناك لتعود الخدمة.';
+  }
+
+  @override
+  String planPending(String store) {
+    return 'لا يزال $store يعالج عملية الدفع. تبدأ الباقة عند اكتمالها.';
+  }
+
+  @override
+  String get planEnded => 'انتهت باقة عائلتك.';
+
+  @override
+  String get planNone => 'ليس لدى عائلتك باقة بعد.';
+
+  @override
+  String get planUnknown => 'لا يمكننا عرض باقتك في هذا الإصدار. حدّث التطبيق.';
+
+  @override
+  String get planMonthly => 'شهري';
+
+  @override
+  String get planYearly => 'سنوي';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price في الشهر';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price في السنة';
+  }
+
+  @override
+  String get planSubscribe => 'اشترك';
+
+  @override
+  String get planResubscribe => 'اشترك من جديد';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'يتجدد الاشتراك تلقائيًا حتى تلغيه. يمكنك الإلغاء في أي وقت من $store.';
+  }
+
+  @override
+  String get planTermsLink => 'شروط الاستخدام';
+
+  @override
+  String get planPrivacyLink => 'سياسة الخصوصية';
+
+  @override
+  String get planRestore => 'استعادة المشتريات';
+
+  @override
+  String get planRestoreNone => 'لم نعثر على عملية شراء في حساب المتجر هذا.';
+
+  @override
+  String planManage(String store) {
+    return 'إدارة الاشتراك في $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'تحديث طريقة الدفع';
+
+  @override
+  String planOtherStore(String store) {
+    return 'تم شراء هذه الباقة من $store وتُدار من هناك.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'مدير العائلة فقط يمكنه الاشتراك أو تغيير الباقة.';
+
+  @override
+  String get planConfirmEmail =>
+      'أكّد بريدك الإلكتروني أولًا، ثم اشترك. لم يُخصم منك أي مبلغ.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store غير متاح الآن. حاول مرة أخرى لاحقًا.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'لم تنجح العملية. إذا ظهرت لك عملية دفع في $store، فاضغط على «استعادة المشتريات».';
+  }
+
+  @override
+  String get planConfirming => 'تم الدفع وما زلنا نؤكده. لا تدفع مرة أخرى.';
+
+  @override
+  String get planCheckAgain => 'تحقق مرة أخرى';
+
+  @override
+  String get planOtherFamily => 'عملية الشراء هذه تخص حساب عائلة أخرى.';
+
+  @override
+  String get planLoadFailed => 'تعذّر تحميل باقتك.';
 }

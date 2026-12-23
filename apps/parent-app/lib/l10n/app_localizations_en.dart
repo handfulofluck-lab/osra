@@ -6649,4 +6649,138 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get planTitle => 'Family plan';
+
+  @override
+  String get planIntro =>
+      'One plan covers every child and device in your family.';
+
+  @override
+  String get planActive => 'Your family plan is active.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renews on $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Ends on $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'Your last payment did not go through. Update your payment method in $store soon, or the service will pause.';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'The service is paused because your payment did not go through. Update your payment method in $store and it starts again. Your children’s devices stay connected.';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'The service is paused because the subscription is paused in $store. Resume it there to start again.';
+  }
+
+  @override
+  String planPending(String store) {
+    return '$store is still processing your payment. The plan starts when it goes through.';
+  }
+
+  @override
+  String get planEnded => 'Your family plan has ended.';
+
+  @override
+  String get planNone => 'Your family does not have a plan yet.';
+
+  @override
+  String get planUnknown =>
+      'We cannot show your plan in this version. Update the app.';
+
+  @override
+  String get planMonthly => 'Monthly';
+
+  @override
+  String get planYearly => 'Yearly';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price per month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price per year';
+  }
+
+  @override
+  String get planSubscribe => 'Subscribe';
+
+  @override
+  String get planResubscribe => 'Subscribe again';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'The subscription renews automatically until you cancel. You can cancel at any time in $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Terms of use';
+
+  @override
+  String get planPrivacyLink => 'Privacy policy';
+
+  @override
+  String get planRestore => 'Restore purchases';
+
+  @override
+  String get planRestoreNone => 'No purchase was found for this store account.';
+
+  @override
+  String planManage(String store) {
+    return 'Manage in $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Update payment';
+
+  @override
+  String planOtherStore(String store) {
+    return 'This plan was bought on $store and is managed there.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Only the family owner can subscribe or change the plan.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirm your email address first, then subscribe. You have not been charged.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store is not available right now. Try again later.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'That did not work. If you see a payment in $store, tap Restore purchases.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Your payment went through and we are still confirming it. Do not pay again.';
+
+  @override
+  String get planCheckAgain => 'Check again';
+
+  @override
+  String get planOtherFamily =>
+      'This purchase belongs to another family account.';
+
+  @override
+  String get planLoadFailed => 'Could not load your plan.';
 }

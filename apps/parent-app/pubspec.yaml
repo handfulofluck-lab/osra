@@ -27,6 +27,10 @@ dependencies:
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
   package_info_plus: ^9.0.1
+  # ADR-0041 D3: the stores' own purchase sheets. The two platform packages carry the calls the shared one lacks.
+  in_app_purchase: ^3.3.2
+  in_app_purchase_android: ^0.5.5
+  in_app_purchase_storekit: ^0.4.17+1
 
 dev_dependencies:
   flutter_test: { sdk: flutter }

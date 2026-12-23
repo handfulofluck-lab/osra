@@ -6771,4 +6771,137 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Impossible de charger le réglage de recherche actuel.';
+
+  @override
+  String get planTitle => 'Forfait famille';
+
+  @override
+  String get planIntro =>
+      'Un seul forfait couvre tous les enfants et appareils de votre famille.';
+
+  @override
+  String get planActive => 'Votre forfait famille est actif.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renouvellement le $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Se termine le $date';
+  }
+
+  @override
+  String planGrace(String store) {
+    return 'Votre dernier paiement n’a pas abouti. Mettez à jour votre moyen de paiement dans $store rapidement, sinon le service sera suspendu.';
+  }
+
+  @override
+  String planOnHold(String store) {
+    return 'Le service est suspendu, car votre paiement n’a pas abouti. Mettez à jour votre moyen de paiement dans $store pour le rétablir. Les appareils de vos enfants restent associés.';
+  }
+
+  @override
+  String planPaused(String store) {
+    return 'Le service est suspendu, car l’abonnement est en pause dans $store. Réactivez-le dans $store pour reprendre.';
+  }
+
+  @override
+  String planPending(String store) {
+    return '$store traite encore votre paiement. Le forfait commencera dès qu’il sera validé.';
+  }
+
+  @override
+  String get planEnded => 'Votre forfait famille est terminé.';
+
+  @override
+  String get planNone => 'Votre famille n’a pas encore de forfait.';
+
+  @override
+  String get planUnknown =>
+      'Impossible d’afficher votre forfait dans cette version. Mettez l’application à jour.';
+
+  @override
+  String get planMonthly => 'Mensuel';
+
+  @override
+  String get planYearly => 'Annuel';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price par mois';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price par an';
+  }
+
+  @override
+  String get planSubscribe => 'S’abonner';
+
+  @override
+  String get planResubscribe => 'Se réabonner';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'L’abonnement se renouvelle automatiquement jusqu’à son annulation. Vous pouvez l’annuler à tout moment dans $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Conditions d’utilisation';
+
+  @override
+  String get planPrivacyLink => 'Politique de confidentialité';
+
+  @override
+  String get planRestore => 'Restaurer les achats';
+
+  @override
+  String get planRestoreNone => 'Aucun achat trouvé pour ce compte.';
+
+  @override
+  String planManage(String store) {
+    return 'Gérer dans $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Mettre à jour le paiement';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Ce forfait a été acheté sur $store et se gère là-bas.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Seul le propriétaire de la famille peut s’abonner ou modifier le forfait.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Vous n’avez pas été débité.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return '$store n’est pas disponible pour le moment. Réessayez plus tard.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'L’opération a échoué. Si un paiement apparaît dans $store, touchez Restaurer les achats.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Votre paiement a été accepté et nous le confirmons encore. Ne payez pas une deuxième fois.';
+
+  @override
+  String get planCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get planOtherFamily => 'Cet achat est lié à un autre compte famille.';
+
+  @override
+  String get planLoadFailed => 'Impossible de charger votre forfait.';
 }
