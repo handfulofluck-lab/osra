@@ -2,6 +2,7 @@ package com.familyshield.agent.setup
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -33,6 +34,11 @@ class ChildNoticeActivity : ComponentActivity() {
         val teen = intent.getBooleanExtra(EXTRA_TEEN, false)
         val pages = ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Up to Android 14 the theme paints both bars black, which hides the dark icons of the light page.
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
         setContent {
             val darkTheme = isSystemInDarkTheme()
             SideEffect {

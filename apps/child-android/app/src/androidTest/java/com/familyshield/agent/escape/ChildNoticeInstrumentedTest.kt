@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -203,6 +204,23 @@ class ChildNoticeInstrumentedTest {
                 }
             }
         }
+    }
+
+    /** Mutant: drop the bar colours, and dark icons stand on a black bar. */
+    @Test
+    fun theStatusBarTakesThePageColourOnALightPage() {
+        EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+            app.startActivity(
+                ChildNoticeActivity.intent(app, teen = false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        text(app.getString(R.string.c01_next_label))
+        device.waitForIdle()
+        val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+        saveFrame("child-notice-en-page1-light", shot)
+        // The left edge holds no icon and no word.
+        assertEquals(Integer.toHexString(shot.getPixel(2, shot.height / 2)), Integer.toHexString(shot.getPixel(2, 2)))
     }
 
     @Test
