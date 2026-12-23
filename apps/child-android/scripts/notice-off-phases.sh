@@ -33,8 +33,8 @@ phase() {
 # Which of our screens Android opened, in order, for a passing phase too, so the two can be compared.
 screens() {
   echo "-- screens opened in $1"
-  adb logcat -b all -d -v time | grep -E 'wm_(create|new_intent|finish)_activity|wm_new_intent|START u0|OsraWho|LockRecovery|ServiceRecovery|WM-WorkerWrapper|AccessibilityMonitor.*bound|TestRunner.*(started|finished)|am_proc_start|am_kill|am_crash' \
-    | grep -E 'osratech|familyshield|OsraWho|LockRecovery|TestRunner' | cut -c1-420 | tail -110 || true
+  adb logcat -b all -d -v time | grep -E 'wm_[a-z_]+|START u0|OsraWho|LockRecovery|ServiceRecovery|WM-WorkerWrapper|AccessibilityMonitor.*bound|TestRunner.*(started|finished)|am_proc_start|am_kill|am_crash' \
+    | grep -E 'category.HOME|osratech|familyshield|OsraWho|LockRecovery|TestRunner' | cut -c1-420 | tail -220 || true
   adb shell dumpsys jobscheduler "$PKG" | grep -E 'JOB #|Backoff|Minimum latency|Enqueue time|Run time|Unsatisfied' | head -60 || true
 }
 
@@ -56,8 +56,7 @@ restart_phone() {
   exit 1
 }
 
-adb uninstall "$PKG" >/dev/null 2>&1 || true
-adb uninstall "$PKG.test" >/dev/null 2>&1 || true
+if adb shell pm list packages | grep -q "$PKG"; then echo "::error::this round has no fresh install"; exit 1; fi
 adb install -t app/build/outputs/apk/play/debug/app-play-debug.apk
 adb install -t app/build/outputs/apk/androidTest/play/debug/app-play-debug-androidTest.apk
 

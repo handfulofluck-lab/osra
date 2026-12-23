@@ -54,7 +54,15 @@ class NoticeOffPhasesInstrumentedTest {
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
-            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", DEVICE_ID, "test-child-219"))
+            // After a restart, start-up work may still be reading the address of the server of the phase before, and put it
+            // back over the new one. Then the rules can't load, so the pairing is saved again.
+            for (attempt in 1..5) {
+                assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-219", DEVICE_ID, "test-child-219"))
+                kotlinx.coroutines.delay(1_000)
+                val now = entry.agentSettings().baseUrlSync()
+                android.util.Log.i("OsraWho", "pairing attempt=$attempt newAddress=${now == server.baseUrl}")
+                if (now == server.baseUrl) break
+            }
         }
         checks = ProtectionChecks(app, device, server, entry)
         checks.loadRules(1, null)
