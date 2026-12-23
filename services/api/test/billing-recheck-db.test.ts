@@ -184,6 +184,26 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     expect((await row()).status).toBe("on_hold");
   }, 120_000);
 
+  it("starts again at 1 hour, and counts the 100 days anew, when the store has news", async () => {
+    await stored("paused", at(-90 * DAY));
+    says["token-1"] = { state: "on_hold", expiryTime: at(-90 * DAY).toISOString() };
+    expect(await run()).toMatchObject({ asked: 1, repaired: 1 });
+    const start = now;
+    const askedAfter = async (ms: number) => { now = new Date(start.getTime() + ms); return (await run()).asked; };
+    says["token-1"] = { state: "on_hold", expiryTime: at(-90 * DAY).toISOString() };
+    expect(await askedAfter(HOUR / 2)).toBe(0);
+    expect(await askedAfter(HOUR)).toBe(1);
+    expect(await askedAfter(1.5 * HOUR)).toBe(0);
+    expect(await askedAfter(2 * HOUR)).toBe(1);
+    expect(await askedAfter(99 * DAY)).toBe(1);
+    expect(await askedAfter(101 * DAY)).toBe(0);
+  });
+
+  it("asks about a yearly plan whose last news is a year old", async () => {
+    await stored("active", at(-2 * HOUR), { effectiveAt: at(-365 * DAY).toISOString() });
+    expect(await run()).toMatchObject({ asked: 1, repaired: 1 });
+  });
+
   it("leaves alone what needs no question", async () => {
     await stored("active", at(DAY));
     await stored("active", at(-2 * HOUR), { autoRenews: false }, "token-2");
@@ -209,7 +229,19 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
 
   it("asks once when two servers run at the same time", async () => {
     await stored("grace", at(-2 * HOUR));
+    // Every server has read the same due row before any of them goes on.
+    const find = prisma.familyPurchase.findMany.bind(prisma.familyPurchase);
+    let waiting = 0;
+    let release!: () => void;
+    const all = new Promise<void>((resolve) => { release = resolve; });
+    prisma.familyPurchase.findMany = ((async (args: never) => {
+      const rows = await find(args);
+      if (++waiting === 3) release();
+      await all;
+      return rows;
+    }) as never);
     const runs = await Promise.all([run(), run(), run()]);
+    prisma.familyPurchase.findMany = find as never;
     expect(asked).toEqual(["token-1"]);
     expect(runs.reduce((sum, r) => sum + r.asked, 0)).toBe(1);
   });

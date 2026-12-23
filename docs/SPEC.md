@@ -928,7 +928,9 @@ premium enforcement; the response still reports the store's expiry. A premium ro
 
 **Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google about a purchase that
 should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
-day, for 100 days, at most 100 purchases an hour. It also asks about a purchase another family's purchase replaced.
+day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
+later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
+a paid period whose notice was lost is not found this way, because no check is due before the paid time passes. It also asks about a purchase another family's purchase replaced.
 The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
 answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
 this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a

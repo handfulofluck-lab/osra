@@ -22,7 +22,7 @@ const DAY_MS = 24 * HOUR_MS;
 const TICK_MS = HOUR_MS;
 /** Notices normally come within minutes of the paid time passing. */
 export const FIRST_CHECK_MS = HOUR_MS;
-/** Longer than Google's longest hold (60 days) and longest pause (3 months). */
+/** Counted from the paid time or the store's last news, whichever is later. Longer than a hold (60 days) or a pause (3 months). */
 export const LAST_CHECK_MS = 100 * DAY_MS;
 export const MAX_PER_RUN = 100;
 /** Google is down rather than one purchase odd: the rest wait for the next run. */
@@ -38,22 +38,32 @@ export interface RecheckRun {
 
 const logLine: BillingLog = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
 
-/** The gap grows with the silence, so it doubles: 1, 2, 4 hours and so on, at most a day. */
+/**
+ * The gap grows with the silence, so it doubles: 1, 2, 4 hours and so on, at most a day. Silence counts from the
+ * paid time or the store's last news, whichever is later.
+ */
 function nextCheck(row: FamilyPurchase, now: Date): Date {
-  const silence = row.expiresAt ? now.getTime() - row.expiresAt.getTime() : 0;
+  const silence = now.getTime() - Math.max(row.expiresAt?.getTime() ?? 0, row.storeNewsAt?.getTime() ?? 0);
   return new Date(now.getTime() + (silence > 0 ? Math.min(Math.max(silence, FIRST_CHECK_MS), DAY_MS) : DAY_MS));
 }
 
 function dueRows(now: Date): Prisma.FamilyPurchaseWhereInput {
-  const overdue = { lte: new Date(now.getTime() - FIRST_CHECK_MS) };
+  const anHourAgo = { lte: new Date(now.getTime() - FIRST_CHECK_MS) };
+  const recent = { gt: new Date(now.getTime() - LAST_CHECK_MS) };
+  const overdue = { nextCheckAt: null, expiresAt: anHourAgo, storeNewsAt: anHourAgo };
   return {
     source: "google_play",
     storeRefEnc: { not: null },
-    expiresAt: { gt: new Date(now.getTime() - LAST_CHECK_MS) },
-    OR: [
-      { nextCheckAt: { lte: now }, status: { in: ["active", "grace", "on_hold", "paused"] } },
-      { nextCheckAt: null, expiresAt: overdue, status: { in: ["grace", "on_hold", "paused"] } },
-      { nextCheckAt: null, expiresAt: overdue, status: "active", autoRenews: true },
+    AND: [
+      // Both, because a yearly plan has no news for most of its year.
+      { OR: [{ expiresAt: recent }, { storeNewsAt: recent }] },
+      {
+        OR: [
+          { nextCheckAt: { lte: now }, status: { in: ["active", "grace", "on_hold", "paused"] } },
+          { ...overdue, status: { in: ["grace", "on_hold", "paused"] } },
+          { ...overdue, status: "active", autoRenews: true },
+        ],
+      },
     ],
   };
 }

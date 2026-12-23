@@ -345,6 +345,10 @@ class PrismaEntitlementStore implements EntitlementStore {
           ? { storeRefEnc: encryptSecret(change.storeRef) }
           : {}),
         ...periodData(change),
+        // An answer that only repeats what we knew restarts nothing, or the asking would never stop (#815).
+        ...(change.cause === "recheck" && existing?.status === state && existing.expiresAt?.getTime() === (change.expiresAt ? Date.parse(change.expiresAt) : undefined)
+          ? {}
+          : { storeNewsAt: effectiveAt, nextCheckAt: null }),
         // While the refund stands the row only remembers what else the store said.
         heldCoverage: refused ? heldFrom(change) : Prisma.DbNull,
       };
@@ -398,7 +402,7 @@ class PrismaEntitlementStore implements EntitlementStore {
     const row = await tx.familyPurchase.findUnique({ where: rowKey });
     if (!row || row.familyId === by.familyId) return false;
     // Never ended on another family's word. The store is asked about it instead (#815).
-    await tx.familyPurchase.update({ where: rowKey, data: { nextCheckAt: effectiveAt } });
+    await tx.familyPurchase.update({ where: rowKey, data: { nextCheckAt: effectiveAt, storeNewsAt: effectiveAt } });
     return true;
   }
 
