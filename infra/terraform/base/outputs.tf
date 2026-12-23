@@ -116,3 +116,16 @@ output "staging_qa_analyzer_publish_role_arn" {
   value       = try(aws_iam_role.staging_qa_analyzer_publish[0].arn, "")
   sensitive   = true
 }
+
+output "api_task_role_arn" {
+  description = "Runtime role of the API task (send e-mail only, email.tf), or empty when email_domain is not set."
+  value       = local.email_enabled ? aws_iam_role.api_task[0].arn : ""
+}
+
+output "email_dkim_records" {
+  description = "The three DKIM CNAME records (name => value) to add to the parent zone in the management account; SES verifies the domain through them."
+  value = local.email_enabled ? {
+    for token in aws_sesv2_email_identity.domain[0].dkim_signing_attributes[0].tokens :
+    "${token}._domainkey.${var.email_domain}" => "${token}.dkim.amazonses.com"
+  } : {}
+}
