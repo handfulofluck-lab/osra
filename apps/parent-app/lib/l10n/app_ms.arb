@@ -1821,7 +1821,7 @@
   "helpRequestRead": "Baca mesej",
   "helpRequestsEmpty": "Tiada mesej",
   "helpRequestReaders": "Hanya ibu bapa yang namanya ditunjukkan kepada anak anda boleh membaca mesej ini.",
-  "helpRequestDeletedOn": "Dipadam pada {date}",
+  "helpRequestDeletedOn": "Akan dipadam pada {date}",
   "helpRequestDeleteNow": "Padam sekarang",
   "helpRequestDeleteTitle": "Padam mesej ini?",
   "helpRequestDeleteBody": "Mesej dipadam untuk semua ibu bapa. Tindakan ini tidak boleh dibuat asal.",

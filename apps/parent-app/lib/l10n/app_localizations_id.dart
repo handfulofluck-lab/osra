@@ -6743,7 +6743,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String helpRequestDeletedOn(String date) {
-    return 'Dihapus pada $date';
+    return 'Akan dihapus pada $date';
   }
 
   @override

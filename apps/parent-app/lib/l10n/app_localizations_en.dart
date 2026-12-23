@@ -6678,7 +6678,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String helpRequestDeletedOn(String date) {
-    return 'Deleted on $date';
+    return 'Will be deleted on $date';
   }
 
   @override

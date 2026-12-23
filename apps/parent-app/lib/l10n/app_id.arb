@@ -1821,7 +1821,7 @@
   "helpRequestRead": "Baca pesan",
   "helpRequestsEmpty": "Tidak ada pesan",
   "helpRequestReaders": "Hanya orang tua yang namanya ditampilkan kepada anak Anda yang bisa membaca pesan ini.",
-  "helpRequestDeletedOn": "Dihapus pada {date}",
+  "helpRequestDeletedOn": "Akan dihapus pada {date}",
   "helpRequestDeleteNow": "Hapus sekarang",
   "helpRequestDeleteTitle": "Hapus pesan ini?",
   "helpRequestDeleteBody": "Pesan dihapus untuk semua orang tua. Tindakan ini tidak bisa dibatalkan.",

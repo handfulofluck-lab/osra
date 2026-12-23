@@ -1870,7 +1870,7 @@
   "helpRequestRead": "Mesajı oku",
   "helpRequestsEmpty": "Mesaj yok",
   "helpRequestReaders": "Bu mesajı yalnızca çocuğunuza adı gösterilen ebeveynler okuyabilir.",
-  "helpRequestDeletedOn": "Silinme tarihi: {date}",
+  "helpRequestDeletedOn": "Silineceği tarih: {date}",
   "helpRequestDeleteNow": "Şimdi sil",
   "helpRequestDeleteTitle": "Bu mesaj silinsin mi?",
   "helpRequestDeleteBody": "Mesaj tüm ebeveynler için silinir. Bu işlem geri alınamaz.",

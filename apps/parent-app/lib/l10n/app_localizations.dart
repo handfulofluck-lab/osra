@@ -10655,7 +10655,7 @@ abstract class AppLocalizations {
   /// #2031 Ask for help.
   ///
   /// In en, this message translates to:
-  /// **'Deleted on {date}'**
+  /// **'Will be deleted on {date}'**
   String helpRequestDeletedOn(String date);
 
   /// #2031 Ask for help.

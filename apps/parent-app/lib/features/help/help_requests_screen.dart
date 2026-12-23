@@ -208,7 +208,8 @@ class _LoadFailed extends StatelessWidget {
   const _LoadFailed({required this.onRetry});
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(AppSpace.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

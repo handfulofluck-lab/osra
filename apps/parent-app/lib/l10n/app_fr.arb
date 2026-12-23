@@ -3961,7 +3961,7 @@
   "helpRequestRead": "Lire le message",
   "helpRequestsEmpty": "Aucun message",
   "helpRequestReaders": "Seuls les parents dont le nom a été montré à votre enfant peuvent lire ce message.",
-  "helpRequestDeletedOn": "Supprimé le {date}",
+  "helpRequestDeletedOn": "Sera supprimé le {date}",
   "helpRequestDeleteNow": "Supprimer maintenant",
   "helpRequestDeleteTitle": "Supprimer ce message ?",
   "helpRequestDeleteBody": "Il est supprimé pour tous les parents. Cette action est définitive.",

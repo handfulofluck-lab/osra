@@ -6800,7 +6800,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String helpRequestDeletedOn(String date) {
-    return 'Supprimé le $date';
+    return 'Sera supprimé le $date';
   }
 
   @override

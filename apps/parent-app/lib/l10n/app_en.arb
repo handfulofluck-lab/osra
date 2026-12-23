@@ -4520,7 +4520,7 @@
   "@helpRequestsEmpty": {"description": "#2031 Ask for help."},
   "helpRequestReaders": "Only the parents who were named to your child can read this message.",
   "@helpRequestReaders": {"description": "#2031 Ask for help."},
-  "helpRequestDeletedOn": "Deleted on {date}",
+  "helpRequestDeletedOn": "Will be deleted on {date}",
   "@helpRequestDeletedOn": {"description": "#2031 Ask for help.", "placeholders": {"date": {"type": "String"}}},
   "helpRequestDeleteNow": "Delete now",
   "@helpRequestDeleteNow": {"description": "#2031 Ask for help."},

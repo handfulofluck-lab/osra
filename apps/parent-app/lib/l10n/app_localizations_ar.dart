@@ -7002,7 +7002,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String helpRequestFrom(String childName) {
-    return '$childName يطلب المساعدة';
+    return 'طلب مساعدة من $childName';
   }
 
   @override
@@ -7022,7 +7022,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String helpRequestDeletedOn(String date) {
-    return 'تُحذف في $date';
+    return 'ستُحذف في $date';
   }
 
   @override
