@@ -183,9 +183,13 @@ class StatusBarStripInstrumentedTest {
         val sos = context.getString(R.string.c02_send_sos_row)
         for (landscape in listOf(false, true)) {
             val name = if (landscape) "landscape" else "portrait"
-            if (landscape) device.setOrientationLeft() else device.setOrientationNatural()
-            device.waitForIdle()
+            // Turn the screen with Lock already in front: the home screen may stay in portrait and hold the display.
             lock()
+            if (landscape) device.setOrientationLeft() else device.setOrientationNatural()
+            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            while ((device.displayWidth > device.displayHeight) != landscape && SystemClock.elapsedRealtime() < deadline) {
+                device.waitForIdle(250L)
+            }
             awaitWindow(true, "strip up in $name")
             device.waitForIdle()
             assertEquals("the screen must really be in $name", landscape, device.displayWidth > device.displayHeight)
@@ -197,7 +201,9 @@ class StatusBarStripInstrumentedTest {
                 statusBar = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
                     .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top
             }
-            assertEquals(name, Rect(0, 0, device.displayWidth, statusBar), bounds())
+            val expected = Rect(0, 0, device.displayWidth, statusBar)
+            while (bounds() != expected && SystemClock.elapsedRealtime() < deadline + 2_000L) device.waitForIdle(250L)
+            assertEquals(name, expected, bounds())
 
             val scroll = device.findObject(By.pkg(context.packageName).scrollable(true))
             var button = device.findObject(By.text(sos))
