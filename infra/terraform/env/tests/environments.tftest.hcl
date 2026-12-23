@@ -1293,6 +1293,62 @@ run "apns_off_by_default_and_mapped_when_enabled" {
   }
 }
 
+run "store_billing_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 0 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_") || startswith(x.name, "APPLE_IAP_")]) == 0
+    )
+    error_message = "with no store settings the task has no billing role and no store setting (#685)"
+  }
+}
+
+run "store_billing_mapped_when_set" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+    apple_iap = { app_id = "1234567890" }
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.api_billing) == 1 &&
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if startswith(x.name, "PLAY_")]) == 5 &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "APPLE_IAP_ALLOW_SANDBOX"]) == "false"
+    )
+    error_message = "store settings map the five Play names, the Apple names with the sandbox off, and one role (#685)"
+  }
+}
+
+run "store_billing_refuses_a_personal_account" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws"
+      service_account_email      = "someone@example.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  expect_failures = [var.play_billing]
+}
+
 run "apns_needs_both_ids" {
   command = plan
 

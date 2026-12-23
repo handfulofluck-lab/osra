@@ -62,7 +62,9 @@ const REQUIRED_LAUNCH = {
   APNS_TEAM_ID: null,
   APNS_BUNDLE_ID: null,
   PLAY_PACKAGE_NAME: null,
-  PLAY_SERVICE_ACCOUNT_SECRET_NAME: null,
+  // Names, not secrets: the API proves its own AWS role to Google and no Google key exists (#685).
+  PLAY_WIF_PROVIDER: (v) => (/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(v) ? null : 'must be a workload identity provider name (#685)'),
+  PLAY_SERVICE_ACCOUNT_EMAIL: (v) => (/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(v) ? null : 'must be a Google service account (#685)'),
   PLAY_RTDN_AUDIENCE: null,
   PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: null,
   APPLE_IAP_BUNDLE_ID: null,
@@ -273,14 +275,17 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
   if ((task.volumes ?? []).length > 0 || (api.mountPoints ?? []).length > 0 || (api.volumesFrom ?? []).length > 0) {
     findings.push('volumes: a volume or mount point is present; production\'s task has none (a mount can replace files the image ships, such as /app/certs)');
   }
-  // The application holds no AWS permission. A task role appearing is a new permission nobody reviewed here.
-  if (task.taskRoleArn) findings.push('taskRoleArn: the task has a role; production\'s API runs without one until a reviewed change adds it and this rule');
   if (task.executionRoleArn && elsewhere(task.executionRoleArn)) findings.push('executionRoleArn: in a different AWS account than the task definition');
 
   const env = new Map();
   for (const e of api.environment ?? []) {
     if (env.has(e.name)) findings.push(`${e.name}: given twice in environment`);
     env.set(e.name, String(e.value ?? ''));
+  }
+  // The application holds no AWS permission. A task role appearing is a new permission nobody reviewed here.
+  // #685: the one role allowed is the empty one Google recognises for Play. Anything else is a new AWS permission.
+  if (task.taskRoleArn && !(/^arn:aws:iam::\d{12}:role\/[a-z0-9-]+-api-billing$/.test(task.taskRoleArn) && env.has('PLAY_WIF_PROVIDER'))) {
+    findings.push('taskRoleArn: the task has a role other than the Play billing one (#685); a reviewed change adds it and this rule');
   }
   const secrets = new Set();
   for (const s of api.secrets ?? []) {
@@ -431,7 +436,8 @@ function goodTask() {
           { name: 'EMAIL_FROM', value: 'no-reply@osratech.com' },
           { name: 'APP_PUBLIC_URL', value: 'https://app.osratech.com' },
           { name: 'APNS_KEY_ID', value: 'x' }, { name: 'APNS_TEAM_ID', value: 'x' }, { name: 'APNS_BUNDLE_ID', value: 'x' },
-          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_SERVICE_ACCOUNT_SECRET_NAME', value: 'x' },
+          { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_WIF_PROVIDER', value: 'projects/1/locations/global/workloadIdentityPools/p/providers/aws' },
+          { name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'x@y.iam.gserviceaccount.com' },
           { name: 'PLAY_RTDN_AUDIENCE', value: 'x' }, { name: 'PLAY_RTDN_SERVICE_ACCOUNT_EMAIL', value: 'x' },
           { name: 'APPLE_IAP_BUNDLE_ID', value: 'x' }, { name: 'APPLE_IAP_APP_ID', value: '1234567890' },
         ],
@@ -531,6 +537,8 @@ function selftest() {
     ['Apple app id missing at launch', (t) => dropEnv(t, 'APPLE_IAP_APP_ID'), 'APPLE_IAP_APP_ID: missing (needed at launch'],
     ['Apple app id that is not a number', (t) => { dropEnv(t, 'APPLE_IAP_APP_ID'); api(t).environment.push({ name: 'APPLE_IAP_APP_ID', value: 'com.osratech.parent' }); }, 'APPLE_IAP_APP_ID: must be the numeric Apple ID'],
     ['Apple sandbox switch with another value', (t) => { api(t).environment.push({ name: 'APPLE_IAP_ALLOW_SANDBOX', value: 'yes' }); }, 'APPLE_IAP_ALLOW_SANDBOX: must be "true" or "false"'],
+    ['a Play provider that is not one', (t) => { dropEnv(t, 'PLAY_WIF_PROVIDER'); api(t).environment.push({ name: 'PLAY_WIF_PROVIDER', value: 'aws' }); }, 'PLAY_WIF_PROVIDER: must be a workload identity provider'],
+    ['a Play account that is a person', (t) => { dropEnv(t, 'PLAY_SERVICE_ACCOUNT_EMAIL'); api(t).environment.push({ name: 'PLAY_SERVICE_ACCOUNT_EMAIL', value: 'a@example.com' }); }, 'PLAY_SERVICE_ACCOUNT_EMAIL: must be a Google service account'],
     ['Play package missing at launch', (t) => dropEnv(t, 'PLAY_PACKAGE_NAME'), 'PLAY_PACKAGE_NAME: missing (needed at launch'],
     ['staging email-verification fixture switch even when false', (t) => setEnv(t, 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED', 'false'), 'STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: not allowed'],
     ['staging own-model switch forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_QA_OWN_MODEL_ENABLED', '1'), 'OSRA_STAGING_QA_OWN_MODEL_ENABLED: not allowed'],
@@ -640,6 +648,11 @@ function selftest() {
   setEnv(waOk, 'AWS_WHATSAPP_REGION', 'eu-central-1');
   setEnv(waOk, 'WHATSAPP_ORIGINATION_PHONE_NUMBER_ID', 'phone-number-id-0123456789abcdef');
   say(checkTaskDefinition(waOk).findings.length === 0, 'WHATSAPP_PROVIDER=aws with EU AWS_WHATSAPP_REGION passes');
+  const billingRole = goodTask();
+  billingRole.taskDefinition.taskRoleArn = 'arn:aws:iam::000000000000:role/osra-production-api-billing';
+  say(checkTaskDefinition(billingRole).findings.length === 0, 'the Play billing role passes with the Play settings');
+  dropEnv(billingRole, 'PLAY_WIF_PROVIDER');
+  say(checkTaskDefinition(billingRole).findings.some((f) => f.startsWith('taskRoleArn:')), 'the Play billing role without the Play settings fails');
 
   // #1691: the enabled template languages must be drawn from the seven the app ships.
   const waLangs = goodTask();

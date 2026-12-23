@@ -7,9 +7,9 @@ import {
   PurchaseRejected,
   assertPurchaseBelongsToFamily,
   createPlayClient,
-  createServiceAccountTokenProvider,
   normaliseSubscriptionPurchase,
 } from "../src/lib/billing/google.js";
+import { createFederatedTokenProvider } from "../src/lib/billing/googleFederation.js";
 import {
   MalformedNotification,
   OidcRejected,
@@ -176,45 +176,96 @@ describe("normalising a subscriptionsv2 purchase", () => {
   });
 });
 
-describe("service-account access tokens", () => {
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const serviceAccountJson = JSON.stringify({
-    type: "service_account",
-    client_email: "billing@synthetic.invalid",
-    private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-    token_uri: "https://oauth.example.invalid/token",
-  });
+describe("Play access without a Google key (#685)", () => {
+  const PROVIDER = "projects/123456789/locations/global/workloadIdentityPools/osra-test/providers/aws";
+  const ACCOUNT_EMAIL = "play-billing@osra-test.iam.gserviceaccount.com";
+  const aws = { accessKeyId: "TESTKEYID", secretAccessKey: "test-only-value", sessionToken: "test-session" };
+  const START = 1_700_000_000_000;
 
-  it("exchanges the key for a bearer token once and reuses it", async () => {
+  function federation(answers: { exchange?: () => Response; impersonate?: () => Response } = {}) {
     const calls: Array<{ url: string; init: RequestInit }> = [];
-    let clock = 1_700_000_000_000;
-    const provider = createServiceAccountTokenProvider(serviceAccountJson, {
-      now: () => clock,
+    const clock = { now: START };
+    const provider = createFederatedTokenProvider({
+      provider: PROVIDER,
+      serviceAccountEmail: ACCOUNT_EMAIL,
+      credentials: async () => aws,
+      now: () => clock.now,
       transport: async (url, init) => {
         calls.push({ url, init });
-        return jsonResponse({ access_token: "minted-token", expires_in: 3600 });
+        return url.startsWith("https://sts.googleapis.com/")
+          ? (answers.exchange?.() ?? jsonResponse({ access_token: "federated" }))
+          : (answers.impersonate?.() ??
+              jsonResponse({ accessToken: `play-${calls.length}`, expireTime: new Date(clock.now + 3_600_000).toISOString() }));
       },
     });
+    return { provider, calls, clock };
+  }
 
-    expect(await provider()).toBe("minted-token");
-    expect(await provider()).toBe("minted-token");
-    expect(calls).toHaveLength(1);
+  it("proves the AWS role to Google, acts as the one service account, and reuses the token", async () => {
+    const { provider, calls, clock } = federation();
+    expect(await Promise.all([provider(), provider()])).toEqual(["play-2", "play-2"]);
+    expect(await provider()).toBe("play-2");
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://sts.googleapis.com/v1/token",
+      `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(ACCOUNT_EMAIL)}:generateAccessToken`,
+    ]);
 
-    const form = new URLSearchParams(String(calls[0].init.body));
-    expect(calls[0].url).toBe("https://oauth.example.invalid/token");
-    expect(form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
-    const claims = JSON.parse(Buffer.from(form.get("assertion")!.split(".")[1], "base64url").toString("utf8"));
-    expect(claims).toMatchObject({ iss: "billing@synthetic.invalid", scope: "https://www.googleapis.com/auth/androidpublisher" });
+    const exchange = JSON.parse(String(calls[0].init.body));
+    expect(exchange).toMatchObject({
+      audience: `//iam.googleapis.com/${PROVIDER}`,
+      subjectTokenType: "urn:ietf:params:aws:token-type:aws4_request",
+    });
+    const proof = JSON.parse(decodeURIComponent(exchange.subjectToken));
+    expect(proof).toMatchObject({ url: "https://sts.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", method: "POST" });
+    const headers = Object.fromEntries(proof.headers.map((h: { key: string; value: string }) => [h.key.toLowerCase(), h.value]));
+    expect(headers).toMatchObject({ host: "sts.amazonaws.com", "x-goog-cloud-target-resource": exchange.audience, "x-amz-security-token": "test-session" });
+    // Bound to our provider by the signature, so the proof is useless to any other one.
+    expect(headers.authorization).toMatch(/\/us-east-1\/sts\/aws4_request, SignedHeaders=host;x-amz-date;x-amz-security-token;x-goog-cloud-target-resource, /);
 
-    // A minute before expiry the provider mints a new one rather than sending a dying token.
-    clock += 3600_000;
-    await provider();
-    expect(calls).toHaveLength(2);
+    expect((calls[1].init.headers as Record<string, string>).authorization).toBe("Bearer federated");
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ scope: ["https://www.googleapis.com/auth/androidpublisher"] });
+    expect(JSON.stringify(calls)).not.toContain(aws.secretAccessKey);
+
+    clock.now += 3_600_000 - 30_000;
+    expect(await provider()).toBe("play-4");
   });
 
-  it("refuses an unreadable key", async () => {
-    const provider = createServiceAccountTokenProvider("not json");
+  it("fails closed, says only which step failed, and tries again next time", async () => {
+    const echo = () => jsonResponse({ error_description: "echoed proof" }, 403);
+    for (const [answers, reason] of [
+      [{ exchange: echo }, "federation_status_403"],
+      [{ exchange: () => jsonResponse({}) }, "federation_no_token"],
+      [{ impersonate: echo }, "impersonation_status_403"],
+      [{ impersonate: () => jsonResponse({ accessToken: "x" }) }, "impersonation_no_token"],
+    ] as const) {
+      const { provider, calls } = federation(answers);
+      await expect(provider()).rejects.toBeInstanceOf(PlayUnavailable);
+      const before = calls.length;
+      const error = (await provider().catch((e: unknown) => e)) as Error;
+      expect(calls.length).toBeGreaterThan(before);
+      expect(JSON.stringify([error.message, error])).toContain(reason);
+      expect(JSON.stringify([error.message, error])).not.toContain("echoed");
+    }
+  });
+
+  it("refuses when the task has no AWS role", async () => {
+    const transport = vi.fn();
+    const provider = createFederatedTokenProvider({
+      provider: PROVIDER, serviceAccountEmail: ACCOUNT_EMAIL, transport,
+      credentials: async () => { throw new Error("no role"); },
+    });
     await expect(provider()).rejects.toBeInstanceOf(PlayUnavailable);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("refuses a setting that names anything else", () => {
+    const base = { provider: PROVIDER, serviceAccountEmail: ACCOUNT_EMAIL, credentials: async () => aws };
+    for (const provider of ["", "aws", `${PROVIDER}/../other`, `https://evil.example/${PROVIDER}`]) {
+      expect(() => createFederatedTokenProvider({ ...base, provider })).toThrow("PLAY_WIF_PROVIDER");
+    }
+    for (const serviceAccountEmail of ["", "someone@example.com", `a/b${ACCOUNT_EMAIL}`]) {
+      expect(() => createFederatedTokenProvider({ ...base, serviceAccountEmail })).toThrow("PLAY_SERVICE_ACCOUNT_EMAIL");
+    }
   });
 });
 

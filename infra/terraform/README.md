@@ -301,6 +301,44 @@ is a new task-definition revision, which is what the re-run path (*Everyday use*
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
 
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging first, then production with its own pool.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
+`api_task_role_arn` output. The role appears once `play_billing` is set, so its name is known before: it is
+`<name prefix>-api-billing`, or staging's existing `<name prefix>-api-task`.
+
+```bash
+gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only: view financial data, and manage orders and subscriptions.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image

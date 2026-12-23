@@ -23,7 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
-  task_role_arn            = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : null
+  task_role_arn            = local.api_task_role_arn
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -129,6 +129,7 @@ resource "aws_ecs_task_definition" "api" {
         local.loadtest_env,
         # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
         # check-ins there; unset = phones keep using the main hostname.
+        local.store_billing_env,
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
         var.apns_enabled ? [
           { name = "APNS_KEY_ID", value = var.apns_key_id },
