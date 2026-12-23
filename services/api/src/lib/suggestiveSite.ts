@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import type { Alert, Prisma } from "@prisma/client";
+import type { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, setJsonNx } from "../redis.js";
@@ -90,7 +91,7 @@ function domainDigest(parts: string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-async function modelSuggestsAdultSite(domain: string, childId: string, deviceId: string, child: VisitChild): Promise<boolean> {
+async function modelSuggestsAdultSite(domain: string, childId: string, deviceId: string, child: VisitChild, log?: FastifyBaseLogger): Promise<boolean> {
   const qa = stagingQaContentModel({
     device: { id: deviceId, childId },
     deviceId,
@@ -118,6 +119,7 @@ async function modelSuggestsAdultSite(domain: string, childId: string, deviceId:
       familyId: child.familyId,
       timeZone,
       qa,
+      log,
       rejectRedirects: true,
     });
     return analysis.verdict?.flagged === true && (analysis.adultConfidence ?? 0) >= MODEL_CONFIDENCE_MINIMUM;
@@ -132,6 +134,7 @@ type VisitResult = "accepted" | "missing" | "consent_required";
 export async function recordSuggestiveSiteVisit(
   device: { id: string; childId: string },
   domain: string,
+  log?: FastifyBaseLogger,
 ): Promise<VisitResult> {
   if (!suggestiveSiteAlertsEnabled()) return "missing";
   const child = await findVisitChild(prisma, device.childId);
@@ -143,7 +146,7 @@ export async function recordSuggestiveSiteVisit(
   // An unreviewed host is never fetched. Only its canonical domain may reach the configured
   // classifier, and only when active consent covers provider sharing.
   const listed = reviewedDomains.has(domain);
-  if (!listed && (!consent.consent?.thirdPartySharing || !(await modelSuggestsAdultSite(domain, device.childId, device.id, child)))) {
+  if (!listed && (!consent.consent?.thirdPartySharing || !(await modelSuggestsAdultSite(domain, device.childId, device.id, child, log)))) {
     return "accepted";
   }
 

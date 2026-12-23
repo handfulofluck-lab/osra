@@ -163,7 +163,7 @@ What the child can do on the device itself belongs to the client gates and the c
 
 | Threat | Control | Check |
 |---|---|---|
-| A real child's text sent to a model provider outside the EU, or outside our account | At launch no scorer is deployed: `AI_ENGINE_URL` is unset in production and the API scores with its own rules, so **no child's text leaves the API**. When the ADR-0033 service exists it is private to the VPC and calls Bedrock in the EU only | `src/routes/content.ts` (`analyzeContentWithAi` returns `null` without the variable); `check-production-taskdef.mjs` refuses a public `AI_ENGINE_URL` (#778) |
+| A real child's text sent to a model provider outside the EU, or outside our account | At launch no scorer is deployed: `AI_ENGINE_URL` is unset in production and the API scores with its own rules, so **no child's text leaves the API**. When the service exists it is private to the VPC and runs OSRA's own models only (ADR-0077). The API refuses an answer whose model and serving configuration it was not told to accept | `src/lib/aiEngine.ts` (`askAiEngine` has no verdict without the variable, or without the accepted identity); `check-production-taskdef.mjs` refuses a public `AI_ENGINE_URL` (#778) |
 | Model measurement run against production data | The evaluation role exists in staging only | `base/production_guard.tf` (`bedrock_eval_role_enabled` must be false) |
 
 ### 4.7 Build and supply chain (T6)
