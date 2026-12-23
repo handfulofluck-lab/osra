@@ -883,7 +883,8 @@ whose expiry is past or missing. A `refunded`
 purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
 a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
 plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
-never grants again even if it expires in between or is first seen after its replacement. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+never grants again even if it expires in between or is first seen after its replacement, and even if the
+replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
 ```
