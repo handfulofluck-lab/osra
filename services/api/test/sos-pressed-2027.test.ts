@@ -74,15 +74,43 @@ describe("when an SOS was pressed (#2027)", () => {
     try {
       await send({ waitedMs: String(8 * HOUR) });
       await send({ waitedMs: "1500" });
+      await send({});
     } finally {
       setEmailSender(null);
     }
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     expect(sent[0].text).toContain("10:00");
     expect(sent[0].text).not.toContain("18:00");
     expect(sent[0].text).toContain("It arrived late.");
     expect(sent[1].text).toContain("17:59");
     expect(sent[1].text).not.toContain("It arrived late.");
+    expect(sent[1].text).toContain("pressed the SOS button");
+    // The phone was restarted while the SOS waited: only the arrival is known. Mutant: drop `pressTimeUnknown`.
+    expect(sent[2].text).toContain("OSRA received an SOS alert from \u2068Lina\u2069 at");
+    expect(sent[2].text).toContain("18:00");
+    expect(sent[2].text).not.toMatch(/pressed|late/i);
+  });
+
+  it("says received, never pressed, in all seven languages when only the arrival is known", () => {
+    const received = {
+      en: "OSRA received an SOS alert from",
+      ar: "وصل إلى أسرة تنبيه استغاثة",
+      fr: "a été reçue par OSRA le",
+      id: "OSRA menerima peringatan SOS dari",
+      ms: "OSRA menerima amaran SOS daripada",
+      tr: "SOS uyarısı OSRA’ya",
+      ur: "SOS الرٹ",
+    } as const;
+    const pressed = /pressed|تم الضغط|appuyé|menekan|bastı|دبایا/;
+    for (const [locale, sentence] of Object.entries(received)) {
+      for (const childName of ["Lina", ""]) {
+        const opts = { childName, triggeredAtIso: ARRIVED, link: "https://app.osratech.com" };
+        const { text } = sosAlertEmail("p@example.invalid", { ...opts, pressTimeUnknown: true }, locale as keyof typeof received);
+        expect(text).toContain(sentence);
+        expect(text).not.toMatch(pressed);
+        expect(sosAlertEmail("p@example.invalid", opts, locale as keyof typeof received).text).toMatch(pressed);
+      }
+    }
   });
 
   it("has the sentence in all seven languages", () => {

@@ -520,6 +520,7 @@ export async function dispatchSosOutOfBandChannels(
             const msg = sosAlertEmail(parent.email.trim(), {
               childName: shownName ?? "",
               triggeredAtIso,
+              pressTimeUnknown: pressed.at === null,
               arrivedLate: pressed.late,
               timeZone: familyTimeZone,
               location: scopedLocation,

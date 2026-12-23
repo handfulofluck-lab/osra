@@ -87,6 +87,8 @@
   "sosZoneSuffix": " ({timeZone})",
   "sosBodyPressedNamed": "{childName} نے {when} پر OSRA میں SOS بٹن دبایا۔",
   "sosBodyPressedGeneric": "آپ کے بچے نے {when} پر OSRA میں SOS بٹن دبایا۔",
+  "sosBodyReceivedNamed": "OSRA کو {childName} کا SOS الرٹ {when} پر ملا۔",
+  "sosBodyReceivedGeneric": "OSRA کو آپ کے بچے کا SOS الرٹ {when} پر ملا۔",
   "sosMapLinkLabel": "نقشے پر مقام دیکھیں",
   "sosArrivedLate": "الرٹ دیر سے پہنچا۔",
   "sosPositionTime": "مقام کا وقت: {when}۔",

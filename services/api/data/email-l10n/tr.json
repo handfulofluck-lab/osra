@@ -87,6 +87,8 @@
   "sosZoneSuffix": " ({timeZone})",
   "sosBodyPressedNamed": "{childName}, {when} tarihinde OSRA’daki SOS düğmesine bastı.",
   "sosBodyPressedGeneric": "Çocuğunuz {when} tarihinde OSRA’daki SOS düğmesine bastı.",
+  "sosBodyReceivedNamed": "{childName} adlı çocuğunuzdan gelen SOS uyarısı OSRA’ya {when} tarihinde ulaştı.",
+  "sosBodyReceivedGeneric": "Çocuğunuzdan gelen SOS uyarısı OSRA’ya {when} tarihinde ulaştı.",
   "sosMapLinkLabel": "Konumu haritada gör",
   "sosArrivedLate": "Uyarı geç ulaştı.",
   "sosPositionTime": "Konumun alındığı zaman: {when}.",
