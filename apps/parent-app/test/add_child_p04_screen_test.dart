@@ -82,7 +82,7 @@ void main() {
       (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
-    for (final year in ['', '0', '12', '2008', '2026', 'not-a-number']) {
+    for (final year in ['', '0', '12', '2008', '2026', 'not-a-number', '0x7DE', '+2014', '02014', '2014.0', '20 14', '٠٢٠١٤']) {
       await tester.enterText(
           find.byKey(const ValueKey('p04ChildName')), 'Alex');
       await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), year);
@@ -131,6 +131,27 @@ void main() {
     await tester.tap(find.byType(CheckboxListTile));
     await submit(tester);
     expect((posts(api).single.body as Map)['birthYear'], 2009);
+  });
+
+  // Mutant: go back to `int.tryParse` alone and the first three are read as 2014.
+  test('a birth year is exactly four digits in any digit form', () {
+    for (final entered in ['0x7DE', '+2014', '02014', '-2014', '2014.0', '20 14', '201', '']) {
+      expect(parseBirthYear(entered), isNull, reason: entered);
+    }
+    for (final entered in ['2014', ' 2014 ', '٢٠١٤', '۲۰۱۴', '۲۰١٤']) {
+      expect(parseBirthYear(entered), 2014, reason: entered);
+    }
+  });
+
+  // Mutant: read the phone's own year. In Dubai it is already 2027 for four hours while the server's is 2026.
+  test('the accepted years change with the UTC year, as on the server', () {
+    final before = DateTime.utc(2026, 12, 31, 23, 59).toLocal();
+    final after = DateTime.utc(2027).toLocal();
+    expect((firstChildBirthYear(before), lastChildBirthYear(before)), (2009, 2025));
+    expect((firstChildBirthYear(after), lastChildBirthYear(after)), (2010, 2026));
+    expect(childBirthYearError(en, '2009', before), isNull);
+    expect(childBirthYearError(en, '2009', after), isNotNull);
+    expect(birthYearExampleText(en, before), en.birthYearExample('\u{2066}2015\u{2069}'));
   });
 
   testWidgets('valid non-US submission sends the exact body once',

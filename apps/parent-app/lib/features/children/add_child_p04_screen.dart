@@ -16,9 +16,10 @@ import '../../theme/app_tokens.dart';
 
 /// The birth years the add-child forms accept. The first matches the server's adult gate (`childGate`,
 /// #1372): it closes a child from 1 January of the year they turn 18, so a year it would refuse is refused
-/// here, before the parent finishes the form.
-int firstChildBirthYear(DateTime now) => now.year - 17;
-int lastChildBirthYear(DateTime now) => now.year - 1;
+/// here, before the parent finishes the form. The year is the UTC year, as on the server: around 1 January the
+/// phone's own year can differ from it for some hours.
+int firstChildBirthYear(DateTime now) => now.toUtc().year - 17;
+int lastChildBirthYear(DateTime now) => now.toUtc().year - 1;
 
 /// What the birth year field shows when [entered] is not a year above, or null when it is.
 ///
@@ -33,11 +34,16 @@ String? childBirthYearError(AppLocalizations l10n, String entered, DateTime now)
       : null;
 }
 
-int? parseBirthYear(String entered) => int.tryParse(normalizeDigits(entered.trim()));
+/// Exactly four digits, in any of the digit forms a phone keyboard types. Anything else is refused whole:
+/// `int.tryParse` alone also reads signs, leading zeros and hexadecimal, so pasted text became a year.
+int? parseBirthYear(String entered) {
+  final year = normalizeDigits(entered.trim());
+  return RegExp(r'^[0-9]{4}$').hasMatch(year) ? int.parse(year) : null;
+}
 
 /// The example under the field: a year in the accepted range, passed as text so it has no separator.
 String birthYearExampleText(AppLocalizations l10n, DateTime now) =>
-    l10n.birthYearExample(ltrIsolate('${now.year - 11}'));
+    l10n.birthYearExample(ltrIsolate('${now.toUtc().year - 11}'));
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
