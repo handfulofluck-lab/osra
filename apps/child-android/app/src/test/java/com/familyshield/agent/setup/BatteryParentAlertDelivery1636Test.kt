@@ -215,11 +215,11 @@ class BatteryParentAlertDelivery1636Test {
                 val label = "$name throws=$throws"
                 val fake = FakePhone().apply { start(); broken = name; breakByThrowing = throws }
                 val before = fake.state()
-                val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+                val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
                 assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
                 assertEquals("$label changed something", before, fake.state())
                 fake.broken = null
-                runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+                runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
                 check(label, fake)
             }
         }

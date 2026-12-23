@@ -89,14 +89,15 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
         if (exemptNow == null || observedBefore == null || logged == null || attested == null ||
             episode == null || paired == null || setupComplete == null
         ) {
-            io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason))
+            val note = if (unsettled) " exempt_read=unsettled" else ""
+            io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason) + note)
             return BatteryExemptionVerdict.UNKNOWN
         }
 
         val verdict = BatteryExemptionWatch.evaluate(observedBefore, exemptNow, logged, attested)
         if (BatteryExemptionWatch.authorizesWrites(verdict)) runCatching { io.recordHeld() }
         if (BatteryExemptionWatch.marksDropLogged(verdict)) runCatching { io.markDropLogged() }
-        io.log(BatteryExemptionWatch.logLine(verdict, reason) + if (unsettled) " exempt_read=unsettled" else "")
+        io.log(BatteryExemptionWatch.logLine(verdict, reason))
 
         val action = BatteryExemptionWatch.noticeAction(
             observedExemptBefore = observedBefore,
