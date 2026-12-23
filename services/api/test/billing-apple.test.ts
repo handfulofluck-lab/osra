@@ -339,6 +339,14 @@ describe("refunds follow the paid period, because Apple reuses one purchase id f
     expect(before).toMatchObject({ plan: "family", status: "active" });
   });
 
+  it.each([[0, 2, 1], [1, 0, 2], [0, 1, 2], [2, 0, 1], [2, 1, 0], [1, 2, 0]])(
+    "gives the plan back whatever the order of a refund, its reversal and a later notice: %i %i %i (osra-security#233)", async (...order) => {
+      const { push } = await start();
+      const signed = [notice("REFUND", 5, refunded), notice("REFUND_REVERSED", 1), notice("DID_CHANGE_RENEWAL_STATUS", 1, {}, { autoRenewStatus: 0 })];
+      for (const i of order) expect(await push(signed[i])).toBe(204);
+      expect(await plan()).toMatchObject({ plan: "family", status: "active", auto_renews: false });
+    });
+
   it("refuses a transaction without the date its period began", async () => {
     const { verify } = await start();
     expect((await verify(apple.sign(transaction({ purchaseDate: undefined })))).statusCode).toBe(400);

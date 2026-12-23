@@ -903,7 +903,8 @@ purchase id for life, so a refund is remembered per paid period: refunding an ea
 month alone, buying again after a refund works, and `REFUND_REVERSED` undoes the refund of its own period only.
 The row names its paid period (`period_ref`, `period_started_at`) apart from `expires_at`, which grace moves past
 the paid end. A message about an earlier period changes nothing; about the same period the store's newest message
-wins, whatever order they arrive in. A row without a period learns it from its next message. An expired
+wins, whatever order they arrive in. While a refund holds the plan off, `held_coverage` keeps what the store last said
+about the period apart from the refund, so a reversal gives back that, or its own state if it is newer. A row without a period learns it from its next message. An expired
 transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
 are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
 
