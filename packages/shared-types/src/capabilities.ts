@@ -67,6 +67,10 @@ export type GrantState = (typeof GRANT_STATES)[number];
  * absent case is why this is an enum state and not a boolean, which could not tell "not reported" from
  * "reported and fine". Only `agent-desktop` and `agent-macos` may carry it; `parseCapabilities` refuses it
  * from any other app.
+ *
+ * `reset_pin` (#1108) says the agent can take a new parent PIN from the parent app. It is the one feature a
+ * command needs a **positive, fresh** answer for (`resetPinRefusal`): absent is never read as "try it". An
+ * Android claim leaves it out, so a first pairing still works against an API that does not know the key.
  */
 export const FEATURE_KEYS = [
   "lock_screen",
@@ -80,6 +84,7 @@ export const FEATURE_KEYS = [
   "notification_scan",
   "call_sms_log",
   "child_account_admin",
+  "reset_pin",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 

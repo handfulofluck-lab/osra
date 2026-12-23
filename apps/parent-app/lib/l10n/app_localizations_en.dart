@@ -6649,4 +6649,120 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get commandResetPin => 'Reset PIN';
+
+  @override
+  String get statusUnconfirmed => 'Not confirmed by the device';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Reset the PIN on $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Choose a new parent PIN for this device. Your child will be told that the PIN was reset, but will not see it.';
+
+  @override
+  String get resetPinNew => 'New PIN';
+
+  @override
+  String get resetPinRepeat => 'Repeat the new PIN';
+
+  @override
+  String get resetPinRule => 'Use 4 to 8 digits.';
+
+  @override
+  String get resetPinWeak =>
+      'This PIN is too easy to guess. Choose another one.';
+
+  @override
+  String get resetPinMismatch => 'The two PINs do not match.';
+
+  @override
+  String get resetPinProof => 'Confirm it\'s you';
+
+  @override
+  String get resetPinWrongProof =>
+      'That password or code is not right. The PIN was not changed.';
+
+  @override
+  String get resetPinWaiting => 'Sent, waiting for the child\'s phone';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'The phone needs to be on and online. The request ends after 15 minutes.';
+
+  @override
+  String get resetPinChanged => 'PIN changed';
+
+  @override
+  String get resetPinNotDelivered => 'Not delivered';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'The phone did not receive the new PIN in time. The old PIN still works.';
+
+  @override
+  String get resetPinUnconfirmed => 'Couldn\'t confirm whether the PIN changed';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'The phone received the request but did not answer. The old PIN may or may not still work.';
+
+  @override
+  String get resetPinReplaced => 'Replaced by a newer reset';
+
+  @override
+  String get resetPinUnknown => 'Couldn\'t check what happened';
+
+  @override
+  String get resetPinCheckAgain => 'Check again';
+
+  @override
+  String get resetPinNotSupported => 'Not supported on this device yet';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Couldn\'t check this device. Open OSRA on the child\'s phone and try again.';
+
+  @override
+  String get resetPinNotPaired =>
+      'This device is no longer connected. Pair it again first.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Too many PIN resets on this device. Try again after $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'The PIN on your child\'s phone was not changed. The current PIN still works.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'The PIN was not changed. Check the date and time on your child\'s phone, then try again.';
+
+  @override
+  String get alertTitleDevicePinReset => 'PIN reset sent';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'PIN reset refused';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who sent a new PIN to $device. The old PIN stops working when the phone receives it.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who tried to reset the PIN on $device. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.';
+  }
 }

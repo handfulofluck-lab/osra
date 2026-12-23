@@ -178,6 +178,8 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyDevicePinReset',
+    'alertBodyDevicePinResetRefused',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -302,6 +304,17 @@ String formatGeneralAlertBody(
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
       return l10n.alertBodyAgentUpdated;
+    // #1108: every parent is told, the one who sent it included.
+    case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
+      final who = stringParam('who');
+      final device = stringParam('device');
+      if (who.isNotEmpty && device.isNotEmpty) {
+        final by = firstStrongIsolate(who);
+        final phone = ltrIsolate(device);
+        return bodyKey == 'alertBodyDevicePinReset'
+            ? l10n.alertBodyDevicePinReset(by, phone)
+            : l10n.alertBodyDevicePinResetRefused(by, phone);
+      }
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       final replacedModel = stringParam('replacedModel');

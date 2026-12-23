@@ -33,6 +33,7 @@
     <string name="reset_code_instruction">اعرضه على والدك أو والدتك وجهًا لوجه فقط. لا ترسله، ولا تقرأه في مكالمة.</string>
     <string name="reset_code_safety">إذا طلبه منك أي شخص آخر، فارفض وأخبر شخصًا كبيرًا تثق به. لن يطلب منك تطبيق أسرة هذا الرمز أبدًا.</string>
     <string name="reset_code_notification_text">اضغط لعرض الرمز، ولا تعرضه إلا على والدك أو والدتك وجهًا لوجه.</string>
+    <string name="pin_reset_notice">أعاد والدك أو والدتك تعيين رمز PIN</string>
     <string name="reset_code_close">إغلاق</string>
 
     <!-- Plan 2.7 (#433, #439): the pairing screen and the parent-PIN step, Arabic approved by Karim on

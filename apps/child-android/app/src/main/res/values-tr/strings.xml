@@ -23,6 +23,7 @@
     <string name="reset_code_instruction">Kodu ebeveynine yalnızca yüz yüze göster. Mesajla gönderme ve telefonda okuma.</string>
     <string name="reset_code_safety">Başka biri bu kodu isterse hayır de ve güvendiğin bir büyüğüne söyle. OSRA senden bu kodu asla istemez.</string>
     <string name="reset_code_notification_text">Görmek için dokun. Kodu yalnızca ebeveynine, yüz yüze göster.</string>
+    <string name="pin_reset_notice">Ebeveynin PIN\'i sıfırladı</string>
     <string name="reset_code_close">Kapat</string>
 
     <!-- Pairing screen and parent-PIN step -->

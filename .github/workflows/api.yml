@@ -12,7 +12,8 @@ name: API
 # production.tfvars.example (env/ and base/) is read by `services/api/test/privacy-summary.test.ts` (P-23), which
 # checks the privacy screen's log and backup periods against the published policy values.
 # family_plan_alarms.tf is read by `services/api/test/family-plan-alarms.test.ts` (#816), which pins the
-# production alarm patterns to the events entitlement.ts writes.
+# production alarm patterns to the events entitlement.ts writes. parent-pin.tsv is read by
+# `services/api/test/reset-pin.test.ts` (#1108), which ties the API's PIN rules and hash to the phone's.
 # infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
 # (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
 on:
@@ -33,6 +34,7 @@ on:
       - "infra/terraform/base/production.tfvars.example"
       - "infra/whatsapp/**"
       - "apps/parent-app/lib/l10n/**"
+      - "docs/test-vectors/parent-pin.tsv"
       - ".github/workflows/api.yml"
   pull_request:
     paths:
@@ -50,6 +52,7 @@ on:
       - "infra/terraform/base/production.tfvars.example"
       - "infra/whatsapp/**"
       - "apps/parent-app/lib/l10n/**"
+      - "docs/test-vectors/parent-pin.tsv"
       - ".github/workflows/api.yml"
   schedule:
     - cron: "11 2 * * 1"

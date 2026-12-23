@@ -397,6 +397,8 @@ export function setupFor(
   const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
+    // #1108: not a protection to show as on or off, and a Parent build that predates it would print the raw key.
+    if (feature === "reset_pin") continue;
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
@@ -472,4 +474,36 @@ export function commandRefusal(
   const state = shownFeatureState(client.app, client.flavour, feature, features[feature] ?? null);
   if (state === "unavailable") return { reason: `${feature}_unavailable` };
   return null;
+}
+
+export type ResetPinRefusal = "command_not_supported" | "capability_unknown";
+
+/**
+ * #1108: why a new PIN cannot be sent to this device now; null means it can.
+ *
+ * The opposite default to [commandRefusal]. That one queues when it does not know, because a queued lock the
+ * phone answers beats a guess. A reset row carries the new PIN's hash, so it is queued only on **positive,
+ * fresh** evidence: an Android phone whose own regular report, younger than [CAPABILITIES_MAX_AGE_MS], says
+ * `reset_pin: ready`.
+ *
+ *  * `command_not_supported`: another platform (whatever its report's age), or a fresh report without `ready`,
+ *    such as an older build;
+ *  * `capability_unknown`: no report, a stale or unreadable one, or only the report that came with pairing.
+ *    That one leaves the key out on purpose, so its silence is not an answer.
+ */
+export function resetPinRefusal(
+  device: CapabilityReport & { platform: string; pairedAt: Date | string | null },
+  nowMs: number = Date.now(),
+): ResetPinRefusal | null {
+  if (device.platform !== "android") return "command_not_supported";
+  const parsed = CapabilitiesSchema.safeParse(device.capabilities);
+  const at = reportedAtMs(device.capabilitiesReportedAt);
+  if (!parsed.success || at == null || nowMs - at >= CAPABILITIES_MAX_AGE_MS) return "capability_unknown";
+  const { client, features } = parsed.data;
+  if (client.app !== "child-android") return "command_not_supported";
+  const state = shownFeatureState(client.app, client.flavour, "reset_pin", features.reset_pin ?? null);
+  if (state === "ready") return null;
+  const paired = reportedAtMs(device.pairedAt);
+  if (state === null && (paired == null || at <= paired)) return "capability_unknown";
+  return "command_not_supported";
 }

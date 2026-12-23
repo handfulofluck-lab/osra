@@ -61,7 +61,7 @@ type AuthedUser = { sub: string; familyId: string };
  * joined today (ADR-0023), and it must stay that way: listing the relation here would ship the
  * hashes, so the strip is defence in depth against a future `include`.
  */
-const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, mfaRecoveryCodes: _mrc, ...rest }: Record<string, unknown>) => rest;
+const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, mfaRecoveryCodes: _mrc, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
 export async function familyRoutes(app: FastifyInstance) {
   /** Every guardian reads the plan; only the owner receives the id used to make a store purchase. */

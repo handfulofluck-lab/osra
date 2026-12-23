@@ -50,7 +50,8 @@ export function shouldPush(alert: Pick<AlertLike, "severity" | "category" | "met
     ? (alert.metadata as Record<string, unknown>).type
     : undefined;
   if (alert.category === "tamper" && sev === "info" && tamperType === "replaced") return false;
-  if (alert.category === "sos" || alert.category === "tamper") return true;
+  // #1108 (P7): a PIN reset always reaches every parent, whatever the severity floor.
+  if (alert.category === "sos" || alert.category === "tamper" || alert.category === "device_pin_reset") return true;
   return SEVERITY_RANK[sev] >= SEVERITY_RANK[min];
 }
 

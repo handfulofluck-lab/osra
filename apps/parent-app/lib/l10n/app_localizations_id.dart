@@ -6714,4 +6714,120 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String get commandResetPin => 'Atur ulang PIN';
+
+  @override
+  String get statusUnconfirmed => 'Tidak dikonfirmasi oleh perangkat';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'Atur ulang PIN di $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Pilih PIN orang tua baru untuk perangkat ini. Anak Anda akan diberi tahu bahwa PIN telah diatur ulang, tetapi tidak akan melihatnya.';
+
+  @override
+  String get resetPinNew => 'PIN baru';
+
+  @override
+  String get resetPinRepeat => 'Ulangi PIN baru';
+
+  @override
+  String get resetPinRule => 'Gunakan 4 sampai 8 angka.';
+
+  @override
+  String get resetPinWeak => 'PIN ini terlalu mudah ditebak. Pilih yang lain.';
+
+  @override
+  String get resetPinMismatch => 'Kedua PIN tidak cocok.';
+
+  @override
+  String get resetPinProof => 'Konfirmasi bahwa ini Anda';
+
+  @override
+  String get resetPinWrongProof =>
+      'Kata sandi atau kode salah. PIN tidak diubah.';
+
+  @override
+  String get resetPinWaiting => 'Dikirim, menunggu ponsel anak';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'Ponsel harus menyala dan terhubung ke internet. Permintaan berakhir setelah 15 menit.';
+
+  @override
+  String get resetPinChanged => 'PIN telah diubah';
+
+  @override
+  String get resetPinNotDelivered => 'Tidak terkirim';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Ponsel tidak menerima PIN baru tepat waktu. PIN lama masih berlaku.';
+
+  @override
+  String get resetPinUnconfirmed => 'Tidak dapat memastikan apakah PIN berubah';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Ponsel menerima permintaan tetapi tidak menjawab. PIN lama mungkin masih berlaku, mungkin juga tidak.';
+
+  @override
+  String get resetPinReplaced =>
+      'Digantikan oleh pengaturan ulang yang lebih baru';
+
+  @override
+  String get resetPinUnknown => 'Tidak dapat memeriksa hasilnya';
+
+  @override
+  String get resetPinCheckAgain => 'Periksa lagi';
+
+  @override
+  String get resetPinNotSupported => 'Belum didukung di perangkat ini';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Tidak dapat memeriksa perangkat ini. Buka OSRA di ponsel anak dan coba lagi.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Perangkat ini tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Kata sandi atau kode masuk Anda baru saja berubah. Untuk melindungi keluarga Anda, PIN dapat diatur ulang setelah $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Terlalu banyak pengaturan ulang PIN di perangkat ini. Coba lagi setelah $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'PIN di ponsel anak Anda tidak berubah. PIN saat ini masih berlaku.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'PIN tidak berubah. Periksa tanggal dan waktu di ponsel anak Anda, lalu coba lagi.';
+
+  @override
+  String get alertTitleDevicePinReset => 'Pengaturan ulang PIN dikirim';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'Pengaturan ulang PIN ditolak';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who mengirim PIN baru ke $device. PIN lama tidak berlaku lagi setelah ponsel menerimanya.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who mencoba mengatur ulang PIN di $device. OSRA menolak karena kata sandi atau kode masuk akun tersebut berubah dalam 24 jam terakhir.';
+  }
 }

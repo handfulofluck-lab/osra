@@ -48,6 +48,7 @@ class CapabilityReporter @Inject constructor(
     deviceAdmin: DeviceAdminManager,
     private val blocklist: BlocklistStore,
     private val rules: RuleRepository,
+    private val secureStore: com.familyshield.agent.security.SecureStore,
 ) {
 
     private val grants = GrantChecks(context, deviceAdmin)
@@ -99,6 +100,7 @@ class CapabilityReporter @Inject constructor(
             } else {
                 null
             },
+            pinStoreWritable = !secureStore.unreadable,
         )
     }
 

@@ -70,6 +70,18 @@ class SecureStore internal constructor(
         ensureOpen().edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }
 
+    /**
+     * #1108: writes [values] (null removes) as one change and waits for the disk, so a caller may tell the parent it
+     * happened. False when the write did not land, or when the store is fail-closed and discards everything.
+     */
+    fun putAllNow(values: Map<String, String?>): Boolean {
+        val store = ensureOpen()
+        if (unreadableFlag) return false
+        return store.edit().apply {
+            values.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
+        }.commit()
+    }
+
     fun getString(key: String): String? = ensureOpen().getString(key, null)
 
     /**
@@ -102,6 +114,10 @@ class SecureStore internal constructor(
 
     companion object {
         const val KEY_PARENT_PIN = "parent_pin_hash"
+
+        /** #1108: the last `reset_pin` this phone applied, so a repeat or an older one cannot change the PIN again. */
+        internal const val KEY_PIN_RESET_ID = "pin_reset_command_id"
+        internal const val KEY_PIN_RESET_ISSUED_AT = "pin_reset_issued_at_ms"
         internal const val KEY_UPDATE_TEST_DEVICE = "update_test_device"
     }
 }

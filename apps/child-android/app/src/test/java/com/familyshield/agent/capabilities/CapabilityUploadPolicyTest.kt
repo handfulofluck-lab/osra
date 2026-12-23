@@ -59,4 +59,19 @@ class CapabilityUploadPolicyTest {
             CapabilityUploadPolicy.fingerprint(mapOf("k" to "x,y")),
         )
     }
+
+    @Test
+    fun `a resume repeats an unchanged report only when the accepted one is old (#1108)`() {
+        val now = 1_800_000_000_000L
+        fun upload(last: String?, at: Long?) = CapabilityUploadPolicy.shouldUploadOnResume("a", last, at, now)
+        val limit = CapabilityUploadPolicy.REFRESH_AFTER_MS
+        org.junit.Assert.assertFalse("just accepted", upload("a", now))
+        org.junit.Assert.assertFalse("still fresh", upload("a", now - limit + 1))
+        org.junit.Assert.assertTrue("old", upload("a", now - limit))
+        org.junit.Assert.assertTrue("accepted in the future: the clock moved", upload("a", now + 1))
+        org.junit.Assert.assertTrue("accepted before the time was kept", upload("a", null))
+        org.junit.Assert.assertTrue("changed", upload("b", now))
+        org.junit.Assert.assertTrue("never accepted", upload(null, null))
+        org.junit.Assert.assertTrue("before the server stops trusting it (20 minutes)", limit < 20 * 60_000L)
+    }
 }

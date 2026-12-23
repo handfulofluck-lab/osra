@@ -73,7 +73,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
     const body = res.json();
     expect(body.categories).toEqual(NOTIFICATION_CATEGORIES.filter((category) => category !== "suggestive_site"));
     expect(Object.values(body.levels).every((v) => v === "alert")).toBe(true);
-    expect(body.locked).toEqual(["sos", "tamper"]);
+    expect(body.locked).toEqual(["sos", "tamper", "device_pin_reset"]);
     expect(body.allowedLevels).toEqual(["alert", "quiet", "app_only"]);
     expect(body.familyPushMuted).toBe(false);
     expect(body.receivesAlerts).toBe(true);

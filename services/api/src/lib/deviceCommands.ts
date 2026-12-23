@@ -54,6 +54,9 @@ export const COMMAND_TTL_SECONDS: Record<string, number> = {
   // ADR-0031: the row carries the plaintext 8-digit code, so the row's life is the code's life (10
   // minutes). The expiry sweep clears the payload when it ends (src/jobs/mfaResetExpiry.ts).
   show_reset_code: 10 * 60,
+  // #1108 (Ahmed's R3, condition 2): the row carries a PIN hash, and a PIN that lands an hour later is a
+  // surprise. An offline phone never gets it late; the parent sees "not delivered" and sends it again.
+  reset_pin: 15 * 60,
   rules_updated: 24 * 3600,
   consent_granted: 7 * 24 * 3600,
   consent_revoked: 7 * 24 * 3600,
@@ -63,6 +66,18 @@ export const DEFAULT_COMMAND_TTL_SECONDS = 24 * 3600;
 /** Delivered-but-unacked commands are offered again to ack-capable agents after this long. */
 export const REDELIVER_AFTER_SECONDS = 120;
 export const MAX_ATTEMPTS = 3;
+
+/**
+ * Command types whose payload is a credential and which no parent surface may read back.
+ *
+ * #305 review (Claude): `GET /v1/devices/:id/commands/history` returned the plaintext 8-digit
+ * `show_reset_code`, so any family parent — the guardian, or the parent being reset — could read the
+ * witness code straight out of the history and the whole step proved nothing. He demonstrated it by
+ * passing the witness live with a code a guardian read. The payload is a device credential: the API
+ * writes it, the child's phone displays it, and the parent-facing view shows only that the command
+ * existed. #1108: a `reset_pin` payload is the new PIN's hash, which is as good as the PIN offline.
+ */
+const DEVICE_ONLY_PAYLOAD_TYPES = new Set(["show_reset_code", "reset_pin"]);
 
 /** Commands for which a second pending copy adds nothing; the existing pending row is returned instead. */
 const COALESCED_TYPES = new Set(["rules_updated"]);
@@ -121,7 +136,10 @@ export function toMessage(row: Row): DeviceCommandMessage {
 
 /** Notify agents about a command that has already committed to the durable queue. */
 export async function wakeForDeviceCommand(message: DeviceCommandMessage): Promise<void> {
-  await publishJson(`device:${message.deviceId}:commands`, message).catch(() => undefined);
+  // #1108 (Ahmed's R3, condition 2): pub/sub is a wake-up, not a carrier, so a credential payload never
+  // rides it. The agent reads the row over its own authenticated drain.
+  const published = DEVICE_ONLY_PAYLOAD_TYPES.has(message.type) ? { ...message, payload: {} } : message;
+  await publishJson(`device:${message.deviceId}:commands`, published).catch(() => undefined);
   // The push wake is detached so a slow provider cannot hold the request open. The type travels with
   // it: an iOS `ring` has to arrive as a visible alert, not the silent generic wake (#750).
   wakeDeviceDetached(message.deviceId, message.id, message.type);
@@ -301,6 +319,91 @@ export async function enqueueDeviceCommand(
   return message;
 }
 
+/** #1108 / #894 P6: resets of one device in a rolling hour. Agreed on #1108 (7151514667, condition 4). */
+export const RESET_PIN_MAX_PER_HOUR = 5;
+export const RESET_PIN_WINDOW_MS = 60 * 60 * 1000;
+
+export type ResetPinEnqueue =
+  | { ok: true; message: DeviceCommandMessage }
+  | { ok: false; error: "device_not_paired" }
+  | { ok: false; error: "pin_reset_limit"; retryAfterSeconds: number };
+
+/**
+ * #1108: queue a new PIN hash for a child's phone, replacing any earlier one.
+ *
+ * The limit, the replacement and the new row are one transaction under the device's lifecycle lock, so two
+ * parents pressing at once cannot both pass the limit or leave two live resets, and a device that is being
+ * retired or unpaired cannot be given one (P9). A replaced row keeps its status and gets `supersededAt`:
+ * no drain hands it out again, its hash is cleared here, and a late acknowledgement stays its own. A row
+ * whose hash is already gone (acknowledged, expired) is not touched.
+ */
+export async function enqueueResetPin(
+  deviceId: string,
+  pinHash: string,
+  opts: { requestedBy: string; nowMs?: number },
+): Promise<ResetPinEnqueue> {
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    // Read the clock after the lock: a request that waited must not be stamped older than the one it waited for.
+    const nowMs = opts.nowMs ?? Date.now();
+    const now = new Date(nowMs);
+    const device = await tx.device.findUnique({
+      where: { id: deviceId },
+      select: { pairedAt: true, protectionRemovedReason: true },
+    });
+    // The phone reports its own PIN-approved disconnect just before it drops its credentials.
+    if (!device?.pairedAt || device.protectionRemovedReason === "unpaired_by_parent_pin") return { ok: false as const, error: "device_not_paired" as const };
+    const recent = await tx.deviceCommand.findMany({
+      where: { deviceId, type: "reset_pin", createdAt: { gt: new Date(nowMs - RESET_PIN_WINDOW_MS) } },
+      orderBy: { createdAt: "desc" },
+      take: RESET_PIN_MAX_PER_HOUR,
+      select: { createdAt: true },
+    });
+    if (recent.length >= RESET_PIN_MAX_PER_HOUR) {
+      const oldest = recent[recent.length - 1].createdAt.getTime();
+      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + RESET_PIN_WINDOW_MS - nowMs) / 1000));
+      return { ok: false as const, error: "pin_reset_limit" as const, retryAfterSeconds };
+    }
+    await tx.deviceCommand.updateMany({
+      where: { deviceId, type: "reset_pin", status: { in: ["pending", "delivered"] }, supersededAt: null, expiresAt: { gt: now } },
+      data: { supersededAt: now, payload: {} },
+    });
+    // Strictly later than every earlier reset: the phone orders resets by this instant and refuses an older one.
+    const createdAt = new Date(Math.max(nowMs, recent.length ? recent[0].createdAt.getTime() + 1 : 0));
+    const row = await tx.deviceCommand.create({
+      data: {
+        deviceId,
+        type: "reset_pin",
+        payload: { pinHash },
+        requestedBy: opts.requestedBy,
+        createdAt,
+        expiresAt: new Date(createdAt.getTime() + ttlFor("reset_pin") * 1000),
+      },
+    });
+    return { ok: true as const, row };
+  });
+  if (!result.ok) return result;
+  const message = toMessage(result.row);
+  await wakeForDeviceCommand(message);
+  return { ok: true, message };
+}
+
+/**
+ * #1108: clear the hash of every reset past its 15 minutes, **whatever its status**, and leave the status
+ * alone: a delivered row nobody acknowledged must go on reading `unconfirmed`. Run by the device's own drain
+ * and by the expiry job (all devices). `payload ? 'pinHash'` keeps it from rewriting rows already clear.
+ */
+export async function scrubExpiredPinHashes(now: Date, deviceId?: string): Promise<number> {
+  const count = deviceId === undefined
+    ? await prisma.$executeRaw`
+        UPDATE "DeviceCommand" SET "payload" = '{}'::jsonb
+        WHERE "type" = 'reset_pin' AND "expiresAt" <= ${now} AND "payload" ? 'pinHash'`
+    : await prisma.$executeRaw`
+        UPDATE "DeviceCommand" SET "payload" = '{}'::jsonb
+        WHERE "deviceId" = ${deviceId} AND "type" = 'reset_pin' AND "expiresAt" <= ${now} AND "payload" ? 'pinHash'`;
+  return Number(count);
+}
+
 /**
  * Record a command the server already knows cannot run, without queueing or waking the device.
  *
@@ -343,7 +446,7 @@ export async function enqueueFailedDeviceCommand(
 export async function peekPendingCommands(deviceId: string): Promise<DeviceCommandMessage[]> {
   const now = new Date();
   const rows = await prisma.deviceCommand.findMany({
-    where: { deviceId, status: "pending", expiresAt: { gt: now } },
+    where: { deviceId, status: "pending", supersededAt: null, expiresAt: { gt: now } },
     orderBy: { createdAt: "asc" },
   });
   return rows.map(toMessage);
@@ -356,11 +459,11 @@ export async function peekPendingCommands(deviceId: string): Promise<DeviceComma
 export async function claimDeviceCommand(deviceId: string, commandId: string): Promise<DeviceCommandMessage | null> {
   const now = new Date();
   const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
-  if (!row || row.deviceId !== deviceId || row.status !== "pending" || row.expiresAt <= now) {
+  if (!row || row.deviceId !== deviceId || row.status !== "pending" || row.supersededAt || row.expiresAt <= now) {
     return null;
   }
   const result = await prisma.deviceCommand.updateMany({
-    where: { id: commandId, deviceId, status: "pending", expiresAt: { gt: now } },
+    where: { id: commandId, deviceId, status: "pending", supersededAt: null, expiresAt: { gt: now } },
     data: { status: "delivered", deliveredAt: now, attempts: { increment: 1 } },
   });
   if (result.count === 0) return null;
@@ -388,12 +491,13 @@ export async function claimPendingCommands(
   await prisma.$executeRaw`
     UPDATE "DeviceCommand" SET "status" = 'expired'
     WHERE "deviceId" = ${deviceId} AND "status" = 'pending' AND "expiresAt" <= ${now}`;
+  await scrubExpiredPinHashes(now, deviceId);
   const redeliverCutoff = new Date(now.getTime() - REDELIVER_AFTER_SECONDS * 1000);
   const rows = opts.ackCapable || opts.bonusAckCapable
     ? await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
-        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND (
+        WHERE "deviceId" = ${deviceId} AND "supersededAt" IS NULL AND "expiresAt" > ${now} AND (
           "status" = 'pending'
           OR ((${opts.ackCapable === true} OR "type" = 'bonus_time')
               AND "status" = 'delivered' AND "ackedAt" IS NULL
@@ -403,7 +507,7 @@ export async function claimPendingCommands(
     : await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
-        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
+        WHERE "deviceId" = ${deviceId} AND "supersededAt" IS NULL AND "expiresAt" > ${now} AND "status" = 'pending'
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
   return rows
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -443,21 +547,13 @@ export async function ackDeviceCommand(
   // ADR-0031 claim 6: a `show_reset_code` row holds the plaintext 8-digit code, and the acknowledgement
   // is one of the two moments it must stop existing (the other is expiry, swept by the job). Clearing
   // is unconditional on the outcome and leaves the status/ack fields above untouched.
-  await prisma.deviceCommand.updateMany({ where: { id: commandId, type: "show_reset_code" }, data: { payload: {} } });
+  // #1108: the same rule for a `reset_pin` row's hash, whatever the outcome.
+  await prisma.deviceCommand.updateMany({
+    where: { id: commandId, type: { in: [...DEVICE_ONLY_PAYLOAD_TYPES] } },
+    data: { payload: {} },
+  });
   return prisma.deviceCommand.findUnique({ where: { id: commandId } });
 }
-
-/**
- * Command types whose payload is a credential and which no parent surface may read back.
- *
- * #305 review (Claude): `GET /v1/devices/:id/commands/history` returned the plaintext 8-digit
- * `show_reset_code`, so any family parent — the guardian, or the parent being reset — could read the
- * witness code straight out of the history and the whole step proved nothing. He demonstrated it by
- * passing the witness live with a code a guardian read. The payload is a device credential: the API
- * writes it, the child's phone displays it, and the parent-facing view shows only that the command
- * existed.
- */
-const DEVICE_ONLY_PAYLOAD_TYPES = new Set(["show_reset_code"]);
 
 /** Parent-facing, non-destructive view: newest first, with status so the UI can say delivered/pending/failed. */
 export async function listDeviceCommands(deviceId: string, limit = 20) {
@@ -474,4 +570,27 @@ export async function listDeviceCommands(deviceId: string, limit = 20) {
     payload: DEVICE_ONLY_PAYLOAD_TYPES.has(r.type) ? {} : r.payload,
     status: effectiveCommandStatus(r.status, r.expiresAt, now),
   }));
+}
+
+/**
+ * #1108: one command's receipt, for a parent following it by id. The recent list stops at 100 rows, so a row
+ * missing from it proves nothing. Status and times only: never the payload, whatever the type.
+ */
+export async function commandReceipt(deviceId: string, commandId: string, nowMs: number = Date.now()) {
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  if (!row || row.deviceId !== deviceId) return null;
+  const result = row.result && typeof row.result === "object" && !Array.isArray(row.result)
+    ? (row.result as Record<string, unknown>)
+    : {};
+  return {
+    id: row.id,
+    type: row.type,
+    status: effectiveCommandStatus(row.status, row.expiresAt, nowMs),
+    // The phone's own refusal word, bounded: the app maps the ones it knows and shows a general line otherwise.
+    reason: typeof result.reason === "string" && /^[a-z0-9_]{1,64}$/.test(result.reason) ? result.reason : null,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    ackedAt: row.ackedAt?.toISOString() ?? null,
+    supersededAt: row.supersededAt?.toISOString() ?? null,
+  };
 }
