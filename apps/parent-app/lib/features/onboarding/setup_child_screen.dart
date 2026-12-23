@@ -16,6 +16,7 @@ import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
 import '../children/birth_date_field.dart';
 import '../../core/date_formatting.dart';
+import '../children/consent_step.dart';
 
 /// Wizard step 2: add the child with the consent the API requires. The legacy
 /// form and P-04 both ask for the name and the full date of birth. Existing
@@ -33,8 +34,12 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   String? _birthDateError;
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
+  final _childAgreedFocus = FocusNode();
+  final _childAgreedTileKey = GlobalKey();
   late String _jurisdiction;
   bool _affirmed = false;
+  bool _childAgreed = false;
+  String? _childAgreedError;
   String? _consentError;
   bool _busy = false;
   String? _error;
@@ -49,6 +54,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   void dispose() {
     _name.dispose();
     _consentFocus.dispose();
+    _childAgreedFocus.dispose();
     super.dispose();
   }
 
@@ -88,6 +94,13 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       if (tile != null) Scrollable.ensureVisible(tile);
       return;
     }
+    if (!_childAgreed) {
+      setState(() => _childAgreedError = l10n.childAgreedRequired);
+      _childAgreedFocus.requestFocus();
+      final tile = _childAgreedTileKey.currentContext;
+      if (tile != null) Scrollable.ensureVisible(tile);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -101,7 +114,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
         // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
         // and no method picker can name a check that never ran (#1291).
-        'consent': {'method': 'checkbox_attestation', 'jurisdiction': _jurisdiction},
+        'consent': consentPayload(_jurisdiction),
       });
       final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
@@ -316,6 +329,18 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
               ),
             ),
           ),
+        ChildAgreementCheck(
+          key: _childAgreedTileKey,
+          focusNode: _childAgreedFocus,
+          agreed: _childAgreed,
+          errorText: _childAgreedError,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() {
+                    _childAgreed = value;
+                    if (value) _childAgreedError = null;
+                  }),
+        ),
         const SizedBox(height: AppSpace.md),
         FieldQuestion(
           text: l10n.jurisdictionLabel,

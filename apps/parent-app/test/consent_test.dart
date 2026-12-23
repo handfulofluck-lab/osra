@@ -10,6 +10,7 @@ import 'package:familyshield_parent/features/children/consent_screen.dart';
 import 'package:familyshield_parent/features/children/consent_step.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'consent_boxes.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
@@ -533,6 +534,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
       await tester.pumpAndSettle();
       expect(hinted(), findsNothing);
+      // #1374: the second box, in every country. Mutant: enable the button on the first box alone.
+      final confirm = find.byKey(const ValueKey('consentGrantConfirm'));
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('childAgreed')));
+      await tester.pumpAndSettle();
       expect(
           find.text(
               'Before you add a child, we need to confirm that you are their parent or guardian.'),
@@ -553,7 +559,7 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU', 'childAgreed': true});
       expect(stateLabel(tester), 'Active');
       expect(find.textContaining('Consent recorded'), findsOneWidget);
       // #448 review item 3: the overview carries the child's consent record id, so a grant must
@@ -647,7 +653,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tickConsentBoxes(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
       await flushFakeHttp(tester);
@@ -655,7 +661,7 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU', 'childAgreed': true});
       expect(stateLabel(tester), 'Active');
     });
 
@@ -669,7 +675,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('consentGrantButton')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tickConsentBoxes(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
       await flushFakeHttp(tester);

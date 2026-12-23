@@ -858,6 +858,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.';
 
   @override
+  String get childAgreedConfirm =>
+      'J’ai expliqué OSRA à cet enfant et il a donné son accord.';
+
+  @override
+  String get childAgreedRequired =>
+      'Cochez la case pour confirmer que vous avez expliqué OSRA à cet enfant et qu’il a donné son accord.';
+
+  @override
   String get editBirthDateTitle => 'Corriger la date de naissance';
 
   @override

@@ -987,6 +987,9 @@ model ConsentRecord {
   /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
   /// records made before this column existed.
   ageGroup          String?
+  /// Legal pack Schedule 3.2: when the parent confirmed that they explained OSRA to the child and that the child
+  /// agreed. It is the parent's statement, not the child's own. Null on records made before OSRA asked.
+  childAgreementConfirmedAt DateTime?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 

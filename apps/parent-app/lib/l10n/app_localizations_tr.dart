@@ -848,6 +848,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
 
   @override
+  String get childAgreedConfirm =>
+      'OSRA\'yı bu çocuğa anlattım ve çocuk kabul etti.';
+
+  @override
+  String get childAgreedRequired =>
+      'OSRA\'yı bu çocuğa anlattığınızı ve çocuğun kabul ettiğini onaylamak için kutuyu işaretleyin.';
+
+  @override
   String get editBirthDateTitle => 'Doğum tarihini düzelt';
 
   @override

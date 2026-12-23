@@ -469,11 +469,12 @@ class _GrantDialog extends ConsumerStatefulWidget {
 
 class _GrantDialogState extends ConsumerState<_GrantDialog> {
   bool _affirmed = false;
+  bool _childAgreed = false;
   bool _busy = false;
   String? _error;
 
   Future<void> _submit() async {
-    if (!_affirmed) return;
+    if (!_affirmed || !_childAgreed) return;
     final l10n = context.l10n;
     setState(() {
       _busy = true;
@@ -484,7 +485,7 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
             '/v1/family/children/${widget.childId}/consent',
             // No region choice: the route refuses any other jurisdiction
             // (`428 consent_jurisdiction_mismatch`), so the family's is sent.
-            data: {'method': kConsentDeclarationMethod, 'jurisdiction': widget.jurisdiction},
+            data: consentPayload(widget.jurisdiction),
           );
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
@@ -521,6 +522,8 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
           GuardianDeclaration(
             affirmed: _affirmed,
             onChanged: _busy ? null : (v) => setState(() => _affirmed = v),
+            childAgreed: _childAgreed,
+            onChildAgreed: _busy ? null : (v) => setState(() => _childAgreed = v),
             // The add-child notice says "before you add a child", which is false on this screen: the
             // child exists and already has a record.
             notice: l10n.consentRegrantNotice,
@@ -547,13 +550,13 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.cancel),
         ),
-        // #1291: nothing is recorded until the parent has ticked the declaration. While the button is
-        // off, a screen reader is told why (`p04GuardianRequired`); nothing extra is drawn.
+        // #1291: nothing is recorded until the parent has ticked both boxes. While the button is
+        // off, a screen reader is told why; nothing extra is drawn.
         Semantics(
-          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          hint: declarationHint(l10n, affirmed: _affirmed, childAgreed: _childAgreed),
           child: FilledButton(
             key: const ValueKey('consentGrantConfirm'),
-            onPressed: _busy || !_affirmed ? null : _submit,
+            onPressed: _busy || !_affirmed || !_childAgreed ? null : _submit,
             child: Text(_busy
                 ? l10n.consentGrantBusy
                 : widget.renewal

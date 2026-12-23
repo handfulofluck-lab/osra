@@ -18,6 +18,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
+import 'consent_boxes.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -255,7 +256,7 @@ void main() {
       expect(find.text('Parental consent'), findsOneWidget);
 
       // #1291: the parent ticks the declaration before Continue does anything.
-      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tickConsentBoxes(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -276,6 +277,7 @@ void main() {
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
       expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
+      expect((posts.single.body['consent'] as Map)['childAgreed'], isTrue);
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));

@@ -90,7 +90,7 @@ describe("new-child default persistence to first scan (#1142 review)", () => {
         payload: {
           displayName: "Persisted Child",
           birthDate: "2014-06-15",
-          consent: { method: "sms_plus", jurisdiction: "US" },
+          consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true },
         },
       });
       expect(created.statusCode).toBe(201);

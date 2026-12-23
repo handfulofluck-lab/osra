@@ -844,6 +844,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tick the box to confirm you\'re this child\'s parent or guardian.';
 
   @override
+  String get childAgreedConfirm =>
+      'I have explained OSRA to this child, and the child agreed.';
+
+  @override
+  String get childAgreedRequired =>
+      'Tick the box to confirm you explained OSRA to this child and the child agreed.';
+
+  @override
   String get editBirthDateTitle => 'Correct date of birth';
 
   @override

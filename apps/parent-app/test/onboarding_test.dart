@@ -25,6 +25,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
+import 'consent_boxes.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'social_app_fixtures.dart';
@@ -583,8 +584,7 @@ void main() {
         find.byKey(const ValueKey('onboardingChildName')), 'Alex');
     await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
     // F2 (#1305): the guardian checkbox is the attestation; the wizard cannot post without it.
-    await tester.ensureVisible(find.byType(CheckboxListTile).first);
-    await tester.tap(find.byType(CheckboxListTile).first);
+    await tickConsentBoxes(tester);
     await tester.pumpAndSettle();
     final add = find.byKey(const ValueKey('onboardingAddChild'));
     // #874: the question now sits above each dropdown and wraps, so on a 320 px screen the button is
@@ -961,8 +961,7 @@ void main() {
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
       await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
-      await tester.ensureVisible(find.byType(CheckboxListTile).first);
-      await tester.tap(find.byType(CheckboxListTile).first);
+      await tickConsentBoxes(tester);
       await tester.pumpAndSettle();
       final add = find.byKey(const ValueKey('onboardingAddChild'));
       // #874: the question now sits above each dropdown and wraps, so on a 320 px screen the button is
@@ -1037,12 +1036,21 @@ void main() {
 
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(sent, isNull, reason: 'nor without the parent saying the child agreed (#1374)');
+      expect(find.byKey(const ValueKey('childAgreedError')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('childAgreed')));
+      await tester.tap(find.byKey(const ValueKey('childAgreed')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(add);
       await tester.tap(add);
       await flush(tester);
 
       expect(sent, isNotNull);
       expect(sent!['consent'],
-          {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+          {'method': 'checkbox_attestation', 'jurisdiction': 'US', 'childAgreed': true},
           reason: 'the attestation is the checkbox itself (#1291)');
       await flush(tester);
     });

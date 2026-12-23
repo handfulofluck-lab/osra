@@ -850,6 +850,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Centang kotak untuk mengonfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
+  String get childAgreedConfirm =>
+      'Saya sudah menjelaskan OSRA kepada anak ini, dan anak ini setuju.';
+
+  @override
+  String get childAgreedRequired =>
+      'Centang kotak untuk mengonfirmasi bahwa Anda sudah menjelaskan OSRA kepada anak ini dan anak ini setuju.';
+
+  @override
   String get editBirthDateTitle => 'Perbaiki tanggal lahir';
 
   @override

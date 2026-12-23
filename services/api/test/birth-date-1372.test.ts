@@ -42,7 +42,7 @@ describe("adding a child needs the full date of birth (#1372)", () => {
     const region = (family as { region: string }).region;
     const res = await app.inject({
       method: "POST", url: "/v1/family/children", headers: authHeader(app),
-      payload: { displayName: "Sam", consent: { method: "checkbox_attestation", jurisdiction: region }, ...child },
+      payload: { displayName: "Sam", consent: { method: "checkbox_attestation", jurisdiction: region, childAgreed: true }, ...child },
     });
     await app.close();
     return res.statusCode;
@@ -98,7 +98,7 @@ describe("adding a child needs the full date of birth (#1372)", () => {
     prismaMock.device.findMany.mockResolvedValue([]);
     const res = await app.inject({
       method: "POST", url: "/v1/family/children/child-1/consent", headers: authHeader(app),
-      payload: { method: "checkbox_attestation", jurisdiction: "OTHER" },
+      payload: { method: "checkbox_attestation", jurisdiction: "OTHER", childAgreed: true },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create.mock.calls[0][0]).toMatchObject({ data: { ageGroup: "13_to_17" } });

@@ -1500,6 +1500,18 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
+  /// No description provided for @childAgreedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'I have explained OSRA to this child, and the child agreed.'**
+  String get childAgreedConfirm;
+
+  /// No description provided for @childAgreedRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box to confirm you explained OSRA to this child and the child agreed.'**
+  String get childAgreedRequired;
+
   /// No description provided for @editBirthDateTitle.
   ///
   /// In en, this message translates to:

@@ -122,3 +122,11 @@ still shows the consent its parent gave. The full date of birth is stored since 
 both limits apply on the birthday itself, in the family's time zone. Without a usable zone each limit uses the day,
 anywhere on Earth, that keeps the child safe. A child stored before then without a date stays closed until a parent
 enters it. The consent record keeps only the age group on the day of consent.
+
+## Amendment 2026-12-23 (#1374): the parent also confirms the child's agreement
+
+In every country a new consent record needs a second confirmation: the parent explained OSRA to the child and the child
+agreed (legal pack, Schedule 3.2). Karim chose this because the parent usually sets up the child's phone, so a tap on
+that phone proves nothing about the child. The server refuses consent without it (400) and stores the time in
+`ConsentRecord.childAgreementConfirmedAt`. Older records keep an empty value and stay valid: nobody confirmed it then,
+and it is never filled in later.

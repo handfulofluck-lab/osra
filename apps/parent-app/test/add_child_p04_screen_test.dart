@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'consent_boxes.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -66,6 +67,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // #1374, every country. Mutant: send without checking the second box and a child who was never asked is recorded.
+  testWidgets('without the child agreement nothing is posted and the error says why', (tester) async {
+    final api = FakeApiClient(standardRoutes());
+    await pumpForm(tester, api);
+    await fillValid(tester);
+    await tester.ensureVisible(find.byType(CheckboxListTile).first);
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await submit(tester);
+    expect(posts(api), isEmpty);
+    expect(find.text(en.childAgreedRequired), findsOneWidget);
+    expect(find.byKey(const ValueKey('p04ConsentError')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('childAgreed')));
+    await tester.tap(find.byKey(const ValueKey('childAgreed')));
+    await tester.pumpAndSettle();
+    expect(find.text(en.childAgreedRequired), findsNothing);
+  });
+
   testWidgets(
       'unticked guardian affirmation posts nothing and has no jurisdiction picker',
       (tester) async {
@@ -86,8 +104,7 @@ void main() {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
     await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
-    await tester.ensureVisible(find.byType(CheckboxListTile));
-    await tester.tap(find.byType(CheckboxListTile));
+    await tickConsentBoxes(tester);
     expect(find.text(en.birthDateRequired), findsNothing);
     await submit(tester);
     expect(posts(api), isEmpty);
@@ -175,8 +192,7 @@ void main() {
       await pumpForm(tester, api, locale: locale);
       await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
       await pickBirthDate(tester, birthDate, day);
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.tap(find.byType(CheckboxListTile));
+      await tickConsentBoxes(tester);
       await submit(tester);
       expect((posts(api).single.body as Map)['birthDate'], sent);
     }
@@ -196,8 +212,7 @@ void main() {
     await pumpForm(tester, api,
         region: 'EU', onCreated: (id) => createdId = id);
     await fillValid(tester);
-    await tester.ensureVisible(find.byType(CheckboxListTile));
-    await tester.tap(find.byType(CheckboxListTile));
+    await tickConsentBoxes(tester);
     await submit(tester);
 
     expect(createdId, 'child-new');
@@ -207,7 +222,7 @@ void main() {
       'birthDate': '2014-06-15',
       // F2 (#1305): adding a child attests by guardian checkbox only; the verification methods
       // belong to the re-grant dialog, not to this screen.
-      'consent': {'method': 'checkbox_attestation', 'jurisdiction': 'EU'},
+      'consent': {'method': 'checkbox_attestation', 'jurisdiction': 'EU', 'childAgreed': true},
     });
   });
 
@@ -241,8 +256,7 @@ void main() {
     await tester.tap(find.text('DASHBOARD'));
     await tester.pumpAndSettle();
     await fillValid(tester);
-    await tester.ensureVisible(find.byType(CheckboxListTile));
-    await tester.tap(find.byType(CheckboxListTile));
+    await tickConsentBoxes(tester);
     await submit(tester);
 
     // The routine step comes first, and pairing is not shown yet.
@@ -287,7 +301,7 @@ void main() {
           ?.text,
       'Alex',
     );
-    expect(find.byType(CheckboxListTile), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
   });
 
   testWidgets(

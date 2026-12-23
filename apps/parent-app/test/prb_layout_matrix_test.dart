@@ -774,6 +774,13 @@ void main() {
           await tester.pumpAndSettle();
         }
         expectTextNotClipped(tester, label, reason: 'guardian checkbox label (#1318 review)');
+        final agreed = find.text(l10n.childAgreedConfirm);
+        if (agreed.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(agreed, 200,
+              scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).first);
+          await tester.pumpAndSettle();
+        }
+        expectTextNotClipped(tester, agreed, reason: 'child agreement label (#1374)');
       });
 
       testWidgets('PairingQrScreen onboardingPairDone [${_caseLabel(matrix)}]', (tester) async {

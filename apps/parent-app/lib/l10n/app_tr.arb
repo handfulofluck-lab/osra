@@ -230,6 +230,8 @@
   "p04WhatWeCollect": "Neleri topluyoruz",
   "p04GuardianConfirm": "Bu çocuğun ebeveyni veya yasal velisiyim.",
   "p04GuardianRequired": "Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.",
+  "childAgreedConfirm": "OSRA'yı bu çocuğa anlattım ve çocuk kabul etti.",
+  "childAgreedRequired": "OSRA'yı bu çocuğa anlattığınızı ve çocuğun kabul ettiğini onaylamak için kutuyu işaretleyin.",
   "editBirthDateTitle": "Doğum tarihini düzelt",
   "editBirthDateNote": "OSRA'nın yaş kuralları bu tarihi kullanır; değişiklik bazı özellikleri açabilir veya kapatabilir. OSRA bu değişikliğin kaydını tutar.",
   "editBirthDateLocked": "Bu doğum tarihi buradan değiştirilemez. Yardım için {email} adresine yazın.",

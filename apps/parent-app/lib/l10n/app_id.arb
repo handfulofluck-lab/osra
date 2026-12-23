@@ -230,6 +230,8 @@
   "p04WhatWeCollect": "Data yang kami kumpulkan",
   "p04GuardianConfirm": "Saya adalah orang tua atau wali sah dari anak ini.",
   "p04GuardianRequired": "Centang kotak untuk mengonfirmasi bahwa Anda adalah orang tua atau wali anak ini.",
+  "childAgreedConfirm": "Saya sudah menjelaskan OSRA kepada anak ini, dan anak ini setuju.",
+  "childAgreedRequired": "Centang kotak untuk mengonfirmasi bahwa Anda sudah menjelaskan OSRA kepada anak ini dan anak ini setuju.",
   "editBirthDateTitle": "Perbaiki tanggal lahir",
   "editBirthDateNote": "Aturan usia OSRA memakai tanggal ini, jadi perubahan dapat menyalakan atau mematikan fitur. OSRA menyimpan catatan perubahan ini.",
   "editBirthDateLocked": "Tanggal lahir ini tidak dapat diubah di sini. Tulis ke {email} untuk bantuan.",

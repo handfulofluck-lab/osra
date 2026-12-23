@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'birth_date_field.dart';
+import 'consent_step.dart';
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
@@ -91,10 +92,11 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   final _nameFocus = FocusNode();
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
-  /// F2 (#1305): the add-child flow attests by guardian checkbox only; the server accepts
-  /// `checkbox_attestation` alongside the verification methods the re-grant dialog still offers.
-  static const String _method = 'checkbox_attestation';
+  final _childAgreedFocus = FocusNode();
+  final _childAgreedTileKey = GlobalKey();
   bool _affirmed = false;
+  bool _childAgreed = false;
+  String? _childAgreedError;
   bool _busy = false;
   String? _nameError;
   String? _birthDateError;
@@ -112,6 +114,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     _name.dispose();
     _nameFocus.dispose();
     _consentFocus.dispose();
+    _childAgreedFocus.dispose();
     super.dispose();
   }
 
@@ -157,12 +160,19 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
       _nameError = name.isEmpty ? l10n.onboardingChildNameRequired : null;
       _birthDateError = _birthDate == null ? l10n.birthDateRequired : null;
       _consentError = _affirmed ? null : l10n.p04GuardianRequired;
+      _childAgreedError = _childAgreed ? null : l10n.childAgreedRequired;
       _submitError = null;
     });
     if (_nameError != null || _birthDateError != null) return;
     if (!_affirmed) {
       _consentFocus.requestFocus();
       final tile = _consentTileKey.currentContext;
+      if (tile != null) Scrollable.ensureVisible(tile);
+      return;
+    }
+    if (!_childAgreed) {
+      _childAgreedFocus.requestFocus();
+      final tile = _childAgreedTileKey.currentContext;
       if (tile != null) Scrollable.ensureVisible(tile);
       return;
     }
@@ -173,7 +183,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         data: {
           'displayName': name,
           'birthDate': dayKey(_birthDate!),
-          'consent': {'method': _method, 'jurisdiction': widget.jurisdiction},
+          'consent': consentPayload(widget.jurisdiction),
         },
       );
       final data = res.data is Map
@@ -262,6 +272,18 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
               ),
             ),
           ),
+        ChildAgreementCheck(
+          key: _childAgreedTileKey,
+          focusNode: _childAgreedFocus,
+          agreed: _childAgreed,
+          errorText: _childAgreedError,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() {
+                    _childAgreed = value;
+                    if (value) _childAgreedError = null;
+                  }),
+        ),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton(
