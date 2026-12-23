@@ -41,6 +41,11 @@ afterEach(() => {
   resetAiStatusForTests();
 });
 
+it("passes on the engine's own identity refusal", async () => {
+  engine.mockImplementation(async () => Response.json({ reason: "identity_mismatch", route: "en" }, { status: 503 }));
+  expect((await ask()).status).toEqual({ aiStatus: "degraded", reason: "identity_mismatch", route: "en" });
+});
+
 describe("engine identity", () => {
   it("accepts the pinned model and reads its own flags, not a 0.5 cut-off", async () => {
     const result = await ask();
@@ -65,17 +70,28 @@ describe("engine identity", () => {
     expect(result.status).toMatchObject({ aiStatus: "degraded", reason });
   });
 
-  it("accepts the previous and next release during an update, and nothing when the list is broken", async () => {
+  it("accepts the previous and next release during an update, on both paths", async () => {
     vi.stubEnv("OSRA_AI_ACCEPTED_CONFIG_SHA256", `${"d".repeat(64)},${CONFIG}`);
     expect((await ask()).status.aiStatus).toBe("inferred");
-    for (const broken of ["", "not-a-digest"]) {
-      vi.stubEnv("OSRA_AI_ACCEPTED_CONFIG_SHA256", broken);
-      expect((await ask()).status).toMatchObject({ aiStatus: "degraded", reason: "identity_mismatch" });
+    expect((await content()).status.aiStatus).toBe("inferred");
+  });
+
+  // The engine answers with the first, valid digest each time (Codex on #1985).
+  it.each([
+    ["empty", ""],
+    ["not a digest", "not-a-digest"],
+    ["a valid digest and a broken one", `${CONFIG},broken`],
+    ["a trailing comma", `${CONFIG},`],
+    ["three digests", [CONFIG, "d".repeat(64), "e".repeat(64)].join(",")],
+    ["a space", `${CONFIG}, ${"d".repeat(64)}`],
+  ])("accepts nothing on either path when the list is broken: %s", async (_name, broken) => {
+    vi.stubEnv("OSRA_AI_ACCEPTED_CONFIG_SHA256", broken);
+    for (const result of [await ask(), await content()]) {
+      expect(result.verdict).toBeNull();
+      expect(result.status).toMatchObject({ aiStatus: "degraded", reason: "identity_mismatch" });
     }
   });
-});
 
-describe("failures and skipped calls", () => {
   it.each([
     [{ reason: "timeout", route: "fr" }, { aiStatus: "degraded", reason: "timeout", route: "fr" }],
     [{ reason: "inference_error", route: "en" }, { aiStatus: "degraded", reason: "inference_error", route: "en" }],
@@ -144,5 +160,12 @@ describe("recovery", () => {
     expect(recovered()).toHaveLength(0);
     noteAiStatus(log, "social", ok("fr"));
     expect(recovered()).toHaveLength(1);
+  });
+
+  it("never logs an unchecked engine's own words", () => {
+    noteAiStatus(log, "social", bad("en"));
+    noteAiStatus(log, "social", { aiStatus: "inferred", route: "en", modelVersion: TEXT, servingConfigSha256: TEXT });
+    expect(recovered()).toHaveLength(1);
+    expect(recovered()[0][0]).toMatchObject({ modelVersion: null, servingConfigSha256: null });
   });
 });

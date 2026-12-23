@@ -41,6 +41,8 @@ type Log = { warn: (fields: object, msg: string) => void; info: (fields: object,
 
 const AI_TIMEOUT_MS = 5000;
 const SHA256 = /^[0-9a-f]{64}$/;
+// The same grammar as the deployment check (`check-production-taskdef.mjs`): one digest, or two during an update.
+const ACCEPTED_CONFIGS = /^[0-9a-f]{64}(,[0-9a-f]{64})?$/;
 const OWN_MODEL = /^osra-own-[a-z0-9]+@[0-9a-f]{64}$/;
 const LANGUAGES = new Set(["en", "ar", "fr", "id", "ms", "tr", "ur"]);
 
@@ -60,8 +62,8 @@ const route = (value: unknown): string | null => typeof value === "string" && LA
 function acceptedConfigs(): Set<string> | null {
   const raw = process.env.OSRA_AI_ACCEPTED_CONFIG_SHA256;
   if (raw === undefined) return null;
-  // A malformed entry accepts nothing. It never turns the check off.
-  return new Set(raw.split(",").map((sha) => sha.trim()).filter((sha) => SHA256.test(sha)));
+  // A list that is wrong anywhere accepts nothing. It never turns the check off.
+  return new Set(ACCEPTED_CONFIGS.test(raw) ? raw.split(",") : []);
 }
 
 function harmfulScores(data: Record<string, unknown>): Array<[string, number]> {
@@ -133,7 +135,7 @@ function refusal(data: Record<string, unknown>): EngineResult {
   if (data.reason === "language_not_determined") {
     return { verdict: null, attempted: true, status: { aiStatus: "skipped", reason: "language_not_determined" } };
   }
-  const reason = data.reason === "timeout" || data.reason === "inference_error" ? data.reason : "unavailable";
+  const reason = data.reason === "timeout" || data.reason === "inference_error" || data.reason === "identity_mismatch" ? data.reason : "unavailable";
   return degraded(reason, true, route(data.route));
 }
 
@@ -216,8 +218,11 @@ export function noteAiStatus(log: Log | undefined, path: AiPath, status: AiStatu
   }
   const cleared = ["*", ...(status.route ? [status.route] : [])].filter((key) => degradedRoutes.delete(`${path}:${key}`));
   if (cleared.length > 0) {
-    log?.info({ aiRecovered: true, aiPath: path, route: status.route, modelVersion: status.modelVersion,
-      servingConfigSha256: status.servingConfigSha256 }, AI_RECOVERED_LOG_MSG);
+    // Without an accepted list (development) the engine's answer is not checked, so only a real identity is logged.
+    const { modelVersion, servingConfigSha256 } = status;
+    log?.info({ aiRecovered: true, aiPath: path, route: status.route,
+      modelVersion: OWN_MODEL.test(modelVersion ?? "") ? modelVersion : null,
+      servingConfigSha256: SHA256.test(servingConfigSha256 ?? "") ? servingConfigSha256 : null }, AI_RECOVERED_LOG_MSG);
   }
 }
 
