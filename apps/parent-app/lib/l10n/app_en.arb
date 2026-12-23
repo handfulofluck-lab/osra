@@ -2051,6 +2051,18 @@
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
   "grantNotificationListener": "Notification access",
+  "grantNotifications": "OSRA Kids notifications",
+  "@grantNotifications": {
+    "description": "The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications."
+  },
+  "phoneSetupOffSince": "Off since {time}",
+  "@phoneSetupOffSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "grantFullScreenIntent": "Full-screen alerts",
   "grantMiuiPopup": "Background pop-up windows",
   "grantFamilyControls": "Screen Time (Family Controls)",
@@ -4180,6 +4192,8 @@
   },
   "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
   "aboutDeviceAppKids": "OSRA Kids",
+  "alertTitleNotificationsOff": "OSRA Kids notifications are off",
+  "alertBodyNotificationsOff": "OSRA Kids must show a notice on this phone while it is working, and its notifications are off. On the phone, open OSRA Kids and turn them on.",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
   "changePasswordMenu": "Change password",

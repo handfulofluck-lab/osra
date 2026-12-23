@@ -5952,6 +5952,18 @@ abstract class AppLocalizations {
   /// **'Notification access'**
   String get grantNotificationListener;
 
+  /// The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications'**
+  String get grantNotifications;
+
+  /// No description provided for @phoneSetupOffSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Off since {time}'**
+  String phoneSetupOffSince(String time);
+
   /// No description provided for @grantFullScreenIntent.
   ///
   /// In en, this message translates to:
@@ -9637,6 +9649,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
+
+  /// No description provided for @alertTitleNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications are off'**
+  String get alertTitleNotificationsOff;
+
+  /// No description provided for @alertBodyNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids must show a notice on this phone while it is working, and its notifications are off. On the phone, open OSRA Kids and turn them on.'**
+  String get alertBodyNotificationsOff;
 
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///

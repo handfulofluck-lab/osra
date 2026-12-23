@@ -430,6 +430,9 @@ class DeviceSetup {
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
+  /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
+  final DateTime? notificationsOffSince;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -440,9 +443,12 @@ class DeviceSetup {
     this.groups,
     this.updateStale = false,
     this.pendingUpdate,
+    this.notificationsOffSince,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
+        notificationsOffSince:
+            DateTime.tryParse(_str(json['notificationsOffSince'])),
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',

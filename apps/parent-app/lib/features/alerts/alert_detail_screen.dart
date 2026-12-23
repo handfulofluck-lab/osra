@@ -245,6 +245,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'battery_exemption_lost':
       return l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyNotificationsOff':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'notifications_off':
+      return l10n.alertBodyNotificationsOff;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');

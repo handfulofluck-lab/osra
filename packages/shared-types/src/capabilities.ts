@@ -244,4 +244,6 @@ export interface DeviceSetup {
   groups: AppGroupReport[] | null;
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
+  /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
+  notificationsOffSince?: string;
 }

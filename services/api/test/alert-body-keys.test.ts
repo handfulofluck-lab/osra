@@ -315,6 +315,7 @@ describe("alert localization defaults (#1148)", () => {
     ["tamper", { type: "location_restored" }, "alertBodyLocationRestored"],
     ["tamper", { type: "accessibility_restored" }, "alertBodyAccessibilityRestored"],
     ["tamper", { type: "battery_exemption_lost" }, "alertBodyBatteryExemptionLost"],
+    ["tamper", { type: "notifications_off" }, "alertBodyNotificationsOff"],
     ["vpn_detected", {}, "alertBodyVpnDetected"],
     ["install_request", {}, "alertBodyInstallNoName"],
     ["app_first_used", {}, "alertBodyAppFirstUsedNoName"],

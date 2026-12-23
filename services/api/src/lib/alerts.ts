@@ -100,6 +100,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyVpnDetected: [],
   alertBodyAccessibilityRestored: [],
   alertBodyBatteryExemptionLost: [],
+  alertBodyNotificationsOff: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
@@ -141,6 +142,7 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
     const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
     if (type === "accessibility_restored") return { bodyKey: "alertBodyAccessibilityRestored", params: {} };
     if (type === "battery_exemption_lost") return { bodyKey: "alertBodyBatteryExemptionLost", params: {} };
+    if (type === "notifications_off") return { bodyKey: "alertBodyNotificationsOff", params: {} };
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
