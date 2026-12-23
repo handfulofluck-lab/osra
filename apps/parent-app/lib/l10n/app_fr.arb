@@ -1851,7 +1851,7 @@
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
   "alertTitleDataCleared": "Les données d’OSRA Kids ont été effacées sur un téléphone",
-  "alertTitleAppUninstalled": "OSRA Kids a été désinstallé",
+  "alertTitleAppUninstalled": "OSRA Kids a peut-être été supprimé",
   "alertTitleProtectionRemovedForUninstall": "Protection OSRA désactivée",
   "alertTitleVpnDetected": "VPN détecté",
   "alertTitleInstallRequest": "Demande d’installation d’application",
@@ -2440,7 +2440,7 @@
       }
     }
   },
-  "alertBodyAppUninstalled": "OSRA Kids a été désinstallé de l’appareil {model} de {childName}.",
+  "alertBodyAppUninstalled": "Vérifiez OSRA Kids sur l’appareil {model} de {childName}. La protection s’est peut-être arrêtée. Ouvrez l’application sur cet appareil pour vous en assurer.",
   "alertBodyProtectionRemovedForUninstall": "Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
