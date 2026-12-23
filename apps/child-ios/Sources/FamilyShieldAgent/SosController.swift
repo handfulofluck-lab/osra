@@ -200,15 +200,25 @@ public final class SosController: ObservableObject {
         if phase == .delivered, let deliveredAt, environment.now().timeIntervalSince(deliveredAt) > 60 * 60 {
             phase = .idle // an hour-old "Alert sent" must not read as an answer to a new emergency
         }
+        endOldFailure()
         speakAboutSaved()
         keepTrying(immediately: true)
+    }
+
+    /// A day-old failure ends, on the screen and on the phone. A failure without a saved time (unpaired) stays.
+    private func endOldFailure() {
+        guard let failedAt = SosPendingStore.failedAt,
+              !SosDeliveryPolicy.shouldKeepTrying(age: abs(environment.now().timeIntervalSince(failedAt))) else { return }
+        SosPendingStore.failedAt = nil
+        guard phase == .failed else { return }
+        failedRecord = nil
+        phase = .idle
     }
 
     /// After a relaunch the screen has nothing of its own to say yet: then the last press speaks, failed or waiting.
     private func speakAboutSaved() {
         guard phase == .idle else { return }
-        if let failedAt = SosPendingStore.failedAt,
-           SosDeliveryPolicy.shouldKeepTrying(age: abs(environment.now().timeIntervalSince(failedAt))) {
+        if SosPendingStore.failedAt != nil {
             phase = .failed
         } else if let newest = records.max(by: { $0.pressedAt < $1.pressedAt }) {
             currentKey = newest.dedupeKey
@@ -336,6 +346,7 @@ public final class SosController: ObservableObject {
     /// upload that waited for a connection is often too old by the time it is sent.
     func backgroundFinished(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) async {
         if records.isEmpty { records = SosPendingStore.load() }
+        endOldFailure()
         speakAboutSaved() // iOS may have started the app only for this answer, and the child must see it later
         if outcome == .retry { await attempt(key) } else { settle(key, outcome) }
     }

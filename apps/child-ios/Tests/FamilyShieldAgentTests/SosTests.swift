@@ -534,11 +534,24 @@ final class SosTests: XCTestCase {
         XCTAssertNotEqual(sos.records.first?.dedupeKey, older)
     }
 
+    /// Mutant: look at the age only after a relaunch -> an app that stays open shows the old failure for ever.
+    func testAFailureEndsAfterADayAlsoInTheSameController() {
+        SosPendingStore.failedAt = now
+        let sos = makeController()
+        sos.resume()
+        XCTAssertEqual(sos.phase, .failed)
+        now += 25 * 60 * 60
+        sos.resume()
+        XCTAssertEqual(sos.phase, .idle)
+        XCTAssertNil(SosPendingStore.failedAt)
+    }
+
     func testAnOldFailureAndAnUnpairedPhoneSayNothing() {
         SosPendingStore.failedAt = now.addingTimeInterval(-25 * 60 * 60)
         let old = makeController()
         old.resume()
         XCTAssertEqual(old.phase, .idle)
+        XCTAssertNil(SosPendingStore.failedAt, "the time is not kept either")
         SosPendingStore.failedAt = now
         AgentIdentityStore.clear()
         XCTAssertNil(SosPendingStore.failedAt)
