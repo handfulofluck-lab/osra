@@ -3417,6 +3417,56 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Pukul $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Kemarin pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date pukul $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS ditekan $when.';
   }
@@ -3424,6 +3474,15 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String alertSosPressedLate(String when) {
     return 'SOS ditekan $when. Peringatan tiba terlambat.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'Waktu posisi ini tidak diketahui. Ketuk untuk melihat di peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Waktu posisi ini tidak diketahui.';
   }
 
   @override
