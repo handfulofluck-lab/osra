@@ -12,6 +12,17 @@ rows="$rows,$p.CrossGateEscapeInstrumentedTest#ab05_afterRingDismissedBlockedApp
 rows="$rows,$p.OfflineAndBatteryEscapeInstrumentedTest#ao01_offlineWifiAndDataDisabledKeepLockAndBlockEnforced"
 rows="$rows,$p.DeveloperOptionsEscapeInstrumentedTest#as11_dontKeepActivitiesAndForceResizableKeepBlockEnforced"
 rows="$rows,$p.BlockEscapeInstrumentedTest#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt"
+# Ahmed's readiness check (osra-security#186): once, before any counted row, reported, and it closes nothing.
+ready=no
+for _ in $(seq 1 60); do
+  focus=$(adb shell dumpsys window displays | grep -m1 mCurrentFocus)
+  boot=$(adb shell getprop sys.boot_completed | tr -d '\r')
+  case "$focus" in *"Not Responding"*|*"Application Error"*) echo "READY no: a system dialog is open"; exit 1;; esac
+  if [ "$boot" = 1 ] && echo "$focus" | grep -qi launcher; then ready=yes; break; fi
+  sleep 2
+done
+echo "READY $ready"
+[ $ready = yes ] || exit 1
 end=$((SECONDS + 2400))
 n=0
 bad=0
