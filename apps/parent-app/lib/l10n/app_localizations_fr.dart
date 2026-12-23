@@ -6805,7 +6805,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get helpRequestReaders =>
-      'Seuls les parents dont le nom a été montré à votre enfant peuvent lire ce message.';
+      'Seuls les parents indiqués à votre enfant peuvent lire ce message.';
 
   @override
   String helpRequestDeletedOn(String date) {
@@ -6828,7 +6828,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get helpRequestGone =>
-      'Ce message n’est plus disponible. Il a été supprimé, repris ou date de plus de 30 jours.';
+      'Ce message n’est plus disponible. Il a été supprimé, retiré ou date de plus de 30 jours.';
 
   @override
   String get helpRequestLoadFailed => 'Impossible de charger le message.';
