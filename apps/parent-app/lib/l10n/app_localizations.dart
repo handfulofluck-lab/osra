@@ -9662,12 +9662,6 @@ abstract class AppLocalizations {
   /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
   String get alertBodyNotificationsOff;
 
-  /// No description provided for @alertBodyNotificationsOffChecksPaused.
-  ///
-  /// In en, this message translates to:
-  /// **'Until then, chat and search checks are paused.'**
-  String get alertBodyNotificationsOffChecksPaused;
-
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:

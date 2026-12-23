@@ -4194,7 +4194,6 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids notifications are off",
   "alertBodyNotificationsOff": "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
-  "alertBodyNotificationsOffChecksPaused": "Until then, chat and search checks are paused.",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
   "changePasswordMenu": "Change password",

@@ -1223,6 +1223,8 @@
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
+  "grantNotifications": "إشعارات تطبيق أسرة للأطفال",
+  "phoneSetupOffSince": "متوقفة منذ {time}",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantMiuiPopup": "النوافذ المنبثقة في الخلفية",
@@ -2264,6 +2266,8 @@
       }
     }
   },
+  "alertTitleNotificationsOff": "إشعارات تطبيق أسرة للأطفال متوقفة",
+  "alertBodyNotificationsOff": "لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.",
   "alertTitleBatteryExemptionLost": "إعداد البطارية يحتاج إلى متابعة",
   "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
   "changePasswordMenu": "تغيير كلمة المرور",

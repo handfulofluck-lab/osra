@@ -6172,10 +6172,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
-  String get alertBodyNotificationsOffChecksPaused =>
-      'D’ici là, la vérification des discussions et des recherches est mise en pause.';
-
-  @override
   String get alertTitleBatteryExemptionLost =>
       'Paramètre de batterie à vérifier';
 

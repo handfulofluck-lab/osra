@@ -6067,10 +6067,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
 
   @override
-  String get alertBodyNotificationsOffChecksPaused =>
-      'Until then, chat and search checks are paused.';
-
-  @override
   String get alertTitleBatteryExemptionLost =>
       'Battery setting needs attention';
 
