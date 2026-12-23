@@ -57,11 +57,12 @@ function changes(
 /**
  * #2027: an SOS is sent when the parent makes no request, so the language has to be on the row by then. Only
  * the parent app is believed (it sends the language it shows, #1691); a browser's header is not the app's
- * setting. Written only when it changes, and never able to fail the request.
+ * setting. The header is only a hint about the language, never proof of which app is calling. Written only when
+ * it changes, and never able to fail the request.
  */
 async function rememberParentLanguage(req: FastifyRequest): Promise<void> {
   const user = req.user as { role?: string; sub?: string } | undefined;
-  if (user?.role !== "parent" || !user.sub || !(req as unknown as WithClient).client) return;
+  if (user?.role !== "parent" || !user.sub || (req as unknown as WithClient).client?.app !== "parent-app") return;
   const header = req.headers["accept-language"];
   const language = normalizeEmailLocale(primaryLanguageOf(header));
   if (language === "both") return;
