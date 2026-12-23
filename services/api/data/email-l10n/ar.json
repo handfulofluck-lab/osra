@@ -96,6 +96,11 @@
   "phoneChangedBody2": "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
   "childDeletedFallbackChild": "طفلك",
   "childDeletedFallbackActor": "مدير العائلة",
+  "helpRequestSubjectNamed": "{childName} يطلب المساعدة",
+  "helpRequestSubjectGeneric": "طفلك يطلب المساعدة",
+  "helpRequestBody1": "أرسل إليك طفلك رسالة من خلال «اطلب المساعدة» في تطبيق OSRA Kids. هذا ليس نداء استغاثة.",
+  "helpRequestBody2": "حفاظًا على الخصوصية، لا تظهر الرسالة في هذا البريد. يمكنك قراءتها في تطبيق أسرة للوالدين.",
+  "helpRequestCta": "افتح تطبيق أسرة",
   "childDeletedSubject": "تمت إزالة {child} من عائلتك في خدمة أسرة",
   "childDeletedTitle": "تمت إزالة {child}",
   "childDeletedBody": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف."

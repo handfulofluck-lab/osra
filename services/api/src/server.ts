@@ -9,6 +9,7 @@ import { deviceRoutes } from "./routes/devices.js";
 import { rulesRoutes } from "./routes/rules.js";
 import { controlsRoutes } from "./routes/controls.js";
 import { alertsRoutes } from "./routes/alerts.js";
+import { helpRequestRoutes } from "./routes/helpRequests.js";
 import { locationRoutes } from "./routes/location.js";
 import { reportsRoutes } from "./routes/reports.js";
 import { digestRoutes } from "./routes/digests.js";
@@ -174,6 +175,8 @@ await app.register(deviceRoutes, { prefix: "/v1/devices" });
 await app.register(rulesRoutes, { prefix: "/v1/rules" });
 await app.register(controlsRoutes, { prefix: "/v1/controls" });
 await app.register(alertsRoutes, { prefix: "/v1/alerts" });
+// #2031 "Ask for help" (ADR-0081): sending is off until HELP_REQUESTS_ENABLED and its limits are set.
+await app.register(helpRequestRoutes, { prefix: "/v1/help-requests" });
 await app.register(locationRoutes, { prefix: "/v1/location" });
 await app.register(reportsRoutes, { prefix: "/v1/reports" });
 await app.register(digestRoutes, { prefix: "/v1/digests" });
