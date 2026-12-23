@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/features/children/birth_date_field.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -15,7 +17,7 @@ import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
 
-/// #1372 frames for the UI/UX Bureau: the add-child form asking for a date of birth, empty, filled, in error and with the calendar open,
+/// #1372 frames for the UI/UX Bureau: the add-child form asking for a date of birth, empty, filled, in error and with the calendar on its years and on a month,
 /// in EN and AR at 320 px with 200% text. Each row asserts the state it draws.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -54,7 +56,7 @@ void main() {
 
   const field = ValueKey('p04ChildBirthDate');
   for (final locale in [const Locale('en'), const Locale('ar')]) {
-    for (final state in ['empty', 'filled', 'error', 'calendar', 'typing']) {
+    for (final state in ['empty', 'filled', 'error', 'years', 'days']) {
       testWidgets('#1372 frame $state ${locale.languageCode} 320 px 200%', (tester) async {
         final l10n = lookupAppLocalizations(locale);
         await pump(
@@ -79,13 +81,30 @@ void main() {
           case 'error':
             await tester.ensureVisible(find.byKey(const ValueKey('p04Submit')));
             await tester.tap(find.byKey(const ValueKey('p04Submit')));
-          case 'calendar':
+          case 'years':
             await tester.tap(find.byKey(field));
-          case 'typing':
-            await openBirthDateTyping(tester, field);
+          case 'days':
+            // September is the longest month name in English.
+            await openBirthMonth(tester, field, DateTime(2015, 9, 15));
+            await tester.tap(find.descendant(of: find.byType(BirthDateDialog), matching: find.text('15')));
         }
         await tester.pumpAndSettle();
-        expect(find.byType(DatePickerDialog), state == 'calendar' || state == 'typing' ? findsOneWidget : findsNothing);
+        expect(find.byType(BirthDateDialog), state == 'years' || state == 'days' ? findsOneWidget : findsNothing);
+        if (state == 'years' || state == 'days') {
+          // Mutant: allow typing again and the pencil is back. OSRA's own word for Cancel, not Flutter's.
+          expect(find.byIcon(Icons.edit_outlined), findsNothing);
+          expect(find.text(l10n.cancel), findsOneWidget);
+          // Mutant: drop the text size limit and days 10 to 31 lose a digit.
+          for (final text in tester.renderObjectList<RenderParagraph>(
+              find.descendant(of: find.byType(CalendarDatePicker), matching: find.byType(RichText)))) {
+            final words = text.text.toPlainText();
+            expect(text.didExceedMaxLines, isFalse, reason: '"$words" is cut');
+            final whole = TextPainter(text: text.text, textDirection: text.textDirection, textScaler: text.textScaler, maxLines: 1)
+              ..layout();
+            expect(text.size.width, greaterThanOrEqualTo(whole.width - 0.5), reason: '"$words" is cut');
+            whole.dispose();
+          }
+        }
         expect(find.text(l10n.birthDateRequired), state == 'error' ? findsOneWidget : findsNothing);
         expect(tester.takeException(), isNull);
         await maybeCaptureFrame(tester, '1372-birth-date-$state-${locale.languageCode}-320-200.png');

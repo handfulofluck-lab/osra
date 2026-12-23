@@ -2412,7 +2412,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tarikh lahir anak anda disimpan pada pelayan keluarga anda. Ia digunakan untuk perlindungan dan laporan sahaja.';
+      'Nama dan tarikh lahir anak anda disimpan pada pelayan keluarga anda. Nama digunakan untuk perlindungan dan laporan sahaja. Tarikh lahir digunakan hanya untuk menggunakan peraturan umur dan menamatkan perlindungan apabila anak anda menjadi dewasa.';
 
   @override
   String get onboardingExistingChildren =>

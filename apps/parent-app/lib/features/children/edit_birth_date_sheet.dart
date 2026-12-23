@@ -85,7 +85,7 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
           Text(l10n.editBirthDateTitle, style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpace.sm),
           Text(l10n.editBirthDateNote, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.xxl),
           BirthDateField(
             key: const ValueKey('editBirthDateField'),
             value: _date,

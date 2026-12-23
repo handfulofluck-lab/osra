@@ -2582,7 +2582,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدمان فقط للحماية والتقارير.';
+      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
 
   @override
   String get onboardingExistingChildren =>

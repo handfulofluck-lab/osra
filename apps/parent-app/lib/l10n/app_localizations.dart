@@ -4011,7 +4011,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Your child\'s name and date of birth are stored on your family\'s server. They are used only for protection and reports.'**
+  /// **'Your child\'s name and date of birth are stored on your family\'s server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.'**
   String get onboardingChildPrivacy;
 
   /// No description provided for @onboardingExistingChildren.

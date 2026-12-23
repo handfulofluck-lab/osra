@@ -2406,7 +2406,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Yalnızca koruma ve raporlar için kullanılır.';
+      'Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Ad yalnızca koruma ve raporlar için kullanılır. Doğum tarihi yalnızca yaş kurallarını uygulamak ve çocuğunuz yetişkin olduğunda korumayı sona erdirmek için kullanılır.';
 
   @override
   String get onboardingExistingChildren =>

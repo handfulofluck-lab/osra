@@ -645,7 +645,7 @@
   "onboardingChildIntro": "Masukkan nama dan tarikh lahir anak anda. Pilih cara anda memberikan persetujuan ibu bapa — pelayan memerlukan persetujuan sebelum anak boleh ditambah.",
   "onboardingChildNameRequired": "Masukkan nama anak anda.",
   "onboardingAddChildContinue": "Tambah anak dan teruskan",
-  "onboardingChildPrivacy": "Nama dan tarikh lahir anak anda disimpan pada pelayan keluarga anda. Ia digunakan untuk perlindungan dan laporan sahaja.",
+  "onboardingChildPrivacy": "Nama dan tarikh lahir anak anda disimpan pada pelayan keluarga anda. Nama digunakan untuk perlindungan dan laporan sahaja. Tarikh lahir digunakan hanya untuk menggunakan peraturan umur dan menamatkan perlindungan apabila anak anda menjadi dewasa.",
   "onboardingExistingChildren": "Akaun anda sudah mempunyai anak. Teruskan untuk menggandingkan peranti.",
   "onboardingConsentRequired": "Pelayan memerlukan persetujuan ibu bapa untuk anak ini. Semak butiran persetujuan dan cuba lagi.",
   "onboardingOwnerOnly": "Hanya pemilik keluarga boleh menambah anak. Log masuk menggunakan akaun pemilik atau minta pemilik menambah anak ini.",

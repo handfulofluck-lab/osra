@@ -2413,7 +2413,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Data ini hanya digunakan untuk perlindungan dan laporan.';
+      'Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.';
 
   @override
   String get onboardingExistingChildren =>

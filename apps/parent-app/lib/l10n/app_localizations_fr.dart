@@ -2434,7 +2434,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.';
+      'Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.';
 
   @override
   String get onboardingExistingChildren =>

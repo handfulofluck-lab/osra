@@ -1313,7 +1313,7 @@
   "onboardingChildIntro": "Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
   "onboardingChildNameRequired": "Entrez le nom de votre enfant.",
   "onboardingAddChildContinue": "Ajouter l’enfant et continuer",
-  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.",
+  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.",
   "onboardingExistingChildren": "Votre compte comprend déjà des enfants. Continuez pour associer un appareil.",
   "onboardingConsentRequired": "Le consentement parental est nécessaire pour cet enfant. Vérifiez les informations de consentement et réessayez.",
   "onboardingOwnerOnly": "Seul le propriétaire de la famille peut ajouter un enfant. Connectez-vous avec le compte propriétaire ou demandez au propriétaire d’ajouter cet enfant.",

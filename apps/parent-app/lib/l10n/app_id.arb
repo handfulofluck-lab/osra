@@ -645,7 +645,7 @@
   "onboardingChildIntro": "Masukkan nama dan tanggal lahir anak Anda. Pilih cara Anda memberikan persetujuan orang tua — server memerlukan persetujuan sebelum anak dapat ditambahkan.",
   "onboardingChildNameRequired": "Masukkan nama anak Anda.",
   "onboardingAddChildContinue": "Tambah anak dan lanjutkan",
-  "onboardingChildPrivacy": "Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Data ini hanya digunakan untuk perlindungan dan laporan.",
+  "onboardingChildPrivacy": "Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.",
   "onboardingExistingChildren": "Akun Anda sudah memiliki data anak. Lanjutkan untuk memasangkan perangkat.",
   "onboardingConsentRequired": "Server memerlukan persetujuan orang tua untuk anak ini. Periksa detail persetujuan dan coba lagi.",
   "onboardingOwnerOnly": "Hanya pemilik keluarga yang dapat menambahkan anak. Masuk dengan akun pemilik atau minta pemilik menambahkannya.",

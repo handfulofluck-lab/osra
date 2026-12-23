@@ -7,6 +7,7 @@ import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart'
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,27 +97,59 @@ void main() {
     await tester.ensureVisible(find.byKey(birthDate));
     await tester.tap(find.byKey(birthDate));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.text(en.cancel)));
+    await tester.tap(find.descendant(of: find.byType(BirthDateDialog), matching: find.text(en.cancel)));
     await tester.pumpAndSettle();
     await submit(tester);
     expect(posts(api), isEmpty);
   });
 
-  testWidgets('the calendar refuses an adult, a future day and a day that does not exist', (tester) async {
+  testWidgets('the calendar refuses an adult and a future day, and a year alone is not a date', (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
     // Today is 27 November 2026: a child born on 27 November 2008 turns 18 today.
-    for (final typed in ['', '11/27/2008', '11/28/2026', '02/30/2015', '2015', 'not a date']) {
-      await openBirthDateTyping(tester, birthDate);
-      final dialog = find.byType(DatePickerDialog);
-      await tester.enterText(find.descendant(of: dialog, matching: find.byType(TextField)), typed);
-      await tester.tap(find.descendant(of: dialog, matching: find.text('OK')));
+    for (final (month, day) in [(DateTime(2008, 11), '27'), (DateTime(2026, 11), '28'), (DateTime(2015, 11), null)]) {
+      await openBirthMonth(tester, birthDate, month);
+      final dialog = find.byType(BirthDateDialog);
+      if (day != null) await tester.tap(find.descendant(of: dialog, matching: find.text(day)));
       await tester.pumpAndSettle();
-      expect(dialog, findsOneWidget, reason: 'typed "$typed"');
+      // Mutant: allow every day while the years are on screen and the last row has a date nobody chose.
+      final ok = tester.widget<TextButton>(find.ancestor(of: find.text('OK'), matching: find.byType(TextButton)));
+      expect(ok.onPressed, isNull, reason: '$month $day');
       await tester.tap(find.descendant(of: dialog, matching: find.text(en.cancel)));
       await tester.pumpAndSettle();
+      expect(tester.widget<BirthDateField>(find.byKey(birthDate)).value, isNull, reason: '$month $day');
     }
-    expect(tester.widget<BirthDateField>(find.byKey(birthDate)).value, isNull);
+  });
+
+  testWidgets('a new year keeps the day and month already chosen', (tester) async {
+    await pumpForm(tester, FakeApiClient(standardRoutes()));
+    await pickBirthDate(tester, birthDate, DateTime(2014, 6, 15));
+    await openBirthMonth(tester, birthDate, DateTime(2012, 6));
+    await tester.tap(find.descendant(of: find.byType(BirthDateDialog), matching: find.text('OK')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<BirthDateField>(find.byKey(birthDate)).value, DateTime(2012, 6, 15));
+  });
+
+  // Mutant: give the empty field no line of text and it is lower than the text field.
+  testWidgets('the birth date field is as high as a text field, empty and filled', (tester) async {
+    for (final value in [null, DateTime(2015, 6, 15)]) {
+      await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Column(children: [
+              const TextField(decoration: InputDecoration(labelText: 'Name', border: OutlineInputBorder())),
+              BirthDateField(value: value, onChanged: (_) {}, showHelp: false),
+            ]),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(BirthDateField)).height, closeTo(tester.getSize(find.byType(TextField)).height, 1),
+          reason: '$value');
+    }
   });
 
   testWidgets('leaving the name empty validates it without posting', (tester) async {

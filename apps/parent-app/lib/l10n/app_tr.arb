@@ -645,7 +645,7 @@
   "onboardingChildIntro": "Çocuğunuzun adını ve doğum tarihini girin. Ebeveyn onayını nasıl verdiğinizi seçin — çocuk eklenmeden önce sunucu onay gerektirir.",
   "onboardingChildNameRequired": "Çocuğunuzun adını girin.",
   "onboardingAddChildContinue": "Çocuk ekle ve devam et",
-  "onboardingChildPrivacy": "Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Yalnızca koruma ve raporlar için kullanılır.",
+  "onboardingChildPrivacy": "Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Ad yalnızca koruma ve raporlar için kullanılır. Doğum tarihi yalnızca yaş kurallarını uygulamak ve çocuğunuz yetişkin olduğunda korumayı sona erdirmek için kullanılır.",
   "onboardingExistingChildren": "Hesabınızda zaten kayıtlı çocuklar var. Bir cihaz eşleştirmek için devam edin.",
   "onboardingConsentRequired": "Sunucu bu çocuk için ebeveyn onayı gerektiriyor. Onay bilgilerini kontrol edin ve tekrar deneyin.",
   "onboardingOwnerOnly": "Yalnızca aile sahibi çocuk ekleyebilir. Aile sahibi hesabıyla giriş yapın veya bu çocuğu eklemesini isteyin.",

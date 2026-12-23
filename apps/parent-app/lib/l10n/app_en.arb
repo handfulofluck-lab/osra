@@ -1357,7 +1357,7 @@
   "onboardingChildIntro": "Enter your child's name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.",
   "onboardingChildNameRequired": "Enter your child's name.",
   "onboardingAddChildContinue": "Add child and continue",
-  "onboardingChildPrivacy": "Your child's name and date of birth are stored on your family's server. They are used only for protection and reports.",
+  "onboardingChildPrivacy": "Your child's name and date of birth are stored on your family's server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.",
   "onboardingExistingChildren": "Your account already has children. Continue to pair a device.",
   "onboardingConsentRequired": "The server needs parental consent for this child. Check the consent details and try again.",
   "onboardingOwnerOnly": "Only the family owner can add a child. Sign in with the owner account or ask the owner to add this child.",
