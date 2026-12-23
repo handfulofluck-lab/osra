@@ -1,0 +1,91 @@
+import { prisma } from "../db.js";
+
+/**
+ * How SOS emails and texts name the child (#2027). Karim's decisions of 23 Dec 2026: the first name only, and
+ * the next word as well only when two children of the family would get the same name. The profile holds one
+ * free-text name, so the first name is worked out here. The Arabic Bureau owns the word lists.
+ */
+const MAX_NAME_CHARS = 40;
+/** An SOS never waits longer than this to learn the other children's names. */
+const FAMILY_NAMES_WAIT_MS = 1_000;
+
+/** For comparing only: no case, marks, tatweel, hamza on the alif, Urdu letter forms or closing punctuation. */
+function plain(word: string): string {
+  return word
+    .normalize("NFD")
+    .replace(/[\p{M}\p{Cf}\u0640]/gu, "")
+    .replace(/ہ/g, "ه")
+    .replace(/ۃ/g, "ة")
+    .replace(/ی/g, "ي")
+    .replace(/[.'’‘ʼ`-]+$/u, "")
+    .toLowerCase();
+}
+const wordSet = (words: string) => new Set(words.split(" ").map(plain));
+
+/** Only half a name: "Abdul Rahman" and "عبد الله" are each one first name. */
+const HALF_NAMES = wordSet(
+  "عبد أبو أم أمة ذو غلام قرة قرۃ Abd Ab Abdul Abdel Abdal Abdur Abdus Abdoul Abu Umm Umme Um Oum Ghulam Qurat Qurrat",
+);
+/** Stand between the two halves, as in "Abd al Rahman". Elsewhere they start a family name: "Sara Al Ahmed". */
+const JOINING_WORDS = wordSet("al el ul ar er ur as es us ash ush an un at ut ad ud az uz ال");
+/** Never a name alone, so they belong to the word before: "نور الدين". */
+const SECOND_HALVES = wordSet("الله اللہ الدين");
+const ABD = plain("عبد");
+const RABB = plain("رب");
+
+/** Where the name that starts at `start` ends. */
+function nameEnd(words: string[], start: number): number {
+  const first = plain(words[start]);
+  let next = start + 1;
+  if (HALF_NAMES.has(first)) {
+    while (next < words.length && (JOINING_WORDS.has(plain(words[next])) || (first === ABD && plain(words[next]) === RABB))) {
+      next += 1;
+    }
+    // "أبو عبد الله": the second half can itself be half a name.
+    return next < words.length ? nameEnd(words, next) : words.length;
+  }
+  return next < words.length && SECOND_HALVES.has(plain(words[next])) ? next + 1 : next;
+}
+
+const splitName = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/u).filter(Boolean);
+const compareKey = (words: string[]) => words.map(plain).join(" ");
+
+/** The first name; with the next one added when it is also the first name of one of `otherNames`. */
+export function sosChildName(displayName: string | null | undefined, otherNames: readonly string[] = []): string | null {
+  const words = splitName(displayName);
+  if (words.length === 0) return null;
+  let end = nameEnd(words, 0);
+  const key = compareKey(words.slice(0, end));
+  const shared = otherNames.some((other) => {
+    const otherWords = splitName(other);
+    return otherWords.length > 0 && compareKey(otherWords.slice(0, nameEnd(otherWords, 0))) === key;
+  });
+  if (shared && end < words.length) {
+    while (end < words.length - 1 && JOINING_WORDS.has(plain(words[end]))) end += 1;
+    end = nameEnd(words, end);
+  }
+  return Array.from(words.slice(0, end).join(" ")).slice(0, MAX_NAME_CHARS).join("");
+}
+
+/** As `sosChildName`, with the family's other children read first. If that fails or is slow, the first name goes out. */
+export async function sosChildNameInFamily(
+  familyId: string,
+  childId: string | null | undefined,
+  displayName: string | null | undefined,
+): Promise<string | null> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const children = await Promise.race([
+      prisma.child.findMany({ where: { familyId }, select: { id: true, displayName: true } }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), FAMILY_NAMES_WAIT_MS);
+      }),
+    ]);
+    const others = (children ?? []).filter((child) => child.id !== childId).map((child) => child.displayName);
+    return sosChildName(displayName, others);
+  } catch {
+    return sosChildName(displayName);
+  } finally {
+    clearTimeout(timer);
+  }
+}
