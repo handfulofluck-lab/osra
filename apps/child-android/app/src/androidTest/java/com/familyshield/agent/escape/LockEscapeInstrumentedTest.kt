@@ -670,7 +670,10 @@ class LockEscapeInstrumentedTest {
                         java.util.concurrent.CountDownLatch(1).await(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
                         targetFocusedForKey = isPackageFocusedOrResumed(targetPkg)
                         keySentElapsedMs = android.os.SystemClock.elapsedRealtime()
-                        EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_ENTER")
+                        // Use a non-activating character key (KEYCODE_A) rather than KEYCODE_ENTER so
+                        // a key landing after LockActivity returns cannot trigger LockActivity's own
+                        // default-focused "Emergency call" button (proven in run 51464965536).
+                        EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_A")
                         keySent = true
                         break
                     }
