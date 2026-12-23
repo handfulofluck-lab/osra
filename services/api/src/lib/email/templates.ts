@@ -622,8 +622,9 @@ function formatSosTimestamp(lang: EmailLanguage, triggeredAt: Date, timeZone: st
       day: "numeric",
       month: "long",
       year: "numeric",
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
       timeZone,
     }).format(triggeredAt);
   }
@@ -719,8 +720,10 @@ function formatSosPositionTime(lang: EmailLanguage, takenAt: Date, timeZone: str
     hourCycle: "h23",
     timeZone,
   }).format(takenAt);
+  const arabicZone = () => interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone });
+  const zone = timeZone !== "UTC" ? "" : lang === "ar" ? arabicZone() : " UTC";
   // A narrow no-break space would push a French text out of the basic SMS alphabet and double its price.
-  return `${text.replace(/[\u00a0\u202f]/g, " ")}${timeZone === "UTC" ? " UTC" : ""}`;
+  return `${text.replace(/[\u00a0\u202f]/g, " ")}${zone}`;
 }
 
 /** Where the text says the child is: a dated map link, a hint that the app shows the place, or nothing. */

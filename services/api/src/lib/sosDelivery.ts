@@ -4,6 +4,7 @@ import { getRedis } from "../redis.js";
 import { readAlertLocation } from "./alertLocation.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
 import { normalizeEmailLocale, sosAlertEmail, sosSmsText, type Locale, type SosSmsPlace } from "./email/templates.js";
+import { sosChildNameInFamily } from "./sosChildName.js";
 import { getSmsSender, normalizeE164Phone, type SmsResult } from "./sms/index.js";
 
 /**
@@ -33,7 +34,6 @@ const DEFAULT_SOS_SMS_HOURLY_CAP = 10;
 const MIN_SOS_SMS_HOURLY_CAP = 1;
 const MAX_SOS_SMS_HOURLY_CAP = 50;
 const SMS_CAP_WINDOW_SECONDS = 3600;
-const MAX_SMS_CHILD_NAME = 40;
 
 export interface SosAlertLike {
   id: string;
@@ -167,24 +167,6 @@ export function nextSosReminderMetadata(
   };
 }
 
-/** First words that are only half a name: "Abdul Rahman" and "عبد الله" are each one first name. */
-const HALF_NAMES = new Set(["عبد", "أبو", "ابو", "أم", "ام", "abd", "abdul", "abdel", "abdal", "abdur", "abu", "umm"]);
-/** "Abd al Rahman": the article between the two halves belongs to the name as well. */
-const NAME_ARTICLES = new Set(["al", "el", "ul", "ar", "er", "ur"]);
-
-/**
- * Karim's decision, 23 Dec 2026 (#2027): a text always names the child, by first name only, never the family
- * name. The profile holds one free-text name. The lead's rule: the first word, and the next one too when the
- * first cannot stand alone. The Arabic Bureau owns the list.
- */
-export function sosTextFirstName(displayName: string | undefined): string | null {
-  const words = (displayName ?? "").trim().split(/\s+/u).filter(Boolean);
-  if (words.length === 0) return null;
-  let take = 1;
-  if (HALF_NAMES.has(words[0].toLowerCase())) take = NAME_ARTICLES.has((words[1] ?? "").toLowerCase()) ? 3 : 2;
-  return Array.from(words.slice(0, take).join(" ")).slice(0, MAX_SMS_CHILD_NAME).join("");
-}
-
 export interface SosPosition {
   lat: number;
   lng: number;
@@ -199,7 +181,8 @@ export interface SosPosition {
  */
 export function buildSosSmsBody(
   opts: {
-    childName?: string;
+    /** As `sosChildName` returns it. */
+    childName?: string | null;
     location?: SosPosition | null;
     mayCarryLink?: boolean;
     timeZone?: string | null;
@@ -220,7 +203,7 @@ export function buildSosSmsBody(
           }
         : "in_app";
   }
-  return sosSmsText({ childName: sosTextFirstName(opts.childName), place }, locale);
+  return sosSmsText({ childName: opts.childName?.trim() || null, place }, locale);
 }
 
 /**
@@ -459,6 +442,7 @@ export async function dispatchSosOutOfBandChannels(
               : null),
         }
       : null;
+    const shownName = await sosChildNameInFamily(familyId, alert.childId, childName);
     const dashboardLink = `${appPublicUrl(env)}/dashboard`;
     const emailSender = getEmailSender(env);
     const smsSender = getSmsSender(env);
@@ -474,7 +458,7 @@ export async function dispatchSosOutOfBandChannels(
         if (typeof parent.email === "string" && parent.email.trim()) {
           try {
             const msg = sosAlertEmail(parent.email.trim(), {
-              childName: childName ?? "",
+              childName: shownName ?? "",
               triggeredAtIso,
               timeZone: familyTimeZone,
               location: scopedLocation,
@@ -521,7 +505,7 @@ export async function dispatchSosOutOfBandChannels(
             to: verifiedPhone,
             body: buildSosSmsBody(
               {
-                childName,
+                childName: shownName,
                 location: scopedLocation,
                 mayCarryLink: smsMayCarryLink(verifiedPhone),
                 timeZone: familyTimeZone,
