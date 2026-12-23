@@ -600,4 +600,17 @@
     <string name="oem_hint_coloros_battery">ColorOS: open battery and app settings for \"OSRA Kids\" and allow background activity and auto-launch.</string>
     <string name="device_admin_add_explanation">OSRA needs device-admin rights to stop this app being uninstalled and to lock the device when your parent asks.</string>
     <string name="device_admin_disable_warning">Removing OSRA admin turns off the parental-control protections on this device. Your parent will be notified.</string>
+    <!-- #442: the disclosure before Accessibility, location and the web filter. Each sentence is a claim about the app: check it against the code before changing it. -->
+    <string name="disclosure_agree">Agree and continue</string>
+    <string name="disclosure_not_now">Not now</string>
+    <string name="disclosure_accessibility_title">How OSRA Kids uses Accessibility</string>
+    <string name="disclosure_accessibility_intro">OSRA Kids uses Android\'s Accessibility service to apply the rules your parent set. It lets OSRA Kids:</string>
+    <string name="disclosure_accessibility_point_apps">see which app is open, to block apps and keep time limits and bedtime</string>
+    <string name="disclosure_accessibility_point_settings">protect the settings that could turn OSRA Kids off</string>
+    <string name="disclosure_accessibility_point_text">read text on the screen in the chat, social and AI apps your parent chose, and read searches your parent turned on. Short pieces are sent to OSRA\'s servers and checked for signs of danger, such as bullying, grooming or self-harm</string>
+    <string name="disclosure_accessibility_closing">Phone numbers and email addresses in common formats are hidden before anything is sent. Your parent can see messages that look risky. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
+    <string name="disclosure_location_title">How OSRA Kids uses location</string>
+    <string name="disclosure_location_intro">OSRA Kids collects this phone\'s location so your parent can see where it is and get alerts when it reaches or leaves saved places, even when the app is closed or not in use. The location is sent to OSRA\'s servers. OSRA doesn\'t use it for ads and doesn\'t sell it.</string>
+    <string name="disclosure_web_filter_title">How OSRA Kids uses the web filter</string>
+    <string name="disclosure_web_filter_intro">OSRA Kids sets up a VPN on this phone to check website names and block unsafe sites. The check happens on this phone. Your web traffic doesn\'t go through OSRA\'s servers.</string>
 </resources>
