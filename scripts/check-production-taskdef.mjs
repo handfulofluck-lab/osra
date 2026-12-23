@@ -25,6 +25,7 @@
  *
  * Exits 0 clean · 1 a finding · 2 the input could not be read or an argument is not one of the above.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import pathMod from 'node:path';
 
@@ -353,8 +354,31 @@ const AI_ENGINE_ENV = {
   OSRA_AI_RELEASE_BUCKET: (v) => (/^osra-production-ai-releases-\d{12}$/.test(v) ? null : 'must be the production release store'),
 };
 
+const AI_RELEASES_DIR = 'services/ai-engine/releases';
+const AI_APPROVALS = ['independent_verification', 'bureau_review', 'security_review', 'release_authorization'];
+const readAiRelease = (name) => fs.readFileSync(pathMod.join(AI_RELEASES_DIR, name));
+
+/** The record the task names must be the one in this checkout, byte for byte, with all four approvals (#1963). */
+function checkAiRelease(name, sha256, readRelease) {
+  let bytes;
+  try {
+    bytes = readRelease(name);
+  } catch {
+    return [`OSRA_AI_RELEASE: ${name} is not in ${AI_RELEASES_DIR}; run from the repository root of the released commit`];
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== sha256) return [`OSRA_AI_RELEASE_SHA256: not the digest of ${name} in this checkout`];
+  let approvals;
+  try {
+    approvals = JSON.parse(bytes.toString('utf8'))?.approvals;
+  } catch {
+    return [`OSRA_AI_RELEASE: ${name} is not JSON`];
+  }
+  const missing = AI_APPROVALS.filter((key) => typeof approvals?.[key] !== 'string' || !approvals[key].startsWith('https://'));
+  return missing.length > 0 ? [`OSRA_AI_RELEASE: ${name} is not approved for production (missing ${missing.join(', ')})`] : [];
+}
+
 /** Everything this task may hold is listed here, so a staging, hybrid or provider setting is a finding by its presence. */
-export function checkAiEngineTaskDefinition(doc, { account = null } = {}) {
+export function checkAiEngineTaskDefinition(doc, { account = null, readRelease = readAiRelease } = {}) {
   const findings = [];
   const task = doc?.taskDefinition ?? doc;
   const containers = task?.containerDefinitions ?? [];
@@ -387,8 +411,16 @@ export function checkAiEngineTaskDefinition(doc, { account = null } = {}) {
     const reason = env.has(name) ? rule(env.get(name)) : 'missing';
     if (reason) findings.push(`${name}: ${reason}`);
   }
+  const [release, digest] = [env.get('OSRA_AI_RELEASE') ?? '', env.get('OSRA_AI_RELEASE_SHA256') ?? ''];
+  if (!AI_ENGINE_ENV.OSRA_AI_RELEASE(release) && !AI_ENGINE_ENV.OSRA_AI_RELEASE_SHA256(digest)) {
+    findings.push(...checkAiRelease(release, digest, readRelease));
+  }
   return { findings, pending: [] };
 }
+
+const aiRecord = (approvals) => Buffer.from(JSON.stringify({ approvals }));
+const APPROVED_AI_RECORD = aiRecord(Object.fromEntries(AI_APPROVALS.map((key) => [key, 'https://example.test/1'])));
+const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function goodAiEngineTask() {
   return {
@@ -402,7 +434,7 @@ function goodAiEngineTask() {
       environment: [
         { name: 'OSRA_DEPLOYMENT_SCOPE', value: 'production' },
         { name: 'OSRA_AI_RELEASE', value: 'release-1.json' },
-        { name: 'OSRA_AI_RELEASE_SHA256', value: 'b'.repeat(64) },
+        { name: 'OSRA_AI_RELEASE_SHA256', value: digestOf(APPROVED_AI_RECORD) },
         { name: 'OSRA_AI_RELEASE_BUCKET', value: 'osra-production-ai-releases-000000000000' },
       ],
       healthCheck: { command: ['CMD', 'python', '-c', "urlopen('http://localhost:8000/health/ready')"] },
@@ -410,7 +442,7 @@ function goodAiEngineTask() {
   };
 }
 
-/** Each case breaks one thing and must produce exactly one finding that starts with the given text. */
+/** Each case breaks one thing and must produce exactly one finding that starts with the given text. The last item replaces the record. */
 const AI_ENGINE_CASES = [
   ['staging scope', (t, c) => { c.environment[0].value = 'staging'; }, 'OSRA_DEPLOYMENT_SCOPE: must be'],
   ['no release digest', (t, c) => { c.environment.splice(2, 1); }, 'OSRA_AI_RELEASE_SHA256: missing'],
@@ -421,6 +453,12 @@ const AI_ENGINE_CASES = [
   ['another task role', (t) => { t.taskRoleArn = 'arn:aws:iam::000000000000:role/osra-production-api-task'; }, 'taskRoleArn:'],
   ['liveness as the health check', (t, c) => { c.healthCheck.command[3] = "urlopen('http://localhost:8000/health')"; }, 'healthCheck:'],
   ['a secret', (t, c) => { c.secrets = [{ name: 'X', valueFrom: 'y' }]; }, 'secrets:'],
+  ['a digest of another record', (t, c) => { c.environment[2].value = 'b'.repeat(64); }, 'OSRA_AI_RELEASE_SHA256: not the digest'],
+  ['a record that is not in the checkout', () => {}, 'OSRA_AI_RELEASE: release-1.json is not in', null],
+  ...AI_APPROVALS.map((key) => {
+    const bytes = aiRecord({ ...JSON.parse(APPROVED_AI_RECORD).approvals, [key]: null });
+    return [`no ${key}`, (t, c) => { c.environment[2].value = digestOf(bytes); }, `OSRA_AI_RELEASE: release-1.json is not approved for production (missing ${key})`, bytes];
+  }),
 ];
 
 // ── --source: every variable the API reads is classified above ──────────────────────────────────────────
@@ -726,11 +764,12 @@ function selftest() {
   setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
   say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
 
-  say(checkAiEngineTaskDefinition(goodAiEngineTask()).findings.length === 0, 'the AI service as Terraform writes it passes');
-  for (const [name, change, expected] of AI_ENGINE_CASES) {
+  const holding = (bytes) => ({ readRelease: () => { if (!bytes) throw new Error('ENOENT'); return bytes; } });
+  say(checkAiEngineTaskDefinition(goodAiEngineTask(), holding(APPROVED_AI_RECORD)).findings.length === 0, 'the AI service as Terraform writes it passes');
+  for (const [name, change, expected, record = APPROVED_AI_RECORD] of AI_ENGINE_CASES) {
     const broken = goodAiEngineTask();
     change(broken, broken.containerDefinitions[0]);
-    const { findings } = checkAiEngineTaskDefinition(broken);
+    const { findings } = checkAiEngineTaskDefinition(broken, holding(record));
     say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
   }
 

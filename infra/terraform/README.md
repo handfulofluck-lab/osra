@@ -668,6 +668,7 @@ every released language has passed its controls. In this order:
 4. Set `ai_engine` in `env/production.tfvars`, plan, review and apply.
 5. Check the task that runs: `aws ecs describe-task-definition --task-definition osra-production-ai-engine >
    engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json --account <12 digits>`.
+   Run it at the released commit: it reads the release record there and fails unless all four approvals are in it.
 
 **Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
 until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
