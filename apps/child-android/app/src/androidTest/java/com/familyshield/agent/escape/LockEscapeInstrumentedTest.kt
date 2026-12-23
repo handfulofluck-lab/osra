@@ -59,6 +59,7 @@ class LockEscapeInstrumentedTest {
     private fun lockDeviceAndAwaitOverlay(): LockActivity {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
+        dismissAnyAnrDialog()
         LockState.set(app, LockActivity.MODE_LOCKED)
         val activity = EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
             app.startActivity(
@@ -67,9 +68,14 @@ class LockEscapeInstrumentedTest {
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
             )
         }
+        var visible = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 5_000L)
+        if (!visible) {
+            dismissAnyAnrDialog()
+            visible = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        }
         assertTrue(
-            "LockActivity title must be visible after locking",
-            device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            "LockActivity title must be visible after locking (front=${EscapeTestSupport.frontWindowKind(instrumentation)})",
+            visible,
         )
         return activity
     }
@@ -351,6 +357,7 @@ class LockEscapeInstrumentedTest {
         var failed = 0
         var anrSkipped = 0
         var homeTriggeredRounds = 0
+        var maxHomesPerRound = 0
         var maxLauncherMs = 0L
         var maxHomeToLockMs = 0L
         var maxElapsedMs = 0L
@@ -420,8 +427,10 @@ class LockEscapeInstrumentedTest {
                 }
                 val effectiveLauncherMs = if (homeAt > 0L && launcherAt == 0L) homeToLockMs else launcherMs
                 val roundIdx = passed + failed + 1
+                if (homeCount > maxHomesPerRound) maxHomesPerRound = homeCount
                 val roundOk = lost && regained && visible && !panelOpen &&
                     LockActivity.isShowing && LockState.isActive(app) &&
+                    homeCount <= 1 &&
                     (homeAt == 0L || effectiveLauncherMs <= 1_000L)
                 if (homeCount > 0) homeTriggeredRounds += 1
                 if (roundOk) {
@@ -453,14 +462,14 @@ class LockEscapeInstrumentedTest {
         }
 
         val body = "OSRA_E06_FORCED_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
-            "anrSkipped=$anrSkipped homeTriggered=$homeTriggeredRounds maxElapsedMs=$maxElapsedMs " +
-            "maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
+            "anrSkipped=$anrSkipped homeTriggered=$homeTriggeredRounds maxHomesPerRound=$maxHomesPerRound " +
+            "maxElapsedMs=$maxElapsedMs maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
         val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
-        assertTrue("Forced refused-shade row failed ($summary)", passed == targetRounds && failed == 0)
+        assertTrue("Forced refused-shade row failed ($summary)", passed == targetRounds && failed == 0 && maxHomesPerRound <= 1)
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
@@ -491,6 +500,7 @@ class LockEscapeInstrumentedTest {
         var failed = 0
         var anrSkipped = 0
         var homeTriggeredRounds = 0
+        var maxHomesPerRound = 0
         var by1s = 0
         var by3s = 0
         var maxLauncherMs = 0L
@@ -567,7 +577,8 @@ class LockEscapeInstrumentedTest {
                 val homeToLockMs = if (homeAt > 0L && regainedAt >= homeAt) regainedAt - homeAt else 0L
                 val effectiveLauncherMs = if (homeAt > 0L && launcherAt == 0L) homeToLockMs else launcherMs
                 val launcherOk = homeAt == 0L || (regainedAt >= homeAt && effectiveLauncherMs <= 1_000L)
-                val roundOk = ok3s && launcherOk
+                if (homeCount > maxHomesPerRound) maxHomesPerRound = homeCount
+                val roundOk = ok3s && launcherOk && homeCount <= 1
                 val roundIdx = passed + failed + 1
                 if (homeCount > 0) homeTriggeredRounds += 1
                 if (roundOk) {
@@ -597,13 +608,13 @@ class LockEscapeInstrumentedTest {
 
         val body = "OSRA_E06_QUICK100_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
             "anrSkipped=$anrSkipped by1s=$by1s by3s=$by3s homeTriggered=$homeTriggeredRounds " +
-            "maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
+            "maxHomesPerRound=$maxHomesPerRound maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
         val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
-        assertTrue("100-round 5-quick-swipe row failed ($summary)", passed == targetRounds && failed == 0)
+        assertTrue("100-round 5-quick-swipe row failed ($summary)", passed == targetRounds && failed == 0 && maxHomesPerRound <= 1)
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 

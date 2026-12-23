@@ -118,6 +118,15 @@ object ShadePolicy {
             shouldRaiseLockAfterShadeHome(locked, keyguardLocked, sosShowing, inCall, pinGateShowing, alarmRinging)
 
     /**
+     * #741 AL01 / osra-security#161: reset the shade-episode counters (including the single-Home
+     * budget) only when Lock genuinely holds focus AND a fresh window check confirmed no shade
+     * panel is present (`panelWindowPresent == false`). A momentary focus return while the panel
+     * is still open (`true`) or unreadable (`null`) fails closed and keeps the episode open.
+     */
+    fun shouldResetShadeEpisode(lockHasFocus: Boolean, panelWindowPresent: Boolean?): Boolean =
+        lockHasFocus && panelWindowPresent == false
+
+    /**
      * #741 AL01 E06 (hosted emulator, #1873 at b92123ce): after the immediate dismissals raced SystemUI's own expand
      * animation, every later `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned false (SystemUI registers that action
      * only while it counts the panel as expanded), yet `dumpsys window visible` still listed NotificationShade above

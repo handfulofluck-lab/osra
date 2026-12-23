@@ -289,8 +289,11 @@ class AccessibilityMonitorService : AccessibilityService() {
      * work between callbacks (timing neutrality is NOT claimed while enabled).
      */
     private val e06TraceBuffer = E06ShadeDiagnostics.HeadTailTraceBuffer()
-    /** #741 AL01 E06: LockActivity's focus loss starts the follow-up chain; see [startShadeFollowUpOnLockFocusLoss]. */
-    private val lockFocus = LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })
+    /** #741 AL01 E06: LockActivity's focus loss starts the follow-up chain; focus regain closes the episode. */
+    private val lockFocus = LockFocusWatcher(
+        onFocusLost = { startShadeFollowUpOnLockFocusLoss() },
+        onFocusGained = { resetShadeEpisodeOnLockFocusGained() },
+    )
     private var ringWindowExpiry: Runnable? = null
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
@@ -2130,6 +2133,68 @@ class AccessibilityMonitorService : AccessibilityService() {
         scheduleShadeFollowUp()
     }
 
+    /**
+     * #741 AL01 / osra-security#161: once LockActivity regains input focus AND no shade panel
+     * window is present, the current shade episode is over — cancel any pending follow-up and
+     * reset the episode counters so a subsequent shade pull gets a fresh budget. A momentary
+     * focus return while a panel is still visible or unreadable fails closed without resetting.
+     */
+    private fun resetShadeEpisodeOnLockFocusGained() {
+        val lockHasFocus = LockActivity.isShowing && !lockFocus.lockUnfocused
+        val panelPresent = isAnyShadePanelWindowPresent()
+        if (!ShadePolicy.shouldResetShadeEpisode(lockHasFocus = lockHasFocus, panelWindowPresent = panelPresent)) {
+            return
+        }
+        shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeFollowUp = null
+        shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeResyncDismiss = null
+        shadeFollowUps = 0
+        shadeResyncs = 0
+        shadeHomeFallbacks = 0
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: fail-closed check across visible accessibility windows for
+     * any SystemUI `TYPE_SYSTEM` window carrying a reviewed [ShadePolicy.PANEL_MARKER_IDS] node.
+     * Returns `null` if the window list cannot be read, `true` if a panel marker is seen, and
+     * `false` only when the window list was read cleanly and no panel marker is present.
+     */
+    private fun isAnyShadePanelWindowPresent(): Boolean? {
+        if (isSystemUiFocused()) return true
+        val currentWindows = runCatching { windows }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val acquired = ArrayList<AccessibilityNodeInfo>()
+        try {
+            for (win in currentWindows) {
+                val isSystemType = runCatching { win.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull() ?: return null
+                if (!isSystemType) continue
+                val root = runCatching { win.root }.getOrNull() ?: continue
+                acquired.add(root)
+                val rootPkg = runCatching { root.packageName?.toString() }.getOrNull()
+                if (!ShadePolicy.isFocusedShadeWindow(true, rootPkg)) continue
+                val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+                var scannedForWindow = 1
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    val id = runCatching { node.viewIdResourceName }.getOrNull()
+                    if (ShadePolicy.isPanelMarker(id)) return true
+                    val kids = runCatching { node.childCount }.getOrDefault(0)
+                    for (i in 0 until kids) {
+                        if (scannedForWindow >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break
+                        runCatching { node.getChild(i) }.getOrNull()?.let {
+                            acquired.add(it)
+                            queue.add(it)
+                            scannedForWindow += 1
+                        }
+                    }
+                }
+            }
+            return false
+        } finally {
+            acquired.forEach { runCatching { it.recycle() } }
+        }
+    }
+
     private fun noteShade(entry: String) {
         shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
         while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
@@ -2194,6 +2259,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE)
         } else if (lockHasFocus && !shadeFocused) {
             cancelRemaining()
+            resetShadeEpisodeOnLockFocusGained()
             recordE06PostHomeSlot(
                 slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_OK,
                 locked = locked,

@@ -627,6 +627,17 @@ class ShadePolicyTest {
         assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_LOCK_RAISE"))
         assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_OK"))
         assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE"))
+        // Mutant: omitting onFocusGained episode reset lets a new shade pull within 1 s inherit
+        // homeFallbacksDone=1 from the previous episode -> fails this wiring check.
+        assertTrue(service.contains("onFocusGained = { resetShadeEpisodeOnLockFocusGained() }"))
+        val resetBlock = service.substringAfter("private fun resetShadeEpisodeOnLockFocusGained() {")
+            .substringBefore("private fun noteShade(")
+        assertTrue(resetBlock.contains("ShadePolicy.shouldResetShadeEpisode("))
+        assertTrue(resetBlock.contains("isAnyShadePanelWindowPresent()"))
+        assertTrue(resetBlock.contains("shadeFollowUp = null"))
+        assertTrue(resetBlock.contains("shadeFollowUps = 0"))
+        assertTrue(resetBlock.contains("shadeResyncs = 0"))
+        assertTrue(resetBlock.contains("shadeHomeFallbacks = 0"))
     }
 
     @Test
@@ -704,6 +715,39 @@ class ShadePolicyTest {
                 inCall = false, pinGateShowing = false, alarmRinging = false,
             ),
         )
+    }
+
+    @Test
+    fun `AL01 E06 - LockFocusWatcher fires onFocusGained to close shade episode and stops after close`() {
+        // Mutant: omitting `else onFocusGained()` or ignoring `closed` in LockFocusWatcher.onLockFocusChanged -> fails RED.
+        var lost = 0
+        var gained = 0
+        val watcher = com.familyshield.agent.services.LockFocusWatcher(
+            onFocusLost = { lost += 1 },
+            onFocusGained = { gained += 1 },
+        )
+        watcher.onLockFocusChanged(false)
+        assertTrue(watcher.lockUnfocused)
+        assertEquals(1, lost)
+        assertEquals(0, gained)
+
+        watcher.onLockFocusChanged(true)
+        assertFalse(watcher.lockUnfocused)
+        assertEquals(1, lost)
+        assertEquals(1, gained)
+
+        watcher.close()
+        watcher.onLockFocusChanged(false)
+        watcher.onLockFocusChanged(true)
+        assertEquals(1, lost)
+        assertEquals(1, gained)
+
+        // Mutant: resetting the episode while a shade panel is still present (true) or unreadable (null)
+        // would let Home fire repeatedly in the same episode -> fails these fail-closed assertions.
+        assertTrue(ShadePolicy.shouldResetShadeEpisode(lockHasFocus = true, panelWindowPresent = false))
+        assertFalse(ShadePolicy.shouldResetShadeEpisode(lockHasFocus = true, panelWindowPresent = true))
+        assertFalse(ShadePolicy.shouldResetShadeEpisode(lockHasFocus = true, panelWindowPresent = null))
+        assertFalse(ShadePolicy.shouldResetShadeEpisode(lockHasFocus = false, panelWindowPresent = false))
     }
 
     private fun source(relative: String): String {
