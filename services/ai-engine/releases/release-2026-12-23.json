@@ -46,11 +46,5 @@
  "controls": {
   "file": "controls-2026-12-23.json",
   "sha256": "6a7141cf75d873189936fb557199b19c76e6d5fe8be63a8f381f8f1aee2f00c0"
- },
- "approvals": {
-  "independent_verification": null,
-  "bureau_review": null,
-  "security_review": null,
-  "release_authorization": null
  }
 }

@@ -1,8 +1,7 @@
 # Production AI releases
 
-One `release-<id>.json` per model set (ADR-0077 D2). `release-2026-12-23.json` is a **candidate**: its
-`approvals` are empty, and production must not pin it until all four are filled in. Filling them changes the
-record's SHA-256.
+One `release-<id>.json` per model set (ADR-0077 D2). `release-2026-12-23.json` is a **candidate**: no approval file
+names it yet, so the engine does not serve it.
 
 | Field | Content |
 |---|---|
