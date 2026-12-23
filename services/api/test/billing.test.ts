@@ -50,12 +50,12 @@ function recordingStore() {
     bindings.set(`${change.source}:${hashStoreRef(change.storeRef)}`, change.familyId);
   const revoke = vi.fn(async (change: EntitlementRevocation) => {
     remember(change);
-    return { result: "applied" as const };
+    return { result: "applied" as const, state: change.state };
   });
   return {
     grant: vi.fn(async (change: EntitlementGrant) => {
       remember(change);
-      return { result: "applied" as const };
+      return { result: "applied" as const, state: change.state };
     }),
     revoke,
     // The real store ends a bound purchase in one step; here that step is the same recorded revoke.
