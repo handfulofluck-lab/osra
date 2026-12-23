@@ -40,11 +40,15 @@ describe("correcting a child's birth year (#1372)", () => {
     expect(prismaMock.child.update).not.toHaveBeenCalled();
   });
 
-  it("allows a correction that closes the gate, so the true age always wins", async () => {
-    stored(year - 15, US);
-    expect(await edit({ birthYear: year - 11 })).toMatchObject({ ok: true });
-    stored(year - 17);
-    expect(await edit({ birthYear: year - 18 })).toMatchObject({ ok: true });
+  // Mutant: drop the check, so one wrong digit ends rules, Lock, location and SOS for good.
+  it.each([
+    ["an adult's year", 10, 40, UAE], ["the year of the 18th birthday", 17, 18, UAE], ["under 13 in the US", 15, 11, US],
+  ])("refuses a year that would close an open child (%s), and changes nothing", async (_name, from, to, family) => {
+    stored(year - from, family);
+    expect(await edit({ displayName: "Sara", birthYear: year - to })).toEqual({ ok: false, status: 409, error: "birth_year_closes_child" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect(prismaMock.childBirthYearChange.create).not.toHaveBeenCalled();
+    expect(prismaMock.ruleSet.updateMany).not.toHaveBeenCalled();
   });
 
   it("records who changed it, from what and to what, and tells the phones", async () => {

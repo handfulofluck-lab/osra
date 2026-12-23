@@ -4,13 +4,15 @@ import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 export type ChildProfileUpdate = { displayName?: string; birthYear?: number; avatarUrl?: string | null };
-export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404; error: string };
+export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404 | 409; error: string };
 
 /**
  * Save a parent's edit of a child. A new birth year (#1372) is more than a profile field:
- * - It may close the age gate, never open it. While the stored year closes the gate (a US child who may be under
- *   13, or a child who may be 18), a year that would open it is refused, so an edit cannot skip the block. The
- *   mistaken case goes to support.
+ * - It never opens the age gate. While the stored year closes the gate (a US child who may be under 13, or a
+ *   child who may be 18), a year that would open it is refused, so an edit cannot skip the block. The mistaken
+ *   case goes to support.
+ * - It never closes the gate either. A typing mistake must not end rules, Lock, location and SOS, and the consent
+ *   check on the route would then refuse the correction as well.
  * - Who changed it, from what and to what is stored in the same transaction.
  * - Every age rule reads the stored year on each request, so nothing else holds an old age on the server. The
  *   phones are told to fetch their rules again.
@@ -32,6 +34,9 @@ export async function updateChildProfile(input: {
       const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
       if (childGate(before.birthYear, signals) !== null && childGate(data.birthYear, signals) === null) {
         return { ok: false as const, status: 403 as const, error: "birth_year_locked" };
+      }
+      if (childGate(data.birthYear, signals) !== null) {
+        return { ok: false as const, status: 409 as const, error: "birth_year_closes_child" };
       }
       await tx.childBirthYearChange.create({
         data: { familyId: before.familyId, childId, parentId, fromYear: before.birthYear, toYear: data.birthYear! },

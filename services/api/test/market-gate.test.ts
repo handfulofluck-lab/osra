@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prismaMock, resetPrismaMock } from "./helpers.js";
+import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
 vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
@@ -14,6 +14,7 @@ import {
 } from "../src/lib/marketGate.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
 import { evaluateTrainingEligibility } from "../src/lib/trainingFeedback.js";
+import { familyRoutes } from "../src/routes/family.js";
 
 const PROD = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
 const NOW = new Date("2026-12-23T12:00:00Z");
@@ -166,6 +167,57 @@ describe("#1372 child gate (E-06: birth year and region manipulation)", () => {
     expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
     prismaMock.child.findUnique.mockResolvedValue({ birthYear: new Date().getUTCFullYear() - 15, family: US });
     expect((await checkActiveConsent("child-1", "US")).active).toBe(true);
+  });
+});
+
+describe("#1372 a new birth year on PATCH /children/:id", () => {
+  const thisYear = new Date().getUTCFullYear();
+  async function patchYear(storedYear: number, newYear: number, signals: typeof US) {
+    production();
+    const app = await buildApp(familyRoutes, "/v1/family");
+    const row = { id: "child-1", familyId: "fam-1", birthYear: storedYear, family: signals };
+    prismaMock.child.findUnique.mockResolvedValue(row);
+    prismaMock.child.update.mockImplementation(async ({ data }: { data: object }) => ({ ...row, ...data }));
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [] });
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...signals });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "consent-1", childId: "child-1", method: "checkbox_attestation", jurisdiction: signals.region,
+      grantedAt: new Date(), expiresAt: null, revokedAt: null,
+    });
+    const res = await app.inject({
+      method: "PATCH", url: "/v1/family/children/child-1", headers: authHeader(app),
+      payload: { displayName: "Sara", birthYear: newYear },
+    });
+    await app.close();
+    return res;
+  }
+
+  // Mutants: drop the check; or save the name and leave out only the year.
+  it.each([
+    ["an adult's year", 10, 40, UAE],
+    ["the year a child turns 18", 10, 18, UAE],
+    ["a year that may be under 13 in the US", 15, 12, US],
+  ])("refuses %s, changes nothing, and the child stays open", async (_name, storedAge, newAge, signals) => {
+    const res = await patchYear(thisYear - storedAge, thisYear - newAge, signals);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "birth_year_closes_child" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect((await checkActiveConsent("child-1", signals.region)).active).toBe(true);
+  });
+
+  it("does not open a closed US child with a new year", async () => {
+    const res = await patchYear(thisYear - 10, thisYear - 15, US);
+    expect(res.statusCode).toBe(428);
+    expect(res.json()).toMatchObject({ error: "not_yet_available" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
+  });
+
+  it("still saves an ordinary correction", async () => {
+    expect((await patchYear(thisYear - 10, thisYear - 11, UAE)).statusCode).toBe(200);
+    expect(prismaMock.child.update).toHaveBeenCalledWith({
+      where: { id: "child-1" }, data: { displayName: "Sara", birthYear: thisYear - 11 },
+    });
   });
 });
 
