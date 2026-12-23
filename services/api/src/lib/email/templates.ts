@@ -816,7 +816,10 @@ export function pauseWarningEmail(
   const store = STORE_SUBSCRIPTIONS[opts.store];
   const endedTitle = (c: ReturnType<typeof catalogFor>) => (opts.reminder ? c.servicePauseStopTitle : c.servicePauseEndingTitle);
   const devices = (c: ReturnType<typeof catalogFor>, at: (time: Date) => string) => [
-    ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
+    ...opts.offline.flatMap(({ name, since }) => [
+      interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) }),
+      ...(opts.reason === "ended" && opts.opensWithPin.includes(name) ? [interpolatePart(c.servicePauseUnlockPin, { device: isolatedNamePart(name) })] : []),
+    ]),
     ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
   ];
   const { html, text } = shell((lang) => {
@@ -833,7 +836,6 @@ export function pauseWarningEmail(
           `${opts.endsAt ? interpolateText(c.servicePauseEndsOn, { end: at(opts.endsAt) }) : c.servicePauseEnded} ${interpolateText(c.servicePauseBodyEnded, { when: at(opts.pausesAt) })}`,
           opts.owner ? c.servicePauseOwnerEnded : c.servicePauseCoParentEnded,
           ...devices(c, at),
-          ...opts.opensWithPin.map((name) => interpolatePart(c.servicePauseUnlockPin, { device: isolatedNamePart(name) })),
           ...(known.length > 0 ? [c.servicePauseLeave, ...known] : []),
         ],
       };
