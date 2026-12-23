@@ -75,10 +75,13 @@ describe("when an SOS was pressed (#2027)", () => {
       await send({ waitedMs: String(8 * HOUR) });
       await send({ waitedMs: "1500" });
       await send({});
+      const place = { lat: "25.11", lng: "55.2", ageSeconds: "300" };
+      await send({ ...place });
+      await send({ ...place, waitedMs: "1500" });
     } finally {
       setEmailSender(null);
     }
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(5);
     expect(sent[0].text).toContain("10:00");
     expect(sent[0].text).not.toContain("18:00");
     expect(sent[0].text).toContain("It arrived late.");
@@ -89,6 +92,10 @@ describe("when an SOS was pressed (#2027)", () => {
     expect(sent[2].text).toContain("OSRA received an SOS alert from \u2068Lina\u2069 at");
     expect(sent[2].text).toContain("18:00");
     expect(sent[2].text).not.toMatch(/pressed|late/i);
+    // An undated place then has no age either. Mutant: count its age back from the arrival (17:55).
+    expect(sent[3].text).toContain("The time of this position is not known.");
+    expect(sent[3].text).not.toContain("17:5");
+    expect(sent[4].text).toContain("17:54");
   });
 
   it("says received, never pressed, in all seven languages when only the arrival is known", () => {

@@ -1197,7 +1197,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     );
     await dispatchSosOutOfBandChannels(
       "fam-1",
-      { id: "sos-lang", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 0 } },
+      { id: "sos-lang", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 0, sosPressedAt: new Date().toISOString() } },
       "Lina",
     );
     const text = (to: string) => sms.sent.find((m) => m.to === to)!.body;
