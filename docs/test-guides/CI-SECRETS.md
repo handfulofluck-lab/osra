@@ -10,6 +10,7 @@ that appears in a commit is considered leaked and must be rotated.
 | `MAPS_IOS_API_KEY` | parent-app iOS build | Restricted to the `com.osratech.parent` iOS bundle and Maps SDK for iOS. Only pushes to `main` receive it in CI. The build logs when the key is absent. |
 | `OSRA_UPLOAD_KEYSTORE_B64` | `sign-store-bundle` in `parent-app.yml` and `child-android.yml`, on `main` | Base64 of the Play upload keystore (`upload.jks`). It lives only in the `store-signing` environment, which accepts only `main`. Never a repository secret |
 | `OSRA_UPLOAD_KEYSTORE_PASSWORD`, `OSRA_UPLOAD_KEY_ALIAS`, `OSRA_UPLOAD_KEY_PASSWORD` | same job, same environment | Keystore credentials |
+| `OSRA_UPLOAD_CERT_SHA256` (an environment **variable**, not a secret) | same job, same environment | SHA-256 of the upload certificate, as `keytool -list -v` prints it. The job signs only when the keystore holds this key |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `play-upload.yml`, started by hand on `main` | Google Play Developer API key for testing tracks. It lives only in the `play-publish` environment, which accepts only `main`, so an older branch gets no key. Never a repository secret |
 | `GOOGLE_SERVICES_JSON_B64` | child-android, parent-app | Firebase config for FCM (Phase 1-C / 2) |
 | `FCM_SERVICE_ACCOUNT_JSON` | services/api | FCM HTTP v1 sender credentials (push to parents) |

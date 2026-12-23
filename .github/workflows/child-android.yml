@@ -16,6 +16,7 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
       - ".github/child-android-publish-hold"
@@ -29,6 +30,7 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
       - ".github/child-android-publish-hold"
@@ -79,7 +81,9 @@ jobs:
           OSRA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
           OSRA_UPLOAD_KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
           OSRA_UPLOAD_KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
-        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-play-release.aab signed/app-play-release.aab
+          OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
+          BUILT_SHA256: ${{ needs.child-android.outputs.bundle-sha256 }}
+        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-play-release.aab signed/app-play-release.aab com.osratech.child "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
       - uses: actions/upload-artifact@v4
         with:
           name: child-android-play-release-aab
@@ -99,6 +103,8 @@ jobs:
     defaults:
       run:
         working-directory: apps/child-android
+    outputs:
+      bundle-sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -242,6 +248,11 @@ jobs:
             apps/child-android/app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
           retention-days: 14
           if-no-files-found: error
+      - name: The store bundle is this app and this run
+        id: bundle
+        run: |
+          SHA256="$(node ../../scripts/bundle-identity.mjs app/build/outputs/bundle/playRelease/app-play-release.aab com.osratech.child "$GITHUB_RUN_NUMBER")"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
       # Play takes an app bundle, not an APK. Only the play flavour goes to the store (the full build is
       # sideloaded, ADR-0021). Debug-signed: Play refuses it until `sign-store-bundle` has signed it on main.
       - uses: actions/upload-artifact@v4

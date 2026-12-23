@@ -21,6 +21,7 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - ".github/workflows/parent-app.yml"
   pull_request:
     paths:
@@ -33,6 +34,7 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - ".github/workflows/parent-app.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -59,6 +61,8 @@ jobs:
     defaults:
       run:
         working-directory: apps/parent-app
+    outputs:
+      bundle-sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -176,6 +180,11 @@ jobs:
           [ -f "$MANIFEST" ] || { echo "::error::the merged release manifest is missing"; exit 1; }
           grep -q "android:versionCode=\"${{ github.run_number }}\"" "$MANIFEST"             || { echo "::error::the bundle carries $(grep -o 'android:versionCode=\"[0-9]*\"' "$MANIFEST" | head -1), not ${{ github.run_number }}"; exit 1; }
           echo "bundle versionCode ${{ github.run_number }}"
+      - name: The store bundle is this app and this run
+        id: bundle
+        run: |
+          SHA256="$(node ../../scripts/bundle-identity.mjs build/app/outputs/bundle/release/app-release.aab com.osratech.parent "$GITHUB_RUN_NUMBER")"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: parent-app-release-aab-unsigned
@@ -251,7 +260,9 @@ jobs:
           OSRA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
           OSRA_UPLOAD_KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
           OSRA_UPLOAD_KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
-        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-release.aab signed/app-release.aab
+          OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
+          BUILT_SHA256: ${{ needs.parent-app.outputs.bundle-sha256 }}
+        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-release.aab signed/app-release.aab com.osratech.parent "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
       - uses: actions/upload-artifact@v4
         with:
           name: parent-app-release-aab
