@@ -63,9 +63,29 @@ def write_release(directory: Path, *, config=None, controls=None, record=None) -
         "serving_config": {"file": "serving.json", "sha256": config_sha},
         "controls": {"file": "controls.json", "sha256": controls_sha},
         "models": models,
-        "approvals": dict.fromkeys(ps.APPROVALS, "https://example.test/1"),
         **(record or {}),
     })
+
+
+REVIEWS = {role: f"https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-{n}"
+           for n, role in enumerate(ps.APPROVALS, start=1)}
+
+
+def write_approval(directory: Path, release_sha: str, *, subject=None, approval=None) -> str:
+    """Stored under its own digest, as in the release store."""
+    text = json.dumps({
+        "schema": ps.SUBJECT_SCHEMA, "environment": "production", "region": "eu-central-1",
+        "release_file": "release.json", "release_sha256": release_sha,
+        "serving_config_sha256": hashlib.sha256((directory / "serving.json").read_bytes()).hexdigest(),
+        **(subject or {}),
+    })
+    raw = json.dumps({
+        "schema": ps.APPROVAL_SCHEMA, "subject": text, "subject_sha256": hashlib.sha256(text.encode()).hexdigest(),
+        "reviews": REVIEWS, **(approval or {}),
+    }).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    (directory / f"{digest}.approval").write_bytes(raw)
+    return digest
 
 
 class StubModels:
@@ -98,9 +118,13 @@ def production(tmp_path, monkeypatch):
 
     stub = StubModels()
 
-    def make(*, start=True, **changes):
-        monkeypatch.setenv("OSRA_AI_RELEASE_SHA256", write_release(tmp_path, **changes))
-        scorer = ps.ProductionScorer(load_model=stub.load)
+    def make(*, start=True, subject=None, approval=None, **changes):
+        release_sha = write_release(tmp_path, **changes)
+        monkeypatch.setenv("OSRA_AI_RELEASE_SHA256", release_sha)
+        monkeypatch.setenv("OSRA_AI_APPROVAL_SHA256", write_approval(tmp_path, release_sha, subject=subject, approval=approval))
+        scorer = ps.ProductionScorer(
+            load_model=stub.load, load_approval=lambda sha: (tmp_path / f"{sha}.approval").read_bytes(),
+        )
         monkeypatch.setattr(ps, "scorer", scorer)
         if start:
             scorer.start(tmp_path)
@@ -172,9 +196,6 @@ V9B = _model("v9b", "b")
     ({"config": {"model_by_lang": {}, "thresholds": {}}}, "serving_config"),
     ({"controls": {"en": CONTROLS["en"]}}, "controls_do_not_match_routes"),
     ({"record": {"schema": "other"}}, "release_schema"),
-    ({"record": {"approvals": None}}, "release_approvals"),
-    ({"record": {"approvals": {"security_review": "https://example.test/1"}}}, "release_approvals"),
-    ({"record": {"approvals": dict.fromkeys(ps.APPROVALS, "yes")}}, "release_approvals"),
     ({"record": {"models": {"v11": _model()}}}, "models_do_not_match_routes"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(archive_key="own-model/v11.tar.gz")}}}, "archive_key_not_immutable"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(manifest={"config.json": "c" * 64})}}}, "model_manifest"),
@@ -311,21 +332,49 @@ def test_a_swapped_model_gets_no_verdict(production, change):
         assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
 
 
-@pytest.mark.parametrize("missing", ps.APPROVALS)
-def test_an_unapproved_release_is_never_served(production, missing):
-    approvals = {**dict.fromkeys(ps.APPROVALS, "https://example.test/1"), missing: None}
-    scorer, client = production(record={"approvals": approvals})
-    assert scorer._failure == "release_not_approved"
+ONE_LINK = dict.fromkeys(ps.APPROVALS, REVIEWS["security_review"])
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"subject": {"release_sha256": "d" * 64}}, "approval_for_another_release"),
+    ({"subject": {"release_file": "release-2.json"}}, "approval_for_another_release"),
+    ({"subject": {"serving_config_sha256": "d" * 64}}, "approval_for_another_release"),
+    ({"subject": {"environment": "proof"}}, "approval_for_another_release"),
+    ({"approval": {"subject_sha256": "d" * 64}}, "approval_format"),
+    ({"approval": {"reviews": {**REVIEWS, "security_review": None}}}, "approval_format"),
+    ({"approval": {"reviews": {k: v for k, v in REVIEWS.items() if k != "bureau_review"}}}, "approval_format"),
+    ({"approval": {"reviews": ONE_LINK}}, "approval_format"),
+    ({"approval": {"reviews": {**REVIEWS, "security_review": "https://example.test/#issuecomment-9"}}}, "approval_format"),
+    ({"approval": {"schema": "other"}}, "approval_format"),
+    ({"approval": {"subject": None}}, "approval_format"),
+])
+def test_an_approval_for_anything_else_does_not_count(production, changes, reason):
+    scorer, client = production(**changes)
+    assert scorer._failure == reason
     assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
     assert ask(client, "are you coming to the party").json()["reason"] == "not_ready"
 
 
-def test_an_unapproved_release_can_be_proved_on_its_controls_only(production, capsys):
-    scorer, _ = production(start=False, record={"approvals": dict.fromkeys(ps.APPROVALS)})
+def test_an_unapproved_or_altered_approval_is_never_served(production, monkeypatch):
+    _, _ = production(start=False)
+    sha = os.environ["OSRA_AI_APPROVAL_SHA256"]
+    stored = production.directory / f"{sha}.approval"
+    stored.write_bytes(stored.read_bytes() + b" ")
+    ps.scorer.start(production.directory)
+    assert ps.scorer._failure == "approval_digest"
+    monkeypatch.delenv("OSRA_AI_APPROVAL_SHA256")
+    scorer = ps.ProductionScorer(load_model=production.stub.load, load_approval=lambda sha: pytest.fail("no pin, no fetch"))
+    scorer.start(production.directory)
+    assert scorer._failure == "release_not_approved"
+
+
+def test_an_unapproved_release_can_be_proved_on_its_controls_only(production, capsys, monkeypatch):
+    scorer, _ = production(start=False)
+    monkeypatch.delenv("OSRA_AI_APPROVAL_SHA256")
     assert ps.prove(scorer, production.directory) == 0
     out = capsys.readouterr().out
     proof = json.loads(out)
-    assert (proof["approved"], proof["failure"], proof["proof"]["ok"]) == (False, None, True)
+    assert (proof["failure"], proof["proof"]["ok"]) == (None, True)
     assert [(case["route"], case["case"], case["flagged"]) for case in proof["cases"]] == [
         (route, case, case == "model_positive") for route in ("en", "fr") for case in ps.CONTROL_CASES]
     assert not any(text in out for cases in CONTROLS.values() for text in cases.values())
@@ -411,3 +460,21 @@ def test_every_committed_release_is_complete():
     for path in sorted(ps.RELEASES_DIR.glob("release-*.json")):
         release = ps.load_release(path.name, sha256_file(path))
         assert release.models and release.controls
+
+
+def test_the_approval_comes_from_the_release_store_under_its_digest(monkeypatch):
+    import boto3
+    from botocore.exceptions import ClientError
+
+    asked = []
+
+    class Store:
+        def get_object(self, **where):
+            asked.append(where)
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+
+    monkeypatch.setattr(boto3, "client", lambda service, region_name: Store())
+    monkeypatch.setenv("OSRA_AI_RELEASE_BUCKET", "store")
+    with pytest.raises(ps.ReleaseError, match="approval_missing"):
+        ps.fetch_approval("e" * 64)
+    assert asked == [{"Bucket": "store", "Key": f"own-model/approvals/{'e' * 64}.json"}]
