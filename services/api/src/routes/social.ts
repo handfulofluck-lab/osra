@@ -32,6 +32,13 @@ import {
   type Verdict,
 } from "../lib/aiEngine.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { parseClientHeader } from "../lib/clientHeader.js";
+import {
+  FAMILY_PREVIEW_SELECT,
+  INCOMING_PREVIEWS_OFF,
+  incomingPreviewAllowed,
+  previewSwitchesApply,
+} from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
@@ -188,7 +195,7 @@ async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDead
   }
 }
 
-type ScanDevice = { id: string; childId: string } | null | undefined;
+type ScanDevice = { id: string; childId: string; clientFlavour?: string | null } | null | undefined;
 
 /** One item's outcome. `status` and `body` keep the single-item response exactly as it was. */
 type ScanItemResult =
@@ -251,11 +258,34 @@ async function recordScanUsage(
   }
 }
 
+function previewRefused(reason: string, childId: string): ScanItemResult {
+  return reason === INCOMING_PREVIEWS_OFF
+    ? { ok: false, reason, status: 403 }
+    : { ok: false, reason, status: 428, body: { error: reason, childId } };
+}
+
+/**
+ * ADR-0076 item 4: why a preview from the Play edition is refused right now, or null when it is allowed. Reads
+ * consent and both switches from the server's own records; nothing the phone says about them is used.
+ */
+async function previewRefusal(childId: string, appName: string): Promise<string | null> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: {
+      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true } },
+      ruleSet: { select: { incomingPreviews: true } },
+    },
+  });
+  if (!incomingPreviewAllowed(child?.family, child?.ruleSet?.incomingPreviews, appName)) return INCOMING_PREVIEWS_OFF;
+  const consent = await checkActiveConsent(childId, child?.family?.region);
+  return consent.active ? null : consent.reason ?? "parental_consent_required";
+}
+
 /**
  * Scans one capture: ownership, consent, the verdict, the vault write and the throttled alert. Shared
  * by the single-item body and each item of a batch (#490), so the checks are identical for both.
  */
-async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity): Promise<ScanItemResult> {
+async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
   const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction } = parsed.data;
@@ -293,6 +323,14 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
   if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
+  }
+
+  // ADR-0076 (#1981): a message preview from the Play edition needs both preview switches on. Checked before any
+  // analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
+  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
+  if (isPlayPreview) {
+    const refused = await previewRefusal(childId, appName);
+    if (refused) return previewRefused(refused, childId);
   }
 
   const childAge = typeof (child as { birthYear?: number }).birthYear === "number"
@@ -361,6 +399,13 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     if (receipt) await prisma.stagingScanOutcome.create({ data: receipt });
     if (qaProof) log?.info(qaProof, "staging QA scan resolved without alert");
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
+  }
+
+  // The model call above can take seconds. A switch turned off or consent withdrawn meanwhile wins: nothing about
+  // this preview is stored and no alert is raised.
+  if (isPlayPreview) {
+    const refused = await previewRefusal(childId, appName);
+    if (refused) return previewRefused(refused, childId);
   }
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
@@ -496,6 +541,7 @@ export async function socialRoutes(app: FastifyInstance) {
     if (!auth.valid) {
       return reply.code(401).send({ error: "invalid_signature", reason: auth.reason });
     }
+    const requestFlavour = parseClientHeader(req.headers["x-osra-client"])?.flavour;
     // #490: `{ items: [...] }` is a batch, answered item by item so one bad item doesn't drop the
     // rest. Anything else is the single-item body older agents send, answered exactly as before.
     const raw = req.body as { items?: unknown } | null;
@@ -508,12 +554,12 @@ export async function socialRoutes(app: FastifyInstance) {
       // throttle is an atomic SET NX, so same-app items still raise at most one alert.
       // Leave five seconds for persistence and the response before Android's 30-second read timeout.
       const batchDeadline = Date.now() + 25000;
-      const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, req.log, batchDeadline)));
+      const scanned = await Promise.all(batch.data.items.map((item) => scanOne(item, auth.device, req.log, batchDeadline, requestFlavour)));
       // A failed item carries its reason only; status codes belong to the single-item body.
       const results = scanned.map((r) => (r.ok ? r : { ok: false, reason: r.reason }));
       return { results };
     }
-    const single = await scanOne(req.body, auth.device, req.log);
+    const single = await scanOne(req.body, auth.device, req.log, Infinity, requestFlavour);
     if (!single.ok) {
       return reply.code(single.status).send(single.body ?? { error: single.reason });
     }

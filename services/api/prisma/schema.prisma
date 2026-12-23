@@ -20,10 +20,18 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
   purchases FamilyPurchase[]
+  replacedPurchases ReplacedPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -77,6 +85,33 @@ model FamilyPurchase {
   @@unique([source, storeRefHash])
   @@index([familyId])
   @@map("family_purchases")
+}
+
+/// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
+/// can arrive before any family is bound to the purchase, so this row names no family: only the store and
+/// the SHA-256 of the store's reference.
+model RefundedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash], name: "source_storeRefHash")
+  @@map("refunded_purchases")
+}
+
+/// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
+/// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
+/// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
+model ReplacedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  familyId     String   @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([source, storeRefHash, familyId])
+  @@index([familyId])
+  @@map("replaced_purchases")
 }
 
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
@@ -525,6 +560,8 @@ model RuleSet {
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
   socialMonitoringOrigin String?
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
