@@ -3,6 +3,7 @@ package com.familyshield.agent
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -83,9 +84,42 @@ class ArabicChildAppName1814Test {
             "pair_qr_invalid",
             "call_parent_no_number_body",
         )
-        // #442 (Arabic Bureau, 23 Dec 2026): these name the servers of the OSRA service. Only that phrase is allowed;
-        // a bare name anywhere else in the same strings still fails.
-        val serverPhrase = "خوادم تطبيق أسرة"
+        val offenders = mutableListOf<String>()
+        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", MAIN_AR)) {
+            for ((key, value) in parseStrings(resFile(path))) {
+                if (path == MAIN_AR && key in serverKeys) continue
+                if (key !in parentOrServiceKeys && barePhrase.containsMatchIn(value)) {
+                    offenders.add("$path:$key=$value")
+                }
+            }
+        }
+        assertTrue("Unexpected bare 'تطبيق أسرة' in child Android AR strings: $offenders", offenders.isEmpty())
+    }
+
+    /**
+     * #442 (Arabic Bureau, 23 and 24 Dec 2026): five disclosure texts name the servers of the OSRA service, «خوادم
+     * تطبيق أسرة». They are left out of the check above, so this one is exact: the bare name stands there once, right
+     * after the whole word «خوادم».
+     *
+     * Mutant: in one of them, write «خوادم تطبيق أسرة للأطفال», delete the phrase, take «خوادم» away or add a second
+     * bare name -> this fails.
+     */
+    @Test
+    fun `the disclosure texts use the bare name once, for the servers of the service (#442)`() {
+        val ar = parseStrings(resFile(MAIN_AR))
+        for (key in serverKeys) {
+            val value = ar[key]
+            assertNotNull("$key exists", value)
+            val bare = barePhrase.findAll(value!!).toList()
+            assertEquals("$key: one bare name in: $value", 1, bare.size)
+            val before = value.substring(0, bare.single().range.first)
+            assertTrue("$key: the bare name follows «خوادم» in: $value", Regex("(^|\\s)خوادم $").containsMatchIn(before))
+        }
+    }
+
+    private companion object {
+        const val MAIN_AR = "src/main/res/values-ar/strings.xml"
+        val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val serverKeys = setOf(
             "disclosure_accessibility_point_apps",
             "disclosure_accessibility_point_text",
@@ -93,16 +127,5 @@ class ArabicChildAppName1814Test {
             "disclosure_location_intro",
             "disclosure_web_filter_intro",
         )
-        val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
-        val offenders = mutableListOf<String>()
-        for (path in listOf("src/full/res/values-ar/full_update_strings.xml", "src/main/res/values-ar/strings.xml")) {
-            for ((key, text) in parseStrings(resFile(path))) {
-                val value = if (key in serverKeys) text.replace(serverPhrase, "") else text
-                if (key !in parentOrServiceKeys && barePhrase.containsMatchIn(value)) {
-                    offenders.add("$path:$key=$value")
-                }
-            }
-        }
-        assertTrue("Unexpected bare 'تطبيق أسرة' in child Android AR strings: $offenders", offenders.isEmpty())
     }
 }
