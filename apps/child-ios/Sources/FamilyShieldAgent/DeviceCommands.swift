@@ -128,8 +128,9 @@ public struct CommandClient {
         case monitoringOff(ProtectionEnd.Kind?, releaseCommands: [DeviceCommand])
     }
 
-    /// The only commands taken from a 428. They let go of the phone and switch nothing on.
-    private static let releaseTypes: Set<String> = ["unlock", "resume_internet", "stop_ring"]
+    /// The only commands taken from a 428: the server's `SAFE_DIRECTION_COMMANDS`. They let go of the phone and switch
+    /// nothing on.
+    private static let releaseTypes: Set<String> = ["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]
 
     private struct ReleaseCommands: Decodable {
         let releaseCommands: [DeviceCommand]
@@ -389,23 +390,20 @@ public enum CommandDrainer {
                     try? await client.ack(identity, commandId: command.id, ok: true)
                     result.handled.append(command.type)
                 }
-            case .stopRing, .unshield:
+            case .stopRing, .unshield, .unsupported:
                 await letGo(command, identity: identity, client: client, ring: ring, shield: shield, result: &result)
             case .shield(let set):
                 let outcome = await shield.shield(set)
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)
-            case .unsupported:
-                try? await client.ack(identity, commandId: command.id, ok: false,
-                                      detail: ["reason": "not_supported", "type": command.type])
-                result.refused.append(command.type)
             }
         }
         return result
     }
 
-    /// Stop ring, Unlock and Resume: they run whether protection is on or off.
+    /// Stop ring, Unlock and Resume run whether protection is on or off. What this agent can't do (`sos_clear`) is acked
+    /// as such, so that the server does not send it again.
     private static func letGo(_ command: DeviceCommand, identity: AgentIdentity, client: CommandClient,
                               ring: RingCommandHandling, shield: DeviceShielding, result: inout Result) async {
         switch CommandAction.forType(command.type) {
@@ -424,7 +422,9 @@ public enum CommandDrainer {
                                   ok: outcome == .cleared, detail: shieldDetail(outcome))
             result.handled.append(command.type)
         default:
-            break
+            try? await client.ack(identity, commandId: command.id, ok: false,
+                                  detail: ["reason": "not_supported", "type": command.type])
+            result.refused.append(command.type)
         }
     }
 }

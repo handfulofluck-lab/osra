@@ -114,7 +114,8 @@ final class ProtectionEndTests: XCTestCase {
     /// Mutant: run everything in the list -> a Lock from a 428 locks the phone.
     func testA428RunsOnlyTheCommandsThatLetGo() async {
         let list = #"[{"id":"c1","type":"lock"},{"id":"c2","type":"unlock"},{"id":"c3","type":"rules_updated"},"#
-            + #"{"id":"c4","type":"resume_internet"},{"id":"c5","type":"ring"},{"id":"c6","type":"stop_ring"}]"#
+            + #"{"id":"c4","type":"resume_internet"},{"id":"c5","type":"ring"},{"id":"c6","type":"stop_ring"},"#
+            + #"{"id":"c7","type":"resume"},{"id":"c8","type":"sos_clear"}]"#
         for mark in ["", #""protectionEnded":true,"endKind":"final","#] {
             StubProtocol.reset()
             defaults.set(["com.example.blocked"], forKey: "apps.blockedBundleIdentifiers")
@@ -124,15 +125,16 @@ final class ProtectionEndTests: XCTestCase {
                 if path.hasSuffix("/ack") { return (200, Data("{}".utf8)) }
                 return (428, path.hasSuffix("/commands") ? answer : Data(#"{"error":"x"}"#.utf8))
             }
-            let shield = FakeShield(outcomes: [.cleared, .cleared])
+            let shield = FakeShield(outcomes: [.cleared, .cleared, .cleared])
             let ring = FakeRingCommands()
             let result = await drain(shield: shield, ring: ring)
-            XCTAssertEqual(shield.calls, ["unshield lock", "unshield internet"], mark)
+            XCTAssertEqual(shield.calls, ["unshield lock", "unshield internet", "unshield lock"], mark)
             XCTAssertEqual(ring.stopCalls, 1, mark)
-            XCTAssertEqual(result.handled, ["unlock", "resume_internet", "stop_ring"], mark)
+            XCTAssertEqual(result.handled, ["unlock", "resume_internet", "stop_ring", "resume"], mark)
+            XCTAssertEqual(result.refused, ["sos_clear"], mark)
             XCTAssertTrue(result.consentWithdrawn, mark)
             XCTAssertEqual(hasRules, mark.isEmpty, "without the mark the rules stay")
-            XCTAssertEqual(StubProtocol.requests.filter { $0.request.url?.path.hasSuffix("/ack") == true }.count, 3, mark)
+            XCTAssertEqual(StubProtocol.requests.filter { $0.request.url?.path.hasSuffix("/ack") == true }.count, 5, mark)
         }
     }
 
