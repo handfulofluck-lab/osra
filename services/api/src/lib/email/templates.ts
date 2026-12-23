@@ -130,6 +130,18 @@ interface EmailCatalog {
   childDeletedSubject: string;
   childDeletedTitle: string;
   childDeletedBody: string;
+  servicePauseSubject: string;
+  servicePauseTitle: string;
+  servicePauseBodyPayment: string;
+  servicePauseBodyStorePaused: string;
+  servicePauseOwnerPayment: string;
+  servicePauseOwnerStorePaused: string;
+  servicePauseCoParentPayment: string;
+  servicePauseCoParentStorePaused: string;
+  servicePauseOffline: string;
+  servicePauseSos: string;
+  servicePauseCtaPayment: string;
+  servicePauseCtaStorePaused: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -755,4 +767,51 @@ export function childDeletedEmail(
     return interpolateText(c.childDeletedSubject, { child });
   });
   return { to, subject, html, text };
+}
+
+/** Where each store lets its customer change the payment or the subscription. */
+const STORE_SUBSCRIPTIONS = {
+  google_play: { name: "Google Play", href: "https://play.google.com/store/account/subscriptions" },
+  app_store: { name: "App Store", href: "https://apps.apple.com/account/subscriptions" },
+} as const;
+
+/**
+ * #2024: protection pauses at a known time because a payment failed. Every parent gets the facts, and only the owner,
+ * who pays, gets the way to the store.
+ */
+export function pauseWarningEmail(
+  to: string,
+  opts: {
+    pausesAt: Date;
+    timeZone: string;
+    store: keyof typeof STORE_SUBSCRIPTIONS;
+    /** The parent paused the subscription in the store, so no payment failed. */
+    pausedInStore: boolean;
+    owner: boolean;
+    offline: { name: string; since: Date }[];
+    withSos: string[];
+  },
+  locale: Locale = "both",
+): EmailMessage {
+  const store = STORE_SUBSCRIPTIONS[opts.store];
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const zone = interpolateText(c.sosZoneSuffix, { timeZone: opts.timeZone });
+    const at = (time: Date) => `${formatSosTimestamp(lang, time, opts.timeZone)}${zone}`;
+    const storeName: TextPart = isRtlEmailLanguage(lang) ? ltrIsolatedPart(store.name) : store.name;
+    const action = opts.owner
+      ? interpolatePart(opts.pausedInStore ? c.servicePauseOwnerStorePaused : c.servicePauseOwnerPayment, { store: storeName })
+      : opts.pausedInStore ? c.servicePauseCoParentStorePaused : c.servicePauseCoParentPayment;
+    return {
+      title: c.servicePauseTitle,
+      body: [
+        interpolateText(opts.pausedInStore ? c.servicePauseBodyStorePaused : c.servicePauseBodyPayment, { when: at(opts.pausesAt) }),
+        action,
+        ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
+        ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
+      ],
+      ...(opts.owner ? { cta: { label: opts.pausedInStore ? c.servicePauseCtaStorePaused : c.servicePauseCtaPayment, href: store.href } } : {}),
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).servicePauseSubject), html, text };
 }

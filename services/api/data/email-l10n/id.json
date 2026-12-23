@@ -98,5 +98,17 @@
   "childDeletedFallbackActor": "Pemilik keluarga",
   "childDeletedSubject": "{child} telah dihapus dari keluarga OSRA Anda",
   "childDeletedTitle": "{child} telah dihapus",
-  "childDeletedBody": "{who} telah menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi dilindungi. Jika ini terjadi karena kesalahan, {who} dapat menambahkan {child} kembali dan memasangkan ponselnya."
+  "childDeletedBody": "{who} telah menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi dilindungi. Jika ini terjadi karena kesalahan, {who} dapat menambahkan {child} kembali dan memasangkan ponselnya.",
+  "servicePauseSubject": "Perlindungan akan segera dijeda",
+  "servicePauseTitle": "Perlindungan akan segera dijeda",
+  "servicePauseBodyPayment": "Perlindungan dijeda pada {when} jika pembayaran Anda gagal. Setelah itu, batas, pemblokiran, lokasi, dan peringatan berhenti di perangkat anak Anda.",
+  "servicePauseBodyStorePaused": "Langganan Anda dijeda, jadi perlindungan dijeda pada {when}. Setelah itu, batas, pemblokiran, lokasi, dan peringatan berhenti di perangkat anak Anda.",
+  "servicePauseOwnerPayment": "Perbarui metode pembayaran di {store} agar perlindungan tetap aktif.",
+  "servicePauseOwnerStorePaused": "Lanjutkan langganan di {store} agar perlindungan tetap aktif.",
+  "servicePauseCoParentPayment": "Minta pemilik keluarga memperbarui metode pembayaran.",
+  "servicePauseCoParentStorePaused": "Minta pemilik keluarga melanjutkan langganan.",
+  "servicePauseOffline": "{device} offline sejak {when}. Jika terkunci, perangkat tetap terkunci sampai online lagi.",
+  "servicePauseSos": "SOS tetap berfungsi di {device}.",
+  "servicePauseCtaPayment": "Perbarui pembayaran",
+  "servicePauseCtaStorePaused": "Buka langganan"
 }

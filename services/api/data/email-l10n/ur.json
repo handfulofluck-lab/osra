@@ -98,5 +98,17 @@
   "childDeletedFallbackActor": "خاندان کا مالک",
   "childDeletedSubject": "{child} کو آپ کے OSRA خاندان سے ہٹا دیا گیا",
   "childDeletedTitle": "{child} کو ہٹا دیا گیا",
-  "childDeletedBody": "{who} نے {child} کو آپ کے OSRA خاندان سے ہٹا دیا ہے۔ {child} کا ڈیٹا حذف کر دیا گیا ہے اور ان کے فون اب محفوظ نہیں رہے۔ اگر یہ غلطی سے ہوا ہے تو {who} دوبارہ {child} کو شامل کر کے ان کے فون جوڑ سکتے ہیں۔"
+  "childDeletedBody": "{who} نے {child} کو آپ کے OSRA خاندان سے ہٹا دیا ہے۔ {child} کا ڈیٹا حذف کر دیا گیا ہے اور ان کے فون اب محفوظ نہیں رہے۔ اگر یہ غلطی سے ہوا ہے تو {who} دوبارہ {child} کو شامل کر کے ان کے فون جوڑ سکتے ہیں۔",
+  "servicePauseSubject": "تحفظ جلد عارضی طور پر رک جائے گا",
+  "servicePauseTitle": "تحفظ جلد عارضی طور پر رک جائے گا",
+  "servicePauseBodyPayment": "اگر آپ کی ادائیگی نہ ہوئی تو تحفظ {when} کو عارضی طور پر رک جائے گا۔ اس کے بعد آپ کے بچوں کے آلات پر حدود، بلاکنگ، مقام اور الرٹس بند ہو جائیں گے۔",
+  "servicePauseBodyStorePaused": "آپ کی سبسکرپشن روکی گئی ہے، اس لیے تحفظ {when} کو عارضی طور پر رک جائے گا۔ اس کے بعد آپ کے بچوں کے آلات پر حدود، بلاکنگ، مقام اور الرٹس بند ہو جائیں گے۔",
+  "servicePauseOwnerPayment": "تحفظ جاری رکھنے کے لیے {store} میں ادائیگی کا طریقہ اپ ڈیٹ کریں۔",
+  "servicePauseOwnerStorePaused": "تحفظ جاری رکھنے کے لیے {store} میں سبسکرپشن بحال کریں۔",
+  "servicePauseCoParentPayment": "خاندان کے مالک سے ادائیگی کا طریقہ اپ ڈیٹ کرنے کو کہیں۔",
+  "servicePauseCoParentStorePaused": "خاندان کے مالک سے سبسکرپشن بحال کرنے کو کہیں۔",
+  "servicePauseOffline": "{device} {when} سے آف لائن ہے۔ اگر یہ لاک ہے تو دوبارہ آن لائن ہونے تک لاک رہے گا۔",
+  "servicePauseSos": "{device} پر SOS اب بھی کام کرتا ہے۔",
+  "servicePauseCtaPayment": "ادائیگی اپ ڈیٹ کریں",
+  "servicePauseCtaStorePaused": "سبسکرپشن کھولیں"
 }

@@ -127,6 +127,14 @@ export async function runBillingRecheck(stores: RecheckStores, clock: () => Date
   return run;
 }
 
+/** One question about one purchase, outside the hourly run. Its answer is applied; no answer throws. */
+export async function askAgain(stores: RecheckStores, row: FamilyPurchase, now: Date, log: BillingLog): Promise<void> {
+  const storeRef = openStoreRef(row);
+  if (storeRef === null) throw new Unresolved("reference_unreadable");
+  if (!stores[row.source as keyof RecheckStores]) throw new Unresolved("store_not_asked");
+  await askStore(stores, row, storeRef, now.toISOString(), log);
+}
+
 async function askStore(stores: RecheckStores, row: FamilyPurchase, storeRef: string, at: string, log: BillingLog): Promise<void> {
   if (row.source === "app_store" && stores.app_store) {
     const purchase = await stores.app_store(storeRef);
@@ -152,6 +160,17 @@ function reasonOf(err: unknown): string {
   return "error";
 }
 
+/** Only the stores whose switch is on, and only where this server can ask. */
+export async function recheckStoresFromEnv(env: NodeJS.ProcessEnv): Promise<RecheckStores> {
+  const stores: RecheckStores = {};
+  if (env.PLAY_RECHECK_ENABLED === "true") {
+    await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
+  }
+  const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
+  if (reader) stores.app_store = reader;
+  return stores;
+}
+
 let timer: NodeJS.Timeout | null = null;
 
 export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.env): void {
@@ -161,12 +180,7 @@ export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.en
     try {
       // Also with the switches off, and before asking: an unanswered refund must be known after a day.
       await reportUnansweredRefunds(new Date(), logLine);
-      const stores: RecheckStores = {};
-      if (env.PLAY_RECHECK_ENABLED === "true") {
-        await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
-      }
-      const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
-      if (reader) stores.app_store = reader;
+      const stores = await recheckStoresFromEnv(env);
       if (Object.keys(stores).length > 0) await runBillingRecheck(stores);
     } catch (err) {
       console.error("[billing-recheck] run failed", (err as Error).name);

@@ -1286,7 +1286,7 @@ run "production_settings" {
     error_message = "osra_api's password must reach PostgreSQL only as a SCRAM verifier (#781 review B3)"
   }
   assert {
-    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 3 && length(aws_cloudwatch_metric_alarm.family_plan) == 3 && aws_cloudwatch_log_metric_filter.family_plan["refund-unanswered"].pattern == "{ $.event = \"billing.refund_unanswered\" }" && aws_cloudwatch_metric_alarm.family_plan["refund-unanswered"].period == 7200 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
+    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 6 && length(aws_cloudwatch_metric_alarm.family_plan) == 6 && aws_cloudwatch_log_metric_filter.family_plan["service-pause-stopped"].pattern == "{ $.event = \"service_pause.stopped\" }" && aws_cloudwatch_log_metric_filter.family_plan["refund-unanswered"].pattern == "{ $.event = \"billing.refund_unanswered\" }" && aws_cloudwatch_metric_alarm.family_plan["refund-unanswered"].period == 7200 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
     error_message = "production must alarm on both family plan entitlement warnings and on refunds without an answer (#811, #816)"
   }
   assert {

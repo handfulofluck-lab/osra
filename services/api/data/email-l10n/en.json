@@ -98,5 +98,17 @@
   "childDeletedFallbackActor": "The family owner",
   "childDeletedSubject": "{child} was removed from your OSRA family",
   "childDeletedTitle": "{child} was removed",
-  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones."
+  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
+  "servicePauseSubject": "Protection will pause soon",
+  "servicePauseTitle": "Protection will pause soon",
+  "servicePauseBodyPayment": "Protection pauses on {when} if your payment doesn't go through. After that, limits, blocking, location and alerts stop on your children's devices.",
+  "servicePauseBodyStorePaused": "Your subscription is paused, so protection pauses on {when}. After that, limits, blocking, location and alerts stop on your children's devices.",
+  "servicePauseOwnerPayment": "Update your payment method in {store} to keep protection on.",
+  "servicePauseOwnerStorePaused": "Resume the subscription in {store} to keep protection on.",
+  "servicePauseCoParentPayment": "Ask the family owner to update the payment method.",
+  "servicePauseCoParentStorePaused": "Ask the family owner to resume the subscription.",
+  "servicePauseOffline": "{device} has been offline since {when}. If it's locked, it stays locked until it's online again.",
+  "servicePauseSos": "SOS still works on {device}.",
+  "servicePauseCtaPayment": "Update payment",
+  "servicePauseCtaStorePaused": "Open subscription"
 }

@@ -98,5 +98,17 @@
   "childDeletedFallbackActor": "مدير العائلة",
   "childDeletedSubject": "تمت إزالة {child} من عائلتك في خدمة أسرة",
   "childDeletedTitle": "تمت إزالة {child}",
-  "childDeletedBody": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف."
+  "childDeletedBody": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف.",
+  "servicePauseSubject": "ستتوقف الحماية مؤقتًا قريبًا",
+  "servicePauseTitle": "ستتوقف الحماية مؤقتًا قريبًا",
+  "servicePauseBodyPayment": "تتوقف الحماية مؤقتًا في {when} إذا لم ينجح الدفع. بعد ذلك تتوقف الحدود والحظر والموقع والتنبيهات على أجهزة أطفالك.",
+  "servicePauseBodyStorePaused": "اشتراكك موقوف مؤقتًا، لذلك تتوقف الحماية مؤقتًا في {when}. بعد ذلك تتوقف الحدود والحظر والموقع والتنبيهات على أجهزة أطفالك.",
+  "servicePauseOwnerPayment": "حدّث طريقة الدفع في {store} لتبقى الحماية مفعّلة.",
+  "servicePauseOwnerStorePaused": "استأنف الاشتراك في {store} لتبقى الحماية مفعّلة.",
+  "servicePauseCoParentPayment": "اطلب من مدير العائلة تحديث طريقة الدفع.",
+  "servicePauseCoParentStorePaused": "اطلب من مدير العائلة استئناف الاشتراك.",
+  "servicePauseOffline": "{device} غير متصل منذ {when}. إذا كان مقفلًا، فسيبقى مقفلًا حتى يتصل من جديد.",
+  "servicePauseSos": "ما زال زر الطوارئ SOS يعمل على {device}.",
+  "servicePauseCtaPayment": "تحديث طريقة الدفع",
+  "servicePauseCtaStorePaused": "فتح الاشتراك"
 }

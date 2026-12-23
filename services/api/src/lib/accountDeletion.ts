@@ -66,6 +66,9 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
   replacedPurchase: (s) => ({ familyId: s.familyId }),
+  // #2024: the pause and who was warned of it; the warnings hang on the pause.
+  pauseWarning: (s) => ({ familyId: s.familyId }),
+  servicePause: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -101,6 +104,7 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   parentPushToken: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
+  pauseWarning: (s) => ({ parentId: s.parentId }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
   // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only

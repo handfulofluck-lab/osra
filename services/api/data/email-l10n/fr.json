@@ -98,5 +98,17 @@
   "childDeletedFallbackActor": "Le responsable de la famille",
   "childDeletedSubject": "{child} a été retiré de votre famille OSRA",
   "childDeletedTitle": "{child} a été retiré",
-  "childDeletedBody": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} à nouveau et jumeler ses téléphones."
+  "childDeletedBody": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} à nouveau et jumeler ses téléphones.",
+  "servicePauseSubject": "La protection va bientôt être suspendue",
+  "servicePauseTitle": "La protection va bientôt être suspendue",
+  "servicePauseBodyPayment": "La protection sera suspendue le {when} si votre paiement n’aboutit pas. Ensuite, les limites, le blocage, la localisation et les alertes s’arrêteront sur les appareils de vos enfants.",
+  "servicePauseBodyStorePaused": "Votre abonnement est en pause. La protection sera donc suspendue le {when}. Ensuite, les limites, le blocage, la localisation et les alertes s’arrêteront sur les appareils de vos enfants.",
+  "servicePauseOwnerPayment": "Mettez à jour votre moyen de paiement dans {store} pour garder la protection active.",
+  "servicePauseOwnerStorePaused": "Réactivez l’abonnement dans {store} pour garder la protection active.",
+  "servicePauseCoParentPayment": "Demandez au propriétaire de la famille de mettre à jour le moyen de paiement.",
+  "servicePauseCoParentStorePaused": "Demandez au propriétaire de la famille de réactiver l’abonnement.",
+  "servicePauseOffline": "{device} est hors ligne depuis le {when}. S’il est verrouillé, il le restera jusqu’à ce qu’il soit de nouveau en ligne.",
+  "servicePauseSos": "Le SOS fonctionne toujours sur {device}.",
+  "servicePauseCtaPayment": "Mettre à jour le paiement",
+  "servicePauseCtaStorePaused": "Ouvrir l’abonnement"
 }
