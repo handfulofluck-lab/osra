@@ -990,3 +990,10 @@ model DeviceClientBuild {
 
   @@index([deviceId, seq])
 }
+
+/// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
+/// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
+model SmsSpend {
+  month String @id
+  micro BigInt
+}

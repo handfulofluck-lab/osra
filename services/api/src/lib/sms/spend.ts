@@ -1,4 +1,4 @@
-import { getRedis } from "../../redis.js";
+import { prisma } from "../../db.js";
 import type { SmsMessage, SmsResult, SmsSender } from "./index.js";
 
 /**
@@ -9,18 +9,18 @@ import type { SmsMessage, SmsResult, SmsSender } from "./index.js";
  *
  * The count is our own estimate, taken before each send from the provider's list price and the number of
  * billed parts. The provider's bill and its account limit remain the authority. Months are UTC.
+ *
+ * The count is one Postgres row per month, shared by every server, so the limit also holds while Redis is down.
+ * Without Postgres nothing is sent, but then no SOS can be stored either.
  */
 export const SMS_MONTHLY_LIMIT_USD = 100;
 export const SMS_NON_SOS_LIMIT_USD = 75;
 export const SMS_WARNING_USD = [25, 50] as const;
-/** While Redis is down each server process counts alone, and stops at this much a month. */
-export const SMS_OUTAGE_LIMIT_USD = 25;
 
 /** CloudWatch alarms match on this name (`infra/terraform/env/sms_spend_alarms.tf`). */
 export const SMS_SPEND_EVENT = "sms_spend_threshold";
 
 const MICRO = 1_000_000;
-const COUNT_TTL_SECONDS = 40 * 24 * 3600;
 
 /** AWS list price in US$ for one part, by calling code, read 23 Dec 2026. North America is the dearest route plus its carrier fee. */
 const PRICE_BY_CALLING_CODE: Record<string, number> = {
@@ -79,47 +79,36 @@ export function estimateSmsCostUsd(e164: string, body: string): number {
   return price * smsPartCount(body);
 }
 
-export function smsSpendKey(now: Date = new Date()): string {
-  return `sms:spend:${now.toISOString().slice(0, 7)}`;
+export function smsSpendMonth(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 7);
 }
 
-const outageSpend = { month: "", micro: 0 };
-
-export function resetSmsSpendFallbackForTest(): void {
-  outageSpend.month = "";
-  outageSpend.micro = 0;
-}
-
-function reserveDuringOutage(micro: number, month: string): boolean {
-  if (outageSpend.month !== month) {
-    outageSpend.month = month;
-    outageSpend.micro = 0;
-  }
-  if (outageSpend.micro + micro > SMS_OUTAGE_LIMIT_USD * MICRO) return false;
-  outageSpend.micro += micro;
-  return true;
-}
-
-/** Counts a message before it is sent; false when it would pass the limit for its purpose. */
+/**
+ * Counts a message before it is sent; false when it would pass the limit for its purpose. One statement, so two
+ * servers can never both take the last cents, and a refused message is never counted, not even for a moment.
+ */
 export async function reserveSmsSpend(message: SmsMessage, now: Date = new Date()): Promise<boolean> {
   const micro = Math.ceil(estimateSmsCostUsd(message.to, message.body) * MICRO);
   const limitUsd = message.purpose === "sos" ? SMS_MONTHLY_LIMIT_USD : SMS_NON_SOS_LIMIT_USD;
-  const key = smsSpendKey(now);
-  let total: number;
+  const limit = limitUsd * MICRO;
+  if (micro > limit) return false; // the month's first row is inserted without the WHERE below
+  const month = smsSpendMonth(now);
+  let rows: Array<{ micro: bigint }>;
   try {
-    const redis = getRedis();
-    total = await redis.incrby(key, micro);
-    if (total > limitUsd * MICRO) {
-      await redis.decrby(key, micro);
-      return false;
-    }
-    if (total === micro) await redis.expire(key, COUNT_TTL_SECONDS);
+    rows = await prisma.$queryRaw<Array<{ micro: bigint }>>`
+      INSERT INTO "SmsSpend" ("month", "micro") VALUES (${month}, ${micro})
+      ON CONFLICT ("month") DO UPDATE SET "micro" = "SmsSpend"."micro" + EXCLUDED."micro"
+      WHERE "SmsSpend"."micro" + EXCLUDED."micro" <= ${limit}
+      RETURNING "micro"`;
   } catch {
-    return reserveDuringOutage(micro, key);
+    console.error("[sms] the monthly count could not be written; nothing is sent");
+    return false;
   }
+  if (rows.length === 0) return false;
+  const total = Number(rows[0].micro);
   for (const usd of [...SMS_WARNING_USD, SMS_NON_SOS_LIMIT_USD]) {
     if (total >= usd * MICRO && total - micro < usd * MICRO) {
-      console.warn(JSON.stringify({ event: SMS_SPEND_EVENT, thresholdUsd: usd, month: key.slice(-7) }));
+      console.warn(JSON.stringify({ event: SMS_SPEND_EVENT, thresholdUsd: usd, month }));
     }
   }
   return true;
