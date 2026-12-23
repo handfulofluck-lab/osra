@@ -85,6 +85,7 @@ class EmergencyScreensInstrumentedTest {
             )
         }
         runCatching { rules(block = false) }
+        runCatching { EscapeTestSupport.clearParentCodeAndGrace(app) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(app) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
@@ -123,7 +124,8 @@ class EmergencyScreensInstrumentedTest {
             device.pressHome()
         }
         try {
-            whenPaused(LocationOffBlockActivity::class.java) { deliver(app.packageName, app.packageName, "android.widget.FrameLayout") }
+            val home = device.launcherPackageName
+            whenPaused(LocationOffBlockActivity::class.java) { deliver(home, home, "android.widget.FrameLayout") }
             tap(R.string.lock_emergency_call)
             assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
             assertFalse(inFront("our screen over the dialer"), device.wait(Until.hasObject(By.pkg(app.packageName)), 5_000L) == true)
@@ -139,7 +141,9 @@ class EmergencyScreensInstrumentedTest {
         tap(R.string.lock_emergency_call)
         val tapped = SystemClock.elapsedRealtime()
         EscapeTestSupport.pressHomeNow(instrumentation)
-        app.startActivity(blocked.intent)
+        // From the shell: Android holds an app's own start back for five seconds after Home.
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
         assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
         val opened = SystemClock.elapsedRealtime()
         val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
@@ -171,7 +175,7 @@ class EmergencyScreensInstrumentedTest {
 
     @Test
     fun aBlockedAppDoesNotCloseSosOpenedFromChildHome() {
-        app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        openChildHome()
         sosSurvives { tap(R.string.c02_send_sos_row) }
     }
 
@@ -180,6 +184,10 @@ class EmergencyScreensInstrumentedTest {
         val tile = ComponentName(app, SosTileService::class.java).flattenToString()
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar add-tile $tile")
         try {
+            // As a child does it: the panel is open first, and the tile is in it.
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
+            val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
+            assertTrue("the tile is in the panel", device.wait(Until.hasObject(By.desc(label)), WAIT_MS) == true)
             sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
         } finally {
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar remove-tile $tile")
@@ -203,7 +211,7 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun theSearchBarOfABlockedGoogleAppDoesNotCloseSos() {
         rules(block = true, packageName = GOOGLE)
-        app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        openChildHome()
         sosSurvives(atTheWorstMoment = { deliver(GOOGLE, null, "android.widget.FrameLayout") }) { tap(R.string.c02_send_sos_row) }
     }
 
@@ -262,20 +270,56 @@ class EmergencyScreensInstrumentedTest {
         assertEquals("no alert", 0, alerts())
     }
 
+    /** The countdown is over and the alert is on its way: leaving the screen does not stop it. */
+    @Test
+    fun leavingTheScreenDoesNotStopAnAlertOnItsWay() {
+        server.alertDelayMs = 2_000L
+        openSosAndPress()
+        assertTrue(inFront("the countdown ends"), device.wait(Until.gone(text(R.string.sos_stay_calm)), WAIT_MS) == true)
+        assertEquals("the alert is still on its way", 0, alerts())
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertTrue("the alert arrives", eventually { alerts() == 1 })
+    }
+
     /** Written down, not judged: what a countdown does while something else is in front for three seconds. */
     @Test
-    fun whatACoveredCountdownDoes() {
+    fun whatACountdownDoesWhileCoveredForThreeSeconds() = coverTheCountdown(3_000L)
+
+    @Test
+    fun whatACountdownDoesWhileCoveredPastItsEnd() = coverTheCountdown(8_000L)
+
+    private fun coverTheCountdown(coverMs: Long) {
         openSosAndPress()
         val pressed = SystemClock.elapsedRealtime()
         SystemClock.sleep(1_000L)
         app.startActivity(Intent(android.provider.Settings.ACTION_DATE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        SystemClock.sleep(3_000L)
+        SystemClock.sleep(coverMs)
         val whileCovered = alerts()
         app.startActivity(
             Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_REOPEN, true),
         )
         while (alerts() == 0 && SystemClock.elapsedRealtime() - pressed < 20_000L) SystemClock.sleep(50)
-        report("covered", "sentWhileCovered=$whileCovered sent=${alerts()} afterPressMs=${SystemClock.elapsedRealtime() - pressed}")
+        report("covered", "forMs=$coverMs sentWhileCovered=$whileCovered sent=${alerts()} afterPressMs=${SystemClock.elapsedRealtime() - pressed}")
+    }
+
+    /** The countdown holds the block back, and then the block comes by itself: the app reports nothing any more. */
+    @Test
+    fun aBlockHeldBackForTheCountdownComesByItself() {
+        rules(block = true)
+        openSosAndPress()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+        val end = SystemClock.elapsedRealtime() + 15_000L
+        while (!BlockActivity.isShowing && SystemClock.elapsedRealtime() < end) SystemClock.sleep(100)
+        assertTrue(inFront("the block is back after the countdown"), BlockActivity.isShowing)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** Child Home is shown once a parent PIN exists; without one the PIN setup comes first. */
+    private fun openChildHome() {
+        EscapeTestSupport.seedParentCode(app)
+        app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun openSosAndPress() {
@@ -332,6 +376,7 @@ class EmergencyScreensInstrumentedTest {
             EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { open() }
             readAs(null)
             assertEquals("the worst moment came once", 1, moments.get())
+            assertTrue(inFront("SOS is up"), device.wait(Until.hasObject(text(R.string.sos_button)), WAIT_MS) == true)
             assertFalse(
                 inFront("SOS stays open"),
                 device.wait(Until.gone(text(R.string.sos_button)), 3_000L) == true && !device.hasObject(text(R.string.sos_button)),

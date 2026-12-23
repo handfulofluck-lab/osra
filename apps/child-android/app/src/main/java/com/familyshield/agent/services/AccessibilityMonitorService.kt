@@ -291,10 +291,8 @@ class AccessibilityMonitorService : AccessibilityService() {
      * now the only copy, and `classify()` reads it by the foreground package.
      */
     private val lastClassByPkg = HashMap<String, String>()
-    private val dialerWaitOver = Runnable {
-        onUserPresentLockCheck()
-        enforceLocationOffBlock(windowSnapshot(), foreground = null, event = null)
-    }
+    private val dialerCheck = Runnable { lookAgain() }
+    private val sosHoldOver = Runnable { lookAgain() }
     private val sosOpenedCheck = Runnable { checkSosOpened() }
 
     /**
@@ -779,7 +777,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeContentRecheck = null
         shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeFollowUp = null
-        main.removeCallbacks(dialerWaitOver)
+        main.removeCallbacks(dialerCheck)
+        main.removeCallbacks(sosHoldOver)
         main.removeCallbacks(sosOpenedCheck)
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
@@ -2647,14 +2646,29 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
     }
 
-    /** A dialer opened from Lock or the location screen is about to be in front. Both look again when the wait is over. */
+    /**
+     * What was held back for SOS or a dialer comes back without waiting for the next event: the screen can stay as it
+     * is from here on, and then there is none.
+     */
+    private fun lookAgain() {
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        onUserPresentLockCheck()
+        if (consentState.isPaused()) return
+        val snapshot = windowSnapshot()
+        if (enforceLocationOffBlock(snapshot, foreground = null, event = null) || enforceFilterRecovery(snapshot, null)) return
+        if (isEffectiveLockActive() || Ringer.isRinging || GuardGateState.showing) return
+        enforceVisibleBlocks(snapshot, snapshot.activePackage)
+    }
+
+    /** A dialer opened from Lock or the location screen is about to be in front. We look again until it is. */
     private fun waitsForDialer(snapshot: WindowSnapshot): Boolean {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) opening.seen()
         val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) return false
-        main.removeCallbacks(dialerWaitOver)
-        main.postDelayed(dialerWaitOver, remainingMs)
+        main.removeCallbacks(dialerCheck)
+        main.postDelayed(dialerCheck, minOf(remainingMs, DIALER_CHECK_MS))
         return true
     }
 
@@ -2823,6 +2837,7 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     companion object {
         private const val SOS_RECHECK_MS = 500L
+        private const val DIALER_CHECK_MS = 250L
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
@@ -2898,6 +2913,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
+        /** SOS was tapped or its countdown started: look again when that no longer holds our screens back. */
+        internal fun checkAfterSosHold() {
+            val service = activeInstance ?: return
+            service.main.removeCallbacks(service.sosHoldOver)
+            service.main.postDelayed(service.sosHoldOver, com.familyshield.agent.sos.SosOpening.OPEN_LIMIT_MS)
+        }
 
         /** SOS was tapped: look whether its screen came up. A new tap starts the time again. */
         internal fun checkSosSoon() {

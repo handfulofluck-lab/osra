@@ -382,6 +382,10 @@ internal class LocalRulesServer : Closeable {
     val alertPostCount: AtomicInteger = AtomicInteger(0)
     val alertBodies: MutableList<String> = CopyOnWriteArrayList()
 
+    /** How long an alert is on its way before it counts as arrived. */
+    @Volatile
+    var alertDelayMs: Long = 0L
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -413,6 +417,7 @@ internal class LocalRulesServer : Closeable {
                         requestBody = String(buf, 0, read)
                     }
                     if (requestLine.contains("/v1/alerts")) {
+                        if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
                         alertBodies.add(requestBody)
                         alertPostCount.incrementAndGet()
                     }
