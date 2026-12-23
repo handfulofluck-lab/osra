@@ -507,6 +507,7 @@
     <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan teruskan</string>
+    <string name="disclosure_who_agrees">Jika anda ibu bapa, anda boleh membaca ini dan bersetuju semasa menyediakan telefon ini. Jika ini telefon anda, tanya ibu bapa anda jika ada yang kurang jelas.</string>
     <string name="disclosure_not_now">Bukan sekarang</string>
     <string name="disclosure_accessibility_title">Cara OSRA Kids menggunakan Kebolehcapaian</string>
     <string name="disclosure_accessibility_intro">OSRA Kids menggunakan perkhidmatan Kebolehcapaian Android untuk menguatkuasakan peraturan yang ditetapkan oleh ibu bapa anda. Ia membenarkan OSRA Kids:</string>
