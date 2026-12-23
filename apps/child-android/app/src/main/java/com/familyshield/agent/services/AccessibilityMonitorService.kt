@@ -1116,6 +1116,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * Issue #460: show the screen a blocked package gets, once it is time to show it.
      */
     private fun raiseBlockOrTimeLimit(pkg: String, blocked: Boolean, window: WindowReason? = null) {
+        Log.i(BLOCK_TRACE_TAG, "raise") // osra-security#186: see the Home line in enforceVisibleBlocks
         // The policy owns the spacing (1 s); AppBlocker's own 2 s debounce would halve it.
         blocker.clearDebounce(pkg)
         media.onRaise(pkg) // #444 C4: pause the blocked app's media when its screen goes up
@@ -1239,7 +1240,12 @@ class AccessibilityMonitorService : AccessibilityService() {
             return false
         }
         var homeDeferred = false
-        if (step.goHome) performGlobalAction(GLOBAL_ACTION_HOME)
+        if (step.goHome) {
+            // osra-security#186: the event-order trace needs our own Home decisions. Fixed words only, never a package.
+            val source = if (snapshot.activePackage == active) "window" else "event"
+            Log.i(BLOCK_TRACE_TAG, "home source=$source pending=${blockRaisePolicy.pendingRaise() != null}")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)
             val blocked = decision == RuleRepository.Decision.BLOCK
@@ -2622,6 +2628,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     companion object {
         private const val TAG = "AccessibilityMonitor"
+
+        /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
+        private const val BLOCK_TRACE_TAG = "OsraBlockTrace"
 
         internal const val SHADE_RECHECK_MS = 250L
         internal const val SHADE_LATE_RECHECK_MS = 700L

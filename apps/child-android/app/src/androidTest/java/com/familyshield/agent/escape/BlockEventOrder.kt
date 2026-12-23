@@ -17,7 +17,8 @@ import java.util.Locale
  * The log is read only after a test has already failed: a passing test does no extra work, and no wait,
  * launch or assertion changes. Only fixed labels, times and Android's reason codes are kept, never raw lines.
  *
- * Not recorded: the accessibility events the service saw. `start block` is the raise, `start home` is Home.
+ * `service home` and `service raise` are our own decisions; `start home` and `start block` are when Android
+ * acted on them. Not recorded: the accessibility events the service saw.
  */
 class BlockEventOrder(
     private val instrumentation: Instrumentation,
@@ -50,7 +51,7 @@ class BlockEventOrder(
 
     fun read(): String = runCatching {
         val since = String.format(Locale.US, "%d.%03d", startMs / 1000, startMs % 1000)
-        val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system -v epoch -T $since")
+        val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system,main -v epoch -T $since")
         summarize(log.lineSequence(), targetsAtEnd ?: targetPackages(), startMs, endMs)
     }.getOrElse { "unavailable: ${it.javaClass.simpleName}" }
 
@@ -75,6 +76,10 @@ class BlockEventOrder(
         )
         private val TASK_REASONS = setOf("recent-task-trimmed", "remove-task", "remove-root-task", "removeTask")
         private const val OTHER = "other"
+
+        /** The service's own lines (AccessibilityMonitorService.BLOCK_TRACE_TAG); any other text is dropped. */
+        private const val SERVICE_TAG = "OsraBlockTrace"
+        private val SERVICE_LINE = Regex("""home source=(window|event) pending=(true|false)|raise""")
 
         /** Where each event keeps its activity token, task id, component and reason; -1 when it has none. */
         private class Fields(
@@ -146,6 +151,10 @@ class BlockEventOrder(
                     val started = COMPONENT.find(entry.text)?.groupValues?.get(1).orEmpty()
                     val what = (if (isHome) "home" else label(started, targets)) ?: return@mapNotNull null
                     return@mapNotNull "$at start $what uid=${UID.find(entry.text)?.groupValues?.get(1)}"
+                }
+                if (entry.tag == SERVICE_TAG) {
+                    val said = entry.text.trim().takeIf { SERVICE_LINE.matches(it) } ?: return@mapNotNull null
+                    return@mapNotNull "$at service $said"
                 }
                 val fields = EVENTS[entry.tag] ?: return@mapNotNull null
                 val who = entry.parts.getOrNull(fields.token)?.let { byToken[it] }
