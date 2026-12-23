@@ -11,7 +11,7 @@
     <string name="lock_emergency_note">Emergency calls still work.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids accessibility</string>
-    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps, keep screen-time limits, protect its own settings, and check the messages and searches your parent has turned on.</string>
+    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps, keep screen-time limits, protect its own settings, and check searches and the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
     <string name="device_admin_label">OSRA Kids parental controls</string>
     <string name="device_admin_description">Lets OSRA lock the device and prevents the app being removed without the parent PIN.</string>
 
@@ -132,7 +132,7 @@
     <string name="c05_checks_screen_time_subtitle">Like your daily limit and bedtime</string>
     <string name="c05_checks_location_title">Where your phone is</string>
     <string name="c05_checks_location_subtitle">So a parent can find you</string>
-    <string name="c05_checks_messages_title">Messages in chat and social apps</string>
+    <string name="c05_checks_messages_title">Text in chat, social and video apps</string>
     <string name="c05_checks_messages_subtitle">OSRA checks new messages and other text on the screen, unless your parent turned that off. If something looks risky, your parent can see the beginning of that text.</string>
     <string name="c05_checks_searches_title">Searches</string>
     <string name="c05_checks_searches_subtitle">OSRA can check searches in browsers and some apps. Your parent can turn this on for more apps. OSRA never reads searches inside maps, banking, health or helpline apps.</string>
@@ -176,7 +176,7 @@
     <string name="c05_cat_chat">Chat</string>
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
     <string name="c05_grant_accessibility_title">Accessibility</string>
-    <string name="c05_grant_accessibility_why">Lets OSRA Kids block apps, keep limits, and check the messages and searches your parent turned on. OSRA Kids can\'t work without it.</string>
+    <string name="c05_grant_accessibility_why">Lets OSRA Kids block apps, keep limits, and check searches and the text on the screen in chat, social and video apps, unless your parent turned that off. OSRA Kids can\'t work without it.</string>
     <string name="c05_grant_accessibility_button">Allow accessibility</string>
     <string name="setup_accessibility_settings_unavailable">Accessibility settings could not open. Open Settings → Accessibility → Downloaded apps → OSRA Kids and turn OSRA Kids on.</string>
     <string name="c05_grant_usage_title">Usage access</string>
@@ -265,7 +265,7 @@
     <!-- OnboardingPolicy: the ten rows of the setup checklist. The names match the parent app's
          `grantAccessibility` … `grantNotificationListener`, so both phones name a permission the same way. -->
     <string name="onboarding_grant_accessibility_title">Accessibility service</string>
-    <string name="onboarding_grant_accessibility_why">Blocks apps, keeps limits, guards the uninstall screens, and checks the messages and searches your parent turned on. Nothing works without it.</string>
+    <string name="onboarding_grant_accessibility_why">Blocks apps, keeps limits, guards the uninstall screens, and checks searches and the text on the screen in chat, social and video apps, unless your parent turned that off. Nothing works without it.</string>
     <!-- Issue #1131: Android 13+ non-store install "Allow restricted settings" guide on the Accessibility step. -->
     <string name="restricted_settings_step_1">Tap %1$s once. Android will say \"Restricted setting\". Tap OK.</string>
     <string name="restricted_settings_open_app_info">Open app info</string>
@@ -609,8 +609,8 @@
     <string name="disclosure_accessibility_point_settings">protect the settings that could turn OSRA Kids off</string>
     <string name="disclosure_accessibility_point_web">read the web address in the browser, to block unsafe pages</string>
     <string name="disclosure_accessibility_point_text">read messages and other text on the screen in chat, social and video apps, unless your parent turned that off. This can include posts, comments and video titles. Pieces of this text are sent to OSRA\'s servers and checked for signs of danger, such as bullying, grooming or self-harm</string>
-    <string name="disclosure_accessibility_point_search">read searches in browsers, YouTube, the Google app and those apps, unless your parent turned that off, and in other apps if your parent turned that on. Searches are sent to OSRA\'s servers and checked in the same way</string>
-    <string name="disclosure_accessibility_closing">Phone numbers and email addresses in formats OSRA Kids recognises are hidden inside the text and searches before anything is sent. The name or number of the other person in a chat is also sent, and it is not hidden. If something looks risky, your parent can see the beginning of that text. Your parent can also see a preview of each search OSRA collects. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
+    <string name="disclosure_accessibility_point_search">read searches in browsers, YouTube, the Google app and some chat and social apps, unless your parent turned that off, and in other apps if your parent turned that on. Searches are sent to OSRA\'s servers and checked for signs of danger</string>
+    <string name="disclosure_accessibility_closing">Phone numbers and email addresses in formats OSRA Kids recognises are hidden inside the text and searches before anything is sent. If a chat shows the other person\'s name or number, that is also sent, and it is not hidden. If something looks risky, your parent can see the beginning of that text. Your parent can also see a preview of each search OSRA collects, even harmless ones. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
     <string name="disclosure_location_title">How OSRA Kids uses location</string>
     <string name="disclosure_location_intro">OSRA Kids collects this phone\'s location so your parent can see where it is and get alerts when it reaches or leaves saved places, even when the app is closed or not in use. The location is sent to OSRA\'s servers. OSRA doesn\'t use it for ads and doesn\'t sell it.</string>
     <string name="disclosure_web_filter_title">How OSRA Kids uses the web filter</string>

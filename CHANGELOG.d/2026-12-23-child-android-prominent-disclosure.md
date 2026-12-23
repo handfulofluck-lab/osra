@@ -8,3 +8,4 @@
 - Not yet run on a physical phone.
 - The Accessibility text and the setup page now say what is read and sent: app use, screen text, web addresses and
   searches, what is hidden, and what a parent can see. The setup page no longer says "Risky messages only".
+- The Accessibility description and setup lines say the same: screen text and searches, unless a parent turned that off.

@@ -154,7 +154,7 @@ class DisclosureTest {
             "disclosure_accessibility_point_text" to
                 listOf("text on the screen", "chat, social and video apps", "video titles", "sent to OSRA"),
             "disclosure_accessibility_point_search" to listOf("browsers", "YouTube", "sent to OSRA"),
-            "disclosure_accessibility_closing" to listOf("name or number", "not hidden", "preview of each search"),
+            "disclosure_accessibility_closing" to listOf("name or number", "not hidden", "preview of each search", "even harmless ones"),
         )
         for ((key, words) in facts) for (word in words) assertTrue("$key: $word", english(key).contains(word))
         // MonitoredApps lists no AI app, and these switches start on, so neither claim may come back.

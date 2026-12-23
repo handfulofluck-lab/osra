@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.setup.DisclosureActivity
@@ -27,6 +28,7 @@ import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,6 +76,10 @@ class DisclosureInstrumentedTest {
             )
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        // A paired phone with no rules blocks every app that is not essential, Android's settings included, and that
+        // block screen then stays behind these screens. This rule set blocks nothing.
+        assertNotNull("rules load from LocalRulesServer", runBlocking { entry.ruleRepository().refresh() })
+        assertNotEquals("no block rule left over", RuleRepository.Decision.BLOCK, entry.ruleRepository().evaluate(SETTINGS_PKG))
         device.pressHome()
         device.waitForIdle()
     }
