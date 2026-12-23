@@ -656,6 +656,25 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
 before AWS would review the account: bounces above 3% and complaints above 0.05%.
 
+### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
+
+OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
+the internet. It starts only from a pinned image and a pinned release record, and counts as healthy only when
+every released language has passed its controls. In this order:
+
+1. Set `ai_engine_enabled = true` in `base/production.tfvars`, then plan and apply base.
+2. Copy each archive the release record names to the `ai_release_bucket` output, under the exact key in the record.
+3. Publish the image: `gh workflow run ai-engine-publish.yml`. Its summary prints the digest.
+4. Set `ai_engine` in `env/production.tfvars`, plan, review and apply.
+5. Check the task that runs: `aws ecs describe-task-definition --task-definition osra-production-ai-engine >
+   engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json --account <12 digits>`.
+
+**Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
+until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
+The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
+
+The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
+
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
 TLS ends at the ALB (`ELBSecurityPolicy-TLS13-1-2-2021-06`). From the ALB to a task, traffic is HTTP on

@@ -344,6 +344,85 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
   return { findings, pending };
 }
 
+// ── The AI service's task definition (ADR-0077 D1, D3) ───────────────────────────────────────────────────
+
+const AI_ENGINE_ENV = {
+  OSRA_DEPLOYMENT_SCOPE: (v) => (v === 'production' ? null : 'must be "production": any other scope mounts the staging routes and the keyword scorer'),
+  OSRA_AI_RELEASE: (v) => (/^release-[a-z0-9.-]+\.json$/.test(v) ? null : 'must name a release-*.json record'),
+  OSRA_AI_RELEASE_SHA256: (v) => (/^[0-9a-f]{64}$/.test(v) ? null : 'must be the SHA-256 of that record'),
+  OSRA_AI_RELEASE_BUCKET: (v) => (/^osra-production-ai-releases-\d{12}$/.test(v) ? null : 'must be the production release store'),
+};
+
+/** Everything this task may hold is listed here, so a staging, hybrid or provider setting is a finding by its presence. */
+export function checkAiEngineTaskDefinition(doc, { account = null } = {}) {
+  const findings = [];
+  const task = doc?.taskDefinition ?? doc;
+  const containers = task?.containerDefinitions ?? [];
+  const engine = containers.find((c) => c.name === 'ai-engine');
+  if (!engine) return { findings: ['no container named "ai-engine"'], pending: [] };
+  if (containers.length > 1) findings.push(`${containers.length} containers; the AI service has one`);
+
+  const arn = /^arn:aws:ecs:eu-central-1:(\d{12}):task-definition\//.exec(String(task.taskDefinitionArn ?? ''));
+  const home = account ?? arn?.[1];
+  if (!arn || arn[1] !== home) findings.push('taskDefinitionArn: not in eu-central-1 in the production account');
+  const image = String(engine.image ?? '');
+  if (!/^\d{12}\.dkr\.ecr\.eu-central-1\.amazonaws\.com\/osra-production\/ai-engine@sha256:[0-9a-f]{64}$/.test(image) || image.slice(0, 12) !== home) {
+    findings.push('image: not a digest from this account\'s osra-production/ai-engine repository');
+  }
+  for (const [key, name] of [['taskRoleArn', 'osra-production-ai-engine-task'], ['executionRoleArn', 'osra-production-ai-engine-execution']]) {
+    if (task[key] !== `arn:aws:iam::${home}:role/${name}`) findings.push(`${key}: not ${name}, the only role reviewed for it`);
+  }
+  if (!String((engine.healthCheck?.command ?? []).join(' ')).includes('/health/ready')) {
+    findings.push('healthCheck: does not ask /health/ready, so a task whose models never answered would count as healthy');
+  }
+  if (engine.command || engine.entryPoint) findings.push('container: command or entryPoint overrides the image');
+  if (engine.privileged === true || (engine.linuxParameters?.capabilities?.add ?? []).length > 0) findings.push('container: privileged or with added capabilities');
+  if ((engine.secrets ?? []).length > 0) findings.push('secrets: the AI service needs none');
+  if ((engine.environmentFiles ?? []).length > 0) findings.push('environmentFiles: variables loaded from a file cannot be checked');
+  if ((task.volumes ?? []).length > 0 || (engine.mountPoints ?? []).length > 0) findings.push('volumes: the AI service has none (a mount can replace the models)');
+  const env = new Map((engine.environment ?? []).map((e) => [e.name, String(e.value ?? '')]));
+  if (env.size !== (engine.environment ?? []).length) findings.push('environment: a name is given twice');
+  for (const name of env.keys()) if (!AI_ENGINE_ENV[name]) findings.push(`${name}: not allowed on the production AI service`);
+  for (const [name, rule] of Object.entries(AI_ENGINE_ENV)) {
+    const reason = env.has(name) ? rule(env.get(name)) : 'missing';
+    if (reason) findings.push(`${name}: ${reason}`);
+  }
+  return { findings, pending: [] };
+}
+
+function goodAiEngineTask() {
+  return {
+    taskDefinitionArn: 'arn:aws:ecs:eu-central-1:000000000000:task-definition/osra-production-ai-engine:1',
+    family: 'osra-production-ai-engine',
+    taskRoleArn: 'arn:aws:iam::000000000000:role/osra-production-ai-engine-task',
+    executionRoleArn: 'arn:aws:iam::000000000000:role/osra-production-ai-engine-execution',
+    containerDefinitions: [{
+      name: 'ai-engine',
+      image: `000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine@sha256:${'a'.repeat(64)}`,
+      environment: [
+        { name: 'OSRA_DEPLOYMENT_SCOPE', value: 'production' },
+        { name: 'OSRA_AI_RELEASE', value: 'release-1.json' },
+        { name: 'OSRA_AI_RELEASE_SHA256', value: 'b'.repeat(64) },
+        { name: 'OSRA_AI_RELEASE_BUCKET', value: 'osra-production-ai-releases-000000000000' },
+      ],
+      healthCheck: { command: ['CMD', 'python', '-c', "urlopen('http://localhost:8000/health/ready')"] },
+    }],
+  };
+}
+
+/** Each case breaks one thing and must produce exactly one finding that starts with the given text. */
+const AI_ENGINE_CASES = [
+  ['staging scope', (t, c) => { c.environment[0].value = 'staging'; }, 'OSRA_DEPLOYMENT_SCOPE: must be'],
+  ['no release digest', (t, c) => { c.environment.splice(2, 1); }, 'OSRA_AI_RELEASE_SHA256: missing'],
+  ['staging bucket', (t, c) => { c.environment[3].value = 'osra-staging-qa-model-archives-000000000000'; }, 'OSRA_AI_RELEASE_BUCKET: must be'],
+  ['staging setting', (t, c) => { c.environment.push({ name: 'OSRA_STAGING_QA_ENGINE', value: 'bedrock' }); }, 'OSRA_STAGING_QA_ENGINE: not allowed'],
+  ['provider address', (t, c) => { c.environment.push({ name: 'BEDROCK_URL', value: 'x' }); }, 'BEDROCK_URL: not allowed'],
+  ['moving image tag', (t, c) => { c.image = c.image.replace(/@.*/, ':latest'); }, 'image:'],
+  ['another task role', (t) => { t.taskRoleArn = 'arn:aws:iam::000000000000:role/osra-production-api-task'; }, 'taskRoleArn:'],
+  ['liveness as the health check', (t, c) => { c.healthCheck.command[3] = "urlopen('http://localhost:8000/health')"; }, 'healthCheck:'],
+  ['a secret', (t, c) => { c.secrets = [{ name: 'X', valueFrom: 'y' }]; }, 'secrets:'],
+];
+
 // ── --source: every variable the API reads is classified above ──────────────────────────────────────────
 
 function walk(dir) {
@@ -647,7 +726,15 @@ function selftest() {
   setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
   say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 15} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  say(checkAiEngineTaskDefinition(goodAiEngineTask()).findings.length === 0, 'the AI service as Terraform writes it passes');
+  for (const [name, change, expected] of AI_ENGINE_CASES) {
+    const broken = goodAiEngineTask();
+    change(broken, broken.containerDefinitions[0]);
+    const { findings } = checkAiEngineTaskDefinition(broken);
+    say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
+  }
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 16 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
@@ -704,8 +791,10 @@ if (argv.includes('--selftest')) {
     process.exit(2);
   }
   const preLaunch = argv.includes('--pre-launch');
-  const { findings, pending } = checkTaskDefinition(doc, { preLaunch, account });
   const task = doc?.taskDefinition ?? doc;
+  const { findings, pending } = task?.family === 'osra-production-ai-engine'
+    ? checkAiEngineTaskDefinition(doc, { account })
+    : checkTaskDefinition(doc, { preLaunch, account });
   console.log(`task definition: ${task?.family ?? '?'}:${task?.revision ?? '?'}`);
   for (const p of pending) console.log(`PENDING  ${p}`);
   for (const f of findings) console.log(`FINDING  ${f}`);
