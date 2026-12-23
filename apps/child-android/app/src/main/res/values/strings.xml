@@ -601,6 +601,11 @@
     <string name="device_admin_add_explanation">OSRA needs device-admin rights to stop this app being uninstalled and to lock the device when your parent asks.</string>
     <string name="device_admin_disable_warning">Removing OSRA admin turns off the parental-control protections on this device. Your parent will be notified.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. Each sentence is a claim about the app: check it against the code before changing it. -->
+    <!-- #442 (Ahmed 7989589011, ruling 7989676753): disclosure_web_filter_intro and disclosure_accessibility_point_web are
+         true only while the server switches SITE_NAMES_ENABLED and SUGGESTIVE_SITE_ALERTS_ENABLED are both off. The first
+         sends the parent the name of every site this phone reaches; the second also reports visits, read from the browser
+         address, to sites that may not suit the child's age. Change the text in all languages before either is on for any
+         family, test families included. scripts/check-production-taskdef.mjs refuses both in production. -->
     <string name="disclosure_agree">Agree and continue</string>
     <string name="disclosure_not_now">Not now</string>
     <string name="disclosure_accessibility_title">How OSRA Kids uses Accessibility</string>
