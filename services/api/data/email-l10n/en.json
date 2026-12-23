@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "Ask the family owner to update the payment method.",
   "servicePauseCoParentStorePaused": "Ask the family owner to resume the subscription.",
   "servicePauseOffline": "{device} has been offline since {when}. If it's locked, it stays locked until it's online again.",
-  "servicePauseSos": "SOS still works on {device}.",
+  "servicePauseSos": "SOS still works on {device} when it's online.",
   "servicePauseCtaPayment": "Update payment",
   "servicePauseCtaStorePaused": "Open subscription"
 }

@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "اطلب من مدير العائلة تحديث طريقة الدفع.",
   "servicePauseCoParentStorePaused": "اطلب من مدير العائلة استئناف الاشتراك.",
   "servicePauseOffline": "{device} غير متصل منذ {when}. إذا كان مقفلًا، فسيبقى مقفلًا حتى يتصل من جديد.",
-  "servicePauseSos": "ما زال زر الطوارئ SOS يعمل على {device}.",
+  "servicePauseSos": "ما زال زر الطوارئ SOS يعمل على {device} عندما يكون متصلًا بالإنترنت.",
   "servicePauseCtaPayment": "تحديث طريقة الدفع",
   "servicePauseCtaStorePaused": "فتح الاشتراك"
 }

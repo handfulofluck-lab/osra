@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "Demandez au propriétaire de la famille de mettre à jour le moyen de paiement.",
   "servicePauseCoParentStorePaused": "Demandez au propriétaire de la famille de réactiver l’abonnement.",
   "servicePauseOffline": "{device} est hors ligne depuis le {when}. S’il est verrouillé, il le restera jusqu’à ce qu’il soit de nouveau en ligne.",
-  "servicePauseSos": "Le SOS fonctionne toujours sur {device}.",
+  "servicePauseSos": "Le SOS fonctionne toujours sur {device} lorsqu’il est en ligne.",
   "servicePauseCtaPayment": "Mettre à jour le paiement",
   "servicePauseCtaStorePaused": "Ouvrir l’abonnement"
 }

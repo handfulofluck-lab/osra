@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "خاندان کے مالک سے ادائیگی کا طریقہ اپ ڈیٹ کرنے کو کہیں۔",
   "servicePauseCoParentStorePaused": "خاندان کے مالک سے سبسکرپشن بحال کرنے کو کہیں۔",
   "servicePauseOffline": "{device} {when} سے آف لائن ہے۔ اگر یہ لاک ہے تو دوبارہ آن لائن ہونے تک لاک رہے گا۔",
-  "servicePauseSos": "{device} پر SOS اب بھی کام کرتا ہے۔",
+  "servicePauseSos": "{device} آن لائن ہو تو اس پر SOS اب بھی کام کرتا ہے۔",
   "servicePauseCtaPayment": "ادائیگی اپ ڈیٹ کریں",
   "servicePauseCtaStorePaused": "سبسکرپشن کھولیں"
 }

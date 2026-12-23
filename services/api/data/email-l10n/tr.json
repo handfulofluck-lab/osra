@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "Aile sahibinden ödeme yöntemini güncellemesini isteyin.",
   "servicePauseCoParentStorePaused": "Aile sahibinden aboneliği sürdürmesini isteyin.",
   "servicePauseOffline": "{device} {when} tarihinden beri çevrimdışı. Kilitliyse yeniden çevrimiçi olana kadar kilitli kalır.",
-  "servicePauseSos": "SOS, {device} cihazında çalışmaya devam eder.",
+  "servicePauseSos": "SOS, {device} cihazı çevrimiçiyken çalışmaya devam eder.",
   "servicePauseCtaPayment": "Ödemeyi güncelle",
   "servicePauseCtaStorePaused": "Aboneliği aç"
 }

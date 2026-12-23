@@ -284,7 +284,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     await run();
     const [owner, coParent] = mails.map((mail) => mail.text.replace(/[\u2066-\u2069]/g, ""));
     expect(owner).toContain("Tab A9 has been offline since 3 Jan 2027, 12:00 (Asia/Dubai). If it's locked, it stays locked until it's online again.");
-    expect(owner).toContain("SOS still works on Tab A9.");
+    expect(owner).toContain("SOS still works on Tab A9 when it's online.");
     expect(owner).not.toContain("iPhone");
     expect(owner).toContain("https://play.google.com/store/account/subscriptions");
     expect(coParent).toContain("Ask the family owner to update the payment method.");
@@ -309,8 +309,8 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       await prisma.device.create({ data: { childId: child.id, platform, model: `The ${platform}`, status: "online", osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
     }
     await run();
-    const said = mails[0].text.replace(/[\u2066-\u2069]/g, "").match(/SOS still works on .+?\./g);
-    expect([...new Set(said)].sort()).toEqual(["SOS still works on The android.", "SOS still works on The windows."]);
+    const said = mails[0].text.replace(/[\u2066-\u2069]/g, "").match(/SOS still works on .+? when it's online\./g);
+    expect([...new Set(said)].sort()).toEqual(["SOS still works on The android when it's online.", "SOS still works on The windows when it's online."]);
   });
 
   describe("many families at once", () => {

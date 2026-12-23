@@ -108,7 +108,7 @@
   "servicePauseCoParentPayment": "Minta pemilik keluarga memperbarui metode pembayaran.",
   "servicePauseCoParentStorePaused": "Minta pemilik keluarga melanjutkan langganan.",
   "servicePauseOffline": "{device} offline sejak {when}. Jika terkunci, perangkat tetap terkunci sampai online lagi.",
-  "servicePauseSos": "SOS tetap berfungsi di {device}.",
+  "servicePauseSos": "SOS tetap berfungsi di {device} saat online.",
   "servicePauseCtaPayment": "Perbarui pembayaran",
   "servicePauseCtaStorePaused": "Buka langganan"
 }
