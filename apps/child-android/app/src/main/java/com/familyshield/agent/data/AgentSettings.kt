@@ -391,7 +391,7 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            removeBatteryEpisode(it)
             // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
@@ -468,7 +468,7 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            removeBatteryEpisode(it)
             // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
@@ -901,23 +901,46 @@ class AgentSettings @Inject constructor(
     }
 
     /**
-     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     * Issue #1636: the "battery not held" episode in progress, in one read.
      *
-     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * Its own facts, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
      * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
      * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
      */
-    suspend fun batteryDropNoticeShown(): Boolean =
-        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
-
-    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
-    suspend fun setBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    suspend fun batteryEpisode(): com.familyshield.agent.setup.BatteryEpisode {
+        val prefs = store.data.first()
+        return com.familyshield.agent.setup.BatteryEpisode(
+            noticeShown = prefs[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false,
+            startedAtMs = prefs[KEY_BATTERY_EPISODE_STARTED_AT],
+            alertDelivered = prefs[KEY_BATTERY_ALERT_DELIVERED] ?: false,
+        )
     }
 
-    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
-    suspend fun clearBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    /** One write, before the notice is posted, so a crash cannot show it twice or lose the alert's key. */
+    suspend fun saveBatteryEpisode(startedAtMs: Long, alertDelivered: Boolean) {
+        store.edit {
+            it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true
+            it[KEY_BATTERY_EPISODE_STARTED_AT] = startedAtMs
+            it[KEY_BATTERY_ALERT_DELIVERED] = alertDelivered
+        }
+    }
+
+    /** The server accepted the alert for this episode. A late delivery for an earlier episode changes nothing. */
+    suspend fun markBatteryAlertDelivered(startedAtMs: Long) {
+        store.edit {
+            if (it[KEY_BATTERY_EPISODE_STARTED_AT] == startedAtMs) it[KEY_BATTERY_ALERT_DELIVERED] = true
+        }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice and a new alert. */
+    suspend fun clearBatteryEpisode() {
+        store.edit { removeBatteryEpisode(it) }
+    }
+
+    private fun removeBatteryEpisode(prefs: androidx.datastore.preferences.core.MutablePreferences) {
+        prefs.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+        prefs.remove(KEY_BATTERY_EPISODE_STARTED_AT)
+        prefs.remove(KEY_BATTERY_ALERT_DELIVERED)
     }
 
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
@@ -931,6 +954,8 @@ class AgentSettings @Inject constructor(
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
         private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
         private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
+        private val KEY_BATTERY_EPISODE_STARTED_AT = longPreferencesKey("battery_episode_started_at")
+        private val KEY_BATTERY_ALERT_DELIVERED = booleanPreferencesKey("battery_alert_delivered")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")

@@ -3,8 +3,11 @@ package com.familyshield.agent.setup
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
+import androidx.work.ExistingWorkPolicy
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.security.TamperAlertDedupe
 import com.familyshield.agent.security.TamperAlertWorker
+import com.familyshield.agent.security.TamperState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -15,9 +18,9 @@ import kotlinx.coroutines.sync.withLock
  * exemption was dropped by PowerKeeper learns about it instead of sitting unexempted until the next health poll
  * (and, per the 00:15 OTA rule, possibly missing the next update).
  *
- * The decision is [BatteryExemptionWatch]; this class only reads the OS, reads and writes the two persisted
- * facts, and logs. Both receivers reach the *same* settings through the same entry point, which is what makes
- * the second event returns `ALREADY_LOGGED` rather than a second log line (Codex, #1636, case B).
+ * The decision is [BatteryExemptionWatch] and the flow is [BatteryEpisodeRunner]; this class connects them to the
+ * phone and runs one evaluation at a time. Both receivers reach the *same* settings through the same entry point,
+ * which is why the second event returns `ALREADY_LOGGED` rather than a second log line (Codex, #1636, case B).
  */
 object BatteryExemptionWatchdog {
 
@@ -51,91 +54,73 @@ object BatteryExemptionWatchdog {
      */
     suspend fun check(context: Context, settings: AgentSettings, reason: String): BatteryExemptionVerdict =
         evaluation.withLock {
-            evaluateAndRecord(context, settings, reason)
+            BatteryEpisodeRunner(AndroidBatteryEpisodeIo(context, settings), System::currentTimeMillis).run(reason)
         }
 
-    private suspend fun evaluateAndRecord(
-        context: Context,
-        settings: AgentSettings,
-        reason: String,
-    ): BatteryExemptionVerdict {
-        // `getOrNull`, not `getOrDefault(false)`: an unreadable status is not a lost exemption. Treating a throw
-        // as `false` made a broken PowerManager read look like a drop and consume the reporting flag
-        // (Codex, #1639 readback).
-        val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrNull()
-        // Both reads are nullable on purpose: an unreadable persisted flag must not be read as "never observed"
-        // or "not reported yet", because either would fabricate a drop.
-        val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrNull()
-        val logged = runCatching { settings.batteryDropLogged() }.getOrNull()
+    /** The real phone behind [BatteryEpisodeRunner]: reads, the persisted facts, the notice and the alert queue. */
+    private class AndroidBatteryEpisodeIo(
+        private val context: Context,
+        private val settings: AgentSettings,
+    ) : BatteryEpisodeIo {
 
-        // #1707: the validated parent confirmation of the MIUI PowerKeeper step. Unreadable is unknown, never
-        // "not attested": that would tell an attested family their battery step dropped.
-        val attested = runCatching { MiuiAutostartPolicy.isBatterySaverConfirmed(context) }.getOrNull()
+        /** `null` when the service is missing: an absent service is not a lost exemption. */
+        override fun exemptNow(): Boolean? =
+            context.getSystemService(PowerManager::class.java)
+                ?.isIgnoringBatteryOptimizations(context.packageName)
 
-        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged, attested)
+        /** #1707: the validated parent confirmation of the MIUI PowerKeeper step. */
+        override fun powerKeeperAttested(): Boolean = MiuiAutostartPolicy.isBatterySaverConfirmed(context)
 
-        if (BatteryExemptionWatch.authorizesWrites(verdict)) {
+        override suspend fun paired(): Boolean = settings.isPaired()
+
+        /**
+         * Whether this pairing finished its required setup once. The upgrade seed runs first, exactly as the alert
+         * worker does, so a phone that was protected before this build counts as set up.
+         */
+        override suspend fun setupComplete(): Boolean {
+            val deviceId = settings.deviceId()
+            SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
+            return SetupCompletionStore.isCompletedForDevice(context, deviceId)
+        }
+
+        override suspend fun observedExemptBefore(): Boolean = settings.batteryExemptObserved()
+        override suspend fun dropLogged(): Boolean = settings.batteryDropLogged()
+
+        override suspend fun recordHeld() {
             runCatching { settings.setBatteryExemptObserved() }
             // A fresh positive read ends the suppression: the next drop is a new drop.
             runCatching { settings.clearBatteryDropLogged() }
         }
-        if (BatteryExemptionWatch.marksDropLogged(verdict)) {
-            runCatching { settings.setBatteryDropLogged() }
+
+        override suspend fun markDropLogged() = settings.setBatteryDropLogged()
+
+        override suspend fun episode(): BatteryEpisode = settings.batteryEpisode()
+        override suspend fun beginEpisode(startedAtMs: Long) = settings.saveBatteryEpisode(startedAtMs, alertDelivered = false)
+        override suspend fun adoptEpisode(startedAtMs: Long, alertDelivered: Boolean) =
+            settings.saveBatteryEpisode(startedAtMs, alertDelivered)
+        override suspend fun clearEpisode() = settings.clearBatteryEpisode()
+
+        override suspend fun postedAlertInstant(): Long? =
+            TamperAlertDedupe.batteryExemptionLostInstant(TamperState.postedTamperAlertKeys(context), settings.deviceId())
+
+        override fun showNotice() = BatteryDropNotice.show(context)
+        override fun cancelNotice() = BatteryDropNotice.cancel(context)
+
+        /**
+         * Direct POST plus the durable worker (#1658): an unexempted phone is the one whose background jobs Android
+         * holds back. `KEEP`, so a repeat never cancels a retry in flight or resets its slow TLS cadence.
+         */
+        override fun sendParentAlert(startedAtMs: Long) {
+            TamperAlertWorker.enqueueAndPostImmediately(
+                context,
+                TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
+                eventAtMs = startedAtMs,
+                existingWorkPolicy = ExistingWorkPolicy.KEEP,
+            )
         }
 
-        Log.i(TAG, BatteryExemptionWatch.logLine(verdict, reason))
-        // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
-        // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
-        val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
-        val paired = runCatching { settings.isPaired() }.getOrNull()
-        // #1707: "after a positive setup". While the required steps are still open the battery step is in front
-        // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
-        val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
-        val action = BatteryExemptionWatch.noticeAction(
-            observedExemptBefore = observedBefore,
-            androidExemptNow = androidExemptNow,
-            noticeShown = noticeShown,
-            paired = paired,
-            setupComplete = setupComplete,
-            powerKeeperAttested = attested,
-        )
-        when (action) {
-            BatteryNoticeAction.SHOW -> {
-                // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
-                if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
-                    runCatching { BatteryDropNotice.show(context) }
-                    // #1707: the parent is told in the same step, once per episode. The shown flag above is
-                    // the one gate for both, so the child notice and the parent alert cannot drift apart.
-                    runCatching {
-                        TamperAlertWorker.enqueue(
-                            context,
-                            TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
-                            eventAtMs = System.currentTimeMillis(),
-                        )
-                    }
-                }
-            }
-            BatteryNoticeAction.WITHDRAW -> {
-                runCatching { settings.clearBatteryDropNoticeShown() }
-                runCatching { BatteryDropNotice.cancel(context) }
-            }
-            BatteryNoticeAction.NONE -> Unit
+        override fun log(line: String) {
+            Log.i(TAG, line)
         }
-        return verdict
     }
-
-    /**
-     * Whether this pairing finished its required setup once. The upgrade seed runs first, exactly as the alert
-     * worker does, so a phone that was protected before this build counts as set up.
-     */
-    private suspend fun setupCompleteFor(context: Context, settings: AgentSettings): Boolean {
-        val deviceId = settings.deviceId()
-        SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
-        return SetupCompletionStore.isCompletedForDevice(context, deviceId)
-    }
-
-    /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */
-    private fun ignoringOptimizations(context: Context): Boolean? =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName)
 }
