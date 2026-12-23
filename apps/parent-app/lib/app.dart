@@ -14,6 +14,7 @@ import 'features/alerts/alert_detail_screen.dart';
 import 'features/alerts/alerts_p14_screen.dart';
 import 'features/auth/mfa_reset_approval_screen.dart';
 import 'features/family/family_screen.dart';
+import 'features/help/help_requests_screen.dart';
 import 'features/map/family_map_screen.dart';
 import 'features/auth/create_account_screen.dart';
 import 'features/onboarding/setup_child_screen.dart';
@@ -50,6 +51,7 @@ import 'providers/family_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/onboarding_provider.dart';
 import 'providers/social_provider.dart';
+import 'providers/help_requests_provider.dart';
 import 'providers/theme_provider.dart';
 import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
@@ -186,6 +188,9 @@ final List<RouteBase> appRoutes = [
     path: '/mfa/reset/approve',
     builder: (_, s) => MfaResetApprovalLink(requestId: s.uri.queryParameters['requestId'] ?? ''),
   ),
+  // #2031: "Ask for help" messages. The URL carries the id only; the server decides who may read it.
+  GoRoute(path: '/help-requests', builder: (_, __) => const HelpRequestsScreen()),
+  GoRoute(path: '/help-requests/:id', builder: (_, s) => HelpRequestScreen(id: s.pathParameters['id']!)),
   GoRoute(path: '/map', builder: (_, __) => const FamilyMapScreen()),
   GoRoute(path: '/family', builder: (_, __) => const FamilyScreen()),
 ];
@@ -328,6 +333,7 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   void refreshOnNotificationTap() {
     refreshSocial();
     ref.invalidate(alertsProvider);
+    ref.invalidate(helpRequestsProvider);
   }
 
   final badge = AlertsBadgeRefresh(
@@ -340,6 +346,7 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
       ref.invalidate(alertsProvider);
+      ref.invalidate(helpRequestsProvider);
     },
   );
 

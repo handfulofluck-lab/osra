@@ -1813,5 +1813,21 @@
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
-  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa."
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "helpRequestsTitle": "Mesej minta bantuan",
+  "helpRequestTitle": "Minta bantuan",
+  "helpRequestFrom": "{childName} minta bantuan",
+  "helpRequestsCount": "Mesej minta bantuan: {count}",
+  "helpRequestRead": "Baca mesej",
+  "helpRequestsEmpty": "Tiada mesej",
+  "helpRequestReaders": "Hanya ibu bapa yang namanya ditunjukkan kepada anak anda boleh membaca mesej ini.",
+  "helpRequestDeletedOn": "Dipadam pada {date}",
+  "helpRequestDeleteNow": "Padam sekarang",
+  "helpRequestDeleteTitle": "Padam mesej ini?",
+  "helpRequestDeleteBody": "Mesej dipadam untuk semua ibu bapa. Tindakan ini tidak boleh dibuat asal.",
+  "helpRequestDeleteFailed": "Mesej tidak dipadam. Cuba lagi.",
+  "helpRequestGone": "Mesej ini tidak lagi tersedia. Ia telah dipadam, ditarik balik, atau melebihi 30 hari.",
+  "helpRequestLoadFailed": "Mesej tidak dapat dimuatkan.",
+  "helpRequestPushTitle": "Anak anda minta bantuan",
+  "helpRequestPushBody": "Buka OSRA untuk membaca mesej."
 }

@@ -6649,4 +6649,62 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get helpRequestsTitle => 'Ask for help messages';
+
+  @override
+  String get helpRequestTitle => 'Ask for help';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName asked for help';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'Ask for help messages: $count';
+  }
+
+  @override
+  String get helpRequestRead => 'Read message';
+
+  @override
+  String get helpRequestsEmpty => 'No messages';
+
+  @override
+  String get helpRequestReaders =>
+      'Only the parents who were named to your child can read this message.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'Deleted on $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'Delete now';
+
+  @override
+  String get helpRequestDeleteTitle => 'Delete this message?';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'It is deleted for every parent. This can\'t be undone.';
+
+  @override
+  String get helpRequestDeleteFailed =>
+      'The message was not deleted. Try again.';
+
+  @override
+  String get helpRequestGone =>
+      'This message is no longer available. It was deleted, taken back, or is older than 30 days.';
+
+  @override
+  String get helpRequestLoadFailed => 'The message could not be loaded.';
+
+  @override
+  String get helpRequestPushTitle => 'Your child asked for help';
+
+  @override
+  String get helpRequestPushBody => 'Open OSRA to read the message.';
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../api/models.dart';
+import '../providers/help_requests_provider.dart'
+    show kHelpRequestNotificationPrefix;
 import '../providers/onboarding_provider.dart';
 import 'background_push.dart';
 import 'notification_history.dart';
@@ -23,7 +25,7 @@ class NotificationTapController extends ChangeNotifier {
   /// The queued route destination (`/alerts/:id` or `/alerts`), or `null` if none.
   String? get pendingDestination {
     final id = _pendingAlertId;
-    if (id != null) return '/alerts/${Uri.encodeComponent(id)}';
+    if (id != null) return _destinationFor(id);
     if (_pendingAlertsFeed) return '/alerts';
     return null;
   }
@@ -137,7 +139,7 @@ class NotificationTapController extends ChangeNotifier {
     if (id != null) {
       _pendingAlertId = null;
       _pendingAlertsFeed = false;
-      return '/alerts/${Uri.encodeComponent(id)}';
+      return _destinationFor(id);
     }
     if (_pendingAlertsFeed) {
       _pendingAlertsFeed = false;
@@ -153,6 +155,11 @@ class NotificationTapController extends ChangeNotifier {
     _pendingAlertsFeed = false;
   }
 }
+
+/// #2031: a help message has its own page; everything else is an alert.
+String _destinationFor(String id) => id.startsWith(kHelpRequestNotificationPrefix)
+    ? '/help-requests/${Uri.encodeComponent(id.substring(kHelpRequestNotificationPrefix.length))}'
+    : '/alerts/${Uri.encodeComponent(id)}';
 
 /// Global notification-tap queue observed by the root [GoRouter] in `app.dart`.
 final notificationTapController = NotificationTapController();

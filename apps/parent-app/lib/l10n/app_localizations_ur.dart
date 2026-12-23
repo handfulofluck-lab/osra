@@ -6713,4 +6713,61 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get helpRequestsTitle => 'مدد مانگنے کے پیغامات';
+
+  @override
+  String get helpRequestTitle => 'مدد کی درخواست';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName نے مدد مانگی ہے';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'مدد مانگنے کے پیغامات: $count';
+  }
+
+  @override
+  String get helpRequestRead => 'پیغام پڑھیں';
+
+  @override
+  String get helpRequestsEmpty => 'کوئی پیغام نہیں';
+
+  @override
+  String get helpRequestReaders =>
+      'یہ پیغام صرف وہی والدین پڑھ سکتے ہیں جن کے نام آپ کے بچے کو دکھائے گئے تھے۔';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return '$date کو حذف ہوگا';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'ابھی حذف کریں';
+
+  @override
+  String get helpRequestDeleteTitle => 'یہ پیغام حذف کریں؟';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'یہ تمام والدین کے لیے حذف ہو جائے گا۔ اسے واپس نہیں لایا جا سکتا۔';
+
+  @override
+  String get helpRequestDeleteFailed => 'پیغام حذف نہیں ہوا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get helpRequestGone =>
+      'یہ پیغام اب دستیاب نہیں۔ اسے حذف کر دیا گیا، واپس لے لیا گیا، یا یہ 30 دن سے پرانا ہے۔';
+
+  @override
+  String get helpRequestLoadFailed => 'پیغام لوڈ نہیں ہو سکا۔';
+
+  @override
+  String get helpRequestPushTitle => 'آپ کے بچے نے مدد مانگی ہے';
+
+  @override
+  String get helpRequestPushBody => 'پیغام پڑھنے کے لیے OSRA کھولیں۔';
 }

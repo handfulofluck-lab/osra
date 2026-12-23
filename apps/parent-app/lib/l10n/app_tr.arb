@@ -1862,5 +1862,21 @@
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
-  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "helpRequestsTitle": "Yardım isteme mesajları",
+  "helpRequestTitle": "Yardım isteği",
+  "helpRequestFrom": "{childName} yardım istedi",
+  "helpRequestsCount": "Yardım isteme mesajları: {count}",
+  "helpRequestRead": "Mesajı oku",
+  "helpRequestsEmpty": "Mesaj yok",
+  "helpRequestReaders": "Bu mesajı yalnızca çocuğunuza adı gösterilen ebeveynler okuyabilir.",
+  "helpRequestDeletedOn": "Silinme tarihi: {date}",
+  "helpRequestDeleteNow": "Şimdi sil",
+  "helpRequestDeleteTitle": "Bu mesaj silinsin mi?",
+  "helpRequestDeleteBody": "Mesaj tüm ebeveynler için silinir. Bu işlem geri alınamaz.",
+  "helpRequestDeleteFailed": "Mesaj silinmedi. Tekrar deneyin.",
+  "helpRequestGone": "Bu mesaj artık mevcut değil. Silinmiş, geri alınmış veya 30 günden eski.",
+  "helpRequestLoadFailed": "Mesaj yüklenemedi.",
+  "helpRequestPushTitle": "Çocuğunuz yardım istedi",
+  "helpRequestPushBody": "Mesajı okumak için OSRA’yı açın."
 }

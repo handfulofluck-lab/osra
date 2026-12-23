@@ -6771,4 +6771,62 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Impossible de charger le réglage de recherche actuel.';
+
+  @override
+  String get helpRequestsTitle => 'Messages de demande d’aide';
+
+  @override
+  String get helpRequestTitle => 'Demande d’aide';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName demande de l’aide';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'Messages de demande d’aide : $count';
+  }
+
+  @override
+  String get helpRequestRead => 'Lire le message';
+
+  @override
+  String get helpRequestsEmpty => 'Aucun message';
+
+  @override
+  String get helpRequestReaders =>
+      'Seuls les parents dont le nom a été montré à votre enfant peuvent lire ce message.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'Supprimé le $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'Supprimer maintenant';
+
+  @override
+  String get helpRequestDeleteTitle => 'Supprimer ce message ?';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'Il est supprimé pour tous les parents. Cette action est définitive.';
+
+  @override
+  String get helpRequestDeleteFailed =>
+      'Le message n’a pas été supprimé. Réessayez.';
+
+  @override
+  String get helpRequestGone =>
+      'Ce message n’est plus disponible. Il a été supprimé, repris ou date de plus de 30 jours.';
+
+  @override
+  String get helpRequestLoadFailed => 'Impossible de charger le message.';
+
+  @override
+  String get helpRequestPushTitle => 'Votre enfant demande de l’aide';
+
+  @override
+  String get helpRequestPushBody => 'Ouvrez OSRA pour lire le message.';
 }

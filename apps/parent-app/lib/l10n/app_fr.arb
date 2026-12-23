@@ -3953,5 +3953,21 @@
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
-  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel."
+  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "helpRequestsTitle": "Messages de demande d’aide",
+  "helpRequestTitle": "Demande d’aide",
+  "helpRequestFrom": "{childName} demande de l’aide",
+  "helpRequestsCount": "Messages de demande d’aide : {count}",
+  "helpRequestRead": "Lire le message",
+  "helpRequestsEmpty": "Aucun message",
+  "helpRequestReaders": "Seuls les parents dont le nom a été montré à votre enfant peuvent lire ce message.",
+  "helpRequestDeletedOn": "Supprimé le {date}",
+  "helpRequestDeleteNow": "Supprimer maintenant",
+  "helpRequestDeleteTitle": "Supprimer ce message ?",
+  "helpRequestDeleteBody": "Il est supprimé pour tous les parents. Cette action est définitive.",
+  "helpRequestDeleteFailed": "Le message n’a pas été supprimé. Réessayez.",
+  "helpRequestGone": "Ce message n’est plus disponible. Il a été supprimé, repris ou date de plus de 30 jours.",
+  "helpRequestLoadFailed": "Impossible de charger le message.",
+  "helpRequestPushTitle": "Votre enfant demande de l’aide",
+  "helpRequestPushBody": "Ouvrez OSRA pour lire le message."
 }

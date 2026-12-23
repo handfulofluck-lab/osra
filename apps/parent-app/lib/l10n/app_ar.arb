@@ -2433,5 +2433,21 @@
   "setupMonitoringInAppSearchOnNote": "مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
-  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي."
+  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
+  "helpRequestsTitle": "رسائل طلب المساعدة",
+  "helpRequestTitle": "طلب المساعدة",
+  "helpRequestFrom": "{childName} يطلب المساعدة",
+  "helpRequestsCount": "رسائل طلب المساعدة: {count}",
+  "helpRequestRead": "قراءة الرسالة",
+  "helpRequestsEmpty": "لا توجد رسائل",
+  "helpRequestReaders": "لا يقرأ هذه الرسالة إلا الوالدان اللذان ظهر اسماهما لطفلك.",
+  "helpRequestDeletedOn": "تُحذف في {date}",
+  "helpRequestDeleteNow": "الحذف الآن",
+  "helpRequestDeleteTitle": "هل تريد حذف هذه الرسالة؟",
+  "helpRequestDeleteBody": "ستُحذف لدى جميع الوالدين، ولا يمكن التراجع عن ذلك.",
+  "helpRequestDeleteFailed": "لم تُحذف الرسالة. حاول مرة أخرى.",
+  "helpRequestGone": "لم تعد هذه الرسالة متاحة. حُذفت أو استُرجعت أو مضى عليها أكثر من 30 يومًا.",
+  "helpRequestLoadFailed": "تعذّر تحميل الرسالة.",
+  "helpRequestPushTitle": "طفلك يطلب المساعدة",
+  "helpRequestPushBody": "افتح أسرة لقراءة الرسالة."
 }
