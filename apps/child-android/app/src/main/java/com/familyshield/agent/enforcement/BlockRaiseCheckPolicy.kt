@@ -43,7 +43,7 @@ object BlockRaiseCheckPolicy {
     const val CHECK_DELAY_MS: Long = 1_200L
 
     /** The extra raise belongs to the raise it follows; a check that runs later than this does nothing. */
-    const val CHECK_WINDOW_MS: Long = 1_500L
+    const val CHECK_WINDOW_MS: Long = 2_500L
 
     fun shouldRaiseAgain(c: BlockRaiseCheck): Boolean {
         val inTime = c.nowMs - c.raisedAtMs in 0..CHECK_WINDOW_MS

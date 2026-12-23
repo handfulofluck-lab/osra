@@ -84,9 +84,9 @@ class BlockRaiseCheckPolicyTest {
     @Test
     fun `the check belongs to its raise, a late one does nothing`() {
         assertTrue(BlockRaiseCheckPolicy.CHECK_DELAY_MS < BlockRaiseCheckPolicy.CHECK_WINDOW_MS)
-        assertEquals(1_500L, BlockRaiseCheckPolicy.CHECK_WINDOW_MS)
-        assertTrue(raises(lost.copy(nowMs = 11_500L)))
-        assertFalse(raises(lost.copy(nowMs = 11_501L)))
+        assertEquals(2_500L, BlockRaiseCheckPolicy.CHECK_WINDOW_MS)
+        assertTrue(raises(lost.copy(nowMs = 12_500L)))
+        assertFalse(raises(lost.copy(nowMs = 12_501L)))
         assertFalse("a clock before the raise", raises(lost.copy(nowMs = 9_999L)))
     }
 
