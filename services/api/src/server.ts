@@ -213,7 +213,7 @@ startUsageRollupScheduler();
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
 startMfaResetExpiryScheduler();
-// #815: ask Google again about purchases whose notice got lost. Off until PLAY_RECHECK_ENABLED=true.
+// #815: ask the store again about purchases whose notice got lost. Off until PLAY_/APPLE_RECHECK_ENABLED=true.
 startBillingRecheckScheduler();
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();

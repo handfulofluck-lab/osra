@@ -2,6 +2,7 @@ import {
   grantEntitlement,
   isGranting,
   isRevoking,
+  refundEntitlement,
   revokeEntitlement,
   type EntitlementSource,
   type EntitlementState,
@@ -81,4 +82,19 @@ export async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedP
   } catch (err) {
     log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
   }
+}
+
+/** Remember the refund, and end the plan unless an earlier period than the running one was refunded. */
+export function refundAppStorePurchase(purchase: VerifiedPurchase, at: string, cause = "app_store_refund"): Promise<string | null> {
+  return refundEntitlement({
+    source: "app_store",
+    productId: purchase.productId,
+    expiresAt: purchase.expiryTime,
+    autoRenews: false,
+    storeRef: purchase.storeRef,
+    periodRef: purchase.periodRef,
+    periodStart: purchase.periodStart,
+    effectiveAt: at,
+    cause,
+  });
 }

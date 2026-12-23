@@ -340,8 +340,8 @@ class PrismaEntitlementStore implements EntitlementStore {
         lastVerifiedAt: effectiveAt,
         endedAt: endOf({ state }, order === "newer" ? null : existing, expiresAt, effectiveAt),
         cause: change.cause,
-        // Only the store the server can ask (#815). A value that no longer opens is written anew.
-        ...(change.source === "google_play" && !(existing && openStoreRef(existing))
+        // Only for a store the server can ask (#815). A value that no longer opens is written anew.
+        ...((change.source === "google_play" || change.source === "app_store") && !(existing && openStoreRef(existing))
           ? { storeRefEnc: encryptSecret(change.storeRef) }
           : {}),
         ...periodData(change),

@@ -6,13 +6,18 @@ import {
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  refundEntitlement,
   reverseRefund,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
-import { createAppStoreClient, type AppStoreClient, type AppStorePurchase } from "../lib/billing/apple.js";
-import { applyPurchase, effectiveAt, type BillingLog } from "../lib/billing/apply.js";
+import {
+  createAppStoreClient,
+  createAppStoreStatusReader,
+  type AppStoreClient,
+  type AppStoreClientOptions,
+  type AppStorePurchase,
+} from "../lib/billing/apple.js";
+import { applyPurchase, effectiveAt, refundAppStorePurchase, type BillingLog } from "../lib/billing/apply.js";
 import { PurchaseAlreadyOwned, PurchaseRejected, assertPurchaseBelongsToFamily } from "../lib/billing/google.js";
 import { createRedisSeenMessages, type SeenMessages } from "../lib/billing/rtdn.js";
 import { callersFamily } from "./billing.js";
@@ -34,26 +39,24 @@ const NoticeSchema = z.object({ signedPayload: z.string().min(1).max(262_144) })
 
 const redisSeen = createRedisSeenMessages();
 
-function clientFromEnv(): AppStoreClient | null {
+function optionsFromEnv(): AppStoreClientOptions | null {
   const bundleId = process.env.APPLE_IAP_BUNDLE_ID?.trim();
   const appAppleId = Number(process.env.APPLE_IAP_APP_ID);
   if (!bundleId || !Number.isSafeInteger(appAppleId) || appAppleId <= 0) return null;
-  return createAppStoreClient({ bundleId, appAppleId, allowSandbox: process.env.APPLE_IAP_ALLOW_SANDBOX === "true" });
+  return { bundleId, appAppleId, allowSandbox: process.env.APPLE_IAP_ALLOW_SANDBOX === "true" };
 }
 
-/** Remember the refund, and end the plan unless an earlier period than the running one was refunded. */
-function refund(purchase: AppStorePurchase, at: string): Promise<string | null> {
-  return refundEntitlement({
-    source: "app_store",
-    productId: purchase.productId,
-    expiresAt: purchase.expiryTime,
-    autoRenews: false,
-    storeRef: purchase.storeRef,
-    periodRef: purchase.periodRef,
-    periodStart: purchase.periodStart,
-    effectiveAt: at,
-    cause: "app_store_refund",
-  });
+function clientFromEnv(): AppStoreClient | null {
+  const options = optionsFromEnv();
+  return options && createAppStoreClient(options);
+}
+
+/** For the re-check job (#815). Null without the key, which production refuses (`check-production-taskdef.mjs`). */
+export function statusReaderFromEnv(): ReturnType<typeof createAppStoreStatusReader> | null {
+  const options = optionsFromEnv();
+  const { APPLE_IAP_KEY_P8: privateKey, APPLE_IAP_KEY_ID: keyId, APPLE_IAP_ISSUER_ID: issuerId } = process.env;
+  if (!options || !privateKey || !keyId || !issuerId) return null;
+  return createAppStoreStatusReader(options, { privateKey, keyId, issuerId });
 }
 
 export async function appleBillingRoutes(app: FastifyInstance, opts: AppleBillingDeps = {}): Promise<void> {
@@ -83,7 +86,7 @@ export async function appleBillingRoutes(app: FastifyInstance, opts: AppleBillin
       if (bound && bound !== familyId) throw new PurchaseAlreadyOwned("bound_to_another_family");
       const at = effectiveAt(purchase.signedAt);
       if (purchase.state === "refunded") {
-        await refund(purchase, at);
+        await refundAppStorePurchase(purchase, at);
         state = "refunded";
       } else if (purchase.state === "expired" && bound) {
         // The app cannot see grace or a failed payment: its last transaction only looks expired. For a
@@ -146,7 +149,7 @@ export async function appleBillingRoutes(app: FastifyInstance, opts: AppleBillin
     try {
       const at = effectiveAt(purchase.signedAt);
       if (purchase.state === "refunded") {
-        const refunded = await refund(purchase, at);
+        const refunded = await refundAppStorePurchase(purchase, at);
         log("billing.apple.refunded", { messageId, bound: refunded !== null });
         return reply.code(204).send();
       }

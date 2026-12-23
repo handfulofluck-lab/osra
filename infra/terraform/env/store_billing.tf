@@ -90,7 +90,7 @@ output "api_task_role_arn" {
 # #815: one `billing.recheck` line per run says how many purchases the store's answer repaired and how many stay
 # unresolved. Counters only; an alarm needs an agreed number.
 resource "aws_cloudwatch_log_metric_filter" "billing_recheck" {
-  for_each = var.alarms_enabled && var.play_billing != null ? { repaired = "BillingRecheckRepaired", unresolved = "BillingRecheckUnresolved" } : {}
+  for_each = var.alarms_enabled && (var.play_billing != null || var.apple_iap != null) ? { repaired = "BillingRecheckRepaired", unresolved = "BillingRecheckUnresolved" } : {}
 
   name           = "${local.name_prefix}-billing-recheck-${each.key}"
   log_group_name = data.terraform_remote_state.base.outputs.log_group_name

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "../src/lib/billing/google.js";
+import { AppStoreUnavailable } from "../src/lib/billing/apple.js";
 import { decryptSecret, encryptSecret } from "../src/lib/secretVault.js";
 
 /**
@@ -66,7 +67,7 @@ const purchase = (storeRef: string, expiresAt: Date, extra: object = {}) => ({
 });
 const stored = (state: "active" | "grace" | "on_hold" | "paused", expiresAt: Date, extra: object = {}, ref = "token-1") =>
   grantEntitlement({ ...purchase(ref, expiresAt, extra), state });
-const run = () => runBillingRecheck(play, () => now, log);
+const run = () => runBillingRecheck({ google_play: play }, () => now, log);
 const row = (id = familyId) => prisma.familyPurchase.findFirstOrThrow({ where: { familyId: id } });
 const plan = async () => (await entitlement(familyId)).plan;
 /** What the job may touch besides the plan. */
@@ -86,6 +87,7 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
 
   beforeEach(async () => {
     await prisma.family.deleteMany();
+    await prisma.refundedPurchase.deleteMany();
     n++;
     now = new Date();
     says = {};
@@ -128,7 +130,7 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     expect(await run()).toEqual({ asked: 1, repaired: 0, unchanged: 0, unresolved: 1 });
     expect(await withoutClock()).toEqual(before);
     expect(await plan()).toBe("family");
-    expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", { familyId, ref: before.storeRefHash, reason });
+    expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", { source: "google_play", familyId, ref: before.storeRefHash, reason });
     expect(JSON.stringify(log.mock.calls)).not.toContain("token-1");
   });
 
@@ -211,7 +213,6 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     await stored("grace", at(-101 * DAY), {}, "token-4");
     await stored("grace", at(-2 * HOUR), { source: "app_store" }, "token-5");
     expect(await run()).toEqual({ asked: 0, repaired: 0, unchanged: 0, unresolved: 0 });
-    expect(await prisma.familyPurchase.count({ where: { source: "app_store", storeRefEnc: { not: null } } })).toBe(0);
   });
 
   it("asks about a purchase that another family's purchase replaced, instead of ending it unasked", async () => {
@@ -260,10 +261,70 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     expect(MAX_PER_RUN).toBe(100);
   });
 
+  describe("the App Store", () => {
+    const month = (periodRef: string, end: Date, extra: object = {}): VerifiedPurchase => ({
+      familyIdFromObfuscatedAccountId: null, state: "active", storeRef: "100", periodRef, periodStart: new Date(end.getTime() - 30 * DAY).toISOString(),
+      expiryTime: end.toISOString(), productId: "family.monthly", linkedStoreRef: null, autoRenews: true, acknowledgementState: "acknowledged", ...extra,
+    });
+    const bought = (state: "active" | "grace" | "on_hold", end: Date) =>
+      grantEntitlement({ ...purchase("100", end, { source: "app_store", periodRef: "100", periodStart: new Date(end.getTime() - 30 * DAY).toISOString() }), state });
+    let answer: VerifiedPurchase | Error;
+    let askedApple: string[];
+    const apple = async (ref: string) => {
+      askedApple.push(ref);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+    beforeEach(() => { askedApple = []; });
+
+    it("gives the plan back when the family paid, without telling Google anything", async () => {
+      await bought("on_hold", at(-2 * HOUR));
+      answer = month("101", at(28 * DAY));
+      expect(await runBillingRecheck({ google_play: play, app_store: apple }, () => now, log)).toMatchObject({ asked: 1, repaired: 1 });
+      expect(await plan()).toBe("family");
+      expect([askedApple, asked]).toEqual([["100"], []]);
+    });
+
+    it("ends the plan on a refund, and remembers it for that month only", async () => {
+      await bought("grace", at(-2 * HOUR));
+      answer = month("100", at(-2 * HOUR), { state: "refunded" });
+      expect(await runBillingRecheck({ app_store: apple }, () => now, log)).toMatchObject({ repaired: 1 });
+      expect(await row()).toMatchObject({ status: "refunded", cause: "recheck" });
+      expect(await prisma.refundedPurchase.count()).toBeGreaterThan(0);
+      await grantEntitlement({ ...purchase("100", at(28 * DAY), { source: "app_store", periodRef: "101", periodStart: at(-2 * DAY).toISOString(), effectiveAt: at(1000).toISOString() }), state: "active" });
+      expect(await plan()).toBe("family");
+    });
+
+    it.each([new AppStoreUnavailable("status_500"), new PurchaseRejected("status_404")])("changes nothing on %s", async (error) => {
+      await bought("grace", at(-2 * HOUR));
+      const before = await withoutClock();
+      answer = error;
+      expect(await runBillingRecheck({ app_store: apple }, () => now, log)).toMatchObject({ unresolved: 1 });
+      expect(await withoutClock()).toEqual(before);
+      expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", expect.objectContaining({ source: "app_store", reason: error.reason }));
+    });
+
+    it("a store that is down does not hold up the other one", async () => {
+      for (let i = 0; i < 4; i++) {
+        await stored("grace", at(-2 * HOUR), {}, `token-${i}`);
+        says[`token-${i}`] = new PlayUnavailable("verify_status_503");
+      }
+      await bought("grace", at(-2 * HOUR));
+      answer = month("101", at(28 * DAY));
+      expect(await runBillingRecheck({ google_play: play, app_store: apple }, () => now, log)).toMatchObject({ asked: 4, repaired: 1, unresolved: 3 });
+    });
+
+    it("is not asked by a server that has no key", async () => {
+      await bought("grace", at(-2 * HOUR));
+      expect(await run()).toMatchObject({ asked: 0 });
+      expect((await row()).nextCheckAt).toBeNull();
+    });
+  });
+
   it("stays off unless it is switched on", () => {
     const interval = vi.spyOn(globalThis, "setInterval");
     startBillingRecheckScheduler({});
-    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1" });
+    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1", APPLE_RECHECK_ENABLED: "yes" });
     startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "true", JOBS_ENABLED: "0" });
     expect(interval).not.toHaveBeenCalled();
     interval.mockRestore();

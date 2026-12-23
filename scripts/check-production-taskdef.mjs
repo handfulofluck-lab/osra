@@ -75,6 +75,9 @@ const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
+  APPLE_IAP_KEY_P8: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_KEY_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_ISSUER_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
   CORS_ALLOW_ANY_ORIGIN: 'accepts every browser origin with credentials (staging and the CI image check only)',
   SEED_DEMO_PASSWORD: 'the demo family is never seeded in production',
   SKIP_PRISMA_SYNC_CHECK: 'skips the schema-drift check at boot',
@@ -146,6 +149,7 @@ const OPTIONAL = {
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   PLAY_RECHECK_ENABLED: null,
+  APPLE_RECHECK_ENABLED: null,
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,
@@ -467,6 +471,7 @@ function selftest() {
     ['any-origin switch', (t) => setEnv(t, 'CORS_ALLOW_ANY_ORIGIN', '1'), 'CORS_ALLOW_ANY_ORIGIN: not allowed'],
     ['wildcard origin', (t) => setEnv(t, 'CORS_ORIGIN', '*'), 'CORS_ORIGIN: 1 origin(s)'],
     ['http origin', (t) => setEnv(t, 'CORS_ORIGIN', 'https://app.osratech.com,http://app.osratech.com'), 'CORS_ORIGIN: 1 origin(s)'],
+    ['the App Store key in the API', (t) => api(t).secrets.push({ name: 'APPLE_IAP_KEY_P8', valueFrom: `${ARN}apple` }), 'APPLE_IAP_KEY_P8: not allowed'],
     ['demo seed password', (t) => api(t).secrets.push({ name: 'SEED_DEMO_PASSWORD', valueFrom: `${ARN}demo` }), 'SEED_DEMO_PASSWORD: not allowed'],
     ['schema check skipped', (t) => setEnv(t, 'SKIP_PRISMA_SYNC_CHECK', '1'), 'SKIP_PRISMA_SYNC_CHECK: not allowed'],
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
