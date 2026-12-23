@@ -41,6 +41,20 @@ class BlockEventOrderInstrumentedTest {
         assertFalse("Screens outside the test must never be named", order.contains("private"))
     }
 
+    /** Mutants: missing our own Home decision, or passing on free text under the same tag. */
+    @Test
+    fun showsTheServicesOwnDecisionsAndNothingElse() {
+        val lines = sequenceOf(
+            "  100.100  900  900 I OsraBlockTrace: home source=window pending=false",
+            "  100.200  900  900 I OsraBlockTrace: raise",
+            "  100.300  900  900 I OsraBlockTrace: raise com.example.private",
+        )
+        assertEquals(
+            "+100 service home source=window pending=false | +200 service raise",
+            BlockEventOrder.summarize(lines, emptySet(), startMs = 100_000, endMs = 101_000),
+        )
+    }
+
     /** Mutant: printing a reason Android did not define, which can carry another app's component name. */
     @Test
     fun unknownReasonsBecomeAFixedWord() {
