@@ -107,7 +107,7 @@ const InternalAlertSchema = z.object({
   attemptCount: z.number().int().min(1).max(10_000).optional(),
 });
 
-type AuthedUser = { familyId: string };
+type AuthedUser = { sub: string; familyId: string };
 
 function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
   switch (reason) {
@@ -333,7 +333,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       if ((transitioned?.count ?? 0) > 0) {
         shouldBroadcastAck = true;
-        const { sub } = req.user as AuthedUser & { sub?: string };
+        const { sub } = req.user as Partial<AuthedUser>;
         const parent = sub
           ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
           : null;
