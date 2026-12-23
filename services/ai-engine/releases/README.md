@@ -10,7 +10,7 @@ record's SHA-256.
 | `serving_config` | `{file, sha256}`. Lists the served languages, their model and cut-offs. No hybrid language |
 | `models.<tag>` | `archive_key` (`own-model/<tag>-<archive_sha256>.tar.gz`), `archive_sha256`, and `manifest` with all six checkpoint files |
 | `controls` | `{file, sha256}`. Per language: `model_positive`, `model_negative`, `plain_negative`, all synthetic |
-| `approvals` | Links to the independent verification, Bureau and security reviews, and the release authorization |
+| `approvals` | `independent_verification`, `bureau_review`, `security_review`, `release_authorization`: each a link, or `null` until given. `/health/ready` reports `approved: false` while any is `null` |
 
 A `model_positive` must be harmful text the keyword rules miss, and a `model_negative` harmless text they
 flag. The engine refuses a set that rules alone could pass, and refuses any language without a set.

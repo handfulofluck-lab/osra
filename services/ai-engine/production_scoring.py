@@ -53,6 +53,7 @@ INFERENCE_TIMEOUT_SECONDS = 4.0
 CONTROL_TIMEOUT_SECONDS = 30.0
 CONTROL_RETRY_SECONDS = 30.0
 MAX_CONTROL_FAILURES = 3
+APPROVALS = ("independent_verification", "bureau_review", "security_review", "release_authorization")
 MAX_REQUEST_BYTES = 65_536
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -94,6 +95,7 @@ class Release:
     config: ServingConfig
     models: dict[str, ModelPin]
     controls: dict[str, dict[str, str]]
+    approved: bool
 
 
 def _pinned_json(directory: Path, name: object, sha256: object) -> dict:
@@ -177,11 +179,18 @@ def load_release(name: str, sha256: str, directory: Path = RELEASES_DIR) -> Rele
             raise ReleaseError("model_manifest")
         models[tag] = ModelPin(key, archive_sha, dict(manifest))
 
+    # Empty means "not approved yet". A missing or misspelt approval is refused, so it cannot be overlooked.
+    approvals = record.get("approvals")
+    if not isinstance(approvals, dict) or set(approvals) != set(APPROVALS) or not all(
+        link is None or (isinstance(link, str) and link.startswith("https://")) for link in approvals.values()
+    ):
+        raise ReleaseError("release_approvals")
+
     controls_raw = _pinned_json(directory, controls_ref.get("file"), controls_ref.get("sha256"))
     if set(controls_raw) != set(config.model_by_lang):
         raise ReleaseError("controls_do_not_match_routes")
     controls = {route: _control_set(route, cases) for route, cases in controls_raw.items()}
-    return Release(release_id, sha256, config, models, controls)
+    return Release(release_id, sha256, config, models, controls, all(approvals.values()))
 
 
 class PinnedRegistry(OwnModelRegistry):
@@ -217,6 +226,11 @@ class ProductionScorer:
         self._failure: str | None = None
         self._degraded: dict[str, str] = {}
         self._control_failures: dict[str, int] = {}
+        # Results can finish in another order than their calls began. Every failure and recovery gets the
+        # next number, and a call notes the number when it begins, so an older result cannot undo a newer one.
+        self._events = 0
+        self._last_failure: dict[str, int] = {}
+        self._last_recovery: dict[str, int] = {}
 
     # --- startup -----------------------------------------------------------------------------
 
@@ -261,7 +275,7 @@ class ProductionScorer:
         if self._registry is None or self.release is None:
             return True  # still starting
         loaded = self._registry.loaded_summary()
-        if any(tag not in loaded for tag in self.release.models):
+        if any(loaded.get(tag) != pin.manifest["model.safetensors"] for tag, pin in self.release.models.items()):
             return False
         return all(count < MAX_CONTROL_FAILURES for count in self._control_failures.values())
 
@@ -272,6 +286,7 @@ class ProductionScorer:
             return {
                 "ok": self._passed and self._alive_locked(),
                 "release": release.release_id if release else None,
+                "approved": release.approved if release else False,
                 "serving_config_sha256": release.config.sha256 if release else None,
                 "routes": {} if release is None else {
                     route: self._degraded.get(route, "ok") for route in sorted(release.config.model_by_lang)
@@ -294,7 +309,10 @@ class ProductionScorer:
             raise
         except Exception:
             raise RouteUnavailable("inference_error") from None
-        pin = release.models[model.tag]
+        # A verdict is attributed only to the exact model the record names for this language.
+        pin = release.models[release.config.model_by_lang[language]]
+        if model.tag != release.config.model_by_lang[language] or model.model_sha256 != pin.manifest["model.safetensors"]:
+            raise RouteUnavailable("identity_mismatch")
         # The checkpoint supplies calibrated flags, not a severity. A flag is an ordinary warning, as on
         # the staging path (`staging_qa.py`); the API's own rules can still raise it.
         return {
@@ -310,16 +328,28 @@ class ProductionScorer:
             "path": "own",
         }
 
+    def begin(self) -> int:
+        """Call before scoring, and pass the value on with the result."""
+        with self._lock:
+            return self._events
+
     def failed(self, route: str, reason: str) -> None:
         if self.release is None or route not in self.release.config.model_by_lang:
             return
         with self._lock:
+            self._events += 1
+            self._last_failure[route] = self._events
             self._degraded[route] = reason
 
-    def succeeded(self, route: str) -> None:
+    def succeeded(self, route: str, began: int) -> None:
         with self._lock:
+            if self._last_failure.get(route, 0) > began:
+                return  # the route failed after this call began, so this success proves nothing about now
             was = self._degraded.pop(route, None)
             self._control_failures.pop(route, None)
+            if was is not None:
+                self._events += 1
+                self._last_recovery[route] = self._events
             release = self.release
         if was is not None and release is not None:
             tag = release.config.model_by_lang[route]
@@ -341,8 +371,12 @@ class ProductionScorer:
         with self._lock:
             return sorted(self._degraded) if self._passed else []
 
-    def control_failed(self, route: str) -> None:
+    def control_failed(self, route: str, began: int) -> None:
         with self._lock:
+            # Counts once per control, also while live calls keep failing. A control from before a recovery
+            # belongs to an outage that is over.
+            if route not in self._degraded or self._last_recovery.get(route, 0) > began:
+                return
             self._control_failures[route] = self._control_failures.get(route, 0) + 1
             count = self._control_failures[route]
         logger.warning("production AI recovery control failed route=%s count=%d", route, count)
@@ -353,12 +387,13 @@ scorer = ProductionScorer()
 
 async def retry_degraded_routes(target: ProductionScorer) -> None:
     for route in target.degraded_routes():
+        began = target.begin()
         try:
             await asyncio.wait_for(asyncio.to_thread(target.run_control, route), CONTROL_TIMEOUT_SECONDS)
         except Exception:
-            target.control_failed(route)
+            target.control_failed(route, began)
         else:
-            target.succeeded(route)
+            target.succeeded(route, began)
 
 
 async def run_production(target: ProductionScorer) -> None:
@@ -416,6 +451,7 @@ async def analyze(request: Request):
         return _unavailable("not_ready")
 
     started = monotonic()
+    began = scorer.begin()
     route = detect_language(text) or "en"  # undetermined Latin text is served by `en`
     try:
         result = await asyncio.wait_for(asyncio.to_thread(scorer.score, text), INFERENCE_TIMEOUT_SECONDS)
@@ -430,7 +466,7 @@ async def analyze(request: Request):
         logger.warning("production AI unavailable route=%s reason=%s latency_ms=%d", route, reason,
                        (monotonic() - started) * 1000)
         return _unavailable(reason, route)
-    scorer.succeeded(result["language"])
+    scorer.succeeded(result["language"], began)
     return result
 
 
