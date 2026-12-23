@@ -180,8 +180,10 @@ describe("only Apple's signature opens a plan (ADR-0041 claim 3)", () => {
     const { verify } = await start();
     await verify(apple.sign(transaction()));
     row()!.familyId = "fam-2";
-    expect((await verify(apple.sign(transaction()))).statusCode).toBe(403);
-    expect(row()!.familyId).toBe("fam-2");
+    for (const over of [{}, { expiresDate: Date.now() - 1000 }, { revocationDate: Date.now() }]) {
+      expect((await verify(apple.sign(transaction(over)))).statusCode).toBe(403);
+    }
+    expect(row()).toMatchObject({ familyId: "fam-2", status: "active" });
   });
 
   it("is for the owner only", async () => {
