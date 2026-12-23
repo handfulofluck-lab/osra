@@ -411,6 +411,8 @@ class AgentSettings @Inject constructor(
         tokenLoaded = true
         tokenUnreadableAttemptMs = Long.MIN_VALUE
         pairingGeneration.advance()
+        // osra-security#219: monitoring starts with the pairing, so the notice does too.
+        runCatching { com.familyshield.agent.monitoring.MonitoringNoticeWatch.check(context, "paired") }
         return true
     }
 
@@ -441,6 +443,7 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.monitoring.MonitoringNoticeWatch.onPairingCleared(context)
         com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
         secure.putString(SECURE_DEVICE_TOKEN, null)
         secure.putString(KEY_UPDATE_TEST_DEVICE, null)

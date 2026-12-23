@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.monitoring.MonitoringPausePolicy
 import com.familyshield.agent.receivers.InstallAlertDelivery
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
@@ -562,6 +563,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
                 "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
         )
+        runCatching { com.familyshield.agent.monitoring.MonitoringNoticeWatch.check(this, "service connected") }
+            .onFailure { Log.w(TAG, "monitoring notice check failed", it) }
         // Back on (#1706): record rebind instant; cancel pending delayed unbind work ONLY when the
         // rebind came inside the 10 s grace window (never cancel a real off alert retrying offline
         // or delayed by Doze). If an off alert was reported for this episode, emit one calm "back on"
@@ -793,6 +796,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private fun noticePauses(check: MonitoringPausePolicy.Check): Boolean = MonitoringPausePolicy.isPaused(
+        check = check,
+        noticeVisible = com.familyshield.agent.monitoring.MonitoringNoticeWatch.noticeVisible,
+        playBuild = !com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
+    )
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Issue #444: notification events carry calls only; they never feed the window logic below.
         // RuleRepository.evaluate already answers ALLOW for everything while consent is paused.
@@ -947,15 +956,19 @@ class AccessibilityMonitorService : AccessibilityService() {
         // unresolved framework package are neither.
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
-            social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
+            if (!noticePauses(MonitoringPausePolicy.Check.CHAT_TEXT)) {
+                social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
+            }
             // #1305 item 4 / #1580: YouTube & web searches, passing the resolved foreground package
             // (matching SocialCapture above) and a matching-window fallback when rootInActiveWindow is
             // null or belongs to a foreign window (e.g. IME or MIUI overlay).
-            searches.onAccessibilityEvent(
-                event = event,
-                root = { browserOrActiveRoot(event, foreground) },
-                foregroundPackage = foreground,
-            )
+            if (!noticePauses(MonitoringPausePolicy.Check.SEARCHES)) {
+                searches.onAccessibilityEvent(
+                    event = event,
+                    root = { browserOrActiveRoot(event, foreground) },
+                    foregroundPackage = foreground,
+                )
+            }
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {

@@ -156,6 +156,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.DEVICE_ADMIN -> "onboarding_grant_device_admin_$part"
         OnboardingPolicy.Grant.WEB_FILTER -> "onboarding_grant_web_filter_$part"
         OnboardingPolicy.Grant.LOCATION -> "onboarding_grant_location_$part"
+        OnboardingPolicy.Grant.NOTIFICATIONS -> "c05_grant_notifications_$part"
         OnboardingPolicy.Grant.PRIVATE_DNS -> "onboarding_grant_private_dns_$part"
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"

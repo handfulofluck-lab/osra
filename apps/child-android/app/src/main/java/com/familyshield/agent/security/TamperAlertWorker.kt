@@ -311,6 +311,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
          */
         const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
+        /** osra-security#219: OSRA's own notifications were turned off on a set-up phone. Once per loss. */
+        const val TYPE_NOTIFICATIONS_OFF = "notifications_off"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -345,6 +347,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
+            TYPE_NOTIFICATIONS_OFF to "OSRA Kids notifications are off",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -357,6 +360,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_MIUI_LAUNCH_BLOCKED to "Xiaomi MIUI blocked OSRA from opening a protection screen. OSRA raised a fallback cover — check \"Display pop-up windows while running in the background\" in MIUI Other permissions.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
+            TYPE_NOTIFICATIONS_OFF to "OSRA Kids must show a notice on this phone while it is working, and its notifications are off. On the phone, open OSRA Kids and turn them on.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
         )
 
@@ -423,6 +427,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
             TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
             TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
+            TYPE_NOTIFICATIONS_OFF -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.notificationsOffKey(deviceId, it) }
             // #1707: one row per episode; a retry of the same episode carries the same instant.
             TYPE_BATTERY_EXEMPTION_LOST ->
                 eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
@@ -547,7 +552,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
             // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
-            type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            (type == TYPE_BATTERY_EXEMPTION_LOST || type == TYPE_NOTIFICATIONS_OFF) && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -565,7 +570,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
                 type == TYPE_LOCATION_RESTORED ||
-                type == TYPE_BATTERY_EXEMPTION_LOST
+                type == TYPE_BATTERY_EXEMPTION_LOST ||
+                type == TYPE_NOTIFICATIONS_OFF
             ) {
                 eventAtMs
             } else {

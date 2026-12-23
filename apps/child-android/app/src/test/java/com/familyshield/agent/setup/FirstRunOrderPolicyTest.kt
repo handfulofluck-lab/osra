@@ -122,6 +122,7 @@ class FirstRunOrderPolicyTest {
         // osra-security#80 regression: once setup completed once, losing PRIVATE_DNS, WEB_FILTER,
         // LOCATION, OVERLAY, or USAGE_ACCESS must NEVER suppress enforcement.
         for (revoked in listOf(
+            OnboardingPolicy.Grant.NOTIFICATIONS,
             OnboardingPolicy.Grant.PRIVATE_DNS,
             OnboardingPolicy.Grant.WEB_FILTER,
             OnboardingPolicy.Grant.LOCATION,
