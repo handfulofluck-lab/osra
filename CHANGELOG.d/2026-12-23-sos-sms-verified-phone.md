@@ -3,6 +3,6 @@
   - The new switch `SOS_SMS_ENABLED` is off unless it is exactly `"true"`. It stays off until the security review of the location in texts.
   - An SOS email or text is written in the language the parent's app shows. The server keeps it in the new `Parent.language`, from the `Accept-Language` the Parent app already sends. Until it is known, English and Arabic go out together as before.
   - A text to a Turkish number has no map link, because carriers there block texts with links. It says that OSRA shows the place.
-  - The words of the text moved from code to `data/email-l10n/*.json`, in all 7 languages. English and Arabic are unchanged; the other five wait for their language Bureaus.
-  - The text names the child by first name only (Karim's decision, 23 Dec 2026). A first name of two words, such as "Abdul Rahman" or "عبد الله", stays whole.
-  - The email and the text say when the position was taken, because a map link looks current even when the position is old.
+  - The words of the text moved from code to `data/email-l10n/*.json`, in all 7 languages. The Arabic Bureau rewrote the Arabic, so that it suits a girl and a boy; the other five wait for their language Bureaus.
+  - The email and the text name the child by first name only (Karim's decision, 23 Dec 2026). A first name of two words, such as "Abdul Rahman" or "عبد الله", stays whole. When two children of a family share a first name, the next word is added for them.
+  - The email and the text say when the position was taken, because a map link looks current even when the position is old. The Arabic email uses 24-hour time, as the app does.

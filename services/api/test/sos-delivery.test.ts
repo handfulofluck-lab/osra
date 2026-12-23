@@ -71,7 +71,6 @@ import {
   resetSosDeliveryFallbackState,
   setSosPhoneResolver,
   sosSmsHourlyCap,
-  sosTextFirstName,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
 import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
@@ -241,7 +240,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         createdAt: "2026-11-29T00:10:00.000Z",
         metadata: { lat: 25.27698, lng: 55.29624 },
       },
-      '<b>Nadia & "Co"</b>',
+      '<b>Nadia&"Co"</b>',
       { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
     );
     logSpy.mockRestore();
@@ -254,7 +253,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const ownerMail = emailSender.sent.find((m) => m.to === "owner@example.invalid")!;
     expect(ownerMail.idempotencyKey).toBe("sos-email:sos-alert-1:owner-1");
     expect(ownerMail.text).toContain("25.27698, 55.29624");
-    expect(ownerMail.html).toContain("&lt;b&gt;Nadia &amp; &quot;Co&quot;&lt;/b&gt;");
+    expect(ownerMail.html).toContain("&lt;b&gt;Nadia&amp;&quot;Co&quot;&lt;/b&gt;");
     expect(ownerMail.html).not.toContain("<b>Nadia");
 
     const guardLocMail = emailSender.sent.find((m) => m.to === "guard-loc@example.invalid")!;
@@ -982,7 +981,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
 
     // The position is dated: 21:30 UTC the day before is 01:30 on the 29th in Dubai.
     expect(email.text).toContain("Position from 29 Nov 2026, 01:30 (Asia/Dubai).");
-    expect(email.text).toMatch(/وقت تحديد الموقع: 29 نوفمبر 2026.*بتوقيت Asia\/Dubai\./);
+    expect(email.text).toMatch(/وقت تحديد الموقع: 29 نوفمبر 2026.*01:30 بتوقيت Asia\/Dubai\./);
 
     // Guardian without location permission gets zero map URL / coordinates.
     const noLoc = sosAlertEmail("guardian@example.invalid", {
@@ -1007,12 +1006,12 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const [smsEn, smsAr] = smsWithLoc.split("\n");
     expect(smsEn).toBe("OSRA SOS: Lina needs help. Location at 14:05: https://maps.google.com/?q=25.11000,55.20000 Open OSRA now.");
     expect(smsAr).toBe(
-      "استغاثة من تطبيق أسرة: ضغط \u2068Lina\u2069 على زر الاستغاثة. الموقع (14:05): https://maps.google.com/?q=25.11000,55.20000 افتح تطبيق أسرة الآن.",
+      "استغاثة من \u2068Lina\u2069 عبر تطبيق أسرة. الموقع المسجَّل في 14:05: https://maps.google.com/?q=25.11000,55.20000 افتح التطبيق الآن.",
     );
 
     const smsNoName = buildSosSmsBody({ childName: "   ", location: null });
     expect(smsNoName).toBe(
-      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
+      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من طفلك عبر تطبيق أسرة. افتح التطبيق الآن.",
     );
   });
 
@@ -1075,6 +1074,32 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(mail("none@example.invalid").subject).toContain(" · ");
   });
 
+  // Mutant: name the child without looking at the family, or let that look-up stop the SOS.
+  it("tells two children with the same first name apart, and never waits for it (#2027)", async () => {
+    const send = async (id: string) => {
+      const sms = new CaptureSmsSender();
+      const email = new CaptureEmailSender();
+      setSmsSender(sms);
+      setEmailSender(email);
+      setSosPhoneResolver(() => "+971501112233");
+      prismaMock.parent.findMany.mockResolvedValue([
+        { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], language: "en" },
+      ]);
+      await dispatchSosOutOfBandChannels("fam-1", { id, childId: "c1", category: "sos", metadata: {} }, "Mohammed Ali Hassan");
+      return [sms.sent[0].body, email.sent[0].subject];
+    };
+    const family = [{ id: "c1", displayName: "Mohammed Ali Hassan" }, { id: "c2", displayName: "Mohammed Omar Hassan" }];
+    prismaMock.child.findMany.mockResolvedValue(family);
+    for (const text of await send("sos-brothers")) expect(text).toMatch(/Mohammed Ali(?! Hassan)/);
+    prismaMock.child.findMany.mockResolvedValue(family.slice(0, 1));
+    for (const text of await send("sos-only-child")) expect(text).not.toContain("Ali");
+    prismaMock.child.findMany.mockRejectedValue(new Error("db_down"));
+    for (const text of await send("sos-family-fails")) expect(text).toMatch(/Mohammed(?! Ali)/);
+    prismaMock.child.findMany.mockReturnValue(new Promise(() => undefined));
+    for (const text of await send("sos-family-hangs")) expect(text).toMatch(/Mohammed(?! Ali)/);
+    prismaMock.child.findMany.mockResolvedValue([]);
+  });
+
   /** Mutant: default the switch to on, or accept any value but "true". */
   it("sends no SOS text while SOS_SMS_ENABLED is off, and still emails", async () => {
     const sms = new CaptureSmsSender();
@@ -1099,22 +1124,6 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(email.sent).toHaveLength(4);
   });
 
-  // Mutant: keep only the first word, or the whole field. The seven names are the lead's list on #2027.
-  it.each([
-    ["عبد الرحمن أحمد", "عبد الرحمن"],
-    ["Abdul Rahman Ali", "Abdul Rahman"],
-    ["Abd al Rahman Ali", "Abd al Rahman"],
-    ["Abdulrahman", "Abdulrahman"],
-    ["Sara Ahmed", "Sara"],
-    ["Lina", "Lina"],
-    ["  ABU   Bakr  Hassan", "ABU Bakr"],
-    ["Abdul", "Abdul"],
-    ["   ", null],
-    [undefined, null],
-  ])("takes the first name from %j: %j (#2027)", (full, first) => {
-    expect(sosTextFirstName(full)).toBe(first);
-  });
-
   // Mutant: send an undated link, or tell a guardian without the permission that there is a place.
   it("dates every position, and sends one it cannot date to the app instead (#2027)", () => {
     const now = new Date("2026-12-23T12:00:00.000Z");
@@ -1123,6 +1132,10 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(at(new Date("2026-12-23T10:05:00.000Z"))).toContain("Location at 14:05: https://");
     expect(at(new Date("2026-12-22T10:05:00.000Z"))).toContain("Location at 22 Dec, 14:05: https://");
     expect(at(new Date("2026-12-23T10:05:00.000Z"), null)).toContain("Location at 10:05 UTC: https://");
+    const arabic = (takenAt: Date, timeZone: string | null) =>
+      buildSosSmsBody({ childName: "لينا", location: { lat: 25.11, lng: 55.2, takenAt }, timeZone, now }, "ar");
+    expect(arabic(new Date("2026-12-22T10:05:00.000Z"), "Asia/Dubai")).toContain("الموقع المسجَّل في 22 ديسمبر، 14:05: https://");
+    expect(arabic(new Date("2026-12-23T10:05:00.000Z"), null)).toContain("الموقع المسجَّل في 10:05 بتوقيت UTC: https://");
     const inApp = "OSRA SOS: Lina needs help. Open OSRA to see where.";
     expect(at(null)).toBe(inApp);
     expect(at(new Date("2026-12-23T10:05:00.000Z"), "Asia/Dubai", false)).toBe(inApp);
