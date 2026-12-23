@@ -6785,10 +6785,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'Choisissez un nouveau code parental pour cet appareil. Votre enfant saura que le code a été réinitialisé, mais ne le verra pas.';
+      'Choisissez un nouveau code parental pour le téléphone de votre enfant. Votre enfant saura que le code a été réinitialisé, mais ne le verra pas.';
 
   @override
   String get resetPinNew => 'Nouveau code';
+
+  @override
+  String get showPin => 'Afficher le code';
+
+  @override
+  String get hidePin => 'Masquer le code';
 
   @override
   String get resetPinRepeat => 'Répétez le nouveau code';
@@ -6811,7 +6817,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce mot de passe ou ce code d’authentification est incorrect. Le code parental n’a pas changé.';
 
   @override
-  String get resetPinWaiting => 'Envoyé, en attente du téléphone de l’enfant';
+  String get resetPinWaiting =>
+      'Envoyé. En attente du téléphone de votre enfant';
 
   @override
   String get resetPinWaitingDetail =>
@@ -6825,7 +6832,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinNotDeliveredDetail =>
-      'Le téléphone n’a pas reçu le nouveau code à temps. L’ancien code fonctionne toujours.';
+      'Le téléphone de votre enfant n’a pas reçu le nouveau code à temps. L’ancien code fonctionne toujours.';
 
   @override
   String get resetPinUnconfirmed =>
@@ -6833,7 +6840,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'Le téléphone a reçu la demande mais n’a pas répondu. L’ancien code fonctionne peut-être encore, ou peut-être plus.';
+      'Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez-y d’abord le nouveau code. S’il ne fonctionne pas, utilisez l’ancien.';
 
   @override
   String get resetPinReplaced => 'Remplacé par une demande plus récente';
@@ -6850,11 +6857,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'Impossible de vérifier cet appareil. Ouvrez OSRA sur le téléphone de l’enfant et réessayez.';
+      'Impossible de vérifier le téléphone de votre enfant. Ouvrez-y OSRA Kids et réessayez.';
 
   @override
   String get resetPinNotPaired =>
-      'Cet appareil n’est plus connecté. Associez-le de nouveau d’abord.';
+      'Le téléphone de votre enfant n’est plus connecté. Associez-le de nouveau d’abord.';
 
   @override
   String resetPinRecentChange(String time) {

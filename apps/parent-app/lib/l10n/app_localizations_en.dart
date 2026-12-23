@@ -6663,10 +6663,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'Choose a new parent PIN for this device. Your child will be told that the PIN was reset, but will not see it.';
+      'Choose a new parent PIN for your child\'s phone. Your child will be told that the PIN was reset, but won\'t see it.';
 
   @override
   String get resetPinNew => 'New PIN';
+
+  @override
+  String get showPin => 'Show PIN';
+
+  @override
+  String get hidePin => 'Hide PIN';
 
   @override
   String get resetPinRepeat => 'Repeat the new PIN';
@@ -6679,17 +6685,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'This PIN is too easy to guess. Choose another one.';
 
   @override
-  String get resetPinMismatch => 'The two PINs do not match.';
+  String get resetPinMismatch => 'The two PINs don\'t match.';
 
   @override
   String get resetPinProof => 'Confirm it\'s you';
 
   @override
   String get resetPinWrongProof =>
-      'That password or code is not right. The PIN was not changed.';
+      'That password or code isn\'t right. The PIN wasn\'t changed.';
 
   @override
-  String get resetPinWaiting => 'Sent, waiting for the child\'s phone';
+  String get resetPinWaiting => 'Sent. Waiting for your child\'s phone';
 
   @override
   String get resetPinWaitingDetail =>
@@ -6703,14 +6709,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPinNotDeliveredDetail =>
-      'The phone did not receive the new PIN in time. The old PIN still works.';
+      'Your child\'s phone didn\'t receive the new PIN in time. The old PIN still works.';
 
   @override
   String get resetPinUnconfirmed => 'Couldn\'t confirm whether the PIN changed';
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'The phone received the request but did not answer. The old PIN may or may not still work.';
+      'Your child\'s phone received the request but didn\'t answer. Try the new PIN on it first. If it doesn\'t work, use the old one.';
 
   @override
   String get resetPinReplaced => 'Replaced by a newer reset';
@@ -6726,11 +6732,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'Couldn\'t check this device. Open OSRA on the child\'s phone and try again.';
+      'Couldn\'t check your child\'s phone. Open OSRA Kids on it and try again.';
 
   @override
   String get resetPinNotPaired =>
-      'This device is no longer connected. Pair it again first.';
+      'Your child\'s phone is no longer connected. Pair it again first.';
 
   @override
   String resetPinRecentChange(String time) {
@@ -6744,11 +6750,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commandRefusedPinNotChanged =>
-      'The PIN on your child\'s phone was not changed. The current PIN still works.';
+      'The PIN on your child\'s phone wasn\'t changed. The current PIN still works.';
 
   @override
   String get commandRefusedPinExpired =>
-      'The PIN was not changed. Check the date and time on your child\'s phone, then try again.';
+      'The PIN wasn\'t changed. Check the date and time on your child\'s phone, then try again.';
 
   @override
   String get alertTitleDevicePinReset => 'PIN reset sent';

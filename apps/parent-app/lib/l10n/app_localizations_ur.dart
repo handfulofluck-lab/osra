@@ -6727,10 +6727,16 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'اس ڈیوائس کے لیے والدین کا نیا PIN منتخب کریں۔ آپ کے بچے کو بتایا جائے گا کہ PIN ری سیٹ ہوا ہے، لیکن وہ اسے نہیں دیکھے گا۔';
+      'اپنے بچے کے فون کے لیے والدین کا نیا PIN منتخب کریں۔ آپ کے بچے کو بتایا جائے گا کہ PIN ری سیٹ ہوا ہے، لیکن وہ اسے نہیں دیکھے گا۔';
 
   @override
   String get resetPinNew => 'نیا PIN';
+
+  @override
+  String get showPin => 'PIN دکھائیں';
+
+  @override
+  String get hidePin => 'PIN چھپائیں';
 
   @override
   String get resetPinRepeat => 'نیا PIN دوبارہ درج کریں';
@@ -6753,7 +6759,7 @@ class AppLocalizationsUr extends AppLocalizations {
       'پاس ورڈ یا کوڈ درست نہیں ہے۔ PIN تبدیل نہیں ہوا۔';
 
   @override
-  String get resetPinWaiting => 'بھیج دیا گیا، بچے کے فون کا انتظار ہے';
+  String get resetPinWaiting => 'بھیج دیا گیا۔ آپ کے بچے کے فون کا انتظار ہے';
 
   @override
   String get resetPinWaitingDetail =>
@@ -6767,7 +6773,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinNotDeliveredDetail =>
-      'فون کو نیا PIN وقت پر نہیں ملا۔ پرانا PIN اب بھی کام کرتا ہے۔';
+      'آپ کے بچے کے فون کو نیا PIN وقت پر نہیں ملا۔ پرانا PIN اب بھی کام کرتا ہے۔';
 
   @override
   String get resetPinUnconfirmed =>
@@ -6775,7 +6781,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'فون کو درخواست مل گئی لیکن اس نے جواب نہیں دیا۔ پرانا PIN شاید اب بھی کام کرے یا نہ کرے۔';
+      'آپ کے بچے کے فون کو درخواست مل گئی لیکن اس نے جواب نہیں دیا۔ پہلے اس پر نیا PIN آزمائیں۔ اگر وہ کام نہ کرے تو پرانا PIN استعمال کریں۔';
 
   @override
   String get resetPinReplaced => 'نئی ری سیٹ درخواست نے اس کی جگہ لے لی';
@@ -6791,11 +6797,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'اس ڈیوائس کو چیک نہیں کیا جا سکا۔ بچے کے فون پر OSRA کھولیں اور دوبارہ کوشش کریں۔';
+      'آپ کے بچے کا فون چیک نہیں کیا جا سکا۔ اس پر OSRA Kids کھولیں اور دوبارہ کوشش کریں۔';
 
   @override
   String get resetPinNotPaired =>
-      'یہ ڈیوائس اب منسلک نہیں ہے۔ پہلے اسے دوبارہ جوڑیں۔';
+      'آپ کے بچے کا فون اب منسلک نہیں ہے۔ پہلے اسے دوبارہ جوڑیں۔';
 
   @override
   String resetPinRecentChange(String time) {

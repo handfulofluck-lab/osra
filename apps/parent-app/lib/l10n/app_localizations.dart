@@ -10631,7 +10631,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinIntro.
   ///
   /// In en, this message translates to:
-  /// **'Choose a new parent PIN for this device. Your child will be told that the PIN was reset, but will not see it.'**
+  /// **'Choose a new parent PIN for your child\'s phone. Your child will be told that the PIN was reset, but won\'t see it.'**
   String get resetPinIntro;
 
   /// No description provided for @resetPinNew.
@@ -10639,6 +10639,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New PIN'**
   String get resetPinNew;
+
+  /// No description provided for @showPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Show PIN'**
+  String get showPin;
+
+  /// No description provided for @hidePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide PIN'**
+  String get hidePin;
 
   /// No description provided for @resetPinRepeat.
   ///
@@ -10661,7 +10673,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinMismatch.
   ///
   /// In en, this message translates to:
-  /// **'The two PINs do not match.'**
+  /// **'The two PINs don\'t match.'**
   String get resetPinMismatch;
 
   /// No description provided for @resetPinProof.
@@ -10673,13 +10685,13 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinWrongProof.
   ///
   /// In en, this message translates to:
-  /// **'That password or code is not right. The PIN was not changed.'**
+  /// **'That password or code isn\'t right. The PIN wasn\'t changed.'**
   String get resetPinWrongProof;
 
   /// No description provided for @resetPinWaiting.
   ///
   /// In en, this message translates to:
-  /// **'Sent, waiting for the child\'s phone'**
+  /// **'Sent. Waiting for your child\'s phone'**
   String get resetPinWaiting;
 
   /// No description provided for @resetPinWaitingDetail.
@@ -10703,7 +10715,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinNotDeliveredDetail.
   ///
   /// In en, this message translates to:
-  /// **'The phone did not receive the new PIN in time. The old PIN still works.'**
+  /// **'Your child\'s phone didn\'t receive the new PIN in time. The old PIN still works.'**
   String get resetPinNotDeliveredDetail;
 
   /// No description provided for @resetPinUnconfirmed.
@@ -10715,7 +10727,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinUnconfirmedDetail.
   ///
   /// In en, this message translates to:
-  /// **'The phone received the request but did not answer. The old PIN may or may not still work.'**
+  /// **'Your child\'s phone received the request but didn\'t answer. Try the new PIN on it first. If it doesn\'t work, use the old one.'**
   String get resetPinUnconfirmedDetail;
 
   /// No description provided for @resetPinReplaced.
@@ -10745,13 +10757,13 @@ abstract class AppLocalizations {
   /// No description provided for @resetPinCannotCheck.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t check this device. Open OSRA on the child\'s phone and try again.'**
+  /// **'Couldn\'t check your child\'s phone. Open OSRA Kids on it and try again.'**
   String get resetPinCannotCheck;
 
   /// No description provided for @resetPinNotPaired.
   ///
   /// In en, this message translates to:
-  /// **'This device is no longer connected. Pair it again first.'**
+  /// **'Your child\'s phone is no longer connected. Pair it again first.'**
   String get resetPinNotPaired;
 
   /// No description provided for @resetPinRecentChange.
@@ -10769,13 +10781,13 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedPinNotChanged.
   ///
   /// In en, this message translates to:
-  /// **'The PIN on your child\'s phone was not changed. The current PIN still works.'**
+  /// **'The PIN on your child\'s phone wasn\'t changed. The current PIN still works.'**
   String get commandRefusedPinNotChanged;
 
   /// No description provided for @commandRefusedPinExpired.
   ///
   /// In en, this message translates to:
-  /// **'The PIN was not changed. Check the date and time on your child\'s phone, then try again.'**
+  /// **'The PIN wasn\'t changed. Check the date and time on your child\'s phone, then try again.'**
   String get commandRefusedPinExpired;
 
   /// No description provided for @alertTitleDevicePinReset.

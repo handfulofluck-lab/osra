@@ -6726,10 +6726,16 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'Pilih PIN ibu bapa baharu untuk peranti ini. Anak anda akan dimaklumkan bahawa PIN telah ditetapkan semula, tetapi tidak akan melihatnya.';
+      'Pilih PIN ibu bapa baharu untuk telefon anak anda. Anak anda akan dimaklumkan bahawa PIN telah ditetapkan semula, tetapi tidak akan melihatnya.';
 
   @override
   String get resetPinNew => 'PIN baharu';
+
+  @override
+  String get showPin => 'Tunjukkan PIN';
+
+  @override
+  String get hidePin => 'Sembunyikan PIN';
 
   @override
   String get resetPinRepeat => 'Ulang PIN baharu';
@@ -6751,7 +6757,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'Kata laluan atau kod tidak betul. PIN tidak diubah.';
 
   @override
-  String get resetPinWaiting => 'Dihantar, menunggu telefon anak';
+  String get resetPinWaiting => 'Dihantar. Menunggu telefon anak anda';
 
   @override
   String get resetPinWaitingDetail =>
@@ -6765,7 +6771,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get resetPinNotDeliveredDetail =>
-      'Telefon tidak menerima PIN baharu tepat pada masanya. PIN lama masih berfungsi.';
+      'Telefon anak anda tidak menerima PIN baharu tepat pada masanya. PIN lama masih berfungsi.';
 
   @override
   String get resetPinUnconfirmed =>
@@ -6773,7 +6779,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'Telefon menerima permintaan tetapi tidak menjawab. PIN lama mungkin masih berfungsi, mungkin juga tidak.';
+      'Telefon anak anda menerima permintaan tetapi tidak menjawab. Cuba PIN baharu pada telefon itu dahulu. Jika tidak berfungsi, gunakan PIN lama.';
 
   @override
   String get resetPinReplaced =>
@@ -6790,11 +6796,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'Tidak dapat menyemak peranti ini. Buka OSRA pada telefon anak dan cuba lagi.';
+      'Tidak dapat menyemak telefon anak anda. Buka OSRA Kids pada telefon itu dan cuba lagi.';
 
   @override
   String get resetPinNotPaired =>
-      'Peranti ini tidak lagi bersambung. Gandingkan semula dahulu.';
+      'Telefon anak anda tidak lagi bersambung. Gandingkan semula dahulu.';
 
   @override
   String resetPinRecentChange(String time) {

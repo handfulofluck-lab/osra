@@ -3,6 +3,7 @@ import 'dart:io' show HttpDate;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -87,7 +88,15 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   final _repeat = TextEditingController();
   final _password = TextEditingController();
   final _code = TextEditingController();
+  final _pinFocus = FocusNode();
+  final _repeatFocus = FocusNode();
+  bool _pinObscured = true;
+  bool _passwordObscured = true;
   bool _sending = false;
+
+  /// What is wrong with a PIN field, shown under that field. [_error] is only what the server answered.
+  String? _pinError;
+  String? _repeatError;
   String? _error;
 
   /// The request being followed; null while the form is shown.
@@ -118,6 +127,8 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       c.clear();
       c.dispose();
     }
+    _pinFocus.dispose();
+    _repeatFocus.dispose();
     super.dispose();
   }
 
@@ -221,10 +232,18 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   Future<void> _submit({required bool mfaEnabled}) async {
     if (_sending) return;
     final l10n = context.l10n;
-    final problem = resetPinProblem(l10n, _pin.text) ??
-        (normalizeDigits(_pin.text) != normalizeDigits(_repeat.text) ? l10n.resetPinMismatch : null);
-    if (problem != null) {
-      setState(() => _error = problem);
+    final pinError = resetPinProblem(l10n, _pin.text);
+    final repeatError = pinError == null && normalizeDigits(_pin.text) != normalizeDigits(_repeat.text)
+        ? l10n.resetPinMismatch
+        : null;
+    if (pinError != null || repeatError != null) {
+      setState(() {
+        _pinError = pinError;
+        _repeatError = repeatError;
+        _error = null;
+      });
+      // Focus also scrolls the field into view, which matters at large text sizes.
+      (pinError != null ? _pinFocus : _repeatFocus).requestFocus();
       return;
     }
     setState(() {
@@ -245,6 +264,8 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       }
       setState(() {
         _sending = false;
+        _pinObscured = true;
+        _passwordObscured = true;
         _follow(
           DeviceCommand.fromJson({...command, 'deviceId': widget.device.id, 'type': resetPinCommand}),
           serverNow: _serverTime(res.headers),
@@ -415,8 +436,12 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       TextEditingController controller,
       String label, {
       String? helper,
+      FocusNode? focusNode,
+      String? error,
       bool secret = true,
+      Widget? toggle,
       bool digits = false,
+      int? maxLength,
       bool last = false,
     }) =>
         Padding(
@@ -424,21 +449,30 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           child: TextField(
             key: ValueKey(key),
             controller: controller,
+            focusNode: focusNode,
             readOnly: _sending,
             obscureText: secret,
             autocorrect: false,
             enableSuggestions: false,
             keyboardType: digits ? TextInputType.number : null,
+            inputFormatters: maxLength == null ? null : [LengthLimitingTextInputFormatter(maxLength)],
             textInputAction: last ? TextInputAction.done : TextInputAction.next,
             onSubmitted: last && ready ? (_) => _submit(mfaEnabled: mfaEnabled) : null,
             decoration: InputDecoration(
               labelText: label,
+              // Inside the empty field, "Repeat the new PIN" is cut off at 320 px and 200% text.
+              floatingLabelBehavior: FloatingLabelBehavior.always,
               helperText: helper,
               helperMaxLines: 3,
+              errorText: error,
+              errorMaxLines: 3,
+              suffixIcon: toggle,
               border: const OutlineInputBorder(),
             ),
             onChanged: (_) => setState(() {
               _mayAdopt = false;
+              _pinError = null;
+              _repeatError = null;
               _error = null;
             }),
           ),
@@ -446,11 +480,47 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
 
     return [
       Text(l10n.resetPinIntro),
-      field('resetPinNew', _pin, l10n.resetPinNew, helper: l10n.resetPinRule, digits: true),
-      field('resetPinRepeat', _repeat, l10n.resetPinRepeat, digits: true),
+      field(
+        'resetPinNew',
+        _pin,
+        l10n.resetPinNew,
+        focusNode: _pinFocus,
+        helper: l10n.resetPinRule,
+        error: _pinError,
+        secret: _pinObscured,
+        toggle: IconButton(
+          key: const ValueKey('resetPinToggle'),
+          tooltip: _pinObscured ? l10n.showPin : l10n.hidePin,
+          icon: Icon(_pinObscured ? Icons.visibility : Icons.visibility_off),
+          onPressed: () => setState(() => _pinObscured = !_pinObscured),
+        ),
+        digits: true,
+        maxLength: 8,
+      ),
+      field(
+        'resetPinRepeat',
+        _repeat,
+        l10n.resetPinRepeat,
+        focusNode: _repeatFocus,
+        error: _repeatError,
+        digits: true,
+        maxLength: 8,
+      ),
       const SizedBox(height: AppSpace.lg),
       Text(l10n.resetPinProof, style: Theme.of(context).textTheme.titleSmall),
-      field('resetPinPassword', _password, l10n.passwordLabel, last: !mfaEnabled),
+      field(
+        'resetPinPassword',
+        _password,
+        l10n.passwordLabel,
+        secret: _passwordObscured,
+        toggle: IconButton(
+          key: const ValueKey('resetPinTogglePassword'),
+          tooltip: _passwordObscured ? l10n.showPassword : l10n.hidePassword,
+          icon: Icon(_passwordObscured ? Icons.visibility : Icons.visibility_off),
+          onPressed: () => setState(() => _passwordObscured = !_passwordObscured),
+        ),
+        last: !mfaEnabled,
+      ),
       if (mfaEnabled) field('resetPinCode', _code, l10n.mfaReauthCode, secret: false, digits: true, last: true),
       if (_error case final error?) ...[
         const SizedBox(height: AppSpace.md),

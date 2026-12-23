@@ -6710,10 +6710,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'Bu cihaz için yeni bir ebeveyn PIN\'i seçin. Çocuğunuza PIN\'in sıfırlandığı bildirilir ancak PIN gösterilmez.';
+      'Çocuğunuzun telefonu için yeni bir ebeveyn PIN\'i seçin. Çocuğunuza PIN\'in sıfırlandığı bildirilir ancak PIN gösterilmez.';
 
   @override
   String get resetPinNew => 'Yeni PIN';
+
+  @override
+  String get showPin => 'PIN\'i göster';
+
+  @override
+  String get hidePin => 'PIN\'i gizle';
 
   @override
   String get resetPinRepeat => 'Yeni PIN\'i tekrar girin';
@@ -6735,7 +6741,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get resetPinWrongProof => 'Şifre veya kod yanlış. PIN değiştirilmedi.';
 
   @override
-  String get resetPinWaiting => 'Gönderildi, çocuğun telefonu bekleniyor';
+  String get resetPinWaiting => 'Gönderildi. Çocuğunuzun telefonu bekleniyor';
 
   @override
   String get resetPinWaitingDetail =>
@@ -6749,14 +6755,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinNotDeliveredDetail =>
-      'Telefon yeni PIN\'i zamanında almadı. Eski PIN hâlâ geçerli.';
+      'Çocuğunuzun telefonu yeni PIN\'i zamanında almadı. Eski PIN hâlâ geçerli.';
 
   @override
   String get resetPinUnconfirmed => 'PIN\'in değişip değişmediği doğrulanamadı';
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'Telefon isteği aldı ancak yanıt vermedi. Eski PIN hâlâ geçerli olabilir de olmayabilir de.';
+      'Çocuğunuzun telefonu isteği aldı ancak yanıt vermedi. Önce telefonda yeni PIN\'i deneyin. Çalışmazsa eskisini kullanın.';
 
   @override
   String get resetPinReplaced => 'Daha yeni bir sıfırlamayla değiştirildi';
@@ -6772,11 +6778,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'Bu cihaz kontrol edilemedi. Çocuğun telefonunda OSRA\'yı açıp tekrar deneyin.';
+      'Çocuğunuzun telefonu kontrol edilemedi. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
 
   @override
   String get resetPinNotPaired =>
-      'Bu cihaz artık bağlı değil. Önce yeniden eşleştirin.';
+      'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
 
   @override
   String resetPinRecentChange(String time) {

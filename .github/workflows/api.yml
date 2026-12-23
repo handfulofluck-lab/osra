@@ -13,7 +13,7 @@ name: API
 # checks the privacy screen's log and backup periods against the published policy values.
 # family_plan_alarms.tf is read by `services/api/test/family-plan-alarms.test.ts` (#816), which pins the
 # production alarm patterns to the events entitlement.ts writes. parent-pin.tsv is read by
-# `services/api/test/reset-pin.test.ts` (#1108), which ties the API's PIN rules and hash to the phone's.
+# `services/api/test/reset-pin.test.ts`, which ties the API's PIN rules and hash to the phone's (issue 1108).
 # infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
 # (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
 on:

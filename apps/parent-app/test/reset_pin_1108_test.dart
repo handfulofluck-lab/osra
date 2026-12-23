@@ -4,6 +4,7 @@
 // - settle the request from a timer, or from a row missing in the recent list -> Row A / Row B fail.
 // - poll without a bound, or read more than once at expiry -> Row A's call counts fail.
 // - map `unconfirmed` to the pending look, or drop the `reset_pin` name -> the per-language history rows fail.
+// - put a PIN mistake above the button again, or drop its focus -> the refused-PIN and 200% text rows fail.
 // - show a replaced request's late confirmation as success -> the late confirmation rows fail.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,8 +21,10 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/locale_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 import 'test_app.dart';
 
 const _post = '/v1/devices/dev-1/reset-pin';
@@ -117,6 +120,71 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  TextField textField(WidgetTester tester, String key) => tester.widget<TextField>(find.byKey(ValueKey(key)));
+
+  Widget scaled(Widget child) => Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child,
+        ),
+      );
+
+  // The UI/UX Bureau's pictures (#2022): 320 px, 200% text. Written only when OSRA_FRAME_DIR is set.
+  group('frames', () {
+    setUpAll(loadFrameFonts);
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final (name, dark, height) in [
+        ('form', false, 1250.0),
+        ('form', true, 1250.0),
+        ('field_error', false, 1250.0),
+        ('waiting', false, 640.0),
+        ('changed', false, 640.0),
+        ('not_delivered', false, 640.0),
+        ('unconfirmed', false, 800.0),
+        ('unconfirmed', true, 800.0),
+      ]) {
+        final file = 'reset_pin_${name}_${locale.languageCode}_${dark ? 'dark' : 'light'}_320_200.png';
+        testWidgets(file, (tester) async {
+          tester.view.physicalSize = Size(320, height);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final server = _Server();
+          await tester.pumpWidget(RepaintBoundary(
+            key: const ValueKey('frameRoot'),
+            child: ProviderScope(
+              overrides: [apiClientProvider.overrideWithValue(server.api)],
+              child: localizedTestApp(
+                scaled(ResetPinScreen(device: _device())),
+                locale: locale,
+                theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
+              ),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          if (name != 'form') {
+            await fill(tester, pin: name == 'field_error' ? '7777' : '4729');
+            await tester.ensureVisible(find.byKey(const ValueKey('resetPinSend')));
+            await send(tester);
+          }
+          final end = switch (name) {
+            'changed' => 'acked',
+            'not_delivered' => 'expired',
+            'unconfirmed' => 'unconfirmed',
+            _ => null,
+          };
+          if (end != null) {
+            server.status = end;
+            await tester.pump(ResetPinScreen.pollEvery);
+          }
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(tester.takeException(), isNull);
+          await maybeCaptureFrame(tester, file);
+          await close(tester);
+        });
+      }
+    }
+  });
+
   group('the form', () {
     testWidgets('sends Western digits, the password and no code when MFA is off', (tester) async {
       final server = _Server();
@@ -133,19 +201,74 @@ void main() {
     testWidgets('a PIN the phone would refuse, or a mismatch, sends nothing', (tester) async {
       final server = _Server();
       await pump(tester, server, ResetPinScreen(device: _device()));
-      for (final (pin, repeat, message) in [
-        ('123', '123', en.resetPinRule),
-        ('123456789', '123456789', en.resetPinRule),
-        ('12a4', '12a4', en.resetPinRule),
-        ('7777', '7777', en.resetPinWeak),
-        ('1234', '1234', en.resetPinWeak),
-        ('4729', '4728', en.resetPinMismatch),
+      for (final (pin, repeat, message, wrong, right) in [
+        ('123', '123', en.resetPinRule, 'resetPinNew', 'resetPinRepeat'),
+        ('12a4', '12a4', en.resetPinRule, 'resetPinNew', 'resetPinRepeat'),
+        ('7777', '7777', en.resetPinWeak, 'resetPinNew', 'resetPinRepeat'),
+        ('1234', '1234', en.resetPinWeak, 'resetPinNew', 'resetPinRepeat'),
+        ('4729', '4728', en.resetPinMismatch, 'resetPinRepeat', 'resetPinNew'),
       ]) {
         await fill(tester, pin: pin, repeat: repeat);
         await send(tester);
-        expect(tester.widget<Text>(find.byKey(const ValueKey('resetPinError'))).data, message, reason: pin);
+        // The mistake is named under its own field, which takes the focus; the space above the button stays empty.
+        expect(textField(tester, wrong).decoration!.errorText, message, reason: pin);
+        expect(textField(tester, wrong).focusNode!.hasFocus, isTrue, reason: pin);
+        expect(textField(tester, right).decoration!.errorText, isNull, reason: pin);
+        expect(find.byKey(const ValueKey('resetPinError')), findsNothing, reason: pin);
       }
+      await fill(tester);
+      expect(textField(tester, 'resetPinRepeat').decoration!.errorText, isNull, reason: 'typing clears it');
       expect(server.api.calls('POST', _post), isEmpty);
+    });
+
+    testWidgets('at 320 px and 200% text the field with the mistake is scrolled into view', (tester) async {
+      final server = _Server();
+      await pump(tester, server, scaled(ResetPinScreen(device: _device())));
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      await fill(tester, pin: '7777');
+      await tester.ensureVisible(find.byKey(const ValueKey('resetPinSend')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('resetPinSend')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.resetPinWeak).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the PIN fields stop at 8 digits', (tester) async {
+      final server = _Server();
+      await pump(tester, server, ResetPinScreen(device: _device()));
+      await fill(tester, pin: '472947294');
+      expect(textField(tester, 'resetPinNew').controller!.text, '47294729');
+      expect(textField(tester, 'resetPinRepeat').controller!.text, '47294729');
+    });
+
+    testWidgets('the PIN and the password can each be shown, and are hidden again after sending', (tester) async {
+      final server = _Server();
+      await pump(tester, server, ResetPinScreen(device: _device()));
+      await fill(tester);
+      expect(textField(tester, 'resetPinNew').obscureText, isTrue);
+      expect(textField(tester, 'resetPinPassword').obscureText, isTrue);
+      await tester.tap(find.byTooltip(en.showPin));
+      await tester.pump();
+      expect(textField(tester, 'resetPinNew').obscureText, isFalse);
+      expect(textField(tester, 'resetPinPassword').obscureText, isTrue);
+      await tester.tap(find.byTooltip(en.showPassword));
+      await tester.pump();
+      expect(textField(tester, 'resetPinPassword').obscureText, isFalse);
+      expect(find.byTooltip(en.hidePin), findsOneWidget);
+
+      await send(tester);
+      server
+        ..status = 'failed'
+        ..reason = 'pin_write_failed';
+      await tester.pump(ResetPinScreen.pollEvery);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byKey(const ValueKey('resetPinTryAgain')));
+      await tester.pump();
+      expect(textField(tester, 'resetPinNew').obscureText, isTrue);
+      expect(textField(tester, 'resetPinPassword').obscureText, isTrue);
+      await close(tester);
     });
 
     testWidgets('each refusal has its own words, and keeps the form', (tester) async {
