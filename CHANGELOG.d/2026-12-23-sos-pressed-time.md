@@ -5,3 +5,4 @@
 - After a restart of the phone, or without a usable value, the arrival time is shown and nothing says "late". An SOS never looks older than we know it is.
 - A waiting SOS is thrown away 24 hours after the press. The same clock now decides that, so a date that jumps forward no longer throws away a fresh SOS. After a restart, and for an SOS from an older version, the date decides, as before.
 - Repeats and their 24 hours still count from the arrival.
+- On Android, an opened notification now shows its whole text, for every alert. Before, Android cut it after two lines, so with large text the time of an SOS or "It arrived late." was missing.

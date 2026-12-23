@@ -207,6 +207,7 @@ class FlutterLocalNotifier implements LocalNotifier {
           quietChannelId,
           l10n.notificationChannelQuietName,
           channelDescription: l10n.notificationChannelQuietDesc,
+          styleInformation: BigTextStyleInformation(alert.body),
           importance: Importance.low,
           priority: Priority.low,
           playSound: false,
@@ -221,6 +222,9 @@ class FlutterLocalNotifier implements LocalNotifier {
         channelId,
         l10n.notificationChannelAlertsName,
         channelDescription: l10n.notificationChannelAlertsDesc,
+        // Opened, the notification shows the whole text. Without this Android cuts it after two lines,
+        // and with large text the time of an SOS was cut off (#2027).
+        styleInformation: BigTextStyleInformation(alert.body),
         importance: Importance.high,
         priority: Priority.high,
         // No content on a locked screen: the alert title can name a category,

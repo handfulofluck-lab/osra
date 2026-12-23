@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' show BigTextStyleInformation;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/features/alerts/sos_alert_actions.dart';
 import 'package:familyshield_parent/api/models.dart';
@@ -191,6 +192,16 @@ void main() {
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {
         expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
+      }
+    });
+
+    // Mutant: drop the style in either channel. Android then cuts the text after two lines, also when it is opened.
+    test('an opened Android notification shows the whole text', () {
+      final alert = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
+      for (final quiet in [false, true]) {
+        final style = FlutterLocalNotifier.notificationDetailsFor(alert.withQuiet(quiet)).android!.styleInformation;
+        expect((style as BigTextStyleInformation).bigText, alert.body);
+        expect(style.htmlFormatBigText, isFalse);
       }
     });
 
