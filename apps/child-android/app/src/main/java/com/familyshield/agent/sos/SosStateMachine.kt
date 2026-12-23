@@ -12,16 +12,16 @@ class SosStateMachine(private val countdownMs: Long = DEFAULT_COUNTDOWN_MS) {
         object Idle : State()
 
         /** Countdown running; [remainingMs] is recomputed on every tick. */
-        data class Counting(val startedAtMs: Long, val remainingMs: Long) : State()
+        data class Counting(val startedAtMs: Long, val remainingMs: Long) : State() {
+            /** The number the child reads. */
+            val secondsLeft: Long get() = (remainingMs + 999) / 1000
+        }
 
         /** Deadline reached; the SOS alert must be sent (exactly once). */
         object Fired : State()
 
         /** Cancelled by the child before the deadline; back to a re-armable state. */
         object Cancelled : State()
-
-        /** The number the child reads during the countdown; null when none is running. */
-        val secondsLeft: Long? get() = (this as? Counting)?.let { (it.remainingMs + 999) / 1000 }
     }
 
     /** Current state; mutated only via [start]/[tick]/[cancel]/[reset]. */

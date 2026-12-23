@@ -391,10 +391,11 @@ private fun SosScreen(
     // reports itself to screen readers each time it is drawn, and ten reports a second never let them come to rest.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
-            val shown = state.secondsLeft
+            val shown = (state as? SosStateMachine.State.Counting)?.secondsLeft
             do {
                 delay(100)
-            } while (machine.tick(SystemClock.elapsedRealtime()).secondsLeft == shown)
+                val next = machine.tick(SystemClock.elapsedRealtime())
+            } while ((next as? SosStateMachine.State.Counting)?.secondsLeft == shown)
             state = machine.state
             if (state == SosStateMachine.State.Fired) onFired()
         }

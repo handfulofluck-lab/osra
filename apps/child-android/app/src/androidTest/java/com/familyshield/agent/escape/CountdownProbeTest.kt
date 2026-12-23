@@ -27,21 +27,24 @@ class CountdownProbeTest {
             app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         val button = device.wait(Until.findObject(By.pkg(app.packageName).text(app.getString(R.string.sos_button))), 10_000L)
-        val events = CopyOnWriteArrayList<Triple<Long, Int, Int>>()
         val automation = ins.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val kinds = CopyOnWriteArrayList<String>()
+        automation.setOnAccessibilityEventListener { kinds += AccessibilityEvent.eventTypeToString(it.eventType) + "/" + it.contentChangeTypes }
         button.click()
-        Thread.sleep(500)
-        val from = SystemClock.uptimeMillis()
-        automation.setOnAccessibilityEventListener { events += Triple(it.eventTime, it.eventType, it.contentChangeTypes) }
-        Thread.sleep(3_000)
+        val t0 = SystemClock.uptimeMillis()
+        repeat(3) {
+            Thread.sleep(400)
+            Log.i("PROBE", "after ${SystemClock.uptimeMillis() - t0} ms on screen: ${texts(automation.rootInActiveWindow)}")
+        }
+        val w = SystemClock.uptimeMillis()
+        val idle = runCatching { automation.waitForIdle(500, 2_500) }.isSuccess
+        Log.i("PROBE", "at rest for 500 ms: $idle after ${SystemClock.uptimeMillis() - w} ms; events ${kinds.size}: ${kinds.groupingBy { it }.eachCount()}")
         automation.setOnAccessibilityEventListener(null)
         app.startActivity(
             Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_DISMISS, true),
         )
-        val gaps = events.map { it.first }.filter { it >= from }.sorted().zipWithNext { a, b -> b - a }
-        Log.i("PROBE", "events in 3 s: ${events.size}, longest rest ${gaps.maxOrNull()} ms")
-        for ((kind, n) in events.groupingBy { AccessibilityEvent.eventTypeToString(it.second) + "/" + it.third }.eachCount()) {
-            Log.i("PROBE", "$n x $kind")
-        }
     }
+
+    private fun texts(n: android.view.accessibility.AccessibilityNodeInfo?): List<String> =
+        if (n == null) emptyList() else listOfNotNull(n.text?.toString()) + (0 until n.childCount).flatMap { texts(n.getChild(it)) }
 }
