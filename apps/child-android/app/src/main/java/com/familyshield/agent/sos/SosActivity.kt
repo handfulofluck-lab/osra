@@ -192,8 +192,14 @@ class SosActivity : ComponentActivity() {
             finish()
             return
         }
+        startAgain()
+    }
+
+    /** The SOS button again, for a new SOS. */
+    private fun startAgain() {
         progress = SosDeliveryProgress()
         retry = null
+        shownKey = null
         machine.restart(SystemClock.elapsedRealtime())
         cycle += 1
     }
@@ -205,6 +211,7 @@ class SosActivity : ComponentActivity() {
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
         val delivery = progress
+        SosNotSentNotice.clear(this)
         scope.launch {
             // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
             // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
@@ -231,8 +238,14 @@ class SosActivity : ComponentActivity() {
             )
             withContext(Dispatchers.Main.immediate) {
                 if (progress === delivery) {
+                    shownKey = alert.dedupeKey
                     retry = {
-                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
+                        // After a day the queue would drop the same SOS at once, so the child presses a new one.
+                        if (!SosDeliveryPolicy.shouldKeepRetrying(System.currentTimeMillis(), sentAtMs)) {
+                            startAgain()
+                        } else if (delivery.retry()) {
+                            scope.launch { deliver(alert, sentAtMs, delivery) }
+                        }
                     }
                 }
             }
@@ -357,6 +370,12 @@ class SosActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        /** The SOS whose words are on the screen, so that the child is not told the same twice. */
+        @Volatile
+        private var shownKey: String? = null
+
+        internal fun isShowing(dedupeKey: String): Boolean = isShowing && shownKey == dedupeKey
+
         internal fun onStartedVisible() = visible.started()
 
         internal fun onStoppedVisible() = visible.stopped()
@@ -384,7 +403,8 @@ internal fun sosWordsFor(
         else -> SosWords(R.string.sos_queued_title, R.string.sos_no_answer_body)
     }
     SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body)
-    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title)
+    SosDeliveryProgress.Status.EXPIRED -> SosWords(R.string.sos_failed_title, R.string.sos_expired_body)
+    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title, R.string.sos_failed_body)
 }
 
 @Composable
@@ -442,7 +462,7 @@ private fun SosScreen(
                 }
             }
             SosStateMachine.State.Fired -> {
-                LaunchedEffect(delivery == SosDeliveryProgress.Status.FAILED, mayHaveInternet) {
+                LaunchedEffect(delivery.notSent, mayHaveInternet) {
                     progress.quickTriesStart()
                     delay(SosDeliveryPolicy.SENDING_WORDS_MAX_MS)
                     progress.quickTriesOver()
@@ -462,7 +482,7 @@ private fun SosScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                if (delivery == SosDeliveryProgress.Status.FAILED) {
+                if (delivery.notSent) {
                     TextButton(onClick = onRetry) {
                         Text(stringResource(R.string.sos_retry), color = Color.White)
                     }

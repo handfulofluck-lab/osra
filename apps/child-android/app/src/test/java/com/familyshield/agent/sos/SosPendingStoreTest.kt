@@ -61,6 +61,21 @@ class SosPendingStoreTest {
         assertEquals(setOf("sos:dev-1:1", "sos:dev-1:2"), keys)
     }
 
+    /** #2030: "Your phone had no internet for too long" must not be said when it had. */
+    @Test
+    fun `a network seen while a tap waited is remembered for that tap only, until it is removed`() {
+        val prefs = GatedPrefs()
+        SosPendingStore.save(prefs, queued("sos:dev-1:1"))
+        SosPendingStore.save(prefs, queued("sos:dev-1:2"))
+        SosPendingStore.markInternet(prefs, "sos:dev-1:1")
+        SosPendingStore.markInternet(prefs, "sos:dev-1:3")
+        SosPendingStore.advance(prefs, queued("sos:dev-1:1").copy(retryIndex = 1))
+
+        assertEquals(listOf(true, false, false), (1..3).map { SosPendingStore.hadInternet(prefs, "sos:dev-1:$it") })
+        SosPendingStore.remove(prefs, "sos:dev-1:1")
+        assertEquals(false, SosPendingStore.hadInternet(prefs, "sos:dev-1:1"))
+    }
+
     @Test
     fun `a delivered tap is dropped and the other stays`() {
         val prefs = GatedPrefs()

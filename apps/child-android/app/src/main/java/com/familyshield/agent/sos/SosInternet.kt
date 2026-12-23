@@ -43,8 +43,7 @@ internal class SosInternet(private val onChange: (Boolean) -> Unit) : Connectivi
             val callback = SosInternet(onChange)
             try {
                 // Without a network the callback never speaks, so look once before it starts.
-                @Suppress("DEPRECATION")
-                onChange(connectivity.allNetworks.any { connectivity.getNetworkCapabilities(it).mayHaveInternet() })
+                onChange(now(connectivity))
                 // The default request asks for internet and leaves VPNs out.
                 connectivity.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
                 return { runCatching { connectivity.unregisterNetworkCallback(callback) } }
@@ -54,6 +53,14 @@ internal class SosInternet(private val onChange: (Boolean) -> Unit) : Connectivi
                 return {}
             }
         }
+
+        fun now(context: Context): Boolean = runCatching {
+            context.getSystemService(ConnectivityManager::class.java)?.let { now(it) }
+        }.getOrNull() ?: true
+
+        @Suppress("DEPRECATION")
+        private fun now(connectivity: ConnectivityManager): Boolean =
+            connectivity.allNetworks.any { connectivity.getNetworkCapabilities(it).mayHaveInternet() }
 
         private fun NetworkCapabilities?.mayHaveInternet(): Boolean =
             this != null && hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&

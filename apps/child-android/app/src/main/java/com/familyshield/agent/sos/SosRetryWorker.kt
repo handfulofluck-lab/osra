@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.sos.SosDeliveryProgress.Status
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -48,7 +49,8 @@ class SosRetryWorker(
         val now = System.currentTimeMillis()
         val reconnect = inputData.getBoolean(RECONNECT, false)
         if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
-            finish(applicationContext, queued.alert.dedupeKey, delivered = false)
+            val hadInternet = SosPendingStore.hadInternet(applicationContext, queued.alert.dedupeKey)
+            finish(applicationContext, queued.alert.dedupeKey, if (hadInternet) Status.FAILED else Status.EXPIRED)
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             return Result.success()
         }
@@ -56,7 +58,7 @@ class SosRetryWorker(
         val settings = entry.agentSettings()
         val deviceId = queued.alert.deviceId
         if (deviceId.isNullOrBlank() || deviceId != settings.deviceId() || queued.alert.childId != settings.childId()) {
-            finish(applicationContext, queued.alert.dedupeKey, delivered = false)
+            finish(applicationContext, queued.alert.dedupeKey, Status.FAILED)
             return Result.success()
         }
         val api = entry.apiService()
@@ -85,10 +87,13 @@ class SosRetryWorker(
                 cancel(applicationContext, queued.alert.dedupeKey)
             }
             SosDeliveryPolicy.Outcome.REFUSED -> {
-                finish(applicationContext, queued.alert.dedupeKey, delivered = false)
+                finish(applicationContext, queued.alert.dedupeKey, Status.FAILED)
                 Log.w(TAG, "sos queue stopped: the server refused the alert")
             }
-            SosDeliveryPolicy.Outcome.RETRY -> Unit
+            SosDeliveryPolicy.Outcome.RETRY ->
+                if (SosInternet.now(applicationContext)) {
+                    SosPendingStore.markInternet(applicationContext, queued.alert.dedupeKey)
+                }
         }
         if (reconnect) return Result.success() // The existing durable chain owns further retry scheduling.
         // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
@@ -149,7 +154,7 @@ class SosRetryWorker(
         }
 
         /** A fast try delivered the SOS: stop the queue for this tap. */
-        fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
+        fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, Status.DELIVERED)
 
         /** Restore the same timed link on process start without creating another chain. */
         suspend fun requeue(context: Context, queued: SosAlertCodec.Queued): Boolean = try {
@@ -162,11 +167,12 @@ class SosRetryWorker(
             false
         }
 
-        private fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
+        private fun finish(context: Context, dedupeKey: String?, status: Status) {
             val key = dedupeKey ?: return
             runCatching { SosPendingStore.remove(context, key) }
                 .onFailure { Log.w(TAG, "sos pending record could not be cleared") }
-            SosReconnect.finish(key, delivered)
+            SosReconnect.finish(key, status)
+            if (status.notSent && !SosActivity.isShowing(key)) SosNotSentNotice.show(context, status)
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
         }
 

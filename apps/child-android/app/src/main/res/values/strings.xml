@@ -335,7 +335,10 @@
     <string name="sos_queued_title">Not sent yet</string>
     <string name="sos_no_internet_body">Your phone has no internet. The alert is sent when it is back. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
     <string name="sos_no_answer_body">OSRA can\'t be reached right now. Your phone keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
-    <string name="sos_failed_title">SOS could not be sent.</string>
+    <string name="sos_failed_title">Alert not sent</string>
+    <string name="sos_failed_body">Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
+    <string name="sos_expired_body">Your phone had no internet for too long. If you still need help, press SOS again or call the emergency number.</string>
+    <string name="sos_not_sent_open_app">Please open the app</string>
     <string name="sos_retry">Try again</string>
     <string name="sos_sent_body">OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.</string>
     <string name="sos_need_help">Need help right now?</string>

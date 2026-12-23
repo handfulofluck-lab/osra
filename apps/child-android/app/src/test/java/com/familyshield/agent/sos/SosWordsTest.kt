@@ -37,7 +37,8 @@ class SosWordsTest {
     fun `sent and failed do not depend on the network`() {
         for (internet in listOf(true, false)) for (quickTries in listOf(true, false)) {
             assertWords(R.string.sos_sent_title, R.string.sos_sent_body, Status.DELIVERED, internet, quickTries)
-            assertWords(R.string.sos_failed_title, null, Status.FAILED, internet, quickTries)
+            assertWords(R.string.sos_failed_title, R.string.sos_failed_body, Status.FAILED, internet, quickTries)
+            assertWords(R.string.sos_failed_title, R.string.sos_expired_body, Status.EXPIRED, internet, quickTries)
         }
     }
 
@@ -63,12 +64,33 @@ class SosWordsTest {
             "OSRA can\\'t be reached right now. Your phone keeps trying.$danger",
             string("values", "sos_no_answer_body"),
         )
+        assertEquals("Alert not sent", string("values", "sos_failed_title"))
+        assertEquals("Your parents may not know that you need help.$danger", string("values", "sos_failed_body"))
+        assertEquals(
+            "Your phone had no internet for too long. If you still need help, press SOS again or call the emergency number.",
+            string("values", "sos_expired_body"),
+        )
     }
 
     /** "أسرة" alone also means "a family", so the bare word could read as "a family received the alert". */
     @Test
     fun `Arabic says that the OSRA app received the alert, not a family`() {
         assertTrue(string("values-ar", "sos_sent_body").startsWith("استلم تطبيق أسرة التنبيه."))
+    }
+
+    /** The person holding the phone may be the one the child fears. */
+    @Test
+    fun `the notification does not mention an SOS, and its words stay off the locked screen`() {
+        assertEquals("Please open the app", string("values", "sos_not_sent_open_app"))
+        val notice = source("SosNotSentNotice.kt").substringAfter("private fun notify(")
+        assertEquals(
+            listOf("notification_channel_commands", "app_name", "sos_not_sent_open_app"),
+            Regex("R\\.string\\.(\\w+)").findAll(notice).map { it.groupValues[1] }.toList(),
+        )
+        assertFalse(source("SosNotSentActivity.kt").contains("SHOW_WHEN_LOCKED", ignoreCase = true))
+        val entry = file("AndroidManifest.xml").substringAfter("\".sos.SosNotSentActivity\"").substringBefore("/>")
+        assertFalse(entry, entry.contains("showWhenLocked"))
+        assertTrue(entry, entry.contains("android:exported=\"false\""))
     }
 
     @Test
@@ -90,8 +112,11 @@ class SosWordsTest {
     }
 
     private fun string(folder: String, name: String): String {
-        val xml = File("src/main/res/$folder/strings.xml").takeIf { it.isFile }
-            ?: File("app/src/main/res/$folder/strings.xml")
-        return Regex("<string name=\"$name\">([^<]*)</string>").find(xml.readText())!!.groupValues[1]
+        return Regex("<string name=\"$name\">([^<]*)</string>").find(file("res/$folder/strings.xml"))!!.groupValues[1]
     }
+
+    private fun source(name: String): String = file("java/com/familyshield/agent/sos/$name")
+
+    private fun file(path: String): String =
+        (File("src/main/$path").takeIf { it.isFile } ?: File("app/src/main/$path")).readText()
 }

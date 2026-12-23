@@ -722,6 +722,8 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        // #2030: an SOS that could not be sent, for a child who opens the app without the notification.
+        com.familyshield.agent.sos.SosNotSentNotice.openIfWaiting(this)
         // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
         // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
         closeParentSettingsIfReturnIsStale()

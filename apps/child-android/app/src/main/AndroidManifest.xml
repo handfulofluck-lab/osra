@@ -161,6 +161,12 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"/>
 
+        <!-- #2030: "Alert not sent" after the SOS screen was closed. Never showWhenLocked: the person holding a
+             locked phone must not learn that the child asked for help. -->
+        <activity android:name=".sos.SosNotSentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"/>
+
         <!-- ADR-0010: parent-PIN gate shown over the OS screens that remove protection. -->
         <!-- #533 review: the PIN gate must not share the screen with the screen it guards. In split screen both
              halves stay resumed, so the gate would never pause and GuardGateState.showing would suppress the

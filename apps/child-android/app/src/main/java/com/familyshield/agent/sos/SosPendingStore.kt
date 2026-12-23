@@ -21,6 +21,9 @@ object SosPendingStore {
 
     private const val PREFS = "osra_sos_pending"
 
+    /** The waiting taps for which a try failed although the phone had a network. */
+    private const val HAD_INTERNET = "hadInternet"
+
     /** One lock for the whole process: SharedPreferences itself is process-local, so this is enough. */
     private val lock = Any()
 
@@ -73,6 +76,27 @@ object SosPendingStore {
         return SosAlertCodec.decode(SosPendingRecord.decode(stored))
     }
 
+    /** Best effort: it only chooses the words the child reads if the SOS has to be given up. */
+    fun markInternet(context: Context, dedupeKey: String?) {
+        val key = dedupeKey ?: return
+        runCatching { markInternet(prefs(context), key) }
+    }
+
+    internal fun markInternet(prefs: SharedPreferences, dedupeKey: String): Unit = synchronized(lock) {
+        val marked = prefs.getStringSet(HAD_INTERNET, emptySet()) ?: emptySet()
+        val waiting = prefs.getStringSet(SosPendingRecord.PENDING_KEYS, emptySet()) ?: emptySet()
+        if (dedupeKey in waiting && dedupeKey !in marked) {
+            prefs.edit().putStringSet(HAD_INTERNET, marked + dedupeKey).commit()
+        }
+    }
+
+    fun hadInternet(context: Context, dedupeKey: String?): Boolean =
+        dedupeKey != null && runCatching { hadInternet(prefs(context), dedupeKey) }.getOrDefault(true)
+
+    internal fun hadInternet(prefs: SharedPreferences, dedupeKey: String): Boolean = synchronized(lock) {
+        dedupeKey in (prefs.getStringSet(HAD_INTERNET, emptySet()) ?: emptySet())
+    }
+
     fun remove(context: Context, dedupeKey: String?) {
         val key = dedupeKey ?: return
         remove(prefs(context), key)
@@ -83,6 +107,8 @@ object SosPendingStore {
         ids -= dedupeKey
         val editor = prefs.edit().putStringSet(SosPendingRecord.PENDING_KEYS, ids)
         for (name in prefs.all.keys.filter { it.startsWith(prefix(dedupeKey)) }) editor.remove(name)
+        val marked = prefs.getStringSet(HAD_INTERNET, emptySet()) ?: emptySet()
+        if (dedupeKey in marked) editor.putStringSet(HAD_INTERNET, marked - dedupeKey)
         check(editor.commit()) { "Could not clear pending SOS" }
     }
 
