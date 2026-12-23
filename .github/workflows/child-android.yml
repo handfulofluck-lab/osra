@@ -52,7 +52,7 @@ permissions:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    if: false # repeat branch only
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -384,7 +384,7 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -412,43 +412,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
-      - name: Verify non-zero instrumentation test execution
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import pathlib, sys, xml.etree.ElementTree as ET
-
-          root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
-          xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
-          if not xml_files:
-              print(f"::error::No instrumentation XML reports found under {root}")
-              sys.exit(1)
-
-          tests = failures = errors = skipped = 0
-          for f in xml_files:
-              tree = ET.parse(f)
-              suite = tree.getroot()
-              tests += int(suite.attrib.get("tests", "0"))
-              failures += int(suite.attrib.get("failures", "0"))
-              errors += int(suite.attrib.get("errors", "0"))
-              skipped += int(suite.attrib.get("skipped", "0"))
-              for tc in suite.findall("testcase"):
-                  name = f"{tc.attrib.get('classname', '?')}#{tc.attrib.get('name', '?')}"
-                  fail = tc.find("failure")
-                  err = tc.find("error")
-                  if fail is not None:
-                      print(f"  FAIL {name}: {(fail.text or '').strip()}")
-                  elif err is not None:
-                      print(f"  ERROR {name}: {(err.text or '').strip()}")
-                  else:
-                      print(f"  PASS {name}")
-
-          print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if tests < 38 or failures != 0 or errors != 0 or skipped != 0:
-              print("::error::Expected >=38 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
-              sys.exit(1)
-          PY
+          script: bash ../../scripts/repeat-block-order.sh
 
   publish-staging:
     needs: child-android

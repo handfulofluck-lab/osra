@@ -40,6 +40,8 @@ class BlockEventOrder(
             targetsAtEnd = null
             try {
                 base.evaluate()
+                // Repeat branch only, never merged: report the order of passing attempts too, for comparison.
+                instrumentation.sendStatus(0, android.os.Bundle().apply { putString("passOrder", read()) })
             } catch (failure: AssertionError) {
                 throw AssertionError("${failure.message} blockOrder=[${read()}]", failure)
             }
