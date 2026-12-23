@@ -3420,6 +3420,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSosReceivedToday(String time) {
+    return 'Received at $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Received yesterday at $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Received $date at $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS received $when.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS pressed $when.';
   }

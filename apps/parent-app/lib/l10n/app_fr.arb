@@ -1889,6 +1889,10 @@
   "alertSosBannerYesterdayLate": "Hier à {time}. Arrivée en retard.",
   "alertSosBannerDate": "Le {date} à {time}.",
   "alertSosBannerDateLate": "Le {date} à {time}. Arrivée en retard.",
+  "alertSosReceivedToday": "Reçue à {time}.",
+  "alertSosReceivedYesterday": "Reçue hier à {time}.",
+  "alertSosReceivedDate": "Reçue le {date} à {time}.",
+  "alertSosReceivedWhen": "SOS reçu {when}.",
   "alertSosPressedWhen": "SOS déclenché {when}.",
   "@alertSosPressedWhen": {
     "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",

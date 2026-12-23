@@ -173,7 +173,7 @@ void main() {
     // after an outage, would look like a new SOS (Ahmed, #2027). Local times, so the row holds in any zone.
     test('starts with when the SOS was pressed, not when the notification arrived', () {
       String body(AppLocalizations l10n, DateTime pressed, DateTime now) => VisibleAlert.from(
-            sos(metadata: fixAgo(3), at: pressed.toUtc().toIso8601String()),
+            sos(metadata: {...fixAgo(3), 'sosPressedAt': pressed.toUtc().toIso8601String()}),
             l10n: l10n,
             isEnglish: l10n.localeName == 'en',
             now: now,
@@ -264,6 +264,36 @@ void main() {
         expect(text(locale, late: false), first);
         expect(text(locale, late: true), '$first $second');
       }
+    });
+
+    // The phone was restarted while the SOS waited, so the server knows only the arrival (#2027).
+    // Mutant: take the arrival for the press.
+    test('without the time of the press every text says received, never pressed', () {
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const clock = '\u206622:00\u2069';
+      const texts = {
+        'en': ('Received at $clock.', 'SOS received at $clock.'),
+        'ar': ('وصل الساعة $clock.', 'وصل تنبيه الاستغاثة الساعة $clock.'),
+        'fr': ('Reçue à $clock.', 'SOS reçu à $clock.'),
+        'id': ('Diterima pukul $clock.', 'SOS diterima pukul $clock.'),
+        'ms': ('Diterima pada $clock.', 'SOS diterima pada $clock.'),
+        'tr': ('Ulaşma saati: $clock.', 'SOS uyarısı saat $clock ulaştı.'),
+        'ur': ('$clock پر پہنچا۔', 'SOS کا الرٹ بوقت $clock پہنچا۔'),
+      };
+      // `sosArrivedLate` alone is not from our server, and an unreadable time is no time.
+      for (final extra in [<String, dynamic>{}, {'sosArrivedLate': true}, {'sosPressedAt': 'soon', 'sosArrivedLate': true}]) {
+        final alert = sos(metadata: {...fixAgo(3), ...extra}, at: arrived.toUtc().toIso8601String());
+        for (final MapEntry(key: locale, value: (short, full)) in texts.entries) {
+          final l10n = lookupAppLocalizations(Locale(locale));
+          expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: locale == 'en', now: arrived).body, startsWith('$short '));
+          expect(sosPressedText(alert, l10n: l10n, now: arrived), full);
+        }
+      }
+      String onDay(int day) => VisibleAlert.from(
+              sos(metadata: fixAgo(3), at: arrived.toUtc().toIso8601String()),
+              l10n: en, isEnglish: true, now: DateTime(2026, 12, day, 23)).body;
+      expect(onDay(24), startsWith('Received yesterday at $clock.'));
+      expect(onDay(27), startsWith('Received 23 Dec at $clock.'));
     });
 
     test('an SOS without a time says nothing about it', () {

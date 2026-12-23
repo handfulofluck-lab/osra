@@ -3447,6 +3447,26 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS ditekan $when.';
   }

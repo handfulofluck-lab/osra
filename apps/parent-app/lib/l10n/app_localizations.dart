@@ -5658,6 +5658,30 @@ abstract class AppLocalizations {
   /// **'{date} at {time}. Arrived late.'**
   String alertSosBannerDateLate(String date, String time);
 
+  /// #2027: as alertSosBannerToday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {time}.'**
+  String alertSosReceivedToday(String time);
+
+  /// #2027: as alertSosBannerYesterday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received yesterday at {time}.'**
+  String alertSosReceivedYesterday(String time);
+
+  /// #2027: as alertSosBannerDate, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {date} at {time}.'**
+  String alertSosReceivedDate(String date, String time);
+
+  /// #2027: the open alert, when only the arrival of an SOS is known, for example because the phone was restarted while it waited. Never 'pressed'. {when} as in alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS received {when}.'**
+  String alertSosReceivedWhen(String when);
+
   /// #2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.
   ///
   /// In en, this message translates to:

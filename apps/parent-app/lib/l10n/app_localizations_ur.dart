@@ -3425,32 +3425,52 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertSosBannerToday(String time) {
-    return 'بوقت $time۔';
+    return '$time پر۔';
   }
 
   @override
   String alertSosBannerTodayLate(String time) {
-    return 'بوقت $time۔ دیر سے پہنچا۔';
+    return '$time پر۔ دیر سے پہنچا۔';
   }
 
   @override
   String alertSosBannerYesterday(String time) {
-    return 'کل بوقت $time۔';
+    return 'گزشتہ کل $time پر۔';
   }
 
   @override
   String alertSosBannerYesterdayLate(String time) {
-    return 'کل بوقت $time۔ دیر سے پہنچا۔';
+    return 'گزشتہ کل $time پر۔ دیر سے پہنچا۔';
   }
 
   @override
   String alertSosBannerDate(String date, String time) {
-    return '$date، بوقت $time۔';
+    return '$date، $time پر۔';
   }
 
   @override
   String alertSosBannerDateLate(String date, String time) {
-    return '$date، بوقت $time۔ دیر سے پہنچا۔';
+    return '$date، $time پر۔ دیر سے پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return '$time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'گزشتہ کل $time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return '$date، $time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS کا الرٹ $when پہنچا۔';
   }
 
   @override

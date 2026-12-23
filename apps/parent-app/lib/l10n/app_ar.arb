@@ -1147,6 +1147,10 @@
   "alertSosBannerYesterdayLate": "أمس الساعة {time}. وصل متأخرًا.",
   "alertSosBannerDate": "يوم {date} الساعة {time}.",
   "alertSosBannerDateLate": "يوم {date} الساعة {time}. وصل متأخرًا.",
+  "alertSosReceivedToday": "وصل الساعة {time}.",
+  "alertSosReceivedYesterday": "وصل أمس الساعة {time}.",
+  "alertSosReceivedDate": "وصل يوم {date} الساعة {time}.",
+  "alertSosReceivedWhen": "وصل تنبيه الاستغاثة {when}.",
   "alertSosPressedWhen": "تم الضغط على زر الاستغاثة {when}.",
   "@alertSosPressedWhen": {
     "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",

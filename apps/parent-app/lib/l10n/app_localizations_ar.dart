@@ -3619,6 +3619,26 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertSosReceivedToday(String time) {
+    return 'وصل الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'وصل أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'وصل يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'وصل تنبيه الاستغاثة $when.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'تم الضغط على زر الاستغاثة $when.';
   }
