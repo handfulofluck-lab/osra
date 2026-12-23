@@ -275,6 +275,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var shadePostHomeRecheck1: Runnable? = null
     private var shadePostHomeRecheck2: Runnable? = null
     private var shadePostHomeRecheck3: Runnable? = null
+    private var shadePostHomeRecheck4: Runnable? = null
     @Volatile private var e06HomeSentAtElapsedMs = 0L
     @Volatile private var e06LauncherSeenAtElapsedMs = 0L
     @Volatile private var e06HomeFallbackCount = 0
@@ -2238,12 +2239,18 @@ class AccessibilityMonitorService : AccessibilityService() {
             shadePostHomeRecheck3 = null
             recheckLockAfterShadeHome()
         }
+        val check3 = Runnable {
+            shadePostHomeRecheck4 = null
+            recheckLockAfterShadeHome()
+        }
         shadePostHomeRecheck1 = initialRaise
         shadePostHomeRecheck2 = check1
         shadePostHomeRecheck3 = check2
+        shadePostHomeRecheck4 = check3
         ringRecheckHandler.postDelayed(initialRaise, ShadePolicy.SHADE_POST_HOME_RAISE_DELAY_MS)
         ringRecheckHandler.postDelayed(check1, ShadePolicy.SHADE_POST_HOME_RECHECK_1_MS)
         ringRecheckHandler.postDelayed(check2, ShadePolicy.SHADE_POST_HOME_RECHECK_2_MS)
+        ringRecheckHandler.postDelayed(check3, ShadePolicy.SHADE_POST_HOME_RECHECK_3_MS)
     }
 
     private fun recheckLockAfterShadeHome() {
@@ -2316,6 +2323,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadePostHomeRecheck2 = null
         shadePostHomeRecheck3?.let { ringRecheckHandler.removeCallbacks(it) }
         shadePostHomeRecheck3 = null
+        shadePostHomeRecheck4?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadePostHomeRecheck4 = null
     }
 
     /** True while a SystemUI window (the expanded shade) holds input focus; false if the list is unreadable. */

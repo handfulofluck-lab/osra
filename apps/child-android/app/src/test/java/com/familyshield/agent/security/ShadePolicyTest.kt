@@ -632,6 +632,7 @@ class ShadePolicyTest {
         assertTrue(service.contains("ShadePolicy.SHADE_POST_HOME_RAISE_DELAY_MS"))
         assertTrue(service.contains("ShadePolicy.SHADE_POST_HOME_RECHECK_1_MS"))
         assertTrue(service.contains("ShadePolicy.SHADE_POST_HOME_RECHECK_2_MS"))
+        assertTrue(service.contains("ShadePolicy.SHADE_POST_HOME_RECHECK_3_MS"))
         assertTrue(service.contains("cancelPostHomeLockRechecks()"))
         assertTrue(service.contains("ShadePolicy.shouldRaiseLockAfterShadeHome("))
         assertTrue(service.contains("ShadePolicy.shouldRecheckRaiseLockAfterShadeHome("))
