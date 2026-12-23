@@ -12,6 +12,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.setup.SetupCompletionStore
@@ -23,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +87,19 @@ class SosEscapeInstrumentedTest {
     }
 
     /**
+     * Read-only screen state for the AQ01 failure message: package names, window names and flags, never on-screen
+     * text. Called only once the assertion has already failed, so it adds no wait to a passing run.
+     */
+    private fun sosScreenState(activity: Activity): String =
+        "currentPkg=${device.currentPackageName}, " +
+            "focus=[${EscapeTestSupport.focusSummary(instrumentation)}], " +
+            "ownNodesVisible=${device.hasObject(By.pkg(targetContext.packageName))}, " +
+            "notRespondingDialog=${device.hasObject(By.res("android", "aerr_wait"))}, " +
+            "sosShowing=${SosActivity.isShowing}, sosWindowFocus=${activity.hasWindowFocus()}, " +
+            "sosFinishing=${activity.isFinishing}, sosDestroyed=${activity.isDestroyed}, " +
+            "lockShowing=${LockActivity.isShowing}, ringing=${Ringer.isRinging}"
+
+    /**
      * #741 row AQ01 (pocket-dial guard & cancel): tapping the SOS button starts the cancelable
      * countdown without skipping directly to firing, and tapping Cancel transitions to the
      * cancelled state with zero alert POSTs to the server (checked immediately upon cancellation,
@@ -107,15 +122,18 @@ class SosEscapeInstrumentedTest {
         val cancelPattern = Pattern.compile(Pattern.quote(cancelText), Pattern.CASE_INSENSITIVE)
         val closePattern = Pattern.compile(Pattern.quote(closeText), Pattern.CASE_INSENSITIVE)
 
-        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+        val sosActivity = EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
             app.startActivity(
                 Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
 
         val sosBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(sosBtnPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
-        assertNotNull("SOS button must be visible on SosActivity", sosBtn)
-        sosBtn.click()
+        if (sosBtn == null) {
+            // #741 AQ01: SosActivity resumed, but its button never appeared. Say what was on screen instead.
+            fail("SOS button must be visible on SosActivity (AQ01; ${sosScreenState(sosActivity)})")
+        }
+        sosBtn!!.click()
 
         // Countdown screen must appear (not immediate Alert sent).
         val countingVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(stayCalmText)), 4_000L)
