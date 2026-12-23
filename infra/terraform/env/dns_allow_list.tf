@@ -15,8 +15,8 @@ locals {
   team_proof_ends_at = "2027-01-02T23:59:00+04:00"
 
   dns_allowed_names = concat(
-    # Push (services/api/src/lib/push).
-    ["oauth2.googleapis.com", "fcm.googleapis.com"],
+    # Push (services/api/src/lib/push), each provider only while its setting is on.
+    var.push_enabled ? ["oauth2.googleapis.com", "fcm.googleapis.com"] : [],
     var.apns_enabled ? ["api.push.apple.com"] : [],
     # Mail, secrets, images and logs. Named one by one: a wildcard for the region would include Bedrock.
     [

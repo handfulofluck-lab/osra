@@ -2781,13 +2781,12 @@ run "production_ai_engine_is_private_and_pinned" {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
       aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
       ]) == toset([
-      "oauth2.googleapis.com", "fcm.googleapis.com",
       "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
       "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
       "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
       "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
     ])
-    error_message = "production may look up only the reviewed names (ADR-0077 D1)"
+    error_message = "with both push settings off, production may look up only the reviewed names and no push provider (ADR-0077 D1)"
   }
   assert {
     condition = (
@@ -2807,6 +2806,130 @@ run "production_ai_engine_is_private_and_pinned" {
       tonumber(aws_appautoscaling_scheduled_action.team_proof_ends[0].scalable_target_action[0].max_capacity) == 0
     )
     error_message = "the API must stop by itself when the team's proof ends"
+  }
+}
+
+run "production_dns_list_adds_google_push_only_when_on" {
+  command = apply
+
+  variables {
+    push_enabled             = true
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "oauth2.googleapis.com", "fcm.googleapis.com",
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "Android push adds its two names and nothing else (ADR-0077 D1)"
+  }
+}
+
+run "production_dns_list_adds_apple_push_only_when_on" {
+  command = apply
+
+  variables {
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "api.push.apple.com",
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "Apple push adds its own name and nothing else (ADR-0077 D1)"
   }
 }
 
