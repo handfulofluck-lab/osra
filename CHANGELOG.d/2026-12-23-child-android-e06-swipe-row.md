@@ -1,3 +1,3 @@
 ### OSRA Kids (Android) — finger-swipe notification-shade test row (#741)
-- Added `al01_e06_swipeNotificationShadeCollapsesAndStaysLocked` in `LockEscapeInstrumentedTest` to verify that swiping down the notification shade while locked collapses the shade and returns focus to `LockActivity`, reporting first dismiss-request status, end panel state, and separating unmeasured swipe attempts from measured rounds.
-- Added pure JVM unit tests (`E06SwipeRowSummaryTest`) covering round classification, `NOT_MEASURED` accounting, summary CRC32, and shade-dismiss wiring in `AccessibilityMonitorService`.
+- Added `al01_e06_swipeNotificationShadeCollapsesAndStaysLocked` and `al01_e06_quickSwipeBurstsCollapseAndKeepLock` (2-swipe and 5-swipe rapid bursts without pause, reporting foreground state at 1 s, 3 s, and 10 s after the last swipe) in `LockEscapeInstrumentedTest`.
+- Added pure JVM unit tests (`E06SwipeRowSummaryTest`) covering round classification, `NOT_MEASURED` accounting, burst checkpoint/outcome classification (`LOCK_BY_1S`, `LOCK_BY_3S`, `LOCK_BY_10S`, `LOCK_AWAY_AT_10S`), summary CRC32, and shade-dismiss wiring in `AccessibilityMonitorService`.

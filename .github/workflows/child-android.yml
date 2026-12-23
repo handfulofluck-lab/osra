@@ -47,6 +47,11 @@ on:
         required: false
         default: ""
         type: string
+      e06_swipe_burst_rounds:
+        description: "Optional AL01/E06 quick-swipe burst rounds per size (2 and 5 swipes without pause, 1-20)"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
@@ -414,6 +419,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
         env:
           E06_SWIPE_ROUNDS: ${{ inputs.e06_swipe_rounds }}
+          E06_SWIPE_BURST_ROUNDS: ${{ inputs.e06_swipe_burst_rounds }}
         with:
           api-level: 34
           arch: x86_64
@@ -428,6 +434,7 @@ jobs:
         if: always()
         env:
           E06_SWIPE_ROUNDS: ${{ inputs.e06_swipe_rounds }}
+          E06_SWIPE_BURST_ROUNDS: ${{ inputs.e06_swipe_burst_rounds }}
         run: |
           python3 - <<'PY'
           import os, pathlib, sys, xml.etree.ElementTree as ET
@@ -458,7 +465,7 @@ jobs:
                       print(f"  PASS {name}")
 
           print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          min_tests = 1 if os.environ.get("E06_SWIPE_ROUNDS") else 39
+          min_tests = 1 if (os.environ.get("E06_SWIPE_ROUNDS") or os.environ.get("E06_SWIPE_BURST_ROUNDS")) else 39
           if tests < min_tests or failures != 0 or errors != 0 or skipped != 0:
               print(f"::error::Expected >={min_tests} executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)

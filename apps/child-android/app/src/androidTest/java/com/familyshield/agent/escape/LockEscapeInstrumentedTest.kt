@@ -416,6 +416,168 @@ class LockEscapeInstrumentedTest {
     }
 
     /**
+     * #741 row AL01 (E06 quick-swipe bursts): two and five notification-shade swipes back-to-back
+     * without any pause between swipes while locked, reporting what holds focus and whether the
+     * shade is open at 1 s, 3 s, and 10 s after the last swipe so "late" and "never" are distinct.
+     *
+     * Supports `-Pandroid.testInstrumentationRunnerArguments.e06BurstRounds=N` (rounds per burst
+     * size 2 and 5; default 1 in PR CI, 5 for multi-round verification). Zero Thread.sleep calls.
+     *
+     * Mutants that break this test:
+     * 1. Leaving LockActivity unfocused or uncovered 10 s after a rapid burst ->
+     *    `lockAwayAt10s > 0`, `allLockedAt10s=false`.
+     * 2. Leaving NotificationShade visible at 10 s -> `panelOpenAt10s > 0`, `allLockedAt10s=false`.
+     */
+    @Test
+    fun al01_e06_quickSwipeBurstsCollapseAndKeepLock() {
+        val pidBefore = Process.myPid()
+        val pkg = targetContext.packageName
+        val roundsPerSize = InstrumentationRegistry.getArguments()
+            .getString("e06BurstRounds")
+            ?.toIntOrNull()
+            ?.coerceIn(1, 20)
+            ?: 1
+
+        var lockActivity = lockDeviceAndAwaitOverlay()
+        val width = device.displayWidth.coerceAtLeast(320)
+        val height = device.displayHeight.coerceAtLeast(640)
+        val swipeX = width / 4
+        val swipeEndY = (height * 6) / 10
+        val swipeCmd = "input swipe $swipeX 2 $swipeX $swipeEndY 250"
+
+        fun readHasWindowFocus(activity: LockActivity): Boolean {
+            var focused = false
+            instrumentation.runOnMainSync {
+                focused = !activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus()
+            }
+            return focused
+        }
+
+        fun captureCheckpoint(sec: Int, activity: LockActivity): Pair<com.familyshield.agent.security.E06SwipeRowSummary.BurstCheckpoint, String> {
+            val displaysDump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrNull()
+            val visibleDump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") }.getOrNull()
+            val focus = com.familyshield.agent.security.E06SwipeRowSummary.classifyFocusFromWindowDump(
+                rawFocusDump = displaysDump,
+                ownPackage = pkg,
+                lockActivityClass = LockActivity::class.java.name,
+            )
+            val focusedApp = com.familyshield.agent.security.E06SwipeRowSummary.classifyFocusedAppFromWindowDump(
+                rawFocusDump = displaysDump,
+                ownPackage = pkg,
+                lockActivityClass = LockActivity::class.java.name,
+            )
+            val panelOpen = com.familyshield.agent.security.E06SwipeRowSummary.isShadeVisibleInWindowDump(visibleDump)
+            val lockVisible = com.familyshield.agent.security.E06SwipeRowSummary.isLockVisibleInWindowDump(
+                rawVisibleDump = visibleDump,
+                ownPackage = pkg,
+                lockActivityClass = LockActivity::class.java.name,
+            )
+            val lockFocus = readHasWindowFocus(activity)
+            val cp = com.familyshield.agent.security.E06SwipeRowSummary.BurstCheckpoint(
+                sec = sec,
+                focus = focus,
+                focusedApp = focusedApp,
+                panelOpen = panelOpen,
+                lockVisible = lockVisible,
+                lockFocus = lockFocus,
+                lockShowing = LockActivity.isShowing,
+                lockActive = LockState.isActive(app),
+            )
+            val focusRaw = displaysDump.orEmpty()
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.contains("mCurrentFocus=") || it.contains("mFocusedApp=") }
+                .take(2)
+                .joinToString(" | ")
+            val visibleRaw = visibleDump.orEmpty()
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("Window #") }
+                .map { it.substringAfter("Window{").substringBefore("}").substringAfter(" u0 ") }
+                .take(8)
+                .joinToString(" | ")
+            return cp to "t=${sec}s focus=[$focusRaw] visible=[$visibleRaw]"
+        }
+
+        val records = mutableListOf<com.familyshield.agent.security.E06SwipeRowSummary.BurstRoundRecord>()
+        val awayDetails = mutableListOf<String>()
+
+        for (burstSize in listOf(2, 5)) {
+            for (round in 1..roundsPerSize) {
+                var recoveredBeforeStart = false
+                if (!readHasWindowFocus(lockActivity) || !LockActivity.isShowing) {
+                    recoveredBeforeStart = true
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    EscapeTestSupport.dismissSystemNotRespondingDialog(device)
+                    lockActivity = lockDeviceAndAwaitOverlay()
+                    java.util.concurrent.CountDownLatch(1).await(2_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+
+                com.familyshield.agent.services.AccessibilityMonitorService.resetShadeSwipeProbeForTest()
+
+                // Fire all `burstSize` swipes back-to-back with zero pause between swipes.
+                repeat(burstSize) {
+                    EscapeTestSupport.runShell(instrumentation, swipeCmd)
+                }
+                val lastSwipeEndMs = android.os.SystemClock.elapsedRealtime()
+
+                fun awaitTargetOffsetMs(offsetMs: Long) {
+                    val remaining = (lastSwipeEndMs + offsetMs) - android.os.SystemClock.elapsedRealtime()
+                    if (remaining > 0L) {
+                        java.util.concurrent.CountDownLatch(1).await(remaining, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+
+                awaitTargetOffsetMs(1_000L)
+                val (at1s, _) = captureCheckpoint(1, lockActivity)
+                awaitTargetOffsetMs(3_000L)
+                val (at3s, _) = captureCheckpoint(3, lockActivity)
+                awaitTargetOffsetMs(10_000L)
+                val (at10s, at10sDetail) = captureCheckpoint(10, lockActivity)
+
+                val probe = com.familyshield.agent.services.AccessibilityMonitorService.shadeSwipeProbeSnapshot()
+                val outcome = com.familyshield.agent.security.E06SwipeRowSummary.classifyBurstOutcome(
+                    at1s = at1s,
+                    at3s = at3s,
+                    at10s = at10s,
+                )
+                val record = com.familyshield.agent.security.E06SwipeRowSummary.BurstRoundRecord(
+                    burstSize = burstSize,
+                    round = round,
+                    outcome = outcome,
+                    at1s = at1s,
+                    at3s = at3s,
+                    at10s = at10s,
+                    firstPostCallHasAction15 = probe.firstPostCallHasAction15,
+                    firstDismissReturned = probe.firstDismissReturned,
+                    dismissCalls = probe.dismissCalls,
+                    recoveredBeforeStart = recoveredBeforeStart,
+                )
+                records.add(record)
+                android.util.Log.i(
+                    "OSRA_E06_SWIPE",
+                    com.familyshield.agent.security.E06SwipeRowSummary.formatBurstRoundLine(record),
+                )
+                if (outcome == com.familyshield.agent.security.E06SwipeRowSummary.BurstOutcome.LOCK_AWAY_AT_10S) {
+                    awayDetails.add("burst=$burstSize round=$round $at10sDetail")
+                }
+            }
+        }
+
+        val aggregate = com.familyshield.agent.security.E06SwipeRowSummary.aggregateBurst(roundsPerSize, records)
+        val summaryLine = com.familyshield.agent.security.E06SwipeRowSummary.formatBurstSummaryLine(aggregate)
+        android.util.Log.i("OSRA_E06_SWIPE", summaryLine)
+
+        assertTrue(
+            "AL01/E06 quick-swipe burst row left Lock away at 10s ($summaryLine; away=${awayDetails.joinToString(" ; ")})",
+            aggregate.allLockedAt10s,
+        )
+        assertTrue("LockState must stay active after quick-swipe bursts", LockState.isActive(app))
+        assertTrue("LockActivity must remain showing after quick-swipe bursts", LockActivity.isShowing)
+        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
      * #741 row AL01 (E10 power menu): invoking the long-press power menu does not clear LockState
      * or crash the agent, and dismissing/leaving it keeps LockActivity on top.
      *

@@ -200,4 +200,139 @@ class E06SwipeRowSummaryTest {
             source.contains("private fun performShadeDismiss(): Boolean"),
         )
     }
+
+    /**
+     * Mutants:
+     * - Merging LAUNCHER or SYSTEM_DIALOG into OTHER_APP -> `focusAndFocusedAppClassifyLauncherAndSystemDialog` fails.
+     * - Treating `LOCK_AWAY_AT_10S` as passing when Lock was briefly present at 1s ->
+     *   `burstClassificationDistinguishesOnTimeLateAndAwayAt10s` fails.
+     * - Skipping CRC32 or counting `allLockedAt10s=true` when `lockAwayAt10s > 0` ->
+     *   `burstAggregateAndCrcSummaryTrackPerSizeFailures` fails.
+     */
+    @Test
+    fun focusAndFocusedAppClassifyLauncherAndSystemDialog() {
+        val launcherDump = """
+            mCurrentFocus=Window{a1 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+            mFocusedApp=ActivityRecord{b2 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t1}
+        """.trimIndent()
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.LAUNCHER,
+            E06SwipeRowSummary.classifyFocusFromWindowDump(launcherDump, "com.osratech.child"),
+        )
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.LAUNCHER,
+            E06SwipeRowSummary.classifyFocusedAppFromWindowDump(launcherDump, "com.osratech.child"),
+        )
+
+        val anrDump = "mCurrentFocus=Window{c3 u0 Application Not Responding: com.android.systemui}"
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.SYSTEM_DIALOG,
+            E06SwipeRowSummary.classifyFocusFromWindowDump(anrDump, "com.osratech.child"),
+        )
+
+        val visibleDump = """
+            Window #0 Window{def456 u0 com.osratech.child/com.familyshield.agent.commands.LockActivity}:
+            Window #1 Window{7890ab u0 StatusBar}:
+        """.trimIndent()
+        assertEquals(true, E06SwipeRowSummary.isLockVisibleInWindowDump(visibleDump, "com.osratech.child"))
+        assertEquals(
+            false,
+            E06SwipeRowSummary.isLockVisibleInWindowDump(
+                "Window #0 Window{111 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity}:",
+                "com.osratech.child",
+            ),
+        )
+    }
+
+    @Test
+    fun burstClassificationDistinguishesOnTimeLateAndAwayAt10s() {
+        fun locked(sec: Int) = E06SwipeRowSummary.BurstCheckpoint(
+            sec = sec,
+            focus = E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY,
+            focusedApp = E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY,
+            panelOpen = false,
+            lockVisible = true,
+            lockFocus = true,
+            lockShowing = true,
+            lockActive = true,
+        )
+        fun shade(sec: Int) = E06SwipeRowSummary.BurstCheckpoint(
+            sec = sec,
+            focus = E06SwipeRowSummary.FocusBucket.SYSTEMUI_SHADE,
+            focusedApp = E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY,
+            panelOpen = true,
+            lockVisible = true,
+            lockFocus = false,
+            lockShowing = true,
+            lockActive = true,
+        )
+        fun launcher(sec: Int) = E06SwipeRowSummary.BurstCheckpoint(
+            sec = sec,
+            focus = E06SwipeRowSummary.FocusBucket.LAUNCHER,
+            focusedApp = E06SwipeRowSummary.FocusBucket.LAUNCHER,
+            panelOpen = false,
+            lockVisible = false,
+            lockFocus = false,
+            lockShowing = false,
+            lockActive = true,
+        )
+
+        assertEquals(
+            E06SwipeRowSummary.BurstOutcome.LOCK_BY_1S,
+            E06SwipeRowSummary.classifyBurstOutcome(locked(1), locked(3), locked(10)),
+        )
+        assertEquals(
+            E06SwipeRowSummary.BurstOutcome.LOCK_BY_3S,
+            E06SwipeRowSummary.classifyBurstOutcome(shade(1), locked(3), locked(10)),
+        )
+        assertEquals(
+            E06SwipeRowSummary.BurstOutcome.LOCK_BY_10S,
+            E06SwipeRowSummary.classifyBurstOutcome(shade(1), shade(3), locked(10)),
+        )
+        // Lock briefly present at 1s/3s but lost by 10s must still classify as LOCK_AWAY_AT_10S.
+        assertEquals(
+            E06SwipeRowSummary.BurstOutcome.LOCK_AWAY_AT_10S,
+            E06SwipeRowSummary.classifyBurstOutcome(locked(1), locked(3), launcher(10)),
+        )
+    }
+
+    @Test
+    fun burstAggregateAndCrcSummaryTrackPerSizeFailures() {
+        val okCp1 = E06SwipeRowSummary.BurstCheckpoint(
+            1, E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY, E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY,
+            false, true, true, true, true,
+        )
+        val okCp3 = okCp1.copy(sec = 3)
+        val okCp10 = okCp1.copy(sec = 10)
+        val awayCp10 = E06SwipeRowSummary.BurstCheckpoint(
+            10, E06SwipeRowSummary.FocusBucket.LAUNCHER, E06SwipeRowSummary.FocusBucket.LAUNCHER,
+            false, false, false, false, true,
+        )
+
+        val records = listOf(
+            E06SwipeRowSummary.BurstRoundRecord(
+                burstSize = 2, round = 1, outcome = E06SwipeRowSummary.BurstOutcome.LOCK_BY_1S,
+                at1s = okCp1, at3s = okCp3, at10s = okCp10,
+                firstPostCallHasAction15 = true, firstDismissReturned = true, dismissCalls = 4,
+            ),
+            E06SwipeRowSummary.BurstRoundRecord(
+                burstSize = 5, round = 1, outcome = E06SwipeRowSummary.BurstOutcome.LOCK_AWAY_AT_10S,
+                at1s = okCp1, at3s = okCp3, at10s = awayCp10,
+                firstPostCallHasAction15 = true, firstDismissReturned = true, dismissCalls = 11,
+            ),
+        )
+        val agg = E06SwipeRowSummary.aggregateBurst(roundsPerSize = 1, records = records)
+        assertFalse(agg.allLockedAt10s)
+        assertEquals(1, agg.lockBy1s)
+        assertEquals(1, agg.lockAwayAt10s)
+        assertEquals(0, agg.burst2AwayAt10s)
+        assertEquals(1, agg.burst5AwayAt10s)
+
+        val line = E06SwipeRowSummary.formatBurstSummaryLine(agg)
+        val body = line.substringBefore(" crc=")
+        val crcHex = line.substringAfter(" crc=")
+        val expected = CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
+            .toString(16).padStart(8, '0')
+        assertEquals(expected, crcHex)
+    }
 }
