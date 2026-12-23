@@ -2772,6 +2772,30 @@ run "production_ai_engine_is_private_and_pinned" {
     )
     error_message = "the API must get the private address and the serving configurations it accepts"
   }
+  # The whole list, so a new name fails this test until someone changes it here on purpose.
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "oauth2.googleapis.com", "fcm.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com", "api.push.apple.com",
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "production may look up only the reviewed names (ADR-0077 D1)"
+  }
+  assert {
+    condition = (
+      aws_route53_resolver_firewall_rule.allow[0].action == "ALLOW" &&
+      aws_route53_resolver_firewall_rule.block[0].action == "BLOCK" &&
+      aws_route53_resolver_firewall_rule.allow[0].priority < aws_route53_resolver_firewall_rule.block[0].priority &&
+      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*"]) &&
+      aws_route53_resolver_firewall_config.main[0].firewall_fail_open == "DISABLED" &&
+      aws_route53_resolver_firewall_rule_group_association.main[0].vpc_id == aws_vpc.main.id
+    )
+    error_message = "every other name must be refused, also when the DNS firewall itself fails"
+  }
 }
 
 run "production_ai_engine_must_be_accepted_by_the_api" {
@@ -2820,6 +2844,19 @@ run "production_ai_engine_must_be_accepted_by_the_api" {
   }
 
   expect_failures = [var.ai_engine]
+}
+
+run "staging_dns_is_not_filtered" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_route53_resolver_firewall_rule_group_association.main) == 0 && length(aws_route53_resolver_query_log_config.main) == 0
+    error_message = "the DNS allow-list is production's only; staging still reaches its evaluation providers"
+  }
 }
 
 run "staging_refuses_the_production_ai_engine" {

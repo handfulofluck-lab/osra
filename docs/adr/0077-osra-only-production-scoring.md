@@ -89,6 +89,13 @@ approved OSRA model is the one answering, and what happens when it stops answeri
     and the AWS endpoints each service needs). The release shows this from the deployed network configuration
     (security-group egress, routes and VPC endpoints), not from code alone. A client-construction test cannot
     prove the whole network policy, so it is not accepted as the only evidence.
+    **Proposed step for the API (23 Dec 2026; not in force until Ahmed rules on #637).** The engine meets the
+    rule above: it has no internet route. The API still leaves through the NAT, because push and billing
+    providers publish no fixed addresses. Until a private delivery service replaces that route, the VPC resolver
+    answers only for the names in `infra/terraform/env/dns_allow_list.tf`, refuses and logs every other name, and
+    refuses all of them if the DNS firewall fails. This falls short of the rule: code that connects to a bare IP
+    address on port 443 is not stopped, and an allowed host can be misused. The exception ends on 31 March 2027
+    or when the delivery service is live, whichever comes first.
 - Bedrock and `eval/deepseek_scorer.py` stay where ADR-0033 Decision 7 put them: staging and evaluation, on
   synthetic text, for pre-launch development and testing only. Offline synthetic research, such as the approved
   two-pass study, does not authorize a second route in production.
