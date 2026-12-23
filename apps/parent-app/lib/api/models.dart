@@ -1504,7 +1504,8 @@ class AlertFix {
 
   /// How old the fix is *now*: the platform time when the alert dated it (a cache older than the alert is
   /// then aged past what the phone thought), else the phone's own figure plus the time since the alert, so
-  /// a notification read ten minutes later does not claim the fix is still fresh.
+  /// a notification read ten minutes later does not claim the fix is still fresh. The phone measured its figure
+  /// at the press, so without the press ([alertCreatedAt] null) the age is not known.
   Duration? ageAt(DateTime now, {DateTime? alertCreatedAt}) {
     final taken = takenAt;
     if (taken != null) {
@@ -1512,9 +1513,9 @@ class AlertFix {
       return byTime.isNegative ? Duration.zero : byTime;
     }
     final sent = age;
-    if (sent == null) return null;
     final created = alertCreatedAt;
-    final since = created == null ? Duration.zero : now.difference(created);
+    if (sent == null || created == null) return null;
+    final since = now.difference(created);
     return sent + (since.isNegative ? Duration.zero : since);
   }
 }

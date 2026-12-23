@@ -296,6 +296,30 @@ void main() {
       expect(onDay(27), startsWith('Received 23 Dec at $clock.'));
     });
 
+    // The phone was restarted while the SOS waited, and it did not date the place. Its age was measured at the
+    // press, so counted from the arrival an old place would look fresh. Mutant: pass `alert.sosPressedAt` always.
+    test('without the time of the press an undated place has no age anywhere', () {
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const place = {'lat': 25.2769, 'lng': 51.5211};
+      final clock = RegExp(r'\u2066\d\d:\d\d\u2069');
+      for (final metadata in [<String, dynamic>{...place, 'ageSeconds': 300}, <String, dynamic>{...place}]) {
+        final alert = sos(metadata: metadata, at: arrived.toUtc().toIso8601String());
+        final text = SosFixText.of(alert, alert.location!, arrived.add(const Duration(hours: 3)));
+        for (final locale in AppLocalizations.supportedLocales) {
+          final l10n = lookupAppLocalizations(locale);
+          final body = VisibleAlert.from(alert, l10n: l10n, isEnglish: false, now: arrived).body;
+          expect(body, endsWith(l10n.alertSosLocationNoTime));
+          expect(body.replaceAll(clock, ''), isNot(matches(RegExp(r'\d'))), reason: '$locale');
+          expect(text.locationLine(l10n, 'X'), l10n.alertSosWhereNoTime('X'));
+          expect(l10n.alertSosWhereNoTime('X'), isNot(matches(RegExp(r'\d'))));
+          expect(text.pinCaption(l10n, 'SOS'), 'SOS');
+        }
+      }
+      expect(en.alertSosLocationNoTime, 'The time of this position is not known. Tap to see it on the map.');
+      final known = sos(metadata: {...place, 'ageSeconds': 300, 'sosPressedAt': arrived.toUtc().toIso8601String()});
+      expect(SosFixText.of(known, known.location!, arrived).ageMinutes, 5);
+    });
+
     test('an SOS without a time says nothing about it', () {
       final visible = VisibleAlert.from(sos(metadata: fixAgo(3), at: null), l10n: en, isEnglish: true, now: alertAt);
       expect(visible.body, startsWith('Location from'));

@@ -926,6 +926,8 @@
   "alertSosReceivedWhen": "SOS diterima {when}.",
   "alertSosPressedWhen": "SOS ditekan {when}.",
   "alertSosPressedLate": "SOS ditekan {when}. Amaran tiba lewat.",
+  "alertSosLocationNoTime": "Masa kedudukan ini tidak diketahui. Ketik untuk melihat pada peta.",
+  "alertSosWhereNoTime": "Lokasi terakhir: {coords}. Masa kedudukan ini tidak diketahui.",
   "alertSosLocationMinutes": "{n, plural, =1{Lokasi dari 1 min lalu. Ketik untuk melihat pada peta.} other{Lokasi dari {n} min lalu. Ketik untuk melihat pada peta.}}",
   "alertSosLocationHours": "{n, plural, =1{Lokasi dari lebih 1 jam lalu. Ketik untuk melihat pada peta.} other{Lokasi dari lebih {n} jam lalu. Ketik untuk melihat pada peta.}}",
   "alertLocationAccuracy": "ketepatan kira-kira {m} m",

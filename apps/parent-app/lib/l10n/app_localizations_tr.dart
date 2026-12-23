@@ -3467,6 +3467,15 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Son konum: $coords. Bu konumun alındığı zaman bilinmiyor.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

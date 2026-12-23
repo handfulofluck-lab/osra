@@ -5694,6 +5694,18 @@ abstract class AppLocalizations {
   /// **'SOS pressed {when}. It arrived late.'**
   String alertSosPressedLate(String when);
 
+  /// No description provided for @alertSosLocationNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'The time of this position is not known. Tap to see it on the map.'**
+  String get alertSosLocationNoTime;
+
+  /// No description provided for @alertSosWhereNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Last location: {coords}. The time of this position is not known.'**
+  String alertSosWhereNoTime(String coords);
+
   /// #672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.
   ///
   /// In en, this message translates to:

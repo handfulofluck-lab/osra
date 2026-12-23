@@ -3480,6 +3480,15 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'Masa kedudukan ini tidak diketahui. Ketik untuk melihat pada peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Masa kedudukan ini tidak diketahui.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

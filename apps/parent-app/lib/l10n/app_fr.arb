@@ -1911,6 +1911,15 @@
       }
     }
   },
+  "alertSosLocationNoTime": "L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.",
+  "alertSosWhereNoTime": "Dernière position : {coords}. L’heure de cette position est inconnue.",
+  "@alertSosWhereNoTime": {
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.} other{Position relevée il y a {n} min. Touchez pour l’afficher sur la carte.}}",
   "@alertSosLocationMinutes": {
     "description": "#672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.",
