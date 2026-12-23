@@ -9,7 +9,7 @@ a='''    private fun emergencyScreenOpen(): Boolean = SosActivity.isOpenOrOpenin
         com.familyshield.agent.commands.LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L'''
 assert a in s
 s=s.replace(a,'    private fun emergencyScreenOpen(): Boolean = SosActivity.isShowing')
-s=s.replace('SosActivity.isOpenOrOpening','SosActivity.isShowing').replace('if (waitsForDialer(snapshot)) return','')
+s=s.replace('SosActivity.isOpenOrOpening','SosActivity.isShowing').replace('service.main.postDelayed(service.sosOpenedCheck, com.familyshield.agent.sos.SosOpening.REOPEN_AFTER_MS)','').replace('if (waitsForDialer(snapshot)) return','')
 open(p,'w').write(s)
 E
 fi
@@ -25,7 +25,7 @@ while [ $SECONDS -lt $end ]; do
   adb shell am force-stop com.osratech.child; sleep 2; adb logcat -c
   adb shell am instrument -w -r -e restMs $rest -e class $C.EmergencyScreensInstrumentedTest,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: otherApp' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
