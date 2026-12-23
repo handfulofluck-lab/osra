@@ -2,6 +2,7 @@ package com.familyshield.agent.setup
 
 import com.familyshield.agent.R
 import com.familyshield.agent.social.MonitoredApps
+import com.familyshield.agent.social.PreviewApps
 import com.familyshield.agent.ui.disclosure.disclosureButtonsScroll
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -184,9 +185,14 @@ class DisclosureTest {
         val apps = locate("src/main/res/values/preview_apps.xml").readText()
         fun items(name: String) = Regex("<item>(.*?)</item>")
             .findAll(apps.substringAfter("name=\"$name\"").substringBefore("</string-array>")).map { it.groupValues[1] }.toList()
-        assertEquals(MonitoredApps.APP_KEYS, items("preview_app_keys").toSet())
-        assertEquals("one different name for each line", items("preview_app_keys").size, items("preview_app_names").toSet().size)
-        assertTrue(items("preview_app_names").contains("WhatsApp Business"))
+        // Mutants: a package without a name, a name without a package, YouTube Kids back in.
+        assertEquals("the notice names exactly the apps the reader accepts", PreviewApps.NAME_BY_PACKAGE.values.distinct(), items("preview_app_names"))
+        assertEquals("a name for every switch", MonitoredApps.APP_KEYS, PreviewApps.NAME_BY_PACKAGE.keys.map { PreviewApps.appKeyFor(it) }.toSet())
+        val monitored = Regex("\"([a-z0-9]+(?:\\.[a-z0-9_]+)+)\"").findAll(
+            locate("src/main/java/com/familyshield/agent/social/MonitoredApps.kt").readText(),
+        ).map { it.groupValues[1] }.toSet()
+        assertEquals("only this monitored app is left out", setOf("com.google.android.apps.youtube.kids"), monitored - PreviewApps.NAME_BY_PACKAGE.keys)
+        assertEquals(null, PreviewApps.appKeyFor("com.google.android.apps.youtube.kids"))
     }
 
     @Test
