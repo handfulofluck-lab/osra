@@ -130,3 +130,26 @@
 "sos_failed_title" = "SOS tidak dapat dihantar.";
 "sos_retry" = "Cuba lagi";
 "sos_close" = "Tutup";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Minta bantuan";
+"help_not_emergency" = "Ini bukan untuk kecemasan. Jika anda dalam bahaya, gunakan SOS.";
+"help_readers" = "Siapa yang boleh membaca mesej anda";
+"help_about_reader" = "Jika masalah ini tentang salah seorang daripada mereka, bercakaplah dengan orang dewasa lain yang anda percayai.";
+"help_message" = "Mesej anda";
+"help_next" = "Seterusnya";
+"help_check" = "Semak sebelum menghantar";
+"help_send" = "Hantar";
+"help_change" = "Ubah mesej";
+"help_sending" = "Menghantar…";
+"help_sent" = "Dihantar";
+"help_sent_body" = "OSRA telah menerima mesej anda. Orang dalam senarai boleh membacanya selama 30 hari.";
+"help_not_sent" = "Tidak dihantar. Cuba lagi.";
+"help_changed" = "Senarai orang telah berubah. Semak nama, kemudian hantar semula.";
+"help_too_many" = "Anda telah menghantar banyak mesej. Cuba lagi nanti. Jika anda dalam bahaya, gunakan SOS.";
+"help_refused" = "Mesej ini tidak boleh dihantar dari telefon ini sekarang.";
+"help_unavailable" = "Halaman ini tidak boleh dibuka sekarang. Semak sambungan anda dan cuba lagi.";
+"help_earlier" = "Mesej yang anda hantar";
+"help_take_back" = "Tarik balik";
+"help_take_back_note" = "Menarik balik mesej akan memadamkannya. Mungkin ada yang sudah membacanya.";
+"help_not_deleted" = "Tidak dipadam. Cuba lagi.";

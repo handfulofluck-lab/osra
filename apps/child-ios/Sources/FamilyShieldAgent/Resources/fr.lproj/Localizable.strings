@@ -121,3 +121,26 @@
 "sos_failed_title" = "SOS n’a pas pu être envoyé.";
 "sos_retry" = "Réessayez";
 "sos_close" = "Fermer";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Demander de l’aide";
+"help_not_emergency" = "Ce n’est pas pour les urgences. Si tu es en danger, utilise SOS.";
+"help_readers" = "Qui peut lire ton message";
+"help_about_reader" = "Si le problème concerne l’une de ces personnes, parle à un autre adulte de confiance.";
+"help_message" = "Ton message";
+"help_next" = "Suivant";
+"help_check" = "Vérifie avant d’envoyer";
+"help_send" = "Envoyer";
+"help_change" = "Modifier le message";
+"help_sending" = "Envoi…";
+"help_sent" = "Envoyé";
+"help_sent_body" = "OSRA a ton message. Les personnes de la liste peuvent le lire pendant 30 jours.";
+"help_not_sent" = "Non envoyé. Réessaie.";
+"help_changed" = "La liste des personnes a changé. Vérifie les noms, puis renvoie.";
+"help_too_many" = "Tu as envoyé beaucoup de messages. Réessaie plus tard. Si tu es en danger, utilise SOS.";
+"help_refused" = "Ce message ne peut pas être envoyé depuis ce téléphone pour le moment.";
+"help_unavailable" = "Impossible d’ouvrir cette page pour le moment. Vérifie ta connexion et réessaie.";
+"help_earlier" = "Messages envoyés";
+"help_take_back" = "Reprendre";
+"help_take_back_note" = "Reprendre un message le supprime. Quelqu’un l’a peut-être déjà lu.";
+"help_not_deleted" = "Non supprimé. Réessaie.";

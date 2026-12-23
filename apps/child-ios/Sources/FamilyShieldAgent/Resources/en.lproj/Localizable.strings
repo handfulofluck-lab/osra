@@ -132,3 +132,26 @@
 "sos_failed_title" = "SOS could not be sent.";
 "sos_retry" = "Try again";
 "sos_close" = "Close";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Ask for help";
+"help_not_emergency" = "This is not for emergencies. If you are in danger, use SOS.";
+"help_readers" = "Who can read this";
+"help_about_reader" = "If the problem is about one of these people, talk to another adult you trust.";
+"help_message" = "Your message";
+"help_next" = "Next";
+"help_check" = "Check before you send";
+"help_send" = "Send";
+"help_change" = "Change message";
+"help_sending" = "Sending…";
+"help_sent" = "Sent";
+"help_sent_body" = "OSRA has your message. The people on the list can read it for 30 days.";
+"help_not_sent" = "Not sent. Try again.";
+"help_changed" = "The list of people changed. Check the names, then send again.";
+"help_too_many" = "You have sent a lot of messages. Try again later. If you are in danger, use SOS.";
+"help_refused" = "This message can't be sent from this phone right now.";
+"help_unavailable" = "This can't be opened right now. Check your connection and try again.";
+"help_earlier" = "Messages you sent";
+"help_take_back" = "Take back";
+"help_take_back_note" = "Taking a message back deletes it. Someone may already have read it.";
+"help_not_deleted" = "Not deleted. Try again.";

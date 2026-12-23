@@ -30,6 +30,43 @@ final class SosScreenshotsTests: XCTestCase {
                           to: "\(directory)/sos-\(language)-home.png")
     }
 
+    /// #2031: every step of "Ask for help". The names are examples.
+    func testCaptureAskForHelp() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Manual screenshot capture only")
+        }
+        let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let text = language == "ar" ? "هل يمكننا التحدث الليلة؟" : "Can we talk tonight?"
+        let steps: [(String, HelpRequestController.Phase, HelpRequestController.Problem?, Bool)] = [
+            ("write", .writing, nil, false), ("check", .writing, nil, true), ("not-sent", .writing, .notSent, true),
+            ("changed", .writing, .recipientsChanged, true), ("sent", .sent, nil, false), ("unavailable", .unavailable, nil, false),
+        ]
+        for (name, phase, problem, checking) in steps {
+            // A server that never answers: `refresh()` must not replace the state that is being drawn.
+            var environment = HelpRequestEnvironment()
+            environment.perform = { _ in
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+                throw URLError(.cancelled)
+            }
+            environment.identity = {
+                AgentIdentity(apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "t", deviceId: "d",
+                              childId: "c", familyId: "f", hmacSecret: "h")
+            }
+            let help = HelpRequestController(environment: environment)
+            help.isOffered = true
+            help.names = language == "ar" ? ["سارة", "عمر"] : ["Sara", "Omar"]
+            help.maxLength = 500
+            help.message = phase == .sent ? "" : text
+            help.problem = problem
+            help.phase = phase
+            let view = HelpRequestView(help: help, sos: SosController(), checking: checking) {}
+            try await capture(view, to: "\(directory)/help-\(language)-\(name).png")
+            try await capture(view.environment(\.dynamicTypeSize, .accessibility3), to: "\(directory)/help-\(language)-\(name)-large-text.png")
+        }
+    }
+
     private func capture<Content: View>(_ view: Content, to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
