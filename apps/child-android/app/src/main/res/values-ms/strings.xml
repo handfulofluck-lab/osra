@@ -505,6 +505,11 @@
     <string name="oem_hint_coloros_battery">ColorOS: buka tetapan bateri dan apl bagi \"OSRA Kids\", kemudian benarkan aktiviti latar belakang dan pelancaran automatik.</string>
     <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang apl ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
     <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
+    <string name="disclosure_preview_title">Pratonton mesej masuk</string>
+    <string name="disclosure_preview_what">Jika ibu bapa anda menghidupkannya, OSRA Kids membaca teks pratonton mesej masuk yang dipaparkan dalam pemberitahuan daripada apl sembang yang dipilih oleh ibu bapa anda.</string>
+    <string name="disclosure_preview_why">OSRA Kids menghantar teks pratonton ke OSRA untuk semakan keselamatan. Terlebih dahulu, ia menggantikan nombor telefon, alamat e-mel dan nombor panjang yang dikenalinya dalam teks mesej. Ia juga menghantar nama atau nombor pengirim apabila dipaparkan, dan maklumat ini tidak disembunyikan. Jika sesuatu mesej kelihatan membimbangkan, ibu bapa anda mungkin menerima amaran berserta petikan ringkas serta nama atau nombor pengirim.</string>
+    <string name="disclosure_preview_exclusions">Semakan pratonton mesej tidak menyemak mesej yang anda hantar, kandungan foto, video atau nota suara, mahupun pemberitahuan daripada apl lain.</string>
+    <string name="disclosure_preview_control">Ini adalah pilihan dan bermula dalam keadaan mati. Ibu bapa anda boleh mematikan semakan pratonton mesej atau menarik balik persetujuan.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan teruskan</string>
     <string name="disclosure_who_agrees">Jika anda ibu bapa, anda boleh membaca ini dan bersetuju semasa menyediakan telefon ini. Jika ini telefon anda, tanya ibu bapa anda jika ada yang kurang jelas.</string>

@@ -1,6 +1,8 @@
 package com.familyshield.agent.setup
 
 import com.familyshield.agent.R
+import com.familyshield.agent.social.MonitoredApps
+import com.familyshield.agent.social.PreviewApps
 import com.familyshield.agent.ui.disclosure.disclosureFooterScrolls
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -21,6 +23,7 @@ import org.junit.Test
  * - Call `openAfterAgreement` from anywhere but the disclosure result -> the same row fails.
  * - Make the block screen's Reconnect call `reconnectFilter` directly -> [the block screen's Reconnect...] fails.
  * - Open an Accessibility, VPN or background-location prompt from a new file -> [no other file...] fails.
+ * - Drop the app names, a paragraph or their order from MESSAGE_PREVIEWS -> [the message preview text...] fails.
  * - Set RESULT_OK in Not now, or remember an agreement -> [the screen answers yes only from Agree...] fails.
  */
 class DisclosureTest {
@@ -160,6 +163,36 @@ class DisclosureTest {
         // MonitoredApps lists no AI app, and these switches start on, so neither claim may come back.
         val all = facts.keys.joinToString(" ") { english(it) }
         for (claim in listOf("AI apps", "your parent chose")) assertFalse(claim, all.contains(claim))
+    }
+
+    @Test
+    fun `the message preview text has every settled line, names every app and leaves the held lines out (#1981)`() {
+        val topic = DisclosureTopic.MESSAGE_PREVIEWS
+        assertEquals(R.string.disclosure_preview_what, topic.introRes)
+        assertEquals(R.array.preview_app_names, topic.namesRes)
+        assertEquals(
+            listOf(R.string.disclosure_preview_why, R.string.disclosure_preview_exclusions, R.string.disclosure_preview_control),
+            topic.paragraphRes,
+        )
+        val strings = locate("src/main/res/values/strings.xml").readText()
+        fun english(key: String) = strings.substringAfter("name=\"$key\">").substringBefore("</string>")
+        assertTrue(english("disclosure_preview_why").contains("name or number when shown, and this is not masked"))
+        assertTrue(english("disclosure_preview_control").contains("optional and starts off"))
+        // Held until their owners decide: how long messages are kept, and the way to Android's own switch.
+        assertFalse(strings.contains("disclosure_preview_retention"))
+        assertFalse(english("disclosure_preview_control").contains("Android"))
+
+        val apps = locate("src/main/res/values/preview_apps.xml").readText()
+        fun items(name: String) = Regex("<item>(.*?)</item>")
+            .findAll(apps.substringAfter("name=\"$name\"").substringBefore("</string-array>")).map { it.groupValues[1] }.toList()
+        // Mutants: a package without a name, a name without a package, YouTube Kids back in.
+        assertEquals("the notice names exactly the apps the reader accepts", PreviewApps.NAME_BY_PACKAGE.values.distinct(), items("preview_app_names"))
+        assertEquals("a name for every switch", MonitoredApps.APP_KEYS, PreviewApps.NAME_BY_PACKAGE.keys.map { PreviewApps.appKeyFor(it) }.toSet())
+        val monitored = Regex("\"([a-z0-9]+(?:\\.[a-z0-9_]+)+)\"").findAll(
+            locate("src/main/java/com/familyshield/agent/social/MonitoredApps.kt").readText(),
+        ).map { it.groupValues[1] }.toSet()
+        assertEquals("only this monitored app is left out", setOf("com.google.android.apps.youtube.kids"), monitored - PreviewApps.NAME_BY_PACKAGE.keys)
+        assertEquals(null, PreviewApps.appKeyFor("com.google.android.apps.youtube.kids"))
     }
 
     @Test

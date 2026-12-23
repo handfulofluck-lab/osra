@@ -3,6 +3,7 @@ package com.familyshield.agent.setup
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.icu.text.ListFormatter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,10 @@ class DisclosureActivity : ComponentActivity() {
             intro = getString(topic.introRes),
             points = topic.pointRes.map { getString(it) },
             closing = topic.closingRes?.let { getString(it) },
+            names = topic.namesRes?.let {
+                ListFormatter.getInstance(resources.configuration.locales[0]).format(*resources.getStringArray(it))
+            },
+            paragraphs = topic.paragraphRes.map { getString(it) },
             whoAgrees = getString(R.string.disclosure_who_agrees),
             agree = getString(R.string.disclosure_agree),
             notNow = getString(R.string.disclosure_not_now),

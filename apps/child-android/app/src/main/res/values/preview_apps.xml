@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ADR-0076 (#1981): the chat apps named on the message preview disclosure. The same names in the same order as
+         PreviewApps.NAME_BY_PACKAGE; a test compares the two. Brand names, the same in every language. -->
+    <string-array name="preview_app_names" translatable="false">
+        <item>WhatsApp</item>
+        <item>WhatsApp Business</item>
+        <item>Instagram</item>
+        <item>Messenger</item>
+        <item>Facebook</item>
+        <item>Facebook Lite</item>
+        <item>Snapchat</item>
+        <item>TikTok</item>
+        <item>Telegram</item>
+        <item>Plus Messenger</item>
+        <item>Discord</item>
+        <item>X</item>
+        <item>LINE</item>
+        <item>Reddit</item>
+        <item>Roblox</item>
+        <item>YouTube</item>
+    </string-array>
+</resources>
