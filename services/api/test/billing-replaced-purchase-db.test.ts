@@ -139,12 +139,13 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     for (let i = 0; i < 25; i++) {
       const [old, next] = [change(`old-${i}`), change(`new-${i}`)];
       await Promise.all([
-        grantEntitlement({ ...old, state: "active" }),
-        grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef }),
+        // The app and the store report each of the two at the same moment.
+        ...[0, 1].map(() => grantEntitlement({ ...old, state: "active" })),
+        ...[0, 1].map(() => grantEntitlement({ ...next, state: "active", replacesStoreRef: old.storeRef })),
       ]);
       await refundEntitlement({ ...next });
       expect(await grantEntitlement({ ...old, state: "active", effectiveAt: new Date().toISOString() })).toMatchObject({ state: "superseded" });
       expect(await plan()).toBeNull();
     }
-  });
+  }, 60_000);
 });
