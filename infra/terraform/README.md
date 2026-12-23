@@ -688,42 +688,45 @@ apply, prove it from a one-off task in the API's subnets and security group: eac
 ### The closed exit (`env/closed_exit.tf`)
 
 With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
-gateways go. AWS is reached through private endpoints that accept only our own account's identities. Google and Apple
-are reached through a small service of our own, `osra-production-exit`: two tasks from the API image, running
-`dist/egress/exit.js`. It opens a tunnel only to an exact host on its list, on port 443, when the TLS greeting asks for
-that same host. It holds no secret and no AWS permission. A log line holds the time, the decision, a fixed reason and
-the provider's name from the list, or `unknown`. A name the caller sent is never logged, so to find a missing entry,
-look at the code that calls. Counts are the metrics `ExitRefused` and `ExitFailed`. The resolver's own query log
-(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages go
+through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+`dist/egress/sender.js`. The API asks it to send one push. It accepts only messages that OSRA builds
+(`services/api/src/lib/push/messages.ts`), and sends them to our own Firebase project and Apple apps. It holds the two
+push keys, and the API then holds none.
 
-**What the host check cannot show:** it proves which host a connection asks for, not whose Google project or Apple
-account receives the data. An API that was taken over could sign in to a project of its own on the same host.
+A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
+logged. Counts are the metrics `ExitRefused` and `ExitFailed`. The resolver's own query log (`env/dns_allow_list.tf`)
+does hold looked-up names. It is a separate log and needs its own review.
 
 **The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
 and nothing else: no write and no list. Without it no task starts.
 
-It needs `ai_engine` (its endpoints and private zone). Switching it on or off interrupts outgoing calls for a few
-minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
+**Adding a call to another provider,** such as store billing, means adding a named operation to the sender, with its own
+fixed address and fields. There is no general tunnel.
+
+It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
+few minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
 
 **Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
 and security group, and a `node` command. Post the results on #637:
 
 1. Direct connections to `1.1.1.1:443` and to an address that `fcm.googleapis.com` resolves to, both time out.
-2. `CONNECT fcm.googleapis.com:443` through the exit gets a TLS connection whose certificate is Google's.
-3. `CONNECT` to `example.com:443`, to `1.1.1.1:443` and to `fcm.googleapis.com:80` gets 403. A TLS greeting for
-   `generativelanguage.googleapis.com` inside a tunnel to `fcm.googleapis.com` is cut off.
+2. The API's running task definition holds no push key (`node scripts/check-production-taskdef.mjs`).
+3. The sender answers 400 to a push with a title of the caller's own and to one with an extra data field, and 404 to
+   any other path. `CONNECT example.com:443` gets no tunnel.
 4. The alarm `osra-production-exit-refused` rang for step 3.
-5. A real notification reaches a test phone, the API starts from its secrets, and one e-mail goes out.
+5. A real alert reaches an Android and an iPhone parent, a wake and a ring reach a child iPhone, the API starts from its
+   secrets, and one e-mail goes out.
 6. Cold start in each zone: with the service limited to one private subnet, then to the other, a fresh task pulls its
    image, reads its secrets and becomes healthy.
-7. Stop one of the two exit tasks while pushes run. The Apple connection comes back through the other task over
-   HTTP/2, and Google pushes go on. Both transports are checked on their own.
+7. Stop one of the two sender tasks while pushes run. Google and Apple pushes both go on through the other. Check each
+   on its own. The task that replaces the stopped one opens its own HTTP/2 connection to Apple.
 8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
-9. Stop both exit tasks. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and
-   the alarm `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
+9. Stop both. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and the alarm
+   `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
 10. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
-   `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+    `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 

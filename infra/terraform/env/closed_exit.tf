@@ -1,16 +1,33 @@
 # --- Production's only way out (ADR-0077 D1, #637 7988111071) -------------------------------------------
 # With closed_exit on, the subnets of the API and the database task have no route to the internet: no NAT, private
-# endpoints for AWS, and this small service for the providers outside AWS. It accepts connections from the API's
-# tasks only, and opens a tunnel only to the exact hosts below, on port 443 (services/api/src/egress/exit.ts). It
-# holds no secret and no AWS permission, and cannot read what passes: TLS runs from the API to the provider.
+# endpoints for AWS, and this small service, which sends the push messages itself (services/api/src/egress/sender.ts).
+# It accepts connections from the API's tasks only, and only messages that OSRA builds. It holds the two push keys,
+# so the API holds none, and it has no AWS permission of its own.
 #
-# Adding a host is a reviewed change. A model provider's name never belongs here.
+# These are the names it needs. Adding one is a reviewed change. A model provider's name never belongs here.
 
 locals {
   # Google Play billing gets its hosts here when production's billing settings exist.
   provider_hosts = concat(
     ["oauth2.googleapis.com", "fcm.googleapis.com"],
     var.apns_enabled ? ["api.push.apple.com"] : [],
+  )
+
+  # The push settings go to whichever service sends: the exit when it is on, otherwise the API (ecs.tf).
+  apns_env = var.apns_enabled ? [
+    { name = "APNS_KEY_ID", value = var.apns_key_id },
+    { name = "APNS_TEAM_ID", value = var.apns_team_id },
+    { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
+    { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
+    { name = "APNS_ENV", value = "production" },
+  ] : []
+  push_secrets = concat(
+    var.push_enabled ? [
+      { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
+    ] : [],
+    var.apns_enabled ? [
+      { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
+    ] : [],
   )
 
   exit_name = "${local.name_prefix}-exit"
@@ -32,7 +49,7 @@ resource "aws_security_group" "exit" {
   count = var.closed_exit ? 1 : 0
 
   name        = local.exit_name
-  description = "Exit service: tunnels asked for by API tasks, outbound HTTPS"
+  description = "Push sender: requests from API tasks, outbound HTTPS"
   vpc_id      = aws_vpc.main.id
 
   tags = {
@@ -44,7 +61,7 @@ resource "aws_vpc_security_group_ingress_rule" "exit_from_api" {
   count = var.closed_exit ? 1 : 0
 
   security_group_id            = aws_security_group.exit[0].id
-  description                  = "Tunnels from API tasks only"
+  description                  = "Pushes from API tasks only"
   referenced_security_group_id = aws_security_group.api.id
   from_port                    = local.exit_port
   to_port                      = local.exit_port
@@ -55,7 +72,7 @@ resource "aws_vpc_security_group_egress_rule" "exit_https" {
   count = var.closed_exit ? 1 : 0
 
   security_group_id = aws_security_group.exit[0].id
-  description       = "HTTPS: providers publish no fixed addresses, so the service itself checks the host"
+  description       = "HTTPS: Google and Apple publish no fixed addresses. The program calls their push services only"
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 443
   to_port           = 443
@@ -128,6 +145,23 @@ resource "aws_iam_role_policy_attachment" "exit_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# To start the container, ECS reads the two push keys and no other secret.
+resource "aws_iam_role_policy" "exit_push_keys" {
+  count = var.closed_exit ? 1 : 0
+
+  name = "${local.exit_name}-push-keys"
+  role = aws_iam_role.exit_execution[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadPushKeys"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [for s in local.push_secrets : s.valueFrom]
+    }]
+  })
+}
+
 resource "aws_ecs_task_definition" "exit" {
   count = var.closed_exit ? 1 : 0
 
@@ -147,17 +181,15 @@ resource "aws_ecs_task_definition" "exit" {
     name                   = "exit"
     image                  = var.api_image
     essential              = true
-    command                = ["node", "dist/egress/exit.js"]
+    command                = ["node", "dist/egress/sender.js"]
     readonlyRootFilesystem = true
     portMappings = [{
       containerPort = local.exit_port
       hostPort      = local.exit_port
       protocol      = "tcp"
     }]
-    environment = [
-      { name = "NODE_ENV", value = "production" },
-      { name = "EXIT_ALLOWED_HOSTS", value = join(",", local.provider_hosts) },
-    ]
+    environment = concat([{ name = "NODE_ENV", value = "production" }], local.apns_env)
+    secrets     = local.push_secrets
     healthCheck = {
       command     = ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${local.exit_port}/health"]
       interval    = 10
@@ -214,6 +246,7 @@ resource "aws_ecs_service" "exit" {
 
   depends_on = [
     aws_iam_role_policy_attachment.exit_execution,
+    aws_iam_role_policy.exit_push_keys,
     aws_route_table_association.public,
     aws_vpc_endpoint.ai_engine,
     aws_vpc_security_group_egress_rule.exit_https,
@@ -225,17 +258,21 @@ resource "aws_ecs_service" "exit" {
   }
 }
 
-# --- A refused or failed tunnel rings -----------------------------------------------------------------
+# --- A refused or failed push rings -------------------------------------------------------------------
 
 resource "aws_cloudwatch_log_metric_filter" "exit" {
-  for_each = var.closed_exit ? { refused = "ExitRefused", failed = "ExitFailed" } : {}
+  # A dead token also counts as failed in the log, but it is normal: the family removed the app.
+  for_each = var.closed_exit ? {
+    refused = { metric = "ExitRefused", pattern = "{ $.decision = \"refused\" }" }
+    failed  = { metric = "ExitFailed", pattern = "{ $.decision = \"failed\" && $.reason = \"provider\" }" }
+  } : {}
 
   name           = "${local.exit_name}-${each.key}"
   log_group_name = aws_cloudwatch_log_group.exit[0].name
-  pattern        = "{ $.decision = \"${each.key}\" }"
+  pattern        = each.value.pattern
 
   metric_transformation {
-    name      = each.value
+    name      = each.value.metric
     namespace = "OSRA/${local.name_prefix}"
     value     = "1"
   }
@@ -243,8 +280,8 @@ resource "aws_cloudwatch_log_metric_filter" "exit" {
 
 resource "aws_cloudwatch_metric_alarm" "exit" {
   for_each = var.closed_exit ? {
-    refused = { threshold = 0, text = "A task asked the exit for a host that is not allowed (env/closed_exit.tf): a missing entry, or code that calls somewhere it must not. The log does not name the host, because the caller chose it." }
-    failed  = { threshold = 5, text = "The exit could not reach Google or Apple more than 5 times in 5 minutes. Notifications may not arrive." }
+    refused = { threshold = 0, text = "A task asked the push sender for something OSRA does not send: a new message that is not in lib/push/messages.ts, a setting, or code that must not run. The log line gives the reason." }
+    failed  = { threshold = 5, text = "Google or Apple did not accept more than 5 pushes in 5 minutes. Notifications may not arrive." }
   } : {}
 
   alarm_name          = "${local.exit_name}-${each.key}"

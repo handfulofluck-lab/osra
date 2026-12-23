@@ -1,6 +1,5 @@
 import { createSign } from "node:crypto";
-import type { ClientHttp2Session } from "node:http2";
-import { openHttp2Session } from "../egress.js";
+import { connect, type ClientHttp2Session } from "node:http2";
 import type { PushMessage, PushProvider, PushResult } from "./types.js";
 import { withBackoff } from "./retry.js";
 
@@ -92,32 +91,20 @@ export type ApnsTransport = (
   body: string,
 ) => Promise<{ status: number; body: string }>;
 
-export function http2Transport(open: (host: string) => Promise<ClientHttp2Session> = openHttp2Session): ApnsTransport {
+export function http2Transport(): ApnsTransport {
   let session: ClientHttp2Session | null = null;
-  let opening: Promise<ClientHttp2Session> | null = null;
-  const usable = (s: ClientHttp2Session | null): s is ClientHttp2Session => s !== null && !s.closed && !s.destroyed;
-  const drop = (s: ClientHttp2Session) => {
-    if (usable(s)) s.destroy();
-    if (session === s) session = null;
+  const getSession = (host: string): ClientHttp2Session => {
+    if (session && !session.closed && !session.destroyed) return session;
+    session = connect(host);
+    session.on("error", () => {
+      session?.destroy();
+      session = null;
+    });
+    return session;
   };
-  const getSession = async (host: string): Promise<ClientHttp2Session> => {
-    if (usable(session)) return session;
-    // Pushes that arrive while the connection is being made share it.
-    opening ??= open(host)
-      .then((opened) => {
-        opened.on("error", () => drop(opened));
-        session = opened;
-        return opened;
-      })
-      .finally(() => {
-        opening = null;
-      });
-    return opening;
-  };
-  return async (host, path, headers, body) => {
-    const current = await getSession(host);
-    return new Promise((resolve, reject) => {
-      const req = current.request({ ":method": "POST", ":path": path, ...headers });
+  return (host, path, headers, body) =>
+    new Promise((resolve, reject) => {
+      const req = getSession(host).request({ ":method": "POST", ":path": path, ...headers });
       let status = 0;
       const chunks: Buffer[] = [];
       req.on("response", (h) => {
@@ -126,12 +113,14 @@ export function http2Transport(open: (host: string) => Promise<ClientHttp2Sessio
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => resolve({ status, body: Buffer.concat(chunks).toString("utf8") }));
       req.on("error", (err) => {
-        drop(current);
+        if (session && !session.closed && !session.destroyed) {
+          session.destroy();
+        }
+        session = null;
         reject(err);
       });
       req.end(body);
     });
-  };
 }
 
 export class ApnsProvider implements PushProvider {

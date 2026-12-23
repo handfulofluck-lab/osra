@@ -99,10 +99,10 @@ approved OSRA model is the one answering, and what happens when it stops answeri
     closed.
     **What closes it (#637 7988111071).** With `closed_exit` on, the API's and the database task's subnets have no
     route to the internet. AWS is reached through private endpoints that accept only our own account's identities,
-    and push providers through OSRA's own exit service (`services/api/src/egress/exit.ts`), which opens a tunnel only
-    to an exact listed host on port 443, and only if the TLS greeting asks for that host. The exit reads no content.
-    What remains: a taken-over API task could misuse a listed host itself, for example with someone else's Firebase
-    project. That needs a written acceptance in the #637 sign-off.
+    and nothing else is reachable except OSRA's own push sender (`services/api/src/egress/sender.ts`). It holds the
+    push keys, so the API holds none. It sends only messages that OSRA builds, to OSRA's own Firebase project and
+    Apple apps. A taken-over API could still push OSRA's fixed messages to phones whose tokens it knows. It has no
+    path for text to anyone else.
 - Bedrock and `eval/deepseek_scorer.py` stay where ADR-0033 Decision 7 put them: staging and evaluation, on
   synthetic text, for pre-launch development and testing only. Offline synthetic research, such as the approved
   two-pass study, does not authorize a second route in production.

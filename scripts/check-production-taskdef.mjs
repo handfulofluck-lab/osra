@@ -69,6 +69,7 @@ const REQUIRED_LAUNCH = {
   PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: null,
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
+const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
@@ -95,7 +96,6 @@ const FORBIDDEN = {
   OSRA_STAGING_QA_DEVICE_ID: 'restricts the synthetic staging model test to its QA device (#962)',
   OSRA_STAGING_QA_EXPIRES_AT: 'expiry for the synthetic staging model test (#962)',
   OSRA_STAGING_QA_FIXTURE_SHA256: 'approved synthetic fixture digests for the staging model test (#962)',
-  EXIT_ALLOWED_HOSTS: 'read by the exit service only, from its own task definition (ADR-0077 D1)',
   INTERNAL_SIGNING_ALLOW_V1: 'honours the legacy internal signature',
   FCM_SERVICE_ACCOUNT_FILE: 'a credential read from a file in the image; production uses the secret entry',
   CLIENT_POLICY: 'set only by a reviewed change; a stray policy locks clients out or lets old ones in',
@@ -139,8 +139,8 @@ const OPTIONAL = {
   APNS_DEVICE_BUNDLE_ID: null,
   // ADR-0033: the scorer is a private service in the same VPC. A public address would send a child's text out.
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
-  // ADR-0077 D1: the API's only way out. A public proxy would see every host the API talks to.
-  OSRA_EXIT_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the exit service inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
+  // ADR-0077 D1: the service that sends the pushes. A public address would hand it every family's push tokens.
+  OSRA_PUSH_SENDER_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the push sender inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   DIGEST_HOUR: null,
@@ -342,7 +342,13 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     findings.push('REDIS_URL: missing');
   }
 
+  // ADR-0077 D1: with a push sender, the push keys live there and the API must not hold them as well.
+  const behindSender = env.has('OSRA_PUSH_SENDER_URL');
+  for (const name of behindSender ? PUSH_SENDER_OWNS : []) {
+    if (env.has(name) || secrets.has(name)) findings.push(`${name}: belongs to the push sender only, when OSRA_PUSH_SENDER_URL is set (ADR-0077 D1)`);
+  }
   for (const name of [...Object.keys(REQUIRED_LAUNCH), ...LAUNCH_SECRETS]) {
+    if (behindSender && PUSH_SENDER_OWNS.includes(name)) continue;
     if (env.has(name) || secrets.has(name)) continue; // present; a wrong place for it is a finding above
     (preLaunch ? pending : findings).push(`${name}: missing${preLaunch ? '' : ' (needed at launch; --pre-launch reports it as pending)'}`);
   }
@@ -663,7 +669,6 @@ function selftest() {
     ['internet retry advertisement malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'true'), 'INTERNET_CONDITIONAL_RETRY_ADVERTISE: must be "0" or "1"'],
     ['internet retry reject-all malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'yes'), 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL: must be "0" or "1"'],
     ['sandbox push', (t) => setEnv(t, 'APNS_ENV', 'sandbox'), 'APNS_ENV: must be "production"'],
-    ['exit outside the VPC', (t) => setEnv(t, 'OSRA_EXIT_URL', 'http://proxy.example.com:3128'), 'OSRA_EXIT_URL: must be the exit service'],
     ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
       .map((name) => [`consented staging setting ${name} forbidden in production`, (t) => setEnv(t, name, '0'), `${name}: not allowed`]),
@@ -783,6 +788,19 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const behindSender = goodTask();
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  for (const name of ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']) dropSecret(behindSender, name);
+  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID']) dropEnv(behindSender, name);
+  say(checkTaskDefinition(behindSender).findings.length === 0, 'an API without push keys is complete when a push sender holds them');
+  setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://proxy.example.com:3128');
+  const outside = checkTaskDefinition(behindSender).findings;
+  say(outside.length === 1 && outside[0].startsWith('OSRA_PUSH_SENDER_URL: must be the push sender'), 'a push sender outside the VPC is refused');
+  const keyLeft = goodTask();
+  setEnv(keyLeft, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
+  const kept = checkTaskDefinition(keyLeft).findings;
+  say(kept.length === 5 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys left in the API next to a push sender are refused');
 
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();

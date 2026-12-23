@@ -2871,6 +2871,7 @@ run "production_closed_exit_is_the_only_way_out" {
     api_max_count            = 6
     nat_gateway_count        = 2
     closed_exit              = true
+    push_enabled             = true
     test_plan_time           = "2027-01-05T08:00:00Z"
     apns_enabled             = true
     apns_key_id              = "KEY1234567"
@@ -2934,23 +2935,40 @@ run "production_closed_exit_is_the_only_way_out" {
       aws_vpc_security_group_ingress_rule.exit_from_api[0].cidr_ipv4 == null &&
       toset(aws_ecs_service.exit[0].network_configuration[0].security_groups) == toset([aws_security_group.exit[0].id]) &&
       aws_ecs_task_definition.exit[0].task_role_arn == null &&
-      !can(jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].secrets)
+      jsondecode(aws_iam_role_policy.exit_push_keys[0].policy).Statement == [{
+        Sid      = "ReadPushKeys"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = ["arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm", "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"]
+      }]
     )
-    error_message = "only the API may use the exit, and the exit holds no secret and no AWS permission"
+    error_message = "only the API may use the exit, and the exit may read the two push keys and nothing else"
   }
-  # The whole list, so a new host fails this test until someone changes it here on purpose.
+  # The whole list, so a new setting fails this test until someone changes it here on purpose.
   assert {
     condition = (
-      jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].command == ["node", "dist/egress/exit.js"] &&
+      jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].command == ["node", "dist/egress/sender.js"] &&
       { for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.name => x.value } == {
-        NODE_ENV           = "production"
-        EXIT_ALLOWED_HOSTS = "oauth2.googleapis.com,fcm.googleapis.com,api.push.apple.com"
-      }
+        NODE_ENV              = "production"
+        APNS_KEY_ID           = "KEY1234567"
+        APNS_TEAM_ID          = "TEAM123456"
+        APNS_BUNDLE_ID        = one([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.value if x.name == "APNS_BUNDLE_ID"])
+        APNS_DEVICE_BUNDLE_ID = one([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.value if x.name == "APNS_DEVICE_BUNDLE_ID"])
+        APNS_ENV              = "production"
+      } &&
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].secrets : x.name]) == toset(["FCM_SERVICE_ACCOUNT_JSON", "APNS_KEY_P8"])
     )
-    error_message = "the exit may open tunnels only to the reviewed hosts"
+    error_message = "the exit runs the push sender, with the push settings and keys only"
   }
   assert {
-    condition     = one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_EXIT_URL"]) == "http://exit.osra-production.internal:3128"
+    condition = (
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x if contains(["FCM_SERVICE_ACCOUNT_JSON", "APNS_KEY_P8"], x.name)]) == 0 &&
+      [for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name if startswith(x.name, "APNS_")] == ["APNS_DEVICE_BUNDLE_ID"]
+    )
+    error_message = "behind the closed exit the API holds no push key"
+  }
+  assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_PUSH_SENDER_URL"]) == "http://exit.osra-production.internal:3128"
     error_message = "the API must be told where the exit is"
   }
   assert {
@@ -2992,6 +3010,7 @@ run "closed_exit_needs_the_private_aws_endpoints" {
     api_max_count            = 6
     nat_gateway_count        = 2
     closed_exit              = true
+    push_enabled             = true
     test_plan_time           = "2027-01-05T08:00:00Z"
     apns_enabled             = true
     apns_key_id              = "KEY1234567"
@@ -3029,8 +3048,9 @@ run "staging_has_no_closed_exit" {
   command = plan
 
   variables {
-    api_image   = "example/api:test"
-    closed_exit = true
+    api_image    = "example/api:test"
+    closed_exit  = true
+    push_enabled = true
   }
 
   expect_failures = [var.closed_exit]
