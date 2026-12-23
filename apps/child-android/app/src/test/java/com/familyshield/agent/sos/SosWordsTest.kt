@@ -45,6 +45,12 @@ class SosWordsTest {
         )
     }
 
+    /** "أسرة" alone also means "a family", so the bare word could read as "a family received the alert". */
+    @Test
+    fun `Arabic says that the OSRA app received the alert, not a family`() {
+        assertTrue(string("values-ar", "sos_sent_body").startsWith("استلم تطبيق أسرة التنبيه."))
+    }
+
     @Test
     fun `no language tells the child to stay in place, and each has the three sentences`() {
         val stay = listOf(
