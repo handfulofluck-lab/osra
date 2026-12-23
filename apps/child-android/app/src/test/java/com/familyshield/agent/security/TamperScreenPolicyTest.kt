@@ -747,7 +747,7 @@ class TamperScreenPolicyTest {
      * osra-security#219: Android 14 opens our notification pages in the shared `SubSettings` host (seen on the
      * emulator), so the class says nothing.
      *
-     * Mutants: drop `isOwnNoticePage` -> the first two rows fail. Accept one channel name -> the last rows fail.
+     * Mutants: drop `isOwnNoticePage` -> the first three rows fail. Accept one channel name -> the last rows fail.
      */
     @Test
     fun `our notification pages are known by our own texts inside a shared host`() {
@@ -757,9 +757,11 @@ class TamperScreenPolicyTest {
             ourAdminActive = true,
             ourSpecialAccess = if (held) setOf(TamperScreenPolicy.SpecialAccess.OWN_NOTICES) else emptySet(),
             windowClass = "com.android.settings.SubSettings",
+            ownNoticeName = "What OSRA checks",
             ownNoticeDescription = description,
             ownChannelNames = listOf(agent, "Safety", "Calls"),
         )
+        assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "What OSRA checks", "Default"))
         assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "Default", description))
         assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "Safety", "Calls"))
         assertEquals("turning it back on is not tampering", TamperScreen.NONE, page(false, agent, "Default", description))

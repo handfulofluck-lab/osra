@@ -1974,6 +1974,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            ownNoticeName = com.familyshield.agent.monitoring.MonitoringNotice.pageName(this),
             ownNoticeDescription = com.familyshield.agent.monitoring.MonitoringNotice.pageDescription(this),
             ownChannelNames = if (pkg == "com.android.settings") {
                 com.familyshield.agent.monitoring.MonitoringNotice.channelNames(this)

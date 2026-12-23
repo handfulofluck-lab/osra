@@ -26,7 +26,7 @@ object MonitoringNotice {
 
     private fun createChannel(context: Context) {
         manager(context)?.createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, pageName(context), NotificationManager.IMPORTANCE_LOW)
                 .apply {
                     setShowBadge(false)
                     description = pageDescription(context)
@@ -34,7 +34,13 @@ object MonitoringNotice {
         )
     }
 
-    /** What Android prints on the channel's own page. The settings guard knows the page by it, so it must be ours alone. */
+    /**
+     * The channel's name: the title of its own page and a row on the app's notification page. The settings guard knows
+     * both pages by it, so it must be ours alone, and not the notice's title, which Android's history page also shows.
+     */
+    fun pageName(context: Context): String = context.getString(R.string.c05_checks_title)
+
+    /** What Android prints at the foot of the channel's own page. */
     fun pageDescription(context: Context): String = context.getString(R.string.c05_grant_notifications_why)
 
     /** The names Android lists on OSRA's notification page, for the settings guard. */
@@ -53,9 +59,12 @@ object MonitoringNotice {
     fun show(context: Context) {
         runCatching {
             createChannel(context)
-            val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            }
+            val open = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID,
+                WhatOsraChecksActivity.intent(context),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
             // Android 14 lets an ongoing notice be swiped away; the receiver puts it back.
             val dismissed = PendingIntent.getBroadcast(
                 context,
@@ -67,7 +76,7 @@ object MonitoringNotice {
                 NOTIFICATION_ID,
                 NotificationCompat.Builder(context, CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_osra)
-                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentTitle(context.getString(R.string.monitoring_notice_title))
                     .setContentText(context.getString(R.string.monitoring_notice_text))
                     .setContentIntent(open)
                     .setDeleteIntent(dismissed)

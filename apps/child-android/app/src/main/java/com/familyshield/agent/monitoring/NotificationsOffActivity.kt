@@ -36,6 +36,7 @@ class NotificationsOffActivity : ComponentActivity() {
             intro = getString(R.string.notifications_off_body),
             points = emptyList(),
             closing = null,
+            whoAgrees = null,
             agree = getString(R.string.c05_grant_notifications_button),
             notNow = getString(R.string.disclosure_not_now),
         )

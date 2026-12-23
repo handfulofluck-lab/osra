@@ -51,7 +51,7 @@ import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
 import com.familyshield.agent.ui.pairing.RoadmapCardCopy
 import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
-import com.familyshield.agent.ui.pairing.TransparencyItemCopy
+import com.familyshield.agent.ui.pairing.transparencyCardCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
 import com.familyshield.agent.ui.theme.ChildUxFlags
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -973,28 +973,7 @@ class PairingActivity : ComponentActivity() {
 
     // ---- states ----
 
-    private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
-        title = getString(R.string.c05_checks_title),
-        badge = getString(R.string.c05_checks_badge),
-        items = listOf(
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_screen_time_title),
-                subtitle = getString(R.string.c05_checks_screen_time_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_location_title),
-                subtitle = getString(R.string.c05_checks_location_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_messages_title),
-                subtitle = getString(R.string.c05_checks_messages_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_searches_title),
-                subtitle = getString(R.string.c05_checks_searches_subtitle),
-            ),
-        ),
-    )
+    private fun buildTransparencyCard(): TransparencyCardCopy = transparencyCardCopy(this)
 
     private fun showWelcome(
         prefillServer: String = "",

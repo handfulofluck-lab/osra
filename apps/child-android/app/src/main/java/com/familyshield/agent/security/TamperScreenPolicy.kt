@@ -342,7 +342,8 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
-        /** osra-security#219: our notice channel's description, and the names of all our channels, as Android prints them. */
+        /** osra-security#219: our notice channel's name and description, and the names of all our channels, as Android prints them. */
+        ownNoticeName: String = "",
         ownNoticeDescription: String = "",
         ownChannelNames: List<String> = emptyList(),
     ): TamperScreen {
@@ -430,7 +431,7 @@ object TamperScreenPolicy {
             val byClass = simpleName(windowClass)?.let { SPECIAL_ACCESS_CLASSES[it] }
             if (byClass != null) return if (byClass in ourSpecialAccess) TamperScreen.SPECIAL_ACCESS else TamperScreen.NONE
             if (SpecialAccess.OWN_NOTICES in ourSpecialAccess &&
-                isOwnNoticePage(lower, names, normalize(ownNoticeDescription), ownChannelNames.map { normalize(it) })
+                isOwnNoticePage(lower, names, normalize(ownNoticeName), normalize(ownNoticeDescription), ownChannelNames.map { normalize(it) })
             ) return TamperScreen.SPECIAL_ACCESS
             val holds = SPECIAL_ACCESS_WORDS.filterKeys { it in ourSpecialAccess }
             if (holds.any { (_, words) -> words.any { joinedAll.contains(normalize(it)) } }) {
@@ -452,16 +453,18 @@ object TamperScreenPolicy {
     }
 
     /**
-     * osra-security#219: the channel page prints our own description, and the app's notification page lists our
-     * channels by name. Neither depends on the class or the language. One name is not enough, because a channel may
-     * carry the app's name, which stands on every page about us.
+     * osra-security#219: both pages print the name of our notice channel, which is a phrase of our own. Its
+     * description and two other channel names are the fallback when that row is out of sight. None of this depends on
+     * the class or the language. One other name is not enough, because it can be an ordinary word.
      */
     private fun isOwnNoticePage(
         texts: List<String>,
         appNames: List<String>,
+        noticeName: String,
         description: String,
         channelNames: List<String>,
     ): Boolean {
+        if (noticeName.isNotEmpty() && noticeName !in appNames && noticeName in texts) return true
         if (description.length >= 24 && texts.any { it.contains(description) }) return true
         return channelNames.filter { it.isNotEmpty() && it !in appNames }.distinct().count { it in texts } >= 2
     }

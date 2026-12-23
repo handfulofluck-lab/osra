@@ -207,6 +207,10 @@
         <activity android:name=".setup.DisclosureActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
+        <!-- osra-security#219: what a tap on the ongoing notice opens. -->
+        <activity android:name=".monitoring.WhatOsraChecksActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <!-- osra-security#219: shown to the child when OSRA Kids' own notifications are off. -->
         <activity android:name=".monitoring.NotificationsOffActivity"
             android:exported="false"

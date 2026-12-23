@@ -15,6 +15,7 @@ import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.monitoring.MonitoringNoticeWatch
+import com.familyshield.agent.monitoring.WhatOsraChecksActivity
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.EntryPointAccessors
@@ -94,8 +95,13 @@ class MonitoringNoticeInstrumentedTest {
     @Test
     fun noticeIsUpWithLocationAndWebFilterOff() {
         assertTrue(MonitoringNoticeWatch.check(app, "test"))
-        eventually("the notice is up") { notice() }
+        val shown = eventually("the notice is up") { notice() }
         assertNull(MonitoringNoticeWatch.offSinceMs(app))
+        val page = EscapeTestSupport.awaitActivityResumed(app, WhatOsraChecksActivity::class.java) {
+            shown.notification.contentIntent.send()
+        }
+        eventually("a tap shows what OSRA checks") { device.findObject(By.text(targetContext.getString(R.string.c05_checks_title))) }
+        instrumentation.runOnMainSync { page.finish() }
     }
 
     @Test
@@ -148,7 +154,12 @@ class MonitoringNoticeInstrumentedTest {
             device.pressHome()
             device.wait(Until.gone(By.pkg("com.android.settings")), 5_000L)
             TamperState.grantGrace(app, 0L)
-            val gate = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { app.startActivity(page) }
+            val gate = try {
+                EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { app.startActivity(page) }
+            } catch (e: AssertionError) {
+                val seen = device.findObjects(By.pkg("com.android.settings")).mapNotNull { runCatching { it.text }.getOrNull() }
+                throw AssertionError("$name did not ask for the parent code (${EscapeTestSupport.focusSummary(instrumentation)}, text: $seen)", e)
+            }
             instrumentation.runOnMainSync { gate.finish() }
             device.pressHome()
             device.waitForIdle()
