@@ -1,0 +1,1 @@
+- Android test diagnostics (#741, #1879): when a block-screen emulator test (AB01, AB05, AS11) fails, the message now lists the order in which Android started, resumed, stopped and finished the screens, with Android's own finish reason. Test reporting only; the app, the waits and the assertions are unchanged.
