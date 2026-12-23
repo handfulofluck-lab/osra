@@ -145,7 +145,8 @@ public struct CommandClient {
         var components = URLComponents(url: devicesURL(identity).appendingPathComponent("commands"),
                                        resolvingAgainstBaseURL: false)
         var queryItems = [URLQueryItem(name: "ack", value: "1")]
-        if !claim { queryItems.append(URLQueryItem(name: "peek", value: "1")) }
+        // `release=1`: this build runs the commands inside a 428, so the server may hand them out. A peek runs none.
+        queryItems.append(URLQueryItem(name: claim ? "release" : "peek", value: "1"))
         components?.queryItems = queryItems
         guard let url = components?.url else { throw CommandError.unusableResponse }
         var request = URLRequest(url: url)

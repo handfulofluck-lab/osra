@@ -128,7 +128,7 @@ final class DeviceCommandsTests: XCTestCase {
 
         let poll = StubProtocol.requests.first?.request
         XCTAssertEqual(poll?.url?.path, "/v1/devices/dev-1/commands")
-        XCTAssertEqual(poll?.url?.query, "ack=1")
+        XCTAssertEqual(poll?.url?.query, "ack=1&release=1")
         XCTAssertEqual(poll?.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
 
         let acks = ackBodies()
@@ -423,6 +423,7 @@ final class DeviceCommandsTests: XCTestCase {
         let components = URLComponents(url: try XCTUnwrap(StubProtocol.lastRequest?.url), resolvingAgainstBaseURL: false)
         XCTAssertTrue(components?.queryItems?.contains(URLQueryItem(name: "ack", value: "1")) == true)
         XCTAssertTrue(components?.queryItems?.contains(URLQueryItem(name: "peek", value: "1")) == true)
+        XCTAssertFalse(components?.queryItems?.contains(where: { $0.name == "release" }) == true, "a peek runs nothing")
     }
 
     func testClaimPostsToTheCommandClaimPath() async throws {
