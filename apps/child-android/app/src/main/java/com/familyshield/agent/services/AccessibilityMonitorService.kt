@@ -2599,6 +2599,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         lastReraiseMs = System.currentTimeMillis()
+        Log.i("OsraLockTrace", "check raise: active=${snapshot.activePackage} windows=${snapshot.windows.map { it.packageName }}")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -2665,6 +2666,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         lockBackstopCover.remove()
         lastReraiseMs = now
+        Log.i("OsraLockTrace", "event raise: active=${snapshot.activePackage} own=$ownWindowClass hint=$fallbackPackage windows=${snapshot.windows.map { it.packageName }}")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
