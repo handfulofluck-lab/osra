@@ -1,7 +1,7 @@
 package com.familyshield.agent.setup
 
 import com.familyshield.agent.R
-import com.familyshield.agent.ui.disclosure.disclosureButtonsScroll
+import com.familyshield.agent.ui.disclosure.disclosureFooterScrolls
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,11 +163,11 @@ class DisclosureTest {
     }
 
     @Test
-    fun `at large text both buttons scroll after the text`() {
-        assertFalse(disclosureButtonsScroll(1.0f))
-        assertFalse(disclosureButtonsScroll(1.3f))
-        assertTrue(disclosureButtonsScroll(1.5f))
-        assertTrue(disclosureButtonsScroll(2.0f))
+    fun `the line for parents and the buttons scroll only when they would take more than a third of the screen`() {
+        assertFalse(disclosureFooterScrolls(footerHeight = 220, screenHeight = 850))
+        assertFalse(disclosureFooterScrolls(footerHeight = 200, screenHeight = 600))
+        assertTrue(disclosureFooterScrolls(footerHeight = 201, screenHeight = 600))
+        assertTrue(disclosureFooterScrolls(footerHeight = 420, screenHeight = 850))
     }
 
     /** A function's source, from its signature to the closing brace at the same indent. */
