@@ -20,6 +20,13 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
@@ -554,6 +561,8 @@ model RuleSet {
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
   socialMonitoringOrigin String?
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
