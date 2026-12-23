@@ -958,6 +958,12 @@ than 5 if that is higher, within 24 hours stops the job until the team runs `dis
 `--resume <familyId>` ends one wrong pause and `--status` lists them. The state and its version are in `service_pauses`.
 The device's rules answer carries them as `service` (`running` or `paused`) and `serviceVersion`.
 
+**The same pause when a plan ends (#2024).** Only the store's own word ends a plan (`expired`, `revoked`, `refunded`), never
+a date on our clock, and never an admin grant. A plan that will not renew is announced at once and once more 48 hours
+before, or once only when the end is less than about three days away. Protection stops at the next 10:00 of the family's
+day after the end, and never less than 48 hours after the last warning. `service_pauses.reason` keeps why: when a failed
+payment turns into an ended plan, the parents are warned anew. The e-mail says how to remove OSRA Kids without paying.
+
 During a pause that answer also has nothing switched on, for apps that do not know the field; the parents' own rules stay
 as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
 release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are

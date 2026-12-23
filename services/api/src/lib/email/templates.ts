@@ -138,6 +138,18 @@ interface EmailCatalog {
   servicePauseOwnerStorePaused: string;
   servicePauseCoParentPayment: string;
   servicePauseCoParentStorePaused: string;
+  servicePauseEndingTitle: string;
+  servicePauseStopTitle: string;
+  servicePauseEndsOn: string;
+  servicePauseEnded: string;
+  servicePauseBodyEnded: string;
+  servicePauseOwnerEnded: string;
+  servicePauseCoParentEnded: string;
+  servicePauseUnlockPin: string;
+  servicePauseLeave: string;
+  servicePauseLeaveAndroid: string;
+  servicePauseLeaveIos: string;
+  servicePauseLeaveWindows: string;
   servicePauseOffline: string;
   servicePauseSos: string;
   servicePauseCtaPayment: string;
@@ -776,8 +788,9 @@ const STORE_SUBSCRIPTIONS = {
 } as const;
 
 /**
- * #2024: protection pauses at a known time because a payment failed. Every parent gets the facts, and only the owner,
- * who pays, gets the way to the store.
+ * #2024: protection pauses at a known time because a payment failed or the plan ends. Every parent gets the facts, and
+ * only the owner, who pays, gets the way to the store. A plan that ends has no such page: it is bought in the app, and
+ * a parent who leaves gets the steps to remove OSRA Kids without paying.
  */
 export function pauseWarningEmail(
   to: string,
@@ -785,8 +798,15 @@ export function pauseWarningEmail(
     pausesAt: Date;
     timeZone: string;
     store: keyof typeof STORE_SUBSCRIPTIONS;
-    /** The parent paused the subscription in the store, so no payment failed. */
-    pausedInStore: boolean;
+    /** `store_paused`: the parent paused the subscription in the store, so no payment failed. */
+    reason: "payment" | "store_paused" | "ended";
+    /** The warning that the 48 hours count from. `false`: an earlier one, for a plan that will not renew. */
+    reminder: boolean;
+    /** Only for `ended`: when the plan ends, or null when it is over already. */
+    endsAt: Date | null;
+    platforms: string[];
+    /** Offline devices whose lock opens with the parent PIN and without internet. */
+    opensWithPin: string[];
     owner: boolean;
     offline: { name: string; since: Date }[];
     withSos: string[];
@@ -794,26 +814,45 @@ export function pauseWarningEmail(
   locale: Locale = "both",
 ): EmailMessage {
   const store = STORE_SUBSCRIPTIONS[opts.store];
+  const endedTitle = (c: ReturnType<typeof catalogFor>) => (opts.reminder ? c.servicePauseStopTitle : c.servicePauseEndingTitle);
+  const devices = (c: ReturnType<typeof catalogFor>, at: (time: Date) => string) => [
+    ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
+    ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
+  ];
   const { html, text } = shell((lang) => {
     const c = catalogFor(lang);
     const zone = interpolateText(c.sosZoneSuffix, { timeZone: opts.timeZone });
     const at = (time: Date) => `${formatSosTimestamp(lang, time, opts.timeZone)}${zone}`;
     const storeName: TextPart = isRtlEmailLanguage(lang) ? ltrIsolatedPart(store.name) : store.name;
+    if (opts.reason === "ended") {
+      const steps = { android: c.servicePauseLeaveAndroid, ios: c.servicePauseLeaveIos, windows: c.servicePauseLeaveWindows };
+      const known = Object.entries(steps).filter(([platform]) => opts.platforms.includes(platform)).map(([, step]) => step);
+      return {
+        title: endedTitle(c),
+        body: [
+          `${opts.endsAt ? interpolateText(c.servicePauseEndsOn, { end: at(opts.endsAt) }) : c.servicePauseEnded} ${interpolateText(c.servicePauseBodyEnded, { when: at(opts.pausesAt) })}`,
+          opts.owner ? c.servicePauseOwnerEnded : c.servicePauseCoParentEnded,
+          ...devices(c, at),
+          ...opts.opensWithPin.map((name) => interpolatePart(c.servicePauseUnlockPin, { device: isolatedNamePart(name) })),
+          ...(known.length > 0 ? [c.servicePauseLeave, ...known] : []),
+        ],
+      };
+    }
+    const pausedInStore = opts.reason === "store_paused";
     const action = opts.owner
-      ? interpolatePart(opts.pausedInStore ? c.servicePauseOwnerStorePaused : c.servicePauseOwnerPayment, { store: storeName })
-      : opts.pausedInStore ? c.servicePauseCoParentStorePaused : c.servicePauseCoParentPayment;
+      ? interpolatePart(pausedInStore ? c.servicePauseOwnerStorePaused : c.servicePauseOwnerPayment, { store: storeName })
+      : pausedInStore ? c.servicePauseCoParentStorePaused : c.servicePauseCoParentPayment;
     return {
       title: c.servicePauseTitle,
       body: [
-        opts.pausedInStore
+        pausedInStore
           ? interpolatePart(c.servicePauseBodyStorePaused, { store: storeName, when: at(opts.pausesAt) })
           : interpolateText(c.servicePauseBodyPayment, { when: at(opts.pausesAt) }),
         action,
-        ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
-        ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
+        ...devices(c, at),
       ],
-      ...(opts.owner ? { cta: { label: opts.pausedInStore ? c.servicePauseCtaStorePaused : c.servicePauseCtaPayment, href: store.href } } : {}),
+      ...(opts.owner ? { cta: { label: pausedInStore ? c.servicePauseCtaStorePaused : c.servicePauseCtaPayment, href: store.href } } : {}),
     };
   }, locale);
-  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).servicePauseSubject), html, text };
+  return { to, subject: combineSubjects(locale, (lang) => (opts.reason === "ended" ? endedTitle(catalogFor(lang)) : catalogFor(lang).servicePauseSubject)), html, text };
 }
