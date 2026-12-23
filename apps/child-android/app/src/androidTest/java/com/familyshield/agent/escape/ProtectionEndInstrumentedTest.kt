@@ -25,7 +25,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -48,6 +50,10 @@ class ProtectionEndInstrumentedTest {
     private lateinit var entry: WorkerEntryPoint
     private lateinit var target: EscapeTestSupport.TargetAppIntent
     private var version = 1
+
+    /** On failure only: in which order Home, the raise and the block screen ran. */
+    @get:Rule
+    val blockOrder = BlockEventOrder(instrumentation) { setOfNotNull(if (::target.isInitialized) target.packageName else null) }
 
     @Before
     fun setUp() {
@@ -77,6 +83,7 @@ class ProtectionEndInstrumentedTest {
 
     @After
     fun tearDown() {
+        blockOrder.endOfTest()
         runCatching { server.silent = false }
         runCatching { server.refusal = null }
         runCatching { syncRules() }
@@ -129,8 +136,18 @@ class ProtectionEndInstrumentedTest {
      */
     private fun assertBlockScreenStays(title: Int) {
         val marker = By.pkg(targetContext.packageName).text(targetContext.getString(title))
-        assertTrue("the block screen must show", device.wait(Until.hasObject(marker), 10_000L) ?: false)
-        assertFalse("the block screen must stay until protection ends", device.wait(Until.gone(marker), 5_000L) ?: false)
+        // Wait first, then say what is there: a message is built before the assertion it belongs to.
+        val shown = device.wait(Until.hasObject(marker), 10_000L) ?: false
+        if (!shown) fail("the block screen must show; ${onScreen()}")
+        val gone = device.wait(Until.gone(marker), 5_000L) ?: false
+        if (gone) fail("the block screen must stay until protection ends; ${onScreen()}")
+    }
+
+    /** What the test sees instead. An emulator with synthetic data, so its texts hold nothing private. */
+    private fun onScreen(): String {
+        val ours = device.findObjects(By.pkg(targetContext.packageName))
+        val texts = ours.mapNotNull { node -> runCatching { node.text }.getOrNull() }.distinct().take(12)
+        return "front=${device.currentPackageName} ours=${ours.size} texts=$texts"
     }
 
     /** The proof that matters to the child: an ordinary app opens and stays open. */
