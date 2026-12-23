@@ -6928,6 +6928,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String deleteAccountStillBilled(String store) {
-    return 'La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans $store, sinon vous continuerez à être débité.';
+    return 'La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans $store, sinon les prélèvements continueront.';
   }
 }

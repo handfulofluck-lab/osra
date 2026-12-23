@@ -6,6 +6,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,15 @@ void main() {
         ));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('deleteAccountStillBilled')), findsOneWidget);
+        // Neither the address to type nor the hint under the field may be cut.
+        final l10n = AppLocalizations.of(tester.element(find.byType(DeleteAccountScreen)));
+        for (final text in [
+          find.byKey(const ValueKey('deleteAccountTypeEmail')),
+          find.text(l10n.deleteAccountTypeHint),
+        ]) {
+          final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: text, matching: find.byType(RichText)));
+          expect(paragraph.didExceedMaxLines, isFalse);
+        }
         expect(tester.takeException(), isNull);
         await maybeCaptureFrame(tester, '${locale.languageCode}-${size.width.toInt()}.png');
       });

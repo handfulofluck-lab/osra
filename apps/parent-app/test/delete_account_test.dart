@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/plan/family_plan.dart';
 import 'package:familyshield_parent/features/settings/delete_account_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -122,6 +123,21 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('deleteAccountConfirm')), 'someone@else.dev');
     await tester.pump();
     expect(button().onPressed, isNull);
+  });
+
+  testWidgets('the address to type stands above the field, and is its name for screen readers, once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, fakeApi());
+    final field = find.byKey(const ValueKey('deleteAccountConfirm'));
+    final text = find.byKey(const ValueKey('deleteAccountTypeEmail'));
+    expect(tester.getBottomLeft(text).dy, lessThanOrEqualTo(tester.getTopLeft(field).dy));
+    expect(tester.widget<Text>(text).data, 'Type your email to confirm: ${ltrIsolateEmail('qa@osratech.com')}');
+    final named = find.bySemanticsLabel(RegExp('Type your email to confirm'));
+    expect(named, findsOneWidget);
+    final data = tester.getSemantics(field).getSemanticsData();
+    expect(data.label, startsWith('Type your email to confirm: qa@osratech.com'));
+    expect(data.flagsCollection.isTextField, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('R4 a refusal renders its sentence and deletes nothing', (tester) async {

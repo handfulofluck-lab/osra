@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
@@ -163,18 +164,33 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           for (final line in isOwner ? _familyStops(l10n) : _selfStops(l10n)) _Bullet(line),
           if (isOwner && ref.watch(planEnabledProvider)) const _StillBilledNotice(),
           const SizedBox(height: AppSpace.lg),
-          TextField(
-            key: const ValueKey('deleteAccountConfirm'),
-            controller: _confirm,
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: l10n.deleteAccountTypeEmail(_email),
-              helperText: l10n.deleteAccountTypeHint,
-              border: const OutlineInputBorder(),
+          // Above the field, not as its label: a label is cut to one line, and this one names the address to type.
+          // Screen readers get the same sentence as the field's name, once.
+          ExcludeSemantics(
+            child: Text(
+              l10n.deleteAccountTypeEmail(ltrIsolateEmail(_email)),
+              key: const ValueKey('deleteAccountTypeEmail'),
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
-            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          MergeSemantics(
+            child: Semantics(
+              label: l10n.deleteAccountTypeEmail(_email),
+              child: TextField(
+                key: const ValueKey('deleteAccountConfirm'),
+                controller: _confirm,
+                enabled: !_busy,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  helperText: l10n.deleteAccountTypeHint,
+                  helperMaxLines: 3,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
           ),
           if (_error != null) ...[
             const SizedBox(height: AppSpace.sm),
