@@ -115,10 +115,21 @@ class SosEscapeInstrumentedTest {
 
         val sosBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(sosBtnPattern)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
         assertNotNull("SOS button must be visible on SosActivity", sosBtn)
+        val automation = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val events = CopyOnWriteArrayList<Long>()
+        automation.setOnAccessibilityEventListener { events += android.os.SystemClock.uptimeMillis() }
+        fun p(m: String) = android.util.Log.i("PROBE", m)
+        p("button at ${sosBtn.visibleBounds}")
+        val t0 = android.os.SystemClock.uptimeMillis()
         sosBtn.click()
+        p("clicked after ${android.os.SystemClock.uptimeMillis() - t0} ms")
 
         // Countdown screen must appear (not immediate Alert sent).
         val countingVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(stayCalmText)), 4_000L)
+        val gaps = events.zipWithNext { a, b -> b - a }
+        p("found=$countingVisible after ${android.os.SystemClock.uptimeMillis() - t0} ms, events ${events.size}, longest rest ${gaps.maxOrNull()} ms")
+        automation.clearCache()
+        p("screen: ${texts(automation.rootInActiveWindow)}")
         assertTrue(
             "SOS must enter cancelable countdown before sending (AQ01; currentPkg=${device.currentPackageName})",
             countingVisible,
@@ -270,6 +281,9 @@ class SosEscapeInstrumentedTest {
             app.unregisterActivityLifecycleCallbacks(tracker)
         }
     }
+
+    private fun texts(n: android.view.accessibility.AccessibilityNodeInfo?): List<String> =
+        if (n == null) emptyList() else listOfNotNull(n.text?.toString()) + (0 until n.childCount).flatMap { texts(n.getChild(it)) }
 
     companion object {
         private const val TEST_DEVICE_ID = "test-device-741-aq01"

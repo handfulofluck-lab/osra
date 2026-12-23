@@ -92,5 +92,4 @@ jobs:
           disable-animations: true
           force-avd-creation: false
           emulator-boot-timeout: 300
-          working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.CountdownProbeTest,com.familyshield.agent.escape.SosEscapeInstrumentedTest; R=$?; adb logcat -d -s PROBE; exit $R
+          script: bash probe/run.sh
