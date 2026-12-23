@@ -6993,4 +6993,44 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'تعذّر تحميل إعداد البحث الحالي.';
+
+  @override
+  String get socialPreviewsFamilyTitle => 'فحص معاينات الرسائل الواردة';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'يسري هذا الإعداد على العائلة كلها. اختر أدناه التطبيقات المطلوب فحصها لهذا الطفل. ولا يشمل فحص معاينات الرسائل الرسائل المرسلة، ولا محتوى الصور أو مقاطع الفيديو أو الرسائل الصوتية.';
+
+  @override
+  String get socialAppPreviewLabel => 'معاينات الرسائل الواردة';
+
+  @override
+  String get socialPreviewWhatsappNote => 'يشمل واتساب وواتساب للأعمال.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'يفحص معاينات الرسائل الواردة فقط. ولا يشمل فحص معاينات الرسائل الرسائل المرسلة ولا محتوى الوسائط ولا المعاينات التي يخفيها تطبيق المحادثة.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'الوصول إلى الإشعارات متوقف على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'إصدار تطبيق أسرة للأطفال على هاتف طفلك لا يستطيع فحص معاينات الرسائل. يلزم إصدار أحدث على ذلك الهاتف.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed => 'لم تؤكد بعض الهواتف حالتها بعد.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'يمكن لمدير العائلة فقط تغيير هذا الإعداد.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'تغيّر هذا الإعداد. راجع الاختيار الأحدث، ثم اضغط مرة أخرى لتغييره.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'تغيّر هذا الإعداد، وتعذّر تحميل الاختيار الحالي. أعد المحاولة للتحقق منه قبل إجراء أي تغيير.';
 }

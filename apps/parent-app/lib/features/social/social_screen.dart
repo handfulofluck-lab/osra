@@ -27,6 +27,7 @@ import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
+import 'incoming_previews.dart';
 import 'social_context_thread.dart';
 import 'social_vote_controls.dart';
 
@@ -216,6 +217,12 @@ class _MonitoringTogglesSectionState
   /// by a stale copy when saving a different toggle.
   final Map<String, bool> _edits = <String, bool>{};
   bool _saving = false;
+
+  /// ADR-0076 (#1981): preview switches edited since the last save, and what the parent saw at each switch-on.
+  final Map<String, bool> _previewEdits = <String, bool>{};
+  final Map<String, PreviewVersions> _previewSeen = <String, PreviewVersions>{};
+  PreviewNotice? _previewNotice;
+  bool _previewBusy = false;
   bool _showNewAppsBanner = false;
 
   @override
@@ -256,9 +263,93 @@ class _MonitoringTogglesSectionState
         const RuleSet();
   }
 
+  /// The version a rules save compares against. The server counts "no rules stored yet" as zero.
+  int _rulesVersion(RuleSet ruleSet) => ruleSet.rulesVersion ?? 0;
+
+  void _editPreview(RuleSet ruleSet, FamilyPreviews family, String appKey, bool on) => setState(() {
+        _previewNotice = null;
+        _previewEdits[appKey] = on;
+        if (on) {
+          _previewSeen[appKey] = (rules: _rulesVersion(ruleSet), family: family.version);
+        } else {
+          _previewSeen.remove(appKey);
+        }
+      });
+
+  /// Forget every switch-on that was not saved. Switch-offs and the other edits stay for the next save.
+  void _dropPreviewEnables() {
+    _previewEdits.removeWhere((_, on) => on);
+    _previewSeen.clear();
+  }
+
+  /// Reads both switches again and says whether that worked.
+  Future<bool> _reloadPreviews() async {
+    ref.invalidate(rulesProvider(widget.childId));
+    ref.invalidate(familyPreviewsProvider);
+    try {
+      await Future.wait<Object>([
+        ref.read(rulesProvider(widget.childId).future),
+        ref.read(familyPreviewsProvider.future),
+      ]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// A choice changed elsewhere: drop the switch-ons, load the current state and ask for a new tap. A switch-on is
+  /// never sent again on the parent's behalf.
+  Future<void> _previewsChangedElsewhere() async {
+    _dropPreviewEnables();
+    final loaded = await _reloadPreviews();
+    if (!mounted) return;
+    setState(() => _previewNotice = loaded ? PreviewNotice.changed : PreviewNotice.changedUnconfirmed);
+  }
+
+  Future<void> _retryPreviews() async {
+    setState(() => _previewBusy = true);
+    final loaded = await _reloadPreviews();
+    if (!mounted) return;
+    setState(() {
+      _previewBusy = false;
+      if (loaded && _previewNotice == PreviewNotice.changedUnconfirmed) _previewNotice = PreviewNotice.changed;
+    });
+  }
+
+  /// The owner changes the family switch. It is sent at once, with the version on screen, and never retried.
+  Future<void> _setFamilyPreviews(bool enabled, FamilyPreviews seen) async {
+    final l10n = context.l10n;
+    setState(() {
+      _previewBusy = true;
+      _previewNotice = null;
+    });
+    try {
+      await ref.read(apiClientProvider).raw.patch('/v1/family/incoming-previews', data: {
+        'incomingPreviewsEnabled': enabled,
+        'incomingPreviewsVersion': seen.version,
+      });
+      // The family version moved, so a switch-on made before this change needs a new tap.
+      _dropPreviewEnables();
+      await _reloadPreviews();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        await _previewsChangedElsewhere();
+      } else {
+        // The change may still have reached the server, so show what it holds now.
+        await _reloadPreviews();
+        if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.saveFailed));
+      }
+    } finally {
+      if (mounted) setState(() => _previewBusy = false);
+    }
+  }
+
   Future<void> _save() async {
     final l10n = context.l10n;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _previewNotice = null;
+    });
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
         // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
@@ -281,6 +372,21 @@ class _MonitoringTogglesSectionState
         if (latestRuleSet.rulesVersion != null) {
           body['expectedRulesVersion'] = latestRuleSet.rulesVersion;
         }
+        final turnsPreviewOn = _previewSeen.isNotEmpty;
+        if (_previewEdits.isNotEmpty) {
+          // Only the edited apps travel; the server keeps the rest.
+          body['incomingPreviews'] = Map<String, bool>.of(_previewEdits);
+          body['expectedRulesVersion'] = _rulesVersion(latestRuleSet);
+        }
+        if (turnsPreviewOn) {
+          final seen = _previewSeen.values.toSet();
+          // Every switch-on must still match the rules the parent was looking at, not only the newest read.
+          if (seen.length != 1 || seen.first.rules != _rulesVersion(latestRuleSet)) {
+            await _previewsChangedElsewhere();
+            return;
+          }
+          body['expectedIncomingPreviewsVersion'] = seen.first.family;
+        }
         try {
           await ref
               .read(apiClientProvider)
@@ -288,6 +394,10 @@ class _MonitoringTogglesSectionState
               .put('/v1/rules/${widget.childId}', data: body);
           break;
         } on DioException catch (e) {
+          if (e.response?.statusCode == 409 && turnsPreviewOn) {
+            await _previewsChangedElsewhere();
+            return;
+          }
           if (e.response?.statusCode == 409 && attempt == 0) {
             continue;
           }
@@ -295,7 +405,14 @@ class _MonitoringTogglesSectionState
         }
       }
       _edits.clear();
+      final savedPreviews = _previewEdits.isNotEmpty;
+      _previewEdits.clear();
+      _previewSeen.clear();
       ref.invalidate(rulesProvider(widget.childId));
+      if (savedPreviews) {
+        // Keep the switches locked until the new version is here, or the next switch-on would name the old one.
+        await ref.read(rulesProvider(widget.childId).future).then<void>((_) {}, onError: (_) {});
+      }
       // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
       ref.invalidate(familyProvider);
       if (mounted) {
@@ -454,6 +571,31 @@ class _MonitoringTogglesSectionState
               ? state
               : worst,
         );
+    // ADR-0076 (#1981): the family switch shows for a child with a Play phone, and for any Android child while it
+    // is on, so the owner can always turn it off. The per-app switches need a Play phone.
+    final previews = ref.watch(incomingPreviewsVisibleProvider)
+        ? ref.watch(familyPreviewsProvider)
+        : null;
+    final playPhones = devices.where(isPlayPhone).toList();
+    final showFamilyPreviews = previews != null &&
+        (playPhones.isNotEmpty || previews.valueOrNull?.enabled == true);
+    final previewsNow = previews == null || previews.isLoading || previews.hasError
+        ? null
+        : previews.valueOrNull;
+    final previewsOn = previewsNow != null && previewsNow.enabled;
+    List<Widget> previewSwitch(SocialAppInfo app) => [
+          if (showFamilyPreviews && playPhones.isNotEmpty)
+            IncomingPreviewAppSwitch(
+              appKey: app.appKey,
+              appLabel: app.label,
+              // While the family switch is off nothing is checked, so no app may read as on.
+              value: previewsOn &&
+                  (_previewEdits[app.appKey] ?? ruleSet.incomingPreviews[app.appKey] ?? false),
+              onChanged: previewsOn && !_saving && !_previewBusy
+                  ? (v) => _editPreview(ruleSet, previewsNow, app.appKey, v)
+                  : null,
+            ),
+        ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -475,10 +617,22 @@ class _MonitoringTogglesSectionState
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          for (final app in present)
+          if (showFamilyPreviews)
+            IncomingPreviewsFamilyCard(
+              family: previews,
+              isOwner: family == null ? null : family.parent.role == 'owner',
+              busy: _saving || _previewBusy,
+              notice: _previewNotice,
+              phones: playPhones,
+              onChanged: _setFamilyPreviews,
+              onRetry: _retryPreviews,
+            ),
+          for (final app in present) ...[
             uxP17
                 ? _appTile(ruleSet, app, installed[app.appKey], scanState: scanState)
                 : _legacyAppTile(ruleSet, app, installed[app.appKey]),
+            ...previewSwitch(app),
+          ],
           if (absent.isNotEmpty)
             ExpansionTile(
               key: const ValueKey('socialNotInstalledGroup'),
@@ -489,10 +643,12 @@ class _MonitoringTogglesSectionState
                       : child?.displayName ?? l10n.unknown,
                   absent.length)),
               children: [
-                for (final app in absent)
+                for (final app in absent) ...[
                   uxP17
                       ? _appTile(ruleSet, app, null, scanState: scanState)
                       : _legacyAppTile(ruleSet, app, null),
+                  ...previewSwitch(app),
+                ],
               ],
             ),
           const Divider(height: AppSpace.lg),

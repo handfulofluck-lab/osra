@@ -1862,5 +1862,16 @@
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
-  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "socialPreviewsFamilyTitle": "Gelen mesaj önizlemelerini kontrol et",
+  "socialPreviewsFamilyDesc": "Bu ayar tüm aile için geçerlidir. Bu çocuk için hangi uygulamaların kontrol edileceğini aşağıdan seçin. Mesaj önizleme kontrolü, gönderilen mesajları ya da fotoğrafların, videoların veya sesli notların içeriğini kontrol etmez.",
+  "socialAppPreviewLabel": "Gelen mesaj önizlemeleri",
+  "socialPreviewWhatsappNote": "WhatsApp ve WhatsApp Business’ı kapsar.",
+  "socialPreviewActiveNote": "Yalnızca gelen mesaj önizlemelerini kontrol eder. Mesaj önizleme kontrolü; gönderilen mesajları, medya içeriğini ve sohbet uygulamasının gizlediği önizlemeleri kapsamaz.",
+  "socialPreviewMissingPermission": "Çocuğunuzun telefonunda bildirim erişimi kapalı. İzin vermek için o telefonda OSRA Kids’i açın.",
+  "socialPreviewNeedsStoreUpdate": "Çocuğunuzun telefonundaki OSRA Kids sürümü mesaj önizlemelerini kontrol edemiyor. O telefonda daha yeni bir sürüm gerekiyor.",
+  "socialMixedPhonesNotConfirmed": "Bazı telefonlar durumunu henüz doğrulamadı.",
+  "socialPreviewsOwnerOnlyNote": "Bu ayarı yalnızca aile sahibi değiştirebilir.",
+  "socialPreviewsMasterConflict": "Bu ayar değişti. En son seçimi inceleyin ve değiştirmek için yeniden dokunun.",
+  "socialPreviewsConflictUnconfirmed": "Bu ayar değişti ve geçerli seçim yüklenemedi. Değişiklik yapmadan önce kontrol etmek için tekrar deneyin."
 }

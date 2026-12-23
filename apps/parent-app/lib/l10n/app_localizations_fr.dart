@@ -6771,4 +6771,47 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Impossible de charger le réglage de recherche actuel.';
+
+  @override
+  String get socialPreviewsFamilyTitle =>
+      'Vérifier les aperçus des messages entrants';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant. La vérification des aperçus de messages ne vérifie pas les messages envoyés, ni le contenu des photos, vidéos ou messages vocaux.';
+
+  @override
+  String get socialAppPreviewLabel => 'Aperçus des messages entrants';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'Couvre WhatsApp et WhatsApp Business.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'Vérifie uniquement les aperçus des messages entrants. La vérification des aperçus de messages exclut les messages envoyés, le contenu multimédia et les aperçus masqués par l’application de discussion.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'L’accès aux notifications est désactivé sur le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'La version d’OSRA Kids installée sur le téléphone de votre enfant ne permet pas de vérifier les aperçus de messages. Une version plus récente est nécessaire sur ce téléphone.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'Tous les téléphones n’ont pas encore confirmé leur statut.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'Seul le propriétaire de la famille peut modifier ce réglage.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'Ce réglage a été modifié. Vérifiez le dernier choix affiché et touchez à nouveau pour le modifier.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'Ce réglage a été modifié et le choix actuel n’a pas pu être chargé. Réessayez pour le vérifier avant toute modification.';
 }

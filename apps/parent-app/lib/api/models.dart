@@ -951,6 +951,10 @@ class RuleSet {
   final List<AppRule> appRules;
   final List<Routine> routines;
   final Map<String, bool> socialMonitoring;
+
+  /// ADR-0076 (#1981): the child's incoming-preview switches. Only a literal `true` is on; absent is off. Not in
+  /// [toJson], so a save from another screen never carries a copy of it and the server keeps the stored one.
+  final Map<String, bool> incomingPreviews;
   final List<String> contactAllowlist;
   final List<String> alwaysAllowedApps;
 
@@ -969,6 +973,7 @@ class RuleSet {
     this.appRules = const [],
     this.routines = const [],
     this.socialMonitoring = const {},
+    this.incomingPreviews = const {},
     this.contactAllowlist = const [],
     this.alwaysAllowedApps = const [],
     this.appGroupRules = const [],
@@ -1003,6 +1008,11 @@ class RuleSet {
       // NOTE: apps absent from the map default to ON in the UI (spec #2).
       socialMonitoring: {
         for (final e in social.entries) e.key: e.value == true
+      },
+      incomingPreviews: {
+        if (root['incomingPreviews'] is Map)
+          for (final e in (root['incomingPreviews'] as Map).entries)
+            if (e.key is String) e.key as String: e.value == true
       },
       contactAllowlist: _strList(root['contactAllowlist']),
       alwaysAllowedApps: _strList(root['alwaysAllowedApps']),
@@ -1075,11 +1085,30 @@ class RuleSet {
         appRules: appRules ?? this.appRules,
         routines: routines ?? this.routines,
         socialMonitoring: socialMonitoring ?? this.socialMonitoring,
+        incomingPreviews: incomingPreviews,
         contactAllowlist: contactAllowlist ?? this.contactAllowlist,
         alwaysAllowedApps: alwaysAllowedApps ?? this.alwaysAllowedApps,
         appGroupRules: appGroupRules ?? this.appGroupRules,
         updatedAt: updatedAt,
       );
+}
+
+/// ADR-0076 (#1981): the family switch for incoming message previews and its version.
+@immutable
+class FamilyPreviews {
+  final bool enabled;
+  final int version;
+
+  const FamilyPreviews({this.enabled = false, this.version = 0});
+
+  /// Throws on a version that is not a whole number, so a change is never sent against a guessed version.
+  factory FamilyPreviews.fromJson(Map<String, dynamic> json) {
+    final version = json['incomingPreviewsVersion'];
+    if (version is! int || version < 0) {
+      throw const FormatException('incomingPreviewsVersion');
+    }
+    return FamilyPreviews(enabled: json['incomingPreviewsEnabled'] == true, version: version);
+  }
 }
 
 /// ADR-0037 PR B3: a rule on one iPhone app group. `block` is the only action (limits are PR C).
