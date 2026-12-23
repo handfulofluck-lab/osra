@@ -1,9 +1,6 @@
-// Frames for the UI/UX Bureau: osra#2016, notifications off. Not part of CI: run with
-//   flutter test tool/frames/notifications_off_frames_test.dart
-// Writes PNGs to build/frames-notifications/. 320 px wide, 200 % text, the whole page in one tall picture.
-import 'dart:io';
-import 'dart:ui' as ui;
-
+// osra#2016, notifications off: the three pages a parent sees, at 320 px with 200 % text, in English and Arabic.
+// Every run checks that nothing overflows. To save the pictures for the UI/UX Bureau, set a folder:
+//   OSRA_FRAME_DIR=build/frames-notifications flutter test test/notifications_off_frames_test.dart
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
@@ -13,15 +10,14 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../test/fake_api_client.dart';
-import '../../test/frame_capture.dart';
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +86,6 @@ void main() {
         tester.view.devicePixelRatio = 2;
         tester.view.physicalSize = Size(640, height * 2);
         addTearDown(tester.view.reset);
-        final key = GlobalKey();
         await tester.pumpWidget(ProviderScope(
           overrides: [apiClientProvider.overrideWithValue(api())],
           child: MaterialApp.router(
@@ -101,7 +96,7 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
-              child: RepaintBoundary(key: key, child: child!),
+              child: RepaintBoundary(key: const ValueKey('frameRoot'), child: child!),
             ),
             routerConfig: GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => page())]),
           ),
@@ -110,14 +105,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(tester.takeException(), isNull);
-        await tester.runAsync(() async {
-          final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          final image = await boundary.toImage(pixelRatio: 2);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final out = File('build/frames-notifications/${locale.languageCode}-$name.png');
-          out.parent.createSync(recursive: true);
-          out.writeAsBytesSync(bytes!.buffer.asUint8List());
-        });
+        await maybeCaptureFrame(tester, '${locale.languageCode}-$name.png');
         await tester.pumpWidget(const SizedBox());
       });
     }
