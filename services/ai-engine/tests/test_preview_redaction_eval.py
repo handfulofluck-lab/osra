@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.preview_redaction import pack
+from eval.preview_redaction import check_log, pack
 from eval.preview_redaction import run as ev
 from own_model_service import LABELS, SWAP_PREP_V11_CONFIG_PATH, SWAP_PREP_V11_CONFIG_SHA256, LoadedModel, OwnModelRegistry, detect_language, load_serving_config
 
@@ -33,16 +33,29 @@ def phone_rules(text):
     return re.sub(r"\d{4,}", "[num]", text)
 
 
-def test_fixtures_are_pinned_paired_and_redacted_by_the_phone_rules(tmp_path):
-    rows = ev.load_fixtures()
-    assert len(rows) == 22 and len({r["id"] for r in rows}) == 22
+def preview_rules(text):
+    # TextRedaction.redactPreview for these fixtures: their dates are all real ones with nothing numeric beside them.
+    return phone_rules(re.sub(r"(?<!\d)(?:\d{1,2}([/.-])\d{1,2}\1\d{4}|\d{4}([/.-])\d{1,2}\2\d{1,2})(?!\d)", "[date]", text))
+
+
+@pytest.mark.parametrize("name", sorted(ev.SETS))
+def test_fixtures_are_pinned_paired_and_redacted_by_the_phone_rules(tmp_path, name):
+    rows = ev.load_fixtures(name)
+    file, _digest, pairs = ev.SETS[name]
+    assert len(rows) == pairs and len({r["id"] for r in rows}) == pairs
     for r in rows:
-        assert r["redacted"] == phone_rules(r["original"]), r["id"]
+        assert r["redacted"] == preview_rules(r["original"]), r["id"]
         assert detect_language(r["original"]) == detect_language(r["redacted"]) == r["lang"], r["id"]
-    changed = tmp_path / "f.json"
-    changed.write_bytes(ev.FIXTURES.read_bytes().replace(b"E1-en", b"E1-xx"))
+    source = Path(ev.__file__).with_name(file).read_bytes()
+    (tmp_path / file).write_bytes(source.replace(b"1-en", b"1-xx", 1))
     with pytest.raises(SystemExit, match="digest"):
-        ev.load_fixtures(changed)
+        ev.load_fixtures(name, tmp_path)
+
+
+def test_the_date_set_covers_dates_only_and_both_labels():
+    rows = ev.load_fixtures("dates")
+    assert all(r["redacted"].count("[date]") == 1 and not re.search(r"\d", r["redacted"]) for r in rows)
+    assert {(r["lang"], r["label"]) for r in rows} == {(x, y) for x in ("en", "ar") for y in ("grooming", "safe")}
 
 
 def test_a_run_without_a_verdict_is_never_a_quiet_pass():
@@ -256,15 +269,17 @@ def test_the_size_limit_covers_the_setup_step_and_the_json_around_it():
 
 
 @pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
-def test_the_whole_command_runs_setup_first_and_stops_when_it_fails():
+@pytest.mark.parametrize("name", sorted(ev.SETS))
+def test_the_whole_command_runs_setup_first_and_stops_when_it_fails(name):
     # Run for real as the task would: setup, then the runner unpacked elsewhere with the engine code from the working
     # folder. It stops at the missing settings, before any model is touched.
     def run(setup):
-        _sh, flags, script = json.loads(pack.overrides("engine", IMAGE, setup))["containerOverrides"][0]["command"]
+        # The image's own entry point is `sh -c`, and the platform appends the command to it.
+        command = json.loads(pack.overrides("engine", IMAGE, setup, name))["containerOverrides"][0]["command"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("OSRA_")}
         env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
         return subprocess.run(
-            [shutil.which("sh"), flags, script], cwd=Path(__file__).parents[1], env=env, capture_output=True, text=True, timeout=120
+            [shutil.which("sh"), "-c", *command], cwd=Path(__file__).parents[1], env=env, capture_output=True, text=True, timeout=120
         )
 
     done = run("echo 'setup ran'")
@@ -272,3 +287,16 @@ def test_the_whole_command_runs_setup_first_and_stops_when_it_fails():
     assert "OSRA_OWN_MODEL_SERVING_CONFIG is not set" in done.stderr
     failed = run("echo 'setup ran'\nfalse")
     assert failed.returncode == 1 and "is not set" not in failed.stderr
+
+
+def test_a_log_counts_only_with_every_row_and_one_summary(engine, capsys):
+    assert engine(IMAGE, IMAGE) == 0
+    log = "".join(f"2027-01-15T10:00:00Z {line}\n" for line in capsys.readouterr().out.splitlines())
+    assert check_log.check(log, "pairs")["pairs"] == 22
+    lines = log.splitlines()
+    # The first start of 23 Dec: an empty log and exit code 0.
+    for broken, why in (("", "0 summary"), ("\n".join(lines[:-1]), "0 summary"), (log + lines[-1], "2 summary"), ("\n".join(lines[1:]), "21 rows")):
+        with pytest.raises(SystemExit, match=why):
+            check_log.check(broken, "pairs")
+    with pytest.raises(SystemExit, match="another set"):
+        check_log.check(log, "dates")

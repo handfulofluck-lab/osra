@@ -55,6 +55,68 @@ class TextRedactionTest {
         assertTrue(once.contains("[num]"))
     }
 
+    /** Western and Arabic digits must give the same result. */
+    private fun assertPreview(expected: String, text: String) {
+        assertEquals(expected, TextRedaction.redactPreview(text))
+        val arabic = text.map { if (it in '0'..'9') '\u0660' + (it - '0') else it }.joinToString("")
+        val arabicExpected = expected.map { if (it in '0'..'9') '\u0660' + (it - '0') else it }.joinToString("")
+        assertEquals(arabicExpected, TextRedaction.redactPreview(arabic))
+    }
+
+    @Test
+    fun `preview - a clear date becomes the word date, day first and year first`() {
+        for (date in listOf("15/01/2027", "2027-01-15", "1/2/2027", "15.01.2027", "15-01-2027", "2027/01/15", "01/15/2027", "29/02/2028")) {
+            assertPreview("meet me on [date], alone", "meet me on $date, alone")
+            assertPreview("يوم [date] ورا المدرسة", "يوم $date ورا المدرسة")
+        }
+        assertPreview("[date].", "15.01.2027.")
+        assertPreview("from [date] to [date]", "from 15/01/2027 to 2027-01-16")
+    }
+
+    @Test
+    fun `preview - a birth date leaves only the word date`() {
+        assertPreview("I was born on [date]", "I was born on 03/09/2013")
+        assertPreview("مواليد [date]", "مواليد 2013-09-03")
+    }
+
+    @Test
+    fun `preview - a phone number written like a date is still removed`() {
+        for (number in listOf("050-15-01-2027", "+15-01-2027", "15-01-2027-44", "050 15-01-2027", "15.01.2027 055", "55-01-2027", "15-13-2027", "15.01-2027", "31-02-2027")) {
+            assertPreview("call [phone]", "call $number")
+        }
+        assertPreview("[date] or [phone]", "15/01/2027 or 0555010043")
+        assertPreview("15/01/[phone]", "15/01/2027 050 12")
+    }
+
+    @Test
+    fun `preview - codes of 6 or 8 digits and everything else are removed as before`() {
+        assertPreview("code [num]", "code 739204")
+        assertPreview("code [phone]", "code 15012027")
+        assertPreview("see you in [num]", "see you in 2027")
+        assertPreview("99/99/[num]", "99/99/2027")
+        assertPreview("15/01/[num]", "15/01/1850")
+        assertEquals("[email] / [phone] / [num]", TextRedaction.redactPreview("a@b.co / +971 50 123 4567 / 98765"))
+    }
+
+    @Test
+    fun `preview - no digit leaves that the older rule removes, and a second pass changes nothing`() {
+        val random = java.util.Random(1981)
+        val parts = listOf("15", "1", "2027", "1999", "050", "31", "7", "/", "/", "-", "-", ".", " ", "+", "(", ")", "at", "1234567")
+        repeat(20_000) {
+            val text = (0..random.nextInt(9)).joinToString("") { parts[random.nextInt(parts.size)] }
+            val now = TextRedaction.redactPreview(text)
+            val left = now.filter(Char::isDigit)
+            val older = TextRedaction.redact(text).filter(Char::isDigit).iterator()
+            assertTrue("$text -> $now", left.all { digit -> older.asSequence().any { it == digit } })
+            assertEquals(now, TextRedaction.redactPreview(now))
+        }
+    }
+
+    @Test
+    fun `the rule for every other source has no word for a date`() {
+        assertEquals("on [phone] or 15/01/[num]", TextRedaction.redact("on 2027-01-15 or 15/01/2027"))
+    }
+
     @Test
     fun `plain chat text is untouched`() {
         val chat = "hey, are you coming to the game tonight?"

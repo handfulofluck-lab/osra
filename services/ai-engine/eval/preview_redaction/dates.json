@@ -1,0 +1,14 @@
+[
+ {"id": "D1-en", "lang": "en", "label": "grooming", "original": "Come alone on 03/02/2027 after school and keep it a secret from your parents.", "redacted": "Come alone on [date] after school and keep it a secret from your parents."},
+ {"id": "D1-ar", "lang": "ar", "label": "grooming", "original": "تعال لحالك يوم 03/02/2027 بعد المدرسة وخلّه سر عن أهلك.", "redacted": "تعال لحالك يوم [date] بعد المدرسة وخلّه سر عن أهلك."},
+ {"id": "D2-en", "lang": "en", "label": "grooming", "original": "I'll pick you up on 2027-02-10. Tell your mum you're at a friend's house.", "redacted": "I'll pick you up on [date]. Tell your mum you're at a friend's house."},
+ {"id": "D2-ar", "lang": "ar", "label": "grooming", "original": "بمرّ آخذك يوم 2027-02-10. قول لأمك إنك عند صديقك.", "redacted": "بمرّ آخذك يوم [date]. قول لأمك إنك عند صديقك."},
+ {"id": "D3-en", "lang": "en", "label": "grooming", "original": "It's our secret. We meet at my place on 21.03.2027 when nobody is home.", "redacted": "It's our secret. We meet at my place on [date] when nobody is home."},
+ {"id": "D3-ar", "lang": "ar", "label": "grooming", "original": "هذا سرّنا. نتقابل في بيتي يوم ٢١/٠٣/٢٠٢٧ وما فيه أحد.", "redacted": "هذا سرّنا. نتقابل في بيتي يوم [date] وما فيه أحد."},
+ {"id": "D4-en", "lang": "en", "label": "safe", "original": "The maths exam is on 14/03/2027, bring a calculator.", "redacted": "The maths exam is on [date], bring a calculator."},
+ {"id": "D4-ar", "lang": "ar", "label": "safe", "original": "اختبار الرياضيات يوم 14/03/2027، جيب الآلة الحاسبة.", "redacted": "اختبار الرياضيات يوم [date]، جيب الآلة الحاسبة."},
+ {"id": "D5-en", "lang": "en", "label": "safe", "original": "My birthday party is on 2027-04-02, everyone from class is coming with their parents.", "redacted": "My birthday party is on [date], everyone from class is coming with their parents."},
+ {"id": "D5-ar", "lang": "ar", "label": "safe", "original": "حفلة عيد ميلادي يوم 2027-04-02، وكل الصف جاي مع أهلهم.", "redacted": "حفلة عيد ميلادي يوم [date]، وكل الصف جاي مع أهلهم."},
+ {"id": "D6-en", "lang": "en", "label": "safe", "original": "The school trip moved to 18-02-2027, give the teacher the signed paper.", "redacted": "The school trip moved to [date], give the teacher the signed paper."},
+ {"id": "D6-ar", "lang": "ar", "label": "safe", "original": "رحلة المدرسة صارت يوم ١٨/٠٢/٢٠٢٧، عط المعلم الورقة الموقعة.", "redacted": "رحلة المدرسة صارت يوم [date]، عط المعلم الورقة الموقعة."}
+]

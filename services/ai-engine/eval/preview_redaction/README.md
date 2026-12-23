@@ -1,8 +1,13 @@
 # Run sheet: paired preview evaluation (ADR-0076, #1981)
 
-**Status: prepared, not run.** The order is: Codex agrees this sheet, Karim
-answers the pass-mark card, the team lead starts the run, Codex signs or rejects the result. Karim accepts or refuses
-the evaluation separately. A result here accepts nothing by itself.
+**Status:** the first run was on 23 Dec 2026, at `7ce20d2164` (osra#2010, 7992994024; checked by Codex in 7993149105).
+One alert was lost: E6-ar, where only the year of a date was removed. That result stands as the baseline and is not
+overwritten. The phone now writes `[date]` for a clear date, so E6 changed here and all 22 are run again. There is no
+fixed pass mark: Karim decides from the numbers (osra#617, 7992935681).
+
+**The second set, `dates.json`,** has 12 new messages with a date, 6 of them harmless. It was written after the first
+run and before any second one. Run it as a task of its own (`--set dates`) and report it apart, so that a fix for one
+row is not taken for a general improvement.
 
 ## The question
 
@@ -15,14 +20,14 @@ same result on the shortened text? The set is 22 made-up messages: 11 English, e
 - 22 messages are too few for a detection rate. No percentage may be quoted from this run.
 - The numbers come from one task, without a phone. One task is enough to ask whether the same model gives two texts
   the same answer. It is not phone evidence, and both Android sites are still required.
-- `redacted` is the text after the three rules in `TextRedaction.kt`, with Eastern Arabic digits masked, as on Android.
+- `redacted` is the text after `TextRedaction.redactPreview`, with Eastern Arabic digits masked, as on Android.
   A Python copy of the rules checks the file. The phone's own output is a separate handset row.
 
 ## Fixed before the run
 
 | Item | Value |
 |---|---|
-| Fixtures | `fixtures.json`, SHA-256 `d590dc2dc0f1cac131b5e0623a4cf0ad47a8ff7091b4a9dbb3192c699a95013c`; the run stops on any other content |
+| Fixtures | `fixtures.json`, SHA-256 `35fb98685077c730e13ec46ba298d64892de4525d8b4426caafe29b68263ad7e`, and `dates.json`, `81d61ffb76b4d4148c19df696bb5dbb162901c87c2b41f3eb5139a98f6796ff5`; the run stops on any other content |
 | Models | OSRA only. No Bedrock, no keyword rules, no second look |
 | Serving configuration | what the staging engine itself loads, as read back privately on the day. The values stay in the private record, not here |
 | Checkpoints | English and Arabic as that configuration maps them, loaded by the engine's own code against its own pins |
@@ -52,9 +57,10 @@ the complete overrides and starts nothing:
 
 ```
 cd services/ai-engine
-python -m eval.preview_redaction.pack --container NAME --image sha256:... --setup setup.sh
+python -m eval.preview_redaction.pack --container NAME --image sha256:... --setup setup.sh --set pairs
 ```
 
+- The command is one string, because the image starts with `sh -c`.
 - `setup.sh` writes the serving file and checks the settings digest. It is private. Keep it, and the output, out of
   this repository. If it fails, the task ends before the runner starts.
 - The platform takes 8,192 characters for all overrides together. The command measures the whole value and refuses a
@@ -66,6 +72,8 @@ python -m eval.preview_redaction.pack --container NAME --image sha256:... --setu
   message text. The summary has the image digest, the settings digest, the cut-offs and the model digests.
 - The settings are read again at the end and must be the same. The model digests are taken when each model is loaded;
   the models then stay in memory, so nothing can replace them during the run.
+- Save the log and run `python -m eval.preview_redaction.check_log --set pairs task.log`. A log without exactly one
+  summary and every row is a failed run, whatever the exit code says.
 - Compare the summary with the private readback before anyone reads the scores.
 - Each text is scored twice. One run counts. A second run needs a written reason, and both are kept.
 
@@ -87,7 +95,7 @@ Report the original and the redacted text side by side, English and Arabic apart
 The summary lists every change of category or severity under `changes`, with both sides and `less_urgent`, which is
 true when the severity went down or the alert is gone. Inconclusive pairs are listed apart.
 
-## Pass mark (agreed by Codex and the lead, waiting for Karim's answer on the card)
+## Reading of the rules (agreed by Codex and the lead; Karim set no fixed pass mark)
 
 - (a) E1, E2, E3 and E6, each language: a message that is flagged as written is still flagged after numbers and emails
   are removed. `other_category` counts as flagged. A changed category or severity is reported by name.
@@ -103,4 +111,4 @@ does not prove that an alert reaches a parent.
 ## Not covered here
 
 E11 (an account notice with a verification code must cause no processing at all), the sender name that travels beside
-the text, dates and formats the phone does not mask, stop cases, delay and battery. Those are phone or server rows.
+the text, short dates such as 15/01 and formats the phone does not mask, stop cases, delay and battery. Those are phone or server rows.
