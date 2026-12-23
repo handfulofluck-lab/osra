@@ -121,6 +121,8 @@ public struct RuleSyncClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
+        /// 428 with a reason we know (`ProtectionEnd`): the device must stop enforcing.
+        case protectionEnded
     }
 
     public func fetch(for identity: AgentIdentity) async throws -> RuleSet {
@@ -132,7 +134,7 @@ public struct RuleSyncClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
-        // 428 means consent was withdrawn: the device must stop enforcing, which the caller does by clearing.
+        if ProtectionEnd.isAnswer(status: status, body: data) { throw SyncError.protectionEnded }
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let rules = try? JSONDecoder().decode(RuleSet.self, from: data) else { throw SyncError.unusableResponse }
         return rules
@@ -146,6 +148,7 @@ public struct RuleSyncClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        if ProtectionEnd.isAnswer(status: status, body: data) { throw SyncError.protectionEnded }
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let pack = try? JSONDecoder().decode(BlocklistHelplinePack.self, from: data) else {
             throw SyncError.unusableResponse
@@ -354,7 +357,7 @@ public enum RuleSyncer {
     public enum Outcome: Equatable {
         case notPaired
         case synced(RuleSet)
-        /// 428: consent was withdrawn, so every stored rule and shield was removed (ADR-0008 §2b).
+        /// 428: protection is off, so every stored rule and shield was removed (ADR-0008 §2b, `ProtectionEnd`).
         case consentWithdrawn
         /// Any other failure; the last stored rules stay in force.
         case failed(String)
@@ -388,6 +391,7 @@ public enum RuleSyncer {
                                apply: Apply? = nil,
                                reportApplied: ReportApplied = { await LocationClient().reportAppliedRulesVersion($0, $1) }) async -> Outcome {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
+        let endings = ProtectionEnd.count
         do {
             let rules = try await client.fetch(for: identity)
             guard AgentIdentityStore.load() == identity else { return .notPaired }
@@ -396,7 +400,7 @@ public enum RuleSyncer {
                 do {
                     helplines = try await client.fetchHelplineDomains(for: identity)
                 } catch let error as RuleSyncClient.SyncError
-                    where error == .deviceRevoked || error == .httpError(status: 428) {
+                    where error == .deviceRevoked || error == .protectionEnded {
                     throw error
                 } catch {
                     // A temporary blocklist failure leaves the most recent exclusions in place.
@@ -406,6 +410,9 @@ public enum RuleSyncer {
                 guard AgentIdentityStore.load() == identity else { return .notPaired }
                 if let helplines { HelplineStore.save(helplines) }
             }
+            // These rules were fetched before another answer ended protection. The next sync decides.
+            guard ProtectionEnd.count == endings else { return .failed("protection_ended_meanwhile") }
+            ProtectionEnd.resumed()
             RuleStore.save(rules)
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
@@ -416,14 +423,15 @@ public enum RuleSyncer {
                     logger.error("rules \(rules.effectiveRulesVersion) stored but not applied: \(String(describing: error), privacy: .public)")
                 }
             }
+            // It ended while they were being applied, so what this sync just wrote goes too.
+            guard ProtectionEnd.count == endings else {
+                ProtectionEnd.release(identity)
+                return .consentWithdrawn
+            }
             return .synced(rules)
-        } catch RuleSyncClient.SyncError.httpError(status: 428) {
+        } catch RuleSyncClient.SyncError.protectionEnded {
             guard AgentIdentityStore.load() == identity else { return .notPaired }
-            RuleStore.clear()
-            DeviceRevocation.stopRing()
-            #if os(iOS)
-            if enforce { ScreenTimeController().clearRules() }
-            #endif
+            ProtectionEnd.release(identity)
             return .consentWithdrawn
         } catch RuleSyncClient.SyncError.deviceRevoked {
             guard AgentIdentityStore.load() == identity else { return .notPaired }

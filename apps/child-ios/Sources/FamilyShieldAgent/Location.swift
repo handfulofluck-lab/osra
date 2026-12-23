@@ -174,6 +174,7 @@ public struct LocationClient {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             // #690: a removed phone stops being paired here too; the 401 still answers the caller as before.
             DeviceRevocation.handle(status: status, body: data)
+            ProtectionEnd.handle(status: status, body: data, for: identity)
             return status
         } catch {
             Self.logger.error("location request failed: \(error.localizedDescription, privacy: .public)")

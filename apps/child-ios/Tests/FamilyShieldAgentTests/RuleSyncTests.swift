@@ -388,7 +388,7 @@ final class RuleSyncTests: XCTestCase {
         pair()
         HelplineStore.save(["previous.example"])
         StubProtocol.responder = { request in
-            if request.url?.path == "/v1/blocklists" { return (428, Data()) }
+            if request.url?.path == "/v1/blocklists" { return (428, Data(#"{"error":"parental_consent_required"}"#.utf8)) }
             return (200, Data(self.rulesJSON.utf8))
         }
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false, apply: { _ in

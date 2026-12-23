@@ -72,6 +72,14 @@ public enum CommandAction: Equatable {
     /// Not something this agent can do; acked `failed` with the reason.
     case unsupported
 
+    /// Refused while protection is off. What lets go of the phone always runs.
+    var needsProtection: Bool {
+        switch self {
+        case .shield, .ring, .locateNow, .bonusTime: return true
+        case .syncRules, .consentRevoked, .stopRing, .unshield, .unsupported: return false
+        }
+    }
+
     public static func forType(_ type: String) -> CommandAction {
         switch type {
         case "rules_updated", "consent_granted": return .syncRules
@@ -116,6 +124,8 @@ public struct CommandClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
+        /// 428 with a reason we know (`ProtectionEnd`).
+        case protectionEnded
     }
 
     /// Claims the pending commands by default (`ack=1`: they come back until acked, as Android's
@@ -136,6 +146,7 @@ public struct CommandClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
+        if ProtectionEnd.isAnswer(status: status, body: data) { throw CommandError.protectionEnded }
         guard status == 200 else { throw CommandError.httpError(status: status) }
         guard let commands = try? JSONDecoder().decode([DeviceCommand].self, from: data) else {
             throw CommandError.unusableResponse
@@ -253,8 +264,9 @@ public enum CommandDrainer {
             DeviceRevocation.unpair()
             result.deviceRevoked = true
             return result
-        } catch CommandClient.CommandError.httpError(status: 428) {
-            // ADR-0008 §2b: monitoring is paused. The rules endpoint answers 428 too, which clears them.
+        } catch CommandClient.CommandError.protectionEnded {
+            // ADR-0008 §2b. This answer is enough: the phone is let go even if the rule sync below fails.
+            ProtectionEnd.release(identity)
             result.consentWithdrawn = true
             await ring.stopForConsentWithdrawal()
             _ = await sync()
@@ -266,8 +278,17 @@ public enum CommandDrainer {
         var firstSync: RuleSyncer.Outcome?
         var located = false
         var locateAck: LocateAck?
+        // The server answers again after an end: the rules come first, and only they switch protection on.
+        if ProtectionEnd.isOff(identity) { firstSync = await sync() }
         for command in commands {
-            switch CommandAction.forType(command.type) {
+            let action = CommandAction.forType(command.type)
+            if ProtectionEnd.isOff(identity), action.needsProtection {
+                try? await client.ack(identity, commandId: command.id, ok: false,
+                                      detail: ["reason": "protection_ended"])
+                result.refused.append(command.type)
+                continue
+            }
+            switch action {
             case .syncRules:
                 // Several rules_updated in one drain cost one fetch.
                 let outcome: RuleSyncer.Outcome

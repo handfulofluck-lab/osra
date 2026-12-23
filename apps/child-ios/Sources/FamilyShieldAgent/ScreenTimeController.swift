@@ -63,6 +63,8 @@ public final class ScreenTimeController {
     public func applyGroups(_ groups: AppGroupList<FamilyActivitySelection>,
                             serverBlocked: Set<String> = RuleStore.blockedGroupIds()) {
         guard ensureAuthorized(#function) else { return }
+        // The groups screen can be opened while protection is off; its choice is saved and applies when it is on again.
+        if let identity = AgentIdentityStore.load(), ProtectionEnd.isOff(identity) { return }
         let store = ManagedSettingsStore(named: Self.groupsStoreName)
         let selections = groups.blockedSelections(alsoBlocked: serverBlocked)
         // #1627: exclude our own apps here too. A blocked group can contain an OSRA app, and a
@@ -172,6 +174,7 @@ public final class ScreenTimeController {
                 refused.append("daily screen time: \(error.localizedDescription)")
             }
         }
+        Self.scheduleProtectionCheck()
         RuleStore.recordUnscheduled(refused)
         if !refused.isEmpty {
             Self.logger.error("\(refused.count) activities not monitored: \(refused.joined(separator: "; "), privacy: .public)")
@@ -214,11 +217,30 @@ public final class ScreenTimeController {
         return refused
     }
 
+    /// The rules hold without it, so a refusal is logged and does not count as rules that are not in force.
+    private static func scheduleProtectionCheck() {
+        let center = DeviceActivityCenter()
+        let name = DeviceActivityName(ProtectionCheck.activity)
+        guard !center.activities.contains(name) else { return }
+        do {
+            try center.startMonitoring(name, during: DeviceActivitySchedule(
+                intervalStart: DateComponents(hour: ProtectionCheck.startHour, minute: 0),
+                intervalEnd: DateComponents(hour: ProtectionCheck.endHour, minute: 0),
+                repeats: true))
+        } catch {
+            logger.error("protection check not scheduled: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Removes every rule shield and schedule (consent withdrawn, or unpaired), including the shield of an
     /// interval that is running right now.
     public func clearRules() {
         let center = DeviceActivityCenter()
         Self.stop(center.activities, center: center)
+        // A shield stays in its store when iOS has dropped the activity that owned it, so these go by name too.
+        for name in ["bedtime.bedtime"] + (0..<20).map({ "routine.\($0)" }) {
+            ManagedSettingsStore(named: ManagedSettingsStore.Name(name)).clearAllSettings()
+        }
         ManagedSettingsStore(named: Self.rulesStoreName).clearAllSettings()
         // Consent withdrawn stops every enforcement, the groups' shields included (the groups stay saved).
         ManagedSettingsStore(named: Self.groupsStoreName).clearAllSettings()
