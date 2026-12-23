@@ -169,4 +169,57 @@ object ShadePolicy {
         followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
             !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
+
+    /** #741 / osra-security#161: API 34 only until device evidence covers another Android version. */
+    const val SHADE_HOME_FALLBACK_API = 34
+
+    /** #741 / osra-security#161: at most one Home fallback attempt per shade episode. */
+    const val MAX_SHADE_HOME_FALLBACKS = 1
+
+    /**
+     * #741 / osra-security#161: strictly gated fallback when SystemUI's notification shade stays
+     * focused over Lock and platform dismissal is refused because action 15 is not registered.
+     *
+     * Every condition is mandatory and fails closed on unreadable (`null`) inputs:
+     * - [buildSwitchEnabled]: build-time constant (always `false` in release builds).
+     * - [apiLevel]: strictly [SHADE_HOME_FALLBACK_API] (API 34).
+     * - [dismissRefused]: the preceding `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned `false`.
+     * - [homeFallbacksDone]: strictly `< MAX_SHADE_HOME_FALLBACKS` (at most 1 per shade episode).
+     * - [focusedShadeWindow]: fresh read confirmed focused SystemUI `TYPE_SYSTEM` window (`true` only).
+     * - [hasPanelMarker]: fresh read in that same window found a reviewed [PANEL_MARKER_IDS] node (`true` only).
+     * - [hasDismissAction15]: fresh `getSystemActions()` read confirmed action 15 is absent (`false` only;
+     *   `true` or unreadable `null` refuses).
+     * - All existing vetoes read fresh immediately before the call:
+     *   [locked], [lockShowing], ![keyguardLocked], ![sosShowing], ![inCall], ![pinGateShowing], ![alarmRinging].
+     */
+    fun shouldFallbackHomeForShade(
+        buildSwitchEnabled: Boolean,
+        apiLevel: Int,
+        dismissRefused: Boolean,
+        homeFallbacksDone: Int,
+        focusedShadeWindow: Boolean?,
+        hasPanelMarker: Boolean?,
+        hasDismissAction15: Boolean?,
+        locked: Boolean,
+        lockShowing: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        buildSwitchEnabled &&
+            apiLevel == SHADE_HOME_FALLBACK_API &&
+            dismissRefused &&
+            homeFallbacksDone < MAX_SHADE_HOME_FALLBACKS &&
+            focusedShadeWindow == true &&
+            hasPanelMarker == true &&
+            hasDismissAction15 == false &&
+            locked &&
+            lockShowing &&
+            !keyguardLocked &&
+            !sosShowing &&
+            !inCall &&
+            !pinGateShowing &&
+            !alarmRinging
 }

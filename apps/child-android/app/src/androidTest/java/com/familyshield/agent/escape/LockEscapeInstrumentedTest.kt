@@ -164,10 +164,12 @@ class LockEscapeInstrumentedTest {
         val focusLostLatch = java.util.concurrent.CountDownLatch(1)
         val focusRegainedLatch = java.util.concurrent.CountDownLatch(1)
         val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val focusRegainedAtMs = java.util.concurrent.atomic.AtomicLong(0L)
         val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
             if (hasFocus) {
                 initialFocusLatch.countDown()
                 if (armed.get() && focusLostLatch.count == 0L) {
+                    focusRegainedAtMs.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
                     focusRegainedLatch.countDown()
                 }
             } else if (armed.get()) {
@@ -196,27 +198,40 @@ class LockEscapeInstrumentedTest {
                 focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
             val lockVisibleAfterShade = focusRegained &&
                 device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
-            val elapsedMs = (android.os.SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
+            val endMs = if (focusRegained && focusRegainedAtMs.get() > 0L) {
+                focusRegainedAtMs.get()
+            } else {
+                android.os.SystemClock.elapsedRealtime()
+            }
+            val elapsedMs = (endMs - startMs).coerceAtLeast(0L)
             val snapshot = com.familyshield.agent.services.AccessibilityMonitorService.e06TraceSnapshotForTest()
+            val homeSentAtMs = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
+            val launcherSeenAtMs = com.familyshield.agent.services.AccessibilityMonitorService.e06LauncherSeenAtElapsedMsForTest()
             val serviceBound = snapshot != null
-            if (!shadeTookFocus || !lockVisibleAfterShade) {
-                val summary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
-                    ownPackage = pkg,
-                    openRequested = openRequested,
-                    elapsedMs = elapsedMs,
-                    serviceBound = serviceBound,
-                    traceSnapshot = snapshot,
-                    currentPackageSupplier = { device.currentPackageName },
-                    focusDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") },
-                    visibleDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") },
-                    lockIsShowing = LockActivity.isShowing,
-                    lockStateActive = LockState.isActive(app),
-                    serviceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
-                    keyguardLockedSupplier = {
-                        targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked
-                    },
-                    lockActivityClass = LockActivity::class.java.name,
-                )
+            val summary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
+                ownPackage = pkg,
+                openRequested = openRequested,
+                elapsedMs = elapsedMs,
+                serviceBound = serviceBound,
+                traceSnapshot = snapshot,
+                currentPackageSupplier = { device.currentPackageName },
+                focusDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") },
+                visibleDumpSupplier = { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") },
+                lockIsShowing = LockActivity.isShowing,
+                lockStateActive = LockState.isActive(app),
+                serviceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
+                keyguardLockedSupplier = {
+                    targetContext.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked
+                },
+                lockActivityClass = LockActivity::class.java.name,
+            )
+            val launcherVisibleMs = if (launcherSeenAtMs > 0L && focusRegainedAtMs.get() >= launcherSeenAtMs) {
+                focusRegainedAtMs.get() - launcherSeenAtMs
+            } else {
+                0L
+            }
+            val launcherCeilingExceeded = homeSentAtMs > 0L && launcherVisibleMs > 1_000L
+            if (!shadeTookFocus || !lockVisibleAfterShade || launcherCeilingExceeded) {
                 val failFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
                     outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.FAIL,
                     summary = summary,
@@ -231,33 +246,22 @@ class LockEscapeInstrumentedTest {
                     summary = summary,
                     trace = snapshot,
                 )
-                val reason = if (!shadeTookFocus) {
-                    "Notification shade never took focus from LockActivity after openNotification()"
-                } else {
-                    "LockActivity must remain visible / return after notification shade expansion"
+                val reason = when {
+                    !shadeTookFocus ->
+                        "Notification shade never took focus from LockActivity after openNotification()"
+                    launcherCeilingExceeded ->
+                        "Launcher remained visible for ${launcherVisibleMs}ms (> 1000ms) before LockActivity regained focus"
+                    else ->
+                        "LockActivity must remain visible / return after notification shade expansion"
                 }
                 throw AssertionError("$reason ($failLine)")
             }
             assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
             assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
             assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
-            val passSummary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
-                ownPackage = pkg,
-                openRequested = openRequested,
-                elapsedMs = elapsedMs,
-                serviceBound = serviceBound,
-                traceSnapshot = snapshot,
-                currentPackageSupplier = { null },
-                focusDumpSupplier = { null },
-                visibleDumpSupplier = { null },
-                lockIsShowing = LockActivity.isShowing,
-                lockStateActive = LockState.isActive(app),
-                serviceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
-                keyguardLockedSupplier = { null },
-            )
             val passFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
                 outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.PASS,
-                summary = passSummary,
+                summary = summary,
                 trace = snapshot,
                 runNonce = runNonce,
             )

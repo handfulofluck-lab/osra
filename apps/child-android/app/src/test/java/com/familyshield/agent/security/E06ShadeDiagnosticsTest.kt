@@ -82,11 +82,12 @@ class E06ShadeDiagnosticsTest {
 
     private val closedRecordGrammar = Regex(
         """^t=\d+ seq=\d+ """ +
-            """slot=(LOCK_FOCUS_LOST|TRIGGER_WINDOW_STATE|TRIGGER_RING_END|PULSE_STATE|PULSE_CONTENT|PULSE_LATE|PULSE_TAIL|PULSE_FINAL|FOLLOWUP|RESYNC_EXPAND|RESYNC_DISMISS|PANEL_COLLAPSE) """ +
+            """slot=(LOCK_FOCUS_LOST|TRIGGER_WINDOW_STATE|TRIGGER_RING_END|PULSE_STATE|PULSE_CONTENT|PULSE_LATE|PULSE_TAIL|PULSE_FINAL|FOLLOWUP|RESYNC_EXPAND|RESYNC_DISMISS|PANEL_COLLAPSE|HOME_FALLBACK|LAUNCHER_SEEN) """ +
             """locked=(true|false) ringing=(true|false)""" +
             """( dismissReturned=(true|false))?""" +
             """( postCallHasAction15=(true|false))?""" +
             """( expandReturned=(true|false))?""" +
+            """( homeReturned=(true|false))?""" +
             """( postCallFocus=(OWN_APP|SYSTEMUI_SYSTEM|OTHER_APP|OTHER_SYSTEM|UNREADABLE))?""" +
             """( panel=(NO_WINDOW|NO_ROOT|NOT_SHADE|NO_MARKER|NOT_TARGET|COLLAPSED|REFUSED)( offers=(true|false))?( areaPct=\d+)?( scanned=\d+)? ids=\d+(\+\d+)*)?$""",
     )
@@ -602,9 +603,11 @@ class E06ShadeDiagnosticsTest {
             (trimmed.startsWith("recordE06FocusLoss(") ||
                 trimmed.startsWith("recordE06DismissPostCall(") ||
                 trimmed.startsWith("recordE06ExpandPostCall(") ||
-                trimmed.startsWith("recordE06PanelResult("))
+                trimmed.startsWith("recordE06PanelResult(") ||
+                trimmed.startsWith("recordE06HomeFallbackPostCall(") ||
+                trimmed.startsWith("recordE06LauncherSeen("))
         }
-        assertTrue("expected guarded recordE06* call sites", callLines.size >= 11)
+        assertTrue("expected guarded recordE06* call sites", callLines.size >= 13)
         val allLines = serviceSrc.lines()
         for ((idx, _) in callLines) {
             val prev = allLines[idx - 1].trim()
@@ -621,17 +624,56 @@ class E06ShadeDiagnosticsTest {
         assertTrue(e06Block.contains("formatDiagnosticFrame("))
         assertTrue(e06Block.contains("enableE06TraceForTest()"))
         assertTrue(e06Block.contains("lockActivityClass = LockActivity::class.java.name"))
-        assertTrue(e06Block.contains("} finally {\n            com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()\n        }"))
+        val finallyBlock = e06Block.substringAfter("} finally {")
+        assertTrue(
+            "E06 finally must detach focusListener",
+            finallyBlock.contains("removeOnWindowFocusChangeListener(focusListener)"),
+        )
+        assertTrue(
+            "E06 finally must disable and reset the E06 trace buffer",
+            finallyBlock.contains("com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()"),
+        )
         assertFalse("E06 must never invoke dumpsys statusbar", e06Block.contains("dumpsys statusbar"))
         assertFalse("E06 must not call legacy string shadeTraceForTest", e06Block.contains("shadeTraceForTest"))
         assertFalse("E06 must not interpolate raw focusDump", e06Block.contains("focus=["))
         assertFalse("E06 must not interpolate raw shadeDump", e06Block.contains("shade=["))
         assertFalse("E06 must not interpolate raw visibleWindows", e06Block.contains("visibleWindows=["))
-        // Existing E06 security assertions remain intact.
-        assertTrue(e06Block.contains("device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)"))
+        // Existing E06 security assertions remain intact and stricter: prove shade took focus, regain focus within 8 s,
+        // verify Lock title visibility, and enforce the <= 1 s launcher visibility ceiling.
+        assertTrue(e06Block.contains("focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
+        assertTrue(e06Block.contains("focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
+        assertTrue(e06Block.contains("device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)"))
+        assertTrue(e06Block.contains("launcherVisibleMs > 1_000L"))
         assertTrue(e06Block.contains("assertTrue(\"LockState must stay active after notification shade\", LockState.isActive(app))"))
         assertTrue(e06Block.contains("assertTrue(\"LockActivity must remain showing after shade collapse\", LockActivity.isShowing)"))
         assertTrue(e06Block.contains("assertEquals(\"Agent PID must remain unchanged (E18)\", pidBefore, Process.myPid())"))
+    }
+
+    @Test
+    fun `home fallback and launcher-seen trace records match closed record grammar`() {
+        val homeRec = ShadeTraceRecord(
+            elapsedMs = 2380L,
+            seq = 14,
+            slot = TraceSlot.HOME_FALLBACK,
+            locked = true,
+            ringing = false,
+            postCallHasDismissAction15 = false,
+            homeReturned = true,
+            postCallFocusClass = FocusClass.OTHER_APP,
+        )
+        val launcherRec = ShadeTraceRecord(
+            elapsedMs = 2420L,
+            seq = 15,
+            slot = TraceSlot.LAUNCHER_SEEN,
+            locked = true,
+            ringing = false,
+            postCallFocusClass = FocusClass.OTHER_APP,
+        )
+        assertTrue(closedRecordGrammar.matches(homeRec.format()))
+        assertTrue(homeRec.format().contains("slot=HOME_FALLBACK"))
+        assertTrue(homeRec.format().contains("homeReturned=true"))
+        assertTrue(closedRecordGrammar.matches(launcherRec.format()))
+        assertTrue(launcherRec.format().contains("slot=LAUNCHER_SEEN"))
     }
 
     @Test

@@ -68,6 +68,8 @@ object E06ShadeDiagnostics {
         RESYNC_EXPAND,
         RESYNC_DISMISS,
         PANEL_COLLAPSE,
+        HOME_FALLBACK,
+        LAUNCHER_SEEN,
     }
 
     enum class FocusClass {
@@ -131,6 +133,7 @@ object E06ShadeDiagnostics {
         val dismissReturned: Boolean? = null,
         val postCallHasDismissAction15: Boolean? = null,
         val expandReturned: Boolean? = null,
+        val homeReturned: Boolean? = null,
         val postCallFocusClass: FocusClass = FocusClass.NONE,
         val panelResult: PanelCheckResult = PanelCheckResult.NOT_RUN,
         val panelOffersCollapse: Boolean? = null,
@@ -148,6 +151,7 @@ object E06ShadeDiagnostics {
             dismissReturned?.let { parts.add("dismissReturned=$it") }
             postCallHasDismissAction15?.let { parts.add("postCallHasAction15=$it") }
             expandReturned?.let { parts.add("expandReturned=$it") }
+            homeReturned?.let { parts.add("homeReturned=$it") }
             if (postCallFocusClass != FocusClass.NONE) {
                 parts.add("postCallFocus=${postCallFocusClass.name}")
             }
@@ -306,6 +310,7 @@ object E06ShadeDiagnostics {
             dismissReturned: Boolean? = null,
             postCallHasDismissAction15: Boolean? = null,
             expandReturned: Boolean? = null,
+            homeReturned: Boolean? = null,
             postCallFocusClass: FocusClass = FocusClass.NONE,
             panelResult: PanelCheckResult = PanelCheckResult.NOT_RUN,
             panelOffersCollapse: Boolean? = null,
@@ -322,6 +327,7 @@ object E06ShadeDiagnostics {
                 dismissReturned = dismissReturned,
                 postCallHasDismissAction15 = postCallHasDismissAction15,
                 expandReturned = expandReturned,
+                homeReturned = homeReturned,
                 postCallFocusClass = postCallFocusClass,
                 panelResult = panelResult,
                 panelOffersCollapse = panelOffersCollapse,
@@ -340,6 +346,7 @@ object E06ShadeDiagnostics {
             dismissReturned: Boolean? = null,
             postCallHasDismissAction15: Boolean? = null,
             expandReturned: Boolean? = null,
+            homeReturned: Boolean? = null,
             postCallFocusClass: FocusClass = FocusClass.NONE,
             panelResult: PanelCheckResult = PanelCheckResult.NOT_RUN,
             panelOffersCollapse: Boolean? = null,
@@ -365,6 +372,7 @@ object E06ShadeDiagnostics {
                 dismissReturned = dismissReturned,
                 postCallHasDismissAction15 = postCallHasDismissAction15,
                 expandReturned = expandReturned,
+                homeReturned = homeReturned,
                 postCallFocusClass = postCallFocusClass,
                 panelResult = panelResult,
                 panelOffersCollapse = panelOffersCollapse,

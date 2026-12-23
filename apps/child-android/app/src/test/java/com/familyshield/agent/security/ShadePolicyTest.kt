@@ -419,6 +419,115 @@ class ShadePolicyTest {
         assertTrue(source.contains("shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }\n        shadeResyncDismiss = null"))
     }
 
+    @Test
+    fun `AL01 E06 - API 34 Home fallback requires build switch, positive panel marker, absent action 15, fresh vetoes, and single attempt`() {
+        // Mutants (osra-security#161 / Ahmed 7986436863): removing any single gate or veto below must fail this test.
+        fun fallback(
+            buildSwitch: Boolean = true,
+            apiLevel: Int = ShadePolicy.SHADE_HOME_FALLBACK_API,
+            dismissRefused: Boolean = true,
+            done: Int = 0,
+            focusedShadeWindow: Boolean? = true,
+            hasPanelMarker: Boolean? = true,
+            hasAction15: Boolean? = false,
+            locked: Boolean = true,
+            lockShowing: Boolean = true,
+            keyguardLocked: Boolean = false,
+            sosShowing: Boolean = false,
+            inCall: Boolean = false,
+            pinGateShowing: Boolean = false,
+            alarmRinging: Boolean = false,
+        ) = ShadePolicy.shouldFallbackHomeForShade(
+            buildSwitchEnabled = buildSwitch,
+            apiLevel = apiLevel,
+            dismissRefused = dismissRefused,
+            homeFallbacksDone = done,
+            focusedShadeWindow = focusedShadeWindow,
+            hasPanelMarker = hasPanelMarker,
+            hasDismissAction15 = hasAction15,
+            locked = locked,
+            lockShowing = lockShowing,
+            keyguardLocked = keyguardLocked,
+            sosShowing = sosShowing,
+            inCall = inCall,
+            pinGateShowing = pinGateShowing,
+            alarmRinging = alarmRinging,
+        )
+
+        assertTrue("positive case: all gates clear on API 34", fallback())
+        assertEquals(34, ShadePolicy.SHADE_HOME_FALLBACK_API)
+        assertEquals(1, ShadePolicy.MAX_SHADE_HOME_FALLBACKS)
+
+        // Build-time constant off (release build) and API version boundaries.
+        assertFalse("release build switch off must never press Home", fallback(buildSwitch = false))
+        assertFalse("API 33 must not use API 34 Home fallback", fallback(apiLevel = 33))
+        assertFalse("API 35 must not use API 34 Home fallback", fallback(apiLevel = 35))
+        assertFalse("accepted dismissal must not press Home", fallback(dismissRefused = false))
+        assertFalse("at most one attempt per shade episode", fallback(done = ShadePolicy.MAX_SHADE_HOME_FALLBACKS))
+
+        // Falsifiers (Ahmed 7986026422 & 7986436863): focused non-shade SystemUI window, action 15 present,
+        // or any unreadable read must produce zero Home calls.
+        assertFalse("focused non-shade SystemUI window (no panel marker)", fallback(hasPanelMarker = false))
+        assertFalse("focused non-SystemUI window", fallback(focusedShadeWindow = false))
+        assertFalse("action 15 present must never press Home", fallback(hasAction15 = true))
+        assertFalse("unreadable focused window must fail closed", fallback(focusedShadeWindow = null))
+        assertFalse("unreadable panel marker must fail closed", fallback(hasPanelMarker = null))
+        assertFalse("unreadable systemActions must fail closed", fallback(hasAction15 = null))
+
+        // Every veto must individually block Home so SOS, PIN gate, Ring, calls, and keyguard stay untouched.
+        assertFalse("unlocked device must not press Home", fallback(locked = false))
+        assertFalse("Lock not showing must not press Home", fallback(lockShowing = false))
+        assertFalse("locked keyguard must not press Home", fallback(keyguardLocked = true))
+        assertFalse("SOS showing must not press Home", fallback(sosShowing = true))
+        assertFalse("active or unknown call must not press Home", fallback(inCall = true))
+        assertFalse("PIN gate showing must not press Home", fallback(pinGateShowing = true))
+        assertFalse("Ring alarm showing must not press Home", fallback(alarmRinging = true))
+    }
+
+    @Test
+    fun `AL01 E06 - release build hard-pins Home fallback off and service wires every fresh gate`() {
+        // Mutant: enabling SHADE_HOME_FALLBACK_ENABLED in release or dropping BuildConfig.DEBUG / positive gates
+        // must fail this test immediately (Ahmed 7986436863).
+        val gradle = source("apps/child-android/app/build.gradle.kts")
+        val defaultBlock = gradle.substringAfter("defaultConfig {").substringBefore("signingConfigs {")
+        assertTrue(
+            "defaultConfig must declare SHADE_HOME_FALLBACK_ENABLED false",
+            defaultBlock.contains("buildConfigField(\"boolean\", \"SHADE_HOME_FALLBACK_ENABLED\", \"false\")"),
+        )
+        val releaseBlock = gradle.substringAfter("buildTypes {").substringAfter("release {").substringBefore("debug {")
+        assertTrue(
+            "release build type must hard-pin SHADE_HOME_FALLBACK_ENABLED false",
+            releaseBlock.contains("buildConfigField(\"boolean\", \"SHADE_HOME_FALLBACK_ENABLED\", \"false\")"),
+        )
+        assertFalse(
+            "release build type must never read OSRA_SHADE_HOME_FALLBACK or osra.shadeHomeFallback",
+            releaseBlock.contains("SHADE_HOME_FALLBACK") &&
+                (releaseBlock.contains("OSRA_SHADE_HOME_FALLBACK") || releaseBlock.contains("osra.shadeHomeFallback")),
+        )
+
+        val service = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val homeBlock = service.substringAfter("private fun tryShadeHomeFallback(dismissRefused: Boolean) {")
+            .substringBefore("private fun readHasDismissAction15()")
+        assertTrue(service.contains("if (shadeFollowUps == 0) shadeHomeFallbacks = 0"))
+        assertTrue(homeBlock.contains("if (!BuildConfig.SHADE_HOME_FALLBACK_ENABLED || !BuildConfig.DEBUG) return"))
+        assertTrue(homeBlock.contains("if (Build.VERSION.SDK_INT != ShadePolicy.SHADE_HOME_FALLBACK_API) return"))
+        assertTrue(homeBlock.contains("val (focusedShadeWindow, hasPanelMarker) = readFocusedShadePanelMarker()"))
+        assertTrue(homeBlock.contains("val hasDismissAction15 = readHasDismissAction15()"))
+        assertTrue(homeBlock.contains("ShadePolicy.shouldFallbackHomeForShade("))
+        assertTrue(homeBlock.contains("buildSwitchEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG,"))
+        assertTrue(homeBlock.contains("sosShowing = SosActivity.isShowing,"))
+        assertTrue(homeBlock.contains("pinGateShowing = GuardGateState.showing,"))
+        assertTrue(homeBlock.contains("alarmRinging = Ringer.isRinging,"))
+        assertTrue(homeBlock.contains("shadeHomeFallbacks += 1"))
+        assertTrue(homeBlock.contains("performGlobalAction(GLOBAL_ACTION_HOME)"))
+        assertTrue(
+            "policy gate must execute before performGlobalAction(GLOBAL_ACTION_HOME)",
+            homeBlock.indexOf("if (!shouldHome) return") < homeBlock.indexOf("performGlobalAction(GLOBAL_ACTION_HOME)"),
+        )
+        assertTrue(homeBlock.contains("ShadePolicy.isPanelMarker(id)"))
+        assertTrue(homeBlock.contains("acquired.forEach { runCatching { it.recycle() } }"))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

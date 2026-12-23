@@ -682,6 +682,50 @@ class ExtractE06MultiLineTests(unittest.TestCase):
             self.assertEqual(proc.returncode, expected_rc)
             self.assertEqual(proc.stdout, "")
 
+    def test_home_fallback_and_launcher_seen_records_accepted_and_invalid_rejected(self) -> None:
+        records = [
+            "role=H1 t=114 seq=1 slot=LOCK_FOCUS_LOST locked=true ringing=false postCallFocus=UNREADABLE",
+            "role=H2 t=2380 seq=2 slot=HOME_FALLBACK locked=true ringing=false postCallHasAction15=false homeReturned=true postCallFocus=OTHER_APP",
+            "role=H3 t=2420 seq=3 slot=LAUNCHER_SEEN locked=true ringing=false postCallFocus=OTHER_APP",
+        ]
+        crc = mod.compute_frame_crc32_hex(records)
+        header = (
+            f"I/OsraE06Trace: AL01_E06_DIAG v=1 run={NONCE_A} part=0/4 "
+            "outcome=PASS openRequested=true elapsedMs=2510 traceState=EVENTS "
+            "timeline=UNKNOWN postPkg=OWN_APP focus=LOCK_ACTIVITY focusedAppIsLock=true "
+            "shadeVisibleInWm=false lockIsShowing=true lockStateActive=true "
+            f"serviceRunning=true keyguardLocked=false headCount=3 droppedMiddle=0 tailCount=0 total=3 crc={crc}"
+        )
+        raw = "\n".join(
+            [header]
+            + [
+                f"I/OsraE06Trace: AL01_E06_DIAG v=1 run={NONCE_A} part={i}/4 {rec}"
+                for i, rec in enumerate(records, start=1)
+            ]
+        ).encode("utf-8")
+        out = mod.extract_e06_diag_bytes(raw, expected_nonce=NONCE_A)
+        self.assertEqual(len(out), 4)
+        self.assertIn("slot=HOME_FALLBACK", out[2])
+        self.assertIn("homeReturned=true", out[2])
+        self.assertIn("slot=LAUNCHER_SEEN", out[3])
+
+        # Mutant / malformed token: homeReturned=maybe must reject the entire frame.
+        bad_records = [
+            records[0],
+            records[1].replace("homeReturned=true", "homeReturned=maybe"),
+            records[2],
+        ]
+        bad_crc = mod.compute_frame_crc32_hex(bad_records)
+        bad_header = header.replace(f"crc={crc}", f"crc={bad_crc}")
+        bad_raw = "\n".join(
+            [bad_header]
+            + [
+                f"I/OsraE06Trace: AL01_E06_DIAG v=1 run={NONCE_A} part={i}/4 {rec}"
+                for i, rec in enumerate(bad_records, start=1)
+            ]
+        ).encode("utf-8")
+        self.assertEqual(mod.extract_e06_diag_bytes(bad_raw, expected_nonce=NONCE_A), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
