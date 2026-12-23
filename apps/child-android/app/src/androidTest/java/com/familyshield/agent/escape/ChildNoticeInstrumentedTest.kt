@@ -15,6 +15,7 @@ import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.setup.ChildNotice
 import com.familyshield.agent.setup.ChildNoticeActivity
 import com.familyshield.agent.setup.ChildNoticeReminder
 import com.familyshield.agent.setup.ChildNoticeStore
@@ -182,6 +183,7 @@ class ChildNoticeInstrumentedTest {
         // 1080 px at 540 dpi is 320 dp wide.
         EscapeTestSupport.runShell(instrumentation, "wm density 540")
         EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 2.0")
+        val words = ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen = true)
         for (tag in listOf("en", "ar")) {
             setAppLocale(tag)
             val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
@@ -191,14 +193,12 @@ class ChildNoticeInstrumentedTest {
                 )
             }
             for (page in 1..TEEN_PAGES) {
-                device.waitForIdle()
-                saveFrame("child-notice-$tag-page$page-320-200")
+                savePage("child-notice-$tag-page$page-320-200", words[page - 1].first())
                 val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.c01_next_label
                 text(activity.getString(label))
                 if (page < TEEN_PAGES) {
                     tap(activity.getString(label))
                 } else {
-                    saveFrame("child-notice-$tag-page$page-end-320-200")
                     EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) { tap(activity.getString(label)) }
                 }
             }
@@ -218,9 +218,29 @@ class ChildNoticeInstrumentedTest {
         saveFrame("child-notice-en-page1-dark")
     }
 
-    private fun saveFrame(name: String) {
+    private fun raw(id: Int): String = app.resources.openRawResource(id).bufferedReader().use { it.readText() }
+
+    /** Saves a page from its top to its end, one frame for each screen of it: `-a`, `-b` and so on. */
+    private fun savePage(name: String, firstWords: String) {
+        // A resumed activity can still be blank, so the first frame waits for the page's own words.
+        val start = firstWords.take(24)
+        assertNotNull("'$start' is on screen", device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith(start)), TIMEOUT))
+        val page = UiScrollable(UiSelector().scrollable(true))
+        runCatching { page.scrollToBeginning(MAX_FRAMES) }
+        var last: Bitmap? = null
+        for (part in 0 until MAX_FRAMES) {
+            device.waitForIdle()
+            val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
+            if (last?.sameAs(shot) == true) return
+            saveFrame("$name-${'a' + part}", shot)
+            last = shot
+            if (runCatching { page.scrollForward(SCROLL_STEPS) }.isFailure) return
+        }
+    }
+
+    private fun saveFrame(name: String, shot: Bitmap? = instrumentation.uiAutomation.takeScreenshot()) {
         val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
+        if (shot == null) return
         File(directory, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -256,6 +276,10 @@ class ChildNoticeInstrumentedTest {
     private companion object {
         const val TEST_DEVICE_ID = "test-device-1374"
         const val TEEN_PAGES = 5
+        const val MAX_FRAMES = 12
+
+        /** Slow enough that the page stops where the finger stops, so no line is skipped between two frames. */
+        const val SCROLL_STEPS = 60
         val TIMEOUT = EscapeTestSupport.DEFAULT_TIMEOUT_MS
     }
 }
