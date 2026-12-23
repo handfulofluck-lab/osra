@@ -6716,48 +6716,48 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat memuat pengaturan pencarian saat ini.';
 
   @override
-  String get socialPreviewsFamilyTitle => 'Check incoming message previews';
+  String get socialPreviewsFamilyTitle => 'Periksa pratinjau pesan masuk';
 
   @override
   String get socialPreviewsFamilyDesc =>
-      'This setting applies to the whole family. Choose which apps to check for this child below.';
+      'Pengaturan ini berlaku untuk seluruh keluarga. Pilih aplikasi yang ingin diperiksa untuk anak ini di bawah.';
 
   @override
-  String get socialAppPreviewLabel => 'Incoming message previews';
+  String get socialAppPreviewLabel => 'Pratinjau pesan masuk';
 
   @override
   String get socialPreviewWhatsappNote =>
-      'Covers WhatsApp and WhatsApp Business.';
+      'Mencakup WhatsApp dan WhatsApp Business.';
 
   @override
   String get socialPreviewsEarlierChoicesNote =>
-      'Turning this on also starts checks in any apps already chosen for your children.';
+      'Mengaktifkan ini juga memulai pemeriksaan di aplikasi apa pun yang sudah dipilih untuk anak-anak Anda.';
 
   @override
   String get socialPreviewActiveNote =>
-      'Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.';
+      'Hanya memeriksa pratinjau pesan masuk. Pemeriksaan pratinjau pesan tidak mencakup pesan terkirim, konten media, dan pratinjau yang disembunyikan aplikasi obrolan.';
 
   @override
   String get socialPreviewMissingPermission =>
-      'Notification access is off on your child\'s phone. Open OSRA Kids on that phone to allow it.';
+      'Akses notifikasi nonaktif di ponsel anak Anda. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.';
 
   @override
   String get socialPreviewNeedsStoreUpdate =>
-      'The OSRA Kids version on your child\'s phone can\'t check message previews. A newer version is needed on that phone.';
+      'Versi OSRA Kids di ponsel anak Anda tidak dapat memeriksa pratinjau pesan. Diperlukan versi yang lebih baru di ponsel tersebut.';
 
   @override
   String get socialMixedPhonesNotConfirmed =>
-      'Not every phone has confirmed its status yet.';
+      'Belum semua ponsel mengonfirmasi statusnya.';
 
   @override
   String get socialPreviewsOwnerOnlyNote =>
-      'Only the family owner can change this setting.';
+      'Hanya pemilik keluarga yang dapat mengubah pengaturan ini.';
 
   @override
   String get socialPreviewsMasterConflict =>
-      'This setting changed. Review the latest choice and tap again to change it.';
+      'Pengaturan ini telah berubah. Tinjau pilihan terbaru lalu ketuk lagi untuk mengubahnya.';
 
   @override
   String get socialPreviewsConflictUnconfirmed =>
-      'This setting changed, and the current choice couldn\'t be loaded. Retry to check it before making changes.';
+      'Pengaturan ini telah berubah, dan pilihan saat ini tidak dapat dimuat. Coba lagi untuk memeriksanya sebelum melakukan perubahan.';
 }
