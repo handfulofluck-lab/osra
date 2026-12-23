@@ -45,6 +45,9 @@ data class RuleSetDto(
     /** #1295: explicit recent parent replies (kept_blocked / grant / decline) for live C-02/C-03 updates. */
     val recentRequestDecisions: List<RequestDecisionDto> = emptyList(),
     val updatedAt: String = "",
+    /** #2024: "running" or "paused" with the family's plan. Null from a server that does not send it. */
+    val service: String? = null,
+    val serviceVersion: Int? = null,
 )
 
 data class RequestDecisionDto(

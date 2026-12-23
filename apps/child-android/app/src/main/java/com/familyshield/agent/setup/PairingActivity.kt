@@ -2461,7 +2461,7 @@ class PairingActivity : ComponentActivity() {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
                 com.familyshield.agent.di.WorkerEntryPoint::class.java,
-            ).consentState().isPaused()
+            ).consentState().isWithdrawn()
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
                 paired = settings.isPairedSync(),

@@ -529,7 +529,7 @@ class UsageReporter @Inject constructor(
      */
     suspend fun reportCapabilitiesIfChanged() {
         val deviceId = settings.deviceId() ?: return
-        if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
+        if (consent.isWithdrawn()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val report = capabilities.report() ?: return
         val fingerprint = CapabilityUploadPolicy.fingerprint(report)
         if (settings.reportedCapabilities() == fingerprint) return
@@ -565,7 +565,7 @@ class UsageReporter @Inject constructor(
      */
     suspend fun reportAppliedRulesIfChanged() {
         val deviceId = settings.deviceId() ?: return
-        if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
+        if (consent.isWithdrawn()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val applied = settings.appliedRulesVersion()
         if (!AppliedRulesReportPolicy.shouldReport(applied, settings.reportedAppliedRulesVersion())) return
         try {
@@ -604,7 +604,7 @@ class UsageReporter @Inject constructor(
      */
     suspend fun reportLocationGrantIfChanged() {
         val deviceId = settings.deviceId() ?: return
-        if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
+        if (consent.isWithdrawn()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val reporter = LocationGrantReporter(
             lastReported = { settings.reportedLocationGrant() },
             recordReported = { settings.recordReportedLocationGrant(it) },

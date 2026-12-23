@@ -53,6 +53,18 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+
+    init {
+        // #2024: a plan pause arrives with the rules, not as a command.
+        consent.addListener { paused -> if (paused) dropHolds() }
+    }
+
+    /** Nothing that was already running may hold the child back once the service is paused. */
+    private fun dropHolds() {
+        windDownJob?.cancel(); windDownJob = null
+        com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
+        rules.setPausedInternet(false)
+    }
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -108,12 +120,7 @@ class CommandDispatcher @Inject constructor(
     ): CommandOutcome {
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
-            if (consent.isPaused()) {
-                windDownJob?.cancel(); windDownJob = null
-                rules.setPausedInternet(false)
-            } else {
-                rules.refreshAsync()
-            }
+            if (consent.isWithdrawn()) dropHolds() else rules.refreshAsync()
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
@@ -148,17 +155,20 @@ class CommandDispatcher @Inject constructor(
             // best-effort and comes after the refresh, so the filter reads the new set; a failed
             // refresh still reloads from whatever is cached.
             "rules_updated" -> {
-                val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
-                com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
-                com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
-                    context,
-                    com.familyshield.agent.ui.home.ChildDecisionRecord(
-                        kind = "rules_updated",
-                        byName = actor,
-                        timestampMs = System.currentTimeMillis(),
-                        todayOnly = false,
-                    ),
-                )
+                // #2024: no parent changed a rule when the plan paused or started again, so the child is not told so.
+                if (data["reason"] != "service_changed") {
+                    val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
+                    com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
+                    com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
+                        context,
+                        com.familyshield.agent.ui.home.ChildDecisionRecord(
+                            kind = "rules_updated",
+                            byName = actor,
+                            timestampMs = System.currentTimeMillis(),
+                            todayOnly = false,
+                        ),
+                    )
+                }
                 scope.launch {
                     val beforeRules = runCatching { rules.currentRules() }.getOrNull()
                     val beforeWebFilter = beforeRules?.webFilter

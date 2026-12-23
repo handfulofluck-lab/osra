@@ -78,7 +78,7 @@ class FamilyShieldApp : Application() {
                     com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                         context = this@FamilyShieldApp,
                         paired = paired,
-                        consentPaused = entry.consentState().isPaused(),
+                        consentPaused = entry.consentState().isWithdrawn(),
                         unlinkPending = unlinkPending,
                     )
                 }

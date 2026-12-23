@@ -220,7 +220,7 @@ class LocationService : Service() {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
                 paired = settings.isPairedSync(),
-                consentPaused = consentState.isPaused(),
+                consentPaused = consentState.isWithdrawn(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
         }
@@ -290,7 +290,7 @@ class LocationService : Service() {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
                 paired = settings.isPairedSync(),
-                consentPaused = consentState.isPaused(),
+                consentPaused = consentState.isWithdrawn(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
             )
@@ -315,7 +315,7 @@ class LocationService : Service() {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
                 paired = settings.isPairedSync(),
-                consentPaused = consentState.isPaused(),
+                consentPaused = consentState.isWithdrawn(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
             )
@@ -645,7 +645,7 @@ class LocationService : Service() {
         val lastWorkerAt = com.familyshield.agent.recovery.WorkerHeartbeat.lastCompletedElapsedMs()
         if (!com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.shouldRecover(
                 paired = settings.isPairedSync(),
-                consentPaused = consentState.isPaused(),
+                consentPaused = consentState.isWithdrawn(),
                 online = online,
                 lastWorkerCompletedElapsedMs = lastWorkerAt,
                 serviceStartedElapsedMs = serviceStartedElapsedMs,

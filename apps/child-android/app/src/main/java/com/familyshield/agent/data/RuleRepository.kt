@@ -314,6 +314,7 @@ class RuleRepository @Inject constructor(
     suspend fun refresh(): RuleSetDto? {
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
+            val pairing = settings.pairingGenerationSync()
             val updated = try {
                 api.getRules(childId)
             } catch (e: CancellationException) {
@@ -336,6 +337,9 @@ class RuleRepository @Inject constructor(
                 cached = updated
                 diskLoadAttempted = true
             }
+            // #2024: after the rules, so protection that starts again starts with the new ones. An answer for an
+            // earlier pairing says nothing about this family.
+            if (pairing == settings.pairingGenerationSync()) consent.onService(updated.service, updated.serviceVersion)
             // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
             // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
             // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
