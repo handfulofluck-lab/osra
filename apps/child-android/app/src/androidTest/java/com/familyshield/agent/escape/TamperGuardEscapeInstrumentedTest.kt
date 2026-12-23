@@ -108,20 +108,24 @@ class TamperGuardEscapeInstrumentedTest {
         val pinTitle = targetContext.getString(R.string.pin_gate_title)
         assertFalse("Grace must be inactive before opening App Info", isInGrace())
 
-        EscapeTestSupport.awaitActivityResumed(
-            app,
-            TamperGuardActivity::class.java,
-            timeoutMs = 12_000L,
-        ) {
-            app.startActivity(ownAppInfoIntent())
-        }
+        val trace = EscapeTestSupport.CoverTrace(TamperGuardActivity::class.java)
+        trace.observe(app) {
+            EscapeTestSupport.awaitActivityResumed(
+                app,
+                TamperGuardActivity::class.java,
+                timeoutMs = 12_000L,
+            ) {
+                trace.triggered()
+                app.startActivity(ownAppInfoIntent())
+            }
 
-        val gateVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 5_000L)
-        assertTrue(
-            "TamperGuardActivity must cover OSRA App Info in Settings " +
-                "(AS01/AS05/AS06; currentPkg=${device.currentPackageName})",
-            gateVisible,
-        )
+            val gateVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(pinTitle)), 5_000L)
+            assertTrue(
+                "TamperGuardActivity must cover OSRA App Info in Settings " +
+                    "(AS01/AS05/AS06; currentPkg=${device.currentPackageName})",
+                gateVisible,
+            )
+        }
 
         // Pressing Back must dismiss to Home without granting grace or leaving Settings exposed.
         EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {

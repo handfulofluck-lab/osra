@@ -1,0 +1,1 @@
+- Android test diagnostics (#1879) now distinguish a missing activity resume from a missing visible screen after launcher, Recents, Lock, Ring, Settings or developer-option transitions. Failed launcher and Recents block checks also report the current rule decision. This changes test reporting only. The intermittent failures remain under investigation.
