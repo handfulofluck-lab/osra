@@ -101,8 +101,8 @@ const R3_PATHS = [
   /(^|\/)schema\.prisma$/,
   /^services\/api\/src\/middleware\//,
   // Workflows that build, publish, deploy or guard, including the gate and the lint that runs this self-test.
-  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
-  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|play-upload)/,
+  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|ai-engine-publish|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
+  /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
   /^AGENTS\.md$/,
   // Keywords anywhere in the path (also in docs: a doc named for one of these is usually policy, not prose).
   // (".entitlements" files are covered by "entitlement".)
@@ -492,6 +492,9 @@ function selftest() {
     '.github/workflows/terraform.yml',
     '.github/workflows/play-upload.yml',
     '.github/workflows/api-publish.yml',
+    '.github/workflows/ai-engine-publish.yml',
+    'scripts/check-production-taskdef.mjs',
+    'scripts/check-ai-approval.mjs',
     '.github/workflows/main-guard.yml',
     '.github/workflows/workflow-lint.yml',
     '.github/workflows/ci.yml',
