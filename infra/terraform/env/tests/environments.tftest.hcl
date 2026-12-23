@@ -2972,9 +2972,10 @@ run "production_closed_exit_is_the_only_way_out" {
     condition = (
       contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal") &&
       length(aws_appautoscaling_scheduled_action.team_proof_ends) == 0 &&
-      aws_cloudwatch_metric_alarm.exit["refused"].threshold == 0
+      aws_cloudwatch_metric_alarm.exit["refused"].threshold == 0 &&
+      aws_cloudwatch_metric_alarm.exit_down[0].treat_missing_data == "breaching"
     )
-    error_message = "the exit's own name must resolve, the proof's end date no longer applies, and a refusal rings"
+    error_message = "the exit's own name must resolve, the proof's end date no longer applies, and a refusal or a missing exit rings"
   }
 }
 

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientHelloServerName } from "../src/egress/clientHello.js";
 import { createExit, parseAllowedHosts, type ExitLogEntry, type ExitOptions } from "../src/egress/exit.js";
 import { openHttp2Session, routeFetchThroughExit } from "../src/lib/egress.js";
@@ -105,7 +105,7 @@ describe("the exit lets a named provider through", () => {
     await new Promise((done) => setTimeout(done, 300));
     expect([...together, await push(4)]).toEqual([1, 2, 3, 4].map((n) => ({ status: 200, body: `got push ${n}` })));
     expect(received.every((line) => line.startsWith("2.0 "))).toBe(true);
-    expect(log).toEqual([{ event: "exit", decision: "open", host: APPLE }]);
+    expect(log).toEqual([{ event: "exit", decision: "open", provider: APPLE }]);
     expect(dialled).toEqual([PUBLIC_IP]);
   });
 
@@ -124,6 +124,35 @@ describe("the exit lets a named provider through", () => {
     expect(received).toEqual([]);
   });
 
+  it("fails both push transports when no exit answers, and does not go direct", async () => {
+    const before = getGlobalDispatcher();
+    await new Promise((done) => exit.close(done));
+    try {
+      routeFetchThroughExit({ OSRA_EXIT_URL: exitUrl }, { ca });
+      await expect(fetch(`https://${GOOGLE}/v1/send`)).rejects.toThrow("fetch failed");
+      const send = http2Transport((origin) => openHttp2Session(origin, exitUrl, { ca }));
+      await expect(send(`https://${APPLE}`, "/1", {}, "a")).rejects.toThrow("ECONNREFUSED");
+      expect([received, dialled]).toEqual([[], []]);
+    } finally {
+      setGlobalDispatcher(before);
+      await startExit();
+    }
+  });
+
+  it("prints a line with the time and nothing the caller chose", async () => {
+    const lines: string[] = [];
+    const print = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+    try {
+      await startExit({ log: undefined });
+      (await ask("a-childs-words.example.com:443")).socket.destroy();
+      (await ask(`${GOOGLE}:80`)).socket.destroy();
+    } finally {
+      print.mockRestore();
+    }
+    expect(lines.map((line) => Object.keys(JSON.parse(line)))).toEqual(Array(2).fill(["time", "event", "decision", "provider", "reason"]));
+    expect(lines.join()).not.toContain("childs");
+  });
+
   it("carries fetch, and leaves the AI service inside the network alone", async () => {
     const before = getGlobalDispatcher();
     const inside = createHttpServer((_req, res) => res.end("analyzed"));
@@ -132,7 +161,7 @@ describe("the exit lets a named provider through", () => {
       routeFetchThroughExit({ OSRA_EXIT_URL: exitUrl, AI_ENGINE_URL: engine }, { ca });
       const answer = await fetch(`https://${GOOGLE}/v1/send`, { method: "POST", body: "hello" });
       expect(await answer.text()).toBe("got hello");
-      expect(log).toEqual([{ event: "exit", decision: "open", host: GOOGLE }]);
+      expect(log).toEqual([{ event: "exit", decision: "open", provider: GOOGLE }]);
       expect(await (await fetch(`${engine}/analyze`)).text()).toBe("analyzed");
       await expect(fetch(`https://${MODEL_PROVIDER}/`)).rejects.toThrow();
       expect(log).toHaveLength(2);
@@ -144,18 +173,19 @@ describe("the exit lets a named provider through", () => {
 
 describe("the exit refuses everything else", () => {
   it.each([
-    [`${MODEL_PROVIDER}:443`, "host", MODEL_PROVIDER],
-    [`x.${GOOGLE}:443`, "host", `x.${GOOGLE}`],
-    [`${GOOGLE}.:443`, "host", "(malformed)"],
-    [`${GOOGLE.toUpperCase()}:443`, "host", "(malformed)"],
-    [`${PUBLIC_IP}:443`, "host", "(ip address)"],
-    ["message%20text:443", "host", "(malformed)"],
+    [`${MODEL_PROVIDER}:443`, "host", "unknown"],
+    [`x.${GOOGLE}:443`, "host", "unknown"],
+    [`${GOOGLE}.:443`, "host", "unknown"],
+    [`${GOOGLE.toUpperCase()}:443`, "host", "unknown"],
+    [`${PUBLIC_IP}:443`, "host", "unknown"],
+    ["message%20text:443", "host", "unknown"],
+    ["a-childs-words.example.com:443", "host", "unknown"],
     [`${GOOGLE}:80`, "port", GOOGLE],
-  ])("%s", async (target, reason, host) => {
+  ])("%s", async (target, reason, provider) => {
     const { status, socket } = await ask(target);
     socket.destroy();
     expect(status).toBe(403);
-    expect(log).toEqual([{ event: "exit", decision: "refused", host, reason }]);
+    expect(log).toEqual([{ event: "exit", decision: "refused", provider, reason }]);
     expect(dialled).toEqual([]);
   });
 
@@ -172,7 +202,7 @@ describe("the exit refuses everything else", () => {
     const closed = ended(socket);
     tlsConnect({ socket, servername: MODEL_PROVIDER, ca }).on("error", () => {});
     await closed;
-    expect(log).toEqual([{ event: "exit", decision: "refused", host: GOOGLE, reason: "tls_name" }]);
+    expect(log).toEqual([{ event: "exit", decision: "refused", provider: GOOGLE, reason: "tls_name" }]);
     expect(dialled).toEqual([]);
   });
 
@@ -190,7 +220,7 @@ describe("the exit refuses everything else", () => {
     async (address) => {
       await startExit({ resolve: async () => address });
       await expect(openHttp2Session(`https://${APPLE}`, exitUrl, { ca })).rejects.toThrow();
-      expect(log).toEqual([{ event: "exit", decision: "refused", host: APPLE, reason: "private_address" }]);
+      expect(log).toEqual([{ event: "exit", decision: "refused", provider: APPLE, reason: "private_address" }]);
       expect(dialled).toEqual([]);
     },
   );

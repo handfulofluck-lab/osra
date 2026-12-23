@@ -13,7 +13,9 @@ import { clientHelloServerName } from "./clientHello.js";
  *   * The exit resolves the name itself and refuses a private address, so a caller cannot choose the target.
  *   * The TLS greeting must ask for the same host. Google serves many products from the same addresses, a model
  *     provider among them, so an allowed address alone would not be enough.
- *   * TLS stays between the API and the provider. The exit cannot read content, and logs only host and decision.
+ *   * TLS stays between the API and the provider. The exit cannot read content.
+ *   * A log line holds a provider from the list or "unknown", the decision, a fixed reason and the time. Text from
+ *     the caller is never logged: a refused name could carry anything.
  */
 
 export interface ExitOptions {
@@ -26,10 +28,13 @@ export interface ExitOptions {
   maxTunnels?: number;
 }
 
+const UNKNOWN = "unknown";
+
 export interface ExitLogEntry {
   event: "exit";
   decision: "open" | "refused" | "failed";
-  host: string;
+  /** A name copied from the service's own list, never from the request. */
+  provider: string;
   reason?: string;
 }
 
@@ -50,16 +55,11 @@ export function parseAllowedHosts(value: string | undefined): string[] {
   return hosts;
 }
 
-/** Only a well-formed name is logged. Anything else could carry whatever the caller put there. */
-function loggable(host: string): string {
-  return HOST_NAME.test(host) ? host : isIP(host) ? "(ip address)" : "(malformed)";
-}
-
 export function createExit(options: ExitOptions): Server {
   const allowed = new Set(options.allowedHosts);
   const resolve = options.resolve ?? (async (host) => (await lookup(host, { family: 4 })).address);
   const dial = options.dial ?? ((address) => tcpConnect({ host: address, port: 443 }));
-  const log = options.log ?? ((entry) => console.log(JSON.stringify(entry)));
+  const log = options.log ?? ((entry) => console.log(JSON.stringify({ time: new Date().toISOString(), ...entry })));
   const setupTimeoutMs = options.setupTimeoutMs ?? 5_000;
   const maxTunnels = options.maxTunnels ?? 500;
   let tunnels = 0;
@@ -67,7 +67,7 @@ export function createExit(options: ExitOptions): Server {
   const server = createServer((req, res) => {
     // The container's health check. It says that the process answers, not that a provider does.
     const healthy = req.method === "GET" && req.url === "/health";
-    if (!healthy) log({ event: "exit", decision: "refused", host: "(none)", reason: "not_connect" });
+    if (!healthy) log({ event: "exit", decision: "refused", provider: UNKNOWN, reason: "not_connect" });
     res.writeHead(healthy ? 200 : 405, { connection: "close" }).end();
   });
   server.headersTimeout = setupTimeoutMs;
@@ -86,7 +86,7 @@ export function createExit(options: ExitOptions): Server {
     };
     const stop = (decision: "refused" | "failed", reason: string, status?: string) => {
       if (closed) return;
-      log({ event: "exit", decision, host: loggable(host), reason });
+      log({ event: "exit", decision, provider: allowed.has(host) ? host : UNKNOWN, reason });
       if (status && caller.writable) caller.end(`HTTP/1.1 ${status}\r\nconnection: close\r\n\r\n`, close);
       else close();
     };
@@ -132,7 +132,7 @@ export function createExit(options: ExitOptions): Server {
       socket.on("close", close);
       socket.once("connect", () => {
         clearTimeout(timer);
-        log({ event: "exit", decision: "open", host });
+        log({ event: "exit", decision: "open", provider: host });
         // Push connections stay open and quiet for a long time. Keep-alive finds a dead one.
         socket.setKeepAlive(true, 60_000);
         caller.setKeepAlive(true, 60_000);

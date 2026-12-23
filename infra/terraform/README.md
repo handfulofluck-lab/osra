@@ -691,7 +691,17 @@ With `closed_exit = true` the subnets of the API and the database task have no r
 gateways go. AWS is reached through private endpoints that accept only our own account's identities. Google and Apple
 are reached through a small service of our own, `osra-production-exit`: two tasks from the API image, running
 `dist/egress/exit.js`. It opens a tunnel only to an exact host on its list, on port 443, when the TLS greeting asks for
-that same host. It holds no secret and no AWS permission, and logs the host and the decision only.
+that same host. It holds no secret and no AWS permission. A log line holds the time, the decision, a fixed reason and
+the provider's name from the list, or `unknown`. A name the caller sent is never logged, so to find a missing entry,
+look at the code that calls. Counts are the metrics `ExitRefused` and `ExitFailed`. The resolver's own query log
+(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+
+**What the host check cannot show:** it proves which host a connection asks for, not whose Google project or Apple
+account receives the data. An API that was taken over could sign in to a project of its own on the same host.
+
+**The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
+endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
+and nothing else: no write and no list. Without it no task starts.
 
 It needs `ai_engine` (its endpoints and private zone). Switching it on or off interrupts outgoing calls for a few
 minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
@@ -705,7 +715,14 @@ and security group, and a `node` command. Post the results on #637:
    `generativelanguage.googleapis.com` inside a tunnel to `fcm.googleapis.com` is cut off.
 4. The alarm `osra-production-exit-refused` rang for step 3.
 5. A real notification reaches a test phone, the API starts from its secrets, and one e-mail goes out.
-6. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+6. Cold start in each zone: with the service limited to one private subnet, then to the other, a fresh task pulls its
+   image, reads its secrets and becomes healthy.
+7. Stop one of the two exit tasks while pushes run. The Apple connection comes back through the other task over
+   HTTP/2, and Google pushes go on. Both transports are checked on their own.
+8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
+9. Stop both exit tasks. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and
+   the alarm `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
+10. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
    `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)

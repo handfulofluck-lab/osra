@@ -243,7 +243,7 @@ resource "aws_cloudwatch_log_metric_filter" "exit" {
 
 resource "aws_cloudwatch_metric_alarm" "exit" {
   for_each = var.closed_exit ? {
-    refused = { threshold = 0, text = "A task asked the exit for a host that is not allowed (env/closed_exit.tf): a missing entry, or code that calls somewhere it must not." }
+    refused = { threshold = 0, text = "A task asked the exit for a host that is not allowed (env/closed_exit.tf): a missing entry, or code that calls somewhere it must not. The log does not name the host, because the caller chose it." }
     failed  = { threshold = 5, text = "The exit could not reach Google or Apple more than 5 times in 5 minutes. Notifications may not arrive." }
   } : {}
 
@@ -257,6 +257,25 @@ resource "aws_cloudwatch_metric_alarm" "exit" {
   threshold           = each.value.threshold
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}
+
+# With no exit running nothing is logged, so the two alarms above stay quiet. ECS reports CPU only for running tasks.
+resource "aws_cloudwatch_metric_alarm" "exit_down" {
+  count = var.closed_exit ? 1 : 0
+
+  alarm_name          = "${local.exit_name}-down"
+  alarm_description   = "No exit task has run for 3 minutes. No notification leaves the network. The rest of the app works."
+  namespace           = "AWS/ECS"
+  metric_name         = "CPUUtilization"
+  dimensions          = { ClusterName = aws_ecs_cluster.main.name, ServiceName = aws_ecs_service.exit[0].name }
+  statistic           = "SampleCount"
+  period              = 60
+  evaluation_periods  = 3
+  threshold           = 1
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
 }
