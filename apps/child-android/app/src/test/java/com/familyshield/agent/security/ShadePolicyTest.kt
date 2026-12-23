@@ -235,7 +235,10 @@ class ShadePolicyTest {
         assertTrue(focusLoss.contains("if (!ShadePolicy.shouldRecheck(locked, calls.isRinging())) return"))
         assertTrue(focusLoss.contains("scheduleShadeFollowUp()"))
         assertFalse(focusLoss.contains("performGlobalAction("))
-        assertTrue(source.contains("LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })"))
+        val lockFocusDecl = source.substringAfter("private val lockFocus = LockFocusWatcher(")
+            .substringBefore("private var ringWindowExpiry")
+        assertTrue(lockFocusDecl.contains("onFocusLost = { startShadeFollowUpOnLockFocusLoss() }"))
+        assertTrue(lockFocusDecl.contains("onFocusGained = { resetShadeEpisodeOnLockFocusGained() }"))
         assertTrue(source.contains("application.registerActivityLifecycleCallbacks(lockFocus)"))
         assertTrue(source.contains("application.unregisterActivityLifecycleCallbacks(lockFocus)"))
         val watcher = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/LockFocusWatcher.kt")
@@ -638,6 +641,13 @@ class ShadePolicyTest {
         assertTrue(resetBlock.contains("shadeFollowUps = 0"))
         assertTrue(resetBlock.contains("shadeResyncs = 0"))
         assertTrue(resetBlock.contains("shadeHomeFallbacks = 0"))
+        // Mutant: stamping lastReraiseMs = System.currentTimeMillis() in raiseLockForShadeHome triggers
+        // LockEnforcementPolicy.RERAISE_DEBOUNCE_MS (700 ms) right when the launcher surfaces after a
+        // late-landing Home -> fails this check.
+        val raiseHomeBlock = service.substringAfter("private fun raiseLockForShadeHome(")
+            .substringBefore("private fun recordE06PostHomeSlot(")
+        assertTrue(raiseHomeBlock.contains("lastReraiseMs = 0L"))
+        assertFalse(raiseHomeBlock.contains("lastReraiseMs = System.currentTimeMillis()"))
     }
 
     @Test

@@ -2272,7 +2272,12 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun raiseLockForShadeHome(slot: E06ShadeDiagnostics.TraceSlot) {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) return
-        lastReraiseMs = System.currentTimeMillis()
+        // Do not stamp lastReraiseMs here: a late-landing GLOBAL_ACTION_HOME can surface the launcher
+        // 200-450 ms later, and stamping lastReraiseMs triggers the 700 ms RERAISE_DEBOUNCE_MS in
+        // enforceLockState() right when NexusLauncher appears. Clearing it lets enforceLockState()
+        // cover the launcher immediately on the first window event.
+        lastReraiseMs = 0L
+        lockRetryBudget.reset()
         runCatching {
             startActivity(
                 Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
