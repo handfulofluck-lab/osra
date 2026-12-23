@@ -1862,5 +1862,7 @@
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
-  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
 }

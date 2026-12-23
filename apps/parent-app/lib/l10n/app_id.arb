@@ -1813,5 +1813,7 @@
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
-  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini."
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
+  "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
 }

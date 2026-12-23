@@ -1862,5 +1862,7 @@
   "setupMonitoringInAppSearchOnNote": "اس پروفائل کے لیے آن ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchOffNote": "اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
-  "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔"
+  "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
+  "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔"
 }

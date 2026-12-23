@@ -6712,4 +6712,11 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuatkan tetapan carian semasa.';
+
+  @override
+  String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA tidak lagi tersedia untuk anak ini.';
 }

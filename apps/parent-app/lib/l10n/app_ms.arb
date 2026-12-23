@@ -1813,5 +1813,7 @@
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
-  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa."
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
 }
