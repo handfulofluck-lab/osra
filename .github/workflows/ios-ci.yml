@@ -232,6 +232,10 @@ jobs:
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingSubmitRequiresSixNormalizedAsciiDigits",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapDigitEmojiIsRefusedAsNotAnAsciiDigit",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapPinIsRefusedAsNotDigitsInThePinRule",
+              "FamilyShieldAgentTests.SosTests/testOnlyTheServersStoredAlertCountsAsDelivered",
+              "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
+              "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
+              "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
           }
           missing = sorted(required - tests)
           if missing:
@@ -246,10 +250,11 @@ jobs:
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
+          # #2030 adds 21 SOS cases (494 -> 515).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 494:
-              print(f"macOS test count changed: expected 494, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 494:
+          if len(tests) != 515:
+              print(f"macOS test count changed: expected 515, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 515:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -731,9 +736,11 @@ jobs:
                 -destination "id=$DEVICE_ID" \
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
-                -only-testing:OSRAAgentHostedTests/RingScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

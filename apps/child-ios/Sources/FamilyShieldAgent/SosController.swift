@@ -1,0 +1,313 @@
+import Combine
+import CoreLocation
+import Foundation
+import Network
+
+/// Everything an SOS needs from outside, so the tests run it with a fake clock, server and position.
+@MainActor
+struct SosEnvironment {
+    var identity: () -> AgentIdentity? = { AgentIdentityStore.load() }
+    var now: () -> Date = { Date() }
+    var sleep: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
+    var jitter: () -> Double = { Double.random(in: -1...1) }
+    var send: (SosRecord) async -> SosDeliveryPolicy.Outcome = { record in
+        guard let request = record.request(), let answer = try? await AlertReporter.send(request) else { return .retry }
+        return SosDeliveryPolicy.outcome(status: answer.status, body: answer.body)
+    }
+    /// The position the phone already has, and one fresh position. Both nil without permission.
+    var cachedFix: @MainActor () -> CLLocation? = { LocationController.shared.sosCachedFix }
+    var freshFix: @MainActor () async -> CLLocation? = { await LocationController.shared.sosFreshFix() }
+    /// Puts a fresh position on the parent's map, by the upload every other position uses.
+    var uploadFix: @MainActor (CLLocation) async -> Void = { await LocationController.shared.record([$0]) }
+    /// Calls back whenever the phone gets a connection again.
+    var watchConnection: @MainActor (@escaping @MainActor () -> Void) -> Void = { SosConnection.shared.watch($0) }
+    var deviceModel = "iPhone"
+    // Set by the host app (`SosBackgroundUploader.install`): a package test has no UIApplication.
+    /// Asks iOS for time to finish; the result gives it back.
+    var beginBackground: @MainActor () -> (@MainActor () -> Void) = { return {} }
+    /// Hands the SOS to iOS, which sends it when there is a connection even while the app is suspended.
+    var scheduleBackground: (SosRecord, TimeInterval) -> Void = { _, _ in }
+    var cancelBackground: (String) -> Void = { _ in }
+}
+
+/// #2030: the child's SOS on iPhone: countdown, send, queue. It belongs to the app and not to a screen, so a
+/// countdown or a waiting SOS carries on when the screen closes or the phone is locked. It never reads the plan, the
+/// rules or a lock: those must not stop an SOS.
+@MainActor
+public final class SosController: ObservableObject {
+    public enum Phase: Equatable {
+        case idle
+        case counting(secondsLeft: Int)
+        case cancelled
+        case sending
+        /// Saved on the phone, no answer from the server yet.
+        case queued
+        /// The server stored the alert. It says nothing about a parent having seen it.
+        case delivered
+        /// The server refused it, the pairing is gone, or a day passed.
+        case failed
+    }
+
+    public static let shared = SosController()
+
+    @Published public internal(set) var phase: Phase = .idle
+    @Published private(set) var records: [SosRecord] = []
+
+    var environment: SosEnvironment
+    /// The press the screen talks about; older ones still waiting are sent without changing the screen.
+    private var currentKey: String?
+    private var failedRecord: SosRecord?
+    private var deliveredAt: Date?
+    private var press = 0
+    private var pressFired = false
+    private var pressFix: CLLocation?
+    private var inFlight = Set<String>()
+    private var loop: Task<Void, Never>?
+    private var watching = false
+
+    init(environment: SosEnvironment? = nil) {
+        self.environment = environment ?? SosEnvironment()
+    }
+
+    /// What the home screen says: the current press, or an older SOS that is still waiting.
+    public var homePhase: Phase {
+        switch phase {
+        case .idle, .cancelled: return records.isEmpty ? .idle : .queued
+        default: return phase
+        }
+    }
+
+    // MARK: - The press
+
+    /// Starts the countdown. A second quick tap changes nothing: one press, one SOS.
+    public func start() {
+        switch phase {
+        case .counting, .sending: return
+        case .idle, .cancelled, .queued, .delivered, .failed: break
+        }
+        press += 1
+        pressFired = false
+        pressFix = nil
+        currentKey = nil
+        failedRecord = nil
+        phase = .counting(secondsLeft: SosDeliveryPolicy.countdownSeconds)
+        let mine = press
+        let endBackground = environment.beginBackground()
+        Task { await self.findPosition(mine) }
+        Task {
+            await self.countDown(mine)
+            endBackground()
+        }
+    }
+
+    /// Stops the countdown. Nothing was sent, and the position that was being read is dropped.
+    public func cancel() {
+        guard case .counting = phase else { return }
+        press += 1
+        pressFix = nil
+        phase = .cancelled
+    }
+
+    /// The child closed the result; a waiting SOS keeps waiting.
+    public func close() {
+        switch phase {
+        case .cancelled, .delivered: phase = .idle
+        case .idle, .counting, .sending, .queued, .failed: break
+        }
+    }
+
+    /// "Try again" after a failure: the same SOS with the same key, or a new one when a day has passed.
+    public func retry() {
+        guard phase == .failed else { return }
+        guard let record = failedRecord,
+              SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+            start()
+            return
+        }
+        // Unpaired or paired anew since: this SOS has no family to go to, so the screen keeps saying it was not sent.
+        guard let identity = environment.identity(), identity.deviceId == record.deviceId,
+              identity.childId == record.childId else { return }
+        failedRecord = nil
+        send(record)
+    }
+
+    private func countDown(_ mine: Int) async {
+        let startedAt = environment.now()
+        for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
+            guard press == mine else { return }
+            phase = .counting(secondsLeft: left)
+            do { try await environment.sleep(1) } catch { return }
+        }
+        guard press == mine else { return }
+        let now = environment.now()
+        guard now.timeIntervalSince(startedAt) <= SosDeliveryPolicy.staleCountdown else {
+            cancel()
+            return
+        }
+        pressFired = true
+        guard let identity = environment.identity() else {
+            phase = .failed
+            return
+        }
+        let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: now,
+                               fix: SosLocation.newest(pressFix, environment.cachedFix()))
+        if let fix = pressFix { Task { await self.environment.uploadFix(fix) } }
+        await send(record).value
+    }
+
+    /// Uses the five seconds to get a fresh position. The alert never waits for it: one that comes later goes to the
+    /// parent's map by itself.
+    private func findPosition(_ mine: Int) async {
+        guard let fix = await environment.freshFix(), press == mine else { return }
+        if pressFired { await environment.uploadFix(fix) } else { pressFix = fix }
+    }
+
+    // MARK: - Sending
+
+    /// Saved first, then sent, so an app that dies in between still has it. The task ends with the first try.
+    @discardableResult
+    private func send(_ record: SosRecord) -> Task<Void, Never> {
+        currentKey = record.dedupeKey
+        records.append(record)
+        SosPendingStore.save(records)
+        phase = .sending
+        let endBackground = environment.beginBackground()
+        return Task {
+            await self.attempt(record.dedupeKey)
+            self.keepTrying(immediately: false)
+            endBackground()
+        }
+    }
+
+    /// At launch, when the app opens, on a push wake and when the connection returns: send what is waiting, now.
+    public func resume() {
+        let known = Set(records.map(\.dedupeKey))
+        records.append(contentsOf: SosPendingStore.load().filter { !known.contains($0.dedupeKey) })
+        if phase == .delivered, let deliveredAt, environment.now().timeIntervalSince(deliveredAt) > 60 * 60 {
+            phase = .idle // an hour-old "Alert sent" must not read as an answer to a new emergency
+        }
+        guard let newest = records.max(by: { $0.pressedAt < $1.pressedAt }) else { return }
+        if phase == .idle {
+            currentKey = newest.dedupeKey
+            phase = .queued
+        }
+        keepTrying(immediately: true)
+    }
+
+    private func keepTrying(immediately: Bool) {
+        loop?.cancel()
+        guard !records.isEmpty else { return }
+        if !watching {
+            watching = true
+            environment.watchConnection { [weak self] in
+                guard let self, !self.records.isEmpty else { return }
+                self.keepTrying(immediately: true)
+            }
+        }
+        loop = Task {
+            var now = immediately
+            while !Task.isCancelled, let next = self.records.max(by: { $0.pressedAt < $1.pressedAt }) {
+                if !now {
+                    do { try await self.environment.sleep(self.delay(next)) } catch { return }
+                }
+                now = false
+                guard !Task.isCancelled else { return }
+                // Newest first: an old SOS on a slow connection must not hold back the one just pressed.
+                for record in self.records.sorted(by: { $0.pressedAt > $1.pressedAt }) {
+                    await self.attempt(record.dedupeKey)
+                }
+            }
+        }
+    }
+
+    private func delay(_ record: SosRecord) -> TimeInterval {
+        SosDeliveryPolicy.delay(afterAttempts: record.attempts,
+                                age: environment.now().timeIntervalSince(record.pressedAt),
+                                jitter: environment.jitter())
+    }
+
+    func attempt(_ key: String) async {
+        guard !inFlight.contains(key), let record = records.first(where: { $0.dedupeKey == key }) else { return }
+        guard SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+            finish(key, .failed)
+            return
+        }
+        if let identity = environment.identity() {
+            // Never send one family's SOS with another pairing.
+            guard identity.deviceId == record.deviceId, identity.childId == record.childId else {
+                finish(key, .failed)
+                return
+            }
+        } else if !SosPendingStore.load().contains(where: { $0.dedupeKey == key }) {
+            finish(key, .failed) // unpaired: `AgentIdentityStore.clear` emptied the store
+            return
+        }
+        inFlight.insert(key)
+        let send = environment.send
+        // Its own task: restarting the loop must not cut off a request that is already on its way.
+        let outcome = await Task { await send(record) }.value
+        inFlight.remove(key)
+        settle(key, outcome)
+    }
+
+    private func settle(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) {
+        guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
+        switch outcome {
+        case .delivered: finish(key, .delivered)
+        case .refused: finish(key, .failed)
+        case .retry:
+            records[index].attempts += 1
+            SosPendingStore.save(records)
+            if key == currentKey, phase == .sending { phase = .queued }
+            environment.scheduleBackground(records[index], delay(records[index]))
+        }
+    }
+
+    private func finish(_ key: String, _ result: Phase) {
+        guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
+        let record = records.remove(at: index)
+        SosPendingStore.save(records)
+        environment.cancelBackground(key)
+        guard key == currentKey else { return }
+        phase = result
+        if result == .delivered { deliveredAt = environment.now() } else { failedRecord = record }
+    }
+
+    /// iOS finished an upload it was given. No answer means one more try now, freshly signed: the signature of an
+    /// upload that waited for a connection is often too old by the time it is sent.
+    func backgroundFinished(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) async {
+        if records.isEmpty { records = SosPendingStore.load() }
+        if outcome == .retry { await attempt(key) } else { settle(key, outcome) }
+    }
+}
+
+extension LocationController {
+    /// The last position iOS holds, whatever its age: the alert carries the age.
+    var sosCachedFix: CLLocation? { grant == .noAccess ? nil : source.lastFix }
+
+    /// One fresh position. The app is on screen, so "While using the app" is enough.
+    func sosFreshFix() async -> CLLocation? {
+        grant == .noAccess ? nil : await source.requestOneFix(timeout: Self.fixTimeout)
+    }
+}
+
+/// Tells the controller when a lost connection is back.
+@MainActor
+final class SosConnection {
+    static let shared = SosConnection()
+    private let monitor = NWPathMonitor()
+    private var connected: Bool?
+
+    func watch(_ onReturn: @escaping @MainActor () -> Void) {
+        monitor.pathUpdateHandler = { path in
+            let now = path.status == .satisfied
+            Task { @MainActor in
+                let shared = SosConnection.shared
+                // The first report describes the present, not a return.
+                if now, shared.connected == false { onReturn() }
+                shared.connected = now
+            }
+        }
+        monitor.start(queue: .main)
+    }
+}
