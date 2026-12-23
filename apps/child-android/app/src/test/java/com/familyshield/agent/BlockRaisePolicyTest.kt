@@ -294,6 +294,74 @@ class BlockRaisePolicyTest {
         assertTrue(source.contains("main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)"))
     }
 
+    // ---- #741 AB01/AB05: our second Home buried the block screen (Ahmed's ruling, 23 Dec 2026) ----------
+
+    /** Mutant: drop the pending check from `decide`, and a second Home goes out while the raise still waits. */
+    @Test
+    fun `A1 - no second Home while a raise is pending, whichever blocked app asks`() {
+        val policy = BlockRaisePolicy()
+        assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 10_000L).goHome)
+        policy.noteHomeSent(meet, blocked = true, nowMs = 10_000L)
+
+        assertEquals(BlockRaise.NOTHING, policy.decide(meet, WindowLayout.NORMAL, true, 11_500L))
+        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 11_500L))
+    }
+
+    /** Mutant: make `noteRaised` a no-op, and the second counts from the decision, as in the five failures. */
+    @Test
+    fun `A2 - the second counts from the real raise, not from the decision`() {
+        val policy = BlockRaisePolicy()
+        policy.decide(youtube, WindowLayout.NORMAL, true, 10_000L)
+        policy.noteHomeSent(youtube, blocked = true, nowMs = 10_000L)
+        assertNotEquals(null, policy.launcherFront(launcherFront = true, nowMs = 10_800L))
+        policy.noteRaised(youtube, nowMs = 10_800L)
+
+        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 11_799L))
+        assertTrue(policy.decide(youtube, WindowLayout.NORMAL, true, 11_800L).goHome)
+    }
+
+    /** Mutants: a longer wait, or events that restart it, and a blocked app stays open past the hard end. */
+    @Test
+    fun `A3 - a pending raise ends after two seconds however many events arrive`() {
+        assertEquals(2_000L, BlockRaisePolicy.MAX_PENDING_MS)
+        val policy = BlockRaisePolicy()
+        policy.decide(meet, WindowLayout.NORMAL, true, 0L)
+        policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
+        var now = BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS
+        while (policy.fallbackTick(pendingPkgStillVisible = true) == BlockRaisePolicy.FallbackStep.Wait) {
+            repeat(5) { assertEquals(BlockRaise.NOTHING, policy.decide(meet, WindowLayout.NORMAL, true, now + it * 40L)) }
+            assertEquals("the wait still counts from the first Home", 0L, policy.pendingRaise()?.sinceMs)
+            now += BlockRaisePolicy.HOME_RECHECK_MS
+        }
+        assertEquals(2_000L, now)
+        assertEquals(null, policy.pendingRaise())
+    }
+
+    /** The accepted cost (#175, the Meet case): about three seconds between two Homes at most, not longer. */
+    @Test
+    fun `A4 - Meet coming straight back is sent Home again within three seconds`() {
+        val policy = BlockRaisePolicy()
+        assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 0L).goHome)
+        policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
+        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS) { policy.fallbackTick(pendingPkgStillVisible = true) }
+        assertTrue(policy.fallbackTick(pendingPkgStillVisible = true) is BlockRaisePolicy.FallbackStep.Raise)
+        policy.noteRaised(meet, nowMs = BlockRaisePolicy.MAX_PENDING_MS)
+
+        assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 3_000L).goHome)
+    }
+
+    /** Mutant: apply the pending check to every layout, and PiP loses its second raise and its report. */
+    @Test
+    fun `A5 - picture-in-picture and split screen keep their own spacing while a raise is pending`() {
+        for (layout in listOf(WindowLayout.PICTURE_IN_PICTURE, WindowLayout.SPLIT_SCREEN)) {
+            val policy = BlockRaisePolicy()
+            assertTrue(policy.decide(youtube, layout, true, 0L).goHome)
+            policy.noteHomeSent(youtube, blocked = true, nowMs = 0L, layout = layout)
+            assertTrue(policy.decide(youtube, layout, true, 1_000L).goHome)
+            assertTrue(policy.decide(youtube, layout, true, 2_000L).reportBypass)
+        }
+    }
+
     private fun serviceSource(): String {
         val relative = "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt"
         var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile

@@ -69,6 +69,9 @@ class BlockRaisePolicy(
         // A backwards clock (now < last) must not suppress raises forever, as in AppBlocker.
         val debounced = last != null && nowMs - last in 0 until debounceMs
         if (layout == WindowLayout.NORMAL) {
+            // #741 AB01/AB05: our Home has not been answered by its raise yet. A second Home now would land
+            // on top of that raise. The wait ends by itself after [MAX_PENDING_MS]; no event restarts it.
+            if (pending != null) return BlockRaise.NOTHING
             if (debounced) return BlockRaise.NOTHING
             lastRaiseMs[pkg] = nowMs
             return BlockRaise(raise = true, goHome = blockedIsActive, reportBypass = false)
@@ -91,6 +94,15 @@ class BlockRaisePolicy(
         return BlockRaise(raise = false, goHome = false, reportBypass = true, episodeStartMs = episodeStartMs)
     }
 
+    /**
+     * #741 AB01/AB05: the deferred block screen for [pkg] was raised just now. The spacing to the next Home
+     * counts from here, not from the decision: the raise comes up to [MAX_PENDING_MS] later, and
+     * counting from the decision let a second Home follow it within milliseconds and bury it.
+     */
+    fun noteRaised(pkg: String, nowMs: Long) {
+        lastRaiseMs[pkg] = nowMs
+    }
+
     /** An event with no blocked app in any window ends the episode. */
     fun noBlockedWindow() {
         episode = null
@@ -107,8 +119,8 @@ class BlockRaisePolicy(
      * them. The raise is therefore deferred to the next event that shows a launcher in front, with a
      * fallback for launchers that report no such event ([DEFAULT_HOME_FALLBACK_MS]).
      */
-    fun noteHomeSent(pkg: String, blocked: Boolean, nowMs: Long, window: WindowReason? = null) {
-        pending = PendingRaise(pkg, blocked, nowMs, window)
+    fun noteHomeSent(pkg: String, blocked: Boolean, nowMs: Long, window: WindowReason? = null, layout: WindowLayout = WindowLayout.NORMAL) {
+        pending = PendingRaise(pkg, blocked, nowMs, window, layout)
         fallbackWaits = 0
     }
 
@@ -179,6 +191,8 @@ class BlockRaisePolicy(
         val blocked: Boolean,
         val sinceMs: Long,
         val window: WindowReason? = null,
+        /** Picture-in-picture and split screen keep their own rules: no [noteRaised], no check afterwards. */
+        val layout: WindowLayout = WindowLayout.NORMAL,
     )
 
     companion object {
@@ -199,5 +213,8 @@ class BlockRaisePolicy(
 
         /** #741 AB01: at most six extra ticks (1.5 s past the first fallback), then the raise goes ahead. */
         const val MAX_FALLBACK_WAITS: Int = 6
+
+        /** The hard end of a pending raise, 2 s: the first fallback and every extra tick. */
+        const val MAX_PENDING_MS: Long = DEFAULT_HOME_FALLBACK_MS + MAX_FALLBACK_WAITS * HOME_RECHECK_MS
     }
 }
