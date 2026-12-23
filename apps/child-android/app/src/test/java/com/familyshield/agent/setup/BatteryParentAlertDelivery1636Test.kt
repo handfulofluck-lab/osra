@@ -264,11 +264,11 @@ class BatteryParentAlertDelivery1636Test {
                 broken = "posted"
             }
             val before = fake.state()
-            val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
             assertEquals("$label changed something", before, fake.state())
             fake.broken = null
-            runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+            runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             assertEquals(label, if (posted == null) listOf(6_000L) else emptyList(), fake.attempts)
             assertEquals(label, BatteryEpisode(true, posted ?: 6_000L, true), fake.stored)
         }
@@ -278,7 +278,7 @@ class BatteryParentAlertDelivery1636Test {
     fun theOlderBuildsAlertIsLookedUpOnlyWhenAnAlertWithoutAnInstantIsOwed() {
         fun lookups(start: FakePhone.() -> Unit): Int {
             val fake = FakePhone().apply(start)
-            runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             return fake.postedLookups
         }
         assertEquals(1, lookups { stored = BatteryEpisode(noticeShown = true) })
