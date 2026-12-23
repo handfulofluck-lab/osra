@@ -29,6 +29,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import pathMod from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // ── What the API reads (services/api/src), and where each may appear in production ────────────────────────
 
@@ -357,13 +358,13 @@ const AI_ENGINE_ENV = {
 };
 
 const AI_RELEASES_DIR = 'services/ai-engine/releases';
-const AI_REVIEWS = ['independent_verification', 'bureau_review', 'security_review', 'release_authorization'];
+export const AI_REVIEWS = ['independent_verification', 'bureau_review', 'security_review', 'release_authorization'];
 const readAiRelease = (name) => fs.readFileSync(pathMod.join(AI_RELEASES_DIR, name));
-const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /**
  * The record the task names must be the one in this checkout, and the approval it pins must name that record and
- * the image that runs (services/ai-engine/releases/README.md, #1963). It does not read the four reviews on GitHub.
+ * the image that runs (services/ai-engine/releases/README.md, #1963). check-ai-approval.mjs reads the four reviews.
  */
 function checkAiApproval(env, image, { readRelease, approval }) {
   const name = env.get('OSRA_AI_RELEASE');
@@ -490,6 +491,17 @@ function goodAiEngineTask() {
     }],
   };
 }
+
+/** For check-ai-approval.mjs's self-test: a right task for an approval, the record it names, and the approval's maker. */
+export const aiFixture = () => ({
+  task(approval) {
+    const taskDefinition = goodAiEngineTask();
+    taskDefinition.containerDefinitions[0].environment[3].value = digestOf(approval);
+    return { taskDefinition };
+  },
+  readRelease: () => AI_RECORD,
+  approvalOf: aiApproval,
+});
 
 /** Each case breaks one thing and must produce exactly one finding that starts with the given text. The last item replaces the files it reads. */
 const AI_ENGINE_CASES = [
@@ -844,79 +856,84 @@ function selftest() {
 
 // ── main ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-const argv = process.argv.slice(2);
-const ALLOWED_FLAGS = new Set(['--file', '--account', '--approval', '--pre-launch', '--source', '--selftest']);
-const fileIndex = argv.indexOf('--file');
-const accountIndex = argv.indexOf('--account');
-const approvalIndex = argv.indexOf('--approval');
-const isValue = (i) => [fileIndex, accountIndex, approvalIndex].some((flag) => flag !== -1 && i === flag + 1);
-const unknown = argv.filter((a, i) => !ALLOWED_FLAGS.has(a) && !isValue(i));
-// A mistyped flag must not fall through to a run that checks nothing (docs/TESTING.md, `--self-test`).
-if (unknown.length > 0) {
-  console.error(`check-production-taskdef: unknown argument(s): ${unknown.join(' ')}`);
-  process.exit(2);
-}
+function main() {
+  const argv = process.argv.slice(2);
+  const ALLOWED_FLAGS = new Set(['--file', '--account', '--approval', '--pre-launch', '--source', '--selftest']);
+  const fileIndex = argv.indexOf('--file');
+  const accountIndex = argv.indexOf('--account');
+  const approvalIndex = argv.indexOf('--approval');
+  const isValue = (i) => [fileIndex, accountIndex, approvalIndex].some((flag) => flag !== -1 && i === flag + 1);
+  const unknown = argv.filter((a, i) => !ALLOWED_FLAGS.has(a) && !isValue(i));
+  // A mistyped flag must not fall through to a run that checks nothing (docs/TESTING.md, `--self-test`).
+  if (unknown.length > 0) {
+    console.error(`check-production-taskdef: unknown argument(s): ${unknown.join(' ')}`);
+    process.exit(2);
+  }
 
-if (argv.includes('--selftest')) {
-  selftest();
-} else if (argv.includes('--source')) {
-  const { read, unclassified, unresolved } = checkSource();
-  if (read.size === 0) {
-    console.error('check-production-taskdef: found no environment reads under services/api/src; run from the repository root');
-    process.exit(2);
-  }
-  if (unclassified.length > 0) {
-    console.error(`check-production-taskdef: the API reads ${unclassified.length} variable(s) this script does not classify: ${unclassified.join(', ')}`);
-    console.error('Decide for each whether production requires it, allows it or forbids it, and add it to the matching list.');
-    process.exit(1);
-  }
-  if (unresolved.length > 0) {
-    console.error(`check-production-taskdef: ${unresolved.length} environment read(s) by a name this script cannot resolve:`);
-    for (const u of unresolved) console.error(`  ${u}`);
-    console.error('Read the variable by its name, or through a `const X = "NAME"` this scan can follow, so it can be classified.');
-    process.exit(1);
-  }
-  console.log(`check-production-taskdef: all ${read.size} variables the API reads are classified`);
-} else {
-  const file = fileIndex === -1 ? null : argv[fileIndex + 1];
-  if (!file) {
-    console.error('usage: node scripts/check-production-taskdef.mjs --file <describe-task-definition.json> [--account <12 digits>] [--pre-launch] | --source | --selftest');
-    process.exit(2);
-  }
-  const account = accountIndex === -1 ? null : argv[accountIndex + 1];
-  if (account !== null && !/^\d{12}$/.test(account ?? '')) {
-    console.error('check-production-taskdef: --account takes the 12-digit AWS account number');
-    process.exit(2);
-  }
-  let doc;
-  try {
-    doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (err) {
-    console.error(`check-production-taskdef: cannot read ${file}: ${err.code ?? 'not JSON'}`);
-    process.exit(2);
-  }
-  let approval = null;
-  if (approvalIndex !== -1) {
-    try {
-      approval = fs.readFileSync(argv[approvalIndex + 1] ?? '');
-    } catch (err) {
-      console.error(`check-production-taskdef: cannot read the approval file: ${err.code}`);
+  if (argv.includes('--selftest')) {
+    selftest();
+  } else if (argv.includes('--source')) {
+    const { read, unclassified, unresolved } = checkSource();
+    if (read.size === 0) {
+      console.error('check-production-taskdef: found no environment reads under services/api/src; run from the repository root');
       process.exit(2);
     }
+    if (unclassified.length > 0) {
+      console.error(`check-production-taskdef: the API reads ${unclassified.length} variable(s) this script does not classify: ${unclassified.join(', ')}`);
+      console.error('Decide for each whether production requires it, allows it or forbids it, and add it to the matching list.');
+      process.exit(1);
+    }
+    if (unresolved.length > 0) {
+      console.error(`check-production-taskdef: ${unresolved.length} environment read(s) by a name this script cannot resolve:`);
+      for (const u of unresolved) console.error(`  ${u}`);
+      console.error('Read the variable by its name, or through a `const X = "NAME"` this scan can follow, so it can be classified.');
+      process.exit(1);
+    }
+    console.log(`check-production-taskdef: all ${read.size} variables the API reads are classified`);
+  } else {
+    const file = fileIndex === -1 ? null : argv[fileIndex + 1];
+    if (!file) {
+      console.error('usage: node scripts/check-production-taskdef.mjs --file <describe-task-definition.json> [--account <12 digits>] [--pre-launch] | --source | --selftest');
+      process.exit(2);
+    }
+    const account = accountIndex === -1 ? null : argv[accountIndex + 1];
+    if (account !== null && !/^\d{12}$/.test(account ?? '')) {
+      console.error('check-production-taskdef: --account takes the 12-digit AWS account number');
+      process.exit(2);
+    }
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (err) {
+      console.error(`check-production-taskdef: cannot read ${file}: ${err.code ?? 'not JSON'}`);
+      process.exit(2);
+    }
+    let approval = null;
+    if (approvalIndex !== -1) {
+      try {
+        approval = fs.readFileSync(argv[approvalIndex + 1] ?? '');
+      } catch (err) {
+        console.error(`check-production-taskdef: cannot read the approval file: ${err.code}`);
+        process.exit(2);
+      }
+    }
+    const preLaunch = argv.includes('--pre-launch');
+    const task = doc?.taskDefinition ?? doc;
+    const { findings, pending } = task?.family === 'osra-production-ai-engine'
+      ? checkAiEngineTaskDefinition(doc, { account, approval })
+      : checkTaskDefinition(doc, { preLaunch, account });
+    console.log(`task definition: ${task?.family ?? '?'}:${task?.revision ?? '?'}`);
+    for (const p of pending) console.log(`PENDING  ${p}`);
+    for (const f of findings) console.log(`FINDING  ${f}`);
+    if (findings.length > 0) {
+      console.log(`${findings.length} finding(s). This is not a release configuration.`);
+      process.exit(1);
+    }
+    console.log(pending.length > 0
+      ? `no findings; ${pending.length} launch item(s) pending. Safe to run, not yet complete for families.`
+      : 'no findings. This is a release configuration.');
   }
-  const preLaunch = argv.includes('--pre-launch');
-  const task = doc?.taskDefinition ?? doc;
-  const { findings, pending } = task?.family === 'osra-production-ai-engine'
-    ? checkAiEngineTaskDefinition(doc, { account, approval })
-    : checkTaskDefinition(doc, { preLaunch, account });
-  console.log(`task definition: ${task?.family ?? '?'}:${task?.revision ?? '?'}`);
-  for (const p of pending) console.log(`PENDING  ${p}`);
-  for (const f of findings) console.log(`FINDING  ${f}`);
-  if (findings.length > 0) {
-    console.log(`${findings.length} finding(s). This is not a release configuration.`);
-    process.exit(1);
-  }
-  console.log(pending.length > 0
-    ? `no findings; ${pending.length} launch item(s) pending. Safe to run, not yet complete for families.`
-    : 'no findings. This is a release configuration.');
 }
+
+// check-ai-approval.mjs imports the rules above.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

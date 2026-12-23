@@ -691,11 +691,13 @@ every released language has passed its controls. In this order:
 5. Prove the release: run the task definition once, in the same subnets and security group, with the command
    `python -m production_scoring`. It prints one JSON line and exits.
 6. Get the four reviews and store the approval file, as `services/ai-engine/releases/README.md` describes.
-7. Set `approval_sha256`, plan and review. Before the apply, open all four review comments and check who wrote them,
-   in which role and for which subject digest. No script does this yet.
-8. Apply, then check the task that runs, at the released commit: `aws ecs describe-task-definition --task-definition
-   osra-production-ai-engine > engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json
-   --approval approval.json --account <12 digits>`. It fails if the approval names another record or image.
+7. Set `approval_sha256`, plan and review. Then apply with `OSRA_AI_APPROVAL_FILE=<absolute path of the approval file>`.
+   `up.sh` reads the four review comments on GitHub at that moment (`scripts/check-ai-approval.mjs`) and applies
+   nothing if one is missing, edited, withdrawn, replaced, from the wrong account or role, or about another release.
+8. Check what runs, at the released commit: `aws ecs describe-task-definition --task-definition
+   osra-production-ai-engine > engine.json`, `aws ecs describe-tasks --cluster osra-production-api --tasks <ids> >
+   tasks.json`, then `node scripts/check-ai-approval.mjs --file engine.json --tasks tasks.json --approval approval.json
+   --account <12 digits>`.
 
 **Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
 until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
