@@ -19,6 +19,7 @@ import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { chatCheckAvailability } from "../lib/marketGate.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
@@ -340,7 +341,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
-      family: { select: { timezone: true, ...(allChildren && { region: true }) } },
+      family: { select: { timezone: true, region: true, timezoneSource: true } },
       ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
     },
   });
@@ -351,6 +352,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
+  // final, so the phone deletes the queued text instead of retrying it.
+  if (!chatCheckAvailability(child.family).available) {
+    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
   // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.

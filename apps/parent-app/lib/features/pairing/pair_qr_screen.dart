@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -67,6 +68,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   /// Storing the kind (not a translated string) lets the copy follow a locale
   /// change while the screen is open.
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
 
@@ -119,6 +121,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       _payload = null;
       _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
       _checking = false;
       _notPairedYet = false;
       _checkFailed = false;
@@ -163,6 +166,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
@@ -407,7 +411,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
               Text(
                 switch (_errorKind) {
                   'format' => l10n.pairCodeError,
-                  'consent' => l10n.pairConsentError,
+                  'consent' => _unavailableText ?? l10n.pairConsentError,
                   _ => l10n.pairCreateError,
                 },
                 style: Theme.of(context)

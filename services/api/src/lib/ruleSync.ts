@@ -2,6 +2,7 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { normalizeE164Phone } from "./sms/index.js";
@@ -144,7 +145,15 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
   const ruleSet = { ...agentSchoolHours(agentBedtime(input)) };
   delete ruleSet.socialMonitoringOrigin;
-  const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { familyId: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  // #1372: where Chat Check is not released the phone is told to read no chat app, whatever the parent stored.
+  const noSignals = { region: null, timezone: null, timezoneSource: null };
+  if (!chatCheckAvailability(child?.family ?? noSignals).available) {
+    Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },

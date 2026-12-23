@@ -84,6 +84,20 @@ String? consentWriteError(AppLocalizations l10n, Object error) {
   return switch (code) {
     'parental_consent_required' => l10n.readErrorConsentMissing,
     'consent_jurisdiction_mismatch' => l10n.readErrorConsentRegion,
+    _ => childNotAvailableText(l10n, error),
+  };
+}
+
+/// #1372: the server keeps this child closed for a reason that is not a missing consent.
+///
+/// The pack asks for a neutral screen, so neither sentence gives the reason, and neither may send the
+/// parent to give consent again. Null when [error] is anything else.
+String? childNotAvailableText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 428) return null;
+  final body = error.response?.data;
+  return switch (body is Map ? body['error'] : null) {
+    'not_yet_available' => l10n.homeNotYetAvailable,
+    'monitoring_ended' => l10n.phoneSetupStateUnavailable,
     _ => null,
   };
 }

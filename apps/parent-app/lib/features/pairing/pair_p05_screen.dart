@@ -77,6 +77,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   String? _payload;
   DateTime? _expiresAt;
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
   Timer? _claimTimer;
@@ -137,6 +138,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _payload = null;
       _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
       _claim = null;
       _deciding = false;
       _completed = false;
@@ -191,6 +193,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
@@ -492,9 +495,10 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          _errorKind == 'consent'
-                              ? l10n.pairConsentError
-                              : l10n.errorNoConnection,
+                          _unavailableText ??
+                              (_errorKind == 'consent'
+                                  ? l10n.pairConsentError
+                                  : l10n.errorNoConnection),
                           style: textTheme.bodyMedium?.copyWith(color: tokens.danger),
                         ),
                         const SizedBox(height: AppSpace.md),

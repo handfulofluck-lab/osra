@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { checkActiveConsent } from "../lib/consent.js";
+import { checkConsentRecord } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
@@ -413,7 +413,9 @@ export async function familyRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const family = await prisma.family.findUnique({ where: { id: user.familyId } });
     const [status, records] = await Promise.all([
-      checkActiveConsent(id, family?.region),
+      // The record itself: a child closed by the release gate (#1372) still has the consent the parent gave,
+      // and calling it missing would send the parent to give it again.
+      checkConsentRecord(id, family?.region),
       prisma.consentRecord.findMany({
         where: { childId: id },
         orderBy: { grantedAt: "desc" },
