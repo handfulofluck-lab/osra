@@ -1342,7 +1342,7 @@ run "store_billing_mapped_when_set" {
   }
 }
 
-run "store_billing_uses_the_production_role" {
+run "production_refuses_play_on_the_api_role" {
   command = plan
 
   variables {
@@ -1387,13 +1387,7 @@ run "store_billing_uses_the_production_role" {
     }
   }
 
-  assert {
-    condition = (
-      length(aws_iam_role.api_billing) == 0 &&
-      aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task"
-    )
-    error_message = "production keeps its one reviewed task role when Play is set (#685)"
-  }
+  expect_failures = [terraform_data.production_guard]
 }
 
 run "store_billing_refuses_a_personal_account" {

@@ -73,6 +73,12 @@ resource "terraform_data" "production_guard" {
       error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
+      # Google would have to trust the API's own role, and the API has no route to Google. The exit service gets its
+      # own role and the purchase calls first (#637, #685).
+      condition     = var.play_billing == null
+      error_message = "production: play_billing must stay unset until the exit service makes the Google Play calls (#637, #685)."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }

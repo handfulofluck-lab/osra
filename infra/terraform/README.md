@@ -304,11 +304,13 @@ On later sessions only `up.sh` is needed: base already has the repository, secre
 ## Turning store payments on (#620, #621, #685)
 
 Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
-key, stop: this setup does not use one. Do staging first, then production with its own pool.
+key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
+the exit service will make these calls with its own role (#637). Until it does, a production plan with
+`play_billing` fails, and nobody should run step 1 for production.
 
-**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
-`api_task_role_arn` output: production's e-mail role `osra-production-api-task`, or staging's SMS and WhatsApp
-role. Only a stack with neither gets `<name prefix>-api-billing`, once `play_billing` is set.
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
+staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
+neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
 
 ```bash
 gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com

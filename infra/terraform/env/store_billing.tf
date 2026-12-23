@@ -3,7 +3,7 @@
 # Apple signs what it sends.
 
 variable "play_billing" {
-  description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. wif_provider must trust the role in the api_task_role_arn output and nothing else."
+  description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. Not for production yet (production_guard.tf). wif_provider must trust the role in the api_task_role_arn output and nothing else."
   type = object({
     package_name               = optional(string, "com.osratech.parent")
     wif_provider               = string
@@ -54,11 +54,13 @@ locals {
       { name = "APPLE_IAP_ALLOW_SANDBOX", value = tostring(var.apple_iap.allow_sandbox) },
     ],
   )
-  # A task carries one role. Google can recognise whichever it has: production's e-mail role, or staging's SMS
-  # and WhatsApp role. Only a stack with neither gets one of its own.
-  existing_api_task_role_arn = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : local.production_api_task_role_arn
-  billing_role_needed        = var.play_billing != null && !local.staging_api_task_enabled && local.production_api_task_role_arn == null
-  api_task_role_arn          = local.billing_role_needed ? aws_iam_role.api_billing[0].arn : local.existing_api_task_role_arn
+  # A task carries one role, so Google recognises staging's SMS and WhatsApp role when there is one. Production's
+  # e-mail role is never trusted for Play: there the exit service asks Google (#637), see production_guard.tf.
+  billing_role_needed = var.play_billing != null && var.environment != "production" && !local.staging_api_task_enabled
+  api_task_role_arn = (
+    local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn :
+    local.billing_role_needed ? aws_iam_role.api_billing[0].arn : local.production_api_task_role_arn
+  )
 }
 
 # An identity with no AWS permission at all, for a stack without another role: Google recognises the API by it.
