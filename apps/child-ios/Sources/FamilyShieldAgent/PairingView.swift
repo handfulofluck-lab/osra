@@ -140,6 +140,9 @@ public struct AgentRootView: View {
     /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
     @StateObject private var sos = SosController.shared
     @State private var showSos = false
+    /// #2031: hidden until the server says it is on.
+    @StateObject private var help = HelpRequestController.shared
+    @State private var showHelp = false
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -165,6 +168,7 @@ public struct AgentRootView: View {
                                 sos.start()
                                 showSos = true
                             }
+                            HelpHomeSection(help: help) { showHelp = true }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -310,6 +314,9 @@ public struct AgentRootView: View {
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }
         }
+        .sheet(isPresented: $showHelp) {
+            HelpRequestView(help: help, sos: sos) { showHelp = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
             pinConfigured = ParentPinStore.isConfigured
@@ -334,6 +341,7 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
+            await help.refresh()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -347,6 +355,7 @@ public struct AgentRootView: View {
             sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
+            Task { await help.refresh() }
         }
     }
 

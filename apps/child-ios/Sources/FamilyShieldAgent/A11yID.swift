@@ -52,6 +52,21 @@ public enum A11yID {
     public static let sosRetry = "sos.retry"
     public static let sosClose = "sos.close"
 
+    // Ask for help (#2031)
+    public static let helpOpen = "help.open"
+    public static let helpMessage = "help.message"
+    public static let helpNext = "help.next"
+    public static let helpSend = "help.send"
+    public static let helpChange = "help.change"
+    public static let helpSent = "help.sent"
+    public static let helpProblem = "help.problem"
+    public static let helpRetry = "help.retry"
+    public static let helpSos = "help.sos"
+    public static let helpTakeBack = "help.takeBack"
+    public static let helpTakeBackConfirm = "help.takeBack.confirm"
+    public static let helpTakeBackCancel = "help.takeBack.cancel"
+    public static let helpClose = "help.close"
+
     // App groups
     public static let groupsNewName = "groups.new.name"
     public static let groupsNewChoose = "groups.new.choose"
@@ -74,6 +89,8 @@ public enum A11yID {
         statusTechnicalDetails,
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
+        helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
+        helpTakeBackConfirm, helpTakeBackCancel, helpClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
     ]
 }

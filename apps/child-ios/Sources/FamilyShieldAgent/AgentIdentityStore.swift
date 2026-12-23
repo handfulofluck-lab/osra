@@ -66,6 +66,7 @@ public enum AgentIdentityStore {
     public static func saveNewPairing(_ identity: AgentIdentity) -> Bool {
         RuleStore.clear()
         PushTokenRegistrar.forget()
+        HelpSentStore.clear() // #2031
         SosPendingStore.clear() // #2030: a waiting SOS belongs to the family it was pressed for
         ShieldSet.clearAllStores() // osra-security#93: no earlier pairing's Lock or Pause survives
         return save(identity)
@@ -105,6 +106,7 @@ public enum AgentIdentityStore {
         RuleStore.clear()
         PushTokenRegistrar.forget()
         SosPendingStore.clear()
+        HelpSentStore.clear()
         secrets.delete(Keys.deviceToken)
         secrets.delete(Keys.hmacSecret)
         guard let defaults = UserDefaults(suiteName: suiteName) else { return }
