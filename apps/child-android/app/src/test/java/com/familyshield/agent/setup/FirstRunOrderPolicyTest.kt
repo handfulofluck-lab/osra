@@ -487,8 +487,6 @@ class FirstRunOrderPolicyTest {
             val xml = File(findAppSrcRoot(), "res/$dir/strings.xml").readText()
             for (key in listOf("c05_checks_searches_subtitle", "disclosure_accessibility_point_search")) {
                 val text = Regex("<string name=\"$key\">([^<]+)</string>").find(xml)?.groupValues?.get(1)
-                // Indonesian and Malay get the disclosure text with their other lines; the parity test waits for it.
-                if (text == null && key == "disclosure_accessibility_point_search" && dir in setOf("values-in", "values-ms")) continue
                 assertTrue("$dir $key: $text", text != null && allowed.any { it in text })
             }
         }
