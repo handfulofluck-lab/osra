@@ -1,10 +1,12 @@
 /**
  * ADR-0041 D1/D2: the billing routes describe a verified store outcome; this module owns its durable
- * family-plan representation. A raw purchase reference is hashed before persistence and never logged.
+ * family-plan representation. A raw purchase reference is never logged. Rows are found by its hash; an encrypted
+ * copy is kept only to ask the store again (#815).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
 export type EntitlementSource = "google_play" | "app_store" | "web" | "grant";
@@ -142,6 +144,16 @@ function refundKey(change: { source: EntitlementSource; storeRef: string; period
 
 /** Apple's longest billing grace period (https://developer.apple.com/help/app-store-connect/manage-subscriptions/enable-billing-grace-period-for-auto-renewable-subscriptions/). */
 const APPLE_MAX_GRACE_DAYS = 28;
+
+/**
+ * The store reference kept for asking again (#815), or `null` when there is none, it cannot be decrypted, or it is
+ * not this row's: a value moved from another row must never decide this family's plan.
+ */
+export function openStoreRef(row: Pick<FamilyPurchase, "storeRefEnc" | "storeRefHash">): string | null {
+  if (!isEncryptedSecret(row.storeRefEnc)) return null;
+  const ref = decryptSecret(row.storeRefEnc);
+  return ref !== "" && hashStoreRef(ref) === row.storeRefHash ? ref : null;
+}
 
 type PeriodOf = Pick<EntitlementChangeCore, "periodRef" | "periodStart" | "expiresAt">;
 type PeriodOrder = "same" | "older" | "newer" | "unknown";
@@ -334,7 +346,15 @@ class PrismaEntitlementStore implements EntitlementStore {
         lastVerifiedAt: effectiveAt,
         endedAt: endOf({ state }, order === "newer" ? null : existing, expiresAt, effectiveAt),
         cause: change.cause,
+        // Only the store the server can ask (#815). A value that no longer opens is written anew.
+        ...(change.source === "google_play" && !(existing && openStoreRef(existing))
+          ? { storeRefEnc: encryptSecret(change.storeRef) }
+          : {}),
         ...periodData(change),
+        // An answer that only repeats what we knew restarts nothing, or the asking would never stop (#815).
+        ...(change.cause === "recheck" && existing?.status === state && existing.expiresAt?.getTime() === (change.expiresAt ? Date.parse(change.expiresAt) : undefined)
+          ? {}
+          : { storeNewsAt: effectiveAt, nextCheckAt: null }),
         // While the refund stands the row only remembers what else the store said.
         heldCoverage: refused ? heldFrom(change) : Prisma.DbNull,
       };
@@ -384,8 +404,12 @@ class PrismaEntitlementStore implements EntitlementStore {
       data: { status: "superseded", autoRenews: false, endedAt: effectiveAt, cause: "replaced" },
     });
     if (known) return false;
-    const row = await tx.familyPurchase.findUnique({ where: { source_storeRefHash: { source: by.source, storeRefHash } } });
-    return !!row && row.familyId !== by.familyId;
+    const rowKey = { source_storeRefHash: { source: by.source, storeRefHash } };
+    const row = await tx.familyPurchase.findUnique({ where: rowKey });
+    if (!row || row.familyId === by.familyId) return false;
+    // Never ended on another family's word. The store is asked about it instead (#815).
+    await tx.familyPurchase.update({ where: rowKey, data: { nextCheckAt: effectiveAt, storeNewsAt: effectiveAt } });
+    return true;
   }
 
   refund(change: EntitlementRefund): Promise<string | null> {
