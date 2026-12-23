@@ -2,17 +2,22 @@
 # The API leaves the network through the NAT to push, billing and AWS, and those providers publish no fixed
 # addresses a security group could name. So the VPC resolver answers for the names below and for nothing else.
 #
-# This does not stop a connection to a bare IP address on port 443. ADR-0077 says how long that is accepted.
-# Adding a name is a reviewed change: a model provider's name never belongs here.
+# This does not stop a connection to a bare IP address on port 443. Ahmed accepts that only for the team's proof
+# with synthetic text (#637, 7987766708), so the API stops at team_proof_ends_at. Adding a name is a reviewed
+# change: a model provider's name never belongs here, and billing waits for the closed exit.
 
 locals {
   dns_allow_list_enabled = var.environment == "production"
   dns_aws                = "${var.region}.amazonaws.com"
   dns_account            = try(tolist(var.allowed_account_ids)[0], "")
 
+  # Moving this date needs a new ruling, so it is not a setting. production_guard.tf refuses a later plan.
+  team_proof_ends_at = "2027-01-02T23:59:00+04:00"
+
   dns_allowed_names = concat(
-    # Push (services/api/src/lib/push) and Play billing (services/api/src/lib/billing).
-    ["oauth2.googleapis.com", "fcm.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com", "api.push.apple.com"],
+    # Push (services/api/src/lib/push).
+    ["oauth2.googleapis.com", "fcm.googleapis.com"],
+    var.apns_enabled ? ["api.push.apple.com"] : [],
     # Mail, secrets, images and logs. Named one by one: a wildcard for the region would include Bedrock.
     [
       "email.${local.dns_aws}",
@@ -144,4 +149,22 @@ resource "aws_cloudwatch_metric_alarm" "dns_blocked" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
+}
+
+# --- The team's proof ends by itself -----------------------------------------------------------------
+
+resource "aws_appautoscaling_scheduled_action" "team_proof_ends" {
+  count = local.dns_allow_list_enabled && var.api_service_enabled ? 1 : 0
+
+  name               = "${local.name_prefix}-team-proof-ends"
+  service_namespace  = aws_appautoscaling_target.ecs[0].service_namespace
+  resource_id        = aws_appautoscaling_target.ecs[0].resource_id
+  scalable_dimension = aws_appautoscaling_target.ecs[0].scalable_dimension
+  schedule           = "at(${trimsuffix(local.team_proof_ends_at, "+04:00")})"
+  timezone           = "Asia/Dubai"
+
+  scalable_target_action {
+    min_capacity = 0
+    max_capacity = 0
+  }
 }

@@ -106,6 +106,8 @@ mock_provider "random" {}
 
 # Every run gets the e-mail settings production requires (#781 review); runs override what they test.
 variables {
+  # Production refuses to run the API after the team's proof (dns_allow_list.tf). The tests must not fail then.
+  test_plan_time = "2026-12-28T08:00:00Z"
   app_public_url = "https://app.example.test"
   email_provider = "ses"
   email_from     = "OSRA <no-reply@example.test>"
@@ -2779,7 +2781,7 @@ run "production_ai_engine_is_private_and_pinned" {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
       aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
       ]) == toset([
-      "oauth2.googleapis.com", "fcm.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com", "api.push.apple.com",
+      "oauth2.googleapis.com", "fcm.googleapis.com",
       "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
       "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
       "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
@@ -2797,6 +2799,14 @@ run "production_ai_engine_is_private_and_pinned" {
       aws_route53_resolver_firewall_rule_group_association.main[0].vpc_id == aws_vpc.main.id
     )
     error_message = "every other name must be refused, also when the DNS firewall itself fails"
+  }
+  assert {
+    condition = (
+      aws_appautoscaling_scheduled_action.team_proof_ends[0].schedule == "at(2027-01-02T23:59:00)" &&
+      aws_appautoscaling_scheduled_action.team_proof_ends[0].timezone == "Asia/Dubai" &&
+      tonumber(aws_appautoscaling_scheduled_action.team_proof_ends[0].scalable_target_action[0].max_capacity) == 0
+    )
+    error_message = "the API must stop by itself when the team's proof ends"
   }
 }
 
@@ -2859,6 +2869,55 @@ run "staging_dns_is_not_filtered" {
     condition     = length(aws_route53_resolver_firewall_rule_group_association.main) == 0 && length(aws_route53_resolver_query_log_config.main) == 0
     error_message = "the DNS allow-list is production's only; staging still reaches its evaluation providers"
   }
+}
+
+run "production_api_cannot_return_after_the_team_proof" {
+  command = plan
+
+  variables {
+    test_plan_time           = "2027-01-02T20:00:00Z"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
 }
 
 run "production_ai_engine_without_an_approval_serves_nothing" {
