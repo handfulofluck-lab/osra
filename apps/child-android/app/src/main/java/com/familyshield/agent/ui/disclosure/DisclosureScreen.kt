@@ -42,6 +42,8 @@ data class DisclosureCopy(
     val closing: String?,
     val agree: String,
     val notNow: String,
+    /** Direction of the intro, points and closing, for words that may not be in the phone's language. */
+    val wordsDirection: TextDirection = TextDirection.Unspecified,
 )
 
 /** From this text size both buttons scroll after the text, so they never squeeze it off a small screen. */
@@ -83,7 +85,7 @@ fun DisclosureScreen(
                 color = palette.ink,
                 modifier = Modifier.semantics { heading() },
             )
-            Paragraph(copy.intro, MaterialTheme.typography.bodyLarge, palette.ink)
+            Paragraph(copy.intro, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
             copy.points.forEach { point ->
                 Row(horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm)) {
                     Box(
@@ -93,10 +95,12 @@ fun DisclosureScreen(
                             .clip(CircleShape)
                             .background(palette.primary),
                     )
-                    Paragraph(point, MaterialTheme.typography.bodyLarge, palette.ink, Modifier.weight(1f))
+                    Paragraph(point, MaterialTheme.typography.bodyLarge, palette.ink, Modifier.weight(1f), copy.wordsDirection)
                 }
             }
-            copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
+            copy.closing?.let {
+                Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
+            }
             if (buttonsScroll) Choices(copy, onAgree, onNotNow)
         }
         if (!buttonsScroll) Choices(copy, onAgree, onNotNow)
@@ -104,10 +108,16 @@ fun DisclosureScreen(
 }
 
 @Composable
-private fun Paragraph(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+private fun Paragraph(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    direction: TextDirection = TextDirection.Unspecified,
+) {
     Text(
         text = text,
-        style = style.copy(textDirection = TextDirection.Unspecified),
+        style = style.copy(textDirection = direction),
         color = color,
         modifier = modifier.fillMaxWidth(),
     )

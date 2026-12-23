@@ -413,6 +413,14 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: apps/child-android
           script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+      - name: Keep the child notice frames for the UI/UX Bureau
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: child-notice-frames
+          path: apps/child-android/app/build/outputs/connected_android_test_additional_output/**/*.png
+          if-no-files-found: warn
+          retention-days: 14
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |

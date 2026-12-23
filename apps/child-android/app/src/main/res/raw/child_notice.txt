@@ -1,0 +1,13 @@
+OSRA is a family safety tool. Your parent or guardian chose which features to turn on. The app is visible on this device. You can ask your parent what is on and why.
+
+On Android, OSRA may report location, app use, installed apps, device protection and requests/SOS, depending on settings. If Chat Check is available and turned on, OSRA reads words shown on screen in chat apps your parent selected. It does not read every app or every message. It can see things written by you and by other people.
+
+For the cloud version of Chat Check, selected words are sent securely to OSRA’s computers in Frankfurt after phone numbers, email addresses and long numbers are masked. Automatic safety rules look for concerns such as bullying, threats, sexual approaches or self-harm. If nothing concerning is found, the words are discarded after checking. If something concerning is found, your parent can receive a safety alert and a short excerpt of up to 240 characters. Your parent does not receive a complete chat transcript from this feature.
+
+The current Google Play app does not read SMS/MMS, calls or notifications. On iPhone, OSRA does not read chats. OSRA does not look through your photos, listen to you, or read your parent’s messages. OSRA does not show you behavioral ads or sell your family’s data.
+
+Your parent has a separate optional choice called AI Model Learning Consent. If your parent agrees and the law and safety checks allow it, a limited copy of selected chat words, alerts or corrections may be used to teach and test OSRA’s own safety models on OSRA-controlled AWS computers. This does not happen just because your parent accepted the main Terms or turned on Chat Check. OSRA does not send this training content to a third-party AI model or outside labeling company. OSRA automatically hides or replaces many identifying details and uses encryption and access limits; information that is only pseudonymized is still protected as personal data. Your parent can decline or withdraw this optional choice without stopping unrelated OSRA features.
+
+Automatic checks can be wrong or miss something. An alert is not proof that you or anyone else did something wrong. No alert does not mean everything is safe. If you are worried, unsafe or being pressured, talk to a trusted adult. If there is immediate danger, contact local emergency help. You can also contact OSRA at support@osratech.com, but OSRA is not an emergency service.
+
+You may have privacy rights of your own. You can ask OSRA for help, correction or deletion. OSRA may need to check who is asking and protect other people’s information. Your parent’s choices and the law affect what can be changed.

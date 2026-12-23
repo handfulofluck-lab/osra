@@ -1,0 +1,171 @@
+package com.familyshield.agent.escape
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
+import androidx.test.uiautomator.Until
+import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.setup.ChildNoticeActivity
+import com.familyshield.agent.setup.ChildNoticeStore
+import com.familyshield.agent.setup.PairingActivity
+import com.familyshield.agent.setup.SetupCompletionStore
+import dagger.hilt.android.EntryPointAccessors
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * #1374 on the emulator: Child home shows the notice once by itself, a teen gets the teen page, reading it to the end
+ * records it, and Child home opens it again. The second test reaches every button at 320 dp and double text size in
+ * English and Arabic, and saves the frames the UI/UX Bureau signs.
+ *
+ * Mutants: remove `offerChildNotice()`, the teen flag or the Child home row -> the first test fails.
+ */
+@RunWith(AndroidJUnit4::class)
+class ChildNoticeInstrumentedTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val targetContext = instrumentation.targetContext
+    private val app: Application
+        get() = targetContext.applicationContext as Application
+    private val ownPkg: String
+        get() = targetContext.packageName
+
+    private lateinit var device: UiDevice
+    private lateinit var server: LocalRulesServer
+    private lateinit var entry: WorkerEntryPoint
+
+    @Before
+    fun setUp() {
+        device = EscapeTestSupport.configureUiDevice(instrumentation)
+        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
+        EscapeTestSupport.clearLockAndDismiss(targetContext)
+        EscapeTestSupport.seedParentCode(targetContext)
+        server = LocalRulesServer()
+        server.rulesJsonBody = server.rulesJsonBody.replaceFirst("{", "{\"teenNotice\":true,")
+        entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+        runBlocking {
+            assertTrue(
+                entry.agentSettings().savePairing(
+                    baseUrl = server.baseUrl,
+                    deviceJwt = "test-jwt-1374",
+                    deviceId = TEST_DEVICE_ID,
+                    childId = "test-child-1374",
+                ),
+            )
+        }
+        SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        assertNotNull("rules load from LocalRulesServer", runBlocking { entry.ruleRepository().refresh() })
+        device.pressHome()
+        device.waitForIdle()
+    }
+
+    @After
+    fun tearDown() {
+        runCatching { EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 1.0") }
+        runCatching { EscapeTestSupport.runShell(instrumentation, "wm density reset") }
+        runCatching { setAppLocale("") }
+        runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
+        runCatching { runBlocking { entry.agentSettings().clearPairing() } }
+        runCatching { server.close() }
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(ownPkg)), 5_000L)
+        device.waitForIdle()
+    }
+
+    @Test
+    fun childHomeShowsTheNoticeOnceAndReopensIt() {
+        ChildNoticeStore.clear(app)
+        EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java, timeoutMs = 12_000L) {
+            app.startActivity(
+                Intent(app, PairingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        repeat(TEEN_PAGES - 1) { text(app.getString(R.string.c01_next_label)).click() }
+        assertNotNull(
+            "a teen gets the teen page",
+            device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith("As you get older")), TIMEOUT),
+        )
+        EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) {
+            text(app.getString(R.string.c01_close)).click()
+        }
+        assertFalse("both parts are recorded as displayed", ChildNoticeStore.isDue(app, teen = true))
+
+        val row = text(app.getString(R.string.child_notice_title))
+        EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) { row.click() }
+        assertNotNull(
+            "Child home opens it again from the first page",
+            device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith("OSRA is a family safety tool.")), TIMEOUT),
+        )
+    }
+
+    @Test
+    fun everyPageIsReachableOnASmallScreenAtDoubleTextSize() {
+        // 1080 px at 540 dpi is 320 dp wide.
+        EscapeTestSupport.runShell(instrumentation, "wm density 540")
+        EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 2.0")
+        for (tag in listOf("en", "ar")) {
+            setAppLocale(tag)
+            val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+                app.startActivity(
+                    ChildNoticeActivity.intent(app, teen = true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+            }
+            for (page in 1..TEEN_PAGES) {
+                device.waitForIdle()
+                saveFrame("child-notice-$tag-page$page-320-200")
+                val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.c01_next_label
+                val button = text(activity.getString(label))
+                if (page < TEEN_PAGES) {
+                    button.click()
+                } else {
+                    saveFrame("child-notice-$tag-page$page-end-320-200")
+                    EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) { button.click() }
+                }
+            }
+        }
+    }
+
+    private fun saveFrame(name: String) {
+        val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(directory, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Finds [text], scrolling to it when it is below the fold. */
+    private fun text(text: String): UiObject2 {
+        val selector = By.pkg(ownPkg).text(text)
+        device.wait(Until.findObject(selector), 2_000L)?.let { return it }
+        runCatching { UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text)) }
+        val found = device.wait(Until.findObject(selector), TIMEOUT)
+        assertNotNull("'$text' can be reached (focus: ${EscapeTestSupport.focusSummary(instrumentation)})", found)
+        return found!!
+    }
+
+    private fun setAppLocale(tag: String) {
+        val value = tag.ifEmpty { "\"\"" }
+        EscapeTestSupport.runShell(instrumentation, "cmd locale set-app-locales $ownPkg --user current --locales $value")
+    }
+
+    private companion object {
+        const val TEST_DEVICE_ID = "test-device-1374"
+        const val TEEN_PAGES = 5
+        val TIMEOUT = EscapeTestSupport.DEFAULT_TIMEOUT_MS
+    }
+}

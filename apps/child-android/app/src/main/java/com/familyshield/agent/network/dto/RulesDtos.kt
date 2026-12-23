@@ -39,6 +39,8 @@ data class RuleSetDto(
     val suggestiveSiteAlerts: Boolean = false,
     /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
     val adultNames: List<String> = emptyList(),
+    /** #1374: true when the notice needs its teen page. The phone never receives the child's age. */
+    val teenNotice: Boolean = false,
     val parentCall: ParentCallDto = ParentCallDto(),
     /** Feature #10 / #1295: server-stored bonus minutes granted today so C-02/C-03 stay synced across restarts. */
     val bonusMinutesToday: Int = 0,

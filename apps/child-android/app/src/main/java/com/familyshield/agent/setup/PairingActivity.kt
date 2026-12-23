@@ -932,6 +932,21 @@ class PairingActivity : ComponentActivity() {
 
     // ---- states ----
 
+    private fun openChildNotice() {
+        startActivity(ChildNoticeActivity.intent(this, teen = rules.cachedRules()?.teenNotice == true))
+    }
+
+    /**
+     * #1374: shows the notice over Child home until this version has been displayed. Once per process: a child who
+     * closes it before the last page is not sent straight back to it.
+     */
+    private fun offerChildNotice() {
+        if (childNoticeOffered || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        if (!ChildNoticeStore.isDue(this, teen = rules.cachedRules()?.teenNotice == true)) return
+        childNoticeOffered = true
+        openChildNotice()
+    }
+
     private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
         title = getString(R.string.c05_checks_title),
         badge = getString(R.string.c05_checks_badge),
@@ -2122,6 +2137,7 @@ class PairingActivity : ComponentActivity() {
                         onInstallUpdate = {
                             ChildUpdateSchedule.launchReadyUpdate(this@PairingActivity)
                         },
+                        onOpenChildNotice = ::openChildNotice,
                         requestSendState = childHomeSendState.value,
                     )
                     if (callParentChoices.isNotEmpty()) {
@@ -2145,6 +2161,7 @@ class PairingActivity : ComponentActivity() {
                         )
                     }
                 }
+                offerChildNotice()
                 return@launch
             }
             stopChildHomeRefresh()
@@ -2847,6 +2864,8 @@ class PairingActivity : ComponentActivity() {
             latestDecision = decisionsUi.firstOrNull(),
             whatAdultsSeeTitle = getString(R.string.c01_what_adults_see, adultsSpeaking),
             whatAdultsSeeSubtitle = getString(R.string.c01_rules_and_shared),
+            childNoticeTitle = getString(R.string.child_notice_title),
+            childNoticeSubtitle = getString(R.string.child_notice_subtitle),
             myActivityTitle = getString(R.string.c01_my_activity),
             myActivitySubtitle = getString(R.string.c01_same_numbers, adultsSpeaking),
             openLabel = getString(R.string.c01_open),
@@ -3114,6 +3133,10 @@ class PairingActivity : ComponentActivity() {
     )
 
     companion object {
+        /** #1374: the child notice opens by itself at most once per process. */
+        @Volatile
+        private var childNoticeOffered = false
+
         private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"

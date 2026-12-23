@@ -438,6 +438,8 @@ class AgentSettings @Inject constructor(
         // for an hour on the first typo afterwards.
         pinAttempts.clear()
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        // #1374: the next child to use this phone sees the notice again.
+        com.familyshield.agent.setup.ChildNoticeStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)

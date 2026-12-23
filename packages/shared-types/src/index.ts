@@ -25,6 +25,8 @@ export interface RuleSet { id: UUID; childId: UUID; screenTime: ScreenTimeRule;
   webFilter: WebFilterRule; appRules: AppRule[]; routines: Routine[]; updatedAt: ISODate;
   /** F7: device view only. Family adults' display names (owner first, max 4); empty = "your parents". */
   adultNames?: string[];
+  /** #1374: device view only. True when the child notice needs its teen page; the phone gets no age. */
+  teenNotice?: boolean;
   /** ADR-0037 PR B3: iPhone app groups the parent blocks, by the id the phone reported. */
   appGroupRules?: AppGroupRule[]; }
 /** ADR-0037 PR B3: a rule on an iPhone app group (`DeviceSetup.groups`). Only `block` for now; limits are PR C. */

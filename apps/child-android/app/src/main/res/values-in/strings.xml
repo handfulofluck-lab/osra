@@ -505,4 +505,6 @@
     <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA Kids\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
     <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
     <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
+    <string name="child_notice_title">Tentang OSRA dan privasimu</string>
+    <string name="child_notice_subtitle">Yang dilakukan aplikasi di ponsel ini</string>
 </resources>

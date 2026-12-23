@@ -137,6 +137,14 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 }
 
 /**
+ * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2). Only the birth year is known, so
+ * the page starts on 1 January of the year the child turns 13. The phone gets this answer, never the year.
+ */
+export function needsTeenNotice(birthYear: number | null | undefined, now = new Date()): boolean {
+  return typeof birthYear === "number" && now.getUTCFullYear() - birthYear >= 13;
+}
+
+/**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
  * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
@@ -144,7 +152,7 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
   const ruleSet = { ...agentSchoolHours(agentBedtime(input)) };
   delete ruleSet.socialMonitoringOrigin;
-  const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
+  const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true, birthYear: true } });
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
@@ -166,6 +174,7 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
+    ...(needsTeenNotice(child?.birthYear) ? { teenNotice: true } : {}),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);

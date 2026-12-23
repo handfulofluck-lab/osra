@@ -131,6 +131,8 @@ internal object EscapeTestSupport {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #1374: these tests start on Child home, as on a phone whose child has seen the notice.
+        com.familyshield.agent.setup.ChildNoticeStore.recordDisplayed(app, teenPage = false)
         TamperState.grantGrace(app, 0L)
     }
 
