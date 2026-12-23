@@ -9,6 +9,8 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { touchLastSeen } from "../lib/pollCadence.js";
+import { isPaused } from "../lib/servicePause.js";
 
 const SinglePingItemSchema = z.object({
   childId: z.string().min(1).optional(),
@@ -255,6 +257,11 @@ export async function locationRoutes(app: FastifyInstance) {
 
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
+    // #2024: during a pause the check-in counts and the places are dropped.
+    if (await isPaused({ familyId: child.familyId })) {
+      await touchLastSeen({ id: effectiveDeviceId }, new Date(), { markOnline: false });
+      return reply.code(201).send({ ping: null, pings: [], count: 0 });
+    }
 
     // Issue #243 review (F2): the upload is not in time order — the agent sends fresh in-memory
     // pings first, then older Room-buffered ones. `pickTransitionPair` sorts it by `timestamp` and

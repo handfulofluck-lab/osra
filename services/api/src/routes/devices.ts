@@ -29,6 +29,8 @@ import {
   touchLastSeen,
   type PolledDevice,
 } from "../lib/pollCadence.js";
+import { HELD_COMMANDS, settleDevice } from "../lib/pausedDevices.js";
+import { isPaused } from "../lib/servicePause.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
 import {
@@ -112,6 +114,13 @@ const CommandSchema = z.object({
  * classification belongs to the internal producer, not to a set that answers "may this parent send it".
  */
 const SAFE_DIRECTION_COMMANDS = new Set(["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]);
+
+/** #2024: what a device report may say about the child's use of it. During a pause it is dropped and the rest is kept. */
+const USAGE_FIELDS = ["totalMinutes", "appUsage", "perAppMinutes", "urls", "usageWindows"] as const;
+
+/** #2024: a fault here must not cost the device its commands. The next check-in tries again. */
+const settle = (deviceId: string, childId: string) =>
+  settleDevice(deviceId, childId).catch((err: unknown) => console.error("[service-pause] device not settled", (err as Error).name));
 
 const AckSchema = z.object({
   status: z.enum(["ok", "failed"]),
@@ -890,6 +899,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
+    if (await isPaused({ childId: device.childId })) {
+      await touchLastSeen(device);
+      return reply.code(202).send({ accepted: true, count: parsed.data.apps.length, version: parsed.data.version });
+    }
     const apps = normalizeInstalledApps(parsed.data.apps);
     const reportedAt = new Date();
     // osra-security#115: timestamp/inventory update never writes `status`; the online transition is
@@ -940,6 +953,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // (unlock, resume, sos_clear) must always remain available to the parent.
     if (!SAFE_DIRECTION_COMMANDS.has(parsed.data.command)) {
       if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    }
+    // #2024: refused without a row, because a lock in the list would look like one to release.
+    if (HELD_COMMANDS.has(parsed.data.command) && device?.childId && (await isPaused({ childId: device.childId }))) {
+      return reply.code(409).send({ error: "service_paused" });
     }
     // Issue #221 (D1): a `locate_now` the last telemetry says the phone cannot answer is not queued
     // for a WorkManager tick it would miss. It is recorded `failed` at once with the same reason
@@ -1001,6 +1018,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup timeout evaluation failed (command poll)"));
     }
+    if (device?.childId) await settle(id, device.childId);
     const ack = (req.query as { ack?: string })?.ack;
     const ackCapable = ack === "1";
     const peek = (req.query as { peek?: string })?.peek === "1";
@@ -1050,6 +1068,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId) await settle(id, device.childId);
     const command = await claimDeviceCommand(id, commandId);
     if (!command) return reply.code(404).send({ error: "no_pending_command" });
     return { command };
@@ -1200,6 +1219,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+
+    if (device?.childId && (await isPaused({ childId: device.childId }))) for (const field of USAGE_FIELDS) delete parsed.data[field];
 
     // Issue #867: one comparison decides whether this tick is a restart, and `now` is shared with the
     // lastSeen write below so the stored instant and the "as it was before this upload" row it was
@@ -1567,6 +1588,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
+      if (await isPaused({ childId: device.childId })) return reply.code(202).send({ accepted: true });
       const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
@@ -1583,6 +1605,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId && (await isPaused({ childId: device.childId }))) {
+      await touchLastSeen(device);
+      return reply.code(202).send({ accepted: parsed.data.events.length });
+    }
     const at = new Date();
     // #1853: refuse (never clamp) `app_usage` rows older than ACTIVITY_MAX_AGE_MS (7 days) so no
     // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.

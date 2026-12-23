@@ -954,7 +954,15 @@ was warned by e-mail, and the store's confirmation at that moment. It begins at 
 with the payment. A renewal date that passed without news never leads to one. More than 2% of paying families, or more
 than 5 if that is higher, within 24 hours stops the job until the team runs `dist/ops/service-pause-cli.js --release`;
 `--resume <familyId>` ends one wrong pause and `--status` lists them. The state and its version are in `service_pauses`.
-No device reads them yet.
+The device's rules answer carries them as `service` (`running` or `paused`) and `serviceVersion`.
+
+During a pause that answer also has nothing switched on, for apps that do not know the field; the parents' own rules stay
+as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
+release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
+refused with 409 `service_paused` and expire if they were waiting. Messages, searches, videos, places, activity, app
+lists, usage and alerts from the device are answered with success and dropped. **SOS never asks about the plan.** Ringing,
+check-in, battery, permission reports and removal with the parent PIN go on. Alerts about the protection itself are kept
+hidden. A fault while reading the pause changes nothing on the device.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

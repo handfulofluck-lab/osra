@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
+import { announceService } from "./pausedDevices.js";
 import { resumeService } from "./servicePause.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
@@ -302,8 +303,9 @@ class PrismaEntitlementStore implements EntitlementStore {
     const storeRefHash = hashStoreRef(incoming.storeRef);
     const where = { source_storeRefHash: { source: incoming.source, storeRefHash } };
     let across = false;
+    let resumed = false;
     const outcome = await serializable<EntitlementOutcome>(async (tx) => {
-      across = false;
+      across = resumed = false;
       let change = incoming;
       let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
@@ -381,7 +383,7 @@ class PrismaEntitlementStore implements EntitlementStore {
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
       // #2024: a payment ends a pause at once, in the same step, so the two can never disagree.
-      await resumeService(tx, change.familyId, new Date());
+      resumed = await resumeService(tx, change.familyId, new Date());
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
       // An admin grant charged nobody, so it is never the other half of a double payment.
       const other = await tx.familyPurchase.findFirst({
@@ -397,6 +399,7 @@ class PrismaEntitlementStore implements EntitlementStore {
         ? { ...applied, duplicateOf: other.source as EntitlementSource }
         : applied;
     });
+    if (resumed) await announceService(incoming.familyId);
     return across ? { ...outcome, replacedAcrossFamilies: true } : outcome;
   }
 

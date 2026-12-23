@@ -39,6 +39,7 @@ import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+import { isPaused } from "../lib/servicePause.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -503,6 +504,10 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    // #2024: SOS goes first and never asks about the plan, not even whether it is paused. Ringing and a removal with the
+    // parent PIN are the parents' own acts. The rest is dropped with a success, so an older app does not send it later.
+    const always = category === "sos" || category === "ring" || metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN;
+    if (!always && (await isPaused({ familyId: child.familyId }))) return reply.code(200).send({ dropped: "service_paused" });
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;

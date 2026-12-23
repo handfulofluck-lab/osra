@@ -4,6 +4,7 @@
  * answer that is missing or a store that is down never leads to one.
  */
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
+import { prisma } from "../db.js";
 
 type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVerifiedAt" | "storeRefHash">;
 
@@ -15,6 +16,19 @@ function keepsRunning(row: Purchase, now: Date): boolean {
   if (row.status !== "active" && row.status !== "grace") return false;
   return row.source !== "grant" || (row.expiresAt !== null && now < row.expiresAt);
 }
+
+/** Karim's switch. With it off every family is running, whatever a row says. */
+export const servicePauseEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env.PLAN_PAUSE_ENABLED === "true";
+
+type Of = { familyId: string } | { childId: string };
+
+export async function serviceOf(of: Of): Promise<ServicePause | null> {
+  if (!servicePauseEnabled()) return null;
+  const where = "familyId" in of ? of : { family: { children: { some: { id: of.childId } } } };
+  return (await prisma.servicePause.findFirst({ where })) ?? null;
+}
+
+export const isPaused = async (of: Of): Promise<boolean> => (await serviceOf(of))?.state === "paused";
 
 /** The purchase that a pause would rest on, or null when the family stays protected. */
 export function holdOf<T extends Purchase>(rows: T[], now: Date): T | null {
