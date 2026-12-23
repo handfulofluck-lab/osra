@@ -314,11 +314,11 @@ no AWS permission (*The closed exit* below). **Never trust `osra-production-api-
 to Google by itself. In staging it is the API's SMS and WhatsApp role, or `<name prefix>-api-billing` without that one.
 
 ```bash
-gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
 gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
 gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
 gcloud iam workload-identity-pools create osra-STAGE --location=global
-gcloud iam workload-identity-pools providers create-aws aws --location=global \
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
   --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
   --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
   --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
@@ -327,14 +327,22 @@ gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.g
   --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
 ```
 
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
 `play-billing` gets no role on the project. Its only power comes from step 2.
 
 **2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
-for the Parent app only: view financial data, and manage orders and subscriptions.
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
 
 **3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
 publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
 `https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
 
 **4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.

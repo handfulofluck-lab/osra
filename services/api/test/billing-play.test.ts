@@ -248,6 +248,28 @@ describe("Play access without a Google key (#685)", () => {
     }
   });
 
+  it("refuses a reply without a usable token, and recovers on the next good one", async () => {
+    const lives = (ms: number, accessToken: unknown = "x") => () => jsonResponse({ accessToken, expireTime: new Date(START + ms).toISOString() });
+    const bad: Array<[Parameters<typeof federation>[0] & object, string, number]> = [
+      ...["", "  ", null, 7].map((access_token) =>
+        [{ exchange: () => jsonResponse({ access_token }) }, "federation_no_token", 1] as [object, string, number]),
+      ...[lives(3_600_000, ""), lives(3_600_000, " \n"), lives(3_600_000, null), lives(-1), lives(0), lives(59_999), lives(60_000),
+        () => jsonResponse({ accessToken: "x", expireTime: "soon" })].map((impersonate) =>
+        [{ impersonate }, "impersonation_no_token", 2] as [object, string, number]),
+    ];
+    for (const [answers, reason, requests] of bad) {
+      const { provider, calls } = federation(answers);
+      const error = (await provider().catch((e: unknown) => e)) as Error;
+      expect(error).toBeInstanceOf(PlayUnavailable);
+      expect(JSON.stringify([error.message, error])).toContain(reason);
+      expect(calls).toHaveLength(requests);
+      delete answers.exchange;
+      delete answers.impersonate;
+      expect(await provider()).toBe(`play-${requests + 2}`);
+    }
+    expect(await federation({ impersonate: lives(60_001) }).provider()).toBe("x");
+  });
+
   it("refuses when the task has no AWS role", async () => {
     const transport = vi.fn();
     const provider = createFederatedTokenProvider({
