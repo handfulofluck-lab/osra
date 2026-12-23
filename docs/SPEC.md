@@ -883,6 +883,22 @@ a refund that arrives before the purchase is bound still counts. `superseded` is
 plan change; `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` forgets the refund. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
+
 `active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible

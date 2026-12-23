@@ -17,7 +17,7 @@ import type { EntitlementState } from "../entitlement.js";
 /** `(url, init) => Response`. The default is global `fetch`; tests inject a fixture table. */
 export type BillingTransport = (url: string, init: RequestInit) => Promise<Response>;
 
-/** What a verified Play purchase means to us, already normalised to our own vocabulary. */
+/** What a verified store purchase means to us, already normalised to our own vocabulary. */
 export interface VerifiedPurchase {
   /**
    * The account id Play echoes back from `externalAccountIdentifiers`. It is the family's stored
@@ -27,6 +27,8 @@ export interface VerifiedPurchase {
   state: EntitlementState;
   /** The store reference: the Play purchase token, which is what a later RTDN carries. */
   storeRef: string;
+  /** The one paid period this describes, for a store that names periods (Apple). See `EntitlementChange`. */
+  periodRef?: string;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;

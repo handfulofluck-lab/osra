@@ -31,6 +31,12 @@ interface EntitlementChangeCore {
   autoRenews: boolean;
   /** The raw store reference exists only at this boundary; its SHA-256 is what is persisted. */
   storeRef: string;
+  /**
+   * The raw reference of the one paid period this change is about, when the store names periods. Apple keeps
+   * one `storeRef` for life, through renewals and a later resubscribe, so a refund there is final for its
+   * period; without this, a refund is final for the whole purchase (Google issues a new token instead).
+   */
+  periodRef?: string;
   /** The earlier of the server's clock and the store's effective time, supplied by the caller. */
   effectiveAt: string;
   cause: string;
@@ -68,6 +74,8 @@ export interface EntitlementStore {
   revoke(change: EntitlementRevocation): Promise<EntitlementOutcome>;
   /** Remember the refund for good, and end the plan it paid for. Answers the family, if one is bound. */
   refund(change: EntitlementRefund): Promise<string | null>;
+  /** The store took its refund back: forget it, so the next change may grant that period again. */
+  reverseRefund(source: EntitlementSource, periodRef: string): Promise<void>;
   findFamily(source: EntitlementSource, storeRef: string): Promise<string | null>;
   findFamilyByAccountId(storeAccountId: string): Promise<string | null>;
   storeAccountId(familyId: string): Promise<string>;
@@ -111,6 +119,10 @@ export function hashStoreRef(storeRef: string): string {
   return createHash("sha256").update(storeRef, "utf8").digest("hex");
 }
 
+function refundKey(change: { source: EntitlementSource; storeRef: string; periodRef?: string }) {
+  return { source_storeRefHash: { source: change.source, storeRefHash: hashStoreRef(change.periodRef ?? change.storeRef) } };
+}
+
 /** Serializable, with one retry: a unique race or a write conflict means another delivery got there first. */
 async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -150,8 +162,9 @@ class PrismaEntitlementStore implements EntitlementStore {
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
       if (!isRevoking(change.state)) {
-        // A refund is final for its purchase, whatever the store says later and whatever the clocks say.
-        if (existing?.status === "refunded" || (await tx.refundedPurchase.findUnique({ where }))) {
+        // A refund is final for what it refunded, whatever the store says later and whatever the clocks say.
+        const refunded = await tx.refundedPurchase.findUnique({ where: refundKey(change) });
+        if (refunded || (existing?.status === "refunded" && !change.periodRef)) {
           return { result: "refunded" };
         }
         // Replaced by a newer purchase: a late event about this one must not bring it back.
@@ -211,12 +224,17 @@ class PrismaEntitlementStore implements EntitlementStore {
     const effectiveAt = new Date(change.effectiveAt);
     const storeRefHash = hashStoreRef(change.storeRef);
     const where = { source_storeRefHash: { source: change.source, storeRefHash } };
+    const memory = refundKey(change);
     // One transaction for the memory and the row: a verify running at the same moment either sees the
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
-      await tx.refundedPurchase.upsert({ where, create: { source: change.source, storeRefHash }, update: {} });
+      await tx.refundedPurchase.upsert({ where: memory, create: memory.source_storeRefHash, update: {} });
       const existing = await tx.familyPurchase.findUnique({ where });
       if (!existing) return null;
+      // An earlier month was refunded and a later one is paid: the plan the family paid for stays.
+      if (change.periodRef && change.expiresAt && existing.expiresAt && new Date(change.expiresAt) < existing.expiresAt) {
+        return existing.familyId;
+      }
       if (existing.status !== "refunded") {
         await tx.familyPurchase.update({
           where,
@@ -232,6 +250,10 @@ class PrismaEntitlementStore implements EntitlementStore {
       }
       return existing.familyId;
     });
+  }
+
+  async reverseRefund(source: EntitlementSource, periodRef: string): Promise<void> {
+    await prisma.refundedPurchase.deleteMany({ where: { source, storeRefHash: hashStoreRef(periodRef) } });
   }
 
   async findFamilyByAccountId(storeAccountId: string): Promise<string | null> {
@@ -276,6 +298,10 @@ export async function revokeEntitlement(change: EntitlementRevocation): Promise<
 
 export async function refundEntitlement(change: EntitlementRefund): Promise<string | null> {
   return store.refund(change);
+}
+
+export async function reverseRefund(source: EntitlementSource, periodRef: string): Promise<void> {
+  await store.reverseRefund(source, periodRef);
 }
 
 /** The family whose opaque store account id a purchase carries, for a purchase we have no row for yet. */

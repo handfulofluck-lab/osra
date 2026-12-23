@@ -7,14 +7,12 @@ import {
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  grantEntitlement,
   isGranting,
-  isRevoking,
   refundEntitlement,
-  revokeEntitlement,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
+import { applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
@@ -63,8 +61,6 @@ export interface BillingDeps {
   /** Structured log sink. Injected by tests so "ignored, and logged" is assertable. */
   log?: (event: string, fields?: Record<string, unknown>) => void;
 }
-
-type Log = (event: string, fields?: Record<string, unknown>) => void;
 
 const VerifySchema = z.object({
   purchaseToken: z.string().trim().min(1).max(4096),
@@ -144,40 +140,6 @@ async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | nu
   return envPlay;
 }
 
-/**
- * Report a verified purchase through the seam, choosing the half its state belongs to.
- *
- * The seam's types make the choice impossible to get wrong: [revokeEntitlement] accepts only the states
- * that end a purchase. Answers the state the family ends up with, which is `refunded` when the store took
- * the money back earlier, whatever Play reports now.
- */
-async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause: string, at: string, log: Log): Promise<EntitlementState> {
-  const base = {
-    familyId,
-    source: "google_play" as const,
-    productId: purchase.productId,
-    expiresAt: purchase.expiryTime,
-    autoRenews: purchase.autoRenews,
-    storeRef: purchase.storeRef,
-    effectiveAt: at,
-    cause,
-  };
-  if (isRevoking(purchase.state)) {
-    await revokeEntitlement({ ...base, state: purchase.state });
-    return purchase.state;
-  }
-  const outcome = await grantEntitlement({ ...base, state: purchase.state, replacesStoreRef: purchase.linkedStoreRef });
-  if (outcome.result === "refunded") {
-    log("billing.refunded_purchase_refused", { familyId, cause });
-    return "refunded";
-  }
-  if (outcome.duplicateOf) {
-    // Karim, 18 December 2026: a double payment is recorded internally only. No refund, no extra notice.
-    log("billing.duplicate_family_plan", { familyId, source: "google_play", other: outcome.duplicateOf });
-  }
-  return purchase.state;
-}
-
 /** One status per typed refusal: 400 forged, 403 another family's, 503 Play's own trouble. */
 function refusal(reply: FastifyReply, log: Log, err: unknown) {
   if (err instanceof PurchaseRejected) {
@@ -193,17 +155,6 @@ function refusal(reply: FastifyReply, log: Log, err: unknown) {
     return reply.code(503).send({ error: err.code });
   }
   throw err as Error;
-}
-
-/**
- * When the change took effect: **the server's clock, unless the store's time is earlier.**
- *
- * A delayed push should record when Play acted rather than when we finally heard; a store time ahead of
- * ours is not trusted (clock skew, or a crafted `eventTimeMillis`), so the server's clock wins there.
- */
-function effectiveAt(storeTimeMillis: string | undefined, now: number = Date.now()): string {
-  const storeMs = Number(storeTimeMillis);
-  return new Date(Number.isFinite(storeMs) && storeMs > 0 && storeMs < now ? storeMs : now).toISOString();
 }
 
 /**
@@ -225,6 +176,27 @@ async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase
   }
 }
 
+/**
+ * The signed-in parent's family, or `null` after answering the refusal. The token's `familyId` is a snapshot
+ * from minting time; the Parent row is authoritative, the same rule `requireFamily` applies. A stale claim
+ * must not decide which family a plan is written to.
+ */
+export async function callersFamily(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+  const user = req.user as { sub?: string; familyId?: string };
+  const parent = user.sub
+    ? await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } })
+    : null;
+  if (!parent) {
+    await reply.code(401).send({ error: "unauthorized" });
+    return null;
+  }
+  if (user.familyId && user.familyId !== parent.familyId) {
+    await reply.code(403).send({ error: "forbidden" });
+    return null;
+  }
+  return parent.familyId;
+}
+
 export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}): Promise<void> {
   /**
    * Owner-only (ADR-0014 roles, ADR-0041 D1: "who buys: the family owner"). A co-parent or guardian
@@ -235,14 +207,8 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
     const parsed = VerifySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
 
-    const user = req.user as { sub?: string; familyId?: string };
-    const parent = user.sub
-      ? await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } })
-      : null;
-    if (!parent) return reply.code(401).send({ error: "unauthorized" });
-    // The token's `familyId` is a snapshot from minting time; the Parent row is authoritative, the same
-    // rule `requireFamily` applies. A stale claim must not decide which family a plan is written to.
-    if (user.familyId && user.familyId !== parent.familyId) return reply.code(403).send({ error: "forbidden" });
+    const familyId = await callersFamily(req, reply);
+    if (!familyId) return reply;
 
     let play: PlayClient | null;
     try {
@@ -257,7 +223,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
     try {
       purchase = await play.verifySubscription(parsed.data.purchaseToken);
       // The account id is the family's stored value (B1), not something this server derives.
-      assertPurchaseBelongsToFamily(await storeAccountIdFor(parent.familyId), purchase);
+      assertPurchaseBelongsToFamily(await storeAccountIdFor(familyId), purchase);
     } catch (err) {
       return refusal(reply, log, err);
     }
@@ -271,10 +237,10 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
 
     let state: EntitlementState;
     try {
-      state = await applyPurchase(purchase, parent.familyId, "verify", new Date().toISOString(), log);
+      state = await applyPurchase("google_play", purchase, familyId, "verify", new Date().toISOString(), log);
     } catch (err) {
       if (err instanceof PurchaseBoundElsewhere) return refusal(reply, log, new PurchaseAlreadyOwned("bound_to_another_family"));
-      log("billing.verify.entitlement_failed", { familyId: parent.familyId, error: (err as Error).message });
+      log("billing.verify.entitlement_failed", { familyId, error: (err as Error).message });
       return reply.code(503).send({ error: "entitlement_unavailable" });
     }
     await acknowledgeIfPending(play, purchase, state, "verify", log);
@@ -408,7 +374,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
       const { cause, known } = notificationCause(sub.notificationType);
       if (!known) log("billing.rtdn.unknown_type", { messageId, type: sub.notificationType ?? null, cause });
 
-      const applied = await applyPurchase(purchase, familyId, cause, effectiveAt(notification.eventTimeMillis), log);
+      const applied = await applyPurchase("google_play", purchase, familyId, cause, effectiveAt(notification.eventTimeMillis), log);
       await acknowledgeIfPending(play, purchase, applied, "rtdn", log);
       return reply.code(204).send();
     } catch (err) {

@@ -65,6 +65,7 @@ function recordingStore() {
       await revoke({ ...change, familyId, state: "refunded" });
       return familyId;
     }),
+    reverseRefund: vi.fn(async () => undefined),
     findFamilyByAccountId: vi.fn(async (id: string) => [...accountIds].find(([, value]) => value === id)?.[0] ?? null),
     findFamily: vi.fn(async (source: string, storeRef: string) => bindings.get(`${source}:${hashStoreRef(storeRef)}`) ?? null),
     storeAccountId: vi.fn(async (familyId: string) => {
