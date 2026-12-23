@@ -6701,8 +6701,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.';
 
   @override
-  String planPausesOn(String when) {
-    return 'OSRA will pause on $when.';
+  String planPausesOn(String date, String time) {
+    return 'OSRA will pause on $date at $time.';
   }
 
   @override
@@ -6716,12 +6716,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String planResumeWaiting(String devices) {
-    return 'OSRA is on again. These devices are not protected until they connect: $devices. Turn each one on, connect it to the internet and open OSRA on it.';
+    return 'OSRA is on again. These devices are not protected until they connect: $devices. Turn each one on, connect it to the internet and open OSRA Kids on it.';
   }
 
   @override
   String get servicePausedRefusal =>
-      'This doesn’t work while OSRA is paused because of the family plan.';
+      'This doesn’t work while OSRA is paused. Open the family plan to see why.';
 
   @override
   String get alertTitleServicePause => 'Protection will pause soon';
@@ -6729,6 +6729,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyServicePause =>
       'Open the family plan to see when protection pauses and how to keep it on.';
+
+  @override
+  String get planEndedSoon =>
+      'Your plan has ended. Protection is still on for now. Resubscribe to keep it on.';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.';
 
   @override
   String planPending(String store) {
@@ -6771,7 +6779,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planSubscribe => 'Subscribe';
 
   @override
-  String get planResubscribe => 'Subscribe again';
+  String get planResubscribe => 'Resubscribe';
 
   @override
   String planAutoRenewNote(String store) {

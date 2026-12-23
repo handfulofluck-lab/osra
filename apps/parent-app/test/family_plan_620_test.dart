@@ -72,7 +72,7 @@ Map<String, dynamic> _plan(String status,
         bool? paused, String? pausesAt, String? resumedAt}) =>
     {
       // As the server does: only its own word means that the devices are not protected (#2024).
-      'service': paused ?? (status == 'on_hold' || status == 'paused') ? 'paused' : 'running',
+      'service': paused ?? const {'on_hold', 'paused', 'ended'}.contains(status) ? 'paused' : 'running',
       'pauses_at': pausesAt,
       'resumed_at': resumedAt,
       'plan': status == 'active' || status == 'grace' ? 'family' : null,
@@ -426,9 +426,10 @@ void main() {
 
     // #2024. Mutants: read "not protected" from the plan's status; leave the date out; take a missing answer from an
     // older server as "not protected".
-    testWidgets('a failed payment does not say "not protected" before the pause begins', (tester) async {
+    testWidgets('a failed payment or an ended plan does not say "not protected" before the pause begins', (tester) async {
       const at = '2027-03-05T06:00:00.000Z';
-      for (final (status, owner) in [('on_hold', true), ('on_hold', false), ('paused', true), ('paused', false)]) {
+      for (final (status, owner) in [('on_hold', true), ('on_hold', false), ('paused', true), ('paused', false),
+        ('ended', true), ('ended', false)]) {
         for (final (plan, dated) in [
           (_plan(status, on: 'google_play', owner: owner, paused: false, pausesAt: at), true),
           (_plan(status, on: 'google_play', owner: owner, paused: false), false),
@@ -440,12 +441,14 @@ void main() {
           final words = switch ((status, owner)) {
             ('on_hold', true) => t.planGrace(store),
             ('on_hold', false) => t.planGraceCoParent,
+            ('ended', true) => t.planEndedSoon,
+            ('ended', false) => t.planEndedSoonCoParent,
             (_, true) => t.planStorePausedSoon(store),
             _ => t.planStorePausedSoonCoParent,
           };
           expect(find.textContaining(words), findsOneWidget, reason: '$status $owner');
           expect(find.textContaining('are not protected'), findsNothing);
-          expect(find.textContaining('OSRA will pause on March 5, 2027'), dated ? findsOneWidget : findsNothing);
+          expect(find.textContaining(RegExp(r'OSRA will pause on March 5, 2027 at \W?\d\d:00\W?\.')), dated ? findsOneWidget : findsNothing);
           await tester.pumpWidget(const SizedBox());
         }
       }
@@ -491,7 +494,7 @@ void main() {
       }
 
       expect(await label(_plan('on_hold', on: 'google_play')), 'Update payment');
-      expect(await label(_plan('ended')), 'Subscribe again');
+      expect(await label(_plan('ended')), 'Resubscribe');
       // Billed by the other store: this phone cannot open its payment page.
       expect(await label(_plan('on_hold', on: 'app_store')), 'Family plan');
     });
@@ -565,6 +568,7 @@ void main() {
         const PlanScreen(),
         null
       ),
+      'ended_still_on': (_plan('ended', paused: false), const PlanScreen(), null),
       'home_store_paused_soon': (
         _plan('paused', on: 'google_play', paused: false, pausesAt: '2027-03-05T06:00:00.000Z'),
         home,

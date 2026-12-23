@@ -4646,11 +4646,14 @@
   "@planPausedCoParent": {
     "description": "Same moment as planPaused, for a parent who is not the family owner."
   },
-  "planPausesOn": "OSRA will pause on {when}.",
+  "planPausesOn": "OSRA will pause on {date} at {time}.",
   "@planPausesOn": {
     "description": "Second paragraph under planGrace or planStorePausedSoon: the announced start of the pause, date and time on this phone (#2024).",
     "placeholders": {
-      "when": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
         "type": "String"
       }
     }
@@ -4668,7 +4671,7 @@
   "@planStorePausedSoonCoParent": {
     "description": "Same moment as planStorePausedSoon, for a parent who is not the family owner."
   },
-  "planResumeWaiting": "OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA on it.",
+  "planResumeWaiting": "OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA Kids on it.",
   "@planResumeWaiting": {
     "description": "The payment went through after a pause, but these devices have not connected since (#2024). {devices} is a list of device names.",
     "placeholders": {
@@ -4677,7 +4680,7 @@
       }
     }
   },
-  "servicePausedRefusal": "This doesn’t work while OSRA is paused because of the family plan.",
+  "servicePausedRefusal": "This doesn’t work while OSRA is paused. Open the family plan to see why.",
   "@servicePausedRefusal": {
     "description": "Shown when a parent taps Lock, Locate or the like during a pause of the plan (#2024)."
   },
@@ -4688,6 +4691,14 @@
   "alertBodyServicePause": "Open the family plan to see when protection pauses and how to keep it on.",
   "@alertBodyServicePause": {
     "description": "Alert body under alertTitleServicePause (#2024)."
+  },
+  "planEndedSoon": "Your plan has ended. Protection is still on for now. Resubscribe to keep it on.",
+  "@planEndedSoon": {
+    "description": "The plan ran out, and OSRA still protects the devices for now (#2024)."
+  },
+  "planEndedSoonCoParent": "Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.",
+  "@planEndedSoonCoParent": {
+    "description": "The plan ran out, and OSRA still protects the devices for now (#2024). For a parent who is not the family owner."
   },
   "planPending": "Your payment is still being processed by {store}. The plan starts when it goes through.",
   "@planPending": {
@@ -4753,7 +4764,7 @@
   "@planSubscribe": {
     "description": "Button that opens the store purchase sheet."
   },
-  "planResubscribe": "Subscribe again",
+  "planResubscribe": "Resubscribe",
   "@planResubscribe": {
     "description": "Same button for a family whose plan ended."
   },

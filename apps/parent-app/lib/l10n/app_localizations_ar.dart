@@ -7044,8 +7044,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئنافه.';
 
   @override
-  String planPausesOn(String when) {
-    return 'ستتوقف الخدمة مؤقتًا في $when.';
+  String planPausesOn(String date, String time) {
+    return 'ستتوقف الخدمة مؤقتًا في $date الساعة $time.';
   }
 
   @override
@@ -7059,12 +7059,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String planResumeWaiting(String devices) {
-    return 'عادت الخدمة. هذه الأجهزة غير محمية حتى تتصل: $devices. شغّل كل جهاز، وصِله بالإنترنت، وافتح OSRA عليه.';
+    return 'عادت الخدمة. هذه الأجهزة غير محمية حتى تتصل: $devices. شغّل كل جهاز، وصِله بالإنترنت، وافتح تطبيق أسرة للأطفال عليه.';
   }
 
   @override
   String get servicePausedRefusal =>
-      'لا يعمل هذا ما دامت الخدمة متوقفة مؤقتًا بسبب باقة العائلة.';
+      'لا يعمل هذا ما دامت الخدمة متوقفة مؤقتًا. افتح باقة العائلة لمعرفة السبب.';
 
   @override
   String get alertTitleServicePause => 'ستتوقف الحماية مؤقتًا قريبًا';
@@ -7072,6 +7072,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyServicePause =>
       'افتح باقة العائلة لمعرفة موعد توقف الحماية مؤقتًا وكيفية إبقائها مفعّلة.';
+
+  @override
+  String get planEndedSoon =>
+      'انتهت باقتك. ما زالت الحماية مفعّلة في الوقت الحالي. اشترك من جديد لإبقائها مفعّلة.';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'انتهت باقة عائلتك. ما زالت الحماية مفعّلة في الوقت الحالي. اطلب من مدير العائلة الاشتراك من جديد لإبقائها مفعّلة.';
 
   @override
   String planPending(String store) {

@@ -10685,8 +10685,8 @@ abstract class AppLocalizations {
   /// Second paragraph under planGrace or planStorePausedSoon: the announced start of the pause, date and time on this phone (#2024).
   ///
   /// In en, this message translates to:
-  /// **'OSRA will pause on {when}.'**
-  String planPausesOn(String when);
+  /// **'OSRA will pause on {date} at {time}.'**
+  String planPausesOn(String date, String time);
 
   /// The owner paused the subscription in the store, and OSRA still protects the devices for now (#2024).
   ///
@@ -10703,13 +10703,13 @@ abstract class AppLocalizations {
   /// The payment went through after a pause, but these devices have not connected since (#2024). {devices} is a list of device names.
   ///
   /// In en, this message translates to:
-  /// **'OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA on it.'**
+  /// **'OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA Kids on it.'**
   String planResumeWaiting(String devices);
 
   /// Shown when a parent taps Lock, Locate or the like during a pause of the plan (#2024).
   ///
   /// In en, this message translates to:
-  /// **'This doesn’t work while OSRA is paused because of the family plan.'**
+  /// **'This doesn’t work while OSRA is paused. Open the family plan to see why.'**
   String get servicePausedRefusal;
 
   /// Alert title: a pause of protection is announced (#2024). Same words as the e-mail subject.
@@ -10723,6 +10723,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the family plan to see when protection pauses and how to keep it on.'**
   String get alertBodyServicePause;
+
+  /// The plan ran out, and OSRA still protects the devices for now (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan has ended. Protection is still on for now. Resubscribe to keep it on.'**
+  String get planEndedSoon;
+
+  /// The plan ran out, and OSRA still protects the devices for now (#2024). For a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.'**
+  String get planEndedSoonCoParent;
 
   /// First payment has not cleared yet.
   ///
@@ -10787,7 +10799,7 @@ abstract class AppLocalizations {
   /// Same button for a family whose plan ended.
   ///
   /// In en, this message translates to:
-  /// **'Subscribe again'**
+  /// **'Resubscribe'**
   String get planResubscribe;
 
   /// Renewal terms next to the price. Both stores require this.

@@ -6765,8 +6765,8 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA رکا ہوا ہے کیونکہ سبسکرپشن روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے اسے بحال کرنے کو کہیں۔';
 
   @override
-  String planPausesOn(String when) {
-    return 'OSRA اس وقت عارضی طور پر رک جائے گا: $when۔';
+  String planPausesOn(String date, String time) {
+    return 'OSRA اس وقت عارضی طور پر رک جائے گا: $date، $time بجے۔';
   }
 
   @override
@@ -6780,12 +6780,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String planResumeWaiting(String devices) {
-    return 'OSRA دوبارہ چل رہا ہے۔ یہ آلات جڑنے تک محفوظ نہیں ہیں: $devices۔ ہر آلہ آن کریں، اسے انٹرنیٹ سے جوڑیں اور اس پر OSRA کھولیں۔';
+    return 'OSRA دوبارہ چل رہا ہے۔ یہ آلات جڑنے تک محفوظ نہیں ہیں: $devices۔ ہر آلہ آن کریں، اسے انٹرنیٹ سے جوڑیں اور اس پر OSRA Kids کھولیں۔';
   }
 
   @override
   String get servicePausedRefusal =>
-      'جب تک OSRA فیملی پلان کی وجہ سے رکا ہوا ہے، یہ کام نہیں کرے گا۔';
+      'جب تک OSRA رکا ہوا ہے، یہ کام نہیں کرے گا۔ وجہ جاننے کے لیے فیملی پلان کھولیں۔';
 
   @override
   String get alertTitleServicePause => 'تحفظ جلد عارضی طور پر رک جائے گا';
@@ -6793,6 +6793,14 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyServicePause =>
       'فیملی پلان کھولیں اور دیکھیں کہ تحفظ کب رکے گا اور اسے کیسے جاری رکھا جائے۔';
+
+  @override
+  String get planEndedSoon =>
+      'آپ کا پلان ختم ہو گیا ہے۔ تحفظ فی الحال جاری ہے۔ اسے جاری رکھنے کے لیے دوبارہ سبسکرائب کریں۔';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'آپ کے خاندان کا پلان ختم ہو گیا ہے۔ تحفظ فی الحال جاری ہے۔ اسے جاری رکھنے کے لیے خاندان کے مالک سے دوبارہ سبسکرائب کرنے کو کہیں۔';
 
   @override
   String planPending(String store) {
