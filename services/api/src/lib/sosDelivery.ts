@@ -497,7 +497,8 @@ export async function dispatchSosOutOfBandChannels(
           lng: alertLocation.lng,
           takenAt:
             alertLocation.takenAt ??
-            (alertLocation.ageSeconds !== undefined
+            // The age was measured at the press. Counted back from the arrival it would make an old place look fresh.
+            (alertLocation.ageSeconds !== undefined && pressed.at !== null
               ? new Date(Date.parse(triggeredAtIso) - alertLocation.ageSeconds * 1000)
               : null),
         }
@@ -520,6 +521,7 @@ export async function dispatchSosOutOfBandChannels(
             const msg = sosAlertEmail(parent.email.trim(), {
               childName: shownName ?? "",
               triggeredAtIso,
+              pressTimeUnknown: pressed.at === null,
               arrivedLate: pressed.late,
               timeZone: familyTimeZone,
               location: scopedLocation,

@@ -87,6 +87,8 @@
   "sosZoneSuffix": " بتوقيت {timeZone}",
   "sosBodyPressedNamed": "تم الضغط على زر الاستغاثة في تطبيق أسرة للأطفال على جهاز {childName} يوم {when}.",
   "sosBodyPressedGeneric": "تم الضغط على زر الاستغاثة في تطبيق أسرة للأطفال على جهاز طفلك يوم {when}.",
+  "sosBodyReceivedNamed": "وصل إلى أسرة تنبيه استغاثة من جهاز {childName} يوم {when}.",
+  "sosBodyReceivedGeneric": "وصل إلى أسرة تنبيه استغاثة من جهاز طفلك يوم {when}.",
   "sosMapLinkLabel": "عرض الموقع على الخريطة",
   "sosArrivedLate": "وصل التنبيه متأخرًا.",
   "sosPositionTime": "وقت تحديد الموقع: {when}.",
