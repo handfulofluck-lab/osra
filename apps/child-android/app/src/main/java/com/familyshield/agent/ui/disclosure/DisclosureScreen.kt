@@ -40,6 +40,8 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
+    /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). Null where nothing is asked. */
+    val whoAgrees: String?,
     val agree: String,
     val notNow: String,
     /** Direction of the intro, points and closing, for words that may not be in the phone's language. */
@@ -101,6 +103,7 @@ fun DisclosureScreen(
             copy.closing?.let {
                 Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
             }
+            copy.whoAgrees?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             if (buttonsScroll) Choices(copy, onAgree, onNotNow)
         }
         if (!buttonsScroll) Choices(copy, onAgree, onNotNow)

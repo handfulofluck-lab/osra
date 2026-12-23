@@ -443,6 +443,7 @@ class FirstRunOrderPolicyTest {
             "c05_checks_messages_subtitle",
             "c05_checks_searches_title",
             "c05_checks_searches_subtitle",
+            "disclosure_who_agrees",
             "c05_roadmap_heading",
             "c05_roadmap_step_1",
             "c05_roadmap_step_2",
@@ -462,6 +463,34 @@ class FirstRunOrderPolicyTest {
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
             val arLine = arStrings.lineSequence().firstOrNull { it.contains("name=\"$key\"") }.orEmpty()
             assertFalse("AR string $key must not contain Latin OSRA: $arLine", arLine.contains("OSRA"))
+        }
+    }
+
+    /**
+     * #1882, taken over from #1898: searches in other apps are on for new children, so neither search text may say
+     * that the parent turned them on.
+     *
+     * Mutant: put the old words back in any language -> this fails.
+     */
+    @Test
+    fun searchTextsAreTrueWhenOtherAppsStartOnInAllSevenLocales() {
+        val phrases = mapOf(
+            "values" to listOf("in other apps if your parent has it on", "in other apps if your parent has that on"),
+            "values-ar" to listOf("إذا كان ذلك مفعّلًا لدى أهلك"),
+            "values-fr" to listOf("si c’est activé dans les réglages de votre parent"),
+            "values-in" to listOf("jika aktif di pengaturan orang tuamu"),
+            "values-ms" to listOf("jika aktif dalam tetapan ibu bapa anda"),
+            "values-tr" to listOf("ebeveyninin ayarlarında açıksa"),
+            "values-ur" to listOf("اگر آپ کے والدین نے یہ آن رکھا ہو"),
+        )
+        for ((dir, allowed) in phrases) {
+            val xml = File(findAppSrcRoot(), "res/$dir/strings.xml").readText()
+            for (key in listOf("c05_checks_searches_subtitle", "disclosure_accessibility_point_search")) {
+                val text = Regex("<string name=\"$key\">([^<]+)</string>").find(xml)?.groupValues?.get(1)
+                // Indonesian and Malay get the disclosure text with their other lines; the parity test waits for it.
+                if (text == null && key == "disclosure_accessibility_point_search" && dir in setOf("values-in", "values-ms")) continue
+                assertTrue("$dir $key: $text", text != null && allowed.any { it in text })
+            }
         }
     }
 

@@ -56,6 +56,7 @@ class ChildNoticeActivity : ComponentActivity() {
                             intro = pages[page].first(),
                             points = emptyList(),
                             closing = pages[page].drop(1).joinToString("\n\n").ifEmpty { null },
+                            whoAgrees = null,
                             agree = getString(if (last) R.string.c01_close else R.string.c01_next_label),
                             notNow = getString(if (page == 0) R.string.c01_close else R.string.setup_back),
                             // English words also on a right-to-left phone, until a translation is approved.
