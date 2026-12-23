@@ -354,10 +354,8 @@ public struct AgentRootView: View {
             alarmPermission.refresh()
             sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
-            Task {
-                await refreshAfterResume()
-                await help.refresh()
-            }
+            Task { await refreshAfterResume() }
+            Task { await help.refresh() }
         }
     }
 

@@ -247,6 +247,18 @@ final class HelpRequestTests: XCTestCase {
         XCTAssertEqual(help.message, "")
     }
 
+    func testARemovedPhoneUnpairsAndForgets() async {
+        let clearShields = DeviceRevocation.clearShields
+        DeviceRevocation.clearShields = {}
+        defer { DeviceRevocation.clearShields = clearShields }
+        let help = await ready("for the old family")
+        info = (401, #"{"error":"device_revoked"}"#)
+        await help.refresh()
+        XCTAssertNil(AgentIdentityStore.load())
+        XCTAssertFalse(help.isOffered)
+        XCTAssertEqual(help.message, "")
+    }
+
     // MARK: - Words
 
     func testEveryLineExistsInSevenLanguagesAndDatesUsePlainDigits() throws {

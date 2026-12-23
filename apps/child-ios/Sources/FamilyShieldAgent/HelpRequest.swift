@@ -189,6 +189,8 @@ public final class HelpRequestController: ObservableObject {
         let answer = try? await environment.perform(HelpRequestAPI.info(identity))
         // A send that started, or a new pairing, while this was on its way makes the answer old.
         guard phase != .sending, environment.identity()?.deviceId == identity.deviceId else { return }
+        // #690: the parent removed this phone.
+        if let answer, DeviceRevocation.handle(status: answer.status, body: answer.body) { return forget() }
         guard let answer, answer.status == 200,
               let info = try? JSONDecoder().decode(HelpScreenInfo.self, from: answer.body) else {
             // The names it already has stay on the screen. If they are old, the server refuses the send.
