@@ -38,10 +38,12 @@ import org.junit.runner.RunWith
 /**
  * #442, ADR-0021 decision 6, on the emulator: "Open accessibility settings" shows the disclosure, Not now returns to
  * parent settings without opening Android's settings, Agree opens them, and the screen shows again the next time.
- * The second test reads all three disclosures in all seven languages at double text size.
+ * The second test reads all three disclosures in all seven languages at double text size. The third checks that at
+ * normal size the line that says who may agree is in view together with the button, without scrolling.
  *
  * Mutants: let Not now return RESULT_OK, or open the settings from the button directly -> the first test fails.
  * Take the buttons out of the scrolling column at large text -> the second test cannot reach them on a small screen.
+ * Move the line for parents back into the text -> the third test does not see it on the long Accessibility screen.
  */
 @RunWith(AndroidJUnit4::class)
 class DisclosureInstrumentedTest {
@@ -150,6 +152,33 @@ class DisclosureInstrumentedTest {
                 EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) { notNow.click() }
             }
         }
+    }
+
+    @Test
+    fun whoMayAgreeIsInViewWithTheButton() {
+        for (topic in DisclosureTopic.values()) {
+            EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java) {
+                app.startActivity(
+                    Intent(app, DisclosureActivity::class.java)
+                        .putExtra(DisclosureActivity.EXTRA_TOPIC, topic.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+            }
+            val line = shownNow(topic, R.string.disclosure_who_agrees)
+            val agree = shownNow(topic, R.string.disclosure_agree)
+            val notNow = shownNow(topic, R.string.disclosure_not_now)
+            assertTrue("${topic.name}: the line is above Agree", line.visibleBounds.bottom <= agree.visibleBounds.top)
+            assertTrue("${topic.name}: Agree is above Not now", agree.visibleBounds.bottom <= notNow.visibleBounds.top)
+            EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) { notNow.click() }
+        }
+    }
+
+    /** On the screen without any scrolling. */
+    private fun shownNow(topic: DisclosureTopic, id: Int): UiObject2 {
+        val text = targetContext.getString(id)
+        val found = device.wait(Until.findObject(By.pkg(ownPkg).text(text)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        assertNotNull("${topic.name}: '$text' is in view", found)
+        return found!!
     }
 
     private fun openParentSettings(statusTitle: String): PairingActivity {

@@ -98,7 +98,7 @@
     <string name="c05_checks_messages_title">Texte des applications de discussion, sociales et vidéo</string>
     <string name="c05_checks_messages_subtitle">OSRA vérifie les nouveaux messages et d’autres textes affichés à l’écran, sauf si votre parent a désactivé cette option. Si un contenu semble risqué, votre parent peut voir le début de ce texte.</string>
     <string name="c05_checks_searches_title">Recherches</string>
-    <string name="c05_checks_searches_subtitle">OSRA peut vérifier les recherches dans les navigateurs et certaines applications, et dans d’autres applications si c’est activé dans les réglages de votre parent. OSRA ne lit jamais les recherches dans les applications de cartes, banque, santé ou aide d’urgence.</string>
+    <string name="c05_checks_searches_subtitle">OSRA peut vérifier les recherches dans les navigateurs et certaines applications, et dans d’autres applications si c’est activé dans les paramètres de votre parent. OSRA ne lit jamais les recherches dans les applications de cartes, banque, santé ou aide d’urgence.</string>
     <string name="c05_roadmap_heading">Suivant</string>
     <string name="c05_roadmap_step_1">1 · Accordez quelques autorisations, une par une. Chacune explique pourquoi.</string>
     <string name="c05_roadmap_step_2">2 · Connectez votre téléphone avec le code de votre parent.</string>
@@ -506,6 +506,7 @@
     <string name="device_admin_disable_warning">La désactivation de l’administrateur OSRA coupe la protection du contrôle parental sur cet appareil. Votre parent en sera informé.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Accepter et continuer</string>
+    <string name="disclosure_who_agrees">Si vous êtes le parent, vous pouvez lire ceci et accepter pendant la configuration de ce téléphone. Si c’est votre téléphone, demandez à votre parent tout ce qui n’est pas clair.</string>
     <string name="disclosure_not_now">Pas maintenant</string>
     <string name="disclosure_accessibility_title">Comment OSRA Kids utilise l’Accessibilité</string>
     <string name="disclosure_accessibility_intro">OSRA Kids utilise le service d’accessibilité d’Android pour appliquer les règles définies par votre parent. Il permet à OSRA Kids de :</string>
@@ -513,7 +514,7 @@
     <string name="disclosure_accessibility_point_settings">protéger les paramètres qui pourraient désactiver OSRA Kids</string>
     <string name="disclosure_accessibility_point_web">lire l’adresse web dans le navigateur, pour bloquer les pages dangereuses</string>
     <string name="disclosure_accessibility_point_text">lire les messages et d’autres textes affichés à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Cela peut inclure des publications, des commentaires et des titres de vidéos. Des extraits de ce texte sont envoyés aux serveurs d’OSRA et vérifiés pour détecter des signes de danger, tels que le harcèlement, la sollicitation à des fins sexuelles ou l’automutilation</string>
-    <string name="disclosure_accessibility_point_search">lire les recherches dans les navigateurs, YouTube, l’application Google et certaines applications de discussion et sociales, sauf si votre parent a désactivé cette option, ainsi que dans d’autres applications si c’est activé dans les réglages de votre parent. Les recherches sont envoyées aux serveurs d’OSRA et vérifiées pour détecter des signes de danger</string>
+    <string name="disclosure_accessibility_point_search">lire les recherches dans les navigateurs, YouTube, l’application Google et certaines applications de discussion et sociales, sauf si votre parent a désactivé cette option, ainsi que dans d’autres applications si c’est activé dans les paramètres de votre parent. Les recherches sont envoyées aux serveurs d’OSRA et vérifiées pour détecter des signes de danger</string>
     <string name="disclosure_accessibility_closing">Les numéros de téléphone et adresses e-mail dans des formats qu’OSRA Kids reconnaît sont masqués dans le texte et les recherches avant tout envoi. Si une discussion affiche le nom ou le numéro de l’interlocuteur, celui-ci est aussi envoyé, sans être masqué. Si un contenu semble risqué, votre parent peut voir le début de ce texte. Votre parent peut aussi voir un aperçu de chaque recherche collectée par OSRA, même sans risque. OSRA n’utilise pas ces données pour la publicité et ne les vend pas.</string>
     <string name="disclosure_location_title">Comment OSRA Kids utilise la localisation</string>
     <string name="disclosure_location_intro">OSRA Kids collecte la position de ce téléphone pour que votre parent puisse voir où il se trouve et recevoir des alertes lorsqu’il arrive dans des lieux enregistrés ou les quitte, même lorsque l’application est fermée ou non utilisée. La position est envoyée aux serveurs d’OSRA. OSRA ne l’utilise pas pour la publicité et ne la vend pas.</string>
