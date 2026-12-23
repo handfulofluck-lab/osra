@@ -217,6 +217,45 @@ class StatusBarStripInstrumentedTest {
         }
     }
 
+    /** Android refuses the first removals: the window must be known as still there, open to touches, and go later. */
+    @Test
+    fun strip_thatCannotBeRemovedLetsTouchesThroughAndGoesLater() {
+        val really = strip.removeView
+        fun refuseFor(ms: Long) {
+            val end = SystemClock.elapsedRealtime() + ms
+            instrumentation.runOnMainSync {
+                strip.removeView = { if (SystemClock.elapsedRealtime() < end) error("refused by the test") else really(it) }
+            }
+        }
+        try {
+            lock()
+            awaitWindow(true, "the strip must be up first")
+            refuseFor(2_500L)
+            GuardGateState.showing = true
+            val deadline = SystemClock.elapsedRealtime() + 3_000L
+            while (!stripWindow().contains("NOT_TOUCHABLE") && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(100L)
+            assertTrue("a leftover strip must let touches through: ${stripWindow()}", stripWindow().contains("NOT_TOUCHABLE"))
+            awaitWindow(false, "and must go at a later re-check")
+            GuardGateState.showing = false
+            awaitWindow(true, "one new strip afterwards")
+            assertTrue("that takes touches again", !stripWindow().contains("NOT_TOUCHABLE"))
+
+            // The service's own teardown. Nothing calls the strip again, so only its own timer can clean up.
+            refuseFor(1_000L)
+            instrumentation.runOnMainSync { strip.close() }
+            awaitWindow(false, "a strip left over by close must go by itself")
+        } finally {
+            instrumentation.runOnMainSync { strip.removeView = really }
+            // This strip is closed for good; the service starts again with a new one.
+            EscapeTestSupport.runShell(instrumentation, "settings delete secure enabled_accessibility_services")
+            awaitWindow(false, "nothing is left")
+        }
+    }
+
+    /** The window manager's own description of the strip, flags included; empty when there is none. */
+    private fun stripWindow(): String = EscapeTestSupport.runShell(instrumentation, "dumpsys window windows")
+        .split(Regex("""(?=\n\s*Window #)""")).firstOrNull { it.contains(StatusBarStrip.WINDOW_TITLE) }.orEmpty()
+
     @Test
     fun strip_isGoneWithTheServiceAndBackWhenItRestartsUnderLock() {
         lock()

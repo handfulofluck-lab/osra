@@ -25,8 +25,8 @@ import com.familyshield.agent.ui.theme.ChildUxFlags
  * condition; this class only follows LockActivity and applies the answer.
  *
  * It is an accessibility overlay owned by the service, so Android removes it when the service or its process ends;
- * [close] removes it on an orderly teardown. The view has no touch handling at all: what lands on it goes nowhere
- * and is neither read nor stored. Main thread only.
+ * [close] removes it on an orderly teardown. [StripWindow] says whether it is really gone.
+ * The view has no touch handling at all: what lands on it goes nowhere and is neither read nor stored. Main thread only.
  */
 internal class StatusBarStrip(
     private val context: Context,
@@ -36,9 +36,28 @@ internal class StatusBarStrip(
     private val main = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var lock: Activity? = null
-    private var view: View? = null
-    private var height = 0
     private var closed = false
+
+    /** The emulator tests make the first removals fail here; nothing in the app writes this. */
+    internal var removeView: (View) -> Unit = { windowManager.removeViewImmediate(it) }
+
+    private val window = StripWindow(
+        object : StripWindow.Ops<View> {
+            override fun add(height: Int): View = View(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }.also { windowManager.addView(it, params(height)) }
+
+            override fun resize(view: View, height: Int) = windowManager.updateViewLayout(view, params(height))
+            override fun remove(view: View) = removeView(view)
+            // A window that was only just added has a parent before it counts as attached.
+            override fun isAttached(view: View) = view.isAttachedToWindow || view.parent != null
+            override fun letTouchesThrough(view: View, height: Int) = windowManager.updateViewLayout(
+                view,
+                params(height).apply { flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE },
+            )
+        },
+        say = { Log.i(TAG, it) },
+    )
 
     /** Instrumentation tests run on an emulator that is not a Xiaomi; nothing in the app writes this. */
     internal var manufacturer: String? = Build.MANUFACTURER
@@ -76,7 +95,7 @@ internal class StatusBarStrip(
         }
         val show = runCatching { StatusBarStripPolicy.shouldShow(read(manufacturer, true)) }.getOrDefault(false)
         val target = if (show) statusBarHeight(activity) else null
-        if (target == null) remove() else place(target)
+        if (target == null) window.clear() else window.place(target)
         main.postDelayed(recheck, StatusBarStripPolicy.RECHECK_MS)
     }
 
@@ -96,35 +115,9 @@ internal class StatusBarStrip(
         )
     }.getOrNull()
 
-    private fun place(target: Int) {
-        val wm = windowManager ?: return
-        val current = view
-        if (current != null && height == target) return
-        if (current != null) {
-            runCatching { wm.updateViewLayout(current, params(target)) }
-                .onSuccess { height = target }
-                .onFailure { remove() }
-            return
-        }
-        val strip = View(context).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
-        runCatching { wm.addView(strip, params(target)) }
-            .onSuccess {
-                view = strip
-                height = target
-                Log.i(TAG, "strip shown")
-            }
-            .onFailure { Log.w(TAG, "strip: add failed", it) }
-    }
-
+    /** Every way out goes through here: a window Android did not remove is tried again, after [close] too. */
     private fun remove() {
-        val current = view ?: return
-        runCatching { windowManager?.removeViewImmediate(current) }
-            .onFailure { Log.w(TAG, "strip: remove failed", it) }
-        view = null
-        height = 0
-        Log.i(TAG, "strip removed")
+        if (!window.clear()) main.postDelayed(recheck, StatusBarStripPolicy.RECHECK_MS)
     }
 
     private fun params(target: Int) = WindowManager.LayoutParams(
@@ -148,7 +141,7 @@ internal class StatusBarStrip(
     }
 
     /** Where the strip is on the screen, or null when there is none; for the emulator tests. */
-    internal fun boundsForTest(): Rect? = view?.let {
+    internal fun boundsForTest(): Rect? = window.view?.let {
         val at = IntArray(2)
         it.getLocationOnScreen(at)
         Rect(at[0], at[1], at[0] + it.width, at[1] + it.height)
