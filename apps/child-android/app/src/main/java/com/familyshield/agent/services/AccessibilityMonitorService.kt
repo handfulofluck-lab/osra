@@ -1241,6 +1241,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             permissionPromptShowing = BlockRaiseCheckPolicy.isPermissionPrompt(snapshot.activePackage) ||
                 snapshot.windows.any { BlockRaiseCheckPolicy.isPermissionPrompt(it.packageName) },
         )
+        Log.i(BLOCK_TRACE_TAG, "check after=${check.nowMs - raisedAtMs}") // how late the timer ran
         if (!BlockRaiseCheckPolicy.shouldRaiseAgain(check)) return
         Log.i(BLOCK_TRACE_TAG, "raise again")
         blocker.raiseAgain(pkg, blocked = verdict.decision == RuleRepository.Decision.BLOCK, window = verdict.reason)
