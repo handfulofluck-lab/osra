@@ -339,6 +339,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
 
+    /** osra-security#186: numbers our own Home decisions in the block trace. */
+    private var homeSeq = 0
+
     private fun effectiveLockMode(): String =
         BedtimeLockOverrideStore.resolveEffectiveMode(
             context = this,
@@ -1306,12 +1309,19 @@ class AccessibilityMonitorService : AccessibilityService() {
             cancelDeferredRaise()
             return false
         }
+        if (layout == WindowLayout.NORMAL && !step.raise) {
+            // #741 AB01/AB05: a raise is pending for another app; show this one's name when it ends.
+            blockRaisePolicy.retargetPending(pkg, decision == RuleRepository.Decision.BLOCK, verdict.reason)
+                ?.let(media::onRaise) // #444 C4: the first app's media still pauses
+        }
         var homeDeferred = false
         if (step.goHome) {
             // osra-security#186: the event-order trace needs our own Home decisions. Fixed words only, never a package.
             val source = if (snapshot.activePackage == active) "window" else "event"
-            Log.i(BLOCK_TRACE_TAG, "home source=$source pending=${blockRaisePolicy.pendingRaise() != null}")
-            performGlobalAction(GLOBAL_ACTION_HOME)
+            val seq = ++homeSeq
+            Log.i(BLOCK_TRACE_TAG, "home seq=$seq source=$source pending=${blockRaisePolicy.pendingRaise() != null}")
+            val accepted = performGlobalAction(GLOBAL_ACTION_HOME)
+            Log.i(BLOCK_TRACE_TAG, "home seq=$seq accepted=$accepted")
         }
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)

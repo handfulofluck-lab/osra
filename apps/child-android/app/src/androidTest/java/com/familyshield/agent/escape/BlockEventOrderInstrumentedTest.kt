@@ -45,12 +45,13 @@ class BlockEventOrderInstrumentedTest {
     @Test
     fun showsTheServicesOwnDecisionsAndNothingElse() {
         val lines = sequenceOf(
-            "  100.100  900  900 I OsraBlockTrace: home source=window pending=false",
+            "  100.100  900  900 I OsraBlockTrace: home seq=1 source=window pending=false",
+            "  100.110  900  900 I OsraBlockTrace: home seq=1 accepted=true",
             "  100.200  900  900 I OsraBlockTrace: raise",
             "  100.300  900  900 I OsraBlockTrace: raise com.example.private",
         )
         assertEquals(
-            "+100 service home source=window pending=false | +200 service raise",
+            "+100 service home seq=1 source=window pending=false | +110 service home seq=1 accepted=true | +200 service raise",
             BlockEventOrder.summarize(lines, emptySet(), startMs = 100_000, endMs = 101_000),
         )
     }
