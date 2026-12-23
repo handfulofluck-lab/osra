@@ -7,13 +7,13 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../api/models.dart';
 import '../features/alerts/alert_detail_screen.dart'
     show formatAppUninstalledBody;
-import '../features/alerts/alerts_screen.dart' show formatAlertDetailTime;
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
 import 'notification_tap.dart';
 import 'restart_alert_text.dart';
 import 'sos_fix_text.dart';
+import 'sos_pressed_text.dart';
 
 /// The visible half of an alert: what the parent reads on the lock screen.
 ///
@@ -117,15 +117,11 @@ class VisibleAlert {
     } else {
       body = l10n.alertPushBodyGeneric;
     }
-    final raisedAt = alert.category == 'sos' ? alert.createdAt : null;
-    if (raisedAt != null) {
-      try {
-        final when = formatAlertDetailTime(raisedAt,
-            l10n: l10n, localeName: l10n.localeName, now: now);
-        body = '${l10n.alertSosPressedWhen(when)} $body';
-      } catch (_) {
-        // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.
-      }
+    try {
+      final pressed = sosPressedText(alert, l10n: l10n, now: now);
+      if (pressed != null) body = '$pressed $body';
+    } catch (_) {
+      // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.
     }
     final title = alert.requestedScreenTimeMinutes != null
         ? l10n.alertTitleTimeRequest

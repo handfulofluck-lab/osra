@@ -50,24 +50,25 @@ class SosRetryWiringTest {
 
     @Test
     fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
-        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)")
+        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)")
         val loopAt = deliver.indexOf("while (true)")
         assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
-        val successBlock = deliver.substringAfter("api.postInternalAlert(alert)").substringBefore("return")
+        val successBlock = deliver.substringAfter("api.postInternalAlert(alert.waitedSince(tap, applicationContext))").substringBefore("return")
         assertTrue(
             "a fast-try success cancels this tap's queue",
             successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
         )
         assertTrue(
             "an unconfirmed first enqueue is tried again before the activity lets go",
-            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)"),
+            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)"),
         )
     }
 
     @Test
     fun `the worker keeps one identity and chains its own capped gaps (#1507)`() {
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
-        assertTrue("posts the decoded alert unchanged", worker.contains("api.postInternalAlert(queued.alert)"))
+        assertTrue("posts the decoded alert, with how long it waited",
+            worker.contains("api.postInternalAlert(queued.alert.waitedSince(queued.tap, applicationContext))"))
         assertTrue("the gap comes from the policy", worker.contains("SosDeliveryPolicy.persistentDelayMs("))
         assertTrue("the day-long cap is checked", worker.contains("SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)"))
         assertTrue("durable attempts do not depend on JobScheduler connectivity",
@@ -99,7 +100,7 @@ class SosRetryWiringTest {
         assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
         assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
         assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
-        assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
+        assertTrue(deliver.indexOf("api.postInternalAlert(alert.waitedSince(tap, applicationContext))") < deliver.indexOf("delivery.delivered()"))
     }
 
     @Test

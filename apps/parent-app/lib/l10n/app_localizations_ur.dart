@@ -3429,6 +3429,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'SOS $when دبایا گیا۔ الرٹ دیر سے پہنچا۔';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

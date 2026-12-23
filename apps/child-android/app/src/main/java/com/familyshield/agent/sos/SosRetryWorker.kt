@@ -61,7 +61,7 @@ class SosRetryWorker(
         }
         val api = entry.apiService()
         val outcome = try {
-            api.postInternalAlert(queued.alert)
+            api.postInternalAlert(queued.alert.waitedSince(queued.tap, applicationContext))
             SosDeliveryPolicy.outcome(httpCode = null, delivered = true)
         } catch (err: retrofit2.HttpException) {
             Log.w(TAG, SosSendLogger.failureLine(err))
@@ -130,11 +130,11 @@ class SosRetryWorker(
          * WorkManager has confirmed the request (#1507 Codex review); the activity tries again on false.
          */
         internal suspend fun enqueue(
-            context: Context, alert: AlertDto, tappedAtMs: Long, progress: SosDeliveryProgress,
+            context: Context, alert: AlertDto, tappedAtMs: Long, progress: SosDeliveryProgress, tap: SosTap?,
         ): Boolean {
             val key = alert.dedupeKey ?: return false
             return try {
-                val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0)
+                val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0, tap = tap)
                 runCatching { SosPendingStore.save(context, request) }
                     .onFailure { Log.w(TAG, "sos pending record could not be saved") }
                 schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)

@@ -201,6 +201,7 @@ class SosActivity : ComponentActivity() {
      */
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
+        val tap = SosTap.now(this)
         val delivery = progress
         scope.launch {
             // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
@@ -229,20 +230,20 @@ class SosActivity : ComponentActivity() {
             withContext(Dispatchers.Main.immediate) {
                 if (progress === delivery) {
                     retry = {
-                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
+                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery, tap) }
                     }
                 }
             }
-            deliver(alert, sentAtMs, delivery)
+            deliver(alert, sentAtMs, delivery, tap)
         }
         requestFreshFix()
     }
 
-    private suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress) {
+    private suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress, tap: SosTap?) {
         // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
         // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
         // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
-        var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
+        var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)
         var attempt = 0
         while (true) {
             if (alert.deviceId.isNullOrBlank() || alert.deviceId != settings.deviceId() || alert.childId != settings.childId()) {
@@ -250,7 +251,7 @@ class SosActivity : ComponentActivity() {
                 return
             }
             try {
-                api.postInternalAlert(alert)
+                api.postInternalAlert(alert.waitedSince(tap, applicationContext))
                 Log.i(TAG, SosSendLogger.successLine())
                 delivery.delivered()
                 SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
@@ -268,7 +269,7 @@ class SosActivity : ComponentActivity() {
                     // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
                     Log.w(TAG, SosSendLogger.failureLine(err))
                     // #1507 (Codex review): the queue must be confirmed before the activity lets go.
-                    if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
+                    if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)
                     if (!queued) delivery.failed()
                     Log.i(TAG, "sos send handoff=queue queued=$queued")
                     return

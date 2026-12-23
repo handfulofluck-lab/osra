@@ -119,6 +119,7 @@ interface EmailCatalog {
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
   sosMapLinkLabel: string;
+  sosArrivedLate: string;
   sosPositionTime: string;
   sosPositionTimeUnknown: string;
   sosBodyAction: string;
@@ -644,7 +645,10 @@ export function sosAlertEmail(
   to: string,
   opts: {
     childName: string;
+    /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** It reached OSRA well after the press, for example because the phone was offline. */
+    arrivedLate?: boolean;
     timeZone?: string | null;
     /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
     location?: { lat: number; lng: number; takenAt?: Date | null } | null;
@@ -679,6 +683,7 @@ export function sosAlertEmail(
 
     const body: TextPart[] = [
       pressedLine,
+      ...(opts.arrivedLate ? [c.sosArrivedLate] : []),
       ...(mapUrl && coords
         ? [
             {

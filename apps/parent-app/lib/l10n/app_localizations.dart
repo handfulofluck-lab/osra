@@ -5628,6 +5628,12 @@ abstract class AppLocalizations {
   /// **'SOS pressed {when}.'**
   String alertSosPressedWhen(String when);
 
+  /// #2027: as alertSosPressedWhen, for an SOS that reached OSRA more than 2 minutes after it was pressed, for example because the phone was offline.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS pressed {when}. It arrived late.'**
+  String alertSosPressedLate(String when);
+
   /// #672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.
   ///
   /// In en, this message translates to:

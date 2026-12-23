@@ -915,6 +915,7 @@
   "alertSosWhereMinutes": "{n, plural, =1{آخری مقام: {coords}، 1 منٹ پہلے} other{آخری مقام: {coords}، {n} منٹ پہلے}}",
   "alertSosWhereHours": "{n, plural, =1{آخری مقام: {coords}، 1 گھنٹے سے زیادہ پہلے} other{آخری مقام: {coords}، {n} گھنٹوں سے زیادہ پہلے}}",
   "alertSosPressedWhen": "SOS {when} دبایا گیا۔",
+  "alertSosPressedLate": "SOS {when} دبایا گیا۔ الرٹ دیر سے پہنچا۔",
   "alertSosLocationMinutes": "{n, plural, =1{1 منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertSosLocationHours": "{n, plural, =1{1 گھنٹے سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} گھنٹوں سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertLocationAccuracy": "تقریباً {m} میٹر تک درست",

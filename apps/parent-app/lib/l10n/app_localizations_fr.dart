@@ -3451,6 +3451,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'SOS déclenché $when. L’alerte est arrivée en retard.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

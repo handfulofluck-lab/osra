@@ -3395,6 +3395,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedLate(String when) {
+    return 'SOS pressed $when. It arrived late.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

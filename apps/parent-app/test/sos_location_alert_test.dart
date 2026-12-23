@@ -194,6 +194,38 @@ void main() {
       }
     });
 
+    // Mutant: read `createdAt`. An SOS that waited offline since 14:05 would read "SOS pressed at 22:00".
+    test('an SOS that waited offline shows when it was pressed, and that it arrived late', () {
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const clock = '\u206614:05\u2069';
+      String body(AppLocalizations l10n, {required bool late}) => VisibleAlert.from(
+            sos(metadata: {
+              ...fixAgo(3),
+              'sosPressedAt': pressed.toUtc().toIso8601String(),
+              if (late) 'sosArrivedLate': true,
+            }, at: arrived.toUtc().toIso8601String()),
+            l10n: l10n,
+            isEnglish: l10n.localeName == 'en',
+            now: arrived,
+          ).body;
+      expect(body(en, late: true), startsWith('SOS pressed at $clock. It arrived late. Location from'));
+      expect(body(en, late: false), startsWith('SOS pressed at $clock. Location from'));
+      const second = {
+        'ar': 'وصل التنبيه متأخرًا.',
+        'fr': 'L’alerte est arrivée en retard.',
+        'id': 'Peringatan tiba terlambat.',
+        'ms': 'Amaran tiba lewat.',
+        'tr': 'Uyarı geç ulaştı.',
+        'ur': 'الرٹ دیر سے پہنچا۔',
+      };
+      for (final MapEntry(key: locale, value: sentence) in second.entries) {
+        final text = body(lookupAppLocalizations(Locale(locale)), late: true);
+        expect(text, contains(clock));
+        expect(text, contains(sentence));
+      }
+    });
+
     test('an SOS without a time says nothing about it', () {
       final visible = VisibleAlert.from(sos(metadata: fixAgo(3), at: null), l10n: en, isEnglish: true, now: alertAt);
       expect(visible.body, startsWith('Location from'));

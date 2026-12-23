@@ -915,6 +915,7 @@
   "alertSosWhereMinutes": "{n, plural, =1{Son konum: {coords}, 1 dk önce} other{Son konum: {coords}, {n} dk önce}}",
   "alertSosWhereHours": "{n, plural, =1{Son konum: {coords}, 1 saatten uzun süre önce} other{Son konum: {coords}, {n} saatten uzun süre önce}}",
   "alertSosPressedWhen": "SOS düğmesine {when} basıldı.",
+  "alertSosPressedLate": "SOS düğmesine {when} basıldı. Uyarı geç ulaştı.",
   "alertSosLocationMinutes": "{n, plural, =1{1 dk önceki konum. Haritada görmek için dokunun.} other{{n} dk önceki konum. Haritada görmek için dokunun.}}",
   "alertSosLocationHours": "{n, plural, =1{1 saatten uzun süre önceki konum. Haritada görmek için dokunun.} other{{n} saatten uzun süre önceki konum. Haritada görmek için dokunun.}}",
   "alertLocationAccuracy": "yaklaşık {m} m doğrulukta",
