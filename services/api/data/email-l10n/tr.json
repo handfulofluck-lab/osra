@@ -103,5 +103,7 @@
   "helpRequestCta": "OSRA’yı aç",
   "childDeletedSubject": "{child} OSRA ailenizden kaldırıldı",
   "childDeletedTitle": "{child} kaldırıldı",
-  "childDeletedBody": "{who}, {child} adlı çocuğu OSRA ailenizden kaldırdı. {child} adlı çocuğun verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} adlı çocuğu yeniden ekleyip telefonlarını eşleştirebilir."
+  "childDeletedBody": "{who}, {child} adlı çocuğu OSRA ailenizden kaldırdı. {child} adlı çocuğun verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} adlı çocuğu yeniden ekleyip telefonlarını eşleştirebilir.",
+  "protectionEndedTitle": "OSRA koruması sona erdi",
+  "protectionEndedBody": "{who}, {child} için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor."
 }

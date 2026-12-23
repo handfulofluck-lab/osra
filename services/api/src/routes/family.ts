@@ -377,7 +377,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const { sub: parentId } = req.user as AuthedUser;
     const { confirmEndsProtection, ...data } = parsed.data;
     const result = await updateChildProfile({ childId: id, parentId, data, confirmEndsProtection });
-    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    if (!result.ok) {
+      const { status, error, otherParents } = result;
+      return reply.code(status).send(otherParents === undefined ? { error } : { error, otherParents });
+    }
     return result.child;
   });
 

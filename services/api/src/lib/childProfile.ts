@@ -1,13 +1,15 @@
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
+import { getEmailSender } from "./email/index.js";
+import { protectionEndedEmail } from "./email/templates.js";
 import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
 /** Set when a confirmed date closed the child: the names the notice to the other parents needs. */
 export type ProtectionEnded = { familyId: string; childName: string; actorName: string };
-export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404 | 409; error: string };
+export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404 | 409; error: string; otherParents?: boolean };
 
 /**
  * Save a parent's edit of a child. A new date of birth (#1372) is more than a profile field:
@@ -45,7 +47,10 @@ export async function updateChildProfile(input: {
         return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
       }
       if (childGate(newDate, signals) !== null) {
-        if (!confirmEndsProtection) return { ok: false as const, status: 409 as const, error: "birth_date_closes_child" };
+        if (!confirmEndsProtection) {
+          const otherParents = (await tx.parent.count({ where: { familyId: before.familyId, id: { not: parentId } } })) > 0;
+          return { ok: false as const, status: 409 as const, error: "birth_date_closes_child", otherParents };
+        }
         const parent = await tx.parent.findUnique({ where: { id: parentId }, select: { role: true, displayName: true, email: true } });
         if (parent?.role !== "owner") return { ok: false as const, status: 403 as const, error: "owner_role_required" };
         ended = {
@@ -83,10 +88,18 @@ async function tellOtherParents(childId: string, parentId: string, ended: Protec
     severity: "critical",
     category: "tamper",
     title: "OSRA protection has ended",
-    body: `${actorName} confirmed a date of birth that ends OSRA for ${childName}. Rules, Lock, location, alerts and SOS no longer work on ${childName}'s phones.`,
+    body: `${actorName} confirmed a date of birth that ends OSRA for ${childName}. Rules, Lock, location, alerts and SOS no longer work on ${childName}'s devices.`,
     bodyKey: "alertBodyProtectionEnded",
     params: { who: actorName, child: childName },
     metadata: { type: "protection_ended" },
     excludeParentId: parentId,
   }).catch((err: unknown) => console.error(`[childProfile] protection_ended alert failed child=${childId}`, err));
+  // A push can get lost, so each of them gets an email with the same words. It names neither the date nor the reason.
+  const others = await prisma.parent
+    .findMany({ where: { familyId, id: { not: parentId } }, select: { email: true } })
+    .catch(() => []);
+  for (const { email } of others) {
+    await getEmailSender().send(protectionEndedEmail(email, { childName, actorName }))
+      .catch((err: unknown) => console.error(`[childProfile] protection_ended email failed child=${childId}`, err));
+  }
 }

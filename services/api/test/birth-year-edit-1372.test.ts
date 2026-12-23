@@ -6,6 +6,7 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 
 import { checkActiveConsent } from "../src/lib/consent.js";
 import { updateChildProfile } from "../src/lib/childProfile.js";
+import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { familyRoutes } from "../src/routes/family.js";
 
 const NOW = new Date("2026-12-23T12:00:00Z");
@@ -58,7 +59,7 @@ describe("correcting a child's date of birth (#1372)", () => {
     stored(from, family);
     expect(await updateChildProfile({
       childId: "child-1", parentId: "parent-1", data: { displayName: "Sara", birthDate: born(to) },
-    })).toEqual({ ok: false, status: 409, error: "birth_date_closes_child" });
+    })).toEqual({ ok: false, status: 409, error: "birth_date_closes_child", otherParents: false });
     expect(prismaMock.child.update).not.toHaveBeenCalled();
     expect(prismaMock.childBirthYearChange.create).not.toHaveBeenCalled();
     expect(prismaMock.ruleSet.updateMany).not.toHaveBeenCalled();
@@ -96,6 +97,36 @@ describe("correcting a child's date of birth (#1372)", () => {
       stored(to, family);
       prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "c1", childId: "child-1", jurisdiction: family.region, revokedAt: null, expiresAt: null });
       expect((await checkActiveConsent("child-1", family.region)).active).toBe(false);
+    });
+
+    // Mutants: skip the email; send it to the owner too; let a failed email undo the change.
+    it("emails every other parent the alert's own words, and a failed email changes nothing", async () => {
+      const sent: EmailMessage[] = [];
+      setEmailSender({ name: "test", send: async (message) => {
+        sent.push(message);
+        if (message.to === "a@example.test") throw new Error("synthetic");
+        return { ok: true };
+      } });
+      try {
+        stored("2008-12-24", UAE);
+        parent("owner");
+        prismaMock.parent.findMany.mockResolvedValue([{ id: "p2", email: "a@example.test" }, { id: "p3", email: "b@example.test" }]);
+        expect(await confirm("2008-12-23")).toMatchObject({ ok: true });
+      } finally {
+        setEmailSender(null);
+      }
+      expect(prismaMock.parent.findMany).toHaveBeenCalledWith({ where: { familyId: "fam-1", id: { not: "parent-1" } }, select: { email: true } });
+      expect(sent.map((message) => message.to)).toEqual(["a@example.test", "b@example.test"]);
+      const text = sent[1]!.text.replace(/[\u2066-\u2069]/g, "");
+      expect(sent[1]!.subject).toContain("OSRA protection has ended");
+      expect(text).toContain("Nadia confirmed a date of birth that ends OSRA for Layla. Rules, Lock, location, alerts and SOS no longer work on Layla's devices.");
+      expect(text).not.toMatch(/2008|\b1[78]\b/);
+    });
+
+    it.each([[0, false], [1, true]])("the first refusal says whether another parent will be told (%i others)", async (count, otherParents) => {
+      stored("2008-12-24", UAE);
+      prismaMock.parent.count.mockResolvedValue(count);
+      expect(await edit("2008-12-23")).toEqual({ ok: false, status: 409, error: "birth_date_closes_child", otherParents });
     });
 
     it.each(["co-parent", "guardian"])("is refused for a %s and changes nothing", async (role) => {

@@ -870,8 +870,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return '$date کی تاریخ کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں، اور دوسرے والدین کو بتایا جاتا ہے۔ آپ ایپ میں پرانی تاریخ واپس نہیں لا سکتے۔';
+    return '$date کی تاریخِ پیدائش کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں۔ آپ ایپ میں پرانی تاریخ واپس نہیں لا سکتے۔';
   }
+
+  @override
+  String get endOsraOthersTold => 'دوسرے والدین کو بتایا جاتا ہے۔';
 
   @override
   String get endOsraConfirm => 'اس بچے کے لیے OSRA ختم کریں';
@@ -884,7 +887,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return '$who نے ایسی تاریخِ پیدائش کی تصدیق کی ہے جس سے $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے فونز پر کام نہیں کرتے۔';
+    return '$who نے ایسی تاریخِ پیدائش کی تصدیق کی ہے جس سے $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے آلات پر کام نہیں کرتے۔';
   }
 
   @override

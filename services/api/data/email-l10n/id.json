@@ -103,5 +103,7 @@
   "helpRequestCta": "Buka OSRA",
   "childDeletedSubject": "{child} telah dihapus dari keluarga OSRA Anda",
   "childDeletedTitle": "{child} telah dihapus",
-  "childDeletedBody": "{who} telah menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi dilindungi. Jika ini terjadi karena kesalahan, {who} dapat menambahkan {child} kembali dan memasangkan ponselnya."
+  "childDeletedBody": "{who} telah menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi dilindungi. Jika ini terjadi karena kesalahan, {who} dapat menambahkan {child} kembali dan memasangkan ponselnya.",
+  "protectionEndedTitle": "Perlindungan OSRA telah berakhir",
+  "protectionEndedBody": "{who} mengonfirmasi tanggal lahir yang mengakhiri OSRA untuk {child}. Aturan, Kunci, lokasi, peringatan, dan SOS tidak lagi berfungsi di perangkat {child}."
 }

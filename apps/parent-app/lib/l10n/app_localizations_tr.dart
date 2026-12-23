@@ -868,8 +868,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return '$date tarihiyle OSRA $child için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS durur ve diğer ebeveynlere bildirilir. Eski tarihi uygulamada geri getiremezsiniz.';
+    return '$date doğum tarihiyle OSRA $child için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS durur. Eski tarihi uygulamada geri getiremezsiniz.';
   }
+
+  @override
+  String get endOsraOthersTold => 'Diğer ebeveynlere bildirilir.';
 
   @override
   String get endOsraConfirm => 'Bu çocuk için OSRA’yı sonlandır';
@@ -882,7 +885,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return '$who, $child için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık $child adlı çocuğun telefonlarında çalışmıyor.';
+    return '$who, $child için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık $child adlı çocuğun cihazlarında çalışmıyor.';
   }
 
   @override

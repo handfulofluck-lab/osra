@@ -864,8 +864,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return 'With $date, OSRA ends for $child. Rules, Lock, location, alerts and SOS all stop, and the other parents are told. You can\'t change the date back in the app.';
+    return 'With the birth date $date, OSRA ends for $child. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.';
   }
+
+  @override
+  String get endOsraOthersTold => 'The other parents are told.';
 
   @override
   String get endOsraConfirm => 'End OSRA for this child';
@@ -878,7 +881,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return '$who confirmed a date of birth that ends OSRA for $child. Rules, Lock, location, alerts and SOS no longer work on $child\'s phones.';
+    return '$who confirmed a date of birth that ends OSRA for $child. Rules, Lock, location, alerts and SOS no longer work on $child\'s devices.';
   }
 
   @override

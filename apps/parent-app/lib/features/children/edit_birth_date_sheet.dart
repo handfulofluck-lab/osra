@@ -42,6 +42,9 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
   /// The server refused this date because it ends OSRA for the child. The owner is asked before it is sent again.
   bool _asking = false;
 
+  /// The server says that another parent will be told.
+  bool _othersTold = false;
+
   /// Unknown while the family has not loaded; the server then answers for the role.
   bool get _isOwner => (ref.read(familyProvider).valueOrNull?.parent.role ?? 'owner') == 'owner';
 
@@ -76,6 +79,7 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
       setState(() {
         _busy = false;
         _asking = !confirmed && _isOwner && _errorCode(e) == 'birth_date_closes_child';
+        _othersTold = _responseValue(e, 'otherParents') == true;
         _refusal = _asking ? null : birthDateSaveError(l10n, e);
       });
     }
@@ -150,6 +154,10 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
           l10n.endOsraBody(birthDateText(context, _date!), firstStrongIsolate(widget.child.displayName)),
           style: theme.textTheme.bodyMedium,
         ),
+        if (_othersTold) ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(l10n.endOsraOthersTold, key: const ValueKey('endOsraOthersTold'), style: theme.textTheme.bodyMedium),
+        ],
         const SizedBox(height: AppSpace.xxl),
         FilledButton(
           key: const ValueKey('endOsraBack'),
@@ -166,9 +174,11 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
       ];
 }
 
-Object? _errorCode(Object error) {
+Object? _errorCode(Object error) => _responseValue(error, 'error');
+
+Object? _responseValue(Object error, String key) {
   final body = error is DioException ? error.response?.data : null;
-  return body is Map ? body['error'] : null;
+  return body is Map ? body[key] : null;
 }
 
 const _supportEmail = 'support@osratech.com';

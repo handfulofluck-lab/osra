@@ -135,6 +135,8 @@ interface EmailCatalog {
   childDeletedSubject: string;
   childDeletedTitle: string;
   childDeletedBody: string;
+  protectionEndedTitle: string;
+  protectionEndedBody: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -732,6 +734,28 @@ export function phoneChangedEmail(
  * Carries NO child data beyond `{child}` name and `{who}` actor name.
  * Subject deliberately omits FSI/PDI isolates (Arabic Bureau 7168426678); body keeps isolates.
  */
+export function protectionEndedEmail(
+  to: string,
+  opts: { childName: string; actorName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const actorName = optionalName(opts.actorName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.protectionEndedTitle,
+      body: [
+        interpolatePart(c.protectionEndedBody, {
+          child: isolatedNamePart(childName ?? c.childDeletedFallbackChild),
+          who: isolatedNamePart(actorName ?? c.childDeletedFallbackActor),
+        }),
+      ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
 export function childDeletedEmail(
   to: string,
   opts: { childName: string; actorName: string },
