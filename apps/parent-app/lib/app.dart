@@ -317,7 +317,14 @@ final routerProvider = Provider<GoRouter>((ref) {
 /// timer tied to a provider outlives the widget tree — in a test that leaves a pending timer, and in production
 /// it would keep polling with nothing on screen.
 final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
-  void refreshSocial() => ref.invalidate(socialEventsProvider);
+  // #1136: an open alert detail reads its own concern providers, not the list's. These signals carry no
+  // child ID, so every open detail re-reads its own events; a closed one is autoDispose and reads nothing.
+  void refreshSocial() {
+    ref.invalidate(socialEventsProvider);
+    ref.invalidate(socialConcernProvider);
+    ref.invalidate(socialConcernGroupProvider);
+  }
+
   void refreshOnNotificationTap() {
     refreshSocial();
     ref.invalidate(alertsProvider);
