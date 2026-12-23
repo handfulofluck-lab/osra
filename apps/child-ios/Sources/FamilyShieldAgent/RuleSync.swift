@@ -162,6 +162,8 @@ public enum RuleStore {
         static let alwaysAllowedApps = "rules.alwaysAllowedApps"
         static let bedtimeStart = "rules.bedtimeStart"
         static let bedtimeEnd = "rules.bedtimeEnd"
+        static let bedtimeSkippedFrom = "rules.bedtimeSkippedFrom"
+        static let bedtimeSkippedUntil = "rules.bedtimeSkippedUntil"
         static let blockedDomains = "rules.blockedDomains"
         static let blockedCategories = "rules.blockedCategories"
         static let routineSchedules = "rules.routineSchedules"
@@ -217,6 +219,21 @@ public enum RuleStore {
     public static func blockedApps() -> [String] { defaults?.stringArray(forKey: Keys.blockedApps) ?? [] }
     public static func bedtimeStart() -> String? { defaults?.string(forKey: Keys.bedtimeStart) }
     public static func bedtimeEnd() -> String? { defaults?.string(forKey: Keys.bedtimeEnd) }
+
+    /// The parent PIN ended the bedtime that is on now (`PinUnlock`): none until the time it would have ended.
+    static func skipBedtime(from now: Date, calendar: Calendar = .current) {
+        guard let end = bedtimeEnd().flatMap(parseHHMM),
+              let until = calendar.nextDate(after: now, matching: DateComponents(hour: end.hour, minute: end.minute),
+                                            matchingPolicy: .nextTime) else { return }
+        defaults?.set(now, forKey: Keys.bedtimeSkippedFrom)
+        defaults?.set(until, forKey: Keys.bedtimeSkippedUntil)
+    }
+
+    static func isBedtimeSkipped(at now: Date) -> Bool {
+        guard let from = defaults?.object(forKey: Keys.bedtimeSkippedFrom) as? Date,
+              let until = defaults?.object(forKey: Keys.bedtimeSkippedUntil) as? Date else { return false }
+        return now >= from && now < until
+    }
     public static func alwaysAllowedApps() -> [String] { defaults?.stringArray(forKey: Keys.alwaysAllowedApps) ?? [] }
     /// ADR-0037 PR B3: the groups blocked from the parent app, as of the last sync (kept when offline).
     public static func blockedGroupIds() -> Set<String> { Set(defaults?.stringArray(forKey: Keys.blockedGroupIds) ?? []) }
@@ -252,6 +269,7 @@ public enum RuleStore {
         HelplineStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
+                    Keys.bedtimeSkippedFrom, Keys.bedtimeSkippedUntil,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
                     Keys.appliedRulesVersion, Keys.blockedGroupIds] {
             defaults.removeObject(forKey: key)
@@ -318,8 +336,9 @@ public enum ShieldPolicy: Equatable {
     }
 
     /// `decide` with the rules stored by the last sync.
-    public static func current(activity: String, weekday: Int) -> ShieldPolicy {
-        decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
+    public static func current(activity: String, weekday: Int, now: Date = Date()) -> ShieldPolicy {
+        if activity.hasPrefix("bedtime."), RuleStore.isBedtimeSkipped(at: now) { return .none }
+        return decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
                allowed: RuleStore.allowedApps(), routines: RuleStore.routineSchedules())
     }
 
