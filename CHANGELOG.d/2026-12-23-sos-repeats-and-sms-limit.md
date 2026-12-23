@@ -1,5 +1,7 @@
 - **API — an SOS keeps calling until a parent dismisses it, and texts have a monthly limit (`#2027`):** Karim approved every number on 23 Dec 2026.
   - The app alert repeats every 2 minutes for the first hour, then every 15 minutes until 24 hours. Before, it stopped after 11 repeats, about 22 minutes.
+  - The times count from the SOS itself: 30 repeats in the first hour and 91 more, the last one 23 hours and 45 minutes after the SOS.
+  - Each repeat first reads whether the SOS is still open. If that fails, it tries again for 10 minutes; then the team is alarmed that a parent missed a repeat.
   - Each parent gets up to 3 SOS emails (at once, after 15 and after 30 minutes) and, once SOS texts are switched on, 2 texts 5 minutes apart.
   - All texts together stop at an estimated US$100 a month. Everything except SOS stops at $75. The operators are warned at $25, $50 and $75.
   - A setting can no longer raise the 10 texts per family an hour, or repeat the alert faster than every 2 minutes.
