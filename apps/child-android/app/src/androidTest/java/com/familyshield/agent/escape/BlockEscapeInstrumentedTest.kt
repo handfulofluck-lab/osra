@@ -15,6 +15,9 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
+import com.familyshield.agent.enforcement.BlockRaisePolicy
+import com.familyshield.agent.enforcement.WindowSnapshot
+import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
@@ -29,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
 /**
@@ -218,12 +222,18 @@ class BlockEscapeInstrumentedTest {
         val attemptsBefore = countedAttempts(target.packageName)
 
         val homeSent = CountDownLatch(1)
+        // The first screen can be lost before Android creates it. The first one created is then already the
+        // extra raise, there is nothing left to bury, and the row is reported as not forced (osra-security#186).
+        val notForced = AtomicBoolean(false)
         val pressHomeOnce = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity !is BlockActivity) return
                 app.unregisterActivityLifecycleCallbacks(this)
                 Thread {
-                    if (EscapeTestSupport.pressHomeNow(instrumentation)) {
+                    if (raisedAgain() > 0) {
+                        notForced.set(true)
+                        homeSent.countDown()
+                    } else if (EscapeTestSupport.pressHomeNow(instrumentation)) {
                         homeSent.countDown()
                     }
                 }.start()
@@ -242,6 +252,7 @@ class BlockEscapeInstrumentedTest {
         } finally {
             app.unregisterActivityLifecycleCallbacks(pressHomeOnce)
         }
+        instrumentation.sendStatus(2, Bundle().apply { putString("forced", if (notForced.get()) "no" else "yes") })
         // The buried screen may still be on its way out, so wait for the service's own extra raise first.
         val deadline = SystemClock.elapsedRealtime() + 5_000L
         while (raisedAgain() == 0 && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
@@ -253,6 +264,48 @@ class BlockEscapeInstrumentedTest {
         assertFalse("and it must stay", device.wait(Until.gone(By.pkg(ownPkg)), 3_000L))
         assertEquals("raised again once, not twice", 1, raisedAgain())
         assertEquals("one opening is one attempt", attemptsBefore + 1, countedAttempts(target.packageName))
+    }
+
+    /**
+     * The other side of the late-event rule: the blocked app really comes back just after our raise, while
+     * Android names no window. The service may wait for its reads, and must then still send Home and raise.
+     *
+     * The window list is emptied by the test, and the raise is dated one second back, so that the app's return
+     * falls inside the 2.5 s on a slow emulator too. Mutant: end the last read without a decision.
+     */
+    @Test
+    fun ab01_blockedAppBackWhileNoWindowIsNamedIsCoveredAgain() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        device.pressHome()
+        device.waitForIdle()
+        awaitBlockOverlay { app.startActivity(target.intent) }
+        // Let the check of this raise pass first; it is not what is measured here.
+        val checked = SystemClock.elapsedRealtime() + 5_000L
+        while (!blockOrder.read().contains("service check after=") && SystemClock.elapsedRealtime() < checked) device.waitForIdle(250L)
+
+        val type = AccessibilityMonitorService::class.java
+        val service = type.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null)
+        val hide = type.getDeclaredField("snapshotForTest").apply { isAccessible = true }
+        val policy = type.getDeclaredField("blockRaisePolicy").apply { isAccessible = true }.get(service) as BlockRaisePolicy
+        val backAt = SystemClock.elapsedRealtime()
+        try {
+            instrumentation.runOnMainSync {
+                hide.set(service, { _: WindowSnapshot -> WindowSnapshot(null, emptyList()) })
+                policy.noteRaised(target.packageName, System.currentTimeMillis() - 1_000L, backAt - 1_000L)
+            }
+            awaitBlockOverlay { app.startActivity(target.intent) }
+        } finally {
+            instrumentation.runOnMainSync { hide.set(service, null) }
+        }
+        val coveredMs = SystemClock.elapsedRealtime() - backAt
+        val held = Regex("""hold end=unreadable reads=4 after=(\d+)""").find(blockOrder.read())
+        assertTrue("the service must wait for its four reads, then decide", held != null)
+        val heldMs = held!!.groupValues[1].toLong()
+        instrumentation.sendStatus(2, Bundle().apply { putString("lateReturn", "held=$heldMs covered=$coveredMs") })
+        assertTrue("the wait added $heldMs ms, at most 1,500 are allowed", heldMs <= 1_500L)
     }
 
     private fun raisedAgain(): Int = blockOrder.read().split(" | ").count { it.endsWith("service raise again") }
