@@ -911,6 +911,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get endOsraConfirmChildren => 'إنهاء تطبيق أسرة لهؤلاء الأطفال';
 
   @override
+  String get alertTitleTimeZoneCheck => 'تحقّق من المنطقة الزمنية للعائلة';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'مع المنطقة الزمنية $zone توقف تطبيق أسرة لـ$child. هل هذه المنطقة الزمنية صحيحة؟ افتح تطبيق أسرة للإجابة.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'مع المنطقة الزمنية للعائلة توقف تطبيق أسرة لـ$child. طُلب من مالك العائلة التحقق منها.';
+  }
+
+  @override
   String alertBodyTimeZoneEnded(String child) {
     return 'مع المنطقة الزمنية للعائلة ينتهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
   }

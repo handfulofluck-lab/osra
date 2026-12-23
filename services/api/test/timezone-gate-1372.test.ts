@@ -103,11 +103,22 @@ describe("the server fills an unset zone", () => {
   // Mutants: mark the end as confirmed; tell nobody; skip the owner.
   it("counts at once, stores no confirmation, and tells every parent", async () => {
     prismaMock.family.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.parent.findMany.mockResolvedValue([{ email: "a@example.test", role: "owner" }, { email: "b@example.test", role: "co-parent" }]);
     stored(US_ZONE, "device", [layla, sami]);
     await fillFamilyTimeZone("fam-1", US_ZONE);
     expect(prismaMock.child.updateMany).not.toHaveBeenCalled();
     expect(alerts().map((a: Record<string, unknown>) => a.childId)).toEqual(["c-young"]);
-    expect(prismaMock.parent.findMany).toHaveBeenCalledWith({ where: { familyId: "fam-1", role: { not: "owner" } }, select: { email: true } });
+    expect(alerts()[0]).toMatchObject({
+      title: "Check the family's time zone", severity: "critical",
+      metadata: { type: "time_zone_check", bodyKey: "alertBodyTimeZoneCheck", bodyParams: { child: "Layla", zone: US_ZONE } },
+    });
+    // Mutants: say that OSRA has ended; ask a parent who cannot answer.
+    const plain = sent.map((m) => ({ to: m.to, text: m.text.replace(/[\u2066-\u2069]/g, "") }));
+    expect(plain.map((m) => m.to)).toEqual(["a@example.test", "b@example.test"]);
+    expect(plain[0]!.text).toMatch(/With the time zone New York \(GMT-[45]\), OSRA has stopped for Layla\. Is this time zone right\?/);
+    expect(plain[1]!.text).toContain("OSRA has stopped for Layla. The family owner is asked to check it.");
+    expect(plain[1]!.text).not.toContain("New York");
+    expect(JSON.stringify([alerts(), sent])).not.toContain("OSRA ends");
   });
 
   it("a zone that was already set, or one that closes nobody, tells nobody", async () => {

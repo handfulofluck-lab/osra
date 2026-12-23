@@ -8,3 +8,5 @@
 - A corrected date that would end protection is refused at first and changes nothing, so a typing mistake cannot switch
   it off. The app then asks the family owner whether the date is right and says that OSRA, with SOS, ends for the child.
   Only the owner can confirm it, and the other parents get an alert that they cannot turn off.
+- When the server filled in a time zone that ends OSRA for a child, the alert and the email now say that OSRA has stopped
+  and ask the family owner to check the time zone. The other parents read that the owner is asked.

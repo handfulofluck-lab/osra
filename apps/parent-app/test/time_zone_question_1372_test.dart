@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/api/models.dart' show Alert;
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart';
@@ -168,4 +170,28 @@ void main() {
       await maybeCaptureFrame(tester, '1372-zone-home-$name-320-200.png');
     });
   }
+
+  // Mutants: ask a parent who cannot answer; show the owner the text for the others.
+  test('the alert asks the owner and tells the others, in every language', () {
+    final alert = Alert.fromJson({
+      'id': 'a1', 'childId': 'c1', 'severity': 'critical', 'category': 'tamper',
+      'title': "Check the family's time zone", 'body': 'server text', 'acknowledged': false,
+      'createdAt': '2026-12-24T00:00:00.000Z',
+      'metadata': {
+        'type': 'time_zone_check',
+        'bodyKey': 'alertBodyTimeZoneCheck',
+        'bodyParams': {'child': 'Layla', 'zone': newYork},
+      },
+    });
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l10n = lookupAppLocalizations(locale);
+      String body({required bool owner}) =>
+          formatGeneralAlertBody(alert, l10n: l10n, localeName: locale.languageCode, viewerIsOwner: owner);
+      expect(body(owner: true), allOf(contains('Layla'), contains('GMT')), reason: '$locale');
+      expect(body(owner: false), allOf(contains('Layla'), isNot(contains('GMT'))), reason: '$locale');
+      expect(l10n.alertTitleFor('tamper', '', isEnglish: false, tamperType: 'time_zone_check'),
+          l10n.alertTitleTimeZoneCheck);
+    }
+    expect(formatGeneralAlertBody(alert, l10n: en, localeName: 'en'), contains('The family owner is asked to check it.'));
+  });
 }

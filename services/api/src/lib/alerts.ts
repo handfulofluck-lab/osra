@@ -78,6 +78,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
+  alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyUnpairedByParentPin: ["childName"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
@@ -184,6 +185,7 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
     record.type === "protection_ended" ||
+    record.type === "time_zone_check" ||
     record.accessibilityState === "enabled_but_not_bound"
   );
 }

@@ -106,5 +106,8 @@
   "childDeletedBody": "{who}, {child} adlı çocuğu OSRA ailenizden kaldırdı. {child} adlı çocuğun verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} adlı çocuğu yeniden ekleyip telefonlarını eşleştirebilir.",
   "protectionEndedTitle": "OSRA koruması sona erdi",
   "protectionEndedBody": "{who}, {child} için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
-  "timeZoneEndedBody": "Ailenin saat dilimiyle OSRA {child} için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor."
+  "timeZoneEndedBody": "Ailenin saat dilimiyle OSRA {child} için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
+  "timeZoneCheckTitle": "Ailenin saat dilimini kontrol edin",
+  "timeZoneCheckOwnerBody": "{zone} saat dilimiyle OSRA {child} için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.",
+  "timeZoneCheckBody": "Ailenin saat dilimiyle OSRA {child} için durdu. Aile sahibinden bunu kontrol etmesi istendi."
 }

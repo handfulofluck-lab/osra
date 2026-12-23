@@ -888,6 +888,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get endOsraConfirmChildren => 'Bu çocuklar için OSRA\'yı sonlandır';
 
   @override
+  String get alertTitleTimeZoneCheck => 'Ailenin saat dilimini kontrol edin';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return '$zone saat dilimiyle OSRA $child için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Ailenin saat dilimiyle OSRA $child için durdu. Aile sahibinden bunu kontrol etmesi istendi.';
+  }
+
+  @override
   String alertBodyTimeZoneEnded(String child) {
     return 'Ailenin saat dilimiyle OSRA $child için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık $child adlı çocuğun cihazlarında çalışmıyor.';
   }

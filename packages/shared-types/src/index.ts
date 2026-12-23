@@ -71,6 +71,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionEnded",
   // #1372: the family's time zone ends OSRA for a child.
   "alertBodyTimeZoneEnded",
+  // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
+  "alertBodyTimeZoneCheck",
   "alertBodyUnpairedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",

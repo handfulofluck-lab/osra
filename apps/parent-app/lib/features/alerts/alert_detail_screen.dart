@@ -24,6 +24,7 @@ import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
@@ -115,6 +116,7 @@ String formatGeneralAlertBody(
   required String localeName,
   DateTime? now,
   String? childName,
+  bool viewerIsOwner = false,
 }) {
   final isEnglish = localeName.startsWith('en');
   if (alert.category == 'ring') {
@@ -171,6 +173,7 @@ String formatGeneralAlertBody(
     'alertBodyChildDeleted',
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
+    'alertBodyTimeZoneCheck',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -265,6 +268,17 @@ String formatGeneralAlertBody(
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
+    case 'alertBodyTimeZoneCheck':
+      final child = stringParam('child');
+      final zone = stringParam('zone');
+      if (child.isNotEmpty) {
+        // Only the owner can answer, so only the owner reads the question.
+        return viewerIsOwner && zone.isNotEmpty
+            ? l10n.alertBodyTimeZoneCheckOwner(
+                firstStrongIsolate(formatTimezoneLabel(zone, languageCode: localeName.split('_').first)),
+                firstStrongIsolate(child))
+            : l10n.alertBodyTimeZoneCheck(firstStrongIsolate(child));
+      }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
@@ -1390,6 +1404,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
             childName: child?.displayName,
+            viewerIsOwner: overview?.parent.role == 'owner',
           );
     final voteEventId = socialVoteEventId(alert);
     final voteEventsAsync = voteEventId == null

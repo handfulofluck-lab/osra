@@ -898,6 +898,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get endOsraConfirmChildren => 'Mettre fin à OSRA pour ces enfants';
 
   @override
+  String get alertTitleTimeZoneCheck =>
+      'Vérifiez le fuseau horaire de la famille';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'Avec le fuseau horaire $zone, OSRA s’est arrêté pour $child. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Avec le fuseau horaire de la famille, OSRA s’est arrêté pour $child. Le propriétaire de la famille est invité à le vérifier.';
+  }
+
+  @override
   String alertBodyTimeZoneEnded(String child) {
     return 'Avec le fuseau horaire de la famille, OSRA prend fin pour $child. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de $child.';
   }

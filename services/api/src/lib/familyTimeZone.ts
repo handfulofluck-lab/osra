@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { raiseAlertOnce } from "./alerts.js";
-import { getEmailSender } from "./email/index.js";
-import { timeZoneProtectionEndedEmail } from "./email/templates.js";
+import { raiseAlertOnce, type RaiseAlertInput } from "./alerts.js";
+import { utcOffsetMinutes } from "./digestSchedule.js";
+import { getEmailSender, type EmailMessage } from "./email/index.js";
+import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
 import { childGate, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
@@ -87,7 +88,7 @@ export async function chooseFamilyTimeZone(input: {
   });
   if (!outcome.ok) return outcome;
   for (const childId of outcome.changed) await publishQuietly(childId);
-  if (outcome.closing.length > 0) await tellParents(familyId, outcome.closing, parentId);
+  if (outcome.closing.length > 0) await tellConfirmed(familyId, outcome.closing, parentId);
   const { id, timezoneSource } = outcome.family;
   return { ok: true, family: { id, timezone: outcome.family.timezone, timezoneSource } };
 }
@@ -111,7 +112,7 @@ export async function fillFamilyTimeZone(familyId: string, timezone: string): Pr
     if (closed.length === 0) return;
     await prisma.ruleSet.updateMany({ where: { childId: { in: closed.map((c) => c.id) } }, data: { rulesVersion: { increment: 1 } } });
     for (const { id } of closed) await publishQuietly(id);
-    await tellParents(familyId, closed, null);
+    await askToCheck(familyId, closed, timezone);
   } catch (err) {
     console.error(`[familyTimeZone] follow-up of the filled zone failed family=${familyId}`, err);
   }
@@ -122,35 +123,61 @@ async function publishQuietly(childId: string): Promise<void> {
     .catch((err: unknown) => console.error(`[familyTimeZone] rules notice failed child=${childId}`, err));
 }
 
-/**
- * Names neither the zone nor the rule. [confirmedBy] is the owner who confirmed and needs no notice; null when
- * nobody has confirmed, and then the owner is told as well.
- */
-async function tellParents(familyId: string, children: NamedChild[], confirmedBy: string | null): Promise<void> {
-  for (const { id: childId, displayName } of children) {
-    await raiseAlertOnce({
-      childId,
-      familyId,
-      severity: "critical",
-      category: "tamper",
+/** As the app's own list shows a zone: "New York (GMT-5)". */
+function zoneLabel(timezone: string): string {
+  const minutes = utcOffsetMinutes(new Date(), timezone);
+  const hours = Math.floor(Math.abs(minutes) / 60);
+  const rest = Math.abs(minutes) % 60;
+  const offset = `${minutes < 0 ? "-" : "+"}${hours}${rest === 0 ? "" : `:${String(rest).padStart(2, "0")}`}`;
+  return `${timezone.split("/").at(-1)!.replaceAll("_", " ")} (GMT${offset})`;
+}
+
+/** A failed notice is logged and never undoes the change. */
+async function notify(familyId: string, child: NamedChild, alert: Pick<RaiseAlertInput, "title" | "body" | "bodyKey" | "params" | "metadata" | "excludeParentId">): Promise<void> {
+  await raiseAlertOnce({ childId: child.id, familyId, severity: "critical", category: "tamper", ...alert })
+    .catch((err: unknown) => console.error(`[familyTimeZone] alert failed child=${child.id}`, err));
+}
+
+async function mail(childId: string, message: EmailMessage): Promise<void> {
+  await getEmailSender().send(message)
+    .catch((err: unknown) => console.error(`[familyTimeZone] email failed child=${childId}`, err));
+}
+
+/** The owner confirmed: every other parent is told. Names neither the zone nor the rule. */
+async function tellConfirmed(familyId: string, children: NamedChild[], ownerId: string): Promise<void> {
+  const others = await prisma.parent
+    .findMany({ where: { familyId, id: { not: ownerId } }, select: { email: true } }).catch(() => []);
+  for (const child of children) {
+    const { id, displayName } = child;
+    await notify(familyId, child, {
       title: "OSRA protection has ended",
       body: `With the family's time zone, OSRA ends for ${displayName}. Rules, Lock, location, alerts and SOS no longer work on ${displayName}'s devices.`,
       bodyKey: "alertBodyTimeZoneEnded",
       params: { child: displayName },
       metadata: { type: "protection_ended" },
-      ...(confirmedBy === null ? {} : { excludeParentId: confirmedBy }),
-    }).catch((err: unknown) => console.error(`[familyTimeZone] alert failed child=${childId}`, err));
+      excludeParentId: ownerId,
+    });
+    for (const { email } of others) await mail(id, timeZoneProtectionEndedEmail(email, { childName: displayName }));
   }
-  const parents = await prisma.parent
-    .findMany({
-      where: { familyId, ...(confirmedBy === null ? { role: { not: "owner" } } : { id: { not: confirmedBy } }) },
-      select: { email: true },
-    })
-    .catch(() => []);
-  for (const { email } of parents) {
-    for (const { id: childId, displayName } of children) {
-      await getEmailSender().send(timeZoneProtectionEndedEmail(email, { childName: displayName }))
-        .catch((err: unknown) => console.error(`[familyTimeZone] email failed child=${childId}`, err));
+}
+
+/**
+ * Nobody has confirmed the filled zone: every parent is told, the owner too. The family shares one alert, so its text
+ * is true for all of them; the app shows the owner the question instead, and only the owner's email asks.
+ */
+async function askToCheck(familyId: string, children: NamedChild[], timezone: string): Promise<void> {
+  const parents = await prisma.parent.findMany({ where: { familyId }, select: { email: true, role: true } }).catch(() => []);
+  for (const child of children) {
+    const { id, displayName } = child;
+    await notify(familyId, child, {
+      title: "Check the family's time zone",
+      body: `With the family's time zone, OSRA has stopped for ${displayName}. The family owner is asked to check it.`,
+      bodyKey: "alertBodyTimeZoneCheck",
+      params: { child: displayName, zone: timezone },
+      metadata: { type: "time_zone_check" },
+    });
+    for (const { email, role } of parents) {
+      await mail(id, timeZoneCheckEmail(email, { childName: displayName, ...(role === "owner" ? { zone: zoneLabel(timezone) } : {}) }));
     }
   }
 }

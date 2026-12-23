@@ -1560,6 +1560,24 @@ abstract class AppLocalizations {
   /// **'End OSRA for these children'**
   String get endOsraConfirmChildren;
 
+  /// No description provided for @alertTitleTimeZoneCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the family\'s time zone'**
+  String get alertTitleTimeZoneCheck;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.'**
+  String alertBodyTimeZoneCheckOwner(String zone, String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA has stopped for {child}. The family owner is asked to check it.'**
+  String alertBodyTimeZoneCheck(String child);
+
   /// #1372
   ///
   /// In en, this message translates to:

@@ -106,5 +106,8 @@
   "childDeletedBody": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} à nouveau et jumeler ses téléphones.",
   "protectionEndedTitle": "La protection OSRA a pris fin",
   "protectionEndedBody": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
-  "timeZoneEndedBody": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}."
+  "timeZoneEndedBody": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "timeZoneCheckTitle": "Vérifiez le fuseau horaire de la famille",
+  "timeZoneCheckOwnerBody": "Avec le fuseau horaire {zone}, OSRA s’est arrêté pour {child}. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.",
+  "timeZoneCheckBody": "Avec le fuseau horaire de la famille, OSRA s’est arrêté pour {child}. Le propriétaire de la famille est invité à le vérifier."
 }
