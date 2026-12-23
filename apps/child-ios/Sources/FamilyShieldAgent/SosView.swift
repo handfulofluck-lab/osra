@@ -49,6 +49,8 @@ struct SosHomeSection: View {
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier(A11yID.sosOpen)
+            // The separator follows the row's text, so a centred label would start it in the middle.
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if let line = SosText.home(sos.homePhase) {
                 Text(line)
                     .accessibilityIdentifier(A11yID.sosHomeStatus)
