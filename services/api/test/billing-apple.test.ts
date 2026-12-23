@@ -84,8 +84,9 @@ const tick = () => Date.now() - DAY + clock++ * 1000;
 
 const transaction = (over: Row = {}): Row => ({
   originalTransactionId: "100", transactionId: "100", bundleId: BUNDLE, productId: PRODUCT, type: "Auto-Renewable Subscription",
-  purchaseDate: Date.now() - DAY, expiresDate: Date.now() + 29 * DAY, appAccountToken: APP_ACCOUNT_UUID, environment: "Production",
-  signedDate: tick(), ...over,
+  // As Apple dates them: a month's period begins 30 days before its paid end.
+  purchaseDate: ((over.expiresDate as number | undefined) ?? Date.now() + 29 * DAY) - 30 * DAY,
+  expiresDate: Date.now() + 29 * DAY, appAccountToken: APP_ACCOUNT_UUID, environment: "Production", signedDate: tick(), ...over,
 });
 function notice(type: string, status: number | undefined, tx: Row = {}, renewal: Row = {}, over: Row = {}): string {
   const environment = tx.environment ?? "Production";
@@ -313,6 +314,35 @@ describe("refunds follow the paid period, because Apple reuses one purchase id f
     await push(notice("DID_RENEW", 1, { transactionId: "101" }));
     await push(notice("REFUND", 1, { ...refunded, transactionId: "100", expiresDate: Date.now() - DAY }));
     expect(await plan()).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("ends the plan when the period that is in grace is refunded, and keeps it for an earlier one (osra-security#224)", async () => {
+    const lapsed = { expiresDate: Date.now() - 60_000 };
+    for (const [refundedPeriod, expected] of [[lapsed, null], [{ transactionId: "99", expiresDate: Date.now() - 30 * DAY }, "family"]] as const) {
+      tables = installPurchaseTables(ACCOUNT);
+      const { push } = await start();
+      await push(notice("DID_FAIL_TO_RENEW", 4, lapsed, { gracePeriodExpiresDate: Date.now() + 2 * DAY }));
+      expect(await plan()).toMatchObject({ plan: "family", status: "grace" });
+      expect(await push(notice("REFUND", 5, { ...refunded, ...refundedPeriod }))).toBe(204);
+      expect((await plan()).plan).toBe(expected);
+    }
+  });
+
+  it("leaves the paid month alone when an earlier month's refund is reversed (osra-security#225)", async () => {
+    const { push } = await start();
+    const earlier = { transactionId: "100", expiresDate: Date.now() - DAY };
+    await push(notice("DID_RENEW", 1, { transactionId: "101" }));
+    const before = await plan();
+    await push(notice("REFUND", 1, { ...refunded, ...earlier }));
+    await push(notice("REFUND_REVERSED", 1, earlier));
+    expect(await plan()).toEqual(before);
+    expect(before).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("refuses a transaction without the date its period began", async () => {
+    const { verify } = await start();
+    expect((await verify(apple.sign(transaction({ purchaseDate: undefined })))).statusCode).toBe(400);
+    expect(tables.rows).toEqual([]);
   });
 
   it("gives the plan back when Apple reverses the refund", async () => {
