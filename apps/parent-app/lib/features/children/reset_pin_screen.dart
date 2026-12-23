@@ -368,8 +368,10 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
                 devicePlatform: widget.device.platform),
             ResetPinState.changed || ResetPinState.replaced => null,
           };
+    final title = theme.textTheme.titleMedium!;
+    final scaler = MediaQuery.textScalerOf(context);
     final canRetry = switch (state) {
-      ResetPinState.failed || ResetPinState.notDelivered || ResetPinState.unconfirmed => true,
+      ResetPinState.failed || ResetPinState.notDelivered => true,
       _ => false,
     };
     return [
@@ -378,16 +380,24 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              unknown ? Icons.help_outline : commandIcon(command),
-              color: unknown ? context.tokens.warn : commandColor(context, command),
+            // As tall as the title's first line, so the icon is centered on it and grows with the text.
+            SizedBox(
+              key: const ValueKey('resetPinIcon'),
+              height: scaler.scale(title.fontSize!) * (title.height ?? 1.5),
+              child: Center(
+                child: Icon(
+                  unknown ? Icons.help_outline : commandIcon(command),
+                  size: scaler.scale(20),
+                  color: unknown ? context.tokens.warn : commandColor(context, command),
+                ),
+              ),
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: Text(
                 unknown ? l10n.resetPinUnknown : commandStatusText(l10n, command),
                 key: const ValueKey('resetPinStatus'),
-                style: theme.textTheme.titleMedium,
+                style: title,
               ),
             ),
           ],
@@ -404,6 +414,14 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           style: _wide,
           onPressed: _checking ? null : _check,
           child: Text(l10n.resetPinCheckAgain),
+        )
+      else if (state == ResetPinState.unconfirmed)
+        // The text above says to try the new PIN on the phone first, so this is not called "Try again".
+        OutlinedButton(
+          key: const ValueKey('resetPinTryAgain'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: _tryAgain,
+          child: Text(l10n.commandResetPin),
         )
       else if (canRetry)
         FilledButton(
@@ -431,6 +449,9 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         _password.text.isNotEmpty &&
         (!mfaEnabled || _code.text.trim().isNotEmpty);
 
+    // The label stands on the field's border, so half of it reaches into the space above.
+    final labelOverhang = MediaQuery.textScalerOf(context).scale(12) / 2;
+
     Widget field(
       String key,
       TextEditingController controller,
@@ -443,9 +464,10 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       bool digits = false,
       int? maxLength,
       bool last = false,
+      double gap = AppSpace.lg,
     }) =>
         Padding(
-          padding: const EdgeInsets.only(top: AppSpace.md),
+          padding: EdgeInsets.only(top: gap + labelOverhang),
           child: TextField(
             key: ValueKey(key),
             controller: controller,
@@ -484,6 +506,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         'resetPinNew',
         _pin,
         l10n.resetPinNew,
+        gap: AppSpace.xl,
         focusNode: _pinFocus,
         helper: l10n.resetPinRule,
         error: _pinError,

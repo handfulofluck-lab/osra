@@ -6,7 +6,10 @@
 // - map `unconfirmed` to the pending look, or drop the `reset_pin` name -> the per-language history rows fail.
 // - put a PIN mistake above the button again, or drop its focus -> the refused-PIN and 200% text rows fail.
 // - show a replaced request's late confirmation as success -> the late confirmation rows fail.
+import 'dart:ui' show BoxHeightStyle;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +181,18 @@ void main() {
           }
           await tester.pump(const Duration(milliseconds: 400));
           expect(tester.takeException(), isNull);
+          if (end != null || name == 'waiting') {
+            // Centered on the first line of the title, and grown with the text.
+            final icon = find.descendant(of: find.byKey(const ValueKey('resetPinIcon')), matching: find.byType(Icon));
+            expect(tester.getSize(icon).height, 40);
+            final title = find.byKey(const ValueKey('resetPinStatus'));
+            final line = tester
+                .renderObject<RenderParagraph>(find.descendant(of: title, matching: find.byType(RichText)))
+                .getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 4), boxHeightStyle: BoxHeightStyle.max)
+                .first;
+            final firstLine = tester.getTopLeft(title).dy + (line.top + line.bottom) / 2;
+            expect(tester.getCenter(icon).dy, moreOrLessEquals(firstLine, epsilon: 4));
+          }
           await maybeCaptureFrame(tester, file);
           await close(tester);
         });
@@ -233,6 +248,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.resetPinWeak).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at 200% text nothing touches: 24 px above the first field, 16 px after a helper', (tester) async {
+      final server = _Server();
+      await pump(tester, server, scaled(ResetPinScreen(device: _device())));
+      double top(String text) => tester.getRect(find.text(text)).top;
+      double bottom(String text) => tester.getRect(find.text(text)).bottom;
+      expect(top(en.resetPinNew) - bottom(en.resetPinIntro), greaterThanOrEqualTo(20));
+      expect(top(en.resetPinRepeat) - bottom(en.resetPinRule), greaterThanOrEqualTo(12));
     });
 
     testWidgets('the PIN fields stop at 8 digits', (tester) async {
@@ -367,7 +391,11 @@ void main() {
         expect(server.reads, ResetPinScreen.maxPolls + 1);
         expect(status(tester), title);
         expect(find.text(detail), findsOneWidget);
-        expect(find.byKey(const ValueKey('resetPinTryAgain')), findsOneWidget);
+        // "Couldn't confirm" asks to try the PIN on the phone first, so its button has another name and look.
+        final button = find.byKey(const ValueKey('resetPinTryAgain'));
+        expect(tester.widget(button), end == 'unconfirmed' ? isA<OutlinedButton>() : isA<FilledButton>());
+        expect(find.descendant(of: button, matching: find.text(end == 'unconfirmed' ? en.commandResetPin : en.tryAgain)),
+            findsOneWidget);
         await tester.pump(const Duration(hours: 1));
         expect(server.reads, ResetPinScreen.maxPolls + 1);
         expect(server.api.calls('POST', _post), hasLength(1), reason: 'never sent again by itself');
