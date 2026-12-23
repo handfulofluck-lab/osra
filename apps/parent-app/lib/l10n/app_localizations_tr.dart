@@ -860,6 +860,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get editBirthDateWouldEnd =>
+      'Bu tarih bu çocuk için OSRA’yı sona erdirirdi, bu yüzden kaydedilmedi. Tarihi kontrol edin veya OSRA’yı artık kullanmak istemiyorsanız çocuğu kaldırın.';
+
+  @override
   String get p04AddTitle => 'Çocuk ekle';
 
   @override

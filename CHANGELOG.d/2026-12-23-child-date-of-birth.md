@@ -5,3 +5,5 @@
   to be updated.
 - The consent record keeps the age group on the day of consent. The date itself stays out of logs, analytics, AI
   prompts and the child's phone.
+- A corrected date that would end protection is refused and changes nothing. The parent reads why, and can check the
+  date or remove the child.

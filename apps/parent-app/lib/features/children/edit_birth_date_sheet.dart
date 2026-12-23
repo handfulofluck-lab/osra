@@ -132,6 +132,7 @@ const _supportEmail = 'support@osratech.com';
 String birthDateSaveError(AppLocalizations l10n, Object error) {
   final body = error is DioException ? error.response?.data : null;
   if (body is Map && body['error'] == 'birth_date_locked') return l10n.editBirthDateLocked(ltrIsolate(_supportEmail));
+  if (body is Map && body['error'] == 'birth_date_closes_child') return l10n.editBirthDateWouldEnd;
   // The gate that runs before the edit answers for the same child.
   if (childNotAvailableText(l10n, error) != null) return l10n.editBirthDateLocked(ltrIsolate(_supportEmail));
   return friendlyErrorText(l10n, error, () => l10n.saveFailed);

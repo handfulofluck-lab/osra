@@ -233,6 +233,7 @@
   "editBirthDateTitle": "Betulkan tarikh lahir",
   "editBirthDateNote": "Peraturan umur OSRA menggunakan tarikh ini, jadi perubahan boleh menghidupkan atau mematikan ciri. OSRA menyimpan rekod perubahan ini.",
   "editBirthDateLocked": "Tarikh lahir ini tidak boleh diubah di sini. Tulis ke {email} untuk bantuan.",
+  "editBirthDateWouldEnd": "Tarikh ini akan menamatkan OSRA untuk anak ini, jadi ia tidak disimpan. Semak tarikh itu, atau alih keluar anak ini jika anda tidak mahu menggunakan OSRA lagi.",
   "p04AddTitle": "Tambah anak",
   "familyDone": "Selesai",
   "familyMembersTitle": "Ahli keluarga",

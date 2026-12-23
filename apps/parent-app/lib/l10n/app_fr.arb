@@ -460,6 +460,7 @@
   "editBirthDateTitle": "Corriger la date de naissance",
   "editBirthDateNote": "Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.",
   "editBirthDateLocked": "Cette date de naissance ne peut pas être modifiée ici. Écrivez à {email} pour obtenir de l’aide.",
+  "editBirthDateWouldEnd": "Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date, ou retirez cet enfant si vous ne souhaitez plus utiliser OSRA.",
   "p04AddTitle": "Ajouter un enfant",
   "familyDone": "Terminé",
   "familyMembersTitle": "Membres de la famille",

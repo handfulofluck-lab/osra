@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prismaMock, resetPrismaMock } from "./helpers.js";
+import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
 vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
@@ -14,6 +14,7 @@ import {
 } from "../src/lib/marketGate.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
 import { evaluateTrainingEligibility } from "../src/lib/trainingFeedback.js";
+import { familyRoutes } from "../src/routes/family.js";
 
 const PROD = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
 const NOW = new Date("2026-12-23T12:00:00Z");
@@ -193,6 +194,59 @@ describe("#1372 child gate (E-06: date of birth and region manipulation)", () =>
     expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
     prismaMock.child.findUnique.mockResolvedValue({ birthDate: new Date(Date.UTC(new Date().getUTCFullYear() - 15, 5, 15)), family: US });
     expect((await checkActiveConsent("child-1", "US")).active).toBe(true);
+  });
+});
+
+describe("#1372 a new date of birth on PATCH /children/:id", () => {
+  const today = new Date();
+  /** A child whose birthday is six months from now, so no row depends on the day the test runs. */
+  const aged = (years: number) => new Date(Date.UTC(today.getUTCFullYear() - years - 1, today.getUTCMonth() + 6, 1));
+  async function patchDate(storedDate: Date, newDate: Date, signals: typeof US) {
+    production();
+    const app = await buildApp(familyRoutes, "/v1/family");
+    const row = { id: "child-1", familyId: "fam-1", birthYear: storedDate.getUTCFullYear(), birthDate: storedDate, family: signals };
+    prismaMock.child.findUnique.mockResolvedValue(row);
+    prismaMock.child.update.mockImplementation(async ({ data }: { data: object }) => ({ ...row, ...data }));
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [] });
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...signals });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "consent-1", childId: "child-1", method: "checkbox_attestation", jurisdiction: signals.region,
+      grantedAt: new Date(), expiresAt: null, revokedAt: null,
+    });
+    const res = await app.inject({
+      method: "PATCH", url: "/v1/family/children/child-1", headers: authHeader(app),
+      payload: { displayName: "Sara", birthDate: newDate.toISOString().slice(0, 10) },
+    });
+    await app.close();
+    return res;
+  }
+
+  // Mutants: drop the check; or save the name and leave out only the date.
+  it.each([
+    ["an adult's date", 10, 40, UAE],
+    ["the date of a child who has turned 18", 10, 18, UAE],
+    ["a date under 13 in the US", 15, 12, US],
+  ])("refuses %s, changes nothing, and the child stays open", async (_name, storedAge, newAge, signals) => {
+    const res = await patchDate(aged(storedAge), aged(newAge), signals);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "birth_date_closes_child" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect((await checkActiveConsent("child-1", signals.region)).active).toBe(true);
+  });
+
+  it("does not open a closed US child with a new date", async () => {
+    const res = await patchDate(aged(10), aged(15), US);
+    expect(res.statusCode).toBe(428);
+    expect(res.json()).toMatchObject({ error: "not_yet_available" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
+  });
+
+  it("still saves an ordinary correction", async () => {
+    expect((await patchDate(aged(10), aged(11), UAE)).statusCode).toBe(200);
+    expect(prismaMock.child.update).toHaveBeenCalledWith({
+      where: { id: "child-1" }, data: { displayName: "Sara", birthDate: aged(11), birthYear: aged(11).getUTCFullYear() },
+    });
   });
 });
 

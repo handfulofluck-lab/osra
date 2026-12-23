@@ -1518,6 +1518,12 @@ abstract class AppLocalizations {
   /// **'This date of birth can\'t be changed here. Write to {email} for help.'**
   String editBirthDateLocked(String email);
 
+  /// No description provided for @editBirthDateWouldEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'This date would end OSRA for this child, so it wasn\'t saved. Check the date, or remove the child if you no longer want to use OSRA.'**
+  String get editBirthDateWouldEnd;
+
   /// No description provided for @p04AddTitle.
   ///
   /// In en, this message translates to:

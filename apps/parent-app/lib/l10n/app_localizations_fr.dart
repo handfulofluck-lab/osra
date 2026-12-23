@@ -870,6 +870,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get editBirthDateWouldEnd =>
+      'Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date, ou retirez cet enfant si vous ne souhaitez plus utiliser OSRA.';
+
+  @override
   String get p04AddTitle => 'Ajouter un enfant';
 
   @override

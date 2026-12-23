@@ -862,6 +862,10 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get editBirthDateWouldEnd =>
+      'اس تاریخ سے اس بچے کے لیے OSRA ختم ہو جاتا، اس لیے اسے محفوظ نہیں کیا گیا۔ تاریخ چیک کریں، یا اگر آپ مزید OSRA استعمال نہیں کرنا چاہتے تو بچے کو ہٹا دیں۔';
+
+  @override
   String get p04AddTitle => 'بچہ شامل کریں';
 
   @override

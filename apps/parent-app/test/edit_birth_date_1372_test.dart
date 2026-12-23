@@ -101,15 +101,22 @@ void main() {
     expect(api.calls('PATCH', '/v1/family/children/child-1'), isEmpty);
   });
 
-  // Mutant: drop the `childNotAvailableText` branch and the 428 row shows the plain failure.
-  for (final (status, code) in [(403, 'birth_date_locked'), (428, 'not_yet_available'), (428, 'monitoring_ended')]) {
+  // Mutants: drop the `childNotAvailableText` branch and the 428 rows show the plain failure; drop the
+  // `birth_date_closes_child` branch and the 409 row does.
+  final locked = en.editBirthDateLocked('\u{2066}support@osratech.com\u{2069}');
+  for (final (status, code, sentence) in [
+    (403, 'birth_date_locked', locked),
+    (409, 'birth_date_closes_child', en.editBirthDateWouldEnd),
+    (428, 'not_yet_available', locked),
+    (428, 'monitoring_ended', locked),
+  ]) {
     testWidgets('$code keeps the sheet open with one neutral sentence', (tester) async {
       await pump(tester, answer: FakeHttpError(status, {'error': code}));
       await openSheet(tester);
       await pickBirthDate(tester, field, DateTime(2010, 3, 4));
       await tester.tap(find.byKey(save));
       await settle(tester);
-      expect(find.text(en.editBirthDateLocked('\u{2066}support@osratech.com\u{2069}')), findsOneWidget);
+      expect(find.text(sentence), findsOneWidget);
       expect(find.byKey(field), findsOneWidget);
       final refusal = find.byKey(const ValueKey('editBirthDateRefusal'));
       expect(find.ancestor(of: refusal, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true)), findsOneWidget);
@@ -125,6 +132,20 @@ void main() {
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('frame would-end-${locale.languageCode} 320 px 200%', (tester) async {
+      await pump(tester,
+          answer: const FakeHttpError(409, {'error': 'birth_date_closes_child'}), locale: locale, textScale: 2);
+      await openSheet(tester);
+      await pickBirthDate(tester, field, DateTime(2010, 3, 4));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(tester);
+      await tester.ensureVisible(find.byKey(save));
+      await tester.tap(find.byKey(save));
+      await settle(tester);
+      expect(find.text(lookupAppLocalizations(locale).editBirthDateWouldEnd), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await maybeCaptureFrame(tester, '1372-edit-date-would-end-${locale.languageCode}-320-200.png');
+    });
     for (final (refused, dark) in [(false, false), (true, false), (true, true)]) {
       final name = '${refused ? 'refused' : 'open'}${dark ? '-dark' : ''}-${locale.languageCode}';
       testWidgets('frame $name 320 px 200%', (tester) async {
