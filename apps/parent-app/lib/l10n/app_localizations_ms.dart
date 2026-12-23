@@ -6712,4 +6712,70 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuatkan tetapan carian semasa.';
+
+  @override
+  String get helpRequestsTitle => 'Mesej minta bantuan';
+
+  @override
+  String get helpRequestTitle => 'Minta bantuan';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName minta bantuan';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'Mesej minta bantuan: $count';
+  }
+
+  @override
+  String get helpRequestsRead => 'Baca mesej-mesej';
+
+  @override
+  String get helpRequestsLoadFailed => 'Mesej-mesej tidak dapat dimuatkan.';
+
+  @override
+  String get helpRequestNew => 'Baharu';
+
+  @override
+  String get helpRequestRead => 'Baca mesej';
+
+  @override
+  String get helpRequestsEmpty => 'Tiada mesej';
+
+  @override
+  String get helpRequestReaders =>
+      'Hanya ibu bapa yang namanya ditunjukkan kepada anak anda boleh membaca mesej ini.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'Akan dipadam pada $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'Padam sekarang';
+
+  @override
+  String get helpRequestDeleteTitle => 'Padam mesej ini?';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'Mesej akan dipadam untuk semua orang yang boleh membacanya. Tindakan ini tidak boleh dibuat asal.';
+
+  @override
+  String get helpRequestDeleteFailed => 'Mesej tidak dipadam. Cuba lagi.';
+
+  @override
+  String get helpRequestGone =>
+      'Mesej ini tidak lagi tersedia. Ia telah dipadam, ditarik balik, atau melebihi 30 hari.';
+
+  @override
+  String get helpRequestLoadFailed => 'Mesej tidak dapat dimuatkan.';
+
+  @override
+  String get helpRequestPushTitle => 'Anak anda minta bantuan';
+
+  @override
+  String get helpRequestPushBody => 'Buka OSRA untuk membaca mesej.';
 }

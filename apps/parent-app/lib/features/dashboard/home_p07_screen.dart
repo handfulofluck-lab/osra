@@ -10,6 +10,7 @@ import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
+import '../help/help_requests_card.dart';
 import '../../l10n/l10n.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
@@ -17,6 +18,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/help_requests_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
@@ -566,6 +568,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
             ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
+            ref.invalidate(helpRequestsProvider);
             final session = ref.read(activePairingSessionProvider);
             if (session != null) {
               ref.invalidate(activePairingClaimProvider(session.code));
@@ -627,6 +630,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                     overview: overview,
                   ),
                 ],
+              const HelpRequestsTile(),
             ],
           ),
         );
@@ -813,7 +817,18 @@ class _NeedsYouSection extends ConsumerWidget {
           a,
     ];
 
+    // #2031: only what this parent has not opened yet; the rest is behind the tile at the end of Home.
+    final openedHelp = ref.watch(helpRequestsOpenedProvider);
+    final newHelp = [
+      for (final item in ref.watch(helpRequestsProvider).valueOrNull ??
+          const <HelpRequestSummary>[])
+        if (!openedHelp.contains(item.id) &&
+            (selectedChildId == null || item.childId == selectedChildId))
+          item,
+    ];
+
     final cards = <Widget>[
+      if (newHelp.isNotEmpty) HelpRequestsNewCard(items: newHelp),
       if (pendingResets.isNotEmpty)
         _buildMfaResetBanner(context, pendingResets),
       if (pairSession != null && hasPendingPairClaim)

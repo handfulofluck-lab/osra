@@ -6714,4 +6714,70 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String get helpRequestsTitle => 'Pesan minta bantuan';
+
+  @override
+  String get helpRequestTitle => 'Minta bantuan';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName minta bantuan';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'Pesan minta bantuan: $count';
+  }
+
+  @override
+  String get helpRequestsRead => 'Baca pesan-pesan';
+
+  @override
+  String get helpRequestsLoadFailed => 'Pesan-pesan tidak dapat dimuat.';
+
+  @override
+  String get helpRequestNew => 'Baru';
+
+  @override
+  String get helpRequestRead => 'Baca pesan';
+
+  @override
+  String get helpRequestsEmpty => 'Tidak ada pesan';
+
+  @override
+  String get helpRequestReaders =>
+      'Hanya orang tua yang namanya ditampilkan kepada anak Anda yang bisa membaca pesan ini.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'Akan dihapus pada $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'Hapus sekarang';
+
+  @override
+  String get helpRequestDeleteTitle => 'Hapus pesan ini?';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'Pesan akan dihapus untuk semua orang yang bisa membacanya. Tindakan ini tidak bisa dibatalkan.';
+
+  @override
+  String get helpRequestDeleteFailed => 'Pesan tidak terhapus. Coba lagi.';
+
+  @override
+  String get helpRequestGone =>
+      'Pesan ini tidak tersedia lagi. Pesan sudah dihapus, ditarik kembali, atau lebih dari 30 hari.';
+
+  @override
+  String get helpRequestLoadFailed => 'Pesan tidak dapat dimuat.';
+
+  @override
+  String get helpRequestPushTitle => 'Anak Anda minta bantuan';
+
+  @override
+  String get helpRequestPushBody => 'Buka OSRA untuk membaca pesannya.';
 }

@@ -10609,6 +10609,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for help messages'**
+  String get helpRequestsTitle;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for help'**
+  String get helpRequestTitle;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} asked for help'**
+  String helpRequestFrom(String childName);
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for help messages: {count}'**
+  String helpRequestsCount(int count);
+
+  /// #2031 Ask for help: button on Home when two or more messages are new; opens the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Read messages'**
+  String get helpRequestsRead;
+
+  /// #2031 Ask for help: the list could not be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'The messages could not be loaded.'**
+  String get helpRequestsLoadFailed;
+
+  /// #2031 Ask for help: read out by a screen reader before a message that was not opened yet.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get helpRequestNew;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Read message'**
+  String get helpRequestRead;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages'**
+  String get helpRequestsEmpty;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the parents who were named to your child can read this message.'**
+  String get helpRequestReaders;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Will be deleted on {date}'**
+  String helpRequestDeletedOn(String date);
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete now'**
+  String get helpRequestDeleteNow;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this message?'**
+  String get helpRequestDeleteTitle;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'It will be deleted for everyone who can read it. This can\'t be undone.'**
+  String get helpRequestDeleteBody;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'The message was not deleted. Try again.'**
+  String get helpRequestDeleteFailed;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'This message is no longer available. It was deleted, taken back, or is older than 30 days.'**
+  String get helpRequestGone;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'The message could not be loaded.'**
+  String get helpRequestLoadFailed;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child asked for help'**
+  String get helpRequestPushTitle;
+
+  /// #2031 Ask for help.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA to read the message.'**
+  String get helpRequestPushBody;
 }
 
 class _AppLocalizationsDelegate

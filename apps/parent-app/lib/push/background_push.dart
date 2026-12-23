@@ -3,7 +3,7 @@ import 'dart:ui' show DartPluginRegistrant, PlatformDispatcher, Locale;
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +13,8 @@ import '../api/models.dart';
 import '../api/session_token_store.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
+import '../providers/help_requests_provider.dart'
+    show helpRequestAsDelivery, parseHelpRequests;
 import '../providers/locale_provider.dart'
     show appLocaleFromName, kAppLocaleKey;
 import '../providers/notification_levels_provider.dart'
@@ -358,6 +360,29 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await (await buildWake()).run();
 }
 
+bool hasHelpRequests(Object? alertsPage) {
+  final meta = alertsPage is Map ? alertsPage['meta'] : null;
+  return meta is Map && meta['helpRequests'] == true;
+}
+
+/// #2031: "Ask for help" messages have no alert row, so a wake reads their list too. Whatever goes wrong here,
+/// the alerts are still shown.
+@visibleForTesting
+Future<List<Alert>> fetchHelpRequestDeliveries(Dio dio, String jwt) async {
+  try {
+    final res = await dio.get(
+      '/v1/help-requests',
+      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+    );
+    return [
+      for (final item in parseHelpRequests(res.data).take(20))
+        helpRequestAsDelivery(item),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
 Future<BackgroundAlertWake> buildWake({
@@ -416,7 +441,11 @@ Future<BackgroundAlertWake> buildWake({
           queryParameters: {'ack': 'false', 'limit': 20},
           options: Options(headers: {'Authorization': 'Bearer $jwt'}),
         );
-        return AlertFetchOk(AlertsPage.fromJson(res.data).items);
+        return AlertFetchOk([
+          ...AlertsPage.fromJson(res.data).items,
+          // Only when the server says there is one: otherwise a wake stays one request.
+          if (hasHelpRequests(res.data)) ...await fetchHelpRequestDeliveries(dio, jwt),
+        ]);
       } on DioException catch (e) {
         if (e.response?.statusCode == 401)
           return const AlertFetchUnauthorized();

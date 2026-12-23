@@ -6696,4 +6696,70 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Mevcut arama ayarı yüklenemedi.';
+
+  @override
+  String get helpRequestsTitle => 'Yardım isteme mesajları';
+
+  @override
+  String get helpRequestTitle => 'Yardım isteği';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return '$childName yardım istedi';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'Yardım isteme mesajları: $count';
+  }
+
+  @override
+  String get helpRequestsRead => 'Mesajları oku';
+
+  @override
+  String get helpRequestsLoadFailed => 'Mesajlar yüklenemedi.';
+
+  @override
+  String get helpRequestNew => 'Yeni';
+
+  @override
+  String get helpRequestRead => 'Mesajı oku';
+
+  @override
+  String get helpRequestsEmpty => 'Mesaj yok';
+
+  @override
+  String get helpRequestReaders =>
+      'Bu mesajı yalnızca çocuğunuza adı gösterilen ebeveynler okuyabilir.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'Silineceği tarih: $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'Şimdi sil';
+
+  @override
+  String get helpRequestDeleteTitle => 'Bu mesaj silinsin mi?';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'Mesaj, onu okuyabilen herkes için silinecek. Bu işlem geri alınamaz.';
+
+  @override
+  String get helpRequestDeleteFailed => 'Mesaj silinmedi. Tekrar deneyin.';
+
+  @override
+  String get helpRequestGone =>
+      'Bu mesaj artık mevcut değil. Silinmiş, geri alınmış veya 30 günden eski.';
+
+  @override
+  String get helpRequestLoadFailed => 'Mesaj yüklenemedi.';
+
+  @override
+  String get helpRequestPushTitle => 'Çocuğunuz yardım istedi';
+
+  @override
+  String get helpRequestPushBody => 'Mesajı okumak için OSRA’yı açın.';
 }

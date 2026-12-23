@@ -6993,4 +6993,70 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'تعذّر تحميل إعداد البحث الحالي.';
+
+  @override
+  String get helpRequestsTitle => 'رسائل طلب المساعدة';
+
+  @override
+  String get helpRequestTitle => 'طلب المساعدة';
+
+  @override
+  String helpRequestFrom(String childName) {
+    return 'طلب مساعدة من $childName';
+  }
+
+  @override
+  String helpRequestsCount(int count) {
+    return 'رسائل طلب المساعدة: $count';
+  }
+
+  @override
+  String get helpRequestsRead => 'قراءة الرسائل';
+
+  @override
+  String get helpRequestsLoadFailed => 'تعذّر تحميل الرسائل.';
+
+  @override
+  String get helpRequestNew => 'جديدة';
+
+  @override
+  String get helpRequestRead => 'قراءة الرسالة';
+
+  @override
+  String get helpRequestsEmpty => 'لا توجد رسائل';
+
+  @override
+  String get helpRequestReaders =>
+      'لا يستطيع قراءة هذه الرسالة إلا من ظهر اسمه لطفلك من أولياء الأمور.';
+
+  @override
+  String helpRequestDeletedOn(String date) {
+    return 'ستُحذف في $date';
+  }
+
+  @override
+  String get helpRequestDeleteNow => 'الحذف الآن';
+
+  @override
+  String get helpRequestDeleteTitle => 'هل تريد حذف هذه الرسالة؟';
+
+  @override
+  String get helpRequestDeleteBody =>
+      'ستُحذف الرسالة لدى كل من يمكنه قراءتها، ولا يمكن التراجع عن ذلك.';
+
+  @override
+  String get helpRequestDeleteFailed => 'لم تُحذف الرسالة. حاول مرة أخرى.';
+
+  @override
+  String get helpRequestGone =>
+      'لم تعد هذه الرسالة متاحة. حُذفت أو استُرجعت أو مضى عليها أكثر من 30 يومًا.';
+
+  @override
+  String get helpRequestLoadFailed => 'تعذّر تحميل الرسالة.';
+
+  @override
+  String get helpRequestPushTitle => 'طفلك يطلب المساعدة';
+
+  @override
+  String get helpRequestPushBody => 'افتح تطبيق أسرة لقراءة الرسالة.';
 }

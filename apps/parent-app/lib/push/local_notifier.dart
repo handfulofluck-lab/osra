@@ -8,6 +8,7 @@ import '../api/models.dart';
 import '../features/alerts/alert_detail_screen.dart'
     show formatAppUninstalledBody;
 import '../l10n/l10n.dart';
+import '../providers/help_requests_provider.dart' show kHelpRequestCategory;
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
 import 'notification_tap.dart';
@@ -84,6 +85,15 @@ class VisibleAlert {
       {required AppLocalizations l10n,
       required bool isEnglish,
       DateTime? now}) {
+    // #2031: that a child wrote, never who else can read it or what it says.
+    if (alert.category == kHelpRequestCategory) {
+      return VisibleAlert(
+        alertId: alert.id,
+        title: l10n.helpRequestPushTitle,
+        body: l10n.helpRequestPushBody,
+        localeCode: l10n.localeName,
+      );
+    }
     final fix = alert.category == 'sos' ? alert.location : null;
     // #672 UI/UX review: the lock screen says a location exists and how old it is — **no coordinates**.
     // #889 UI/UX & Arabic Bureau: a warning restart notification uses the localized restart sentence
