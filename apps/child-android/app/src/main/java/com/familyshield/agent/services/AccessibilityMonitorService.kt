@@ -1234,7 +1234,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01: one more read of the windows for a late event, and the decision it leads to. */
     private fun readLateEventAgain() {
         val late = lateEvent ?: return
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.holdsLock) {
             endLateEventReads("cancelled")
             return
         }
@@ -1280,7 +1280,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
             }.getOrDefault(false),
             keyguardLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true,
-            sosShowing = SosActivity.isShowing,
+            sosShowing = SosActivity.holdsLock,
             inCall = calls.isRinging() || shadeAudioModeNormal() != true || runCatching {
                 getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
             }.getOrDefault(false),
