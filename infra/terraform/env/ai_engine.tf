@@ -220,7 +220,8 @@ resource "aws_service_discovery_service" "ai_engine" {
     }
   }
 
-  # ECS reports the container's health here, so an engine that is not ready is not in DNS.
+  # ECS reports the health here, so an engine that is not ready normally leaves DNS. When no task is ready, Route 53 may
+  # still return their addresses. What protects a message is the engine itself: it answers 503 until it is ready.
   health_check_custom_config {}
 
   # AWS does not return the empty block, so without this every plan forces a replacement (#962, 23 Nov).
