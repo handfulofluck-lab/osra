@@ -17,7 +17,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
-      - "scripts/run-e06-swipe-emulator.sh"
+      - "scripts/run-e06-swipe-emulator.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   pull_request:
@@ -30,7 +30,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
-      - "scripts/run-e06-swipe-emulator.sh"
+      - "scripts/run-e06-swipe-emulator.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   schedule:
@@ -423,7 +423,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ../../scripts/run-e06-swipe-emulator.sh
+          script: python3 ../../scripts/run-e06-swipe-emulator.py
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:
