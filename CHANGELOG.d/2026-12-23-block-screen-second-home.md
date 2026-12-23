@@ -1,0 +1,1 @@
+- Child Android (#741, #1879): the "blocked by your parent" screen no longer disappears behind the home screen. The agent could go Home a second time just after raising the screen and bury it. It now waits for the raise before it may go Home again, and raises a buried screen once more. One opening of a blocked app still counts as one attempt for the parent.
