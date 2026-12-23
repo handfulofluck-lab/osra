@@ -100,6 +100,7 @@ describeDatabase("Ask for help messages (real Postgres)", () => {
   beforeEach(async () => {
     n++;
     counters.clear();
+    await prisma.helpRequest.deleteMany(); // the clean-up counts every family's rows
     const family = await prisma.family.create({ data: { name: "Help Request Test", region: "EU" } });
     const [owner, coParent, guardian] = [
       await parent(family.id, "owner"), await parent(family.id, "co-parent"), await parent(family.id, "guardian"),
