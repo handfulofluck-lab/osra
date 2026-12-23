@@ -895,6 +895,10 @@ POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { sig
   → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
 ```
 
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
 pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
 Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
