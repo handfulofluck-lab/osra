@@ -37,7 +37,7 @@ jobs:
       - name: No secret in the git history or the tree (gitleaks)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          "$(go env GOPATH)/bin/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 --log-opts="--full-history HEAD" .
+          bash scripts/secret-scan.sh "$(go env GOPATH)/bin/gitleaks" HEAD
           "$(go env GOPATH)/bin/gitleaks" dir --config .gitleaks.toml --redact --no-banner --exit-code 1 .
       - name: A finding fails its own branch and the scan of all branches, and no other branch
         run: bash scripts/check-secret-scan-scope.sh "$(go env GOPATH)/bin/gitleaks"
