@@ -7082,6 +7082,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'انتهت باقة عائلتك. ما زالت الحماية مفعّلة في الوقت الحالي. اطلب من مدير العائلة الاشتراك من جديد لإبقائها مفعّلة.';
 
   @override
+  String planStopsOn(String date, String time) {
+    return 'تتوقف الحماية في $date الساعة $time.';
+  }
+
+  @override
+  String get alertTitlePlanEnding => 'باقة عائلتك على وشك الانتهاء';
+
+  @override
+  String get alertTitleProtectionStops => 'ستتوقف الحماية قريبًا';
+
+  @override
+  String get alertBodyProtectionStops =>
+      'افتح باقة العائلة لمعرفة موعد توقف الحماية.';
+
+  @override
   String planPending(String store) {
     return 'لا تزال عملية الدفع قيد المعالجة في $store. تبدأ الباقة عند اكتمالها.';
   }

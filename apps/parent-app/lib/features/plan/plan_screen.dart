@@ -30,7 +30,9 @@ String _withPauseDate(BuildContext context, FamilyPlan plan, String text) {
   final at = plan.pausesAt;
   if (at == null) return text;
   final time = ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(at.toLocal())));
-  return '$text\n\n${context.l10n.planPausesOn(_planDate(context, at), time)}';
+  final date = _planDate(context, at);
+  final ends = plan.status == PlanStatus.active || plan.status == PlanStatus.ended;
+  return '$text\n\n${ends ? context.l10n.planStopsOn(date, time) : context.l10n.planPausesOn(date, time)}';
 }
 
 /// #2024: after a pause, the devices that have not connected since. Null when every device has.
@@ -61,7 +63,9 @@ String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallbac
     PlanStatus.ended when !plan.protectionPaused =>
       _withPauseDate(context, plan, plan.isOwner ? l10n.planEndedSoon : l10n.planEndedSoonCoParent),
     PlanStatus.ended => l10n.planEnded,
-    PlanStatus.active when plan.endsSoon(DateTime.now()) => l10n.planEnding(_planDate(context, plan.until!)),
+    // Announced as soon as renewal is off, also when that is long before the end (#2024).
+    PlanStatus.active when plan.until != null && !plan.autoRenews && (plan.pausesAt != null || plan.endsSoon(DateTime.now())) =>
+      _withPauseDate(context, plan, l10n.planEnding(_planDate(context, plan.until!))),
     _ => null,
   };
 }

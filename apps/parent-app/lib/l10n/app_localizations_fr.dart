@@ -6862,6 +6862,21 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le forfait de votre famille est terminé. La protection reste active pour le moment. Demandez au propriétaire de la famille de se réabonner pour la garder active.';
 
   @override
+  String planStopsOn(String date, String time) {
+    return 'La protection s’arrête le $date à $time.';
+  }
+
+  @override
+  String get alertTitlePlanEnding => 'Votre forfait famille se termine';
+
+  @override
+  String get alertTitleProtectionStops => 'La protection va bientôt s’arrêter';
+
+  @override
+  String get alertBodyProtectionStops =>
+      'Ouvrez le forfait famille pour voir quand la protection s’arrête.';
+
+  @override
   String planPending(String store) {
     return 'Votre paiement est encore en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
   }

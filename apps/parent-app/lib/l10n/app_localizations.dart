@@ -10736,6 +10736,30 @@ abstract class AppLocalizations {
   /// **'Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.'**
   String get planEndedSoonCoParent;
 
+  /// Second paragraph when a plan ends or has ended: the announced end of protection (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Protection stops on {date} at {time}.'**
+  String planStopsOn(String date, String time);
+
+  /// Alert title: renewal is off or the plan is over (#2024). Same words as the e-mail subject.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan is ending'**
+  String get alertTitlePlanEnding;
+
+  /// Alert title: 48 hours before protection stops (#2024). Same words as the e-mail subject.
+  ///
+  /// In en, this message translates to:
+  /// **'Protection will stop soon'**
+  String get alertTitleProtectionStops;
+
+  /// Alert body under both titles (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Open the family plan to see when protection stops.'**
+  String get alertBodyProtectionStops;
+
   /// First payment has not cleared yet.
   ///
   /// In en, this message translates to:

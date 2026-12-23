@@ -32,6 +32,17 @@ void main() {
       final t = lookupAppLocalizations(locale);
       expect(t.alertTitleFor('service_pause', 'server words', isEnglish: false), t.alertTitleServicePause);
       expect(t.alertCategory('service_pause'), t.planTitle);
+      for (final (type, title) in [
+        ('pause_announced', t.alertTitleServicePause),
+        ('plan_ending', t.alertTitlePlanEnding),
+        ('stop_announced', t.alertTitleProtectionStops),
+      ]) {
+        expect(t.alertTitleFor('service_pause', 'server words', isEnglish: false, tamperType: type), title);
+        final typed = Alert.fromJson({
+          'id': 'a', 'category': 'service_pause', 'severity': 'critical', 'title': 'T', 'body': 'B', 'metadata': {'type': type},
+        });
+        expect(alertBodyFor(typed, t), type == 'pause_announced' ? t.alertBodyServicePause : t.alertBodyProtectionStops);
+      }
       final alert = Alert.fromJson({'id': 'a', 'category': 'service_pause', 'severity': 'critical', 'title': 'T', 'body': 'server words'});
       expect(alertBodyFor(alert, t), t.alertBodyServicePause);
     });

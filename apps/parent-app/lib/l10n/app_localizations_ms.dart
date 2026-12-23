@@ -6803,6 +6803,22 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pelan keluarga anda telah tamat. Perlindungan masih aktif buat masa ini. Minta pemilik keluarga melanggan semula untuk mengekalkannya aktif.';
 
   @override
+  String planStopsOn(String date, String time) {
+    return 'Perlindungan berhenti pada $date pukul $time.';
+  }
+
+  @override
+  String get alertTitlePlanEnding => 'Pelan keluarga anda akan tamat';
+
+  @override
+  String get alertTitleProtectionStops =>
+      'Perlindungan akan berhenti tidak lama lagi';
+
+  @override
+  String get alertBodyProtectionStops =>
+      'Buka pelan keluarga untuk melihat bila perlindungan berhenti.';
+
+  @override
   String planPending(String store) {
     return 'Pembayaran anda masih diproses oleh $store. Pelan bermula apabila pembayaran berjaya.';
   }
