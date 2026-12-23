@@ -5,3 +5,4 @@
 - `check-production-taskdef.mjs` also checks the AI service's task definition, and that its release record
   is the one in the checkout and holds all four approvals.
 - Nothing is created until `ai_engine_enabled` and `ai_engine` are set for production.
+- Runbook: the e-mail proof before the first real family, and how support frees an address that SES has blocked.

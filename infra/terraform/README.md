@@ -651,10 +651,32 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
 4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
 5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
    (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
-   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+   use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
 before AWS would review the account: bounces above 3% and complaints above 0.05%.
+
+**Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
+
+1. One message the API sent, delivered to a tester, whose `Authentication-Results` header shows `dkim=pass` and
+   `dmarc=pass` for `osratech.com`.
+2. One send from another domain, made with the task role, refused with `AccessDenied`.
+3. While the account is in the sandbox: one send to a tester, made with the task role. Expect a refusal for an address
+   verified on its own, because in the sandbox SES also asks for permission on the recipient's identity (staging
+   needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
+   **Never widen the role to `identity/*`.** Another address needs a security review first.
+
+**A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
+accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
+role, and only after the parent wrote to support from another address or confirmed by another channel:
+
+1. Look: `aws sesv2 get-suppressed-destination --region eu-central-1 --email-address <address>`. `NotFoundException`
+   means it is not suppressed, so look elsewhere. Otherwise note the `Reason` and the date.
+2. `BOUNCE`: ask the parent to check that the address is right and the mailbox takes mail. `COMPLAINT`: the parent
+   marked OSRA as spam, so remove it only if they ask for our mail again.
+3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
+   parent to request the message again. If it bounces again, do not repeat this: change the account's address.
+4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
