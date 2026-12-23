@@ -1,0 +1,7 @@
+- **API — an SOS text can reach a parent's verified number (`#2027`), switched off:**
+  - SOS texts could never be sent: the parent query did not load `phoneNumber` and `phoneVerifiedAt`, so every parent counted as having no phone. The old test replaced the phone lookup and did not see it.
+  - The new switch `SOS_SMS_ENABLED` is off unless it is exactly `"true"`. It stays off until the security review of the location in texts.
+  - An SOS email or text is written in the language the parent's app shows. The server keeps it in the new `Parent.language`, from the `Accept-Language` the Parent app already sends. Until it is known, English and Arabic go out together as before.
+  - A text to a Turkish number has no map link, because carriers there block texts with links.
+  - The words of the text moved from code to `data/email-l10n/*.json`, in all 7 languages. English and Arabic are unchanged; the other five wait for their language Bureaus.
+  - The text names the child by first name only, never the family name (Karim's decision, 23 Dec 2026).

@@ -49,7 +49,7 @@ import {
 } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
 import { ConsoleEmailSender, setEmailSender, type EmailMessage, type EmailSender } from "../src/lib/email/index.js";
-import { sosAlertEmail } from "../src/lib/email/templates.js";
+import { SUPPORTED_EMAIL_LOCALES, sosAlertEmail } from "../src/lib/email/templates.js";
 import {
   DisabledSmsSender,
   maskPhoneNumber,
@@ -136,6 +136,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     setSmsSender(null);
     setSosPhoneResolver(null);
     delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    process.env.SOS_SMS_ENABLED = "true";
     delete process.env.SOS_SMS_HOURLY_CAP_PER_FAMILY;
     delete process.env.SOS_REMINDER_INTERVAL_SECONDS;
     delete process.env.SOS_REMINDER_MAX_ATTEMPTS;
@@ -144,6 +145,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
   });
 
   afterEach(() => {
+    delete process.env.SOS_SMS_ENABLED;
     setPushProviders(null);
     setEmailSender(null);
     setSmsSender(null);
@@ -238,7 +240,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         metadata: { lat: 25.27698, lng: 55.29624 },
       },
       '<b>Nadia & "Co"</b>',
-      { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
+      { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
     );
     logSpy.mockRestore();
 
@@ -633,7 +635,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(first.smsAccepted).toBe(1);
 
@@ -642,7 +644,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(dup.smsDeduplicated).toBe(1);
 
@@ -651,7 +653,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o2", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(capped.smsRateLimited).toBe(1);
     expect(capture.sent).toHaveLength(1);
@@ -774,7 +776,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
           `fam-syn-${i}`,
           { id: `sos-syn-${i}`, childId: "c-1", category: "sos", metadata: {} },
           "Lina",
-          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+          { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
         );
         expect(res.smsAccepted).toBe(1);
       }
@@ -785,7 +787,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-overflow",
         { id: "sos-syn-overflow", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(overflow.smsAccepted).toBe(0);
       expect(overflow.smsDeduplicated + overflow.smsRateLimited).toBe(1);
@@ -798,7 +800,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-0",
         { id: "sos-syn-0", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(replay0.smsAccepted).toBe(0);
       expect(replay0.smsDeduplicated).toBe(1);
@@ -809,7 +811,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-overflow",
         { id: "sos-syn-overflow-after", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(afterExpiry.smsAccepted).toBe(1);
       expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES + 1);
@@ -824,14 +826,14 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
           `fam-b-${i}`,
           { id: `sos-b-${i}`, childId: "c-1", category: "sos", metadata: {} },
           "Lina",
-          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+          { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
         );
       }
       const budgetOverflow = await dispatchSosOutOfBandChannels(
         "fam-b-overflow",
         { id: "sos-b-overflow", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(budgetOverflow.smsAccepted).toBe(0);
       expect(budgetOverflow.smsRateLimited).toBe(1);
@@ -840,7 +842,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-b-0",
         { id: "sos-b-0-second", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(retainedFirst.smsAccepted).toBe(0);
       expect(retainedFirst.smsRateLimited).toBe(1);
@@ -851,7 +853,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-b-overflow",
         { id: "sos-b-overflow-after", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(budgetAfterHour.smsAccepted).toBe(1);
     } finally {
@@ -909,6 +911,115 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(smsNoName).toBe(
       "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
     );
+  });
+
+  /**
+   * #2027: the phone comes from the parent row, not from a replaced resolver. The mock honours `select`, as the
+   * database does. Mutant: drop `phoneNumber` or `phoneVerifiedAt` from the select, and no SOS text is ever sent.
+   */
+  it("texts the verified number stored on the parent, and never an unverified one", async () => {
+    const sms = new CaptureSmsSender();
+    setSmsSender(sms);
+    setEmailSender(new CaptureEmailSender());
+    const rows: Array<Record<string, unknown>> = [
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date() },
+      { id: "p2", email: "b@example.invalid", role: "co-parent", permissions: [], phoneNumber: "+971504445566", phoneVerifiedAt: null },
+    ];
+    prismaMock.parent.findMany.mockImplementation(async (args: { select: Record<string, boolean> }) =>
+      rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => args.select[key]))),
+    );
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-real-phone", childId: "c1", category: "sos", metadata: {} },
+      "Lina",
+    );
+    expect(sms.sent.map((m) => m.to)).toEqual(["+971501112233"]);
+    expect(outcome.smsAccepted).toBe(1);
+    expect(outcome.smsSkippedNoPhone).toBe(1);
+  });
+
+  /** Mutant: ignore `language`, drop it from the select, or put the map link in a text to Turkey. */
+  it("writes the SOS email and text in the parent's own language, and sends no link to a Turkish number", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    const verified = { role: "owner", permissions: [], phoneVerifiedAt: new Date() };
+    const rows: Array<Record<string, unknown>> = [
+      { ...verified, id: "fr", email: "fr@example.invalid", phoneNumber: "+33612345678", language: "fr" },
+      { ...verified, id: "tr", email: "tr@example.invalid", phoneNumber: "+905321234567", language: "tr" },
+      { ...verified, id: "none", email: "none@example.invalid", phoneNumber: "+971501112233", language: null },
+    ];
+    prismaMock.parent.findMany.mockImplementation(async (args: { select: Record<string, boolean> }) =>
+      rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => args.select[key]))),
+    );
+    await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-lang", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2 } },
+      "Lina",
+    );
+    const text = (to: string) => sms.sent.find((m) => m.to === to)!.body;
+    const link = "https://maps.google.com/?q=25.11000,55.20000";
+    expect(text("+33612345678")).toBe(`SOS OSRA : Lina a besoin d'aide. Position : ${link} Ouvrez OSRA maintenant.`);
+    expect(text("+905321234567")).toBe("OSRA SOS: Lina yardım istiyor. OSRA’yı şimdi açın.");
+    expect(text("+971501112233").split("\n")).toHaveLength(2);
+    const mail = (to: string) => email.sent.find((m) => m.to === to)!;
+    expect(mail("fr@example.invalid").subject).toBe("SOS OSRA : \u2068Lina\u2069 a besoin d’aide");
+    expect(mail("tr@example.invalid").text).toContain(link);
+    expect(mail("none@example.invalid").subject).toContain(" · ");
+  });
+
+  /** Mutant: default the switch to on, or accept any value but "true". */
+  it("sends no SOS text while SOS_SMS_ENABLED is off, and still emails", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    setSosPhoneResolver(() => "+971501112233");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [] },
+    ]);
+    for (const [i, value] of [undefined, "false", "1", "TRUE"].entries()) {
+      const outcome = await dispatchSosOutOfBandChannels(
+        "fam-1",
+        { id: `sos-off-${i}`, childId: "c1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_ENABLED: value },
+      );
+      expect(outcome.smsDisabled).toBe(1);
+      expect(outcome.emailSent).toBe(1);
+    }
+    expect(sms.sent).toHaveLength(0);
+    expect(email.sent).toHaveLength(4);
+  });
+
+  /** Mutant: ignore the locale, leave a placeholder unfilled, or add a letter that turns English into a longer text. */
+  it("names the child in a text by first name only, never the family name (#2027)", () => {
+    for (const lang of SUPPORTED_EMAIL_LOCALES) {
+      const latin = buildSosSmsBody({ childName: "  Lina\u00a0Haddad", location: null }, lang);
+      expect(latin).toContain("Lina");
+      expect(latin).not.toContain("Haddad");
+      const arabic = buildSosSmsBody({ childName: "\u0644\u064a\u0646\u0627 \u062d\u062f\u0627\u062f", location: null }, lang);
+      expect(arabic).toContain("\u0644\u064a\u0646\u0627");
+      expect(arabic).not.toContain("\u062d\u062f\u0627\u062f");
+    }
+  });
+
+  it("writes the SOS text in each of the seven languages, one line, with the name and map link", () => {
+    const opts = { childName: "Lina", location: { lat: 25.11, lng: 55.2 } };
+    const all = SUPPORTED_EMAIL_LOCALES.map((lang) => buildSosSmsBody(opts, lang));
+    expect(new Set(all).size).toBe(7);
+    for (const body of all) {
+      expect(body).toContain("Lina");
+      expect(body).toContain("https://maps.google.com/?q=25.11000,55.20000 ");
+      expect(body).not.toMatch(/[{}\n]/);
+    }
+    // English and French stay in the basic SMS alphabet, so each is one billed part.
+    for (const lang of ["en", "fr"] as const) {
+      const body = buildSosSmsBody(opts, lang);
+      expect(body).toMatch(/^[\x20-\x5F\x61-\x7A]+$/);
+      expect(body.length).toBeLessThanOrEqual(160);
+    }
   });
 
   /**

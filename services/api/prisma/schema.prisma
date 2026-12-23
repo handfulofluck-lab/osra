@@ -143,6 +143,9 @@ model Parent {
   phoneNumber     String?
   phoneVerifiedAt DateTime?
   mfaSmsEnabled   Boolean      @default(false)
+  /// #2027: the language this parent's app shows (`en`, `ar`, `tr`, `ur`, `id`, `ms` or `fr`), taken from
+  /// `Accept-Language`. An SOS email or text uses it. Null: not known yet, so both English and Arabic go out.
+  language        String?
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing

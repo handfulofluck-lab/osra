@@ -121,6 +121,10 @@ interface EmailCatalog {
   sosMapLinkLabel: string;
   sosBodyAction: string;
   sosCta: string;
+  sosSmsNamed: string;
+  sosSmsGeneric: string;
+  sosSmsNamedLocation: string;
+  sosSmsGenericLocation: string;
   phoneChangedSubject: string;
   phoneChangedTitle: string;
   phoneChangedBody1: string;
@@ -693,6 +697,34 @@ export function sosAlertEmail(
   });
 
   return { to, subject, html, text };
+}
+
+/**
+ * #2027: the SOS text message. The words live with the SOS email's in `data/email-l10n/<lang>.json`, so a
+ * text is translated and reviewed with them. `"both"` is the English line, then the Arabic one, for a parent
+ * whose language the server does not know. A single language costs less: the provider bills per 160 Latin or
+ * 70 non-Latin characters.
+ */
+export function sosSmsText(
+  opts: { childName: string | null; mapUrl: string | null },
+  locale: Locale = "both",
+): string {
+  const line = (lang: EmailLanguage): string => {
+    const c = catalogFor(lang);
+    const template = opts.mapUrl
+      ? opts.childName
+        ? c.sosSmsNamedLocation
+        : c.sosSmsGenericLocation
+      : opts.childName
+        ? c.sosSmsNamed
+        : c.sosSmsGeneric;
+    const name = opts.childName ?? "";
+    return interpolateText(template, {
+      childName: isRtlEmailLanguage(lang) ? `\u2068${name}\u2069` : name,
+      mapUrl: opts.mapUrl ?? "",
+    });
+  };
+  return locale === "both" ? `${line("en")}\n${line("ar")}` : line(locale);
 }
 
 /**
