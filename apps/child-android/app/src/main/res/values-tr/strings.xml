@@ -294,12 +294,12 @@
     <string name="sos_sending">%1$d saniye içinde SOS gönderiliyor…</string>
     <string name="sos_stay_calm">Sakin ol — yanlışlıkla bastıysan İptal\'e dokun.</string>
     <string name="sos_cancel">İptal</string>
-    <string name="sos_sent_title">Uyarı gönderildi — olduğun yerde kal</string>
+    <string name="sos_sent_title">Uyarı gönderildi</string>
     <string name="sos_sending_title">SOS gönderiliyor…</string>
     <string name="sos_queued_title">Sıraya alındı. Çevrimiçi olunca gönderilecek.</string>
     <string name="sos_failed_title">SOS gönderilemedi.</string>
     <string name="sos_retry">Tekrar dene</string>
-    <string name="sos_sent_body">OSRA uyarıyı aldı.</string>
+    <string name="sos_sent_body">OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.</string>
     <string name="sos_need_help">Şu anda yardıma mı ihtiyacın var?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS iptal edildi.</string>

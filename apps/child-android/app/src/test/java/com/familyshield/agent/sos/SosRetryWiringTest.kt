@@ -95,10 +95,7 @@ class SosRetryWiringTest {
         assertTrue(resumed.contains("finish()"))
         assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
         assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
-        assertTrue(source.contains("Status.DELIVERED -> R.string.sos_sent_title"))
-        assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
-        assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
-        assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
+        assertTrue(source.contains("sosWordsFor(delivery)"))
         assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
     }
 

@@ -262,12 +262,12 @@
     <string name="sos_sending">Envoi du SOS dans %1$d…</string>
     <string name="sos_stay_calm">Restez calme - appuyez sur Annuler si c’était accidentel.</string>
     <string name="sos_cancel">Annuler</string>
-    <string name="sos_sent_title">Alerte envoyée – restez où vous êtes</string>
+    <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
     <string name="sos_queued_title">En file d’attente. Sera envoyé dès le retour de la connexion.</string>
     <string name="sos_failed_title">SOS n’a pas pu être envoyé.</string>
     <string name="sos_retry">Réessayez</string>
-    <string name="sos_sent_body">OSRA a reçu l’alerte.</string>
+    <string name="sos_sent_body">OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.</string>
     <string name="sos_need_help">Besoin d’aide maintenant ?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS annulé.</string>
