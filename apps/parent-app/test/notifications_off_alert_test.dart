@@ -46,6 +46,16 @@ void main() {
     expect(bodies, hasLength(7));
   });
 
+  test('the sentence about paused checks is shown only once pausing is switched on', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(kChecksPauseWithoutNotice, isFalse);
+    expect(notificationsOffBody(en), en.alertBodyNotificationsOff);
+    expect(
+      notificationsOffBody(en, checksPaused: true),
+      '${en.alertBodyNotificationsOff} Until then, chat and search checks are paused.',
+    );
+  });
+
   test('another tamper type does not pick up the notifications wording', () {
     final en = lookupAppLocalizations(const Locale('en'));
     expect(

@@ -107,6 +107,18 @@ String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
   return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
 }
 
+/// Whether chat and search checks stop while OSRA Kids cannot show its notice. Open decision: off until it is
+/// made, and it changes together with the child app's `MonitoringPausePolicy`.
+const bool kChecksPauseWithoutNotice = false;
+
+String notificationsOffBody(
+  AppLocalizations l10n, {
+  bool checksPaused = kChecksPauseWithoutNotice,
+}) =>
+    checksPaused
+        ? '${l10n.alertBodyNotificationsOff} ${l10n.alertBodyNotificationsOffChecksPaused}'
+        : l10n.alertBodyNotificationsOff;
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -248,7 +260,7 @@ String formatGeneralAlertBody(
     case 'alertBodyNotificationsOff':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'notifications_off':
-      return l10n.alertBodyNotificationsOff;
+      return notificationsOffBody(l10n);
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
