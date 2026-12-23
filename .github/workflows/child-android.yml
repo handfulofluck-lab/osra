@@ -17,6 +17,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/run-e06-swipe-emulator.sh"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   pull_request:
@@ -29,6 +30,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/run-e06-swipe-emulator.sh"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   schedule:
@@ -59,7 +61,7 @@ permissions:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_swipe_rounds == '')
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -421,25 +423,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: |
-            set -uo pipefail
-            adb logcat -c || true
-            TEST_RC=0
-            if [ -n "${E06_SWIPE_ROUNDS:-}" ]; then
-              if ! [[ "$E06_SWIPE_ROUNDS" =~ ^[1-9][0-9]*$ ]] || [ "$E06_SWIPE_ROUNDS" -gt 50 ]; then
-                echo "::error::e06_swipe_rounds must be an integer between 1 and 50"
-                exit 1
-              fi
-              ./gradlew :app:connectedPlayDebugAndroidTest \
-                -Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.LockEscapeInstrumentedTest#al01_e06_swipeNotificationShadeCollapsesAndStaysLocked \
-                -Pandroid.testInstrumentationRunnerArguments.e06SwipeRounds="$E06_SWIPE_ROUNDS" \
-                --console=plain || TEST_RC=$?
-            else
-              ./gradlew :app:connectedPlayDebugAndroidTest --console=plain || TEST_RC=$?
-            fi
-            echo "=== OSRA_E06_SWIPE logcat ==="
-            adb logcat -d -s OSRA_E06_SWIPE:I || true
-            exit "$TEST_RC"
+          script: bash ../../scripts/run-e06-swipe-emulator.sh
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:
