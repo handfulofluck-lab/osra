@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { readAlertLocation } from "./alertLocation.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
-import { normalizeEmailLocale, sosAlertEmail, sosSmsText, type Locale } from "./email/templates.js";
+import { normalizeEmailLocale, sosAlertEmail, sosSmsText, type Locale, type SosSmsPlace } from "./email/templates.js";
 import { getSmsSender, normalizeE164Phone, type SmsResult } from "./sms/index.js";
 
 /**
@@ -167,33 +167,65 @@ export function nextSosReminderMetadata(
   };
 }
 
+/** First words that are only half a name: "Abdul Rahman" and "عبد الله" are each one first name. */
+const HALF_NAMES = new Set(["عبد", "أبو", "ابو", "أم", "ام", "abd", "abdul", "abdel", "abdal", "abdur", "abu", "umm"]);
+/** "Abd al Rahman": the article between the two halves belongs to the name as well. */
+const NAME_ARTICLES = new Set(["al", "el", "ul", "ar", "er", "ur"]);
+
 /**
- * Karim's decision, 23 Dec 2026 (#2027): a text always names the child, by first name only. The name is used as
- * the parent typed it and never cut at a space, because "Abdul Rahman", "عبد الله" and "Nur Aisyah" are each one
- * first name. The setup screens therefore have to ask for the first name before `SOS_SMS_ENABLED` is turned on.
+ * Karim's decision, 23 Dec 2026 (#2027): a text always names the child, by first name only, never the family
+ * name. The profile holds one free-text name. The lead's rule: the first word, and the next one too when the
+ * first cannot stand alone. The Arabic Bureau owns the list.
  */
-export function sosTextChildName(displayName: string | undefined): string | null {
-  const name = (displayName ?? "").trim().replace(/\s+/gu, " ");
-  return name ? Array.from(name).slice(0, MAX_SMS_CHILD_NAME).join("") : null;
+export function sosTextFirstName(displayName: string | undefined): string | null {
+  const words = (displayName ?? "").trim().split(/\s+/u).filter(Boolean);
+  if (words.length === 0) return null;
+  let take = 1;
+  if (HALF_NAMES.has(words[0].toLowerCase())) take = NAME_ARTICLES.has((words[1] ?? "").toLowerCase()) ? 3 : 2;
+  return Array.from(words.slice(0, take).join(" ")).slice(0, MAX_SMS_CHILD_NAME).join("");
 }
 
-/** SOS SMS body in one language, or English then Arabic when the parent's language is unknown. Map URL only when permitted. */
+export interface SosPosition {
+  lat: number;
+  lng: number;
+  /** When the phone was there; null when the alert does not say. */
+  takenAt: Date | null;
+}
+
+/**
+ * SOS SMS body in one language, or English then Arabic when the parent's language is unknown. Pass
+ * `location: null` for a parent who may not see it. A position goes out as a map link only with the time it was
+ * taken: an old one without a time can send a parent to the wrong place (security review, #2027).
+ */
 export function buildSosSmsBody(
   opts: {
     childName?: string;
-    location?: { lat: number; lng: number } | null;
+    location?: SosPosition | null;
+    mayCarryLink?: boolean;
+    timeZone?: string | null;
+    now?: Date;
   },
   locale: Locale = "both",
 ): string {
-  const mapUrl = opts.location
-    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
-    : null;
-  return sosSmsText({ childName: sosTextChildName(opts.childName), mapUrl }, locale);
+  const { location } = opts;
+  let place: SosSmsPlace = null;
+  if (location) {
+    place =
+      location.takenAt && opts.mayCarryLink !== false
+        ? {
+            mapUrl: `https://maps.google.com/?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`,
+            takenAt: location.takenAt,
+            timeZone: opts.timeZone,
+            now: opts.now ?? new Date(),
+          }
+        : "in_app";
+  }
+  return sosSmsText({ childName: sosTextFirstName(opts.childName), place }, locale);
 }
 
 /**
  * Turkish carriers block or mask texts that contain a link since 1 April 2026 (AWS, "Turkey sender ID
- * registration"). A text without the place is better than no text; the app and the email still carry it.
+ * registration"). The text then says that the app shows the place, and the email still carries it.
  */
 export function smsMayCarryLink(e164: string): boolean {
   return !e164.startsWith("+90");
@@ -416,6 +448,17 @@ export async function dispatchSosOutOfBandChannels(
         : typeof alert.createdAt === "string" && alert.createdAt.trim()
           ? alert.createdAt
           : new Date().toISOString();
+    const position: SosPosition | null = alertLocation
+      ? {
+          lat: alertLocation.lat,
+          lng: alertLocation.lng,
+          takenAt:
+            alertLocation.takenAt ??
+            (alertLocation.ageSeconds !== undefined
+              ? new Date(Date.parse(triggeredAtIso) - alertLocation.ageSeconds * 1000)
+              : null),
+        }
+      : null;
     const dashboardLink = `${appPublicUrl(env)}/dashboard`;
     const emailSender = getEmailSender(env);
     const smsSender = getSmsSender(env);
@@ -423,7 +466,7 @@ export async function dispatchSosOutOfBandChannels(
     await Promise.all(
       parents.map(async (parent) => {
         const allowLocation = canRecipientSeeLocation(parent);
-        const scopedLocation = allowLocation && alertLocation ? { lat: alertLocation.lat, lng: alertLocation.lng } : null;
+        const scopedLocation = allowLocation ? position : null;
 
         const locale = normalizeEmailLocale(parent.language);
 
@@ -476,7 +519,15 @@ export async function dispatchSosOutOfBandChannels(
         try {
           const smsRes: SmsResult = await smsSender.send({
             to: verifiedPhone,
-            body: buildSosSmsBody({ childName, location: smsMayCarryLink(verifiedPhone) ? scopedLocation : null }, locale),
+            body: buildSosSmsBody(
+              {
+                childName,
+                location: scopedLocation,
+                mayCarryLink: smsMayCarryLink(verifiedPhone),
+                timeZone: familyTimeZone,
+              },
+              locale,
+            ),
           });
           if (smsRes.status === "accepted") outcome.smsAccepted += 1;
           else if (smsRes.status === "disabled") outcome.smsDisabled += 1;
