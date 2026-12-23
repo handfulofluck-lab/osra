@@ -122,7 +122,7 @@ describe("the exit answers four fixed questions and nothing else", () => {
     ["an address", { ask: "google_check", purchase: TOKEN, url: "https://evil.example" }, "malformed"],
     ["a product", { ask: "google_confirm", purchase: TOKEN, productId: "x" }, "malformed"],
     ["text with the key question", { ask: "google_keys", purchase: "child text" }, "malformed"],
-    ["a path in the purchase", { ask: "google_check", purchase: "../../orders/GPA.1:refund" }, "purchase"],
+    ["a path in the purchase", { ask: "google_check", purchase: "GPA.1/../orders:refund" }, "purchase"],
     ["a sentence as the purchase", { ask: "google_check", purchase: "a child's words" }, "purchase"],
     ["no purchase", { ask: "google_check" }, "purchase"],
     ["a purchase that is too long", { ask: "google_check", purchase: "a".repeat(4097) }, "purchase"],
