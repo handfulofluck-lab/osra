@@ -79,7 +79,7 @@ class BlockEventOrder(
 
         /** The service's own lines (AccessibilityMonitorService.BLOCK_TRACE_TAG); any other text is dropped. */
         private const val SERVICE_TAG = "OsraBlockTrace"
-        private val SERVICE_LINE = Regex("""home source=(window|event) pending=(true|false)|raise( again)?""")
+        private val SERVICE_LINE = Regex("""home seq=\d+ (source=(window|event) pending|accepted)=(true|false)|raise( again)?""")
 
         /** Where each event keeps its activity token, task id, component and reason; -1 when it has none. */
         private class Fields(

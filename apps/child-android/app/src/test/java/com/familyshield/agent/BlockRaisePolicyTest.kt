@@ -362,6 +362,28 @@ class BlockRaisePolicyTest {
         }
     }
 
+    /** Mutants: keep the first app's name; or restart the wait, and switching apps keeps the screen away. */
+    @Test
+    fun `A6 - another blocked app opened during the wait is the one the screen names, within the same wait`() {
+        val policy = BlockRaisePolicy()
+        policy.decide(meet, WindowLayout.NORMAL, true, 0L)
+        policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
+        repeat(4) { policy.fallbackTick(pendingPkgStillVisible = true) }
+
+        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 1_500L))
+        assertEquals(meet, policy.retargetPending(youtube, blocked = false))
+        assertEquals("the same app again changes nothing", null, policy.retargetPending(youtube, blocked = false))
+        assertEquals(BlockRaisePolicy.PendingRaise(youtube, blocked = false, sinceMs = 0L), policy.pendingRaise())
+
+        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS - 4) {
+            assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
+        }
+        val raised = policy.fallbackTick(pendingPkgStillVisible = true) as BlockRaisePolicy.FallbackStep.Raise
+        assertEquals(youtube, raised.raise.pkg)
+        assertEquals("nothing pending, nothing to rename", null, policy.retargetPending(meet, blocked = true))
+        assertTrue(serviceSource().contains("blockRaisePolicy.retargetPending(pkg, decision == RuleRepository.Decision.BLOCK, verdict.reason)"))
+    }
+
     private fun serviceSource(): String {
         val relative = "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt"
         var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile

@@ -125,6 +125,18 @@ class BlockRaisePolicy(
     }
 
     /**
+     * #741 AB01/AB05: the child opened another blocked app while a raise was pending. No second Home goes
+     * out, but the screen must name the app now in front. The wait itself is untouched: same start, same
+     * ticks used, same hard end. Returns the package it replaced, or null when nothing changed.
+     */
+    fun retargetPending(pkg: String, blocked: Boolean, window: WindowReason? = null): String? {
+        val waiting = pending ?: return null
+        if (waiting.pkg == pkg) return null
+        pending = waiting.copy(pkg = pkg, blocked = blocked, window = window)
+        return waiting.pkg
+    }
+
+    /**
      * Issue #460: advance a deferred raise. Returns what to raise when it is time, or null to keep waiting.
      *
      * Raises when the launcher is in front (the Home we asked for has landed) or when the fallback has
