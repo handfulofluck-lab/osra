@@ -45,7 +45,7 @@ ThemeData withFrameFonts(ThemeData theme) => theme.copyWith(
       ),
     );
 
-Future<void> maybeCaptureFrame(WidgetTester tester, String filename) async {
+Future<void> maybeCaptureFrame(WidgetTester tester, String filename, {double pixelRatio = 1.0}) async {
   final directory = Platform.environment['OSRA_FRAME_DIR'];
   if (directory == null) return;
   for (final image in tester.widgetList<Image>(find.byType(Image))) {
@@ -57,7 +57,7 @@ Future<void> maybeCaptureFrame(WidgetTester tester, String filename) async {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(const ValueKey('frameRoot')),
     );
-    final image = await boundary.toImage(pixelRatio: 1.0);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) throw StateError('Could not encode $filename');
     final file = File('$directory/$filename');

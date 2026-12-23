@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 
 class _Server {
   _Server({this.family = false, this.familyVersion = 0, Map<String, dynamic>? map, this.role = 'owner', this.flavour = 'play', this.setup})
@@ -58,8 +59,8 @@ class _Server {
     'GET /v1/devices/dev-1/apps': (_) => {
           'reportedAt': '2026-12-20T10:00:00Z',
           'apps': [
-            for (final id in ['com.whatsapp', 'com.reddit.frontpage', 'org.telegram.messenger'])
-              {'packageId': id, 'label': id, 'isSystem': false},
+            for (final (id, label) in [('com.whatsapp', 'WhatsApp'), ('com.reddit.frontpage', 'Reddit'), ('org.telegram.messenger', 'Telegram')])
+              {'packageId': id, 'label': label, 'isSystem': false},
           ],
         },
     'GET /v1/family/incoming-previews': (_) => failReads || failFamilyReads ? const FakeHttpError(500) : _familyState(),
@@ -497,5 +498,64 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  // The frames the Bureaus review. Set OSRA_FRAME_DIR to write them; without it each still proves the layout holds.
+  group('review frames', () {
+    setUpAll(loadFrameFonts);
+
+    final states = <String, _Server Function()>{
+      'off': _Server.new,
+      'on': () => _Server(family: true, familyVersion: 1, map: {'whatsapp': true}, setup: _setup('ready')),
+      'locked': () => _Server(family: true, familyVersion: 1, map: {'whatsapp': true}),
+      'non-owner': () => _Server(role: 'guardian', family: true, familyVersion: 1, map: {'whatsapp': true}, setup: _setup('ready')),
+    };
+    for (final locale in ['en', 'ar', 'fr']) {
+      for (final (size, width, scale) in [('normal', 390.0, 1.0), ('320-large-text', 320.0, 2.0)]) {
+        for (final state in states.keys) {
+          testWidgets('$state, $locale, $size', (tester) async {
+            final server = states[state]!();
+            tester.view.devicePixelRatio = 1.0;
+            tester.view.physicalSize = Size(width, scale == 1.0 ? 1900 : 5200);
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(tester.view.reset);
+            addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+            await tester.pumpWidget(ProviderScope(
+              overrides: [
+                apiClientProvider.overrideWithValue(server.api),
+                incomingPreviewsVisibleProvider.overrideWithValue(true),
+              ],
+              child: RepaintBoundary(
+                key: const ValueKey('frameRoot'),
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  locale: Locale(locale),
+                  localizationsDelegates: AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  theme: withFrameFonts(AppTheme.light),
+                  home: const Scaffold(
+                    body: SingleChildScrollView(
+                      padding: EdgeInsets.all(16),
+                      child: MonitoringTogglesSection(childId: 'child-1'),
+                    ),
+                  ),
+                ),
+              ),
+            ));
+            await tester.pumpAndSettle();
+            if (state == 'locked') {
+              server.beforePatch = () {
+                server.familyVersion = 3;
+                server.failFamilyReads = true;
+              };
+              await tap(tester, _familySwitch);
+              expect(_note('previewsChangedUnconfirmed'), findsOneWidget);
+            }
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, '$state-$locale-$size.png', pixelRatio: 2);
+          });
+        }
+      }
+    }
   });
 }
