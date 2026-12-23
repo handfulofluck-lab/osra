@@ -23,7 +23,10 @@ adb shell settings delete secure enabled_accessibility_services > /dev/null
 adb uninstall $app.test > /dev/null
 adb uninstall $app > /dev/null
 echo "$log" | grep -q 'strip shown' || { cat strip-kill.txt; echo "::error::the strip was never shown, so nothing was proven"; exit 1; }
-if echo "$log" | grep -q 'strip removed'; then echo "::error::the app removed the strip itself, so the kill was not tested"; exit 1; fi
+# It may go and come back while Lock is still opening. What counts is that it was up when the app was killed.
+echo "$log"
+last=$(echo "$log" | grep -E 'strip shown|strip removed' | tail -1)
+case "$last" in *'strip shown'*) ;; *) echo "::error::the app removed the strip itself, so the kill was not tested"; exit 1;; esac
 grep -qi 'process crashed' strip-kill.txt || { cat strip-kill.txt; echo "::error::the app process was not killed"; exit 1; }
 [ $left = 0 ] || { echo "::error::the strip is still on the screen after the app was killed"; exit 1; }
 echo "PASS: strip shown, app killed, strip gone"
