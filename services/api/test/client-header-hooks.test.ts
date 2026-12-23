@@ -255,6 +255,25 @@ describe("#2027: the language the parent's app shows is kept for the messages an
     expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(1);
   });
 
+  // Mutants: accept any known app for a parent, or any caller that names the parent app. Each half has its own case.
+  it.each([
+    ["a parent with another app", "parent", "child-android/0.2.0+2 (full)", 0],
+    ["a device that names the parent app", "device", "parent-app/0.9.0+9 (android)", 0],
+    ["a parent with the parent app", "parent", "parent-app/0.9.0+9 (android)", 1],
+  ])("%s", async (_who, caller, client, writes) => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parentPushToken.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.parent.updateMany.mockResolvedValue({ count: 1 });
+    const auth = caller === "parent" ? authHeader(app) : deviceHeader(app);
+    await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1",
+      headers: { ...auth, "x-osra-client": client, "accept-language": "tr" },
+    });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(writes);
+  });
+
   it("still answers the request when the write fails", async () => {
     const app = await appWith(undefined);
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
