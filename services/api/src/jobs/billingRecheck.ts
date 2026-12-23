@@ -1,6 +1,7 @@
 import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { openStoreRef } from "../lib/entitlement.js";
+import { reportUnansweredRefunds, retryUnansweredRefunds } from "./unansweredRefunds.js";
 import { acknowledgeIfPending, applyPurchase, refundAppStorePurchase, type BillingLog } from "../lib/billing/apply.js";
 import { AppStoreUnavailable } from "../lib/billing/apple.js";
 import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "../lib/billing/google.js";
@@ -17,7 +18,10 @@ import { statusReaderFromEnv } from "../routes/billingApple.js";
  * Only the store's own answer changes a plan. No answer, a refusal, "not found" and a reference that does not
  * open all leave the row as it is and count as unresolved.
  *
- * Off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers below are limits and need Karim's approval first.
+ * Refunds that still wait for Google's answer are asked about first, inside the same hourly number (osra-security#230).
+ *
+ * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers
+ * below are limits and need Karim's approval first.
  */
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -78,10 +82,15 @@ function dueRows(now: Date, sources: string[]): Prisma.FamilyPurchaseWhereInput 
 
 export async function runBillingRecheck(stores: RecheckStores, clock: () => Date = () => new Date(), log: BillingLog = logLine): Promise<RecheckRun> {
   const run: RecheckRun = { asked: 0, repaired: 0, unchanged: 0, unresolved: 0 };
+  const refunds = stores.google_play
+    ? await retryUnansweredRefunds(stores.google_play, clock, log, MAX_PER_RUN)
+    : { asked: 0, playDown: false };
+  // Google is down: its other purchases wait for the next hour too, and Apple is still asked.
+  const sources = Object.keys(stores).filter((source) => source !== "google_play" || !refunds.playDown);
   const rows = await prisma.familyPurchase.findMany({
-    where: dueRows(clock(), Object.keys(stores)),
+    where: dueRows(clock(), sources),
     orderBy: { nextCheckAt: { sort: "asc", nulls: "first" } },
-    take: MAX_PER_RUN,
+    take: MAX_PER_RUN - refunds.asked,
   });
   const failures: Record<string, number> = {};
   for (const row of rows) {
@@ -146,15 +155,17 @@ function reasonOf(err: unknown): string {
 let timer: NodeJS.Timeout | null = null;
 
 export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.env): void {
-  const google = env.PLAY_RECHECK_ENABLED === "true";
-  const apple = env.APPLE_RECHECK_ENABLED === "true";
-  if (!(google || apple) || env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
+  if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = async () => {
     try {
+      // Also with the switches off, and before asking: an unanswered refund must be known after a day.
+      await reportUnansweredRefunds(new Date(), logLine);
       const stores: RecheckStores = {};
-      if (google) await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
-      const reader = apple ? statusReaderFromEnv() : null;
+      if (env.PLAY_RECHECK_ENABLED === "true") {
+        await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
+      }
+      const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
       if (reader) stores.app_store = reader;
       if (Object.keys(stores).length > 0) await runBillingRecheck(stores);
     } catch (err) {

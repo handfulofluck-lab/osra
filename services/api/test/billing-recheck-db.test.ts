@@ -31,8 +31,10 @@ vi.mock("../src/db.js", async () => {
 });
 
 const { prisma } = await import("../src/db.js");
-const { entitlement, grantEntitlement, openStoreRef, revokeEntitlement } = await import("../src/lib/entitlement.js");
-const { MAX_PER_RUN, runBillingRecheck, startBillingRecheckScheduler } = await import("../src/jobs/billingRecheck.js");
+const { entitlement, grantEntitlement, hashStoreRef, openStoreRef, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { MAX_PER_RUN, runBillingRecheck, startBillingRecheckScheduler, stopBillingRecheckScheduler } = await import("../src/jobs/billingRecheck.js");
+const { reportUnansweredRefunds } = await import("../src/jobs/unansweredRefunds.js");
+const { keepUnansweredRefund } = await import("../src/lib/billing/googleRefund.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const HOUR = 3_600_000;
@@ -325,6 +327,125 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     const interval = vi.spyOn(globalThis, "setInterval");
     startBillingRecheckScheduler({});
     startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1", APPLE_RECHECK_ENABLED: "yes" });
+  describe("a refund Google could not explain (osra-security#230)", () => {
+    const YEAR_END = 200 * DAY;
+    const hash = hashStoreRef("token-1");
+    const refund = (order: string | null = "order-1") => ({ storeRef: "token-1", orderHash: order && hashStoreRef(order), refundedAt: at(0).toISOString() });
+    const kept = () => prisma.unansweredRefund.findMany();
+    const down = new PlayUnavailable("verify_status_503");
+    const report = () => reportUnansweredRefunds(now, log);
+    beforeEach(async () => {
+      await prisma.unansweredRefund.deleteMany();
+      await prisma.refundedPurchase.deleteMany();
+      // A yearly plan with months left: the re-check itself would never look at it.
+      await stored("active", at(YEAR_END), { periodRef: "order-1" });
+    });
+
+    it.each([
+      ["an earlier order: the plan stays", "order-2", "family", "active"],
+      ["the current order: the plan ends", "order-1", null, "refunded"],
+    ])("%s", async (_name, current, expected, status) => {
+      const start = now;
+      await keepUnansweredRefund(refund(), start);
+      now = new Date(start.getTime() + 600_000);
+      await keepUnansweredRefund(refund(), now);
+      expect(await kept()).toEqual([expect.objectContaining({ tries: 2, firstTriedAt: start })]);
+
+      // Google repeats nothing any more. Only what the database holds carries the refund over a day of failures.
+      says["token-1"] = down;
+      let tries = 0;
+      for (let hour = 1; hour <= 25; hour++) {
+        now = new Date(start.getTime() + hour * HOUR);
+        const before = asked.length;
+        await run();
+        tries += asked.length - before;
+        if (hour === 23) { await report(); expect(log).not.toHaveBeenCalledWith("billing.refund_unanswered", expect.anything()); }
+      }
+      expect(tries).toBe(5);
+      expect(await plan()).toBe("family");
+      await report();
+      expect(log).toHaveBeenCalledWith("billing.refund_unanswered", { count: 1 });
+      expect(await kept()).toHaveLength(1);
+
+      says["token-1"] = { periodRef: current, expiryTime: at(YEAR_END).toISOString() };
+      now = new Date(start.getTime() + 40 * HOUR);
+      await run();
+      expect(await plan()).toBe(expected);
+      expect(await row()).toMatchObject({ status });
+      expect(await kept()).toEqual([]);
+      log.mockClear();
+      await report();
+      expect(log).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/token-1|order-/);
+    });
+
+    it("an order remembered as refunded never gives the plan, though only its hash was kept", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      says["token-1"] = { periodRef: "order-2", expiryTime: at(YEAR_END).toISOString() };
+      await run();
+      expect(await prisma.refundedPurchase.findMany()).toEqual([expect.objectContaining({ storeRefHash: hashStoreRef("order-1") })]);
+    });
+
+    it("ends the plan when Google no longer knows the purchase, as a notice does", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      says["token-1"] = new PurchaseRejected("verify_status_410");
+      await run();
+      expect(await plan()).toBeNull();
+      expect(await kept()).toEqual([]);
+    });
+
+    it("is only remembered when the family is gone, without asking", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      await prisma.family.deleteMany();
+      await run();
+      expect([asked, await kept()]).toEqual([[], []]);
+      expect(await prisma.refundedPurchase.count()).toBe(1);
+    });
+
+    it("stays and is counted when the reference cannot be opened", async () => {
+      await keepUnansweredRefund(refund(), at(-25 * HOUR));
+      await prisma.familyPurchase.updateMany({ data: { storeRefEnc: null } });
+      await run();
+      await report();
+      expect(await kept()).toHaveLength(1);
+      expect(await plan()).toBe("family");
+      expect(log).toHaveBeenCalledWith("billing.refund_unanswered", { count: 1 });
+    });
+
+    it("two servers ask once, and Google being down also stops the re-check of that hour", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      await stored("grace", at(-2 * HOUR), {}, "token-2");
+      says["token-1"] = down;
+      await run();
+      expect(asked).toEqual(["token-1"]);
+      const first = await kept();
+      const findMany = prisma.unansweredRefund.findMany.bind(prisma.unansweredRefund);
+      const stale = [{ ...first[0], nextTryAt: at(-HOUR) }];
+      (prisma.unansweredRefund as { findMany: unknown }).findMany = async () => stale;
+      await run();
+      (prisma.unansweredRefund as { findMany: unknown }).findMany = findMany;
+      expect(asked.filter((token) => token === "token-1")).toHaveLength(1);
+      expect(await kept()).toEqual(first);
+      expect(hash).toBe(first[0].storeRefHash);
+    });
+  });
+
+  it("asks Google nothing unless it is switched on, but still counts unanswered refunds", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await prisma.unansweredRefund.deleteMany();
+    await keepUnansweredRefund({ storeRef: "token-9", orderHash: null, refundedAt: at(0).toISOString() }, new Date(Date.now() - 25 * HOUR));
+    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1" });
+    vi.advanceTimersByTime(HOUR);
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(JSON.stringify({ event: "billing.refund_unanswered", count: 1 })));
+    expect(await prisma.unansweredRefund.findFirstOrThrow()).toMatchObject({ tries: 1 });
+    stopBillingRecheckScheduler();
+    spy.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it("does not run where jobs are off", () => {
+    const interval = vi.spyOn(globalThis, "setInterval");
     startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "true", JOBS_ENABLED: "0" });
     expect(interval).not.toHaveBeenCalled();
     interval.mockRestore();

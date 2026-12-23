@@ -60,7 +60,13 @@ export type EntitlementRevocation = EntitlementChangeCore & Applying & { source:
 export type EntitlementChange = EntitlementGrant | EntitlementRevocation;
 
 /** A refund names a purchase, not a family: it can arrive before any family is bound to it. */
-export type EntitlementRefund = Omit<EntitlementChangeCore, "familyId"> & { source: EntitlementSource };
+export type EntitlementRefund = Omit<EntitlementChangeCore, "familyId"> & {
+  source: EntitlementSource;
+  /** The refunded period by its SHA-256, when the raw reference is no longer known. */
+  periodRefHash?: string;
+  /** The refunded period is not the current one: remember the refund, and leave the row alone. */
+  rememberOnly?: true;
+};
 
 export interface EntitlementOutcome {
   /** `refunded`: the store took the money back earlier, so this purchase never grants again. */
@@ -134,8 +140,14 @@ export function hashStoreRef(storeRef: string): string {
   return createHash("sha256").update(storeRef, "utf8").digest("hex");
 }
 
-function refundKey(change: { source: EntitlementSource; storeRef: string; periodRef?: string }) {
-  return { source_storeRefHash: { source: change.source, storeRefHash: hashStoreRef(change.periodRef ?? change.storeRef) } };
+type NamesPeriod = { periodRef?: string; periodRefHash?: string };
+
+function periodHash(change: NamesPeriod): string | null {
+  return change.periodRefHash ?? (change.periodRef ? hashStoreRef(change.periodRef) : null);
+}
+
+function refundKey(change: { source: EntitlementSource; storeRef: string } & NamesPeriod) {
+  return { source_storeRefHash: { source: change.source, storeRefHash: periodHash(change) ?? hashStoreRef(change.storeRef) } };
 }
 
 /** Apple's longest billing grace period (https://developer.apple.com/help/app-store-connect/manage-subscriptions/enable-billing-grace-period-for-auto-renewable-subscriptions/). */
@@ -151,7 +163,7 @@ export function openStoreRef(row: Pick<FamilyPurchase, "storeRefEnc" | "storeRef
   return ref !== "" && hashStoreRef(ref) === row.storeRefHash ? ref : null;
 }
 
-type PeriodOf = Pick<EntitlementChangeCore, "periodRef" | "periodStart" | "expiresAt">;
+type PeriodOf = Pick<EntitlementChangeCore, "periodRef" | "periodStart" | "expiresAt"> & NamesPeriod;
 type PeriodOrder = "same" | "older" | "newer" | "unknown";
 
 /**
@@ -159,8 +171,11 @@ type PeriodOrder = "same" | "older" | "newer" | "unknown";
  * row knows its period: in grace that date is later than the paid end.
  */
 function periodOrder(change: PeriodOf, row: FamilyPurchase): PeriodOrder {
-  if (!change.periodRef) return "unknown";
-  if (row.periodRefHash === hashStoreRef(change.periodRef)) return "same";
+  const period = periodHash(change);
+  if (!period) return "unknown";
+  if (row.periodRefHash === period) return "same";
+  // Play never says when a period began, and its answer is always about now, so the clocks decide.
+  if (row.source === "google_play") return "unknown";
   if (row.periodStartedAt && change.periodStart) {
     const gap = Date.parse(change.periodStart) - row.periodStartedAt.getTime();
     return gap === 0 ? "unknown" : gap < 0 ? "older" : "newer";
@@ -173,9 +188,10 @@ function periodOrder(change: PeriodOf, row: FamilyPurchase): PeriodOrder {
 }
 
 function periodData(change: PeriodOf) {
-  if (!change.periodRef) return {};
+  const period = periodHash(change);
+  if (!period) return {};
   return {
-    periodRefHash: hashStoreRef(change.periodRef),
+    periodRefHash: period,
     periodStartedAt: change.periodStart ? new Date(change.periodStart) : null,
   };
 }
@@ -210,7 +226,7 @@ const newer = (a: Held, b: Held | null): boolean => !b || Date.parse(a.effective
 /** Record a refund or its reversal, unless the store has said something newer. Answers whether it stands. */
 async function decideRefund(
   tx: Prisma.TransactionClient,
-  change: { source: EntitlementSource; storeRef: string; periodRef?: string },
+  change: { source: EntitlementSource; storeRef: string } & NamesPeriod,
   reversed: boolean,
   decidedAt: Date,
 ): Promise<boolean> {
@@ -416,6 +432,7 @@ class PrismaEntitlementStore implements EntitlementStore {
       const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (!existing) return null;
+      if (change.rememberOnly) return existing.familyId;
       const order = periodOrder(change, existing);
       // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.
       if (!stands || order === "older") return existing.familyId;
@@ -434,7 +451,7 @@ class PrismaEntitlementStore implements EntitlementStore {
             autoRenews: false,
             ...later,
             ...(order === "newer" || !existing.periodRefHash ? periodData(change) : {}),
-            heldCoverage: held && change.periodRef ? heldFrom(held) : Prisma.DbNull,
+            heldCoverage: held && periodHash(change) ? heldFrom(held) : Prisma.DbNull,
             endedAt: endOf({ state: "refunded" }, order === "newer" ? null : existing, later.expiresAt ?? existing.expiresAt, effectiveAt),
             // The order of the clocks does not matter to a refund, but a period's clock never runs back.
             lastVerifiedAt: order !== "newer" && existing.lastVerifiedAt > effectiveAt ? existing.lastVerifiedAt : effectiveAt,
@@ -496,6 +513,18 @@ export async function refundEntitlement(change: EntitlementRefund): Promise<stri
 
 export async function reverseRefund(source: EntitlementSource, periodRef: string, effectiveAt: string): Promise<void> {
   await store.reverseRefund(source, periodRef, effectiveAt);
+}
+
+/**
+ * Remember a refund of a purchase no family has. Answers false, and does nothing, when a family has it by now:
+ * then the store has to be asked. One transaction, so a purchase cannot be bound in between.
+ */
+export async function rememberUnboundRefund(source: EntitlementSource, storeRefHash: string, periodRefHash: string, at: Date): Promise<boolean> {
+  return serializable(async (tx) => {
+    if (await tx.familyPurchase.findUnique({ where: { source_storeRefHash: { source, storeRefHash } } })) return false;
+    await decideRefund(tx, { source, storeRef: "", periodRefHash }, false, at);
+    return true;
+  });
 }
 
 /** The family whose opaque store account id a purchase carries, for a purchase we have no row for yet. */
