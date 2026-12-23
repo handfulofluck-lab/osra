@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -725,5 +726,633 @@ void main() {
     expect(sm['instagram'], isFalse);
     expect(sm['whatsapp'], isTrue);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('#1856 / #1882: Parent setup in_app_search disclosure', () {
+    /// Real 14-key API map shape from `services/api/src/lib/defaultRules.ts` (includes `sms` and
+    /// `in_app_search`; omits `facebook` and `facebook_lite`, per #1882#7700893926).
+    Map<String, bool> apiSocialMap({bool? inAppSearch}) => {
+          'sms': true,
+          'whatsapp': true,
+          'instagram': true,
+          'snapchat': true,
+          'tiktok': true,
+          'discord': true,
+          'youtube': true,
+          'telegram': true,
+          'messenger': true,
+          'twitter': true,
+          'reddit': true,
+          'roblox': true,
+          'line': true,
+          if (inAppSearch != null) 'in_app_search': inAppSearch,
+        };
+
+    testWidgets(
+        'new child profile (in_app_search=true) shows disclosure above app list and keeps PATCH unchanged',
+        (tester) async {
+      // Mutant: hiding the disclosure card, placing it below the app list, or adding `in_app_search`
+      // to the PATCH body fails this test.
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => ruleSetPayload(
+              'child-1',
+              socialMonitoring: apiSocialMap(inAppSearch: true),
+            ),
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp', 'youtube'}, false)),
+        'PATCH /v1/rules/child-1': (_) => {'ok': true},
+      });
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: withFrameFonts(AppTheme.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SetupMonitoringScreen(childId: 'child-1'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final disclosure =
+          find.byKey(const ValueKey('setupMonitoringInAppSearchDisclosure'));
+      expect(disclosure, findsOneWidget);
+      expect(find.text('Searches in other apps'), findsOneWidget);
+      expect(
+        find.text(
+            'Check searches in apps like games, video and shopping apps. Maps, banking, health and helpline apps are never checked.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Checking',
+      );
+      expect(
+        find.text(
+            'On for this profile. You can change this any time in Social monitoring.'),
+        findsOneWidget,
+      );
+      // Must appear ABOVE the social app selection controls.
+      expect(
+        tester.getTopLeft(disclosure).dy,
+        lessThan(tester
+            .getTopLeft(find.byKey(const ValueKey('setupMonitoringSelectAll')))
+            .dy),
+      );
+      // Strictly separate from app selection controls (no checkbox or switch inside the disclosure card).
+      expect(
+        find.descendant(of: disclosure, matching: find.byType(CheckboxListTile)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: disclosure, matching: find.byType(Switch)),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringSelectAll')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+      await tester.pumpAndSettle();
+
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      final sm = Map<String, dynamic>.from(
+          (patches.single.body as Map)['socialMonitoring'] as Map);
+      expect(sm.containsKey('in_app_search'), isFalse,
+          reason: 'PATCH contract must remain the 14 kSocialApps keys only');
+      expect(sm.keys.toSet(), kSocialApps.map((a) => a.appKey).toSet());
+    });
+
+    for (final entry in <String, ({Map<String, bool> map, bool expectedOn})>{
+      'existing explicit ON': (
+        map: apiSocialMap(inAppSearch: true),
+        expectedOn: true,
+      ),
+      'existing explicit OFF': (
+        map: apiSocialMap(inAppSearch: false),
+        expectedOn: false,
+      ),
+      'missing legacy key': (
+        map: apiSocialMap(inAppSearch: null),
+        expectedOn: false,
+      ),
+    }.entries) {
+      testWidgets('${entry.key} shows exact loaded state without inferring ON',
+          (tester) async {
+        // Mutant: defaulting missing `in_app_search` to true fails the missing-legacy-key case.
+        await pump(
+          tester,
+          installedKeys: {'whatsapp', 'youtube'},
+          socialMonitoring: entry.value.map,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                  find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+              .data,
+          entry.value.expectedOn ? 'Checking' : 'Off',
+        );
+        expect(
+          find.text(entry.value.expectedOn
+              ? 'On for this profile. You can change this any time in Social monitoring.'
+              : 'Off for this profile. You can change this any time in Social monitoring.'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets(
+        'pending rules keep Continue disabled against quick tap while app selection stays editable',
+        (tester) async {
+      // Mutant: leaving Continue enabled when inventory resolves before rules lets a quick tap
+      // submit without ever disclosing the loaded in_app_search setting (#1882#7700893926).
+      final deferredRules = Completer<Object?>();
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => FakeDeferred(deferredRules.future),
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp', 'youtube'}, false)),
+        'PATCH /v1/rules/child-1': (_) => {'ok': true},
+      });
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: withFrameFonts(AppTheme.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SetupMonitoringScreen(childId: 'child-1'),
+        ),
+      ));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Inventory has loaded, rules are still pending: neutral loading state, NEVER infer ON.
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchLoading')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchState')),
+          findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNull,
+        reason: 'Continue must stay disabled while rules are pending',
+      );
+      // Quick tap must not submit.
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')),
+          warnIfMissed: false);
+      await tester.pump();
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+
+      // App selections stay editable while waiting for rules.
+      await tester.tap(find.byKey(const ValueKey('setupMonitoring_whatsapp')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+            .value,
+        isFalse,
+      );
+
+      // Once rules arrive, disclosure shows exact state and Continue enables.
+      deferredRules.complete(ruleSetPayload('child-1',
+          socialMonitoring: apiSocialMap(inAppSearch: true)));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Checking',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+      await tester.pumpAndSettle();
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      final sm = Map<String, dynamic>.from(
+          (patches.single.body as Map)['socialMonitoring'] as Map);
+      expect(sm['whatsapp'], isFalse);
+      expect(sm.containsKey('in_app_search'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+        'rules load error blocks Continue and recovers cleanly via Retry',
+        (tester) async {
+      // Mutant: ignoring rules error lets Continue proceed without disclosure or leaves no recovery path.
+      var failRules = true;
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) {
+          if (failRules) return FakeHttpError(500, {'error': 'rules_down'});
+          return ruleSetPayload('child-1',
+              socialMonitoring: apiSocialMap(inAppSearch: false));
+        },
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp'}, false)),
+        'PATCH /v1/rules/child-1': (_) => {'ok': true},
+      });
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: withFrameFonts(AppTheme.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SetupMonitoringScreen(childId: 'child-1'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchError')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')),
+          findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNull,
+      );
+
+      failRules = false;
+      await tester
+          .tap(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Off',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+        'refresh with stale rules disables Continue and hides stale ON until fresh rules arrive',
+        (tester) async {
+      // Mutant: checking only `rules.hasValue` without `!rules.isRefreshing && !rules.isLoading`
+      // keeps Continue enabled and shows stale ON during refresh.
+      var requestCount = 0;
+      final secondLoad = Completer<Object?>();
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) {
+          requestCount += 1;
+          if (requestCount == 1) {
+            return ruleSetPayload('child-1',
+                socialMonitoring: apiSocialMap(inAppSearch: true));
+          }
+          return FakeDeferred(secondLoad.future);
+        },
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp'}, false)),
+      });
+      final container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+      );
+      addTearDown(container.dispose);
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: withFrameFonts(AppTheme.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SetupMonitoringScreen(childId: 'child-1'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Checking',
+      );
+
+      // Invalidate rulesProvider while screen is visible (stale AsyncData carried while refreshing).
+      container.invalidate(rulesProvider('child-1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchLoading')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchState')),
+          findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNull,
+        reason: 'stale data during refresh must not enable Continue',
+      );
+
+      secondLoad.complete(ruleSetPayload('child-1',
+          socialMonitoring: apiSocialMap(inAppSearch: false)));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Off',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+        'switching children resets disclosure and blocks Continue until the new child rules load',
+        (tester) async {
+      // Mutant: reusing child-1's ON state when switching to child-2 leaks stale state across profiles.
+      final child2Rules = Completer<Object?>();
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1',
+            socialMonitoring: apiSocialMap(inAppSearch: true)),
+        'GET /v1/rules/child-2': (_) => FakeDeferred(child2Rules.future),
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp'}, false)),
+        'GET /v1/devices/dev-2/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'youtube'}, false)),
+      });
+      final activeChild = ValueNotifier<String>('child-1');
+      addTearDown(activeChild.dispose);
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: withFrameFonts(AppTheme.light),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ValueListenableBuilder<String>(
+            valueListenable: activeChild,
+            builder: (_, id, __) => SetupMonitoringScreen(childId: id),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Checking',
+      );
+
+      activeChild.value = 'child-2';
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchLoading')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchState')),
+          findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNull,
+      );
+
+      child2Rules.complete(ruleSetPayload('child-2',
+          socialMonitoring: apiSocialMap(inAppSearch: false)));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+            .data,
+        'Off',
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+        'no-child path omits search disclosure, never infers ON, and keeps Continue enabled',
+        (tester) async {
+      // Mutant: showing an inferred ON disclosure or disabling Continue when childId is null breaks the fallback path.
+      await pump(tester, childId: null);
+      expect(find.byKey(const ValueKey('setupMonitoringInAppSearchDisclosure')),
+          findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+                find.byKey(const ValueKey('setupMonitoringContinue')))
+            .onPressed,
+        isNotNull,
+      );
+    });
+
+    for (final invalidCase in <String, Map<String, dynamic>>{
+      'missing childId': {
+        'id': 'rs-bad',
+        'screenTime': {
+          'dailyLimitMinutes': 120,
+          'schoolDayLimitMinutes': 120,
+          'weekendLimitMinutes': 300,
+          'schoolDays': [1, 2, 3, 4, 5],
+        },
+        'webFilter': {
+          'blockedCategories': <String>[],
+          'blockedDomains': <String>[],
+          'allowedDomains': <String>[],
+          'safeSearch': true,
+        },
+        'appRules': <Object>[],
+        'routines': <Object>[],
+        'socialMonitoring': apiSocialMap(inAppSearch: true),
+        'contactAllowlist': <String>[],
+        'alwaysAllowedApps': <String>[],
+        'updatedAt': '2026-12-14T10:00:00.000Z',
+      },
+      'empty childId': {
+        ...ruleSetPayload('child-1',
+            socialMonitoring: apiSocialMap(inAppSearch: true)),
+        'childId': '',
+      },
+      'mismatched childId': ruleSetPayload('child-999',
+          socialMonitoring: apiSocialMap(inAppSearch: true)),
+    }.entries) {
+      testWidgets(
+          'delayed rules response with ${invalidCase.key} routes to error+Retry, preserves checkbox edits, and recovers on Retry (#1903#7701771547)',
+          (tester) async {
+        // Mutant: accepting missing/empty childId as fresh, or leaving mismatched childId stuck in
+        // loading without Retry, fails this test.
+        var attempt = 0;
+        final firstLoad = Completer<Object?>();
+        final api = FakeApiClient({
+          ...standardRoutes(),
+          'GET /v1/rules/child-1': (_) {
+            attempt += 1;
+            if (attempt == 1) return FakeDeferred(firstLoad.future);
+            return ruleSetPayload('child-1',
+                socialMonitoring: apiSocialMap(inAppSearch: false));
+          },
+          'GET /v1/devices/dev-1/apps': (_) =>
+              installedAppsPayload(apps: socialInventory({'whatsapp', 'youtube'}, false)),
+          'PATCH /v1/rules/child-1': (_) => {'ok': true},
+        });
+        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            theme: withFrameFonts(AppTheme.light),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const SetupMonitoringScreen(childId: 'child-1'),
+          ),
+        ));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        // Parent edits checkbox while rules are still in flight.
+        await tester.tap(find.byKey(const ValueKey('setupMonitoring_whatsapp')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                  find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+              .value,
+          isFalse,
+        );
+
+        // Settled invalid response arrives: must show error + Retry (NOT status, NOT eternal loading),
+        // keep Continue disabled, and emit zero PATCHes on tap.
+        firstLoad.complete(invalidCase.value);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchState')),
+            findsNothing,
+            reason: '${invalidCase.key} must never render an ON/OFF status');
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchLoading')),
+            findsNothing,
+            reason: '${invalidCase.key} must not stay stuck in loading');
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchError')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')),
+            findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('setupMonitoringContinue')))
+              .onPressed,
+          isNull,
+          reason: '${invalidCase.key} must keep Continue disabled',
+        );
+        await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')),
+            warnIfMissed: false);
+        await tester.pump();
+        expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+
+        // Retry fetches matching child-1 profile, preserves parent's checkbox choice, and enables Continue.
+        await tester
+            .tap(find.byKey(const ValueKey('setupMonitoringInAppSearchRetry')));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(
+                  find.byKey(const ValueKey('setupMonitoringInAppSearchState')))
+              .data,
+          'Off',
+        );
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                  find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+              .value,
+          isFalse,
+          reason: 'parent checkbox choice must survive Retry',
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('setupMonitoringContinue')))
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+        await tester.pumpAndSettle();
+        final patches = api.calls('PATCH', '/v1/rules/child-1');
+        expect(patches, hasLength(1));
+        final sm = Map<String, dynamic>.from(
+            (patches.single.body as Map)['socialMonitoring'] as Map);
+        expect(sm['whatsapp'], isFalse);
+        expect(sm.containsKey('in_app_search'), isFalse);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
   });
 }

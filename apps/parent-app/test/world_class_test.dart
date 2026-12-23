@@ -4,7 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:familyshield_parent/api/models.dart' show LiveActivity, wellbeingColor;
+import 'package:familyshield_parent/api/models.dart'
+    show LiveActivity, wellbeingColor;
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/child_apps_list.dart';
@@ -25,7 +26,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<void> pumpScreen(WidgetTester tester, Widget home, FakeApiClient api) async {
+  Future<void> pumpScreen(
+      WidgetTester tester, Widget home, FakeApiClient api) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
@@ -68,7 +70,8 @@ void main() {
           'GET /v1/reports/summary': (_) => summary ?? cannedSummary(),
         });
 
-    testWidgets('renders usage chart, web stats, YouTube note and social chips', (tester) async {
+    testWidgets('renders usage chart, web stats, YouTube note and social chips',
+        (tester) async {
       final api = reportApi();
       await pumpScreen(tester, const ReportsScreen(childId: 'child-1'), api);
 
@@ -80,17 +83,23 @@ void main() {
 
       // Web section: visits, blocked domains and the #7 YouTube NOTE.
       final scrollable = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(find.text(ltrIsolateHost('tiktok.com')), 200, scrollable: scrollable);
+      await tester.scrollUntilVisible(
+          find.text(ltrIsolateHost('tiktok.com')), 200,
+          scrollable: scrollable);
       await tester.pumpAndSettle();
       // #830: the card counts sites once site names replace addresses.
       expect(find.textContaining('42 sites visited'), findsOneWidget);
       expect(find.text(ltrIsolateHost('tiktok.com')), findsOneWidget);
       expect(find.textContaining('12× blocked'), findsOneWidget);
-      expect(find.textContaining('YouTube search is forced to SafeSearch'), findsOneWidget);
-      expect(find.textContaining('Restricted Mode needs HTTPS inspection'), findsOneWidget);
+      expect(find.textContaining('YouTube search is forced to SafeSearch'),
+          findsOneWidget);
+      expect(find.textContaining('Restricted Mode needs HTTPS inspection'),
+          findsOneWidget);
 
       // Social section chips.
-      await tester.scrollUntilVisible(find.textContaining('social concerns'), 200, scrollable: scrollable);
+      await tester.scrollUntilVisible(
+          find.textContaining('social concerns'), 200,
+          scrollable: scrollable);
       await tester.pumpAndSettle();
       expect(find.textContaining('2 social concerns'), findsOneWidget);
       expect(find.textContaining('7 calls'), findsOneWidget);
@@ -111,7 +120,9 @@ void main() {
       expect(calls.last.query['days'], 30);
     });
 
-    testWidgets('returning to a range reloads activity recorded since the first visit', (tester) async {
+    testWidgets(
+        'returning to a range reloads activity recorded since the first visit',
+        (tester) async {
       var total = 0;
       final api = FakeApiClient({
         ...standardRoutes(),
@@ -127,13 +138,19 @@ void main() {
       await tester.pumpAndSettle();
 
       // Mutant: retain the old seven-day provider after its last listener leaves.
-      expect(api.calls('GET', '/v1/reports/summary').map((r) => r.query['days']), [7, 30, 7]);
+      expect(
+          api.calls('GET', '/v1/reports/summary').map((r) => r.query['days']),
+          [7, 30, 7]);
       expect(find.textContaining('Total 22 min'), findsOneWidget);
     });
 
-    testWidgets('refreshing the open report replaces an earlier empty response', (tester) async {
+    testWidgets('refreshing the open report replaces an earlier empty response',
+        (tester) async {
       var total = 0;
-      final api = FakeApiClient({'GET /v1/reports/summary': (_) => {'totalAppMinutes': total}});
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/reports/summary': (_) => {'totalAppMinutes': total},
+      });
       await pumpScreen(tester, const ReportsScreen(childId: 'child-1'), api);
       expect(find.textContaining('No activity recorded'), findsOneWidget);
 
@@ -146,7 +163,9 @@ void main() {
       expect(find.textContaining('Total 22 min'), findsOneWidget);
     });
 
-    testWidgets('recorded minutes with an empty app list keep the total and identify the missing breakdown', (tester) async {
+    testWidgets(
+        'recorded minutes with an empty app list keep the total and identify the missing breakdown',
+        (tester) async {
       await pumpScreen(tester, const ReportsScreen(childId: 'child-1'),
           reportApi(summary: {'totalAppMinutes': 22, 'topApps': []}));
 
@@ -160,7 +179,8 @@ void main() {
       final api = reportApi(summary: const {});
       await pumpScreen(tester, const ReportsScreen(childId: 'child-1'), api);
 
-      expect(find.text('No activity recorded in the last 7 days'), findsOneWidget);
+      expect(
+          find.text('No activity recorded in the last 7 days'), findsOneWidget);
       expect(find.byKey(const ValueKey('usageBarChart')), findsNothing);
     });
   });
@@ -176,7 +196,9 @@ void main() {
       expect(wellbeingColor(100), Colors.green);
     });
 
-    testWidgets('dashboard cards render a ring per child with the threshold color', (tester) async {
+    testWidgets(
+        'dashboard cards render a ring per child with the threshold color',
+        (tester) async {
       final api = FakeApiClient({
         ...standardRoutes(),
         'GET /v1/reports/wellbeing/child-1': (_) => {
@@ -197,13 +219,16 @@ void main() {
       expect(find.text('Wellbeing 85/100'), findsOneWidget);
       expect(find.text('Wellbeing 40/100'), findsOneWidget);
       final colors = tester
-          .widgetList<CircularProgressIndicator>(find.byType(CircularProgressIndicator))
+          .widgetList<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator))
           .map((w) => w.color)
           .toList();
       expect(colors, containsAll([Colors.green, Colors.red]));
     });
 
-    testWidgets('dashboard refresh gets a new score and keeps a reported zero distinct from a missing score', (tester) async {
+    testWidgets(
+        'dashboard refresh gets a new score and keeps a reported zero distinct from a missing score',
+        (tester) async {
       var score = 0;
       final api = FakeApiClient({
         ...standardRoutes(),
@@ -215,7 +240,8 @@ void main() {
       // Mutant: substitute zero when the response omits the score.
       expect(find.text('Wellbeing 0/100'), findsOneWidget);
       score = 76;
-      await tester.drag(find.byKey(const ValueKey('dashboardCardsList')), const Offset(0, 350));
+      await tester.drag(find.byKey(const ValueKey('dashboardCardsList')),
+          const Offset(0, 350));
       await tester.pumpAndSettle();
 
       // Mutant: refreshing the family alone keeps the initial score cached.
@@ -243,27 +269,55 @@ void main() {
   group('Live activity chip (Feature #29)', () {
     test('isFresh: entries newer than 2 minutes only', () {
       final now = DateTime(2026, 9, 16, 12, 0);
-      expect(LiveActivity(childId: 'c', app: 'YouTube', minutesToday: 5, ts: now.subtract(const Duration(minutes: 1, seconds: 59))).isFresh(now), isTrue);
-      expect(LiveActivity(childId: 'c', app: 'YouTube', minutesToday: 5, ts: now.subtract(const Duration(minutes: 2, seconds: 1))).isFresh(now), isFalse);
-      expect(LiveActivity(childId: 'c', app: 'YouTube', minutesToday: 5).isFresh(now), isFalse);
+      expect(
+          LiveActivity(
+                  childId: 'c',
+                  app: 'YouTube',
+                  minutesToday: 5,
+                  ts: now.subtract(const Duration(minutes: 1, seconds: 59)))
+              .isFresh(now),
+          isTrue);
+      expect(
+          LiveActivity(
+                  childId: 'c',
+                  app: 'YouTube',
+                  minutesToday: 5,
+                  ts: now.subtract(const Duration(minutes: 2, seconds: 1)))
+              .isFresh(now),
+          isFalse);
+      expect(
+          LiveActivity(childId: 'c', app: 'YouTube', minutesToday: 5)
+              .isFresh(now),
+          isFalse);
     });
 
-    testWidgets('chip appears when a live_activity update arrives and hides when stale', (tester) async {
+    testWidgets(
+        'chip appears when a live_activity update arrives and hides when stale',
+        (tester) async {
       final api = FakeApiClient(standardRoutes());
       await pumpScreen(tester, const DashboardScreen(), api);
       expect(find.byKey(const ValueKey('liveChip-child-1')), findsNothing);
 
       // Inject the WS update the way wsProvider does on a live_activity event.
-      final container = ProviderScope.containerOf(tester.element(find.byType(DashboardScreen)));
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(DashboardScreen)));
       container.read(liveActivityProvider.notifier).state = {
-        'child-1': LiveActivity(childId: 'child-1', app: 'YouTube', minutesToday: 45, ts: DateTime.now()),
+        'child-1': LiveActivity(
+            childId: 'child-1',
+            app: 'YouTube',
+            minutesToday: 45,
+            ts: DateTime.now()),
       };
       await tester.pump();
       expect(find.text('● YouTube · 45m today'), findsOneWidget);
 
       // A stale entry (> 2 min) must not render.
       container.read(liveActivityProvider.notifier).state = {
-        'child-1': LiveActivity(childId: 'child-1', app: 'YouTube', minutesToday: 45, ts: DateTime.now().subtract(const Duration(minutes: 3))),
+        'child-1': LiveActivity(
+            childId: 'child-1',
+            app: 'YouTube',
+            minutesToday: 45,
+            ts: DateTime.now().subtract(const Duration(minutes: 3))),
       };
       await tester.pump();
       expect(find.byKey(const ValueKey('liveChip-child-1')), findsNothing);
@@ -283,23 +337,36 @@ void main() {
           'PUT /v1/digests/prefs': (_) => {'ok': true},
           // ADR-0020 / #101: the screen loads the family zone and PATCHes a change.
           'GET /v1/family/me': (_) => {
-                'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'UTC', 'children': []},
+                'family': {
+                  'id': 'fam-1',
+                  'name': 'Demo',
+                  'region': 'US',
+                  'timezone': 'UTC',
+                  'children': []
+                },
               },
           'PATCH /v1/family/me': (req) => {
-                'family': {'id': 'fam-1', 'timezone': req.body['timezone'], 'timezoneSource': 'parent'},
+                'family': {
+                  'id': 'fam-1',
+                  'timezone': req.body['timezone'],
+                  'timezoneSource': 'parent'
+                },
               },
           'POST /v1/digests/send-now': (_) => {
                 'digests': [
                   {
                     'childId': 'child-1',
                     'displayName': 'Alex',
-                    'markdown': '# Weekly digest\n- Screen time: 45 min\n- 2 concerns',
+                    'markdown':
+                        '# Weekly digest\n- Screen time: 45 min\n- 2 concerns',
                   },
                 ],
               },
         });
 
-    testWidgets('timezone picker shows city + GMT offset, searches, and PATCHes IANA id (R-ID-3)', (tester) async {
+    testWidgets(
+        'timezone picker shows city + GMT offset, searches, and PATCHes IANA id (R-ID-3)',
+        (tester) async {
       final api = digestApi();
       await pumpScreen(tester, const DigestPrefsScreen(), api);
       await flushFakeHttp(tester);
@@ -318,7 +385,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('digestTimezone')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('digestTimezoneSearch')), 'Dubai');
+      await tester.enterText(
+          find.byKey(const ValueKey('digestTimezoneSearch')), 'Dubai');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dubai (GMT+4)').last);
       await flushFakeHttp(tester);
@@ -327,11 +395,14 @@ void main() {
       final patches = api.calls('PATCH', '/v1/family/me');
       expect(patches, hasLength(1));
       expect(patches.single.body['timezone'], 'Asia/Dubai');
-      expect(find.textContaining('Digest timezone set to Dubai (GMT+4)'), findsOneWidget);
+      expect(find.textContaining('Digest timezone set to Dubai (GMT+4)'),
+          findsOneWidget);
       expect(find.textContaining('Asia/Dubai'), findsNothing);
     });
 
-    testWidgets('a zone outside the curated list is pinned at top cleanly without IANA text (#108, R-ID-3)', (tester) async {
+    testWidgets(
+        'a zone outside the curated list is pinned at top cleanly without IANA text (#108, R-ID-3)',
+        (tester) async {
       final api = FakeApiClient({
         ...standardRoutes(),
         'GET /v1/digests/prefs': (_) => {
@@ -341,7 +412,13 @@ void main() {
               'emails': <String>[],
             },
         'GET /v1/family/me': (_) => {
-              'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'Asia/Tokyo', 'children': []},
+              'family': {
+                'id': 'fam-1',
+                'name': 'Demo',
+                'region': 'US',
+                'timezone': 'Asia/Tokyo',
+                'children': []
+              },
             },
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
@@ -355,7 +432,8 @@ void main() {
       expect(api.calls('PATCH', '/v1/family/me'), isEmpty);
     });
 
-    testWidgets('loads server prefs; saving PUTs the switches and emails', (tester) async {
+    testWidgets('loads server prefs; saving PUTs the switches and emails',
+        (tester) async {
       final api = digestApi();
       await pumpScreen(tester, const DigestPrefsScreen(), api);
 
@@ -369,7 +447,8 @@ void main() {
       expect(tester.widget<SwitchListTile>(weekly).value, isTrue);
 
       // The email chips/input push Save below the 600 px default surface.
-      await tester.scrollUntilVisible(find.text('Save preferences'), 150, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('Save preferences'), 150,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save preferences'));
       await flushFakeHttp(tester);
@@ -387,7 +466,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a pending recipient is marked "confirmation sent" after a save (roadmap 2.7)', (tester) async {
+    testWidgets(
+        'a pending recipient is marked "confirmation sent" after a save (roadmap 2.7)',
+        (tester) async {
       // Roadmap 2.7 (osra-security#2): an address that is not a parent of the family gets nothing
       // until it confirms, so the screen must not let it look like an address that will be mailed.
       // Mutant: render the list without the `isPending` branch -> no "Confirmation sent" text.
@@ -410,17 +491,25 @@ void main() {
               ],
             },
         'GET /v1/family/me': (_) => {
-              'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'UTC', 'children': []},
+              'family': {
+                'id': 'fam-1',
+                'name': 'Demo',
+                'region': 'US',
+                'timezone': 'UTC',
+                'children': []
+              },
             },
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('Confirmation sent'), findsNothing);
-      expect(find.byKey(const ValueKey('digestRecipient-qa@osratech.com')), findsOneWidget);
+      expect(find.byKey(const ValueKey('digestRecipient-qa@osratech.com')),
+          findsOneWidget);
 
       // Add grandma@example.com via the R-ID-10 single-email chip input while keeping the existing chip.
-      await tester.enterText(find.byKey(const ValueKey('digestEmailAddInput')), 'grandma@example.com');
+      await tester.enterText(find.byKey(const ValueKey('digestEmailAddInput')),
+          'grandma@example.com');
       await tester.tap(find.byKey(const ValueKey('digestEmailAddButton')));
       await tester.pumpAndSettle();
       // The recipient rows push Save below the 600 px surface, so scroll it into view first.
@@ -432,14 +521,17 @@ void main() {
 
       expect(api.calls('PUT', '/v1/digests/prefs').single.body['emails'],
           ['qa@osratech.com', 'grandma@example.com']);
-      expect(find.byKey(const ValueKey('digestRecipient-grandma@example.com')), findsOneWidget);
+      expect(find.byKey(const ValueKey('digestRecipient-grandma@example.com')),
+          findsOneWidget);
       expect(find.textContaining('Confirmation sent'), findsOneWidget);
       // Run out the snackbar so no timer is left pending at test end.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
 
-    testWidgets('an unsent confirmation says to save again (roadmap 2.7, #354 review)', (tester) async {
+    testWidgets(
+        'an unsent confirmation says to save again (roadmap 2.7, #354 review)',
+        (tester) async {
       // The confirmation mail failed, so the address has no live link: the screen has to say the mail did
       // not go, not that it did. Mutant: treat `unsent` as `pending` on the screen -> it claims
       // "Confirmation sent" for a message the provider never accepted.
@@ -455,7 +547,13 @@ void main() {
               ],
             },
         'GET /v1/family/me': (_) => {
-              'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'UTC', 'children': []},
+              'family': {
+                'id': 'fam-1',
+                'name': 'Demo',
+                'region': 'US',
+                'timezone': 'UTC',
+                'children': []
+              },
             },
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
@@ -466,7 +564,8 @@ void main() {
       expect(find.textContaining('Confirmation sent'), findsNothing);
     });
 
-    testWidgets('a limited address says nothing was sent, not that it was (roadmap 2.7, #354 review)',
+    testWidgets(
+        'a limited address says nothing was sent, not that it was (roadmap 2.7, #354 review)',
         (tester) async {
       // The family already has the maximum confirmations waiting, so this save mailed nothing and the API
       // says so with `limited: true`. The screen must not claim a mail it did not send.
@@ -479,11 +578,21 @@ void main() {
               'pushEnabled': true,
               'emails': ['grandma@example.com'],
               'recipients': [
-                {'email': 'grandma@example.com', 'status': 'pending', 'limited': true},
+                {
+                  'email': 'grandma@example.com',
+                  'status': 'pending',
+                  'limited': true
+                },
               ],
             },
         'GET /v1/family/me': (_) => {
-              'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'UTC', 'children': []},
+              'family': {
+                'id': 'fam-1',
+                'name': 'Demo',
+                'region': 'US',
+                'timezone': 'UTC',
+                'children': []
+              },
             },
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
@@ -491,13 +600,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Not sent yet: too many confirmations are waiting. Try again tomorrow.'),
+        find.text(
+            'Not sent yet: too many confirmations are waiting. Try again tomorrow.'),
         findsOneWidget,
       );
       expect(find.textContaining('Confirmation sent'), findsNothing);
     });
 
-    testWidgets('send-now POSTs and shows the returned markdown in a dialog', (tester) async {
+    testWidgets('send-now POSTs and shows the returned markdown in a dialog',
+        (tester) async {
       final api = digestApi();
       await pumpScreen(tester, const DigestPrefsScreen(), api);
       // The timezone section now has its own card, so the send-now button sits
@@ -523,24 +634,27 @@ void main() {
     FakeApiClient insightsApi({bool known = true}) => FakeApiClient({
           ...standardRoutes(),
           if (known)
-            'GET /v1/insights/apps': (req) => req.query['packageId'] == 'com.example.game'
-                ? {
-                      'packageId': 'com.example.game',
-                      'appName': 'Game',
-                      'ageRating': '13+',
-                      'risks': ['In-app purchases', 'Chat with strangers'],
-                      'alternatives': ['Toca Boca Kitchen'],
-                    }
-                : const FakeHttpError(404),
+            'GET /v1/insights/apps': (req) =>
+                req.query['packageId'] == 'com.example.game'
+                    ? {
+                        'packageId': 'com.example.game',
+                        'appName': 'Game',
+                        'ageRating': '13+',
+                        'risks': ['In-app purchases', 'Chat with strangers'],
+                        'alternatives': ['Toca Boca Kitchen'],
+                      }
+                    : const FakeHttpError(404),
         });
 
     Future<void> openAppsTab(WidgetTester tester, FakeApiClient api) async {
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      await pumpScreen(
+          tester, const ChildDetailScreen(childId: 'child-1'), api);
       await tester.tap(find.text('Apps'));
       await tester.pumpAndSettle();
     }
 
-    testWidgets('tapping an app row shows risks, age rating and alternatives', (tester) async {
+    testWidgets('tapping an app row shows risks, age rating and alternatives',
+        (tester) async {
       final api = insightsApi();
       await openAppsTab(tester, api);
 
@@ -549,7 +663,8 @@ void main() {
       // P-09 (#1179): the row itself opens the insight sheet; the three rule words live on the row.
       await tester.pumpAndSettle();
 
-      expect(api.calls('GET', '/v1/insights/apps').single.query['packageId'], 'com.example.game');
+      expect(api.calls('GET', '/v1/insights/apps').single.query['packageId'],
+          'com.example.game');
       expect(find.text('Age rating: 13+'), findsOneWidget);
       expect(find.text('In-app purchases'), findsOneWidget);
       expect(find.text('Chat with strangers'), findsOneWidget);
@@ -561,7 +676,8 @@ void main() {
       expect(find.text('Age rating: 13+'), findsNothing);
     });
 
-    testWidgets('unknown app shows the no-insights placeholder', (tester) async {
+    testWidgets('unknown app shows the no-insights placeholder',
+        (tester) async {
       // No insights route (or explicit 404) → the curated DB has no entry.
       final api = FakeApiClient(standardRoutes());
       await openAppsTab(tester, api);

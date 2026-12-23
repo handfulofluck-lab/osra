@@ -20,6 +20,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1305 item 13 / ADR-0052: the parent side of phone-code two-step verification, wired to the routes
 /// merged in #1323. Every API error code must read as a plain sentence (UI/UX Bureau 7256353423).
@@ -30,6 +31,7 @@ void main() {
 
   setUpAll(loadFrameFonts);
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });

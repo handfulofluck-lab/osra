@@ -16,6 +16,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'pair_p05_screen.dart';
 import 'pair_qr_payload.dart';
+import 'pairing_completion.dart';
 
 /// Full-screen first-run pairing view: the six-digit code as a scannable QR,
 /// the same code in large type for the child app's keyboard, a countdown to the
@@ -353,7 +354,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         clock: widget.clock,
         childName: widget.childName,
         onBack: widget.onBack,
-        onContinue: widget.onContinue,
+        onContinue: widget.onContinue ??
+            (widget.onboarding
+                ? null
+                : () => completeStandalonePairing(context, widget.childId)),
         onSkip: widget.onSkip,
       );
     }

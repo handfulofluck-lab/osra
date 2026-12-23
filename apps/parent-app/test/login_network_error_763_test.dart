@@ -41,6 +41,7 @@ class _DistinctFallbackL10n extends AppLocalizationsEn {
 ///     `l10n.authSignInFailed` in `onboardingAuthError` -> breaks
 ///     `onboardingAuthError fallback returns authSignInFailed key, not errorSomethingWentWrong`.
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   final en = lookupAppLocalizations(const Locale('en'));
   final ar = lookupAppLocalizations(const Locale('ar'));
