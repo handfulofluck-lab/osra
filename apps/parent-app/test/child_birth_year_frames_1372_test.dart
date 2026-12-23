@@ -93,7 +93,7 @@ void main() {
     await tester.tap(find.text(l10n.continueLabel));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, l10n.childNameLabel), 'Alex');
-    for (final year in ['', 'abc', '2008', '2026']) {
+    for (final year in ['', 'abc', '2008', '2026', '0x7DE', '+2014', '02014']) {
       await tester.enterText(find.byKey(const ValueKey('addChildBirthYear')), year);
       await tester.tap(find.widgetWithText(FilledButton, l10n.addChild));
       await tester.pumpAndSettle();
