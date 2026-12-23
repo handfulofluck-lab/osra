@@ -209,6 +209,29 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(sent.isEmpty)
     }
 
+    /// Mutant: read the start time inside the countdown task -> a freeze before its first turn is not counted.
+    func testAFreezeBeforeTheFirstSecondCountsFromTheTap() async {
+        fresh = fix(ageSeconds: 0)
+        let sos = makeController()
+        sos.start()
+        now += 31 // nothing has awaited yet, so no task of this press has run
+        await wait("cancelled") { sos.phase == .cancelled && self.backgroundTime == 0 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(sos.phase, .cancelled)
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertTrue(uploaded.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    /// The limit does not touch a countdown that is only a little late: 20 seconds late and 5 seconds long still goes.
+    func testAShortDelayBeforeTheFirstSecondStillSends() async {
+        let sos = makeController()
+        sos.start()
+        now += 20
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(sent.count, 1)
+    }
+
     // MARK: - The queue
 
     /// Mutant: send first and save after -> an app that dies during the first try has lost the SOS.

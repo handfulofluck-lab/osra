@@ -92,10 +92,12 @@ public final class SosController: ObservableObject {
         failedRecord = nil
         phase = .counting(secondsLeft: SosDeliveryPolicy.countdownSeconds)
         let mine = press
+        // Read here and not in the task: the time until the task gets its first turn counts too.
+        let pressedAt = environment.now()
         let endBackground = environment.beginBackground()
         Task { await self.findPosition(mine) }
         Task {
-            await self.countDown(mine)
+            await self.countDown(mine, since: pressedAt)
             endBackground()
         }
     }
@@ -131,19 +133,16 @@ public final class SosController: ObservableObject {
         send(record)
     }
 
-    private func countDown(_ mine: Int) async {
-        let startedAt = environment.now()
+    private func countDown(_ mine: Int, since startedAt: Date) async {
         for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
             guard press == mine else { return }
+            guard !isStale(startedAt) else { return cancel() }
             phase = .counting(secondsLeft: left)
             do { try await environment.sleep(1) } catch { return }
         }
         guard press == mine else { return }
+        guard !isStale(startedAt) else { return cancel() }
         let now = environment.now()
-        guard now.timeIntervalSince(startedAt) <= SosDeliveryPolicy.staleCountdown else {
-            cancel()
-            return
-        }
         pressFired = true
         guard let identity = environment.identity() else {
             phase = .failed
@@ -153,6 +152,11 @@ public final class SosController: ObservableObject {
                                fix: SosLocation.newest(pressFix, environment.cachedFix()))
         if let fix = pressFix { Task { await self.environment.uploadFix(fix) } }
         await send(record).value
+    }
+
+    /// The phone froze the app during the countdown: the child is no longer waiting for this SOS.
+    private func isStale(_ startedAt: Date) -> Bool {
+        environment.now().timeIntervalSince(startedAt) > SosDeliveryPolicy.staleCountdown
     }
 
     /// Uses the five seconds to get a fresh position. The alert never waits for it: one that comes later goes to the
