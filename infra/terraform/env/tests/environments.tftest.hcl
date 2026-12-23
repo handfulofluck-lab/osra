@@ -1358,7 +1358,7 @@ run "store_billing_mapped_when_set" {
   }
 }
 
-run "store_billing_uses_the_production_role" {
+run "production_play_needs_the_closed_exit" {
   command = plan
 
   variables {
@@ -1403,13 +1403,7 @@ run "store_billing_uses_the_production_role" {
     }
   }
 
-  assert {
-    condition = (
-      length(aws_iam_role.api_billing) == 0 &&
-      aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task"
-    )
-    error_message = "production keeps its one reviewed task role when Play is set (#685)"
-  }
+  expect_failures = [var.play_billing]
 }
 
 run "store_billing_refuses_a_personal_account" {
@@ -3044,7 +3038,7 @@ run "production_closed_exit_is_the_only_way_out" {
       aws_vpc_security_group_ingress_rule.exit_from_api[0].referenced_security_group_id == aws_security_group.api.id &&
       aws_vpc_security_group_ingress_rule.exit_from_api[0].cidr_ipv4 == null &&
       toset(aws_ecs_service.exit[0].network_configuration[0].security_groups) == toset([aws_security_group.exit[0].id]) &&
-      aws_ecs_task_definition.exit[0].task_role_arn == null &&
+      aws_ecs_task_definition.exit[0].task_role_arn == null && length(aws_iam_role.exit_task) == 0 &&
       jsondecode(aws_iam_role_policy.exit_push_keys[0].policy).Statement == [{
         Sid      = "ReadPushKeys"
         Effect   = "Allow"
@@ -3117,6 +3111,93 @@ run "production_closed_exit_is_the_only_way_out" {
   assert {
     condition     = aws_cloudwatch_metric_alarm.exit_volume["burst"].threshold == 100 && aws_cloudwatch_metric_alarm.exit_volume["hour"].threshold == 400
     error_message = "an unusual number of pushes must ring"
+  }
+}
+
+run "play_payments_go_through_the_closed_exit" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-production/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition = (
+      aws_iam_role.exit_task[0].name == "osra-production-exit" &&
+      aws_ecs_task_definition.exit[0].task_role_arn == aws_iam_role.exit_task[0].arn &&
+      output.play_billing_role_arn == aws_iam_role.exit_task[0].arn &&
+      length(aws_iam_role.api_billing) == 0 &&
+      aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task"
+    )
+    error_message = "Google must recognise the exit's own role, and the API keeps its one reviewed role (#637)"
+  }
+  assert {
+    condition = (
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.name if startswith(x.name, "PLAY_")]) == toset(["PLAY_PACKAGE_NAME", "PLAY_WIF_PROVIDER", "PLAY_SERVICE_ACCOUNT_EMAIL"]) &&
+      toset([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name if startswith(x.name, "PLAY_")]) == toset(["PLAY_PACKAGE_NAME", "PLAY_RTDN_AUDIENCE", "PLAY_RTDN_SERVICE_ACCOUNT_EMAIL"])
+    )
+    error_message = "the exit signs in to Google; the API knows only that Play is on and who sends its notices"
+  }
+  assert {
+    condition = (
+      toset([for d in aws_route53_resolver_firewall_domain_list.allowed[0].domains : d if endswith(d, "googleapis.com")]) == toset([
+        "oauth2.googleapis.com", "fcm.googleapis.com",
+        "sts.googleapis.com", "iamcredentials.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com",
+      ]) &&
+      aws_cloudwatch_metric_alarm.exit["billing"].threshold == 0
+    )
+    error_message = "Play adds four reviewed names, and a question that Google does not answer rings"
   }
 }
 

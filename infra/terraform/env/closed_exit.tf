@@ -1,16 +1,17 @@
 # --- Production's only way out (ADR-0077 D1, #637 7988111071) -------------------------------------------
 # With closed_exit on, the subnets of the API and the database task have no route to the internet: no NAT, private
-# endpoints for AWS, and this small service, which sends the push messages itself (services/api/src/egress/sender.ts).
-# It accepts connections from the API's tasks only, and only messages that OSRA builds. It holds the two push keys,
-# so the API holds none, and it has no AWS permission of its own.
+# endpoints for AWS, and this small service, which sends the push messages and checks Google Play purchases itself
+# (services/api/src/egress/sender.ts). It accepts connections from the API's tasks only, and only a few named operations.
+# It holds the two push keys, so the API holds none, and it has no AWS permission of its own.
 #
 # These are the names it needs. Adding one is a reviewed change. A model provider's name never belongs here.
 
 locals {
-  # Google Play billing gets its hosts here when production's billing settings exist.
   provider_hosts = concat(
     ["oauth2.googleapis.com", "fcm.googleapis.com"],
     var.apns_enabled ? ["api.push.apple.com"] : [],
+    # Google Play payments (#685): two for the sign-in, one for purchases, one for Google's public keys. Apple needs none.
+    var.play_billing == null ? [] : ["sts.googleapis.com", "iamcredentials.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com"],
   )
 
   # The push settings go to whichever service sends: the exit when it is on, otherwise the API (ecs.tf).
@@ -49,7 +50,7 @@ resource "aws_security_group" "exit" {
   count = var.closed_exit ? 1 : 0
 
   name        = local.exit_name
-  description = "Push sender: requests from API tasks, outbound HTTPS"
+  description = "Exit service: requests from API tasks, outbound HTTPS"
   vpc_id      = aws_vpc.main.id
 
   tags = {
@@ -61,7 +62,7 @@ resource "aws_vpc_security_group_ingress_rule" "exit_from_api" {
   count = var.closed_exit ? 1 : 0
 
   security_group_id            = aws_security_group.exit[0].id
-  description                  = "Pushes from API tasks only"
+  description                  = "Requests from API tasks only"
   referenced_security_group_id = aws_security_group.api.id
   from_port                    = local.exit_port
   to_port                      = local.exit_port
@@ -72,7 +73,7 @@ resource "aws_vpc_security_group_egress_rule" "exit_https" {
   count = var.closed_exit ? 1 : 0
 
   security_group_id = aws_security_group.exit[0].id
-  description       = "HTTPS: Google and Apple publish no fixed addresses. The program calls their push services only"
+  description       = "HTTPS: Google and Apple publish no fixed addresses. The program calls their push and payment services only"
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 443
   to_port           = 443
@@ -130,7 +131,7 @@ resource "aws_cloudwatch_log_group" "exit" {
   retention_in_days = local.audit_retention
 }
 
-# ECS uses this role to start the container. The container itself gets no role.
+# ECS uses this role to start the container.
 resource "aws_iam_role" "exit_execution" {
   count = var.closed_exit ? 1 : 0
 
@@ -162,6 +163,15 @@ resource "aws_iam_role_policy" "exit_push_keys" {
   })
 }
 
+# The container's own role, only with Play payments: a name that Google recognises, with no AWS permission at all.
+# Google must trust this role and not the API's, or a taken-over API could sign in to Google by itself.
+resource "aws_iam_role" "exit_task" {
+  count = var.closed_exit && var.play_billing != null ? 1 : 0
+
+  name               = local.exit_name
+  assume_role_policy = local.ai_engine_trust
+}
+
 resource "aws_ecs_task_definition" "exit" {
   count = var.closed_exit ? 1 : 0
 
@@ -171,6 +181,7 @@ resource "aws_ecs_task_definition" "exit" {
   cpu                      = 256
   memory                   = 512
   execution_role_arn       = aws_iam_role.exit_execution[0].arn
+  task_role_arn            = one(aws_iam_role.exit_task[*].arn)
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -188,7 +199,7 @@ resource "aws_ecs_task_definition" "exit" {
       hostPort      = local.exit_port
       protocol      = "tcp"
     }]
-    environment = concat([{ name = "NODE_ENV", value = "production" }], local.apns_env)
+    environment = concat([{ name = "NODE_ENV", value = "production" }], local.apns_env, local.play_client_env)
     secrets     = local.push_secrets
     healthCheck = {
       command     = ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${local.exit_port}/health"]
@@ -264,7 +275,9 @@ resource "aws_cloudwatch_log_metric_filter" "exit" {
   # A dead token also counts as failed in the log, but it is normal: the family removed the app.
   for_each = var.closed_exit ? {
     refused = { metric = "ExitRefused", pattern = "{ $.decision = \"refused\" }" }
-    failed  = { metric = "ExitFailed", pattern = "{ $.decision = \"failed\" && $.reason = \"provider\" }" }
+    failed  = { metric = "ExitFailed", pattern = "{ $.event = \"push\" && $.decision = \"failed\" && $.reason = \"provider\" }" }
+    # A purchase that Google does not know is an answer, not a failure: its reason is "rejected".
+    billing = { metric = "ExitBillingFailed", pattern = "{ $.event = \"billing\" && $.decision = \"failed\" && $.reason = \"provider\" }" }
     # Everything that left the network, delivered or not: a made-up token reaches Google or Apple as well.
     volume = { metric = "PushesOut", pattern = "{ $.event = \"push\" && $.decision != \"refused\" }" }
   } : {}
@@ -282,8 +295,9 @@ resource "aws_cloudwatch_log_metric_filter" "exit" {
 
 resource "aws_cloudwatch_metric_alarm" "exit" {
   for_each = var.closed_exit ? {
-    refused = { threshold = 0, text = "A task asked the push sender for something OSRA does not send: a new message that is not in lib/push/messages.ts, a setting, or code that must not run. The log line gives the reason." }
+    refused = { threshold = 0, text = "A task asked the exit for something OSRA does not do: a new message that is not in lib/push/messages.ts, a setting, or code that must not run. The log line gives the reason." }
     failed  = { threshold = 5, text = "Google or Apple did not accept more than 5 pushes in 5 minutes. Notifications may not arrive." }
+    billing = { threshold = 0, text = "Google did not answer a question about a Play purchase. New purchases may not switch the plan on, and Google refunds a purchase that is not confirmed within 3 days. The API's log gives the reason." }
   } : {}
 
   alarm_name          = "${local.exit_name}-${each.key}"
@@ -328,7 +342,7 @@ resource "aws_cloudwatch_metric_alarm" "exit_down" {
   count = var.closed_exit ? 1 : 0
 
   alarm_name          = "${local.exit_name}-down"
-  alarm_description   = "No exit task has run for 3 minutes. No notification leaves the network. The rest of the app works."
+  alarm_description   = "No exit task has run for 3 minutes. No notification leaves the network and no Play purchase can be checked. The rest of the app works."
   namespace           = "AWS/ECS"
   metric_name         = "CPUUtilization"
   dimensions          = { ClusterName = aws_ecs_cluster.main.name, ServiceName = aws_ecs_service.exit[0].name }
