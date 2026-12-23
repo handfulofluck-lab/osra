@@ -167,6 +167,8 @@ public final class HelpRequestController: ObservableObject {
 
     var environment: HelpRequestEnvironment
     private var recipientsKey = ""
+    /// The pairing everything on the screen belongs to.
+    private var pairedDevice: String?
     /// The last try and its id: the same words sent again to the same people are the same message for the server.
     private var lastTry: (id: String, message: String, recipientsKey: String)?
 
@@ -180,8 +182,10 @@ public final class HelpRequestController: ObservableObject {
     /// Asks the server whether it is on and who will read a message. A message being written stays as it is.
     public func refresh() async {
         guard phase != .sending else { return }
-        sentMessages = HelpSentStore.load(now: environment.now())
         guard let identity = environment.identity() else { return forget() }
+        if let pairedDevice, pairedDevice != identity.deviceId { forget() }
+        pairedDevice = identity.deviceId
+        sentMessages = HelpSentStore.load(now: environment.now())
         let answer = try? await environment.perform(HelpRequestAPI.info(identity))
         // A send that started, or a new pairing, while this was on its way makes the answer old.
         guard phase != .sending, environment.identity()?.deviceId == identity.deviceId else { return }
@@ -208,6 +212,8 @@ public final class HelpRequestController: ObservableObject {
     /// The child tapped Send on the screen that shows the message and the names.
     public func send() async {
         guard canSend, let identity = environment.identity() else { return }
+        // Paired to another family since the names were shown: nothing goes out.
+        guard identity.deviceId == pairedDevice else { return forget() }
         let text = HelpRequestPolicy.trimmed(message)
         let key = recipientsKey
         if lastTry?.message != text || lastTry?.recipientsKey != key {
@@ -264,6 +270,7 @@ public final class HelpRequestController: ObservableObject {
 
     /// The pairing is gone: nothing of the old family stays on the screen.
     func forget() {
+        pairedDevice = nil
         isOffered = false
         names = []
         recipientsKey = ""

@@ -32,7 +32,7 @@ final class HelpRequestTests: XCTestCase {
     }
 
     private func pair(_ device: String) {
-        XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
+        XCTAssertTrue(AgentIdentityStore.saveNewPairing(AgentIdentity(
             apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: device,
             childId: "child-1", familyId: "fam-1", hmacSecret: "hmac")))
     }
@@ -235,6 +235,16 @@ final class HelpRequestTests: XCTestCase {
         XCTAssertTrue(help.names.isEmpty)
         XCTAssertTrue(help.sentMessages.isEmpty)
         XCTAssertTrue(HelpSentStore.load(now: now).isEmpty, "a new pairing clears the list")
+
+        // The same when nothing was on its way: the old family's text can't go to the new one.
+        duringRequest = nil
+        await help.refresh()
+        help.message = "for dev-2"
+        pair("dev-3")
+        let before = sends.count
+        await help.send()
+        XCTAssertEqual(sends.count, before)
+        XCTAssertEqual(help.message, "")
     }
 
     // MARK: - Words
