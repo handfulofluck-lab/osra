@@ -1957,6 +1957,15 @@
       }
     }
   },
+  "alertSosPressedLate": "SOS pressed {when}. It arrived late.",
+  "@alertSosPressedLate": {
+    "description": "#2027: as alertSosPressedWhen, for an SOS that reached OSRA more than 2 minutes after it was pressed, for example because the phone was offline.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{Location from 1 min ago. Tap to see it on the map.} other{Location from {n} min ago. Tap to see it on the map.}}",
   "@alertSosLocationMinutes": {
     "description": "#672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.",

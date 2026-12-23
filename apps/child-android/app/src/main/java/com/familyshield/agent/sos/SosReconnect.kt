@@ -62,12 +62,15 @@ internal object SosReconnect {
         }
     }
 
-    private fun wake(context: Context) {
-        val now = System.currentTimeMillis()
+    private fun wake(context: Context) =
+        wake(ageMs = { it.ageMs(context) }) { SosRetryWorker.enqueueReconnect(context, it) }
+
+    /** Sends every pending SOS that is still worth it, and ends the others. */
+    internal fun wake(ageMs: (SosAlertCodec.Queued) -> Long, enqueue: suspend (SosAlertCodec.Queued) -> Unit) {
         for ((key, entry) in pending) {
-            if (SosDeliveryPolicy.shouldKeepRetrying(now, entry.request.tappedAtMs)) {
+            if (SosDeliveryPolicy.shouldKeepRetrying(ageMs(entry.request))) {
                 scope.launch {
-                    if (pending[key] === entry) SosRetryWorker.enqueueReconnect(context, entry.request)
+                    if (pending[key] === entry) enqueue(entry.request)
                 }
             } else if (pending.remove(key, entry)) {
                 entry.progress.failed()

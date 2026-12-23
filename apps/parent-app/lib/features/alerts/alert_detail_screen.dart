@@ -16,6 +16,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/phone_setup_section.dart';
@@ -1436,7 +1437,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            isTimeRequest
+            sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
+                (isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
                       context,
@@ -1451,7 +1453,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     localeName: context.localeName,
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
-                  ),
+                  )),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),

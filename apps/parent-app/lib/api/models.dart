@@ -1761,6 +1761,15 @@ class Alert {
     return lastActivityAt ?? updatedAt ?? createdAt;
   }
 
+  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival.
+  DateTime? get sosPressedAt =>
+      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '') ??
+      createdAt;
+
+  /// The SOS reached OSRA well after it was pressed, for example because the phone was offline.
+  bool get sosArrivedLate =>
+      metadata['sosPressedAt'] != null && metadata['sosArrivedLate'] == true;
+
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
   /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
   /// `updatedAt`/`createdAt` remain fallbacks when `lastActivityAt` is absent.

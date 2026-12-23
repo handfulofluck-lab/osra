@@ -82,9 +82,11 @@ object SosDeliveryPolicy {
         return (base + spread).coerceAtLeast(PERSISTENT_FIRST_DELAY_MS)
     }
 
-    /** True while the SOS is still worth sending. A clock set backwards counts as fresh, never as expired. */
-    fun shouldKeepRetrying(nowMs: Long, tappedAtMs: Long): Boolean =
-        nowMs - tappedAtMs < PERSISTENT_GIVE_UP_AFTER_MS
+    /**
+     * True while the SOS is still worth sending. [ageMs] comes from [SosAlertCodec.Queued.ageMs], never from the date
+     * alone. A clock set backwards gives a negative age: that is fresh, never expired.
+     */
+    fun shouldKeepRetrying(ageMs: Long): Boolean = ageMs < PERSISTENT_GIVE_UP_AFTER_MS
 
     /** What the persistent worker does with one attempt's outcome. */
     enum class Outcome { DELIVERED, RETRY, REFUSED }

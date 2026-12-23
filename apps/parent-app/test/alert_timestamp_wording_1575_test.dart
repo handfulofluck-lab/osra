@@ -115,6 +115,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // #2027. Mutant: show `createdAt` for an SOS: it waited offline from 23:50 to 00:15 and would read "at 00:15".
+  testWidgets('an opened SOS shows when it was pressed and that it arrived late', (tester) async {
+    final alert = Alert(
+      id: 'alert-sos',
+      childId: 'child-1',
+      deviceId: 'dev-1',
+      severity: 'critical',
+      category: 'sos',
+      title: 'SOS from Galaxy S23',
+      body: 'Your child pressed the SOS button',
+      createdAt: todayAt0015,
+      metadata: {
+        'sosPressedAt': yesterdayAt2350.toUtc().toIso8601String(),
+        'sosArrivedLate': true,
+      },
+    );
+    await pumpAlertDetail(tester, alert: alert, api: makeFamilyApi({}));
+    final time = tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+    expect(time, allOf(startsWith('SOS pressed yesterday at '), contains('23:50'), endsWith('It arrived late.')));
+  });
+
   testWidgets(
     'P-15 single incoming & unknown-direction social alerts show Recorded by OSRA (never Sent) and keep direction separate',
     (tester) async {

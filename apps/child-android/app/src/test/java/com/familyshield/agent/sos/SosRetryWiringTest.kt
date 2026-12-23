@@ -1,6 +1,7 @@
 package com.familyshield.agent.sos
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,26 +51,31 @@ class SosRetryWiringTest {
 
     @Test
     fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
-        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)")
+        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)")
         val loopAt = deliver.indexOf("while (true)")
         assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
-        val successBlock = deliver.substringAfter("api.postInternalAlert(alert)").substringBefore("return")
+        val successBlock = deliver.substringAfter("api.postInternalAlert(alert.waitedSince(tap, applicationContext))").substringBefore("return")
         assertTrue(
             "a fast-try success cancels this tap's queue",
             successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
         )
         assertTrue(
             "an unconfirmed first enqueue is tried again before the activity lets go",
-            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)"),
+            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery, tap)"),
         )
     }
 
     @Test
     fun `the worker keeps one identity and chains its own capped gaps (#1507)`() {
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
-        assertTrue("posts the decoded alert unchanged", worker.contains("api.postInternalAlert(queued.alert)"))
+        assertTrue("posts the decoded alert, with how long it waited",
+            worker.contains("api.postInternalAlert(queued.alert.waitedSince(queued.tap, applicationContext))"))
         assertTrue("the gap comes from the policy", worker.contains("SosDeliveryPolicy.persistentDelayMs("))
-        assertTrue("the day-long cap is checked", worker.contains("SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)"))
+        assertTrue("one age for the day-long cap and the pace of the retries",
+            worker.contains("val ageMs = queued.ageMs(applicationContext)") &&
+                worker.contains("SosDeliveryPolicy.shouldKeepRetrying(ageMs)") &&
+                worker.contains("sinceTapMs = ageMs,"))
+        assertFalse("the worker never works out an age from the date itself", worker.contains("currentTimeMillis"))
         assertTrue("durable attempts do not depend on JobScheduler connectivity",
             !worker.contains("setRequiredNetworkType("))
         assertTrue("the reconnect work is expedited where supported",
@@ -99,7 +105,7 @@ class SosRetryWiringTest {
         assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
         assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
         assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
-        assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
+        assertTrue(deliver.indexOf("api.postInternalAlert(alert.waitedSince(tap, applicationContext))") < deliver.indexOf("delivery.delivered()"))
     }
 
     @Test
@@ -107,7 +113,8 @@ class SosRetryWiringTest {
         val reconnect = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosReconnect.kt")
         assertTrue(reconnect.contains("registerDefaultNetworkCallback"))
         assertTrue(reconnect.contains("override fun onAvailable(network: Network) = wake(context)"))
-        assertTrue(reconnect.contains("SosRetryWorker.enqueueReconnect(context, entry.request)"))
+        assertTrue(reconnect.contains("wake(ageMs = { it.ageMs(context) }) { SosRetryWorker.enqueueReconnect(context, it) }"))
+        assertFalse("the same age as the worker, not the date", reconnect.contains("currentTimeMillis"))
     }
 
     private fun sourceFile(relative: String): String {

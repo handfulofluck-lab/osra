@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' show BigTextStyleInformation;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/features/alerts/sos_alert_actions.dart';
 import 'package:familyshield_parent/api/models.dart';
@@ -191,6 +192,48 @@ void main() {
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {
         expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
+      }
+    });
+
+    // Mutant: drop the style in either channel. Android then cuts the text after two lines, also when it is opened.
+    test('an opened Android notification shows the whole text', () {
+      final alert = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
+      for (final quiet in [false, true]) {
+        final style = FlutterLocalNotifier.notificationDetailsFor(alert.withQuiet(quiet)).android!.styleInformation;
+        expect((style as BigTextStyleInformation).bigText, alert.body);
+        expect(style.htmlFormatBigText, isFalse);
+      }
+    });
+
+    // Mutant: read `createdAt`. An SOS that waited offline since 14:05 would read "SOS pressed at 22:00".
+    test('an SOS that waited offline shows when it was pressed, and that it arrived late', () {
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const clock = '\u206614:05\u2069';
+      String body(AppLocalizations l10n, {required bool late}) => VisibleAlert.from(
+            sos(metadata: {
+              ...fixAgo(3),
+              'sosPressedAt': pressed.toUtc().toIso8601String(),
+              if (late) 'sosArrivedLate': true,
+            }, at: arrived.toUtc().toIso8601String()),
+            l10n: l10n,
+            isEnglish: l10n.localeName == 'en',
+            now: arrived,
+          ).body;
+      expect(body(en, late: true), startsWith('SOS pressed at $clock. It arrived late. Location from'));
+      expect(body(en, late: false), startsWith('SOS pressed at $clock. Location from'));
+      const second = {
+        'ar': 'وصل التنبيه متأخرًا.',
+        'fr': 'L’alerte est arrivée en retard.',
+        'id': 'Peringatan tiba terlambat.',
+        'ms': 'Amaran tiba lewat.',
+        'tr': 'Uyarı geç ulaştı.',
+        'ur': 'الرٹ دیر سے پہنچا۔',
+      };
+      for (final MapEntry(key: locale, value: sentence) in second.entries) {
+        final text = body(lookupAppLocalizations(Locale(locale)), late: true);
+        expect(text, contains(clock));
+        expect(text, contains(sentence));
       }
     });
 

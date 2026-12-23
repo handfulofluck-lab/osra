@@ -30,7 +30,7 @@ class SosFixText {
   /// The fix's age at [now]: from the platform time when the alert dated it, else the phone's own figure
   /// plus the time since the alert (see [AlertFix.ageAt]).
   factory SosFixText.of(Alert alert, AlertFix fix, DateTime now) {
-    final age = fix.ageAt(now, alertCreatedAt: alert.createdAt) ?? Duration.zero;
+    final age = fix.ageAt(now, alertCreatedAt: alert.sosPressedAt) ?? Duration.zero;
     final minutes = age.inMinutes < 1 ? 1 : age.inMinutes;
     // Hours round DOWN, and the line says «more than» (Arabic Bureau, #743): 3 h 59 reads
     // "more than 3 hours", which is true for every minute of that hour and never overstates how
