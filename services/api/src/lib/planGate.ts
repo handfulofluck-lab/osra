@@ -27,10 +27,12 @@ export async function hasEnforcingPlan(familyId: string, now = new Date()): Prom
     prisma.familyPurchase.findMany({ where: { familyId } }),
   ]);
   const endings = rows.flatMap((row) => {
+    // The first payment never cleared, so there is no plan whose end could wait for the morning.
+    if (row.status === "pending" || row.status === "abandoned") return [];
     let endedAt;
     if (row.status === "active") {
       endedAt = row.expiresAt;
-    } else if (row.status === "grace" || row.status === "on_hold") {
+    } else if (row.status === "grace") {
       endedAt = row.expiresAt && new Date(row.expiresAt.getTime() + STORE_MAX_RECOVERY_DAYS * 24 * 60 * 60 * 1000);
     } else {
       endedAt = row.endedAt ?? row.lastVerifiedAt;
