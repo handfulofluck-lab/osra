@@ -32,6 +32,7 @@ class TelemetryWorker(
 
     /** Aggregates + uploads; retries on network failure. */
     override suspend fun doWork(): Result {
+        android.util.Log.i("OsraWho", "telemetry worker id=$id attempt=$runAttemptCount")
         return try {
             // Issue #1085: WorkManager is the one thing that still starts us after the OS killed the process,
             // so this tick is where the tunnel, the location service and the lock get re-established.

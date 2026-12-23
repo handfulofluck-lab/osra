@@ -40,7 +40,12 @@ object ServiceRecovery {
      * Reads the device, decides, acts, and returns the gaps it saw. Safe to call on any worker tick: when
      * everything is already up the plan is empty and this costs a handful of in-process reads.
      */
-    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan =
+    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan {
+        Log.i("OsraWho", "recovery lock=${LockState.mode(context)} from " + Throwable().stackTrace.filter { it.className.startsWith("com.familyshield") }.take(9).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
+        return runInner(context, reportUnboundAccessibility)
+    }
+
+    private fun runInner(context: Context, reportUnboundAccessibility: Boolean): ServiceRecoveryPolicy.Plan =
         runWith(
             readState = { readState(context) },
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
@@ -221,6 +226,7 @@ object ServiceRecovery {
             Log.w(TAG, "lock screen not shown: no overlay app-op and no bound accessibility service")
             return
         }
+        Log.i("OsraWho", "recovery starts Lock")
         context.startActivity(
             Intent(context, LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

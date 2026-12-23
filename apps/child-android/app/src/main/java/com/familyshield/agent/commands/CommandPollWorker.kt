@@ -36,6 +36,7 @@ class CommandPollWorker(
 
     /** Runs one poll pass; a failed fetch is retried up to three attempts, then fails the work. */
     override suspend fun doWork(): Result {
+        Log.i("OsraWho", "poll worker id=$id attempt=$runAttemptCount wake=${inputData.getBoolean(KEY_WAKE, false)}")
         return try {
             recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
             val wake = inputData.getBoolean(KEY_WAKE, false)
@@ -117,6 +118,7 @@ class CommandPollWorker(
          * while the phone is online. A fetch that fails offline retries with backoff instead.
          */
         fun requestFetchNow(context: Context) {
+            Log.i("OsraWho", "fetch asked by " + Throwable().stackTrace.filter { it.className.startsWith("com.familyshield") }.take(9).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WAKE_WORK_NAME,
                 ExistingWorkPolicy.KEEP,

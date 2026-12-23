@@ -33,8 +33,9 @@ phase() {
 # Which of our screens Android opened, in order, for a passing phase too, so the two can be compared.
 screens() {
   echo "-- screens opened in $1"
-  adb logcat -b all -d -v time | grep -E 'wm_(create|resume|pause|stop|finish|new_intent|task_to_front)|START u0' \
-    | grep -E 'osratech|familyshield' | cut -c1-230 | tail -70 || true
+  adb logcat -b all -d -v time | grep -E 'wm_(create|new_intent|finish)_activity|wm_new_intent|START u0|OsraWho|WM-WorkerWrapper|AccessibilityMonitor.*bound|TestRunner.*(started|finished)|am_proc_start|am_kill|am_crash' \
+    | grep -E 'osratech|familyshield|OsraWho|TestRunner' | cut -c1-420 | tail -110 || true
+  adb shell dumpsys jobscheduler "$PKG" | grep -E 'JOB #|Backoff|Minimum latency|Enqueue time|Run time|Unsatisfied' | head -60 || true
 }
 
 boot_id() { adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r' || true; }
