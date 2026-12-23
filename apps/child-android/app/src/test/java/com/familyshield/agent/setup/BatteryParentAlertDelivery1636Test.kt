@@ -69,7 +69,9 @@ class BatteryParentAlertDelivery1636Test {
         override suspend fun adoptEpisode(startedAtMs: Long, alertDelivered: Boolean) =
             save(BatteryEpisode(true, startedAtMs, alertDelivered))
         override suspend fun clearEpisode() { stored = BatteryEpisode() }
+        var postedLookups = 0
         override suspend fun postedAlertInstant(): Long? {
+            postedLookups++
             if (broken == "posted") error("posted keys unreadable")
             return postedByOlderBuild
         }
@@ -252,17 +254,37 @@ class BatteryParentAlertDelivery1636Test {
 
     @Test
     fun aFailedLookupOfAnOlderBuildsAlertIsNotReadAsNoneSent() {
-        phone.logged = true
-        phone.stored = BatteryEpisode(noticeShown = true)
-        phone.postedByOlderBuild = 500L
-        phone.broken = "posted"
-        val before = phone.state()
-        sample()
-        assertEquals(before, phone.state())
-        phone.broken = null
-        sample()
-        assertEquals(emptyList<Long>(), phone.attempts)
-        assertEquals(BatteryEpisode(true, 500L, true), phone.stored)
+        for (seenExempt in listOf(true, false)) for (alreadyLogged in listOf(true, false)) for (posted in listOf(500L, null)) {
+            val label = "seenExempt=$seenExempt alreadyLogged=$alreadyLogged posted=$posted"
+            val fake = FakePhone().apply {
+                observed = seenExempt
+                logged = alreadyLogged
+                stored = BatteryEpisode(noticeShown = true)
+                postedByOlderBuild = posted
+                broken = "posted"
+            }
+            val before = fake.state()
+            val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
+            assertEquals("$label changed something", before, fake.state())
+            fake.broken = null
+            runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+            assertEquals(label, if (posted == null) listOf(6_000L) else emptyList(), fake.attempts)
+            assertEquals(label, BatteryEpisode(true, posted ?: 6_000L, true), fake.stored)
+        }
+    }
+
+    @Test
+    fun theOlderBuildsAlertIsLookedUpOnlyWhenAnAlertWithoutAnInstantIsOwed() {
+        fun lookups(start: FakePhone.() -> Unit): Int {
+            val fake = FakePhone().apply(start)
+            runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            return fake.postedLookups
+        }
+        assertEquals(1, lookups { stored = BatteryEpisode(noticeShown = true) })
+        assertEquals("a first loss", 0, lookups {})
+        assertEquals("an instant is known", 0, lookups { stored = BatteryEpisode(true, 900L, false) })
+        assertEquals("a recovery", 0, lookups { exempt = true; stored = BatteryEpisode(noticeShown = true) })
     }
 
     @Test

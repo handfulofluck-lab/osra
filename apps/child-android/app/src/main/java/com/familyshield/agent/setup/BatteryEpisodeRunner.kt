@@ -94,6 +94,25 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
             return BatteryExemptionVerdict.UNKNOWN
         }
 
+        val alertOwed = BatteryExemptionWatch.parentAlertOutstanding(
+            observedExemptBefore = observedBefore,
+            androidExemptNow = exemptNow,
+            episode = episode,
+            paired = paired,
+            setupComplete = setupComplete,
+            powerKeeperAttested = attested,
+        )
+        // The last read, needed only for an owed alert without an instant. A failed lookup is unknown like any
+        // other input; a lookup that finds nothing is a real answer.
+        val postedByOlderBuild = if (alertOwed && episode.startedAtMs == null) {
+            runCatching { io.postedAlertInstant() }.getOrElse {
+                io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason))
+                return BatteryExemptionVerdict.UNKNOWN
+            }
+        } else {
+            null
+        }
+
         val verdict = BatteryExemptionWatch.evaluate(observedBefore, exemptNow, logged, attested)
         if (BatteryExemptionWatch.authorizesWrites(verdict)) runCatching { io.recordHeld() }
         if (BatteryExemptionWatch.marksDropLogged(verdict)) runCatching { io.markDropLogged() }
@@ -120,17 +139,8 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
                 runCatching { io.clearEpisode() }
                 runCatching { io.cancelNotice() }
             }
-            BatteryNoticeAction.NONE -> if (
-                BatteryExemptionWatch.parentAlertOutstanding(
-                    observedExemptBefore = observedBefore,
-                    androidExemptNow = exemptNow,
-                    episode = episode,
-                    paired = paired,
-                    setupComplete = setupComplete,
-                    powerKeeperAttested = attested,
-                )
-            ) {
-                runCatching { outstandingInstant(episode)?.let(io::sendParentAlert) }
+            BatteryNoticeAction.NONE -> if (alertOwed) {
+                runCatching { outstandingInstant(episode, postedByOlderBuild)?.let(io::sendParentAlert) }
             }
         }
         return verdict
@@ -143,9 +153,8 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
      * already posted is adopted as delivered; #1673 builds never did, so the episode gets an instant now. The
      * instant is saved before anything is queued, so later samples reuse the key.
      */
-    private suspend fun outstandingInstant(episode: BatteryEpisode): Long? {
+    private suspend fun outstandingInstant(episode: BatteryEpisode, posted: Long?): Long? {
         episode.startedAtMs?.let { return it }
-        val posted = io.postedAlertInstant()
         if (posted != null) {
             io.adoptEpisode(posted, alertDelivered = true)
             return null
