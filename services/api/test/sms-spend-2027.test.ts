@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Stands in for the one SQL statement; `sms-spend-2027-db.test.ts` runs the real one.
 const store = new Map<string, number>();
 let databaseDown = false;
+const refusedMonths = new Set<string>();
+let markFails = false;
 vi.mock("../src/db.js", () => ({
   prisma: {
     $queryRaw: async (_sql: TemplateStringsArray, month: string, micro: number, limit: number) => {
@@ -15,11 +17,20 @@ vi.mock("../src/db.js", () => ({
       store.set(month, total);
       return [{ micro: BigInt(total) }];
     },
+    smsSpend: {
+      updateMany: async ({ where }: { where: { month: string } }) => {
+        if (markFails) throw new Error("db_down");
+        if (refusedMonths.has(where.month)) return { count: 0 };
+        refusedMonths.add(where.month);
+        return { count: 1 };
+      },
+    },
   },
 }));
 
 import { getSmsSender, type SmsMessage } from "../src/lib/sms/index.js";
 import {
+  SMS_SOS_REFUSED_EVENT,
   SMS_SPEND_EVENT,
   SpendLimitedSmsSender,
   estimateSmsCostUsd,
@@ -38,6 +49,8 @@ describe("monthly SMS limit (#2027)", () => {
   beforeEach(() => {
     store.clear();
     databaseDown = false;
+    refusedMonths.clear();
+    markFails = false;
     warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   });
   afterEach(() => vi.restoreAllMocks());
@@ -88,6 +101,22 @@ describe("monthly SMS limit (#2027)", () => {
     expect(lines).toEqual([25, 50, 75].map((thresholdUsd) => ({ event: SMS_SPEND_EVENT, thresholdUsd, month: "2026-12" })));
   });
 
+  // Mutant: leave the refusal as an ordinary log line, or alarm for a refused sign-in code.
+  it("alarms once a month when an SOS text is refused, and never for a sign-in code", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    store.set("2026-12", usd(100));
+    await reserveSmsSpend(code, NOW);
+    expect(error).not.toHaveBeenCalled();
+    await reserveSmsSpend(sos, NOW);
+    await reserveSmsSpend(sos, NOW);
+    expect(error.mock.calls.map((c: unknown[]) => JSON.parse(String(c[0])))).toEqual([
+      { event: SMS_SOS_REFUSED_EVENT, limitUsd: 100, month: "2026-12" },
+    ]);
+    markFails = true;
+    await reserveSmsSpend(sos, NOW);
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
   it("sends nothing it could not count", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     databaseDown = true;
@@ -120,6 +149,6 @@ describe("monthly SMS limit (#2027)", () => {
       fileURLToPath(new URL("../../../infra/terraform/env/sms_spend_alarms.tf", import.meta.url)),
       "utf8",
     );
-    expect(tf).toContain(`{ $.event = \\"${SMS_SPEND_EVENT}\\" }`);
+    for (const event of [SMS_SPEND_EVENT, SMS_SOS_REFUSED_EVENT]) expect(tf).toContain(`{ $.event = \\"${event}\\" }`);
   });
 });

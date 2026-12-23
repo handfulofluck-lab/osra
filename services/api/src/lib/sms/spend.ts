@@ -19,6 +19,7 @@ export const SMS_WARNING_USD = [25, 50] as const;
 
 /** CloudWatch alarms match on this name (`infra/terraform/env/sms_spend_alarms.tf`). */
 export const SMS_SPEND_EVENT = "sms_spend_threshold";
+export const SMS_SOS_REFUSED_EVENT = "sms_sos_refused";
 
 const MICRO = 1_000_000;
 
@@ -104,7 +105,10 @@ export async function reserveSmsSpend(message: SmsMessage, now: Date = new Date(
     console.error("[sms] the monthly count could not be written; nothing is sent");
     return false;
   }
-  if (rows.length === 0) return false;
+  if (rows.length === 0) {
+    if (message.purpose === "sos") await reportRefusedSos(month, now);
+    return false;
+  }
   const total = Number(rows[0].micro);
   for (const usd of [...SMS_WARNING_USD, SMS_NON_SOS_LIMIT_USD]) {
     if (total >= usd * MICRO && total - micro < usd * MICRO) {
@@ -112,6 +116,20 @@ export async function reserveSmsSpend(message: SmsMessage, now: Date = new Date(
     }
   }
   return true;
+}
+
+/** One alarm a month: from here on parents get no SOS texts, only the app alert and the email. */
+async function reportRefusedSos(month: string, now: Date): Promise<void> {
+  try {
+    const { count } = await prisma.smsSpend.updateMany({
+      where: { month, sosRefusedAt: null },
+      data: { sosRefusedAt: now },
+    });
+    if (count === 0) return;
+  } catch {
+    // Not marked: an alarm too many is better than none.
+  }
+  console.error(JSON.stringify({ event: SMS_SOS_REFUSED_EVENT, limitUsd: SMS_MONTHLY_LIMIT_USD, month }));
 }
 
 /** Holds a real provider to the monthly limit. A refused message never reaches the provider. */

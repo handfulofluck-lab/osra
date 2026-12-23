@@ -994,6 +994,8 @@ model DeviceClientBuild {
 /// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
 /// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
 model SmsSpend {
-  month String @id
-  micro BigInt
+  month        String    @id
+  micro        BigInt
+  /// When the limit first stopped an SOS text this month. Set once, so the team is alarmed once.
+  sosRefusedAt DateTime? @db.Timestamptz(3)
 }
