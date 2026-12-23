@@ -548,6 +548,7 @@ variable "ai_engine" {
     image_digest           = string
     release                = string
     release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
     serving_config_sha256  = string
     accepted_config_sha256 = list(string)
     tasks                  = optional(number, 1)
@@ -560,11 +561,12 @@ variable "ai_engine" {
       can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
       can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
       can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
       contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
       alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
       contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
       contains([1, 2], var.ai_engine.tasks)
     )
-    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
   }
 }
