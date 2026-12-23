@@ -294,6 +294,9 @@ above differ, this section wins.
 
 ### A2. `capabilities` has a strict schema
 
+> Superseded in part by [ADR-0080](0080-unknown-names-in-the-phone-report.md): an unknown name under `grants` or
+> `features` is dropped instead of refusing the report. The rest of A2 stands.
+
 - The schema is `.strict()`: enum keys only, enum values only, and a cap of **4 KB** on the serialized
   object.
 - Anything else is refused with `400` for the `capabilities` field. The rest of the telemetry upload is
