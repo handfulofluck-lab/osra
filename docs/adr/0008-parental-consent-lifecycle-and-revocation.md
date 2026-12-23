@@ -110,3 +110,15 @@ case was not measured. The persisted epoch is therefore a second line of defence
 device that makes no successful poll between the withdrawal and the re-grant and comes back more than 7
 days after the withdrawal: `consent_revoked` has expired by then (`COMMAND_TTL_SECONDS`), only
 `consent_granted` arrives, the state never flips, and the old floor can read the paused window.
+
+## Amendment 2026-12-24: the device is told when protection has really ended
+
+A 428 alone only pauses a device. When the owner withdrew consent, the signed-in read of the rules or the commands also
+answers `protectionEnded: true` and `endKind`. The device then releases what it holds. `final` means that protection has
+ended for good, `pause` that it is expected back. Consent that was never given, has expired or belongs to another region
+comes without the mark, and so does a 428 to any upload.
+
+The commands read stays a 428 while protection is off, because installed agents resume collection after any successful
+read. The safe commands (`SAFE_DIRECTION_COMMANDS`) travel in it as `releaseCommands`: claimed, once, and none after its
+time. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
+200 from the rules means that protection is back.

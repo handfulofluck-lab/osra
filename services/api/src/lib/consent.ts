@@ -82,3 +82,44 @@ export async function assertProcessingAllowed(childId: string, reply: FastifyRep
   await reply.code(428).send({ error: result.reason ?? "parental_consent_required", childId });
   return false;
 }
+
+/**
+ * How protection ended. After a `final` end the app also gives up its removal protection; after a `pause` it keeps
+ * it. A payment pause is not sent from here: it is a normal rules answer.
+ */
+export type ProtectionEndKind = "final" | "pause";
+
+/**
+ * Whether the closed gate is a real end of protection. The device then releases every lock and block, so only the
+ * owner's own withdrawal counts: the newest record is the revoked one. Consent that was never given, has expired or
+ * belongs to another region only pauses.
+ */
+async function protectionEndKind(childId: string, reason: ActiveConsentResult["reason"]): Promise<ProtectionEndKind | null> {
+  if (reason !== "parental_consent_required") return null;
+  const newest = await prisma.consentRecord.findFirst({ where: { childId }, orderBy: { grantedAt: "desc" } });
+  return newest?.revokedAt ? "final" : null;
+}
+
+/**
+ * [assertProcessingAllowed] for the two signed-in reads that tell a device its state: the rules and the commands.
+ * Only their 428 carries `protectionEnded` and `endKind`. Uploads get the plain 428, which releases nothing.
+ *
+ * [extra] adds to the 428. It is always a 428 while protection is off: phones that are already installed switch
+ * collection on again after any successful commands read.
+ */
+export async function assertDeviceReadAllowed(
+  childId: string,
+  reply: FastifyReply,
+  extra?: () => Promise<Record<string, unknown>>,
+): Promise<boolean> {
+  const result = await checkActiveConsent(childId);
+  if (result.active) return true;
+  const endKind = await protectionEndKind(childId, result.reason);
+  await reply.code(428).send({
+    error: result.reason ?? "parental_consent_required",
+    childId,
+    ...(endKind ? { protectionEnded: true, endKind } : {}),
+    ...(extra ? await extra() : {}),
+  });
+  return false;
+}
