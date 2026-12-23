@@ -63,7 +63,7 @@ def write_release(directory: Path, *, config=None, controls=None, record=None) -
         "serving_config": {"file": "serving.json", "sha256": config_sha},
         "controls": {"file": "controls.json", "sha256": controls_sha},
         "models": models,
-        "approvals": dict.fromkeys(ps.APPROVALS),
+        "approvals": dict.fromkeys(ps.APPROVALS, "https://example.test/1"),
         **(record or {}),
     })
 
@@ -311,11 +311,31 @@ def test_a_swapped_model_gets_no_verdict(production, change):
         assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
 
 
-def test_an_unapproved_release_says_so(production):
-    _, client = production()
-    assert client.get("/health/ready").json()["approved"] is False
-    _, client = production(record={"approvals": dict.fromkeys(ps.APPROVALS, "https://example.test/1")})
-    assert client.get("/health/ready").json()["approved"] is True
+@pytest.mark.parametrize("missing", ps.APPROVALS)
+def test_an_unapproved_release_is_never_served(production, missing):
+    approvals = {**dict.fromkeys(ps.APPROVALS, "https://example.test/1"), missing: None}
+    scorer, client = production(record={"approvals": approvals})
+    assert scorer._failure == "release_not_approved"
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
+    assert ask(client, "are you coming to the party").json()["reason"] == "not_ready"
+
+
+def test_an_unapproved_release_can_be_proved_on_its_controls_only(production, capsys):
+    scorer, _ = production(start=False, record={"approvals": dict.fromkeys(ps.APPROVALS)})
+    assert ps.prove(scorer, production.directory) == 0
+    out = capsys.readouterr().out
+    proof = json.loads(out)
+    assert (proof["approved"], proof["failure"], proof["proof"]["ok"]) == (False, None, True)
+    assert [(case["route"], case["case"], case["flagged"]) for case in proof["cases"]] == [
+        (route, case, case == "model_positive") for route in ("en", "fr") for case in ps.CONTROL_CASES]
+    assert not any(text in out for cases in CONTROLS.values() for text in cases.values())
+
+
+def test_a_proof_fails_when_a_model_answers_wrong(production, capsys):
+    scorer, _ = production(start=False)
+    production.stub.wrong = True
+    assert ps.prove(scorer, production.directory) == 1
+    assert json.loads(capsys.readouterr().out)["failure"] == "control_failed"
 
 
 def test_a_lost_model_fails_both_checks_whatever_another_route_does(production):

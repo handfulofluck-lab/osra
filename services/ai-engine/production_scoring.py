@@ -234,8 +234,11 @@ class ProductionScorer:
 
     # --- startup -----------------------------------------------------------------------------
 
-    def start(self, directory: Path = RELEASES_DIR) -> None:
-        """Verify, load and prove every route. Any failure leaves the process permanently not ready."""
+    def start(self, directory: Path = RELEASES_DIR, *, serving: bool = True) -> None:
+        """Verify, load and prove every route. Any failure leaves the process permanently not ready.
+
+        `serving=False` is for `prove` alone, which has no way to receive a message.
+        """
         try:
             for name in os.environ:
                 if name in _REFUSED_NAMES or name.startswith(_REFUSED_PREFIXES):
@@ -246,6 +249,8 @@ class ProductionScorer:
             release = load_release(
                 os.environ.get("OSRA_AI_RELEASE", ""), os.environ.get("OSRA_AI_RELEASE_SHA256", ""), directory
             )
+            if serving and not release.approved:
+                raise ReleaseError("release_not_approved")
             models = {tag: self._load_model(tag, pin, release.config) for tag, pin in release.models.items()}
             with self._lock:
                 self.release = release
@@ -286,7 +291,6 @@ class ProductionScorer:
             return {
                 "ok": self._passed and self._alive_locked(),
                 "release": release.release_id if release else None,
-                "approved": release.approved if release else False,
                 "serving_config_sha256": release.config.sha256 if release else None,
                 "routes": {} if release is None else {
                     route: self._degraded.get(route, "ok") for route in sorted(release.config.model_by_lang)
@@ -385,6 +389,32 @@ class ProductionScorer:
 scorer = ProductionScorer()
 
 
+def prove(target: ProductionScorer | None = None, directory: Path = RELEASES_DIR) -> int:
+    """Run a release that is not approved yet on its own synthetic controls, and print the evidence.
+
+    `python -m production_scoring` in a one-off task. It uses the code, models and controls that serving
+    uses, opens no port and reads no input, so no family's message can reach an unapproved release.
+    """
+    target = target or ProductionScorer()
+    target.start(directory, serving=False)
+    cases = []
+    if target.release is not None and target.status()["ok"]:
+        for route, texts in target.release.controls.items():
+            for case, text in texts.items():
+                started = monotonic()
+                result = target.score(text)
+                cases.append({
+                    "route": route, "case": case, "flagged": result["flagged"],
+                    "top_score": max(result["categories"][label] for label in LABELS),
+                    "model_version": result["model_version"], "latency_ms": round((monotonic() - started) * 1000),
+                })
+    status = target.status()
+    print(json.dumps({"proof": status, "record_sha256": os.environ.get("OSRA_AI_RELEASE_SHA256"),
+                      "approved": bool(target.release and target.release.approved),
+                      "failure": target._failure, "cases": cases}))
+    return 0 if status["ok"] else 1
+
+
 async def retry_degraded_routes(target: ProductionScorer) -> None:
     for route in target.degraded_routes():
         began = target.begin()
@@ -480,3 +510,7 @@ def health() -> JSONResponse:
 def ready() -> JSONResponse:
     status = scorer.status()
     return JSONResponse(status_code=200 if status["ok"] else 503, content=status)
+
+
+if __name__ == "__main__":
+    raise SystemExit(prove())
