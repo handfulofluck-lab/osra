@@ -2,6 +2,7 @@
 CREATE TABLE "SmsSpend" (
     "month" TEXT NOT NULL,
     "micro" BIGINT NOT NULL,
+    "sosRefusedAt" TIMESTAMPTZ(3),
 
     CONSTRAINT "SmsSpend_pkey" PRIMARY KEY ("month")
 );

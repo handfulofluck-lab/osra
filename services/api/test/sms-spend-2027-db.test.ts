@@ -74,6 +74,16 @@ const PRICE = 108_090;
     expect(await total()).toBe(75_000_000 + PRICE);
   });
 
+  it("alarms exactly once when many SOS texts are refused at the same time", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    error.mockClear();
+    await start(100_000_000);
+    const results = await Promise.all(Array.from({ length: 8 }, () => reserveSmsSpend(sos, NOW)));
+    expect(results).not.toContain(true);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0][0])).toContain('"sms_sos_refused"');
+  });
+
   it("counts every one of the month's first sends when they arrive together", async () => {
     await Promise.all(Array.from({ length: 5 }, () => reserveSmsSpend(sos, NOW)));
     expect(await total()).toBe(5 * PRICE);
