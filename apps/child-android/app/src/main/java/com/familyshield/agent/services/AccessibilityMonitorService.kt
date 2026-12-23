@@ -291,7 +291,11 @@ class AccessibilityMonitorService : AccessibilityService() {
      * now the only copy, and `classify()` reads it by the foreground package.
      */
     private val lastClassByPkg = HashMap<String, String>()
-    private val dialerWaitOver = Runnable { onUserPresentLockCheck() }
+    private val dialerWaitOver = Runnable {
+        onUserPresentLockCheck()
+        enforceLocationOffBlock(windowSnapshot(), foreground = null, event = null)
+    }
+    private val sosOpenedCheck = Runnable { checkSosOpened() }
 
     /**
      * Issue #175: bounded re-raises of the lock overlay for a PiP / split screen state the platform may
@@ -776,6 +780,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeFollowUp = null
         main.removeCallbacks(dialerWaitOver)
+        main.removeCallbacks(sosOpenedCheck)
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
@@ -1055,6 +1060,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             updateLocationOffCovers(emptySet())
             return false
         }
+        if (waitsForDialer(snapshot)) return false
         val keyguardLocked = runCatching {
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
@@ -1133,6 +1139,27 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #473: the screen names the window when one fired; a time limit and every other block
         // pass no window and keep the existing copy.
         if (blocked) blocker.showBlockScreen(pkg, window) else blocker.showTimeLimitScreen(pkg)
+    }
+
+    /** SOS was tapped, but its screen is not up: it is opened once more, and never over a call, a ring or the dialer. */
+    private fun checkSosOpened() {
+        val inCall = runCatching {
+            getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+        }.getOrDefault(false)
+        val busy = Ringer.isRinging || calls.isRinging() || inCall || shadeAudioModeNormal() == false ||
+            LockEnforcementPolicy.isDialerInFront(windowSnapshot(), packageFacts)
+        when (SosActivity.nextOpening(busy)) {
+            com.familyshield.agent.sos.SosOpening.Next.DONE -> Unit
+            com.familyshield.agent.sos.SosOpening.Next.LATER -> main.postDelayed(sosOpenedCheck, SOS_RECHECK_MS)
+            com.familyshield.agent.sos.SosOpening.Next.OPEN -> runCatching {
+                Log.i(TAG, "SOS opened once more")
+                startActivity(
+                    Intent(this, SosActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(SosActivity.EXTRA_REOPEN, true),
+                )
+            }.onFailure { Log.w(TAG, "SOS could not be opened once more", it) }
+        }
     }
 
     /** Back would close an SOS screen that is opening, and Home would remove it, so neither is sent then. */
@@ -2620,7 +2647,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
     }
 
-    /** A dialer opened from Lock is about to be in front. Lock looks again when the wait is over. */
+    /** A dialer opened from Lock or the location screen is about to be in front. Both look again when the wait is over. */
     private fun waitsForDialer(snapshot: WindowSnapshot): Boolean {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) opening.seen()
@@ -2795,6 +2822,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     companion object {
+        private const val SOS_RECHECK_MS = 500L
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
@@ -2870,6 +2898,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
+        /** SOS was tapped: look whether its screen came up. A new tap starts the time again. */
+        internal fun checkSosSoon() {
+            val service = activeInstance ?: return
+            service.main.removeCallbacks(service.sosOpenedCheck)
+            service.main.postDelayed(service.sosOpenedCheck, com.familyshield.agent.sos.SosOpening.REOPEN_AFTER_MS)
+        }
 
         /** Background recovery hands a lock in force to the running service, which knows what is in front. */
         internal fun requestLockCheck() {

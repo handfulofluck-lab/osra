@@ -3,7 +3,9 @@ package com.familyshield.agent.location
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
+import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperAlertWorker
@@ -112,6 +114,7 @@ object LocationOffController {
     fun launchBlockScreenIfAllowed(context: Context) {
         val appContext = context.applicationContext
         if (LockState.isActive(appContext) || Ringer.isRinging || SosActivity.isOpenOrOpening) return
+        if (LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L) return
         val keyguardLocked = runCatching {
             appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
