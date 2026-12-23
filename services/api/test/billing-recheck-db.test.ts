@@ -323,10 +323,6 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     });
   });
 
-  it("stays off unless it is switched on", () => {
-    const interval = vi.spyOn(globalThis, "setInterval");
-    startBillingRecheckScheduler({});
-    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1", APPLE_RECHECK_ENABLED: "yes" });
   describe("a refund Google could not explain (osra-security#230)", () => {
     const YEAR_END = 200 * DAY;
     const hash = hashStoreRef("token-1");
@@ -430,12 +426,12 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     });
   });
 
-  it("asks Google nothing unless it is switched on, but still counts unanswered refunds", async () => {
+  it("asks no store unless it is switched on, but still counts unanswered refunds", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await prisma.unansweredRefund.deleteMany();
     await keepUnansweredRefund({ storeRef: "token-9", orderHash: null, refundedAt: at(0).toISOString() }, new Date(Date.now() - 25 * HOUR));
-    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1" });
+    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1", APPLE_RECHECK_ENABLED: "yes" });
     vi.advanceTimersByTime(HOUR);
     await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(JSON.stringify({ event: "billing.refund_unanswered", count: 1 })));
     expect(await prisma.unansweredRefund.findFirstOrThrow()).toMatchObject({ tries: 1 });
