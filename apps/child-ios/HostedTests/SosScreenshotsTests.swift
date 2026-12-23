@@ -43,6 +43,14 @@ final class SosScreenshotsTests: XCTestCase {
             ("write", .writing, nil, false), ("check", .writing, nil, true), ("not-sent", .writing, .notSent, true),
             ("changed", .writing, .recipientsChanged, true), ("sent", .sent, nil, false), ("unavailable", .unavailable, nil, false),
         ]
+        let offered = HelpRequestController()
+        offered.isOffered = true
+        try await capture(NavigationStack {
+            Form {
+                SosHomeSection(sos: SosController()) {}
+                HelpHomeSection(help: offered) {}
+            }.navigationTitle(L10n.tr("status_title"))
+        }, to: "\(directory)/help-\(language)-home.png")
         for (name, phase, problem, checking) in steps {
             // A server that never answers: `refresh()` must not replace the state that is being drawn.
             var environment = HelpRequestEnvironment()

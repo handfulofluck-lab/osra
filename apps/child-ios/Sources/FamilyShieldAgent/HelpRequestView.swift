@@ -35,7 +35,7 @@ struct HelpHomeSection: View {
         if help.isOffered {
             Section {
                 Button(action: open) {
-                    Text(L10n.tr("help_title")).frame(maxWidth: .infinity, minHeight: 44)
+                    HomeButtonLabel(text: L10n.tr("help_title"), icon: "bubble.left")
                 }
                 .foregroundStyle(.primary)
                 .accessibilityIdentifier(A11yID.helpOpen)
@@ -112,7 +112,7 @@ struct HelpRequestView: View {
                 sos.start()
                 showSos = true
             } label: {
-                Text(L10n.tr("sos_button")).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                HomeButtonLabel(text: L10n.tr("sos_button"), icon: "light.beacon.max")
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier(A11yID.helpSos)
