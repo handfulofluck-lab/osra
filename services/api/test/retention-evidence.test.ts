@@ -117,11 +117,74 @@ describe("Schedule 5.3: the deletion job leaves evidence and does not lose a day
     expect(store.has(claimKey)).toBe(false);
     expect(store.has(retryKey)).toBe(true);
 
-    expect((await runUsageRollupDue(at3, env))?.day).toBe("2026-12-22");
+    expect((await runUsageRollupDue(at3, env)).map((run) => run.day)).toEqual(["2026-12-22"]);
     expect(store.has(claimKey)).toBe(true);
     expect(store.has(retryKey)).toBe(false);
-    expect(await runUsageRollupDue(new Date("2026-12-23T04:10:00Z"), env)).toBeNull();
+    expect(await runUsageRollupDue(new Date("2026-12-23T04:10:00Z"), env)).toEqual([]);
     expect(events().map((e) => e.event)).toEqual(["retention_run_failed", "retention_run_completed"]);
+  });
+
+  const days = async (at: string, rollupHour = env) => (await runUsageRollupDue(new Date(at), rollupHour)).map((run) => run.day);
+
+  it.each([
+    ["a run at 23:00", "23", "2026-12-23T23:10:00Z"],
+    ["a run at 02:00 whose next tick comes after midnight", "2", "2026-12-23T02:10:00Z"],
+  ])("a failed day keeps its retry across UTC midnight: %s", async (_name, hour, failedAt) => {
+    const rollupHour = { ROLLUP_HOUR_UTC: hour } as NodeJS.ProcessEnv;
+    prismaMock.socialEvent.deleteMany.mockRejectedValueOnce(new Error("canary"));
+    await expect(runUsageRollupDue(new Date(failedAt), rollupHour)).rejects.toThrow("social_events");
+    expect(await days("2026-12-24T00:10:00Z", rollupHour)).toEqual(["2026-12-22"]);
+    expect(store.has(retryKey)).toBe(false);
+    expect(await days("2026-12-24T01:10:00Z", rollupHour)).toEqual([]);
+  });
+
+  it("a failed usage rollup is repeated after midnight for its own day", async () => {
+    prismaMock.activityEvent.findMany.mockRejectedValueOnce(new Error("canary"));
+    await expect(runUsageRollupDue(at2, env)).rejects.toThrow("usage_rollup");
+    prismaMock.activityEvent.findMany.mockClear();
+    expect(await days("2026-12-24T00:10:00Z")).toEqual(["2026-12-22"]);
+    const where = JSON.stringify(prismaMock.activityEvent.findMany.mock.calls[0][0]);
+    expect(where).toContain("2026-12-22T00:00:00.000Z");
+  });
+
+  it("a pending day and the next scheduled day both run in the same tick, each once", async () => {
+    store.set(retryKey, "1");
+    expect(await days("2026-12-24T02:10:00Z")).toEqual(["2026-12-22", "2026-12-23"]);
+    expect(await days("2026-12-24T02:50:00Z")).toEqual([]);
+  });
+
+  it("a pending day that fails again does not stop the scheduled day, and clears only the day that succeeded", async () => {
+    store.set(retryKey, "1");
+    prismaMock.socialEvent.deleteMany.mockRejectedValueOnce(new Error("canary"));
+    await expect(runUsageRollupDue(new Date("2026-12-24T02:10:00Z"), env)).rejects.toThrow("2026-12-22");
+    expect(store.has(retryKey)).toBe(true);
+    expect(store.has(claimKey)).toBe(false);
+    expect(store.has("jobs:usage-rollup:2026-12-23")).toBe(true);
+    expect(store.has("jobs:usage-rollup-retry:2026-12-23")).toBe(false);
+    expect(await days("2026-12-24T03:10:00Z")).toEqual(["2026-12-22"]);
+  });
+
+  it("two workers share the days: each day completes exactly once", async () => {
+    store.set(retryKey, "1");
+    const at = new Date("2026-12-24T02:10:00Z");
+    const both = (await Promise.all([runUsageRollupDue(at, env), runUsageRollupDue(at, env)])).flat().map((run) => run.day);
+    expect(both.sort()).toEqual(["2026-12-22", "2026-12-23"]);
+  });
+
+  it("a mark is reachable until it expires, and a repeated failure does not extend it", async () => {
+    // First failure at the last possible moment: 23:59 on the day after. 36 hours later is 11:59 two days on.
+    store.set(retryKey, "1");
+    expect(await days("2026-12-25T11:10:00Z")).toEqual(["2026-12-22"]);
+
+    store.set(retryKey, "1");
+    store.delete(claimKey);
+    redis.set.mockClear();
+    prismaMock.socialEvent.deleteMany.mockRejectedValue(new Error("canary"));
+    await expect(runUsageRollupDue(new Date("2026-12-24T05:10:00Z"), env)).rejects.toThrow("social_events");
+    expect(redis.set.mock.calls.filter(([key]) => key === retryKey)).toEqual([]);
+    store.delete(retryKey);
+    await expect(runUsageRollupDue(at2, env)).rejects.toThrow("social_events");
+    expect(redis.set.mock.calls.filter(([key]) => key === retryKey)).toEqual([[retryKey, "1", "EX", 36 * 3600, "NX"]]);
   });
 
   it("a completed run is one JSON line of counts", async () => {
