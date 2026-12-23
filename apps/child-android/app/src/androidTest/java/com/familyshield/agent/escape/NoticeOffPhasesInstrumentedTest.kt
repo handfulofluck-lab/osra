@@ -120,9 +120,15 @@ class NoticeOffPhasesInstrumentedTest {
         .activeNotifications.firstOrNull { it.id == MonitoringNotice.NOTIFICATION_ID }
 
     private fun parentSeesMissing() {
-        WorkManager.getInstance(app).enqueue(OneTimeWorkRequestBuilder<TelemetryWorker>().build())
-        checks.eventually("the report says the notice is missing", 60_000L) {
-            server.telemetryBodies.firstOrNull { it.contains("\"notifications\":\"missing\"") }
+        val work = OneTimeWorkRequestBuilder<TelemetryWorker>().build()
+        WorkManager.getInstance(app).enqueue(work)
+        try {
+            checks.eventually("the report says the notice is missing", 60_000L) {
+                server.telemetryBodies.firstOrNull { it.contains("\"notifications\":\"missing\"") }
+            }
+        } catch (e: AssertionError) {
+            val state = WorkManager.getInstance(app).getWorkInfoById(work.id).get()?.state
+            throw AssertionError("${e.message}; worker=$state; reports=${server.telemetryBodies.map { it.take(900) }}", e)
         }
     }
 

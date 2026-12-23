@@ -7,14 +7,20 @@ PKG=com.osratech.child
 CLASS=com.familyshield.agent.escape.NoticeOffPhasesInstrumentedTest
 PERMISSION=android.permission.POST_NOTIFICATIONS
 
+failed=0
+
+# A failed phase does not stop the next one, so one run shows every problem. The script fails at the end.
 phase() {
   local out
   echo "== $1"
+  adb logcat -c || true
   out="$(adb shell am instrument -w -e class "$CLASS#$1" "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')"
   echo "$out"
   if ! grep -q '^OK (1 test)$' <<<"$out"; then
     echo "::error::$1 did not pass"
-    exit 1
+    failed=1
+    echo "-- the app's log"
+    adb logcat -d -v time | grep -E 'okhttp|UsageReporter|WM-|MonitoringNotice|TamperAlert|AndroidRuntime|ConsentState' | tail -80 || true
   fi
 }
 
@@ -50,4 +56,5 @@ restart_phone
 phase phase4_restartedWhileOff
 adb shell pm grant "$PKG" "$PERMISSION"
 phase phase5_onAgain
+[ "$failed" = 0 ] || exit 1
 echo "All notification phases passed"
