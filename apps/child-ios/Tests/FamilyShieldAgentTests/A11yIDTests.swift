@@ -88,7 +88,7 @@ final class A11yIDTests: XCTestCase {
                      "statusLocationButton", "statusGroups", "statusRepair", "statusTechnicalDetails",
                      "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "ringView",
                      "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
-                     "helpOpen", "helpMessage", "helpNext", "helpSend", "helpChange", "helpSent", "helpProblem", "helpRetry", "helpSos", "helpTakeBack", "helpClose",
+                     "helpOpen", "helpMessage", "helpNext", "helpSend", "helpChange", "helpSent", "helpProblem", "helpRetry", "helpSos", "helpTakeBack", "helpTakeBackConfirm", "helpTakeBackCancel", "helpClose",
                      "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError"]
         XCTAssertEqual(names.count, A11yID.all.count, "every identifier in A11yID.all is listed here")
         for name in names {

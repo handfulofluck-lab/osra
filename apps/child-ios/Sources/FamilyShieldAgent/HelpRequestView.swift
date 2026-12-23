@@ -112,7 +112,9 @@ struct HelpRequestView: View {
             get: { help.askingToTakeBack != nil }, set: { if !$0 { help.keepMessage() } }
         ), presenting: help.askingToTakeBack) { sent in
             Button(L10n.tr("help_take_back"), role: .destructive) { Task { await help.takeBack(sent) } }
+                .accessibilityIdentifier(A11yID.helpTakeBackConfirm)
             Button(L10n.tr("sos_cancel"), role: .cancel) {}
+                .accessibilityIdentifier(A11yID.helpTakeBackCancel)
         }
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }

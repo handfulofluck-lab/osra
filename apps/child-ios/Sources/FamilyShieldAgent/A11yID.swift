@@ -63,6 +63,8 @@ public enum A11yID {
     public static let helpRetry = "help.retry"
     public static let helpSos = "help.sos"
     public static let helpTakeBack = "help.takeBack"
+    public static let helpTakeBackConfirm = "help.takeBack.confirm"
+    public static let helpTakeBackCancel = "help.takeBack.cancel"
     public static let helpClose = "help.close"
 
     // App groups
@@ -88,7 +90,7 @@ public enum A11yID {
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
-        helpClose,
+        helpTakeBackConfirm, helpTakeBackCancel, helpClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
     ]
 }
