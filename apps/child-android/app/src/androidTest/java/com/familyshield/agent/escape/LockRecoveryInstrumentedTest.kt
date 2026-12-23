@@ -156,10 +156,8 @@ class LockRecoveryInstrumentedTest {
 
     private fun dialerStaysInFront() {
         tap(R.string.lock_emergency_call)
-        assertTrue(
-            "the dialer opens",
-            device.wait(Until.gone(By.pkg(app.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
-        )
+        val opened = device.wait(Until.gone(By.pkg(app.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        assertTrue(inFront("the dialer opens"), opened)
         val dialer = device.currentPackageName
         runRecovery()
 
@@ -181,7 +179,7 @@ class LockRecoveryInstrumentedTest {
     }
 
     private fun stopService() {
-        EscapeTestSupport.runShell(instrumentation, "settings put secure accessibility_enabled 0")
+        EscapeTestSupport.runShell(instrumentation, "settings delete secure enabled_accessibility_services")
         assertTrue("our service stops", eventually { !AccessibilityMonitorService.isRunning })
     }
 
