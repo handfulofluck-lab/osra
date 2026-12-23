@@ -6778,7 +6778,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get socialPreviewsFamilyDesc =>
-      'Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant. La vérification des aperçus de messages ne vérifie pas les messages envoyés, ni le contenu des photos, vidéos ou messages vocaux.';
+      'Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant.';
 
   @override
   String get socialAppPreviewLabel => 'Aperçus des messages entrants';

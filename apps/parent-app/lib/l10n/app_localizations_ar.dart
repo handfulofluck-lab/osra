@@ -6999,7 +6999,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialPreviewsFamilyDesc =>
-      'يسري هذا الإعداد على العائلة كلها. اختر أدناه التطبيقات المطلوب فحصها لهذا الطفل. ولا يشمل فحص معاينات الرسائل الرسائل المرسلة، ولا محتوى الصور أو مقاطع الفيديو أو الرسائل الصوتية.';
+      'يسري هذا الإعداد على العائلة كلها. اختر أدناه التطبيقات المطلوب فحصها لهذا الطفل.';
 
   @override
   String get socialAppPreviewLabel => 'معاينات الرسائل الواردة';
@@ -7009,7 +7009,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialPreviewActiveNote =>
-      'يفحص معاينات الرسائل الواردة فقط. ولا يشمل فحص معاينات الرسائل الرسائل المرسلة ولا محتوى الوسائط ولا المعاينات التي يخفيها تطبيق المحادثة.';
+      'يشمل الفحص معاينات الرسائل الواردة فقط، ولا يشمل الرسائل المرسلة ولا محتوى الوسائط ولا المعاينات التي يخفيها تطبيق المحادثة.';
 
   @override
   String get socialPreviewMissingPermission =>
@@ -7020,7 +7020,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'إصدار تطبيق أسرة للأطفال على هاتف طفلك لا يستطيع فحص معاينات الرسائل. يلزم إصدار أحدث على ذلك الهاتف.';
 
   @override
-  String get socialMixedPhonesNotConfirmed => 'لم تؤكد بعض الهواتف حالتها بعد.';
+  String get socialMixedPhonesNotConfirmed =>
+      'لم تؤكّد بعض الهواتف حالتها بعد.';
 
   @override
   String get socialPreviewsOwnerOnlyNote =>

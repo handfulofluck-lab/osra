@@ -3955,7 +3955,7 @@
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "socialPreviewsFamilyTitle": "Vérifier les aperçus des messages entrants",
-  "socialPreviewsFamilyDesc": "Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant. La vérification des aperçus de messages ne vérifie pas les messages envoyés, ni le contenu des photos, vidéos ou messages vocaux.",
+  "socialPreviewsFamilyDesc": "Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant.",
   "socialAppPreviewLabel": "Aperçus des messages entrants",
   "socialPreviewWhatsappNote": "Couvre WhatsApp et WhatsApp Business.",
   "socialPreviewActiveNote": "Vérifie uniquement les aperçus des messages entrants. La vérification des aperçus de messages exclut les messages envoyés, le contenu multimédia et les aperçus masqués par l’application de discussion.",

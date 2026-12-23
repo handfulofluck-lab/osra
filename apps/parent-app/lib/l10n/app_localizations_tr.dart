@@ -6703,7 +6703,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialPreviewsFamilyDesc =>
-      'Bu ayar tüm aile için geçerlidir. Bu çocuk için hangi uygulamaların kontrol edileceğini aşağıdan seçin. Mesaj önizleme kontrolü, gönderilen mesajları ya da fotoğrafların, videoların veya sesli notların içeriğini kontrol etmez.';
+      'Bu ayar tüm aile için geçerlidir. Bu çocuk için hangi uygulamaların kontrol edileceğini aşağıdan seçin.';
 
   @override
   String get socialAppPreviewLabel => 'Gelen mesaj önizlemeleri';

@@ -532,6 +532,11 @@ class _MonitoringTogglesSectionState
     );
   }
 
+  List<Widget> _appsHeading() => [
+        Text(context.l10n.socialCheckMessagesIn, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AppSpace.xs),
+      ];
+
   Widget _loadedContent(RuleSet ruleSet, InstalledAppsReport report) {
     final l10n = context.l10n;
     final installed = installedSocialAppsByKey(report);
@@ -583,8 +588,13 @@ class _MonitoringTogglesSectionState
         ? null
         : previews.valueOrNull;
     final previewsOn = previewsNow != null && previewsNow.enabled;
+    // A choice that is not loaded has no position to show, so its switches are left out.
+    final previewsKnown = previews != null &&
+        previews.valueOrNull != null &&
+        !(previews.hasError && !previews.isLoading) &&
+        _previewNotice != PreviewNotice.changedUnconfirmed;
     List<Widget> previewSwitch(SocialAppInfo app) => [
-          if (showFamilyPreviews && playPhones.isNotEmpty)
+          if (showFamilyPreviews && previewsKnown && playPhones.isNotEmpty)
             IncomingPreviewAppSwitch(
               appKey: app.appKey,
               appLabel: app.label,
@@ -599,6 +609,18 @@ class _MonitoringTogglesSectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // The family's choice stands above the heading, which belongs to this child's list of apps.
+        if (!iphoneOnly && showFamilyPreviews)
+          IncomingPreviewsFamilyCard(
+            family: previews,
+            isOwner: family == null ? null : family.parent.role == 'owner',
+            busy: _saving || _previewBusy,
+            notice: _previewNotice,
+            phones: playPhones,
+            onChanged: _setFamilyPreviews,
+            onRetry: _retryPreviews,
+          ),
+        ..._appsHeading(),
         if (iphoneOnly)
           Card(
             key: const ValueKey('socialIphoneNotYet'),
@@ -616,16 +638,6 @@ class _MonitoringTogglesSectionState
                 '${l10n.installedAppsEmpty}. ${l10n.installedAppsEmptyHint}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-            ),
-          if (showFamilyPreviews)
-            IncomingPreviewsFamilyCard(
-              family: previews,
-              isOwner: family == null ? null : family.parent.role == 'owner',
-              busy: _saving || _previewBusy,
-              notice: _previewNotice,
-              phones: playPhones,
-              onChanged: _setFamilyPreviews,
-              onRetry: _retryPreviews,
             ),
           for (final app in present) ...[
             uxP17
@@ -709,16 +721,18 @@ class _MonitoringTogglesSectionState
               ),
             ],
           ),
-        Text(l10n.socialCheckMessagesIn,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: AppSpace.xs),
+        // Once loaded, the content places the heading itself.
+        if (!rules.hasValue || rules.hasError || !inventory.hasValue || inventory.hasError) ..._appsHeading(),
         rules.when(
           loading: () => const Padding(
               padding: EdgeInsets.all(AppSpace.lg),
               child: Center(child: CircularProgressIndicator())),
           error: (e, _) => ErrorRetryView(
             message: friendlyErrorText(l10n, e, () => l10n.rulesLoadFailed),
-            onRetry: () => ref.invalidate(rulesProvider(widget.childId)),
+            // After a conflict both choices are unknown, so one Retry loads both.
+            onRetry: _previewNotice == PreviewNotice.changedUnconfirmed
+                ? _retryPreviews
+                : () => ref.invalidate(rulesProvider(widget.childId)),
           ),
           data: (ruleSet) => inventory.when(
             loading: () => const Padding(

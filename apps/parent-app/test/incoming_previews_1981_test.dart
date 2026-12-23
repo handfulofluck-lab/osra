@@ -242,7 +242,7 @@ void main() {
     }
 
     for (final (name, setup, note) in [
-      ('ready', _setup('ready'), 'previewsActive'),
+      ('ready', _setup('ready'), null),
       ('no notification access', _setup('unavailable', missing: ['notification_listener']), 'previewsMissingPermission'),
       ('an edition without the feature', _setup('not_supported'), 'previewsNeedsUpdate'),
       ('an old report', _setup('ready', stale: true), 'previewsNotConfirmed'),
@@ -253,7 +253,8 @@ void main() {
       testWidgets('phone state: $name', (tester) async {
         // Mutant: ignoring `stale`, or a default of ready, claims checks nobody confirmed.
         await open(tester, _Server(family: true, familyVersion: 1, setup: setup));
-        for (final key in ['previewsActive', 'previewsMissingPermission', 'previewsNeedsUpdate', 'previewsNotConfirmed']) {
+        expect(_note('previewsLimits'), findsOneWidget);
+        for (final key in ['previewsMissingPermission', 'previewsNeedsUpdate', 'previewsNotConfirmed']) {
           expect(_note(key), key == note ? findsOneWidget : findsNothing, reason: key);
         }
       });
@@ -269,7 +270,9 @@ void main() {
       await tester.pumpAndSettle();
       // Mutant: `valueOrNull` alone keeps the old value usable after a failed refresh.
       expect(_note('previewsLoadError'), findsOneWidget);
-      expect(enabled(tester, _app('reddit')), isFalse);
+      // Mutant: a greyed switch still shows a position nobody has confirmed.
+      expect(_familySwitch, findsNothing);
+      expect(_app('reddit'), findsNothing);
       server.failReads = false;
       await tap(tester, find.text('Retry').first);
       expect(enabled(tester, _familySwitch), isTrue);
@@ -454,8 +457,10 @@ void main() {
     // Mutant: always saying "review the latest choice" points at a choice that was never loaded.
     expect(_note('previewsChangedUnconfirmed'), findsOneWidget);
     expect(_note('previewsChanged'), findsNothing);
-    expect(enabled(tester, _familySwitch), isFalse);
-    expect(enabled(tester, _app('reddit')), isFalse);
+    expect(_familySwitch, findsNothing);
+    expect(_app('reddit'), findsNothing);
+    expect(find.text('Check incoming message previews'), findsOneWidget);
+    expect(_note('previewsLimits'), findsOneWidget);
     server.failFamilyReads = false;
     await tap(tester, _note('previewsRetry'));
     expect(_note('previewsChanged'), findsOneWidget);
@@ -480,6 +485,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(enabled(tester, _app('telegram')), isTrue);
     expect(value(tester, _app('reddit')), isTrue);
+  });
+
+  testWidgets('the limits show before the switch is on, and the family block stands above the app list', (tester) async {
+    await open(tester, _Server());
+    final limits = tester.getTopLeft(_note('previewsLimits')).dy;
+    final heading = tester.getTopLeft(find.text('Check messages in')).dy;
+    expect(tester.getTopLeft(_familySwitch).dy, lessThan(limits));
+    expect(limits, lessThan(heading));
+    expect(heading, lessThan(tester.getTopLeft(_app('reddit')).dy));
   });
 
   testWidgets('each app switch names its app to a screen reader', (tester) async {

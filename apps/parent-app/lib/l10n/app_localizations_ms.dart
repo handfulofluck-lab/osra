@@ -6718,7 +6718,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get socialPreviewsFamilyDesc =>
-      'This setting applies to the whole family. Choose which apps to check for this child below. Message preview checking does not check sent messages, or the content of photos, videos or voice notes.';
+      'This setting applies to the whole family. Choose which apps to check for this child below.';
 
   @override
   String get socialAppPreviewLabel => 'Incoming message previews';

@@ -91,6 +91,10 @@ class IncomingPreviewsFamilyCard extends StatelessWidget {
     final current = family.isLoading || family.hasError ? null : family.valueOrNull;
     final shown = family.valueOrNull;
     final states = phones.map(previewPhoneState).toSet();
+    // Until the choice is loaded, or loaded again after a conflict, a switch in either position would be a guess.
+    final known = shown != null && notice != PreviewNotice.changedUnconfirmed;
+    final title = Text(l10n.socialPreviewsFamilyTitle);
+    final description = Text(l10n.socialPreviewsFamilyDesc, style: small);
     Widget note(String key, String text) => Padding(
           key: ValueKey(key),
           padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -99,14 +103,19 @@ class IncomingPreviewsFamilyCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile.adaptive(
-          key: const ValueKey('previewsFamilySwitch'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.socialPreviewsFamilyTitle),
-          subtitle: Text(l10n.socialPreviewsFamilyDesc, style: small),
-          value: shown?.enabled ?? false,
-          onChanged: busy || isOwner != true || current == null ? null : (v) => onChanged(v, current),
-        ),
+        if (known)
+          SwitchListTile.adaptive(
+            key: const ValueKey('previewsFamilySwitch'),
+            contentPadding: EdgeInsets.zero,
+            title: title,
+            subtitle: description,
+            value: shown.enabled,
+            onChanged: busy || isOwner != true || current == null ? null : (v) => onChanged(v, current),
+          )
+        else
+          ListTile(contentPadding: EdgeInsets.zero, title: title, subtitle: description),
+        // The limits are read before the switch is turned on, not after.
+        note('previewsLimits', l10n.socialPreviewActiveNote),
         if (isOwner == false) note('previewsOwnerOnly', l10n.socialPreviewsOwnerOnlyNote),
         if (notice == PreviewNotice.changed)
           Semantics(liveRegion: true, child: note('previewsChanged', l10n.socialPreviewsMasterConflict)),
@@ -119,7 +128,6 @@ class IncomingPreviewsFamilyCard extends StatelessWidget {
           ),
         ],
         if (current?.enabled == true) ...[
-          if (states.contains(PreviewPhoneState.ready)) note('previewsActive', l10n.socialPreviewActiveNote),
           if (states.contains(PreviewPhoneState.missingPermission))
             note('previewsMissingPermission', l10n.socialPreviewMissingPermission),
           if (states.contains(PreviewPhoneState.needsUpdate)) note('previewsNeedsUpdate', l10n.socialPreviewNeedsStoreUpdate),

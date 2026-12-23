@@ -10619,7 +10619,7 @@ abstract class AppLocalizations {
   /// ADR-0076 (#1981): explanation under the family switch.
   ///
   /// In en, this message translates to:
-  /// **'This setting applies to the whole family. Choose which apps to check for this child below. Message preview checking does not check sent messages, or the content of photos, videos or voice notes.'**
+  /// **'This setting applies to the whole family. Choose which apps to check for this child below.'**
   String get socialPreviewsFamilyDesc;
 
   /// ADR-0076 (#1981): switch under one app.
@@ -10634,7 +10634,7 @@ abstract class AppLocalizations {
   /// **'Covers WhatsApp and WhatsApp Business.'**
   String get socialPreviewWhatsappNote;
 
-  /// ADR-0076 (#1981): a phone reports preview checking ready.
+  /// ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state.
   ///
   /// In en, this message translates to:
   /// **'Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.'**

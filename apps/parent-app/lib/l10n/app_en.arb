@@ -4510,7 +4510,7 @@
   "@socialPreviewsFamilyTitle": {
     "description": "ADR-0076 (#1981): family switch title."
   },
-  "socialPreviewsFamilyDesc": "This setting applies to the whole family. Choose which apps to check for this child below. Message preview checking does not check sent messages, or the content of photos, videos or voice notes.",
+  "socialPreviewsFamilyDesc": "This setting applies to the whole family. Choose which apps to check for this child below.",
   "@socialPreviewsFamilyDesc": {
     "description": "ADR-0076 (#1981): explanation under the family switch."
   },
@@ -4524,7 +4524,7 @@
   },
   "socialPreviewActiveNote": "Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.",
   "@socialPreviewActiveNote": {
-    "description": "ADR-0076 (#1981): a phone reports preview checking ready."
+    "description": "ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state."
   },
   "socialPreviewMissingPermission": "Notification access is off on your child's phone. Open OSRA Kids on that phone to allow it.",
   "@socialPreviewMissingPermission": {
