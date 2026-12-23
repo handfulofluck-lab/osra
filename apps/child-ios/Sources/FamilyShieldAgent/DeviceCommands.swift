@@ -124,8 +124,15 @@ public struct CommandClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
-        /// 428 with the server's mark (`ProtectionEnd`).
-        case protectionEnded
+        /// 428: the kind of end when it carries the server's mark (`ProtectionEnd`), and the commands that let go.
+        case monitoringOff(ProtectionEnd.Kind?, releaseCommands: [DeviceCommand])
+    }
+
+    /// The only commands taken from a 428. They let go of the phone and switch nothing on.
+    private static let releaseTypes: Set<String> = ["unlock", "resume_internet", "stop_ring"]
+
+    private struct ReleaseCommands: Decodable {
+        let releaseCommands: [DeviceCommand]
     }
 
     /// Claims the pending commands by default (`ack=1`: they come back until acked, as Android's
@@ -146,7 +153,11 @@ public struct CommandClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
-        if ProtectionEnd.isAnswer(status: status, body: data) { throw CommandError.protectionEnded }
+        if status == 428 {
+            let waiting = (try? JSONDecoder().decode(ReleaseCommands.self, from: data))?.releaseCommands ?? []
+            throw CommandError.monitoringOff(ProtectionEnd.kind(status: status, body: data),
+                                             releaseCommands: waiting.filter { Self.releaseTypes.contains($0.type) })
+        }
         guard status == 200 else { throw CommandError.httpError(status: status) }
         guard let commands = try? JSONDecoder().decode([DeviceCommand].self, from: data) else {
             throw CommandError.unusableResponse
@@ -264,16 +275,14 @@ public enum CommandDrainer {
             DeviceRevocation.unpair()
             result.deviceRevoked = true
             return result
-        } catch CommandClient.CommandError.protectionEnded {
-            // ADR-0008 §2b. This answer is enough: the phone is let go even if the rule sync below fails.
-            ProtectionEnd.release(identity)
+        } catch CommandClient.CommandError.monitoringOff(let kind, let waiting) {
+            // ADR-0008 §2b. A real end is enough here: the phone is let go even if the rule sync below fails. Without
+            // the mark the ring and the location stop, and the rules stay.
+            if let kind { ProtectionEnd.release(identity, kind: kind, stopRing: false) }
             result.consentWithdrawn = true
-            await ring.stopForConsentWithdrawal()
-            _ = await sync()
-            return result
-        } catch CommandClient.CommandError.httpError(status: 428) {
-            // Paused without a real end: the ring and the location stop, the rules stay.
-            result.consentWithdrawn = true
+            for command in waiting {
+                await letGo(command, identity: identity, client: client, ring: ring, shield: shield, result: &result)
+            }
             await ring.stopForConsentWithdrawal()
             _ = await sync()
             return result
@@ -380,25 +389,12 @@ public enum CommandDrainer {
                     try? await client.ack(identity, commandId: command.id, ok: true)
                     result.handled.append(command.type)
                 }
-            case .stopRing:
-                let targetId = command.payload.map { $0["ringId"] ?? "" }
-                if let error = await ring.stopRing(targetId: targetId) {
-                    try? await client.ack(identity, commandId: command.id, ok: false,
-                                          detail: ["reason": error.rawValue])
-                    result.refused.append(command.type)
-                } else {
-                    try? await client.ack(identity, commandId: command.id, ok: true)
-                    result.handled.append(command.type)
-                }
+            case .stopRing, .unshield:
+                await letGo(command, identity: identity, client: client, ring: ring, shield: shield, result: &result)
             case .shield(let set):
                 let outcome = await shield.shield(set)
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
-                result.handled.append(command.type)
-            case .unshield(let set):
-                let outcome = await shield.unshield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)
             case .unsupported:
                 try? await client.ack(identity, commandId: command.id, ok: false,
@@ -407,6 +403,29 @@ public enum CommandDrainer {
             }
         }
         return result
+    }
+
+    /// Stop ring, Unlock and Resume: they run whether protection is on or off.
+    private static func letGo(_ command: DeviceCommand, identity: AgentIdentity, client: CommandClient,
+                              ring: RingCommandHandling, shield: DeviceShielding, result: inout Result) async {
+        switch CommandAction.forType(command.type) {
+        case .stopRing:
+            let targetId = command.payload.map { $0["ringId"] ?? "" }
+            if let error = await ring.stopRing(targetId: targetId) {
+                try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": error.rawValue])
+                result.refused.append(command.type)
+            } else {
+                try? await client.ack(identity, commandId: command.id, ok: true)
+                result.handled.append(command.type)
+            }
+        case .unshield(let set):
+            let outcome = await shield.unshield(set)
+            try? await client.ack(identity, commandId: command.id,
+                                  ok: outcome == .cleared, detail: shieldDetail(outcome))
+            result.handled.append(command.type)
+        default:
+            break
+        }
     }
 }
 

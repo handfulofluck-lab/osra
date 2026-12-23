@@ -122,7 +122,7 @@ public struct RuleSyncClient {
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
         /// 428 with the server's mark (`ProtectionEnd`): the device must stop enforcing.
-        case protectionEnded
+        case protectionEnded(ProtectionEnd.Kind)
     }
 
     public func fetch(for identity: AgentIdentity) async throws -> RuleSet {
@@ -134,7 +134,7 @@ public struct RuleSyncClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
-        if ProtectionEnd.isAnswer(status: status, body: data) { throw SyncError.protectionEnded }
+        if let kind = ProtectionEnd.kind(status: status, body: data) { throw SyncError.protectionEnded(kind) }
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let rules = try? JSONDecoder().decode(RuleSet.self, from: data) else { throw SyncError.unusableResponse }
         return rules
@@ -429,13 +429,13 @@ public enum RuleSyncer {
             }
             // It ended while they were being applied, so what this sync just wrote goes too.
             guard ProtectionEnd.count == endings else {
-                ProtectionEnd.release(identity)
+                ProtectionEnd.release(identity, kind: .pause) // a final end gave the permission back already
                 return .consentWithdrawn
             }
             return .synced(rules)
-        } catch RuleSyncClient.SyncError.protectionEnded {
+        } catch RuleSyncClient.SyncError.protectionEnded(let kind) {
             guard AgentIdentityStore.load() == identity else { return .notPaired }
-            ProtectionEnd.release(identity)
+            ProtectionEnd.release(identity, kind: kind)
             return .consentWithdrawn
         } catch RuleSyncClient.SyncError.httpError(status: 428) {
             // A pause without the server's mark: a running ring stops, the rules stay.

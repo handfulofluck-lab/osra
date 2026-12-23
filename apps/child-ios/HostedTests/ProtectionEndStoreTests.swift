@@ -37,7 +37,7 @@ final class ProtectionEndStoreTests: XCTestCase {
             XCTAssertNotNil(store(name).shield.webDomainCategories, name)
             XCTAssertNotNil(store(name).webContent.blockedByFilter, name)
         }
-        ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()))
+        ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()), kind: .pause)
         for name in names {
             XCTAssertNil(store(name).shield.applicationCategories, name)
             XCTAssertNil(store(name).shield.webDomainCategories, name)
@@ -45,17 +45,21 @@ final class ProtectionEndStoreTests: XCTestCase {
         }
     }
 
-    /// The bedtime schedule goes too. Skips where iOS refuses a schedule without Screen Time permission; then only a real
-    /// iPhone can show it.
-    func testARunningScheduleGoes() throws {
+    /// Every schedule goes, not only the bedtime. Skips only when iOS refuses a schedule for want of the Screen Time
+    /// permission; then a real iPhone has to show it.
+    func testEveryScheduleGoes() throws {
         let center = DeviceActivityCenter()
-        let name = DeviceActivityName("bedtime.bedtime")
+        let names = ["bedtime.bedtime", "routine.0"].map { DeviceActivityName($0) }
         let schedule = DeviceActivitySchedule(intervalStart: DateComponents(hour: 0, minute: 0),
                                               intervalEnd: DateComponents(hour: 23, minute: 59), repeats: true)
-        do { try center.startMonitoring(name, during: schedule) } catch { throw XCTSkip("schedule refused: \(error)") }
-        defer { center.stopMonitoring([name]) }
-        try XCTSkipUnless(center.activities.contains(name), "iOS did not keep the schedule")
-        ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()))
-        XCTAssertFalse(center.activities.contains(name))
+        defer { center.stopMonitoring(names) }
+        do {
+            for name in names { try center.startMonitoring(name, during: schedule) }
+        } catch DeviceActivityCenter.MonitoringError.unauthorized {
+            throw XCTSkip("no Screen Time permission: iOS refuses the schedule")
+        }
+        XCTAssertEqual(Set(center.activities), Set(names), "both schedules run before the release")
+        ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()), kind: .pause)
+        XCTAssertTrue(center.activities.isEmpty)
     }
 }

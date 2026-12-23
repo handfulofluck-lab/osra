@@ -268,6 +268,16 @@ public final class ScreenTimeController {
         return true
     }
 
+    /// After a final end (`ProtectionEnd`): iOS keeps an app with this permission from being removed by the child.
+    static func giveUpAuthorization() {
+        guard isAuthorized else { return }
+        AuthorizationCenter.shared.revokeAuthorization { result in
+            if case .failure(let error) = result {
+                Self.logger.error("Screen Time permission not given back: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
     /// True when the app holds Screen Time authorization.
     private static var isAuthorized: Bool {
         AuthorizationCenter.shared.authorizationStatus == .approved

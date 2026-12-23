@@ -6,6 +6,7 @@ final class ProtectionEndTests: XCTestCase {
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private var platformClearShields: () -> Void = {}
     private var platformStopRing: () -> Void = {}
+    private var platformGiveUp: () -> Void = {}
     private var shieldsCleared = 0
     private let ended = Data(#"{"error":"monitoring_ended","childId":"child-1","protectionEnded":true}"#.utf8)
     private let rulesJSON = """
@@ -22,6 +23,8 @@ final class ProtectionEndTests: XCTestCase {
         super.setUp()
         platformClearShields = DeviceRevocation.clearShields
         platformStopRing = DeviceRevocation.stopRing
+        platformGiveUp = ProtectionEnd.giveUpPermission
+        ProtectionEnd.giveUpPermission = {}
         AgentIdentityStore.secrets = InMemorySecretStore()
         AgentIdentityStore.clear()
         StubProtocol.reset()
@@ -35,6 +38,7 @@ final class ProtectionEndTests: XCTestCase {
     override func tearDown() {
         DeviceRevocation.clearShields = platformClearShields
         DeviceRevocation.stopRing = platformStopRing
+        ProtectionEnd.giveUpPermission = platformGiveUp
         ProtectionEnd.resumed()
         AgentIdentityStore.clear()
         StubProtocol.reset()
@@ -72,16 +76,64 @@ final class ProtectionEndTests: XCTestCase {
 
     private func body(_ json: String) -> Data { Data(json.utf8) }
 
+    /// Mutant: read a missing kind as final.
     func testOnlyA428WithTheServersMarkCounts() {
-        XCTAssertTrue(ProtectionEnd.isAnswer(status: 428, body: ended))
-        XCTAssertTrue(ProtectionEnd.isAnswer(status: 428, body: body(#"{"error":"something_new","protectionEnded":true}"#)))
-        for json in [#"{"error":"parental_consent_required"}"#, #"{"error":"not_yet_available"}"#,
-                     #"{"protectionEnded":false}"#, #"{"protectionEnded":"true"}"#, #"[true]"#, "<html>"] {
-            XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: body(json)), json)
+        func kind(_ json: String, status: Int = 428) -> ProtectionEnd.Kind? {
+            ProtectionEnd.kind(status: status, body: body(json))
         }
-        XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: nil))
-        XCTAssertFalse(ProtectionEnd.isAnswer(status: 503, body: ended))
-        XCTAssertFalse(ProtectionEnd.isAnswer(status: 200, body: ended))
+        XCTAssertEqual(kind(#"{"error":"something_new","protectionEnded":true,"endKind":"final"}"#), .final)
+        for json in [#"{"protectionEnded":true,"endKind":"pause"}"#, #"{"protectionEnded":true,"endKind":"other"}"#,
+                     #"{"protectionEnded":true,"endKind":1}"#, #"{"protectionEnded":true}"#] {
+            XCTAssertEqual(kind(json), .pause, json)
+        }
+        for json in [#"{"error":"parental_consent_required"}"#, #"{"endKind":"final"}"#,
+                     #"{"protectionEnded":false,"endKind":"final"}"#, #"{"protectionEnded":"true"}"#, #"[true]"#, "<html>"] {
+            XCTAssertNil(kind(json), json)
+        }
+        XCTAssertNil(ProtectionEnd.kind(status: 428, body: nil))
+        XCTAssertNil(ProtectionEnd.kind(status: 503, body: ended))
+        XCTAssertNil(ProtectionEnd.kind(status: 200, body: ended))
+    }
+
+    /// The permission goes only with a final end, after the shields, whichever read or extension learns of it.
+    func testOnlyAFinalEndGivesThePermissionBack() async {
+        var order: [String] = []
+        DeviceRevocation.clearShields = { order.append("shields") }
+        ProtectionEnd.giveUpPermission = { order.append("permission") }
+        StubProtocol.response = (428, body(#"{"protectionEnded":true,"endKind":"pause"}"#))
+        _ = await sync()
+        await ProtectionCheck.run(client: rulesClient)
+        XCTAssertEqual(order, ["shields", "shields"])
+        order = []
+        StubProtocol.response = (428, body(#"{"protectionEnded":true,"endKind":"final"}"#))
+        _ = await sync()
+        await ProtectionCheck.run(client: rulesClient)
+        XCTAssertEqual(order, ["shields", "permission", "shields", "permission"])
+    }
+
+    /// Mutant: run everything in the list -> a Lock from a 428 locks the phone.
+    func testA428RunsOnlyTheCommandsThatLetGo() async {
+        let list = #"[{"id":"c1","type":"lock"},{"id":"c2","type":"unlock"},{"id":"c3","type":"rules_updated"},"#
+            + #"{"id":"c4","type":"resume_internet"},{"id":"c5","type":"ring"},{"id":"c6","type":"stop_ring"}]"#
+        for mark in ["", #""protectionEnded":true,"endKind":"final","#] {
+            StubProtocol.reset()
+            defaults.set(["com.example.blocked"], forKey: "apps.blockedBundleIdentifiers")
+            let answer = body("{\(mark)\"error\":\"x\",\"releaseCommands\":\(list)}")
+            StubProtocol.responder = { request in
+                let path = request.url?.path ?? ""
+                if path.hasSuffix("/ack") { return (200, Data("{}".utf8)) }
+                return (428, path.hasSuffix("/commands") ? answer : Data(#"{"error":"x"}"#.utf8))
+            }
+            let shield = FakeShield(outcomes: [.cleared, .cleared])
+            let ring = FakeRingCommands()
+            let result = await drain(shield: shield, ring: ring)
+            XCTAssertEqual(shield.calls, ["unshield lock", "unshield internet"], mark)
+            XCTAssertEqual(ring.stopCalls, 1, mark)
+            XCTAssertEqual(result.handled, ["unlock", "resume_internet", "stop_ring"], mark)
+            XCTAssertTrue(result.consentWithdrawn, mark)
+            XCTAssertEqual(hasRules, mark.isEmpty, "without the mark the rules stay")
+            XCTAssertEqual(StubProtocol.requests.filter { $0.request.url?.path.hasSuffix("/ack") == true }.count, 3, mark)
+        }
     }
 
     /// Mutant: act on any 428, or on any failure.
@@ -174,7 +226,7 @@ final class ProtectionEndTests: XCTestCase {
     }
 
     func testWhenProtectionStartsAgainTheRulesComeFirstAndALockWorks() async {
-        ProtectionEnd.release(identity)
+        ProtectionEnd.release(identity, kind: .pause)
         answer(commands: [["id": "c1", "type": "lock"]], rules: (200, Data(rulesJSON.utf8)))
         let result = await drain()
         XCTAssertEqual(result.handled, ["lock"])
@@ -186,7 +238,7 @@ final class ProtectionEndTests: XCTestCase {
     func testRulesFetchedBeforeTheEndAreNotApplied() async {
         let identity = self.identity
         StubProtocol.responder = { _ in
-            ProtectionEnd.release(identity)
+            ProtectionEnd.release(identity, kind: .pause)
             return (200, Data(self.rulesJSON.utf8))
         }
         let outcome = await sync(apply: { _ in XCTFail("old rules applied") })
@@ -198,7 +250,7 @@ final class ProtectionEndTests: XCTestCase {
     func testAnEndWhileRulesAreAppliedClearsThemAgain() async {
         let identity = self.identity
         StubProtocol.response = (200, Data(rulesJSON.utf8))
-        let outcome = await sync(apply: { _ in ProtectionEnd.release(identity) })
+        let outcome = await sync(apply: { _ in ProtectionEnd.release(identity, kind: .pause) })
         XCTAssertEqual(outcome, .consentWithdrawn)
         XCTAssertFalse(hasRules)
         XCTAssertEqual(shieldsCleared, 2)

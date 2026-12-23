@@ -9,12 +9,23 @@ public enum ProtectionEnd {
     private static let countKey = "protection.endings"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
-    /// A 428 that carries the server's separate mark for a real end. Every other 428 (a missing record, a reason this
-    /// version does not know) pauses what the phone sends, and lets go of nothing.
-    public static func isAnswer(status: Int, body: Data?) -> Bool {
+    public enum Kind: Equatable { case `final`, pause }
+
+    /// The kind of end a 428 carries, or nil when it lacks the server's separate mark. A 428 without the mark (a missing
+    /// record, a reason this version does not know) pauses what the phone sends, and lets go of nothing. A kind that is
+    /// missing or unknown counts as a pause, which keeps the Screen Time permission.
+    static func kind(status: Int, body: Data?) -> Kind? {
         guard status == 428, let body,
-              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
-        return object["protectionEnded"] as? Bool == true
+              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              object["protectionEnded"] as? Bool == true else { return nil }
+        return object["endKind"] as? String == "final" ? .final : .pause
+    }
+
+    /// Gives the Screen Time permission back, so that iOS lets the app be removed. The package tests replace it.
+    static var giveUpPermission: () -> Void = {
+        #if os(iOS)
+        ScreenTimeController.giveUpAuthorization()
+        #endif
     }
 
     /// True from the server's answer until a later rule sync succeeds. Kept in the app group, so it survives a restart
@@ -28,8 +39,8 @@ public enum ProtectionEnd {
 
     static func resumed() { defaults?.removeObject(forKey: offKey) }
 
-    /// `stopRing: false` in an extension, which never rings.
-    static func release(_ identity: AgentIdentity, stopRing: Bool = true) {
+    /// `stopRing: false` in an extension, which never rings, and where the caller stops the ring itself.
+    static func release(_ identity: AgentIdentity, kind: Kind, stopRing: Bool = true) {
         // An answer that belongs to an earlier pairing must not touch this one.
         guard AgentIdentityStore.load() == identity else { return }
         // Counted before anything is cleared: a sync that applies rules at this moment then sees it and clears again.
@@ -38,6 +49,8 @@ public enum ProtectionEnd {
         RuleStore.clear()
         if stopRing { DeviceRevocation.stopRing() }
         DeviceRevocation.clearShields()
+        // Last: without the permission iOS may refuse to clear the shields.
+        if kind == .final { giveUpPermission() }
     }
 }
 
@@ -54,8 +67,8 @@ enum ProtectionCheck {
         guard let identity = AgentIdentityStore.load() else { return }
         do {
             _ = try await client.fetch(for: identity)
-        } catch RuleSyncClient.SyncError.protectionEnded {
-            ProtectionEnd.release(identity, stopRing: false)
+        } catch RuleSyncClient.SyncError.protectionEnded(let kind) {
+            ProtectionEnd.release(identity, kind: kind, stopRing: false)
         } catch {
             // Offline, or a fault on the server: nothing changes. The app itself handles every other answer.
         }
