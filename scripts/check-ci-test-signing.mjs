@@ -336,7 +336,7 @@ test("empty manual versionCode runs the Android suite and skips staging promotio
   const child = workflowJob(workflow, "child-android");
   const promote = workflowJob(workflow, "promote-staging");
   assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
-  assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != ''$/m);
+  assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != '' && needs\.publish-hold\.outputs\.active == 'false'$/m);
 });
 
 test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
@@ -346,8 +346,9 @@ test("rolling publication is a main push job and stable promotion is a main disp
   const publish = workflowJob(workflow, "publish-staging");
   const promote = workflowJob(workflow, "promote-staging");
   assert.match(workflow, /^permissions:\s*\n  contents: read/m);
-  assert.match(publish, /needs: child-android/);
-  assert.match(publish, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'push'/);
+  assert.match(publish, /^    needs: \[child-android, publish-hold\]$/m);
+  assert.match(publish, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'push' && needs\.publish-hold\.outputs\.active == 'false'$/m);
+  assert.match(promote, /^    needs: publish-hold$/m);
   assert.match(publish, /environment: ci-test/);
   assert.match(publish, /permissions:\s*\n\s*contents: write/);
   assert.doesNotMatch(child, /contents: write|name: Publish rolling staging test update/);
@@ -369,6 +370,49 @@ test("rolling publication is a main push job and stable promotion is a main disp
   assert.match(publicationStep, /OSRA_FULL_UPDATE_STAGING_KEY: \$\{\{ vars\.OSRA_FULL_UPDATE_STAGING_KEY \}\}/);
   assert.doesNotMatch(publish, /github\.run_started_at/);
   assert.ok(publicationStep.includes("RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"));
+});
+
+test("the publish hold file stops both publication and promotion, and holds nothing once it is gone", () => {
+  // Mutants: invert the file test, drop one output line, or let a missing answer publish (`!= 'true'`).
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const hold = workflowJob(workflow, "publish-hold");
+  assert.match(hold, /^    if: github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(hold, /active: \$\{\{ steps\.hold\.outputs\.active \}\}/);
+  assert.doesNotMatch(hold, /secrets\.|environment:|contents: write/);
+  assert.equal([...workflow.matchAll(/- "\.github\/child-android-publish-hold"/g)].length, 2, "lifting the hold must run the workflow");
+  const script = hold.split("        run: |\n")[1].replace(/^          /gm, "");
+  const answer = (held) => {
+    const temp = scratch();
+    fs.mkdirSync(path.join(temp, ".github"));
+    if (held) fs.writeFileSync(path.join(temp, ".github/child-android-publish-hold"), "");
+    const file = path.join(temp, "output");
+    const result = spawnSync("bash", ["-e", "-c", script], { cwd: temp, env: { ...process.env, GITHUB_OUTPUT: file }, encoding: "utf8" });
+    assert.equal(result.status, 0, output(result));
+    return fs.readFileSync(file, "utf8");
+  };
+  assert.equal(answer(true), "active=true\n");
+  assert.equal(answer(false), "active=false\n");
+});
+
+test("the publish hold also stops a manual Google Play upload of the child app, before anything is fetched or sent", () => {
+  // Mutants: move the step below the download, drop one of its three conditions, or allow other branches.
+  const workflow = fs.readFileSync(".github/workflows/play-upload.yml", "utf8");
+  assert.match(workflow, /^    if: github\.ref == 'refs\/heads\/main'$/m);
+  before(workflow, "- name: Refuse the child app while its publish hold is on", "- name: Download the bundle", "the hold is checked too late");
+  const step = workflow.split("- name: Refuse the child app while its publish hold is on")[1].split("      - name:")[0];
+  const script = step.split("        run: |\n")[1].replace(/^          /gm, "");
+  const status = (app, mode, held) => {
+    const temp = scratch();
+    fs.mkdirSync(path.join(temp, ".github"));
+    if (held) fs.writeFileSync(path.join(temp, ".github/child-android-publish-hold"), "");
+    return spawnSync("bash", ["-e", "-c", script], { cwd: temp, env: { ...process.env, APP: app, MODE: mode }, encoding: "utf8" }).status;
+  };
+  for (const mode of ["validate", "upload"]) {
+    assert.equal(status("child", mode, true), 1, mode);
+    assert.equal(status("child", mode, false), 0, mode);
+    assert.equal(status("parent", mode, true), 0, mode);
+  }
+  assert.equal(status("child", "check", true), 0);
 });
 
 test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {

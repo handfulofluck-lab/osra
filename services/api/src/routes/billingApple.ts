@@ -41,7 +41,7 @@ function clientFromEnv(): AppStoreClient | null {
   return createAppStoreClient({ bundleId, appAppleId, allowSandbox: process.env.APPLE_IAP_ALLOW_SANDBOX === "true" });
 }
 
-/** Remember the refund and end the plan if it is the refunded period that is running. */
+/** Remember the refund, and end the plan unless an earlier period than the running one was refunded. */
 function refund(purchase: AppStorePurchase, at: string): Promise<string | null> {
   return refundEntitlement({
     source: "app_store",
@@ -50,6 +50,7 @@ function refund(purchase: AppStorePurchase, at: string): Promise<string | null> 
     autoRenews: false,
     storeRef: purchase.storeRef,
     periodRef: purchase.periodRef,
+    periodStart: purchase.periodStart,
     effectiveAt: at,
     cause: "app_store_refund",
   });
@@ -144,7 +145,6 @@ export async function appleBillingRoutes(app: FastifyInstance, opts: AppleBillin
 
     try {
       const at = effectiveAt(purchase.signedAt);
-      if (type === "REFUND_REVERSED") await reverseRefund("app_store", purchase.periodRef);
       if (purchase.state === "refunded") {
         const refunded = await refund(purchase, at);
         log("billing.apple.refunded", { messageId, bound: refunded !== null });
@@ -154,12 +154,14 @@ export async function appleBillingRoutes(app: FastifyInstance, opts: AppleBillin
       const familyId =
         (await findFamilyForPurchase("app_store", purchase.storeRef)) ??
         (accountId ? await findFamilyByStoreAccountId(accountId) : null);
+      const reversal = type === "REFUND_REVERSED";
       if (!familyId) {
+        if (reversal) await reverseRefund("app_store", purchase.periodRef, at);
         log("billing.apple.unknown_purchase", { messageId, type });
         return reply.code(204).send();
       }
       const cause = [type, notice.subtype].filter(Boolean).join(":").toLowerCase();
-      await applyPurchase("app_store", purchase, familyId, cause, at, log);
+      await applyPurchase("app_store", purchase, familyId, cause, at, log, reversal ? { reversesRefund: true } : {});
       return reply.code(204).send();
     } catch (err) {
       await seen.release(messageId).catch(() => undefined);

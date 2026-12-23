@@ -26,6 +26,8 @@ export interface VerifiedPurchase {
   storeRef: string;
   /** The one paid period this describes, for a store that names periods (Apple). See `EntitlementChange`. */
   periodRef?: string;
+  /** When that period began, in ISO form. Always given together with `periodRef`. */
+  periodStart?: string;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;

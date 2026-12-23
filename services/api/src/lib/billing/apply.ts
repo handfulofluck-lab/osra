@@ -23,6 +23,7 @@ export async function applyPurchase(
   cause: string,
   at: string,
   log: BillingLog,
+  options: { reversesRefund?: true } = {},
 ): Promise<EntitlementState> {
   const base = {
     familyId,
@@ -32,7 +33,8 @@ export async function applyPurchase(
     autoRenews: purchase.autoRenews,
     storeRef: purchase.storeRef,
     replacesStoreRef: purchase.linkedStoreRef,
-    ...(purchase.periodRef ? { periodRef: purchase.periodRef } : {}),
+    ...(purchase.periodRef ? { periodRef: purchase.periodRef, periodStart: purchase.periodStart } : {}),
+    ...options,
     effectiveAt: at,
     cause,
   };

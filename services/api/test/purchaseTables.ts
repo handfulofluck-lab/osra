@@ -32,8 +32,10 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
     return { count: hit.length };
   });
   prismaMock.refundedPurchase.findUnique.mockImplementation(async ({ where }: Row) => byKey(t.refunded, where));
-  prismaMock.refundedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
-    if (!byKey(t.refunded, where)) t.refunded.push(create);
+  prismaMock.refundedPurchase.upsert.mockImplementation(async ({ where, create, update }: Row) => {
+    const known = byKey(t.refunded, where);
+    if (known) return Object.assign(known, update);
+    t.refunded.push({ ...create });
     return create;
   });
   const replacedRow = (where: Row) => t.replaced.find((r) =>
@@ -47,9 +49,5 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
   });
   prismaMock.family.findUnique.mockImplementation(async ({ where }: Row) =>
     where.id === "fam-1" || where.storeAccountId === accountId ? { id: "fam-1", storeAccountId: accountId, timezone: "UTC" } : null);
-  prismaMock.refundedPurchase.deleteMany.mockImplementation(async ({ where }: Row) => {
-    t.refunded = t.refunded.filter((r) => r.source !== where.source || r.storeRefHash !== where.storeRefHash);
-    return { count: 0 };
-  });
   return t;
 }
