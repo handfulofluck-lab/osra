@@ -180,7 +180,7 @@ const OPTIONAL = {
   SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 10 (#2027)'),
   SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 120 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 120 to 600 seconds (#2027)'),
   SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1440 ? null : 'SOS reminder max window: a whole number 5 to 1440 minutes (#2027)'),
-  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 123 ? null : 'SOS reminder max attempts: a whole number 1 to 123 (#2027)'),
+  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 122 ? null : 'SOS reminder max attempts: a whole number 1 to 122 (#2027)'),
   SMS_ALLOWED_COUNTRIES: (v) => (/^[A-Z]{2}(,[A-Z]{2})*$/.test(v.replace(/\s+/g, '').toUpperCase()) ? null : 'comma-separated ISO-2 country codes (#1305 item 13 / ADR-0052)'),
   SMS_2FA_PARENT_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'per-parent daily SMS 2FA cap: a whole number 1 to 30 (#1305 item 13)'),
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),

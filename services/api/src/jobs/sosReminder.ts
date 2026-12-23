@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -22,18 +22,22 @@ import {
  * then every 15 minutes until 24 hours; each parent gets at most 3 emails over 30 minutes and 2 texts 5
  * minutes apart. All of it stops as soon as one parent dismisses the SOS.
  *
- * Multi-replica safety & outage behavior:
- * - Atomic Redis NX claim `jobs:sos-reminder:<alertId>:<nextSeq>` guarantees at most one push per
- *   reminder step across Fargate replicas. When Redis is unavailable, `redis.set(... "NX")` rejects
- *   and is caught to `null`, so reminders **fail closed** (no sweep push is sent while Redis is down,
- *   preventing multi-replica push storms; the initial SOS push and email already ran on alert creation).
- *   The later emails and texts need a claim as well, so they also wait for Redis. The first alert, email and
- *   text do not.
- * - Conditional DB update `updateMany({ where: { id, acknowledged: false } })` plus a pre-push ack
- *   re-check prevents dispatching after a prior dismissal. If a dismissal still races an already
- *   in-flight `sos_reminder` frame, Parent clients enforce the terminal dismissal rule
- *   (`applySosRealtimeEvent` in `lib/sosDelivery.ts`): once `alertId` is dismissed, a delayed
- *   reminder for the same `alertId` never reopens the pop-up.
+ * Due times count from the SOS itself: 2:00 to 60:00, then 75:00 to 23:45 h. A sweep only picks up what is
+ * due, so it never moves the next one. After an outage one app alert covers all the times that were missed.
+ * Nothing starts later than 24 hours after the SOS.
+ *
+ * Every repeat, on every channel, starts with a fresh read:
+ * - Dismissed, held or gone: nothing more is sent for this SOS.
+ * - Read failed: nothing is sent and the attempt is not used up. Each sweep tries again, for at most 10 minutes
+ *   after the due time. Then the attempt is dropped and `sos_repeat_missed` alarms the team.
+ * - Open: the attempt is claimed in Redis (NX, one server only) right before it is sent, so it never goes out
+ *   twice. For the app alert the conditional write that follows is the last check.
+ * A call already on its way to a provider when a parent dismisses the SOS cannot be called back. The Parent app
+ * then keeps the SOS closed (`applySosRealtimeEvent` in `lib/sosDelivery.ts`).
+ *
+ * While Redis is down no repeat is sent, because none can be claimed. The first alert, email and text do not
+ * depend on any of this: they go out when the SOS is raised.
+ *
  * - `sos_reminder` publishes only minimal typed identifiers `{ alertId, childId, seq, sosDeliveryId }`
  *   (never the full alert row or coordinates) and is gated by `EVENT_PERMISSION.sos_reminder = "alerts"`
  *   in `realtime/gateway.ts` (osra-security#99).
@@ -56,10 +60,11 @@ const OLD_PLAN_MAX_ATTEMPTS = 12;
 const DEFAULT_MAX_WINDOW_MINUTES = 24 * 60;
 const MIN_MAX_WINDOW_MINUTES = 5;
 const MAX_MAX_WINDOW_MINUTES = 24 * 60;
-/** The first alert, 30 repeats in the first hour and 92 in the next 23 hours. */
-const DEFAULT_MAX_ATTEMPTS = 123;
+/** The first alert, 30 repeats in the first hour and 91 until 23:45 h. */
+const DEFAULT_MAX_ATTEMPTS = 122;
 const MIN_MAX_ATTEMPTS = 1;
-const MAX_MAX_ATTEMPTS = 123;
+const MAX_MAX_ATTEMPTS = 122;
+const WRITE_TRIES = 3;
 
 /** When each later email or text is due, counted from the SOS. */
 export const SOS_FOLLOW_UPS: ReadonlyArray<SosFollowUp & { afterMs: number }> = [
@@ -67,8 +72,11 @@ export const SOS_FOLLOW_UPS: ReadonlyArray<SosFollowUp & { afterMs: number }> = 
   { channel: "email", attempt: 2, afterMs: 15 * 60_000 },
   { channel: "email", attempt: 3, afterMs: 30 * 60_000 },
 ];
-/** A server that was down sends a follow-up up to 10 minutes late, and after that not at all. */
-const FOLLOW_UP_GRACE_MS = 10 * 60_000;
+/** How long after its due time a repeat may still be tried. */
+const RETRY_MS = 10 * 60_000;
+
+/** A CloudWatch alarm matches on this name (`infra/terraform/env/sos_repeat_alarms.tf`). */
+export const SOS_REPEAT_MISSED_EVENT = "sos_repeat_missed";
 
 export function sosReminderIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number(env.SOS_REMINDER_INTERVAL_SECONDS);
@@ -105,16 +113,42 @@ export interface SosReminderSweepRun {
   followUps: Array<SosFollowUp & { alertId: string }>;
 }
 
+/** The newest app alert that is due at this age, in ms after the SOS; 0 when none is due yet. */
+function latestDueMs(ageMs: number, fastIntervalMs: number): number {
+  const slowIntervalMs = Math.max(SLOW_INTERVAL_MS, fastIntervalMs);
+  if (ageMs >= FAST_PHASE_MS + slowIntervalMs) {
+    return FAST_PHASE_MS + Math.floor((ageMs - FAST_PHASE_MS) / slowIntervalMs) * slowIntervalMs;
+  }
+  return Math.floor(Math.min(ageMs, FAST_PHASE_MS) / fastIntervalMs) * fastIntervalMs;
+}
+
+type FreshSos = { state: "open"; row: Alert } | { state: "closed" } | { state: "unknown" };
+
+/** The SOS as it is now. "unknown" means that the read failed, and then nothing may be sent. */
+async function readSos(id: string): Promise<FreshSos> {
+  try {
+    const row = await prisma.alert.findUnique({ where: { id } });
+    return row && !row.acknowledged && !row.heldDuringSetup ? { state: "open", row } : { state: "closed" };
+  } catch {
+    return { state: "unknown" };
+  }
+}
+
+function reportMissed(channel: "app" | "email" | "sms", dueMs: number): void {
+  console.error(JSON.stringify({ event: SOS_REPEAT_MISSED_EVENT, channel, dueMinute: Math.round(dueMs / 60_000) }));
+}
+
 export async function runSosReminderSweep(
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<SosReminderSweepRun> {
-  const nowMs = now.getTime();
+  const startedAt = Date.now();
+  /** Moves on during a long sweep, so that nothing starts after the last minute. */
+  const clockMs = () => now.getTime() + (Date.now() - startedAt);
   const nowIso = now.toISOString();
   const fastIntervalMs = sosReminderIntervalMs(env);
   const maxWindowMs = sosReminderMaxWindowMs(env);
   const maxAttempts = sosReminderMaxAttempts(env);
-  const lookback = new Date(nowMs - maxWindowMs);
   const claimTtlSeconds = Math.ceil(maxWindowMs / 1000);
 
   const candidates = await prisma.alert.findMany({
@@ -122,7 +156,7 @@ export async function runSosReminderSweep(
       category: "sos",
       acknowledged: false,
       heldDuringSetup: false,
-      createdAt: { gte: lookback },
+      createdAt: { gte: new Date(now.getTime() - maxWindowMs) },
     },
     include: {
       child: { select: { familyId: true, displayName: true } },
@@ -136,87 +170,128 @@ export async function runSosReminderSweep(
   const redis = getRedis();
   const pushed: SosReminderPushedItem[] = [];
   const followUps: SosReminderSweepRun["followUps"] = [];
+  const claim = async (key: string) =>
+    (await redis.set(key, nowIso, "EX", claimTtlSeconds, "NX").catch(() => null)) === "OK";
+  const release = (key: string) => Promise.resolve(redis.del(key)).catch(() => 0);
 
-  for (const row of candidates) {
-    if (row.acknowledged || row.heldDuringSetup) continue;
-    const childInfo = (row as { child?: { familyId?: string; displayName?: string | null } | null }).child;
-    const familyId = childInfo?.familyId;
-    if (!familyId || !row.childId) continue;
+  /** The due time of the app alert this SOS still has to get now, or null. */
+  const pendingDueMs = (row: Pick<Alert, "createdAt" | "metadata">): number | null => {
+    const createdMs = new Date(row.createdAt).getTime();
+    const ageMs = clockMs() - createdMs;
+    const dueMs = latestDueMs(ageMs, fastIntervalMs);
+    if (!(dueMs > 0) || dueMs >= maxWindowMs || ageMs > maxWindowMs) return null;
+    const meta = readSosDeliveryMetadata(row.metadata);
+    const seq = meta?.seq ?? 1;
+    if (seq >= maxAttempts) return null;
+    if (!hasLongSosPlan(row.metadata) && (ageMs > OLD_PLAN_WINDOW_MS || seq >= OLD_PLAN_MAX_ATTEMPTS)) return null;
+    const lastMs = Date.parse(meta?.lastRemindedAt ?? "");
+    return Number.isFinite(lastMs) && lastMs - createdMs >= dueMs ? null : dueMs;
+  };
 
-    const currentMeta = readSosDeliveryMetadata(row.metadata);
-    const currentSeq = currentMeta?.seq ?? 1;
-    if (currentSeq >= maxAttempts) continue;
-    const ageMs = nowMs - new Date(row.createdAt).getTime();
-    if (!hasLongSosPlan(row.metadata) && (ageMs > OLD_PLAN_WINDOW_MS || currentSeq >= OLD_PLAN_MAX_ATTEMPTS)) continue;
+  for (const candidate of candidates) {
+    const child = candidate.child;
+    const dueMs = pendingDueMs(candidate);
+    if (!child?.familyId || !candidate.childId || dueMs === null) continue;
+    const claimKey = `jobs:sos-reminder:${candidate.id}:${dueMs}`;
+    // Holds the due time of the first repeat that could not be checked, until one is sent.
+    const failedKey = `jobs:sos-reminder-failed:${candidate.id}`;
+    const ageMs = clockMs() - new Date(candidate.createdAt).getTime();
 
-    const lastAnchorIso = currentMeta?.lastRemindedAt ?? (row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt ?? ""));
-    const lastAnchorMs = Date.parse(lastAnchorIso);
-    if (!Number.isFinite(lastAnchorMs)) continue;
-    const intervalMs = ageMs > FAST_PHASE_MS ? Math.max(SLOW_INTERVAL_MS, fastIntervalMs) : fastIntervalMs;
-    if (nowMs - lastAnchorMs < intervalMs) continue;
+    const failedRaw = await redis.get(failedKey).catch(() => null);
+    if (failedRaw !== null && ageMs >= Number(failedRaw) + RETRY_MS) {
+      const expired = ageMs >= dueMs + RETRY_MS;
+      if (expired) await claim(claimKey);
+      if ((await release(failedKey)) === 1) reportMissed("app", Number(failedRaw));
+      if (expired) continue;
+    }
 
-    const nextSeq = currentSeq + 1;
-    const claimKey = `jobs:sos-reminder:${row.id}:${nextSeq}`;
-    const claim = await redis.set(claimKey, nowIso, "EX", claimTtlSeconds, "NX").catch(() => null);
-    if (claim !== "OK") continue;
+    let claimed = false;
+    let sent: { row: Alert; metadata: Record<string, unknown> } | null = null;
+    let retry = true;
+    for (let attempt = 0; attempt < WRITE_TRIES && !sent; attempt += 1) {
+      const fresh = await readSos(candidate.id);
+      if (fresh.state === "unknown") break;
+      if (fresh.state === "closed" || pendingDueMs(fresh.row) !== dueMs) {
+        retry = false;
+        break;
+      }
+      if (!claimed && !(await claim(claimKey))) {
+        retry = false;
+        break;
+      }
+      claimed = true;
+      // Written only onto the metadata just read, so a repeat and a fresh position that arrive together never
+      // undo each other (#2027).
+      const base = fresh.row.metadata;
+      const metadata = nextSosReminderMetadata(base, nowIso);
+      try {
+        const { count } = await prisma.alert.updateMany({
+          where: {
+            id: candidate.id,
+            acknowledged: false,
+            heldDuringSetup: false,
+            ...(base === null ? {} : { metadata: { equals: base as Prisma.InputJsonValue } }),
+          },
+          data: { metadata: metadata as Prisma.InputJsonValue },
+        });
+        if (count > 0) sent = { row: fresh.row, metadata };
+      } catch {
+        break;
+      }
+    }
+    if (!sent) {
+      if (retry && ageMs >= dueMs + RETRY_MS) {
+        // Already too late to try again; the claim makes one server report it, once.
+        if (claimed || (await claim(claimKey))) reportMissed("app", dueMs);
+      } else if (retry) {
+        await redis.set(failedKey, String(dueMs), "EX", claimTtlSeconds, "NX").catch(() => null);
+        if (claimed) await release(claimKey);
+      }
+      continue;
+    }
 
-    const nextMetadata = nextSosReminderMetadata(row.metadata, nowIso);
-    const updated = await prisma.alert.updateMany({
-      where: { id: row.id, acknowledged: false },
-      data: { metadata: nextMetadata as Prisma.InputJsonValue },
-    });
-    if (!updated || updated.count === 0) continue;
-
-    const updatedAlert = {
-      ...row,
-      metadata: nextMetadata,
-    };
-
-    // Minimal typed payload (osra-security#99): never publish full alert rows or coordinates on
-    // `sos_reminder`; clients fetch authoritative alert details over authenticated HTTP if needed.
-    await publishFamilyEvent(familyId, {
-      type: "sos_reminder",
-      payload: {
-        alertId: row.id,
-        childId: row.childId,
-        seq: nextSeq,
-        sosDeliveryId: String(nextMetadata.sosDeliveryId),
-      },
-      ts: nowIso,
-    }).catch(() => undefined);
-
-    // Narrow the in-flight window if a parent dismissed while the realtime publish was running.
-    const latest = await Promise.resolve(
-      prisma.alert.findUnique({ where: { id: row.id }, select: { acknowledged: true } }),
-    ).catch(() => null);
-    if (latest?.acknowledged === true) continue;
-
-    await notifyParentsOfAlert(familyId, updatedAlert, childInfo?.displayName ?? undefined, {
-      bypassPrefs: true,
-    });
-
-    pushed.push({ alertId: row.id, childId: row.childId, seq: nextSeq });
+    const { row, metadata } = sent;
+    const seq = Number(metadata.sosDeliverySeq);
+    // Both start right after the write that confirmed the SOS is open; neither waits for the other.
+    await Promise.all([
+      // Minimal typed payload (osra-security#99): never publish full alert rows or coordinates on
+      // `sos_reminder`; clients fetch authoritative alert details over authenticated HTTP if needed.
+      publishFamilyEvent(child.familyId, {
+        type: "sos_reminder",
+        payload: { alertId: row.id, childId: candidate.childId, seq, sosDeliveryId: String(metadata.sosDeliveryId) },
+        ts: nowIso,
+      }).catch(() => undefined),
+      notifyParentsOfAlert(child.familyId, { ...row, metadata: metadata as Prisma.JsonObject }, child.displayName ?? undefined, {
+        bypassPrefs: true,
+      }),
+    ]);
+    if (failedRaw !== null) await release(failedKey);
+    pushed.push({ alertId: row.id, childId: candidate.childId, seq });
   }
 
   // After every push, so a slow email or text provider never holds back an app alert.
-  for (const row of candidates) {
-    if (row.acknowledged || row.heldDuringSetup || !hasLongSosPlan(row.metadata)) continue;
-    const child = (row as { child?: { familyId?: string; displayName?: string | null } | null }).child;
-    if (!child?.familyId) continue;
-    const ageMs = nowMs - new Date(row.createdAt).getTime();
+  for (const candidate of candidates) {
+    const child = candidate.child;
+    if (!child?.familyId || !hasLongSosPlan(candidate.metadata)) continue;
     for (const { channel, attempt, afterMs } of SOS_FOLLOW_UPS) {
-      if (ageMs < afterMs || ageMs >= afterMs + FOLLOW_UP_GRACE_MS) continue;
-      const claimKey = `jobs:sos-follow-up:${row.id}:${channel}:${attempt}`;
-      const claim = await redis.set(claimKey, nowIso, "EX", claimTtlSeconds, "NX").catch(() => null);
-      if (claim !== "OK") continue;
-      // Read again: the pushes above took time, and the row now holds the newest location.
-      const latest = await Promise.resolve(prisma.alert.findUnique({ where: { id: row.id } })).catch(() => null);
-      if (latest?.acknowledged === true) break;
-      await dispatchSosOutOfBandChannels(child.familyId, latest ?? row, child.displayName ?? undefined, env, {
+      const ageMs = clockMs() - new Date(candidate.createdAt).getTime();
+      if (ageMs < afterMs || ageMs > maxWindowMs) continue;
+      const claimKey = `jobs:sos-follow-up:${candidate.id}:${channel}:${attempt}`;
+      const taken = await redis.get(claimKey).catch(() => "unknown");
+      if (taken !== null) continue;
+      const fresh = await readSos(candidate.id);
+      if (fresh.state === "closed") break;
+      if (ageMs >= afterMs + RETRY_MS) {
+        // Too late to send. The claim makes one server report it, once.
+        if (await claim(claimKey)) reportMissed(channel, afterMs);
+        continue;
+      }
+      if (fresh.state === "unknown" || !(await claim(claimKey))) continue;
+      await dispatchSosOutOfBandChannels(child.familyId, fresh.row, child.displayName ?? undefined, env, {
         channel,
         attempt,
       });
-      followUps.push({ alertId: row.id, channel, attempt });
+      followUps.push({ alertId: candidate.id, channel, attempt });
     }
   }
 
