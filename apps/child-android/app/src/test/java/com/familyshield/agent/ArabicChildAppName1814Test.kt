@@ -83,10 +83,21 @@ class ArabicChildAppName1814Test {
             "pair_qr_invalid",
             "call_parent_no_number_body",
         )
+        // #442 (Arabic Bureau, 23 Dec 2026): these name the servers of the OSRA service. Only that phrase is allowed;
+        // a bare name anywhere else in the same strings still fails.
+        val serverPhrase = "خوادم تطبيق أسرة"
+        val serverKeys = setOf(
+            "disclosure_accessibility_point_apps",
+            "disclosure_accessibility_point_text",
+            "disclosure_accessibility_point_search",
+            "disclosure_location_intro",
+            "disclosure_web_filter_intro",
+        )
         val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val offenders = mutableListOf<String>()
         for (path in listOf("src/full/res/values-ar/full_update_strings.xml", "src/main/res/values-ar/strings.xml")) {
-            for ((key, value) in parseStrings(resFile(path))) {
+            for ((key, text) in parseStrings(resFile(path))) {
+                val value = if (key in serverKeys) text.replace(serverPhrase, "") else text
                 if (key !in parentOrServiceKeys && barePhrase.containsMatchIn(value)) {
                     offenders.add("$path:$key=$value")
                 }

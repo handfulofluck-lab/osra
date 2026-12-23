@@ -186,14 +186,17 @@ class DisclosureInstrumentedTest {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
             }
-            val notNow = shownNow(topic, R.string.disclosure_not_now)
+            shownNow(topic, R.string.disclosure_not_now)
             device.waitForIdle()
             val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
             val page = shot.getPixel(2, shot.height / 2)
             assertTrue("${topic.name}: the page is light", Color.luminance(page) > 0.5f)
             // The left edge holds no icon and no word.
             assertEquals("${topic.name}: status bar", Integer.toHexString(page), Integer.toHexString(shot.getPixel(2, 2)))
-            EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) { notNow.click() }
+            // Looked up again: the object from before the screenshot can be stale by now.
+            EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
+                shownNow(topic, R.string.disclosure_not_now).click()
+            }
         }
     }
 
