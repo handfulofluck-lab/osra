@@ -173,6 +173,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.cache_check) == 0 && length(aws_cloudwatch_metric_alarm.cache_down) == 0
+    error_message = "with alarms_enabled false there is no cache filter or alarm"
+  }
+
+  assert {
     condition     = length(aws_nat_gateway.main) == 1 && length(aws_route_table.private) == 1
     error_message = "staging must keep one NAT gateway and one private route table"
   }
@@ -1289,6 +1294,22 @@ run "production_settings" {
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.retention_failed[0].alarm_actions) == 1 && length(aws_cloudwatch_metric_alarm.retention_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.retention_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.retention_missing[0].comparison_operator == "LessThanThreshold"
     error_message = "a failed deletion run, and a day without a completed one, must both mail the alarm topic (#1377)"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.cache_check[0].pattern == "{ $.event = \"cache_check\" && $.down = * }" && aws_cloudwatch_log_metric_filter.cache_check[0].metric_transformation[0].value == "$.down" && aws_cloudwatch_log_metric_filter.cache_check[0].metric_transformation[0].default_value == null
+    error_message = "the cache metric is the number the API logged, and minutes without a line stay empty"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.cache_down) == 1 && length(aws_cloudwatch_metric_alarm.cache_down[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.cache_down[0].threshold == 0 && aws_cloudwatch_metric_alarm.cache_down[0].comparison_operator == "GreaterThanThreshold"
+    error_message = "production must mail the alarm topic when an API task cannot use the cache"
+  }
+  assert {
+    condition     = one([for q in aws_cloudwatch_metric_alarm.cache_down[0].metric_query : q.expression if q.return_data == true]) == "FILL(reported, 1)" && aws_cloudwatch_metric_alarm.cache_down[0].treat_missing_data == "breaching"
+    error_message = "the cache alarm must also ring when the reports stop"
+  }
+  assert {
+    condition     = one([for q in aws_cloudwatch_metric_alarm.cache_down[0].metric_query : q.metric[0].period * aws_cloudwatch_metric_alarm.cache_down[0].evaluation_periods if q.id == "reported"]) <= 180 && one([for q in aws_cloudwatch_metric_alarm.cache_down[0].metric_query : q.metric[0].stat if q.id == "reported"]) == "Maximum"
+    error_message = "the cache alarm must ring within 5 minutes (3 to measure, the rest for logs and mail), for one task out of many"
   }
 }
 

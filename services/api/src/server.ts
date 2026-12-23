@@ -28,6 +28,7 @@ import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
+import { startCacheCheck } from "./jobs/cacheCheck.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
@@ -228,3 +229,5 @@ startSosReminderScheduler();
 startOutdatedFullUpdateJob();
 // ADR-0060 (#1683): one `client_version_census` log line a day (counts per build), claimed once across tasks.
 startClientVersionCensusJob();
+// Two log lines a minute that say whether this task can use the cache; production has an alarm on them.
+startCacheCheck();
