@@ -67,6 +67,10 @@ resource "terraform_data" "production_guard" {
       error_message = "production: app_public_url, email_provider and email_from must be set (#778's container-definition checker requires them)."
     }
     precondition {
+      condition     = var.email_provider != "ses" || local.production_api_task_role_arn != null
+      error_message = "production: email_provider = \"ses\" needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }
