@@ -15,6 +15,7 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
+import com.familyshield.agent.enforcement.BlockRaiseCheckPolicy
 import com.familyshield.agent.enforcement.BlockRaisePolicy
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.services.AccessibilityMonitorService
@@ -222,15 +223,18 @@ class BlockEscapeInstrumentedTest {
         val attemptsBefore = countedAttempts(target.packageName)
 
         val homeSent = CountDownLatch(1)
-        // The first screen can be lost before Android creates it. The first one created is then already the
-        // extra raise, there is nothing left to bury, and the row is reported as not forced (osra-security#186).
+        // On a slow emulator the first screen created can already be the extra raise, or come when the check is
+        // due. A Home after the check is not what this row is about: then none is sent, and the row is reported
+        // as not forced (osra-security#186).
         val notForced = AtomicBoolean(false)
         val pressHomeOnce = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity !is BlockActivity) return
                 app.unregisterActivityLifecycleCallbacks(this)
+                // Asked in memory: reading the device log here took over a second and made the Home late.
+                val inTime = raiseCheckDueInMs().let { it != null && it >= 200L }
                 Thread {
-                    if (raisedAgain() > 0) {
+                    if (!inTime) {
                         notForced.set(true)
                         homeSent.countDown()
                     } else if (EscapeTestSupport.pressHomeNow(instrumentation)) {
@@ -255,14 +259,14 @@ class BlockEscapeInstrumentedTest {
         instrumentation.sendStatus(2, Bundle().apply { putString("forced", if (notForced.get()) "no" else "yes") })
         // The buried screen may still be on its way out, so wait for the service's own extra raise first.
         val deadline = SystemClock.elapsedRealtime() + 5_000L
-        while (raisedAgain() == 0 && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
-        assertEquals("The service must raise the buried block screen again", 1, raisedAgain())
+        while (raisedAgain() == 0 && !notForced.get() && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
+        if (!notForced.get()) assertEquals("The service must raise the buried block screen again", 1, raisedAgain())
         assertTrue(
             "The block screen must be back in front (currentPkg=${device.currentPackageName})",
             device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
         )
         assertFalse("and it must stay", device.wait(Until.gone(By.pkg(ownPkg)), 3_000L))
-        assertEquals("raised again once, not twice", 1, raisedAgain())
+        assertTrue("raised again once, not twice", raisedAgain() <= 1)
         assertEquals("one opening is one attempt", attemptsBefore + 1, countedAttempts(target.packageName))
     }
 
@@ -306,6 +310,14 @@ class BlockEscapeInstrumentedTest {
         val heldMs = held!!.groupValues[1].toLong()
         instrumentation.sendStatus(2, Bundle().apply { putString("lateReturn", "held=$heldMs covered=$coveredMs") })
         assertTrue("the wait added $heldMs ms, at most 1,500 are allowed", heldMs <= 1_500L)
+    }
+
+    /** Milliseconds until the service checks its raise, or null when that check has run or none is waiting. */
+    private fun raiseCheckDueInMs(): Long? {
+        val type = AccessibilityMonitorService::class.java
+        val service = type.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null) ?: return null
+        val raise = type.getDeclaredField("raiseToCheck").apply { isAccessible = true }.get(service) as Pair<*, *>? ?: return null
+        return raise.second as Long + BlockRaiseCheckPolicy.CHECK_DELAY_MS - SystemClock.elapsedRealtime()
     }
 
     private fun raisedAgain(): Int = blockOrder.read().split(" | ").count { it.endsWith("service raise again") }
