@@ -9,6 +9,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart' show planStoreName;
 import 'reauth_dialog.dart';
 
 /// What the two deletions mean, so the sentence the parent reads is the sentence that happens.
@@ -159,6 +161,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           const SizedBox(height: AppSpace.lg),
           _SectionTitle(isOwner ? l10n.deleteAccountFamilyStopsTitle : l10n.deleteAccountSelfStopsTitle),
           for (final line in isOwner ? _familyStops(l10n) : _selfStops(l10n)) _Bullet(line),
+          if (isOwner && ref.watch(planEnabledProvider)) const _StillBilledNotice(),
           const SizedBox(height: AppSpace.lg),
           TextField(
             key: const ValueKey('deleteAccountConfirm'),
@@ -200,6 +203,51 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           ),
         ],
       )),
+    );
+  }
+}
+
+/// Deleting the family does not stop the store from charging, and only the parent can cancel there. The notice never
+/// blocks the deletion: if the plan cannot be read it says so and offers to try again.
+class _StillBilledNotice extends ConsumerWidget {
+  const _StillBilledNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final state = ref.watch(familyPlanProvider);
+    final plan = state.valueOrNull;
+    if (plan == null && !state.hasError) return const SizedBox.shrink();
+    if (plan != null && !plan.stillBilled) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.lg),
+      child: Card(
+        key: const ValueKey('deleteAccountStillBilled'),
+        margin: EdgeInsets.zero,
+        color: context.tokens.surfaceVariant,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.warning_amber_rounded, color: context.tokens.danger),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  plan == null ? l10n.planLoadFailed : l10n.deleteAccountStillBilled(planStoreName(l10n, plan.manageOn!)),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              if (plan == null)
+                TextButton(
+                  key: const ValueKey('deleteAccountPlanRetry'),
+                  onPressed: () => ref.invalidate(familyPlanProvider),
+                  child: Text(l10n.retry),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

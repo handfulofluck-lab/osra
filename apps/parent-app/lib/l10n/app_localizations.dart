@@ -10843,6 +10843,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn’t load your plan.'**
   String get planLoadFailed;
+
+  /// On the delete account screen, before the final confirmation. Shown to the family owner while a store bills the family.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.'**
+  String deleteAccountStillBilled(String store);
 }
 
 class _AppLocalizationsDelegate

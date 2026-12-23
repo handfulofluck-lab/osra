@@ -3992,5 +3992,6 @@
   "planConfirming": "Votre paiement a été accepté et nous le confirmons encore. Ne payez pas une deuxième fois.",
   "planCheckAgain": "Vérifier à nouveau",
   "planOtherFamily": "Cet achat est lié à un autre compte famille.",
-  "planLoadFailed": "Impossible de charger votre forfait."
+  "planLoadFailed": "Impossible de charger votre forfait.",
+  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon vous continuerez à être débité."
 }

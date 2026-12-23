@@ -6867,4 +6867,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'Pelan anda tidak dapat dimuatkan.';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di $store, atau anda akan terus dicaj.';
+  }
 }
