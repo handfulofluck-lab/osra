@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -19,6 +20,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.recovery.LockRecovery
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.services.LocationService
@@ -34,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Dispatches parent commands delivered over FCM: lock, unlock, ring, sos_clear,
@@ -53,6 +56,13 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+
+    private class WaitingLock {
+        var job: Job? = null
+        val ids = linkedSetOf<String>()
+    }
+
+    private val waitingLock = WaitingLock()
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -130,7 +140,7 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String?,
     ): CommandOutcome =
         when (type) {
-            "lock" -> lock()
+            "lock" -> lock(commandId?.takeIf { it.isNotBlank() })
             "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // #1445 (Claude 7370842551): legacy `resume` clears any leftover manual overlay ONLY
             // and never lifts an active scheduled bedtime lock; only an explicit parent `unlock`
@@ -455,23 +465,49 @@ class CommandDispatcher @Inject constructor(
         }
     }
 
-    private fun lock(): CommandOutcome {
+    /**
+     * A lock is stored at once. While SOS, the emergency dialer or a call is open it is not shown, `lockNow()` is not
+     * called and nothing is acked, so the parent sees it as delivered and not as done. The ack follows when it is applied.
+     */
+    private fun lock(commandId: String? = null): CommandOutcome {
+        if (commandId != null && com.familyshield.agent.enforcement.LockState.isWithdrawn(context, commandId)) {
+            return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCK_WITHDRAWN)
+        }
+        synchronized(waitingLock) {
+            // The server offers an unacked command again; the lock that waits is still the same one.
+            if (waitingLock.job?.isActive != true) {
+                com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
+                reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
+            }
+        }
+        return raiseLock(waited = false)?.also { settleWaitingLock(it) } ?: waitWithLock(commandId)
+    }
+
+    /** Shows Lock, or returns null when it has to wait. Looks and starts on the main thread, where SOS opens. */
+    private fun raiseLock(waited: Boolean): CommandOutcome? {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
-        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
-        val adminLocked = deviceAdmin.lockNow()
+        val adminLocked = onMain {
+            if (LockRecovery.holdsCommand(context) || !com.familyshield.agent.enforcement.LockState.isActive(context)) {
+                return@onMain null
+            }
+            val locked = deviceAdmin.lockNow()
+            // Best effort in the refused case too: if the policy is wrong about the OS, the attempt costs
+            // nothing and the persisted LockState still applies when a grant returns.
+            // A closed SOS brings Lock back by itself, so a lock that waited may find it up already.
+            if (!waited || !LockActivity.isShowing) {
+                context.startActivity(
+                    Intent(context, LockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
+                )
+            }
+            locked
+        } ?: return null
         val outcome = EnforceabilityPolicy.lockOutcome(
             canOverlay = Settings.canDrawOverlays(context),
             accessibilityRunning = AccessibilityMonitorService.isRunning,
             adminLocked = adminLocked,
-        )
-        // Best effort in the refused case too: if the policy is wrong about the OS, the attempt costs
-        // nothing and the persisted LockState still applies when a grant returns.
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
         // Issue #1183 after-test follow-up (gated behind LockForceCloseFlags.enabled, Lock only):
         // best-effort background process cleanup + honest ack detail after LockActivity takes foreground.
@@ -482,6 +518,49 @@ class CommandDispatcher @Inject constructor(
         )
         return com.familyshield.agent.enforcement.LockForceClosePolicy.mergeAckDetail(outcome, closeDetail)
     }
+
+    private fun waitWithLock(commandId: String?): CommandOutcome {
+        Log.i(TAG, "lock waits: SOS, the emergency dialer or a call is open")
+        synchronized(waitingLock) {
+            commandId?.let(waitingLock.ids::add)
+            if (waitingLock.job?.isActive != true) {
+                waitingLock.job = scope.launch {
+                    var outcome: CommandOutcome? = null
+                    while (outcome == null) {
+                        delay(WAITING_LOCK_CHECK_MS)
+                        if (!com.familyshield.agent.enforcement.LockState.isActive(context)) return@launch
+                        if (consent.isPaused()) continue
+                        outcome = CommandAckPolicy.outcomeOf(
+                            { raiseLock(waited = true) ?: CommandOutcome.Deferred },
+                            onFailure = { Log.w(TAG, "waiting lock failed", it) },
+                        ).takeUnless { it == CommandOutcome.Deferred }
+                    }
+                    settleWaitingLock(outcome)
+                }
+            }
+        }
+        return CommandOutcome.Deferred
+    }
+
+    /** Ends the wait and gives every command that waited the same answer. */
+    private fun settleWaitingLock(outcome: CommandOutcome): Set<String> {
+        val ids = synchronized(waitingLock) {
+            waitingLock.job?.cancel()
+            waitingLock.job = null
+            waitingLock.ids.toSet().also { waitingLock.ids.clear() }
+        }
+        ids.forEach { reportOutcome(it, outcome) }
+        return ids
+    }
+
+    /** An unlock ends a lock that still waits. It is answered as not applied, now and if the server offers it again. */
+    private fun withdrawWaitingLock() {
+        val ids = settleWaitingLock(CommandOutcome.Refused(CommandAckPolicy.REASON_LOCK_WITHDRAWN))
+        com.familyshield.agent.enforcement.LockState.withdraw(context, ids)
+    }
+
+    private fun <T> onMain(block: () -> T): T =
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else runBlocking(Dispatchers.Main) { block() }
 
     /**
      * Dismisses the overlay via [LockActivity] and cancels any pending wind-down. `resume` shares
@@ -518,6 +597,7 @@ class CommandDispatcher @Inject constructor(
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
         com.familyshield.agent.enforcement.LockState.clear(context)
+        withdrawWaitingLock()
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
         val showing = LockActivity.isShowing
         if (showing) {
@@ -738,6 +818,9 @@ class CommandDispatcher @Inject constructor(
         private const val TAG = "CommandDispatcher"
         internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
+
+        /** How soon a waiting lock looks whether SOS or the call has ended. */
+        private const val WAITING_LOCK_CHECK_MS = 2_000L
 
         /** The ADR-0031 notice's notification; [ResetCodeActivity] cancels it when the notice ends. */
         internal const val RESET_CODE_NOTIFICATION_ID = 43

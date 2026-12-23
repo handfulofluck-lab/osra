@@ -154,6 +154,52 @@ class LockRecoveryInstrumentedTest {
         assertTrue(inFront("lock"), lockComesBack())
     }
 
+    /** A parent's Lock during SOS waits, is not reported as done, and is applied and reported once SOS is closed. */
+    @Test
+    fun aLockCommandWaitsForSos() {
+        openSosWithoutLock()
+        receive("lock", "lock-1")
+
+        assertFalse(inFront("lock over SOS"), lockComesBack())
+        assertEquals("not reported while it waits", emptyList<String>(), acksOf("lock-1"))
+        assertTrue("the lock is stored", LockState.isActive(app))
+
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) { tap(R.string.sos_close) }
+        assertTrue("reported once Lock is up", eventually { acksOf("lock-1").size == 1 })
+        assertTrue(acksOf("lock-1").single(), acksOf("lock-1").single().contains("\"status\":\"ok\""))
+        assertTrue(inFront("lock after SOS"), lockComesBack())
+    }
+
+    /** An unlock during SOS ends the waiting lock, also when the server offers the lock again. */
+    @Test
+    fun anUnlockEndsALockThatWaits() {
+        openSosWithoutLock()
+        receive("lock", "lock-2")
+        receive("unlock", "unlock-2")
+        assertTrue("the lock is answered", eventually { acksOf("lock-2").isNotEmpty() })
+        assertTrue(acksOf("lock-2").first(), acksOf("lock-2").first().contains("lock_withdrawn"))
+
+        receive("lock", "lock-2")
+        tap(R.string.sos_close)
+        assertFalse(inFront("lock after the unlock"), lockComesBack())
+        assertFalse(LockState.isActive(app))
+    }
+
+    private fun openSosWithoutLock() {
+        EscapeTestSupport.clearLockAndDismiss(app)
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun receive(type: String, id: String) {
+        server.commands.add("""{"id":"$id","type":"$type","payload":{},"ts":"2026-01-01T00:00:00.000Z"}""")
+        runBlocking { entry.commandPoller().pollOnce() }
+        assertTrue("$type is fetched", eventually { server.commands.isEmpty() })
+    }
+
+    private fun acksOf(id: String): List<String> = server.acks.filter { it.contains("/commands/$id/ack") }
+
     private fun dialerStaysInFront() {
         tap(R.string.lock_emergency_call)
         val opened = device.wait(Until.gone(By.pkg(app.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)

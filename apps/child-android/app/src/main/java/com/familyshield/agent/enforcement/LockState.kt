@@ -18,6 +18,7 @@ object LockState {
     private const val PREFS = "osra_lock_state"
     private const val KEY_MODE = "mode"
     private const val KEY_SINCE = "since_ms"
+    private const val KEY_WITHDRAWN = "withdrawn_lock_ids"
 
     fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis()) {
         prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs).apply()
@@ -51,6 +52,14 @@ object LockState {
     }
 
     fun isActive(context: Context): Boolean = LockEnforcementPolicy.isLockingMode(mode(context))
+
+    /** Lock commands an unlock overtook while they waited. The server may offer them again; they must not lock then. */
+    fun withdraw(context: Context, commandIds: Set<String>) {
+        if (commandIds.isNotEmpty()) prefs(context).edit().putStringSet(KEY_WITHDRAWN, commandIds.toSet()).apply()
+    }
+
+    fun isWithdrawn(context: Context, commandId: String): Boolean =
+        prefs(context).getStringSet(KEY_WITHDRAWN, null)?.contains(commandId) == true
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
