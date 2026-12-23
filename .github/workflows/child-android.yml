@@ -423,7 +423,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash ../../scripts/run-e06-swipe-emulator.sh
+          script: ../../scripts/run-e06-swipe-emulator.sh
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:
