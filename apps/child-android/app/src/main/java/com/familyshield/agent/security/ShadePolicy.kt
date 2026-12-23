@@ -65,10 +65,9 @@ object ShadePolicy {
     const val SHADE_SLOW_FOLLOWUP_MS = 2_500L
 
     /** #741 AL01 / osra-security#161: bounded post-Home Lock raise + recheck schedule. */
-    const val SHADE_POST_HOME_RAISE_DELAY_MS = 100L
-    const val SHADE_POST_HOME_RECHECK_1_MS = 260L
-    const val SHADE_POST_HOME_RECHECK_2_MS = 440L
-    const val SHADE_POST_HOME_RECHECK_3_MS = 620L
+    const val SHADE_POST_HOME_RAISE_DELAY_MS = 120L
+    const val SHADE_POST_HOME_RECHECK_1_MS = 350L
+    const val SHADE_POST_HOME_RECHECK_2_MS = 600L
 
     /**
      * After the fixed pulses, dismiss again only while the shade still holds focus, Lock is on, no call

@@ -156,7 +156,7 @@ For Android Child CI test reporting (`handfulofluck-lab/osra-security#161`), `.g
 runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping the emulator instrumentation suite with
 `python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
 followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
-(`forced20_on`, `forced20_off`, `swipes100`, `vetoes5`).
+(`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
 The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
 identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
 error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline

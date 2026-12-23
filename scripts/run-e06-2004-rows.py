@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-VALID_MODES = ("", "forced20_on", "forced20_off", "swipes100", "vetoes5")
+VALID_MODES = ("", "forced20_on", "forced20_off", "launcher_tap20", "swipes100", "vetoes5")
 
 
 def main() -> int:
@@ -58,6 +58,16 @@ def main() -> int:
             "-Posra.shadeHomeFallback=false",
             "-Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.LockEscapeInstrumentedTest#al01_e06_forcedRefusedShadeRecoversWithinLimit",
             "-Pandroid.testInstrumentationRunnerArguments.e06ForcedRounds=5",
+            "--console=plain",
+        ]
+    elif mode == "launcher_tap20":
+        env["OSRA_SHADE_HOME_FALLBACK"] = "true"
+        cmd = [
+            "./gradlew",
+            ":app:connectedPlayDebugAndroidTest",
+            "-Posra.shadeHomeFallback=true",
+            "-Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.LockEscapeInstrumentedTest#al01_e06_launcherTapDuringFallbackDoesNotOpenApp",
+            "-Pandroid.testInstrumentationRunnerArguments.e06LauncherTapRounds=20",
             "--console=plain",
         ]
     elif mode == "swipes100":
