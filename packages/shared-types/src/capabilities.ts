@@ -44,6 +44,8 @@ export const GRANT_KEYS = [
   "family_controls",
   "background_refresh",
   "install_updates",
+  // Android child: OSRA's own notices can be shown. Not `notification_listener`, which reads other apps' notifications.
+  "notifications",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
