@@ -210,7 +210,7 @@ def test_one_failed_call_degrades_the_route_and_recovers_once(production, caplog
     production.stub.broken = {"v11"}
     for _ in range(2):
         reply = ask(client, text)
-        assert (reply.status_code, reply.json()) == (503, {"detail": "model_unavailable", "reason": "inference_error"})
+        assert (reply.status_code, reply.json()) == (503, {"detail": "model_unavailable", "reason": "inference_error", "route": "en"})
     # One failure drains nothing: both answers stay 200 and the route says what happened.
     assert client.get("/health").status_code == client.get("/health/ready").status_code == 200
     assert client.get("/health/ready").json()["routes"] == {"en": "inference_error", "fr": "ok"}
@@ -261,7 +261,8 @@ def test_timeout_is_reported_before_the_api_gives_up(production, monkeypatch):
 
 def test_unserved_and_undetermined_languages_are_told_apart(production):
     scorer, client = production()
-    assert ask(client, "متى يبدأ الدرس").json()["reason"] == "route_not_served"
+    unserved = ask(client, "متى يبدأ الدرس").json()
+    assert (unserved["reason"], unserved["route"]) == ("route_not_served", "ar")
     assert ask(client, "12345").json()["reason"] == "language_not_determined"
     assert scorer.degraded_routes() == []
 

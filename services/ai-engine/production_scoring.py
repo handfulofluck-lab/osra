@@ -310,15 +310,8 @@ class ProductionScorer:
             "path": "own",
         }
 
-    def route_for(self, text: str) -> str | None:
-        """The route a failure counts against. Undetermined Latin text is served by `en`."""
-        if self.release is None:
-            return None
-        route = detect_language(text) or "en"
-        return route if route in self.release.config.model_by_lang else None
-
-    def failed(self, route: str | None, reason: str) -> None:
-        if route is None:
+    def failed(self, route: str, reason: str) -> None:
+        if self.release is None or route not in self.release.config.model_by_lang:
             return
         with self._lock:
             self._degraded[route] = reason
@@ -399,8 +392,9 @@ class ProductionAnalyzeResponse(BaseModel):
     path: Literal["own"]
 
 
-def _unavailable(reason: str) -> JSONResponse:
-    return JSONResponse(status_code=503, content={"detail": "model_unavailable", "reason": reason})
+def _unavailable(reason: str, route: str | None = None) -> JSONResponse:
+    # The API clears a degraded language only on a success for that language (D4), so it needs the route.
+    return JSONResponse(status_code=503, content={"detail": "model_unavailable", "reason": reason, "route": route})
 
 
 @router.post("/analyze", response_model=ProductionAnalyzeResponse)
@@ -422,7 +416,7 @@ async def analyze(request: Request):
         return _unavailable("not_ready")
 
     started = monotonic()
-    route = scorer.route_for(text)
+    route = detect_language(text) or "en"  # undetermined Latin text is served by `en`
     try:
         result = await asyncio.wait_for(asyncio.to_thread(scorer.score, text), INFERENCE_TIMEOUT_SECONDS)
     except UncertainLanguageError:
@@ -435,7 +429,7 @@ async def analyze(request: Request):
             scorer.failed(route, reason)
         logger.warning("production AI unavailable route=%s reason=%s latency_ms=%d", route, reason,
                        (monotonic() - started) * 1000)
-        return _unavailable(reason)
+        return _unavailable(reason, route)
     scorer.succeeded(result["language"])
     return result
 
