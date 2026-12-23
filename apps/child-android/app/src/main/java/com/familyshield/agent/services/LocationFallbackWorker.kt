@@ -71,6 +71,7 @@ class LocationFallbackWorker(
         if (deps.consentState().isPaused()) return Outcome.PAUSED
         val settings = deps.agentSettings()
         if (!settings.isPairedSync()) return Outcome.UNPAIRED
+        if (settings.childNoticeWaiting()) return Outcome.PAUSED // #1374
         if (!LocationCadencePolicy.isDue(settings.lastLocationFixMs(), System.currentTimeMillis())) {
             return Outcome.NOT_DUE
         }

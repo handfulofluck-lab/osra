@@ -66,7 +66,9 @@ class ChildNoticeTest {
     fun `Child home reopens it at any time and a new pairing shows it again`() {
         val pairing = locate("$main/setup/PairingActivity.kt").readText()
         assertTrue(pairing.contains("onOpenChildNotice = ::openChildNotice"))
-        assertTrue(pairing.contains("                offerChildNotice()\n"))
+        // Offered before Child home is drawn, so it is the last step of a new pairing.
+        val status = pairing.substringAfter("private fun showStatus()")
+        assertTrue(status.substringBefore("ChildHomeScreen(").contains("            offerChildNotice()\n"))
         assertTrue(locate("$main/ui/home/ChildHomeScreen.kt").readText().contains("onClick = onOpenChildNotice"))
         val settings = locate("$main/data/AgentSettings.kt").readText()
         assertTrue(settings.substringAfter("suspend fun clearPairing()").contains("ChildNoticeStore.clear(context)"))

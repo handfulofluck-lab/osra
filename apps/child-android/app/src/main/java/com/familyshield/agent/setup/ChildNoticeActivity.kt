@@ -44,6 +44,7 @@ class ChildNoticeActivity : ComponentActivity() {
             val last = page == pages.lastIndex
             LaunchedEffect(page) {
                 ChildNoticeStore.recordDisplayed(this@ChildNoticeActivity, teenPage = teen && last)
+                ChildNoticeReminder.cancel(this@ChildNoticeActivity)
             }
             BackHandler(enabled = page > 0) { page -= 1 }
             OsraTheme.OsraTheme(darkTheme = darkTheme) {

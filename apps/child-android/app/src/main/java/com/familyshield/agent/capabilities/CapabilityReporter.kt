@@ -94,6 +94,7 @@ class CapabilityReporter @Inject constructor(
                 packStored = blocklist.packStored(),
                 blockedCategories = rules.cachedRules()?.webFilter?.blockedCategories ?: emptyList(),
             ),
+            childNoticeWaiting = com.familyshield.agent.setup.ChildNoticeStore.isWaiting(context),
             miuiPopupState = if (com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled) {
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.wireGrantState(context)
             } else {

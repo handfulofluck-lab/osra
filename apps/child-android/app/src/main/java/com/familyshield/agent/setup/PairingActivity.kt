@@ -938,7 +938,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     /**
-     * #1374: shows the notice over Child home until this version has been displayed. Once per process: a child who
+     * #1374: shows the notice before Child home until this version has been displayed. Once per process: a child who
      * closes it before the last page is not sent straight back to it. Waits for the screen to be in front, so it
      * never opens over another app.
      */
@@ -2059,6 +2059,8 @@ class PairingActivity : ComponentActivity() {
         forceLegacyStatusView = false
         legacyStatusVisible = forceLegacy || !com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled
         lifecycleScope.launch {
+            // #1374: before Child home, so on a new pairing the notice is the last step of the setup.
+            offerChildNotice()
             val childId = settings.childId() ?: "-"
             val deviceId = settings.deviceId() ?: "-"
             val server = settings.baseUrl() ?: "-"
@@ -2163,7 +2165,6 @@ class PairingActivity : ComponentActivity() {
                         )
                     }
                 }
-                offerChildNotice()
                 return@launch
             }
             stopChildHomeRefresh()

@@ -181,9 +181,10 @@ class RuleRepository @Inject constructor(
     fun isInternetPaused(): Boolean = pausedInternet
 
     /** Feature #2: true unless the cached rule set explicitly disables social monitoring for [appKey] (absent key = enabled).
-     *  Issue #1036: legacy parent builds wrote `"x"` instead of `"twitter"`; honour `"x"` when `"twitter"` is absent. */
+     *  Issue #1036: legacy parent builds wrote `"x"` instead of `"twitter"`; honour `"x"` when `"twitter"` is absent.
+     *  #1374: off until the child's notice was displayed. */
     fun socialMonitoringEnabled(appKey: String): Boolean =
-        socialMonitoringEnabled(cached?.socialMonitoring, appKey)
+        !settings.childNoticeWaiting() && socialMonitoringEnabled(cached?.socialMonitoring, appKey)
 
     /** #830 gating: true only after the server flag went on and the phone synced that rule set. */
     fun siteNamesEnabled(): Boolean = cached?.siteNames == true

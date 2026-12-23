@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3577,6 +3578,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantInstallUpdates => 'Allow OSRA Kids to install its updates';
 
   @override
+  String get grantChildNotice => 'Open OSRA Kids once on your child\'s phone';
+
+  @override
   String get phoneSetupUpdateStale =>
       'This phone could not check for the latest OSRA Kids update.';
 
@@ -3801,7 +3805,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4214,7 +4221,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 

@@ -1984,6 +1984,7 @@
   "grantBattery": "Batterie : sans restriction",
   "grantUsbDebugging": "Débogage USB désactivé",
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
+  "grantChildNotice": "Ouvrir OSRA Kids une fois sur le téléphone de votre enfant",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",

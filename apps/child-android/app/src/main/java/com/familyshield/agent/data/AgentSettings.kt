@@ -638,6 +638,13 @@ class AgentSettings @Inject constructor(
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
 
+    /**
+     * #1374: true until the child's notice has been on this phone's screen. Only location updates, `locate_now` and
+     * Chat Check may ask this. Lock, app blocking, time limits and SOS, with its location, never wait for it
+     * (`ChildNoticeHoldTest` lists the callers).
+     */
+    fun childNoticeWaiting(): Boolean = com.familyshield.agent.setup.ChildNoticeStore.isWaiting(context)
+
     fun pairingGenerationSync(): String? = pairingGeneration.current()
 
     fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {

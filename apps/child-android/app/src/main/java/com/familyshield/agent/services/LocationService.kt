@@ -134,6 +134,9 @@ class LocationService : Service() {
     }
 
     @Volatile private var intervalMs = STATIONARY_INTERVAL_MS
+
+    /** #1374: updates were asked for while the child's notice had not been displayed yet. */
+    @Volatile private var updatesHeld = false
     @Volatile private var flushLoopStarted = false
     @Volatile private var commandLoopStarted = false
     @Volatile private var explicitStopRequested = false
@@ -235,6 +238,8 @@ class LocationService : Service() {
                 while (isActive) {
                     delay(FLUSH_INTERVAL_MS)
                     val interactive = isInteractive()
+                    // #1374: the notice has been displayed since, so the held updates start now.
+                    if (updatesHeld && !settings.childNoticeWaiting()) startUpdates(intervalMs)
                     // #353: a stationary batch waits until its oldest ping is 10 minutes old.
                     runCatching { if (shouldFlushNow()) flushPings() }
                     // Feature #29: live-activity heartbeat (foreground app + total minutes), only while
@@ -420,6 +425,10 @@ class LocationService : Service() {
             .setInterval(interval)
             .setFastestInterval(FASTEST_INTERVAL_MS)
         fused.removeLocationUpdates(callback)
+        // #1374: no updates before the child's notice was displayed. `locateNowOnce` does not come through here: the
+        // dispatcher refuses the parent's `locate_now` itself, and an SOS asks for its fix without waiting.
+        updatesHeld = settings.childNoticeWaiting()
+        if (updatesHeld) return
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==

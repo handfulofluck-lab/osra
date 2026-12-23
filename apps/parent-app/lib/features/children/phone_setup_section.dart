@@ -41,6 +41,7 @@ class PhoneSetupSection extends StatelessWidget {
     'family_controls',
     'background_refresh',
     'install_updates',
+    'child_notice',
   ];
 
   /// The order the ADR lists features in; anything else the phone reports is appended after them.
@@ -271,6 +272,7 @@ class PhoneSetupSection extends StatelessWidget {
         'usb_debugging' => l10n.grantUsbDebugging,
         'notification_listener' => l10n.grantNotificationListener,
         'install_updates' => l10n.grantInstallUpdates,
+        'child_notice' => l10n.grantChildNotice,
         'full_screen_intent' => l10n.grantFullScreenIntent,
         'miui_popup' => l10n.grantMiuiPopup,
         'family_controls' => l10n.grantFamilyControls,

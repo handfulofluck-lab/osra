@@ -967,6 +967,7 @@
   "grantBattery": "Pil: kısıtlamasız",
   "grantUsbDebugging": "USB hata ayıklama kapalı",
   "grantInstallUpdates": "OSRA Kids'in kendi güncellemelerini yüklemesine izin ver",
+  "grantChildNotice": "Çocuğunuzun telefonunda OSRA Kids'i bir kez açın",
   "phoneSetupUpdateStale": "Bu telefon en son OSRA Kids güncellemesini denetleyemedi.",
   "grantNotificationListener": "Bildirim erişimi",
   "grantFullScreenIntent": "Tam ekran uyarıları",

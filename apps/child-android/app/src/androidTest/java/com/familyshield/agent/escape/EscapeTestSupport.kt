@@ -358,6 +358,7 @@ internal class LocalRulesServer : Closeable {
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+    val alertBodies: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
 
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
@@ -378,6 +379,7 @@ internal class LocalRulesServer : Closeable {
                             contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                         }
                     }
+                    var posted = ""
                     if (contentLength > 0) {
                         val buf = CharArray(contentLength)
                         var read = 0
@@ -386,9 +388,11 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
+                        posted = String(buf, 0, read)
                     }
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
+                        alertBodies += posted
                     }
                     val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)

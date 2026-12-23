@@ -211,6 +211,19 @@ class CapabilitiesPolicyTest {
     }
 
     @Test
+    fun `while the notice waits the parent sees the step, and location and Chat Check are not ready`() {
+        val ready = facts(granted = GRANT_ALL, backgroundLocation = true)
+        assertTrue("child_notice" !in CapabilitiesPolicy.grants(ready))
+        assertEquals("ready", CapabilitiesPolicy.features(ready)["location"])
+        assertEquals("ready", CapabilitiesPolicy.features(ready)["notification_scan"])
+
+        val waiting = ready.copy(childNoticeWaiting = true)
+        assertEquals("missing", CapabilitiesPolicy.grants(waiting)["child_notice"])
+        val changed = CapabilitiesPolicy.features(waiting).filter { (key, state) -> CapabilitiesPolicy.features(ready)[key] != state }
+        assertEquals(mapOf("location" to "unavailable", "notification_scan" to "unavailable"), changed)
+    }
+
+    @Test
     fun `the client block is the same build the header names`() {
         val report = CapabilitiesPolicy.report("0.2", 2, "full", facts())!!
         @Suppress("UNCHECKED_CAST")

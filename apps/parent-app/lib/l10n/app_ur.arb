@@ -967,6 +967,7 @@
   "grantBattery": "بیٹری: بغیر پابندی",
   "grantUsbDebugging": "USB ڈیبگنگ بند",
   "grantInstallUpdates": "OSRA Kids کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں",
+  "grantChildNotice": "اپنے بچے کے فون پر OSRA Kids ایک بار کھولیں",
   "phoneSetupUpdateStale": "یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔",
   "grantNotificationListener": "اطلاعات تک رسائی",
   "grantFullScreenIntent": "فل اسکرین الرٹس",

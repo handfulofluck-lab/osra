@@ -48,6 +48,12 @@ object ChildNoticeStore {
         ChildNotice.isDue(it.getString(VERSION, null), it.getString(TEEN_VERSION, null), teen)
     }
 
+    /**
+     * True until the first page of the notice has been on this phone's screen. Location updates and Chat Check wait
+     * for it (`AgentSettings.childNoticeWaiting`). A later version of the notice is offered again, but stops nothing.
+     */
+    fun isWaiting(context: Context): Boolean = prefs(context).getString(VERSION, null) == null
+
     /** Keeps the first time this version was displayed; reopening it changes nothing. */
     fun recordDisplayed(context: Context, teenPage: Boolean, nowMs: Long = System.currentTimeMillis()) {
         val key = if (teenPage) TEEN_VERSION else VERSION

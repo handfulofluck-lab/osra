@@ -967,6 +967,7 @@
   "grantBattery": "Baterai: tidak dibatasi",
   "grantUsbDebugging": "Debugging USB mati",
   "grantInstallUpdates": "Izinkan OSRA Kids memasang pembaruannya",
+  "grantChildNotice": "Buka OSRA Kids sekali di ponsel anak Anda",
   "phoneSetupUpdateStale": "Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.",
   "grantNotificationListener": "Akses notifikasi",
   "grantFullScreenIntent": "Peringatan layar penuh",

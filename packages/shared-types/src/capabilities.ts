@@ -44,6 +44,8 @@ export const GRANT_KEYS = [
   "family_controls",
   "background_refresh",
   "install_updates",
+  // #1374: not an OS permission. The child's phone has not shown its notice yet, so location and Chat Check wait.
+  "child_notice",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 

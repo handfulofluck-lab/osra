@@ -1,6 +1,7 @@
 package com.familyshield.agent.escape
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,12 +15,16 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.setup.ChildNoticeActivity
+import com.familyshield.agent.setup.ChildNoticeReminder
 import com.familyshield.agent.setup.ChildNoticeStore
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -78,6 +83,7 @@ class ChildNoticeInstrumentedTest {
     fun tearDown() {
         runCatching { EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 1.0") }
         runCatching { EscapeTestSupport.runShell(instrumentation, "wm density reset") }
+        runCatching { EscapeTestSupport.runShell(instrumentation, "cmd uimode night no") }
         runCatching { setAppLocale("") }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
@@ -90,12 +96,17 @@ class ChildNoticeInstrumentedTest {
     @Test
     fun childHomeShowsTheNoticeOnceAndReopensIt() {
         ChildNoticeStore.clear(app)
+        assertTrue(entry.agentSettings().childNoticeWaiting())
+        assertFalse("Chat Check waits", entry.ruleRepository().socialMonitoringEnabled("whatsapp"))
         EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java, timeoutMs = 12_000L) {
             app.startActivity(
                 Intent(app, PairingActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
+        text(app.getString(R.string.c01_next_label))
+        assertFalse("the first page on screen is enough", entry.agentSettings().childNoticeWaiting())
+        assertTrue("Chat Check starts", entry.ruleRepository().socialMonitoringEnabled("whatsapp"))
         repeat(TEEN_PAGES - 1) { text(app.getString(R.string.c01_next_label)).click() }
         assertNotNull(
             "a teen gets the teen page",
@@ -112,6 +123,57 @@ class ChildNoticeInstrumentedTest {
             "Child home opens it again from the first page",
             device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith("OSRA is a family safety tool.")), TIMEOUT),
         )
+    }
+
+    @Test
+    fun theNotificationAfterAnUpdateOpensTheNotice() {
+        ChildNoticeStore.clear(app)
+        EscapeTestSupport.runShell(instrumentation, "pm grant $ownPkg android.permission.POST_NOTIFICATIONS")
+        val manager = app.getSystemService(NotificationManager::class.java)
+        ChildNoticeReminder.showIfWaiting(app, teen = false)
+        val posted = waitFor { manager.activeNotifications.firstOrNull { it.id == ChildNoticeReminder.NOTIFICATION_ID } }
+        assertNotNull("the notification is shown", posted)
+        EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+            posted!!.notification.contentIntent.send()
+        }
+        text(app.getString(R.string.c01_next_label))
+        assertFalse(entry.agentSettings().childNoticeWaiting())
+        assertNotNull(
+            "it goes away once the notice is open",
+            waitFor { true.takeIf { manager.activeNotifications.none { it.id == ChildNoticeReminder.NOTIFICATION_ID } } },
+        )
+        ChildNoticeReminder.showIfWaiting(app, teen = false)
+        assertTrue("and never comes back", manager.activeNotifications.none { it.id == ChildNoticeReminder.NOTIFICATION_ID })
+    }
+
+    @Test
+    fun anSosIsSentWhileTheNoticeWaits() {
+        ChildNoticeStore.clear(app)
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        text(app.getString(R.string.sos_button)).click()
+        val sent = waitFor(timeoutMs = 20_000L) { server.alertBodies.firstOrNull { "\"category\":\"sos\"" in it } }
+        runCatching {
+            app.startActivity(
+                Intent(app, SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(SosActivity.EXTRA_DISMISS, true),
+            )
+        }
+        assertNotNull("the SOS reaches the server", sent)
+        assertTrue("and the notice is still waiting", entry.agentSettings().childNoticeWaiting())
+    }
+
+    private fun <T : Any> waitFor(timeoutMs: Long = TIMEOUT, read: () -> T?): T? = runBlocking {
+        withTimeoutOrNull(timeoutMs) {
+            var value = read()
+            while (value == null) {
+                delay(100)
+                value = read()
+            }
+            value
+        }
     }
 
     @Test
@@ -140,6 +202,19 @@ class ChildNoticeInstrumentedTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun darkFrame() {
+        EscapeTestSupport.runShell(instrumentation, "cmd uimode night yes")
+        EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+            app.startActivity(
+                ChildNoticeActivity.intent(app, teen = false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        text(app.getString(R.string.c01_next_label))
+        saveFrame("child-notice-en-page1-dark")
     }
 
     private fun saveFrame(name: String) {
