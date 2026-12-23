@@ -58,7 +58,11 @@ export type EntitlementRevocation = EntitlementChangeCore & Applying & { source:
 export type EntitlementChange = EntitlementGrant | EntitlementRevocation;
 
 /** A refund names a purchase, not a family: it can arrive before any family is bound to it. */
-export type EntitlementRefund = Omit<EntitlementChangeCore, "familyId"> & { source: EntitlementSource };
+export type EntitlementRefund = Omit<EntitlementChangeCore, "familyId"> & {
+  source: EntitlementSource;
+  /** The refunded period is not the current one: remember the refund, and leave the row alone. */
+  rememberOnly?: true;
+};
 
 export interface EntitlementOutcome {
   /** `refunded`: the store took the money back earlier, so this purchase never grants again. */
@@ -149,6 +153,8 @@ type PeriodOrder = "same" | "older" | "newer" | "unknown";
 function periodOrder(change: PeriodOf, row: FamilyPurchase): PeriodOrder {
   if (!change.periodRef) return "unknown";
   if (row.periodRefHash === hashStoreRef(change.periodRef)) return "same";
+  // Play never says when a period began, and its answer is always about now, so the clocks decide.
+  if (row.source === "google_play") return "unknown";
   if (row.periodStartedAt && change.periodStart) {
     const gap = Date.parse(change.periodStart) - row.periodStartedAt.getTime();
     return gap === 0 ? "unknown" : gap < 0 ? "older" : "newer";
@@ -392,6 +398,7 @@ class PrismaEntitlementStore implements EntitlementStore {
       const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (!existing) return null;
+      if (change.rememberOnly) return existing.familyId;
       const order = periodOrder(change, existing);
       // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.
       if (!stands || order === "older") return existing.familyId;

@@ -899,6 +899,12 @@ Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` reque
 checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
 only. A missing setting or a refusal at any step answers 503 and changes no plan.
 
+Every Google renewal has its own order under one purchase token, and a refund notice names the order. The row's
+period is Play's latest successful order. A refund of that order ends the plan and is remembered for that order, so a
+later paid month gives the plan again. For an earlier order the refund is only remembered and Play's current state is
+applied. If Play cannot be asked the answer is 503, so Google sends the notice again. When no order can be compared,
+the refund ends the plan. Play names no period start, so between two orders the newer message wins.
+
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
 pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
 Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
