@@ -291,6 +291,28 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     expect(coParent).not.toContain("https://play.google.com");
   });
 
+  it.each([
+    ["on_hold", "The last payment didn't go through.", "The last payment for your family's plan didn't go through. Protection pauses on 7 Jan 2027, 10:00 (Asia/Dubai) if it's still unpaid."],
+    ["paused", "The family's subscription is paused in the store.", "The family's subscription is paused in Google Play, so protection pauses on 7 Jan 2027, 10:00 (Asia/Dubai)."],
+  ] as const)("gives the true reason in the push and the e-mail: %s", async (state, short, long) => {
+    const id = await family();
+    await bought(id, state);
+    await run();
+    expect(pushed).toHaveBeenCalledWith(id, expect.objectContaining({ body: `${short} Open the family plan to see when protection pauses.` }), undefined, { bypassPrefs: true });
+    expect(mails[0].text.replace(/[\u2066-\u2069]/g, "")).toContain(long);
+  });
+
+  it("promises SOS only for a device whose app has it", async () => {
+    const id = await heldFamily();
+    const child = await prisma.child.create({ data: { familyId: id, displayName: "C", birthYear: 2016 } });
+    for (const platform of ["android", "windows", "ios", "macos"]) {
+      await prisma.device.create({ data: { childId: child.id, platform, model: `The ${platform}`, status: "online", osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
+    }
+    await run();
+    const said = mails[0].text.replace(/[\u2066-\u2069]/g, "").match(/SOS still works on .+?\./g);
+    expect([...new Set(said)].sort()).toEqual(["SOS still works on The android.", "SOS still works on The windows."]);
+  });
+
   describe("many families at once", () => {
     it("stops above 2% or 5 families, whichever is higher", () => {
       expect([0, 1, 250, 300, 1000].map(massPauseLimit)).toEqual([5, 5, 5, 6, 20]);

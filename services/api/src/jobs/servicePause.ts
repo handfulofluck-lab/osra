@@ -183,7 +183,7 @@ async function warn(run: Run, pause: ServicePause, hold: FamilyPurchase, family:
       await prisma.pauseWarning.create({ data: { familyId, parentId: parent.id, sentAt: sent ? run.clock() : null } });
     }
   }
-  await push(pause, facts.pausesAt);
+  await push(pause, facts);
   if (missing > 0 || family.parents.length === 0) {
     run.log("service_pause.not_warned", { familyId, parents: missing });
     return;
@@ -193,7 +193,7 @@ async function warn(run: Run, pause: ServicePause, hold: FamilyPurchase, family:
 }
 
 /** Once for each announced time, whatever the parents chose for other notifications: it is about losing protection. */
-async function push(pause: ServicePause, pausesAt: Date): Promise<void> {
+async function push(pause: ServicePause, { pausesAt, pausedInStore }: { pausesAt: Date; pausedInStore: boolean }): Promise<void> {
   const { alert, deduplicated } = await raiseAlertOnce({
     childId: null,
     familyId: pause.familyId,
@@ -201,7 +201,7 @@ async function push(pause: ServicePause, pausesAt: Date): Promise<void> {
     category: "service_pause",
     // For an app that does not know this category yet. The Parent app's own words come with its part of #2024.
     title: "Protection will pause soon",
-    body: "Your last payment didn't go through. Open the family plan to see when protection pauses.",
+    body: `${pausedInStore ? "The family's subscription is paused in the store." : "The last payment didn't go through."} Open the family plan to see when protection pauses.`,
     metadata: { type: "pause_announced", pausesAt: pausesAt.toISOString() },
     dedupeKey: `service-pause:${pause.familyId}:${pausesAt.toISOString()}`,
     skipPush: true,

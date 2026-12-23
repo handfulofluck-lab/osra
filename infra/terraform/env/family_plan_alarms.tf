@@ -44,7 +44,7 @@ locals {
       event       = "service_pause.not_warned"
       metric      = "ServicePauseNotWarned"
       period      = 1800
-      description = "A parent could not be warned by e-mail, so that family is not paused (#2024). Check the e-mail service and the address."
+      description = "A parent could not be warned by e-mail, so that family is not paused (#2024). Check the e-mail service. If the address refuses, ask the family owner to correct it: docs/ops/runbook-service-pause.md."
     }
   } : {}
 }

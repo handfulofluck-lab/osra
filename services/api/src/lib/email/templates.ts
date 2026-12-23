@@ -805,7 +805,9 @@ export function pauseWarningEmail(
     return {
       title: c.servicePauseTitle,
       body: [
-        interpolateText(opts.pausedInStore ? c.servicePauseBodyStorePaused : c.servicePauseBodyPayment, { when: at(opts.pausesAt) }),
+        opts.pausedInStore
+          ? interpolatePart(c.servicePauseBodyStorePaused, { store: storeName, when: at(opts.pausesAt) })
+          : interpolateText(c.servicePauseBodyPayment, { when: at(opts.pausesAt) }),
         action,
         ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
         ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
