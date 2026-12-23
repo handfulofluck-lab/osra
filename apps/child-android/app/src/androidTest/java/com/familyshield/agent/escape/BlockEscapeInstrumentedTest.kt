@@ -333,8 +333,9 @@ class BlockEscapeInstrumentedTest {
      */
     @Test
     fun ab01_blockScreenStaysAwayWhileSosIsOpening() {
+        val opening = SosActivity::class.java.getDeclaredField("opening").apply { isAccessible = true }.get(null) as SosOpening
         try {
-            buryBlockScreen(onCreated = SosActivity::noteOpening)
+            buryBlockScreen(onCreated = { opening.asked(SystemClock.elapsedRealtime()) })
             val deadline = SystemClock.elapsedRealtime() + 5_000L
             while (raiseCheckDueInMs() != null && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
             device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 1_000L)
@@ -344,7 +345,6 @@ class BlockEscapeInstrumentedTest {
                 assertFalse("nothing of ours in front", device.hasObject(By.pkg(targetContext.packageName)))
             }
         } finally {
-            val opening = SosActivity::class.java.getDeclaredField("opening").apply { isAccessible = true }.get(null) as SosOpening
             opening.closed()
         }
     }
