@@ -154,6 +154,28 @@ class E06SwipeRowSummaryTest {
         assertEquals(true, E06SwipeRowSummary.isShadeVisibleInWindowDump(openDump))
         assertEquals(false, E06SwipeRowSummary.isShadeVisibleInWindowDump(closedDump))
         assertEquals(null, E06SwipeRowSummary.isShadeVisibleInWindowDump(""))
+
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY,
+            E06SwipeRowSummary.classifyFocusFromWindowDump(
+                "mCurrentFocus=Window{123 u0 com.osratech.child/com.familyshield.agent.commands.LockActivity}",
+                ownPackage = "com.osratech.child",
+            ),
+        )
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.SYSTEMUI_SHADE,
+            E06SwipeRowSummary.classifyFocusFromWindowDump(
+                "mCurrentFocus=Window{123 u0 NotificationShade}",
+                ownPackage = "com.osratech.child",
+            ),
+        )
+        assertEquals(
+            E06SwipeRowSummary.FocusBucket.OWN_APP_OTHER,
+            E06SwipeRowSummary.classifyFocusFromWindowDump(
+                "mCurrentFocus=Window{123 u0 com.osratech.child/com.familyshield.agent.sos.SosActivity}",
+                ownPackage = "com.osratech.child",
+            ),
+        )
     }
 
     @Test

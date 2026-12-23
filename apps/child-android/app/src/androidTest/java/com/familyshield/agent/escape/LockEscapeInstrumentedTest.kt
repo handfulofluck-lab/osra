@@ -280,6 +280,11 @@ class LockEscapeInstrumentedTest {
                     runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
                     device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
                     if (!lockActivity.hasWindowFocus()) {
+                        val focusNow = com.familyshield.agent.security.E06SwipeRowSummary.classifyFocusFromWindowDump(
+                            rawFocusDump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrNull(),
+                            ownPackage = pkg,
+                            lockActivityClass = LockActivity::class.java.name,
+                        )
                         val rec = com.familyshield.agent.security.E06SwipeRowSummary.RoundRecord(
                             attempt = attempt,
                             measuredIndex = null,
@@ -290,6 +295,7 @@ class LockEscapeInstrumentedTest {
                             panelOpenAtEnd = false,
                             lockReturned = false,
                             elapsedMs = null,
+                            focusAtEnd = focusNow,
                         )
                         records.add(rec)
                         android.util.Log.i("OSRA_E06_SWIPE", com.familyshield.agent.security.E06SwipeRowSummary.formatRoundLine(rec))
@@ -345,8 +351,17 @@ class LockEscapeInstrumentedTest {
                 val visibleAtEnd = com.familyshield.agent.security.E06SwipeRowSummary.isShadeVisibleInWindowDump(
                     runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") }.getOrNull(),
                 )
-                val panelOpenAtEnd = (visibleAtEnd == true) || !regainedFocus
-                val lockReturned = regainedFocus && lockTitleVisible && LockActivity.isShowing && LockState.isActive(app)
+                val focusAtEnd = com.familyshield.agent.security.E06SwipeRowSummary.classifyFocusFromWindowDump(
+                    rawFocusDump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrNull(),
+                    ownPackage = pkg,
+                    lockActivityClass = LockActivity::class.java.name,
+                )
+                val panelOpenAtEnd = (visibleAtEnd == true) ||
+                    focusAtEnd == com.familyshield.agent.security.E06SwipeRowSummary.FocusBucket.SYSTEMUI_SHADE ||
+                    !regainedFocus
+                val lockReturned = regainedFocus &&
+                    focusAtEnd == com.familyshield.agent.security.E06SwipeRowSummary.FocusBucket.LOCK_ACTIVITY &&
+                    lockTitleVisible && LockActivity.isShowing && LockState.isActive(app)
                 val finalProbe = com.familyshield.agent.services.AccessibilityMonitorService.shadeSwipeProbeSnapshot()
                 val outcome = com.familyshield.agent.security.E06SwipeRowSummary.classifyAttempt(
                     panelOpened = true,
@@ -364,6 +379,7 @@ class LockEscapeInstrumentedTest {
                     panelOpenAtEnd = panelOpenAtEnd,
                     lockReturned = lockReturned,
                     elapsedMs = elapsedMs,
+                    focusAtEnd = focusAtEnd,
                 )
                 records.add(rec)
                 android.util.Log.i("OSRA_E06_SWIPE", com.familyshield.agent.security.E06SwipeRowSummary.formatRoundLine(rec))
@@ -371,6 +387,11 @@ class LockEscapeInstrumentedTest {
                 if (panelOpenAtEnd) {
                     runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
                     device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
+                }
+                // Let AccessibilityMonitorService's bounded tail/final shade pulses (2,000 ms) finish
+                // before the next round resets the probe and swipes again (zero Thread.sleep).
+                if (measuredCount < targetMeasured) {
+                    java.util.concurrent.CountDownLatch(1).await(2_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
             } finally {
                 runCatching {

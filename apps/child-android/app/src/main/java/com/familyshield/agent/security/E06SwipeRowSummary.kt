@@ -14,6 +14,58 @@ object E06SwipeRowSummary {
 
     private val WINDOW_TOKEN_REGEX = Regex("""Window\{[^}]*\bu\d+\s+([^\s}]+)""")
 
+    enum class FocusBucket {
+        LOCK_ACTIVITY,
+        SYSTEMUI_SHADE,
+        SYSTEMUI_OTHER,
+        OWN_APP_OTHER,
+        OTHER_APP,
+        UNKNOWN,
+    }
+
+    private fun isNotificationShadeToken(token: String): Boolean {
+        if (token.equals("NotificationShade", ignoreCase = true)) return true
+        val slash = token.indexOf('/')
+        if (slash <= 0) return false
+        val pkg = token.substring(0, slash)
+        val cls = token.substring(slash + 1)
+        return pkg == ShadePolicy.SHADE_PACKAGE &&
+            (cls.equals("NotificationShade", ignoreCase = true) ||
+                cls.endsWith(".NotificationShade", ignoreCase = true) ||
+                cls.endsWith(".NotificationShadeWindowView", ignoreCase = true))
+    }
+
+    fun classifyFocusFromWindowDump(
+        rawFocusDump: String?,
+        ownPackage: String,
+        lockActivityClass: String = "com.familyshield.agent.commands.LockActivity",
+    ): FocusBucket {
+        if (rawFocusDump.isNullOrBlank()) return FocusBucket.UNKNOWN
+        val focusLine = rawFocusDump.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.contains("mCurrentFocus=") }
+            ?: return FocusBucket.UNKNOWN
+        val token = WINDOW_TOKEN_REGEX.find(focusLine)?.groupValues?.getOrNull(1)
+            ?: return FocusBucket.UNKNOWN
+        if (isNotificationShadeToken(token)) return FocusBucket.SYSTEMUI_SHADE
+        val fullComponent = "$ownPackage/$lockActivityClass"
+        val shortComponent = if (lockActivityClass.startsWith("$ownPackage.")) {
+            "$ownPackage/.${lockActivityClass.removePrefix("$ownPackage.")}"
+        } else {
+            null
+        }
+        if (token == fullComponent || (shortComponent != null && token == shortComponent)) {
+            return FocusBucket.LOCK_ACTIVITY
+        }
+        if (token == ownPackage || token.startsWith("$ownPackage/")) {
+            return FocusBucket.OWN_APP_OTHER
+        }
+        if (token == ShadePolicy.SHADE_PACKAGE || token.startsWith("${ShadePolicy.SHADE_PACKAGE}/")) {
+            return FocusBucket.SYSTEMUI_OTHER
+        }
+        return FocusBucket.OTHER_APP
+    }
+
     fun isShadeVisibleInWindowDump(rawVisibleDump: String?): Boolean? {
         if (rawVisibleDump.isNullOrBlank()) return null
         val windowLines = rawVisibleDump.lineSequence()
@@ -23,15 +75,7 @@ object E06SwipeRowSummary {
         if (windowLines.isEmpty()) return null
         return windowLines.any { line ->
             val token = WINDOW_TOKEN_REGEX.find(line)?.groupValues?.getOrNull(1) ?: return@any false
-            if (token.equals("NotificationShade", ignoreCase = true)) return@any true
-            val slash = token.indexOf('/')
-            if (slash <= 0) return@any false
-            val pkg = token.substring(0, slash)
-            val cls = token.substring(slash + 1)
-            pkg == ShadePolicy.SHADE_PACKAGE &&
-                (cls.equals("NotificationShade", ignoreCase = true) ||
-                    cls.endsWith(".NotificationShade", ignoreCase = true) ||
-                    cls.endsWith(".NotificationShadeWindowView", ignoreCase = true))
+            isNotificationShadeToken(token)
         }
     }
 
@@ -51,6 +95,7 @@ object E06SwipeRowSummary {
         val panelOpenAtEnd: Boolean,
         val lockReturned: Boolean,
         val elapsedMs: Long?,
+        val focusAtEnd: FocusBucket = FocusBucket.UNKNOWN,
     )
 
     data class Aggregate(
@@ -121,7 +166,7 @@ object E06SwipeRowSummary {
             "outcome=${record.outcome.name} firstPostCallHasAction15=$action15 " +
             "firstDismissReturned=$dismissRet dismissCalls=${record.dismissCalls} " +
             "panelOpenAtEnd=${record.panelOpenAtEnd} lockReturned=${record.lockReturned} " +
-            "elapsedMs=$elapsed"
+            "focusAtEnd=${record.focusAtEnd.name} elapsedMs=$elapsed"
     }
 
     fun formatSummaryLine(summary: Aggregate): String {
