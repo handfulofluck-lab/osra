@@ -5,6 +5,7 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlert } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { capConcerns } from "./urgentConcerns.js";
 
 /** Issue #1029: 10-minute alert throttle & aggregation window per (child, app, contact). */
 export const SOCIAL_ALERT_WINDOW_SECONDS = 600;
@@ -678,7 +679,7 @@ async function applyObservationsToAlert(
       ? (SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[prevPushedSeverity] ? highestIncomingSeverity : prevPushedSeverity)
       : prevPushedSeverity;
     const nextSummaryPending = nextCount > nextPushedCount;
-    const mergedConcerns = [...new Set([...(existingMeta?.concernTypes ?? []), ...allIncomingConcerns])].slice(0, 5);
+    const mergedConcerns = capConcerns([...(existingMeta?.concernTypes ?? []), ...allIncomingConcerns], 5);
     const mergedAttribution = mergeProviderOutcomes(existingMeta?.providerOutcomes, combinedAttribution);
     effectiveWindowStart = existingMeta?.windowStartedAt ?? state?.windowStartedAt ?? ctx.nowIso;
     effectiveWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt ?? ctx.windowEndsAtIso;

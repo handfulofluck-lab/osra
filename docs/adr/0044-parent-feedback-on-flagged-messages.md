@@ -1,6 +1,6 @@
 # ADR-0044: Parent feedback on flagged messages
 
-Status: accepted
+Status: accepted. Decisions 3 and 5 are superseded by [ADR-0082](0082-store-less-with-a-parent-vote.md) once that record is accepted.
 
 ## Context
 
@@ -41,7 +41,3 @@ The new child foreign key makes direct message deletion atomic with its votes; t
 
 - Focused API tests prove wrong-family and guardian-permission refusal, create/change/replay/withdraw, model snapshots, latest-voter mapping, sub-five aggregate suppression, and deletion through message, child, family and retention paths.
 - Full API: 1,391 passed, 10 skipped. Full Parent: 1,255 passed, 1 skipped. Focused Flutter tests cover the three states, optimistic retry, and 320 px at 200% in English and Arabic.
-
-## Amendment, 23 December 2026 (#1375)
-
-Karim's ruling D6 narrows decisions 3 and 5. A vote now stores the verdict, the category and the model version. Language, score, cutoff, decision path and severity are no longer written, and the counts are grouped by category and model version. The five columns stay in the table, empty for new votes, until a separate migration clears and removes them.

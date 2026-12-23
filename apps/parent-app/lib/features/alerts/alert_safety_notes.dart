@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../coach/local_help_numbers.dart';
@@ -7,13 +8,22 @@ import '../coach/local_help_numbers.dart';
 /// #1375 (final legal pack, Schedule 6.1 and 6.2): what every message alert says about its own limits, and what
 /// an urgent one says first.
 
-/// Concerns that can mean immediate danger.
+/// Concerns that can mean immediate danger. The server keeps the same four first when it shortens an alert's list
+/// (`urgentConcerns.ts`); a test on each side names them.
 const _urgentConcerns = {'self_harm', 'grooming', 'grooming_risk', 'violence'};
 
 /// True when the alert may be about immediate danger: one of the concerns above, or `critical` severity.
 bool isUrgentAlert(String severity, String category, List<String> concernTypes) =>
     severity.trim().toLowerCase() == 'critical' ||
     [category, ...concernTypes].any((c) => _urgentConcerns.contains(c.trim().toLowerCase()));
+
+/// The concerns of the message that [alert] names as its latest, and of no other. An alert that groups many messages
+/// carries at most five concerns, and one stored before the server put urgent ones first can lack the latest one.
+List<String> latestMessageConcerns(Alert alert, Iterable<SocialConcernEvent>? events) {
+  final id = alert.metadata['latestSourceEventId'];
+  if (id is! String || id.trim().isEmpty || events == null) return const [];
+  return events.where((event) => event.id == id.trim()).firstOrNull?.concernTypes ?? const [];
+}
 
 /// The emergency line, always visible. The coaching card carries the same sentence, but it starts folded, and
 /// the pack asks for a clear instruction that does not wait for anything.

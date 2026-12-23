@@ -317,7 +317,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ],
         const SizedBox(height: AppSpace.md),
-        if (isUrgentAlert(alert.severity, alert.category, concernTypes)) ...[
+        if (isUrgentAlert(alert.severity, alert.category,
+            [...concernTypes, ...latestMessageConcerns(alert, eventsAsync.valueOrNull)])) ...[
           const UrgentHelpNote(),
           const SizedBox(height: AppSpace.md),
         ],

@@ -11,6 +11,7 @@ import {
 } from "./stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "./stagingAiQuota.js";
 import { stagingQaDeadline, type StagingQaModel } from "./stagingQaModel.js";
+import { capConcerns } from "./urgentConcerns.js";
 
 const AI_TIMEOUT_MS = 5000;
 
@@ -39,11 +40,10 @@ function aiVerdictFrom(data: unknown): Verdict | null {
     ? d.severity
     : "warning";
   const categories = (d.categories ?? {}) as Record<string, unknown>;
-  const concernTypes = Object.entries(categories)
+  const concernTypes = capConcerns(Object.entries(categories)
     .filter(([k, v]) => k !== "safe" && typeof v === "number" && v >= 0.5)
     .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .slice(0, 3)
-    .map(([k]) => k);
+    .map(([k]) => k), 3);
   if (d.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
   return { flagged: d.flagged, severity, concernTypes };
 }
