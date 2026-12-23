@@ -14,8 +14,30 @@ import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 
-const kChildAgeMin = 1;
-const kChildAgeMax = 17;
+/// The birth years the add-child forms accept. The first matches the server's adult gate (`childGate`,
+/// #1372): it closes a child from 1 January of the year they turn 18, so a year it would refuse is refused
+/// here, before the parent finishes the form.
+int firstChildBirthYear(DateTime now) => now.year - 17;
+int lastChildBirthYear(DateTime now) => now.year - 1;
+
+/// What the birth year field shows when [entered] is not a year above, or null when it is.
+///
+/// #1372: the forms ask for the year itself, not an age. "This year minus the age" is one year too late
+/// whenever the birthday is still to come, and protection must end when the child becomes an adult.
+String? childBirthYearError(AppLocalizations l10n, String entered, DateTime now) {
+  final year = parseBirthYear(entered);
+  final first = firstChildBirthYear(now);
+  final last = lastChildBirthYear(now);
+  return year == null || year < first || year > last
+      ? l10n.p04BirthYearRange(ltrIsolate('$first'), ltrIsolate('$last'))
+      : null;
+}
+
+int? parseBirthYear(String entered) => int.tryParse(normalizeDigits(entered.trim()));
+
+/// The example under the field: a year in the accepted range, passed as text so it has no separator.
+String birthYearExampleText(AppLocalizations l10n, DateTime now) =>
+    l10n.birthYearExample(ltrIsolate('${now.year - 11}'));
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
@@ -91,9 +113,9 @@ class AddChildP04Form extends ConsumerStatefulWidget {
 
 class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   final _name = TextEditingController();
-  final _age = TextEditingController();
+  final _birthYear = TextEditingController();
   final _nameFocus = FocusNode();
-  final _ageFocus = FocusNode();
+  final _birthYearFocus = FocusNode();
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
   /// F2 (#1305): the add-child flow attests by guardian checkbox only; the server accepts
@@ -102,7 +124,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   bool _affirmed = false;
   bool _busy = false;
   String? _nameError;
-  String? _ageError;
+  String? _birthYearError;
   String? _consentError;
   String? _submitError;
 
@@ -110,15 +132,15 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   void initState() {
     super.initState();
     _nameFocus.addListener(_validateNameOnBlur);
-    _ageFocus.addListener(_validateAgeOnBlur);
+    _birthYearFocus.addListener(_validateBirthYearOnBlur);
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _age.dispose();
+    _birthYear.dispose();
     _nameFocus.dispose();
-    _ageFocus.dispose();
+    _birthYearFocus.dispose();
     _consentFocus.dispose();
     super.dispose();
   }
@@ -132,16 +154,13 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     });
   }
 
-  void _validateAgeOnBlur() {
-    if (_ageFocus.hasFocus || !mounted) return;
-    final age = int.tryParse(normalizeDigits(_age.text.trim()));
-    setState(() {
-      _ageError = age == null || age < kChildAgeMin || age > kChildAgeMax
-          ? context.l10n.p04AgeRange(
-              ltrIsolate('$kChildAgeMin'), ltrIsolate('$kChildAgeMax'))
-          : null;
-    });
+  void _validateBirthYearOnBlur() {
+    if (_birthYearFocus.hasFocus || !mounted) return;
+    setState(() => _birthYearError = _currentBirthYearError());
   }
+
+  String? _currentBirthYearError() =>
+      childBirthYearError(context.l10n, _birthYear.text, ref.read(clockProvider)());
 
   void _showCollected() {
     final l10n = context.l10n;
@@ -172,18 +191,13 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     if (_busy) return;
     final l10n = context.l10n;
     final name = _name.text.trim();
-    final age = int.tryParse(normalizeDigits(_age.text.trim()));
-    final thisYear = ref.read(clockProvider)().year;
     setState(() {
       _nameError = name.isEmpty ? l10n.onboardingChildNameRequired : null;
-      _ageError = age == null || age < kChildAgeMin || age > kChildAgeMax
-          ? l10n.p04AgeRange(
-              ltrIsolate('$kChildAgeMin'), ltrIsolate('$kChildAgeMax'))
-          : null;
+      _birthYearError = _currentBirthYearError();
       _consentError = _affirmed ? null : l10n.p04GuardianRequired;
       _submitError = null;
     });
-    if (_nameError != null || _ageError != null) return;
+    if (_nameError != null || _birthYearError != null) return;
     if (!_affirmed) {
       _consentFocus.requestFocus();
       final tile = _consentTileKey.currentContext;
@@ -196,7 +210,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         '/v1/family/children',
         data: {
           'displayName': name,
-          'birthYear': thisYear - age!,
+          'birthYear': parseBirthYear(_birthYear.text),
           'consent': {'method': _method, 'jurisdiction': widget.jurisdiction},
         },
       );
@@ -245,18 +259,21 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         ),
         const SizedBox(height: AppSpace.md),
         TextField(
-          key: const ValueKey('p04ChildAge'),
-          controller: _age,
-          focusNode: _ageFocus,
+          key: const ValueKey('p04ChildBirthYear'),
+          controller: _birthYear,
+          focusNode: _birthYearFocus,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
           onChanged: (_) {
-            if (_ageError != null) setState(() => _ageError = null);
+            if (_birthYearError != null) setState(() => _birthYearError = null);
           },
           onSubmitted: (_) => _createChild(),
           decoration: InputDecoration(
-            labelText: l10n.p04AgeLabel,
-            errorText: _ageError,
+            labelText: l10n.birthYearLabel,
+            helperText: birthYearExampleText(l10n, ref.read(clockProvider)()),
+            helperMaxLines: 3,
+            errorText: _birthYearError,
+            errorMaxLines: 4,
             border: const OutlineInputBorder(),
           ),
         ),

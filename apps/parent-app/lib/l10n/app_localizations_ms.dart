@@ -843,11 +843,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tandakan kotak untuk mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
-  String get p04AgeLabel => 'Umur';
+  String birthYearExample(String year) {
+    return 'Contoh: $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Masukkan umur dari $min hingga $max.';
+  String p04BirthYearRange(String min, String max) {
+    return 'Masukkan tahun lahir antara $min hingga $max.';
   }
 
   @override

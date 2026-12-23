@@ -834,11 +834,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tick the box to confirm you\'re this child\'s parent or guardian.';
 
   @override
-  String get p04AgeLabel => 'Age';
+  String birthYearExample(String year) {
+    return 'For example, $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Enter an age from $min to $max.';
+  String p04BirthYearRange(String min, String max) {
+    return 'Enter a birth year between $min and $max.';
   }
 
   @override

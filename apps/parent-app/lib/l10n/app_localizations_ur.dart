@@ -840,11 +840,13 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
-  String get p04AgeLabel => 'عمر';
+  String birthYearExample(String year) {
+    return 'مثال: $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return '$min سے $max تک کی عمر درج کریں۔';
+  String p04BirthYearRange(String min, String max) {
+    return '$min اور $max کے درمیان پیدائش کا سال درج کریں۔';
   }
 
   @override

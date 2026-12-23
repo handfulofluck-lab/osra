@@ -848,11 +848,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.';
 
   @override
-  String get p04AgeLabel => 'Âge';
+  String birthYearExample(String year) {
+    return 'Par exemple : $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Entrez un âge de $min à $max.';
+  String p04BirthYearRange(String min, String max) {
+    return 'Entrez une année de naissance entre $min et $max.';
   }
 
   @override
