@@ -39,9 +39,10 @@ final class SosTests: XCTestCase {
             childId: child, familyId: "fam-1", hmacSecret: "hmac")))
     }
 
-    /// A phone that started an hour before the first tap and whose date is never corrected.
+    /// A phone that started an hour before the first tap. `dateMoved` is by how much its date was corrected since.
+    private var dateMoved: TimeInterval = 0
     private var clock: SosClock {
-        let bootedAt: TimeInterval = 1_790_000_000 - 3600
+        let bootedAt = 1_790_000_000 - 3600 + dateMoved
         return SosClock(ticks: now.timeIntervalSince1970 - bootedAt, bootedAt: bootedAt)
     }
 
@@ -130,9 +131,9 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosDeliveryPolicy.delay(afterAttempts: 1, age: 31 * 60), 300)
         XCTAssertEqual(SosDeliveryPolicy.delay(afterAttempts: 6, age: 60, jitter: 5), 72, "jitter is at most 20 %")
         let day: TimeInterval = 24 * 60 * 60
-        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(now: now + day - 1, pressedAt: now))
-        XCTAssertFalse(SosDeliveryPolicy.shouldKeepTrying(now: now + day, pressedAt: now))
-        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(now: now - 3600, pressedAt: now), "clock set back")
+        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(age: day - 1))
+        XCTAssertFalse(SosDeliveryPolicy.shouldKeepTrying(age: day))
+        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(age: -3600), "clock set back")
     }
 
     // MARK: - Position
@@ -434,6 +435,32 @@ final class SosTests: XCTestCase {
         // Restarted: the count began again, and may already be past the old one.
         XCTAssertNil(SosClock(ticks: 40, bootedAt: 6100).waitedMs(since: tap))
         XCTAssertNil(SosClock(ticks: 9000, bootedAt: 6100).waitedMs(since: tap))
+    }
+
+    /// Mutant: count the 24 hours by the date -> correcting the date ends an SOS that is ten minutes old.
+    func testADateMovedByTwoDaysDoesNotEndAWaitingSos() async {
+        answers = [.retry]
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        now += 600 + 2 * SosDeliveryPolicy.giveUpAfter
+        dateMoved = 2 * SosDeliveryPolicy.giveUpAfter
+        answers = [.delivered]
+        reconnect?()
+        await wait("delivered") { sos.phase == .delivered }
+        XCTAssertEqual(Set(sent.map(\.dedupeKey)).count, 1)
+    }
+
+    func testTheAgeComesFromTheCountAndOnlyAfterARestartFromTheDate() {
+        let tap = SosClock(ticks: 1000, bootedAt: 5000)
+        func age(_ clock: SosClock?, tapClock: SosClock?) -> TimeInterval {
+            SosDeliveryPolicy.age(now: now + 90_000, pressedAt: now, clock: clock, tapClock: tapClock)
+        }
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 5000), tapClock: tap), 600)
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 94_400), tapClock: tap), 600, "date corrected")
+        XCTAssertEqual(age(SosClock(ticks: 40, bootedAt: 94_960), tapClock: tap), 90_000, "restarted")
+        XCTAssertEqual(age(nil, tapClock: tap), 90_000)
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 5000), tapClock: nil), 90_000, "saved by an older version")
     }
 
     func testEveryTryCarriesHowLongTheSosHasWaited() async throws {

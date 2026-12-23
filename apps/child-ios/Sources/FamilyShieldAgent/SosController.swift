@@ -125,7 +125,7 @@ public final class SosController: ObservableObject {
     public func retry() {
         guard phase == .failed else { return }
         guard let record = failedRecord,
-              SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+              SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
             start()
             return
         }
@@ -142,13 +142,13 @@ public final class SosController: ObservableObject {
     private func countDown(_ mine: Int, pressedAt: Date, tapClock: SosClock?, pairing: AgentIdentity?) async {
         for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
             guard press == mine else { return }
-            if environment.now().timeIntervalSince(pressedAt) > SosDeliveryPolicy.frozenAfter { break }
+            if age(pressedAt, tapClock) > SosDeliveryPolicy.frozenAfter { break }
             phase = .counting(secondsLeft: left)
             do { try await environment.sleep(1) } catch { return }
         }
         guard press == mine else { return }
         let now = environment.now()
-        guard SosDeliveryPolicy.shouldKeepTrying(now: now, pressedAt: pressedAt),
+        guard SosDeliveryPolicy.shouldKeepTrying(age: age(pressedAt, tapClock)),
               let identity = environment.identity(),
               // Paired to another family during the freeze: this press has no family to go to.
               pairing == nil || (pairing?.deviceId == identity.deviceId && pairing?.childId == identity.childId) else {
@@ -228,15 +228,21 @@ public final class SosController: ObservableObject {
         }
     }
 
+    private func age(_ record: SosRecord) -> TimeInterval { age(record.pressedAt, record.tapClock) }
+
+    private func age(_ pressedAt: Date, _ tapClock: SosClock?) -> TimeInterval {
+        SosDeliveryPolicy.age(now: environment.now(), pressedAt: pressedAt, clock: environment.clock(), tapClock: tapClock)
+    }
+
     private func delay(_ record: SosRecord) -> TimeInterval {
         SosDeliveryPolicy.delay(afterAttempts: record.attempts,
-                                age: environment.now().timeIntervalSince(record.pressedAt),
+                                age: age(record),
                                 jitter: environment.jitter())
     }
 
     func attempt(_ key: String) async {
         guard !inFlight.contains(key), let record = records.first(where: { $0.dedupeKey == key }) else { return }
-        guard SosDeliveryPolicy.shouldKeepTrying(now: environment.now(), pressedAt: record.pressedAt) else {
+        guard SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
             finish(key, .failed)
             return
         }

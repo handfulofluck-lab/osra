@@ -52,10 +52,17 @@ public enum SosDeliveryPolicy {
         return base * (1 + 0.2 * min(1, max(-1, jitter)))
     }
 
-    /// A clock set backwards counts as fresh, never as expired.
-    public static func shouldKeepTrying(now: Date, pressedAt: Date) -> Bool {
-        now.timeIntervalSince(pressedAt) < giveUpAfter
+    /// How old an SOS is for the limits on the phone. The count since the phone started decides, not the date: a date
+    /// that is corrected by days must not end an SOS that is minutes old. Only a count that went back, after a restart,
+    /// leaves it to the date. After a restart the count can also have passed the old one: it then gives less than the
+    /// real age, so an old SOS may still be sent. A lost one would be worse.
+    static func age(now: Date, pressedAt: Date, clock: SosClock?, tapClock: SosClock?) -> TimeInterval {
+        guard let clock, let tapClock, clock.ticks >= tapClock.ticks else { return now.timeIntervalSince(pressedAt) }
+        return clock.ticks - tapClock.ticks
     }
+
+    /// A negative age, from a date set back, counts as fresh and never as expired.
+    static func shouldKeepTrying(age: TimeInterval) -> Bool { age < giveUpAfter }
 
     /// One key per press, the same on every try, so the server stores and announces the SOS once.
     public static func dedupeKey(deviceId: String, pressedAt: Date) -> String {

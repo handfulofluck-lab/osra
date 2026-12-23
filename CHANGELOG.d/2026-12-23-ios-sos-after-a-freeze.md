@@ -5,4 +5,5 @@
   keeps its own time. A tap on Cancel before the freeze still means nothing is sent.
 - Every try tells the server how long the SOS has waited (`waitedMs`), counted by a clock that includes sleep and ignores
   the phone's date. After a restart, or when the date was corrected in between, it is left out.
+- The 24-hour limit uses the same clock, so correcting the phone's date no longer ends a waiting SOS.
 - Known limit: if the app is closed before the countdown ends, that press is lost.
