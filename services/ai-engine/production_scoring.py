@@ -5,6 +5,8 @@ Active only when OSRA_DEPLOYMENT_SCOPE=production. In that scope this module, no
 
   * Identity (D2): one release record, pinned by SHA-256, names every archive, all six checkpoint files,
     the serving configuration and the controls. Nothing is loaded that the record does not name.
+  * Approval: a second pinned file, outside the image, names that record and the image. Without it the
+    engine does not serve, and no setting changes that.
   * Readiness (D3): `/health/ready` answers 503 until every route in the record has passed controls that
     the keyword rules cannot pass, and again whenever a route is lost. It is computed on every request.
   * Runtime loss (D4): a failed call answers 503 with a reason code. It never answers with rules and never
@@ -45,6 +47,8 @@ from own_model_service import (
 )
 
 RECORD_SCHEMA = "osra-ai-release.v1"
+APPROVAL_SCHEMA = "osra-ai-approval.v1"
+SUBJECT_SCHEMA = "osra-ai-subject.v1"
 PRODUCTION_REGION = "eu-central-1"
 RELEASES_DIR = Path(__file__).resolve().parent / "releases"
 CONTROL_CASES = ("model_positive", "model_negative", "plain_negative")
@@ -55,8 +59,10 @@ CONTROL_RETRY_SECONDS = 30.0
 MAX_CONTROL_FAILURES = 3
 APPROVALS = ("independent_verification", "bureau_review", "security_review", "release_authorization")
 MAX_REQUEST_BYTES = 65_536
+MAX_APPROVAL_BYTES = 65_536
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_REVIEW = re.compile(r"https://github\.com/handfulofluck-lab/osra/(?:issues|pull)/\d+#issuecomment-\d+")
 _FILE_NAME = re.compile(r"[a-z0-9][a-z0-9.-]*\.json")
 # Settings that belong to staging, to the legacy checkpoint or to another provider. Any of them in
 # production means the task definition is wrong, so the engine refuses to become ready.
@@ -95,7 +101,6 @@ class Release:
     config: ServingConfig
     models: dict[str, ModelPin]
     controls: dict[str, dict[str, str]]
-    approved: bool
 
 
 def _pinned_json(directory: Path, name: object, sha256: object) -> dict:
@@ -182,18 +187,58 @@ def load_release(name: str, sha256: str, directory: Path = RELEASES_DIR) -> Rele
             raise ReleaseError("model_manifest")
         models[tag] = ModelPin(key, archive_sha, {line[2]: line[1] for line in lines})
 
-    # Empty means "not approved yet". A missing or misspelt approval is refused, so it cannot be overlooked.
-    approvals = record.get("approvals")
-    if not isinstance(approvals, dict) or set(approvals) != set(APPROVALS) or not all(
-        link is None or (isinstance(link, str) and link.startswith("https://")) for link in approvals.values()
-    ):
-        raise ReleaseError("release_approvals")
-
     controls_raw = _pinned_json(directory, controls_ref.get("file"), controls_ref.get("sha256"))
     if set(controls_raw) != set(config.model_by_lang):
         raise ReleaseError("controls_do_not_match_routes")
     controls = {route: _control_set(route, cases) for route, cases in controls_raw.items()}
-    return Release(release_id, sha256, config, models, controls, all(approvals.values()))
+    return Release(release_id, sha256, config, models, controls)
+
+
+def check_approval(raw: bytes, sha256: str, release_file: str, release: Release) -> None:
+    """The pinned approval must be for this release. The deployment check compares the image it names.
+
+    The engine cannot read GitHub, so it checks that four different reviews are named, not who wrote them.
+    """
+    if hashlib.sha256(raw).hexdigest() != sha256:
+        raise ReleaseError("approval_digest")
+    try:
+        approval = json.loads(raw.decode("utf-8"))
+        subject_text, reviews = approval["subject"], approval["reviews"]
+        subject = json.loads(subject_text)
+        subject_digest = hashlib.sha256(subject_text.encode("utf-8")).hexdigest()
+        links = list(reviews.values())
+        well_formed = (
+            approval["schema"] == APPROVAL_SCHEMA and approval["subject_sha256"] == subject_digest
+            and set(reviews) == set(APPROVALS) and all(_REVIEW.fullmatch(link) for link in links)
+            and len({link.rsplit("-", 1)[1] for link in links}) == len(APPROVALS)
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, KeyError, TypeError):
+        raise ReleaseError("approval_format") from None
+    if not well_formed or not isinstance(subject, dict):
+        raise ReleaseError("approval_format")
+    expected = {
+        "schema": SUBJECT_SCHEMA, "environment": "production", "region": PRODUCTION_REGION,
+        "release_file": release_file, "release_sha256": release.sha256,
+        "serving_config_sha256": release.config.sha256,
+    }
+    if any(subject.get(key) != value for key, value in expected.items()):
+        raise ReleaseError("approval_for_another_release")
+
+
+def fetch_approval(sha256: str) -> bytes:
+    import boto3
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    bucket = os.environ.get("OSRA_AI_RELEASE_BUCKET", "")
+    if not bucket:
+        raise ReleaseError("release_bucket")
+    try:
+        reply = boto3.client("s3", region_name=PRODUCTION_REGION).get_object(
+            Bucket=bucket, Key=f"own-model/approvals/{sha256}.json"
+        )
+        return reply["Body"].read(MAX_APPROVAL_BYTES)
+    except (BotoCoreError, ClientError):
+        raise ReleaseError("approval_missing") from None
 
 
 class PinnedRegistry(OwnModelRegistry):
@@ -220,8 +265,12 @@ def load_pinned_model(tag: str, pin: ModelPin, config: ServingConfig) -> LoadedM
 class ProductionScorer:
     """The state of every route in one release. Both health answers read it on each request."""
 
-    def __init__(self, load_model: Callable[[str, ModelPin, ServingConfig], LoadedModel] = load_pinned_model) -> None:
+    def __init__(
+        self, load_model: Callable[[str, ModelPin, ServingConfig], LoadedModel] = load_pinned_model,
+        load_approval: Callable[[str], bytes] = fetch_approval,
+    ) -> None:
         self._load_model = load_model
+        self._load_approval = load_approval
         self._lock = threading.Lock()
         self._registry: PinnedRegistry | None = None
         self.release: Release | None = None
@@ -252,8 +301,13 @@ class ProductionScorer:
             release = load_release(
                 os.environ.get("OSRA_AI_RELEASE", ""), os.environ.get("OSRA_AI_RELEASE_SHA256", ""), directory
             )
-            if serving and not release.approved:
-                raise ReleaseError("release_not_approved")
+            if serving:
+                approval_sha = os.environ.get("OSRA_AI_APPROVAL_SHA256", "")
+                if not _SHA256.fullmatch(approval_sha):
+                    raise ReleaseError("release_not_approved")
+                check_approval(
+                    self._load_approval(approval_sha), approval_sha, os.environ["OSRA_AI_RELEASE"], release
+                )
             models = {tag: self._load_model(tag, pin, release.config) for tag, pin in release.models.items()}
             with self._lock:
                 self.release = release
@@ -413,7 +467,6 @@ def prove(target: ProductionScorer | None = None, directory: Path = RELEASES_DIR
                 })
     status = target.status()
     print(json.dumps({"proof": status, "record_sha256": os.environ.get("OSRA_AI_RELEASE_SHA256"),
-                      "approved": bool(target.release and target.release.approved),
                       "failure": target._failure, "cases": cases}))
     return 0 if status["ok"] else 1
 
