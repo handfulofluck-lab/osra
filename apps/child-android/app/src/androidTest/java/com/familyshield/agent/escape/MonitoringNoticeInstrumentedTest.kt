@@ -74,6 +74,7 @@ class MonitoringNoticeInstrumentedTest {
 
     @After
     fun tearDown() {
+        runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
@@ -164,6 +165,46 @@ class MonitoringNoticeInstrumentedTest {
             device.pressHome()
             device.waitForIdle()
         }
+    }
+
+    /**
+     * Ahmed's cases on osra-security#219, with the setting changed on Android's own page: turned off later, then turned
+     * back on. In both, limits, lock, the emergency call and SOS work, and the parent hears of the loss once.
+     *
+     * The other three cases end the app's process, so they run in `NoticeOffPhasesInstrumentedTest`.
+     *
+     * Mutants: hold back any alert, block or lock while `MonitoringNotice.canShow` is false -> the first round fails.
+     */
+    @Test
+    fun everythingWorksWhileTheNoticeIsOffAndAfterItIsBack() {
+        MonitoringNoticeWatch.check(app, "test")
+        eventually("the notice is up") { notice() }
+        setChannel(on = false)
+        eventually("the loss is noticed") { MonitoringNoticeWatch.offSinceMs(app) }
+        eventually("the parent is told") { lossAlerts().firstOrNull() }
+        protections().allWork("notice off", rulesVersion = 21)
+
+        setChannel(on = true)
+        eventually("the loss is closed") { if (MonitoringNoticeWatch.offSinceMs(app) == null) true else null }
+        protections().allWork("notice back", rulesVersion = 31)
+        assertEquals("one loss, one alert", 1, lossAlerts().size)
+    }
+
+    private fun protections() = ProtectionChecks(app, device, server, entry)
+
+    private fun lossAlerts() = server.alertBodies.filter { it.contains("notifications_off") }
+
+    /** On Android's channel page, as the parent with the code would. */
+    private fun setChannel(on: Boolean) {
+        TamperState.grantGrace(app, System.currentTimeMillis() + 120_000L)
+        app.startActivity(channelPage())
+        eventually("the channel page has a switch") {
+            device.findObject(By.pkg("com.android.settings").checkable(true))?.takeIf { it.isChecked != on }
+        }.click()
+        eventually("the channel is ${if (on) "on" else "off"}") { if (MonitoringNotice.canShow(app) == on) true else null }
+        TamperState.grantGrace(app, 0L)
+        device.pressHome()
+        device.waitForIdle()
     }
 
     private fun channelPage() = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

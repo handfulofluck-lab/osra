@@ -357,6 +357,12 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** The body of every alert the phone posted, in order. */
+    val alertBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** The body of every telemetry report. */
+    val telemetryBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -376,6 +382,7 @@ internal class LocalRulesServer : Closeable {
                             contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                         }
                     }
+                    var posted = ""
                     if (contentLength > 0) {
                         val buf = CharArray(contentLength)
                         var read = 0
@@ -384,8 +391,11 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
+                        posted = String(buf, 0, read)
                     }
+                    if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
                     val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""

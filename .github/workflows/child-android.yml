@@ -412,7 +412,10 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          # osra-security#219: the phases class needs the app stopped or the phone restarted between its tests, so the
+          # script after the normal run starts them one at a time. It fails the job if any of the five does not pass.
+          # Both always run, so a failure in one never hides the other; either one fails the step.
+          script: normal=0; ./gradlew :app:connectedPlayDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.notClass=com.familyshield.agent.escape.NoticeOffPhasesInstrumentedTest || normal=$?; bash scripts/notice-off-phases.sh && exit $normal
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |
