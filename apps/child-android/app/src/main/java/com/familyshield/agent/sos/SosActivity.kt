@@ -367,6 +367,7 @@ class SosActivity : ComponentActivity() {
         fun noteOpening() {
             opening.asked(SystemClock.elapsedRealtime())
             com.familyshield.agent.services.AccessibilityMonitorService.checkSosSoon()
+            com.familyshield.agent.services.AccessibilityMonitorService.checkAfterSosHold()
         }
 
         /** The child cancelled the countdown. */
@@ -375,7 +376,10 @@ class SosActivity : ComponentActivity() {
         internal fun nextOpening(busy: Boolean): SosOpening.Next =
             opening.next(SystemClock.elapsedRealtime(), visible = isShowing, busy = busy)
 
-        internal fun noteCounting() = opening.counting(SystemClock.elapsedRealtime())
+        internal fun noteCounting() {
+            opening.counting(SystemClock.elapsedRealtime())
+            com.familyshield.agent.services.AccessibilityMonitorService.checkAfterSosHold()
+        }
 
         /** SOS is visible, was tapped and is about to be, or its countdown has just started. Until it is closed, nothing of ours covers it or goes Home. */
         val isOpenOrOpening: Boolean

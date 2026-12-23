@@ -302,6 +302,19 @@ class EmergencyScreensInstrumentedTest {
         report("covered", "forMs=$coverMs sentWhileCovered=$whileCovered sent=${alerts()} afterPressMs=${SystemClock.elapsedRealtime() - pressed}")
     }
 
+    /** The countdown holds the block back, and then the block comes by itself: the app reports nothing any more. */
+    @Test
+    fun aBlockHeldBackForTheCountdownComesByItself() {
+        rules(block = true)
+        openSosAndPress()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+        }
+        assertEquals("one alert", 1, alerts())
+    }
+
     /** Child Home is shown once a parent PIN exists; without one the PIN setup comes first. */
     private fun openChildHome() {
         EscapeTestSupport.seedParentCode(app)
