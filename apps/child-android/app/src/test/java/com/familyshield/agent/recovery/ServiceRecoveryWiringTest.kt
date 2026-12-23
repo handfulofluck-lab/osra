@@ -77,7 +77,7 @@ class ServiceRecoveryWiringTest {
     fun `a background lock launch is guarded and reorders instead of stacking`() {
         assertTrue(
             "Android 10+ drops the launch with neither the overlay app-op nor a bound service",
-            lockRecovery.contains("if (!Settings.canDrawOverlays(context)) {"),
+            lockRecovery.contains("SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)"),
         )
         assertTrue(lockRecovery.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
     }
@@ -93,6 +93,7 @@ class ServiceRecoveryWiringTest {
     }
 
     @Test
+<<<<<<< HEAD
     fun `a Lock command looks before it locks the phone or starts Lock`() {
         // Mutant: lockNow() before the look turns the screen off during SOS.
         val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
@@ -101,6 +102,13 @@ class ServiceRecoveryWiringTest {
         assertTrue(look >= 0 && look < raise.indexOf("deviceAdmin.lockNow()"))
         assertTrue(look < raise.indexOf("context.startActivity("))
         assertFalse(dispatcher.replace(raise, "").contains("lockNow()\n"))
+=======
+    fun `a ring tone alone is no call, any app can set it`() {
+        // Mutant: an app that keeps the ring mode on would hold Lock back without end.
+        val call = lockRecovery.substringAfter("private fun callRunning(").substringBefore("private fun start(")
+        assertFalse(call.contains("MODE_RINGTONE"))
+        assertTrue(lockRecovery.contains("IncomingRingWindow.isSharedRinging("))
+>>>>>>> claude/lock-recovery-exceptions
     }
 
     @Test

@@ -59,7 +59,6 @@ class CommandDispatcher @Inject constructor(
 
     private class WaitingLock {
         var job: Job? = null
-        val ids = linkedSetOf<String>()
     }
 
     private val waitingLock = WaitingLock()
@@ -522,7 +521,7 @@ class CommandDispatcher @Inject constructor(
     private fun waitWithLock(commandId: String?): CommandOutcome {
         Log.i(TAG, "lock waits: SOS, the emergency dialer or a call is open")
         synchronized(waitingLock) {
-            commandId?.let(waitingLock.ids::add)
+            commandId?.let { com.familyshield.agent.enforcement.LockState.addWaiting(context, it) }
             if (waitingLock.job?.isActive != true) {
                 waitingLock.job = scope.launch {
                     var outcome: CommandOutcome? = null
@@ -543,11 +542,11 @@ class CommandDispatcher @Inject constructor(
     }
 
     /** Ends the wait and gives every command that waited the same answer. */
-    private fun settleWaitingLock(outcome: CommandOutcome): Set<String> {
+    private fun settleWaitingLock(outcome: CommandOutcome): List<String> {
         val ids = synchronized(waitingLock) {
             waitingLock.job?.cancel()
             waitingLock.job = null
-            waitingLock.ids.toSet().also { waitingLock.ids.clear() }
+            com.familyshield.agent.enforcement.LockState.clearWaiting(context)
         }
         ids.forEach { reportOutcome(it, outcome) }
         return ids
