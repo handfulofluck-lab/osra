@@ -357,6 +357,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** The body of every pairing request. The parent's Allow follows at once. */
+    val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** The body of every telemetry report. */
     val telemetryBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -391,13 +394,22 @@ internal class LocalRulesServer : Closeable {
                         posted = String(buf, 0, read)
                     }
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
+                    val claim = requestLine.contains("/v1/devices/pair/claim ")
+                    val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
+                    if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    val body = when {
+                        claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        else -> """{"ok":true}"""
+                    }
+                    val status = if (claim) "202 Accepted" else if (poll) "201 Created" else "200 OK"
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append("HTTP/1.1 $status\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")
@@ -420,9 +432,14 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    companion object {
+        const val PAIRING_CLAIM_ID = "claim-442"
+        const val PAIRED_DEVICE_ID = "test-device-paired"
+    }
 }
 
-private open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+internal open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) = Unit
