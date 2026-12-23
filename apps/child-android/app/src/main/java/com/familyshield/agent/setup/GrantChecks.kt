@@ -12,6 +12,7 @@ import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.security.AccessibilityServiceListPolicy
 import com.familyshield.agent.security.DeviceAdminManager
@@ -39,7 +40,10 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.USB_DEBUGGING -> OnboardingPolicy.usbDebuggingOff(
             runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED) }.getOrNull(),
         )
-        OnboardingPolicy.Grant.INSTALL_UPDATES -> context.packageManager.canRequestPackageInstalls()
+        // Full build only: Android throws a SecurityException when the app does not declare REQUEST_INSTALL_PACKAGES, and
+        // the Play build does not. The phone report asks about every grant, so that threw the whole report away.
+        OnboardingPolicy.Grant.INSTALL_UPDATES ->
+            BuildConfig.CAPTURE_CALL_SMS && context.packageManager.canRequestPackageInstalls()
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
 

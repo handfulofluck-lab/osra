@@ -268,8 +268,12 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
   if ((task.volumes ?? []).length > 0 || (api.mountPoints ?? []).length > 0 || (api.volumesFrom ?? []).length > 0) {
     findings.push('volumes: a volume or mount point is present; production\'s task has none (a mount can replace files the image ships, such as /app/certs)');
   }
-  // The application holds no AWS permission. A task role appearing is a new permission nobody reviewed here.
-  if (task.taskRoleArn) findings.push('taskRoleArn: the task has a role; production\'s API runs without one until a reviewed change adds it and this rule');
+  // The application holds one AWS permission: sending e-mail as osratech.com, through the role in
+  // infra/terraform/base/email.tf. Any other role is a permission nobody reviewed here; no role means no e-mail.
+  const role = String(task.taskRoleArn ?? '');
+  if (!role) findings.push('taskRoleArn: missing, so no reset, invite or confirmation e-mail can be sent (infra/terraform/base/email.tf)');
+  else if (!/^arn:aws:iam::\d{12}:role\/osra-production-api-task$/.test(role)) findings.push('taskRoleArn: not osra-production-api-task, the only role reviewed for the API');
+  else if (elsewhere(role)) findings.push('taskRoleArn: in a different AWS account than the task definition');
   if (task.executionRoleArn && elsewhere(task.executionRoleArn)) findings.push('executionRoleArn: in a different AWS account than the task definition');
 
   const env = new Map();
@@ -411,6 +415,7 @@ function goodTask() {
       family: 'osra-production-api',
       taskDefinitionArn: 'arn:aws:ecs:eu-central-1:000000000000:task-definition/osra-production-api:1',
       executionRoleArn: 'arn:aws:iam::000000000000:role/osra-production-api-execution',
+      taskRoleArn: 'arn:aws:iam::000000000000:role/osra-production-api-task',
       containerDefinitions: [{
         name: 'api',
         image: `000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/api:${'a'.repeat(40)}`,
@@ -510,7 +515,10 @@ function selftest() {
     ['a volume over the certificates', (t) => { t.taskDefinition.volumes = [{ name: 'certs' }]; api(t).mountPoints = [{ sourceVolume: 'certs', containerPath: '/app/certs' }]; }, 'volumes: a volume or mount point'],
     ['a mount point alone', (t) => { api(t).mountPoints = [{ sourceVolume: 'x', containerPath: '/app/certs' }]; }, 'volumes: a volume or mount point'],
     ['volumes from another container', (t) => { api(t).volumesFrom = [{ sourceContainer: 'other' }]; }, 'volumes: a volume or mount point'],
-    ['a task role', (t) => { t.taskDefinition.taskRoleArn = 'arn:aws:iam::000000000000:role/anything'; }, 'taskRoleArn: the task has a role'],
+    ['another task role', (t) => { t.taskDefinition.taskRoleArn = 'arn:aws:iam::000000000000:role/anything'; }, 'taskRoleArn: not osra-production-api-task'],
+    ['a longer role name', (t) => { t.taskDefinition.taskRoleArn += '-admin'; }, 'taskRoleArn: not osra-production-api-task'],
+    ['no task role', (t) => { delete t.taskDefinition.taskRoleArn; }, 'taskRoleArn: missing'],
+    ['a task role in another account', (t) => { t.taskDefinition.taskRoleArn = 'arn:aws:iam::111111111111:role/osra-production-api-task'; }, 'taskRoleArn: in a different AWS account'],
     ['a secret in another account', (t) => { api(t).secrets[1].valueFrom = api(t).secrets[1].valueFrom.replace('000000000000', '111111111111'); }, 'JWT_SECRET: its secret is in a different AWS account'],
     ['an image from another account', (t) => { api(t).image = api(t).image.replace('000000000000', '111111111111'); }, 'image: from a different AWS account'],
     ['an execution role in another account', (t) => { t.taskDefinition.executionRoleArn = 'arn:aws:iam::111111111111:role/x'; }, 'executionRoleArn: in a different AWS account'],

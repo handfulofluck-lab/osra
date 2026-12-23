@@ -14,6 +14,11 @@ phase() {
   local out
   echo "== $1"
   adb logcat -c || true
+  # The end of a test kills the app, and Android does not start an accessibility service again that it saw die. Switched off
+  # here and on again by the test, it starts fresh.
+  adb shell settings delete secure enabled_accessibility_services >/dev/null
+  adb shell settings put secure accessibility_enabled 0
+  sleep 2
   out="$(adb shell am instrument -w -e class "$CLASS#$1" "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r')"
   echo "$out"
   if ! grep -q '^OK (1 test)$' <<<"$out"; then
