@@ -4,4 +4,4 @@
   - An SOS email or text is written in the language the parent's app shows. The server keeps it in the new `Parent.language`, from the `Accept-Language` the Parent app already sends. Until it is known, English and Arabic go out together as before.
   - A text to a Turkish number has no map link, because carriers there block texts with links.
   - The words of the text moved from code to `data/email-l10n/*.json`, in all 7 languages. English and Arabic are unchanged; the other five wait for their language Bureaus.
-  - The text names the child by first name only, never the family name (Karim's decision, 23 Dec 2026).
+  - The text names the child as the parent typed it. Karim decided on 23 Dec 2026 that it is the first name only, so the setup screens have to ask for the first name before SOS texts are switched on.

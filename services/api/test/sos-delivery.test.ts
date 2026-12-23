@@ -1078,14 +1078,12 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
   });
 
   /** Mutant: ignore the locale, leave a placeholder unfilled, or add a letter that turns English into a longer text. */
-  it("names the child in a text by first name only, never the family name (#2027)", () => {
+  // Mutant: keep only the first word. "Abdul" and "\u0639\u0628\u062f" alone are not names.
+  it("never cuts a first name that has two words (#2027)", () => {
     for (const lang of SUPPORTED_EMAIL_LOCALES) {
-      const latin = buildSosSmsBody({ childName: "  Lina\u00a0Haddad", location: null }, lang);
-      expect(latin).toContain("Lina");
-      expect(latin).not.toContain("Haddad");
-      const arabic = buildSosSmsBody({ childName: "\u0644\u064a\u0646\u0627 \u062d\u062f\u0627\u062f", location: null }, lang);
-      expect(arabic).toContain("\u0644\u064a\u0646\u0627");
-      expect(arabic).not.toContain("\u062d\u062f\u0627\u062f");
+      for (const name of ["Abdul Rahman", "\u0639\u0628\u062f \u0627\u0644\u0644\u0647", "Nur Aisyah"]) {
+        expect(buildSosSmsBody({ childName: `  ${name} `, location: null }, lang)).toContain(name);
+      }
     }
   });
 

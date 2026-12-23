@@ -169,12 +169,13 @@ export function nextSosReminderMetadata(
 }
 
 /**
- * Karim's decision, 23 Dec 2026 (#2027): a text always names the child, by first name only, never the family
- * name. The profile holds one free-text name, so the first name is its first word.
+ * Karim's decision, 23 Dec 2026 (#2027): a text always names the child, by first name only. The name is used as
+ * the parent typed it and never cut at a space, because "Abdul Rahman", "عبد الله" and "Nur Aisyah" are each one
+ * first name. The setup screens therefore have to ask for the first name before `SOS_SMS_ENABLED` is turned on.
  */
-export function sosTextFirstName(displayName: string | undefined): string | null {
-  const first = (displayName ?? "").trim().split(/\s+/u)[0] ?? "";
-  return first ? Array.from(first).slice(0, MAX_SMS_CHILD_NAME).join("") : null;
+export function sosTextChildName(displayName: string | undefined): string | null {
+  const name = (displayName ?? "").trim().replace(/\s+/gu, " ");
+  return name ? Array.from(name).slice(0, MAX_SMS_CHILD_NAME).join("") : null;
 }
 
 /** SOS SMS body in one language, or English then Arabic when the parent's language is unknown. Map URL only when permitted. */
@@ -188,7 +189,7 @@ export function buildSosSmsBody(
   const mapUrl = opts.location
     ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
     : null;
-  return sosSmsText({ childName: sosTextFirstName(opts.childName), mapUrl }, locale);
+  return sosSmsText({ childName: sosTextChildName(opts.childName), mapUrl }, locale);
 }
 
 /**
