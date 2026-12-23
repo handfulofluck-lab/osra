@@ -607,8 +607,9 @@
     <string name="disclosure_accessibility_intro">OSRA Kids uses Android\'s Accessibility service to apply the rules your parent set. It lets OSRA Kids:</string>
     <string name="disclosure_accessibility_point_apps">see which app is open, to block apps and keep time limits and bedtime</string>
     <string name="disclosure_accessibility_point_settings">protect the settings that could turn OSRA Kids off</string>
+    <string name="disclosure_accessibility_point_web">read the web address in the browser, to block unsafe pages</string>
     <string name="disclosure_accessibility_point_text">read text on the screen in the chat, social and AI apps your parent chose, and read searches your parent turned on. Short pieces are sent to OSRA\'s servers and checked for signs of danger, such as bullying, grooming or self-harm</string>
-    <string name="disclosure_accessibility_closing">Phone numbers and email addresses in common formats are hidden before anything is sent. Your parent can see messages that look risky. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
+    <string name="disclosure_accessibility_closing">Phone numbers and email addresses in common formats inside messages are hidden before anything is sent. The name or number of the other person in the chat is also sent, and it is not hidden. Your parent can see messages that look risky. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
     <string name="disclosure_location_title">How OSRA Kids uses location</string>
     <string name="disclosure_location_intro">OSRA Kids collects this phone\'s location so your parent can see where it is and get alerts when it reaches or leaves saved places, even when the app is closed or not in use. The location is sent to OSRA\'s servers. OSRA doesn\'t use it for ads and doesn\'t sell it.</string>
     <string name="disclosure_web_filter_title">How OSRA Kids uses the web filter</string>

@@ -25,6 +25,7 @@ enum class DisclosureTopic(
         pointRes = listOf(
             R.string.disclosure_accessibility_point_apps,
             R.string.disclosure_accessibility_point_settings,
+            R.string.disclosure_accessibility_point_web,
             R.string.disclosure_accessibility_point_text,
         ),
         closingRes = R.string.disclosure_accessibility_closing,
