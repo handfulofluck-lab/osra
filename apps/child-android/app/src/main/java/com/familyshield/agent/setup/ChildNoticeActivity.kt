@@ -58,7 +58,7 @@ class ChildNoticeActivity : ComponentActivity() {
                             agree = getString(if (last) R.string.c01_close else R.string.c01_next_label),
                             notNow = getString(if (page == 0) R.string.c01_close else R.string.setup_back),
                             // English words also on a right-to-left phone, until a translation is approved.
-                            wordsDirection = TextDirection.Content,
+                            wordsDirection = TextDirection.Ltr,
                         ),
                         onAgree = { if (last) finish() else page += 1 },
                         onNotNow = { if (page == 0) finish() else page -= 1 },

@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
 import com.familyshield.agent.ui.pairing.ChecklistCopy
 import com.familyshield.agent.ui.pairing.ChecklistRowUi
 import com.familyshield.agent.ui.pairing.FamilyAgreementCopy
@@ -938,13 +939,14 @@ class PairingActivity : ComponentActivity() {
 
     /**
      * #1374: shows the notice over Child home until this version has been displayed. Once per process: a child who
-     * closes it before the last page is not sent straight back to it.
+     * closes it before the last page is not sent straight back to it. Waits for the screen to be in front, so it
+     * never opens over another app.
      */
-    private fun offerChildNotice() {
-        if (childNoticeOffered || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
-        if (!ChildNoticeStore.isDue(this, teen = rules.cachedRules()?.teenNotice == true)) return
-        childNoticeOffered = true
-        openChildNotice()
+    private suspend fun offerChildNotice() = withResumed {
+        if (!childNoticeOffered && ChildNoticeStore.isDue(this, teen = rules.cachedRules()?.teenNotice == true)) {
+            childNoticeOffered = true
+            openChildNotice()
+        }
     }
 
     private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
