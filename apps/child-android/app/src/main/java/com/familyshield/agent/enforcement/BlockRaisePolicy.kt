@@ -12,9 +12,12 @@ data class BlockRaise(
     val reportBypass: Boolean,
     /** When this episode began; with the package and layout it names the bypass alert (dedupe key). */
     val episodeStartMs: Long = 0L,
+    /** Only an event names the app, just after its block screen was raised: read the windows again first. */
+    val readAgain: Boolean = false,
 ) {
     companion object {
         val NOTHING = BlockRaise(raise = false, goHome = false, reportBypass = false)
+        val READ_AGAIN = NOTHING.copy(readAgain = true)
     }
 }
 
@@ -60,13 +63,21 @@ class BlockRaisePolicy(
     /** Monotonic time of the Home the pending raise waits for; the wall clock can jump back, this cannot. */
     private var pendingSinceElapsedMs = 0L
 
-    /** [elapsedMs] is monotonic and only ages the pending raise; it defaults to [nowMs] for the JVM rows. */
+    /** #741 AB01: the app the last deferred block screen was raised over, and when (monotonic). */
+    private var raisedPkg: String? = null
+    private var raisedAtElapsedMs = 0L
+
+    /**
+     * [elapsedMs] is monotonic and only ages the pending raise and the last raise; it defaults to [nowMs] for
+     * the JVM rows. [eventOnly]: no window names [pkg] and Android names no active window, only the event does.
+     */
     fun decide(
         pkg: String,
         layout: WindowLayout,
         blockedIsActive: Boolean,
         nowMs: Long,
         elapsedMs: Long = nowMs,
+        eventOnly: Boolean = false,
     ): BlockRaise {
         val key = "$pkg|$layout"
         if (key != episode) {
@@ -85,6 +96,9 @@ class BlockRaisePolicy(
             val waiting = pending != null
             if (waiting && elapsedMs - pendingSinceElapsedMs in 0..PENDING_HOLD_MS) return BlockRaise.NOTHING
             if (debounced && !waiting) return BlockRaise.NOTHING
+            // #741 AB01: only for the app just raised over, and counted from that raise. No event moves the end.
+            val justRaised = pkg == raisedPkg && elapsedMs - raisedAtElapsedMs in 0..EVENT_ONLY_HOLD_MS
+            if (eventOnly && blockedIsActive && justRaised && !waiting) return BlockRaise.READ_AGAIN
             lastRaiseMs[pkg] = nowMs
             return BlockRaise(raise = true, goHome = blockedIsActive, reportBypass = false)
         }
@@ -111,8 +125,10 @@ class BlockRaisePolicy(
      * counts from here, not from the decision: the raise comes up to [MAX_PENDING_MS] later, and
      * counting from the decision let a second Home follow it within milliseconds and bury it.
      */
-    fun noteRaised(pkg: String, nowMs: Long) {
+    fun noteRaised(pkg: String, nowMs: Long, elapsedMs: Long = nowMs) {
         lastRaiseMs[pkg] = nowMs
+        raisedPkg = pkg
+        raisedAtElapsedMs = elapsedMs
     }
 
     /** An event with no blocked app in any window ends the episode. */
@@ -244,5 +260,8 @@ class BlockRaisePolicy(
 
         /** How long a pending raise may hold back a Home when no tick ends it: [MAX_PENDING_MS] and a margin. */
         const val PENDING_HOLD_MS: Long = MAX_PENDING_MS + 500L
+
+        /** #741 AB01: how long after a raise an event alone does not send Home at once ([LateEventRead]). */
+        const val EVENT_ONLY_HOLD_MS: Long = 2_500L
     }
 }
