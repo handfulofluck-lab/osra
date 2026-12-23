@@ -76,6 +76,9 @@ class Family {
   final String? timezone;
   final String? timezoneSource;
 
+  /// #1372: set for the owner while a filled zone has stopped OSRA for children and the owner has not answered.
+  final TimeZoneQuestion? timezoneQuestion;
+
   const Family(
       {required this.id,
       required this.name,
@@ -83,7 +86,8 @@ class Family {
       this.createdAt,
       this.utcOffsetMinutes,
       this.timezone,
-      this.timezoneSource});
+      this.timezoneSource,
+      this.timezoneQuestion});
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
         id: _str(json['id']),
@@ -93,7 +97,29 @@ class Family {
         utcOffsetMinutes: _intOrNull(json['utcOffsetMinutes']),
         timezone: _strOrNull(json['timezone']),
         timezoneSource: _strOrNull(json['timezoneSource']),
+        timezoneQuestion: TimeZoneQuestion.fromJson(json['timezoneQuestion']),
       );
+}
+
+/// #1372: the children for whom a time zone ends OSRA, by name, and whether another parent is told.
+@immutable
+class TimeZoneQuestion {
+  final List<String> children;
+  final bool otherParents;
+
+  const TimeZoneQuestion({required this.children, required this.otherParents});
+
+  /// Null when the server names no child: then there is nothing to ask.
+  static TimeZoneQuestion? fromJson(Object? json) {
+    final rows = json is Map ? json['children'] : null;
+    if (rows is! List) return null;
+    final names = [
+      for (final row in rows)
+        if (row is Map) _str(row['displayName']),
+    ].where((name) => name.isNotEmpty).toList();
+    if (names.isEmpty) return null;
+    return TimeZoneQuestion(children: names, otherParents: (json as Map)['otherParents'] == true);
+  }
 }
 
 /// A parent/guardian account. `role` is owner/co-parent/guardian.

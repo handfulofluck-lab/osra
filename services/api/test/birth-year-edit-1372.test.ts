@@ -86,6 +86,8 @@ describe("correcting a child's date of birth (#1372)", () => {
       parent("owner");
       expect(await confirm(to)).toMatchObject({ ok: true, child: { birthDate: born(to) } });
       expect(prismaMock.childBirthYearChange.create).toHaveBeenCalledTimes(1);
+      // Mutant: store the end without who confirmed it and when.
+      expect(prismaMock.child.update.mock.calls[0]![0].data).toMatchObject({ protectionEndConfirmedAt: NOW, protectionEndConfirmedBy: "parent-1" });
       const alerts = prismaMock.alert.create.mock.calls.map(([call]: [{ data: Record<string, unknown> }]) => call.data);
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toMatchObject({

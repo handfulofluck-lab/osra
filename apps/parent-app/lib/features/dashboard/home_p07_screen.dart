@@ -25,6 +25,7 @@ import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
@@ -581,6 +582,11 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               AppSpace.xl,
             ),
             children: [
+              if (overview.family.timezoneQuestion != null)
+                TimeZoneQuestionCard(
+                  family: overview.family,
+                  margin: const EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               if (overview.children.isNotEmpty) ...[
                 _ChildFilterChipsRow(
                   children: overview.children,

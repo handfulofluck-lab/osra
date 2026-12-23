@@ -137,6 +137,7 @@ interface EmailCatalog {
   childDeletedBody: string;
   protectionEndedTitle: string;
   protectionEndedBody: string;
+  timeZoneEndedBody: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -751,6 +752,23 @@ export function protectionEndedEmail(
           who: isolatedNamePart(actorName ?? c.childDeletedFallbackActor),
         }),
       ],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** The same notice when the family's time zone ends OSRA for a child. It doesn't name the zone. */
+export function timeZoneProtectionEndedEmail(
+  to: string,
+  opts: { childName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.protectionEndedTitle,
+      body: [interpolatePart(c.timeZoneEndedBody, { child: isolatedNamePart(childName ?? c.childDeletedFallbackChild) })],
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };

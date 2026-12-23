@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { updateChildProfile } from "../lib/childProfile.js";
+import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
 import { checkConsentRecord } from "../lib/consent.js";
@@ -123,7 +124,7 @@ export async function familyRoutes(app: FastifyInstance) {
     // guessed by the app). A required-unverified caller gets the envelope with its child and device
     // collections withheld, before any per-child work; a legacy account gets the full envelope.
     const parents = family.parents.map((row) => ({
-      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string } & Record<string, unknown>),
+      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string; role?: string } & Record<string, unknown>),
       emailVerified: row.emailVerifiedAt != null,
       emailVerificationRequired: row.emailVerificationRequiredAt != null,
     }));
@@ -167,7 +168,10 @@ export async function familyRoutes(app: FastifyInstance) {
         }
         // Issue #475: the pair the rule screens compare, on the request the app already makes. The child
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
-        const { usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt, ...child } = c;
+        const {
+          usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt,
+          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, ...child
+        } = c;
         return {
           ...child,
           screenTimeTodayMinutes,
@@ -210,24 +214,31 @@ export async function familyRoutes(app: FastifyInstance) {
       family.timezoneSource !== "default" && isValidTimeZone(family.timezone)
         ? { utcOffsetMinutes: utcOffsetMinutes(new Date(), family.timezone) }
         : {};
-    return { family: { ...familyRest, ...offset, children: childrenOut }, parent, parents, children: childrenOut, devices };
+    // #1372: the server filled the zone, that stopped OSRA for these children, and the owner has not answered yet.
+    const awaiting = caller?.role === "owner" ? awaitingTimeZoneAnswer(family.children, family) : [];
+    const timezoneQuestion = awaiting.length > 0
+      ? { timezoneQuestion: { children: awaiting, otherParents: parents.length > 1 } }
+      : {};
+    return { family: { ...familyRest, ...offset, ...timezoneQuestion, children: childrenOut }, parent, parents, children: childrenOut, devices };
   });
 
   /** Create a child; gated on an active jurisdiction-matching ConsentRecord (428 otherwise). */
   /**
    * ADR-0020: the parent's explicit timezone choice, and the only path that may set
    * `timezoneSource = "parent"` - after this, no device fill can overwrite it.
+   * #1372: a zone that would close a child is refused with 409 until the owner confirms it.
    */
   app.patch("/me", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
-    const parsed = z.object({ timezone: z.string().max(64) }).safeParse(req.body);
+    const parsed = z.object({ timezone: z.string().max(64), confirmEndsProtection: z.boolean().optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_body" });
     if (!isValidTimeZone(parsed.data.timezone)) return reply.code(400).send({ error: "invalid_timezone" });
-    const user = req.user as AuthedUser;
-    const family = await prisma.family.update({
-      where: { id: user.familyId },
-      data: { timezone: parsed.data.timezone, timezoneSource: "parent" },
-    });
-    return { family: { id: family.id, timezone: family.timezone, timezoneSource: family.timezoneSource } };
+    const { sub: parentId, familyId } = req.user as AuthedUser;
+    const result = await chooseFamilyTimeZone({ familyId, parentId, ...parsed.data });
+    if (!result.ok) {
+      const { ok: _ok, status, ...body } = result;
+      return reply.code(status).send(body);
+    }
+    return { family: result.family };
   });
 
   /** ADR-0076 (#1981): the family switch for incoming message previews. Every adult of the family may read it. */
@@ -281,10 +292,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const { familyId } = req.user as AuthedUser;
     if (parsed.data.familyId !== familyId) return reply.code(409).send({ error: "family_changed" });
     if (!isValidTimeZone(parsed.data.timezone)) return reply.code(400).send({ error: "invalid_timezone" });
-    await prisma.family.updateMany({
-      where: { id: familyId, timezoneSource: "default" },
-      data: { timezone: parsed.data.timezone, timezoneSource: "device" },
-    });
+    await fillFamilyTimeZone(familyId, parsed.data.timezone);
     const family = await prisma.family.findUnique({
       where: { id: familyId },
       select: { id: true, timezone: true, timezoneSource: true },

@@ -130,7 +130,7 @@ describe("the date stays with the parent (#1372)", () => {
       .filter((file) => file.endsWith(".ts") && readFileSync(join(root, file), "utf8").includes("birthDate"))
       .map((file) => file.replaceAll("\\", "/")).sort();
     expect(files).toEqual([
-      "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
+      "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/familyTimeZone.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
       "routes/family.ts",
     ]);
   });

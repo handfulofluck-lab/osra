@@ -874,6 +874,27 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'کیا یہ ٹائم زون درست ہے؟';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'ٹائم زون $zone کے ساتھ $children کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں۔';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return '$child کے لیے OSRA ختم کریں';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'ان بچوں کے لیے OSRA ختم کریں';
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'خاندان کے ٹائم زون کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے آلات پر کام نہیں کرتے۔';
+  }
+
+  @override
   String get endOsraOthersTold => 'دوسرے والدین کو بتایا جاتا ہے۔';
 
   @override

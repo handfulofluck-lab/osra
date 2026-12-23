@@ -77,6 +77,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyAppUninstalled: ["childName", "model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
+  alertBodyTimeZoneEnded: ["child"],
   alertBodyUnpairedByParentPin: ["childName"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],

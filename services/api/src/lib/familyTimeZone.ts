@@ -1,0 +1,156 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../db.js";
+import { raiseAlertOnce } from "./alerts.js";
+import { getEmailSender } from "./email/index.js";
+import { timeZoneProtectionEndedEmail } from "./email/templates.js";
+import { childGate, type MarketSignals } from "./marketGate.js";
+import { publishChildRules } from "./ruleSync.js";
+
+/**
+ * The family's time zone also decides the age gate (#1372): a zone can close a child for whom OSRA may not run
+ * there. Two ways lead to a new zone, and they are treated differently:
+ * - The owner chooses one. Like a date of birth, a zone that would close a child is refused first and changes
+ *   nothing; the same zone with the confirmation is saved, the end is stored as confirmed, and the other parents are told.
+ * - The server fills an unset zone once from the owner's phone. The zone counts at once, but nobody has confirmed
+ *   anything, so the end is not confirmed, every parent is told, and the owner is asked until they answer.
+ */
+const CHILD_SELECT = { id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true } as const;
+type GateChild = Prisma.ChildGetPayload<{ select: typeof CHILD_SELECT }>;
+export type NamedChild = { id: string; displayName: string };
+
+const named = ({ id, displayName }: NamedChild): NamedChild => ({ id, displayName: displayName.trim() || "Child" });
+
+/** Whether the zone alone closes this child: without it the child would be open. */
+function closedByZone(birthDate: Date | null, family: MarketSignals): boolean {
+  return childGate(birthDate, family) !== null
+    && childGate(birthDate, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
+}
+
+/** The children whose protection stopped with a filled zone that the owner has not answered yet. */
+export function awaitingTimeZoneAnswer(
+  children: ReadonlyArray<GateChild>, family: MarketSignals,
+): NamedChild[] {
+  if (family.timezoneSource !== "device") return [];
+  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByZone(c.birthDate, family)).map(named);
+}
+
+export type TimeZoneResult =
+  | { ok: true; family: { id: string; timezone: string; timezoneSource: string } }
+  | { ok: false; status: 404; error: "family_not_found" }
+  | { ok: false; status: 409; error: "timezone_closes_child"; children: NamedChild[]; otherParents: boolean };
+
+/** The owner's own choice. The route has checked the role and the zone. */
+export async function chooseFamilyTimeZone(input: {
+  familyId: string; parentId: string; timezone: string; confirmEndsProtection?: boolean;
+}): Promise<TimeZoneResult> {
+  const { familyId, parentId, timezone, confirmEndsProtection = false } = input;
+  const outcome = await prisma.$transaction(async (tx) => {
+    // Two changes at once are judged one after the other.
+    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`;
+    const before = await tx.family.findUnique({
+      where: { id: familyId },
+      select: { region: true, timezone: true, timezoneSource: true, children: { select: CHILD_SELECT } },
+    });
+    if (!before) return { ok: false as const, status: 404 as const, error: "family_not_found" as const };
+    const after = { region: before.region, timezone, timezoneSource: "parent" };
+    const awaiting = new Set(awaitingTimeZoneAnswer(before.children, before).map((c) => c.id));
+    const closing: GateChild[] = [];
+    const opening: GateChild[] = [];
+    for (const child of before.children) {
+      const wasOpen = childGate(child.birthDate, before) === null;
+      const staysOpen = childGate(child.birthDate, after) === null;
+      if (!staysOpen && (wasOpen || awaiting.has(child.id))) closing.push(child);
+      if (staysOpen && !wasOpen) opening.push(child);
+    }
+    if (closing.length > 0 && !confirmEndsProtection) {
+      const otherParents = (await tx.parent.count({ where: { familyId, id: { not: parentId } } })) > 0;
+      return { ok: false as const, status: 409 as const, error: "timezone_closes_child" as const, children: closing.map(named), otherParents };
+    }
+    const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
+    if (closing.length > 0) {
+      await tx.child.updateMany({
+        where: { id: { in: closing.map((c) => c.id) } },
+        data: { protectionEndConfirmedAt: new Date(), protectionEndConfirmedBy: parentId },
+      });
+    }
+    if (opening.length > 0) {
+      await tx.child.updateMany({
+        where: { id: { in: opening.map((c) => c.id) } },
+        data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null },
+      });
+    }
+    const changed = [...closing, ...opening].map((c) => c.id);
+    if (changed.length > 0) {
+      await tx.ruleSet.updateMany({ where: { childId: { in: changed } }, data: { rulesVersion: { increment: 1 } } });
+    }
+    return { ok: true as const, family, closing: closing.map(named), changed };
+  });
+  if (!outcome.ok) return outcome;
+  for (const childId of outcome.changed) await publishQuietly(childId);
+  if (outcome.closing.length > 0) await tellParents(familyId, outcome.closing, parentId);
+  const { id, timezoneSource } = outcome.family;
+  return { ok: true, family: { id, timezone: outcome.family.timezone, timezoneSource } };
+}
+
+/**
+ * ADR-0020: an unset zone is filled once, in one conditional statement. A zone set before is never touched.
+ * What follows from it is best effort: a failure there must not refuse a sign-in.
+ */
+export async function fillFamilyTimeZone(familyId: string, timezone: string): Promise<void> {
+  const { count } = await prisma.family.updateMany({
+    where: { id: familyId, timezoneSource: "default" },
+    data: { timezone, timezoneSource: "device" },
+  });
+  if (count === 0) return;
+  try {
+    const family = await prisma.family.findUnique({
+      where: { id: familyId },
+      select: { region: true, timezone: true, timezoneSource: true, children: { select: CHILD_SELECT } },
+    });
+    const closed = family ? awaitingTimeZoneAnswer(family.children, family) : [];
+    if (closed.length === 0) return;
+    await prisma.ruleSet.updateMany({ where: { childId: { in: closed.map((c) => c.id) } }, data: { rulesVersion: { increment: 1 } } });
+    for (const { id } of closed) await publishQuietly(id);
+    await tellParents(familyId, closed, null);
+  } catch (err) {
+    console.error(`[familyTimeZone] follow-up of the filled zone failed family=${familyId}`, err);
+  }
+}
+
+async function publishQuietly(childId: string): Promise<void> {
+  await publishChildRules(childId, "timezone_changed")
+    .catch((err: unknown) => console.error(`[familyTimeZone] rules notice failed child=${childId}`, err));
+}
+
+/**
+ * Names neither the zone nor the rule. [confirmedBy] is the owner who confirmed and needs no notice; null when
+ * nobody has confirmed, and then the owner is told as well.
+ */
+async function tellParents(familyId: string, children: NamedChild[], confirmedBy: string | null): Promise<void> {
+  for (const { id: childId, displayName } of children) {
+    await raiseAlertOnce({
+      childId,
+      familyId,
+      severity: "critical",
+      category: "tamper",
+      title: "OSRA protection has ended",
+      body: `With the family's time zone, OSRA ends for ${displayName}. Rules, Lock, location, alerts and SOS no longer work on ${displayName}'s devices.`,
+      bodyKey: "alertBodyTimeZoneEnded",
+      params: { child: displayName },
+      metadata: { type: "protection_ended" },
+      ...(confirmedBy === null ? {} : { excludeParentId: confirmedBy }),
+    }).catch((err: unknown) => console.error(`[familyTimeZone] alert failed child=${childId}`, err));
+  }
+  const parents = await prisma.parent
+    .findMany({
+      where: { familyId, ...(confirmedBy === null ? { role: { not: "owner" } } : { id: { not: confirmedBy } }) },
+      select: { email: true },
+    })
+    .catch(() => []);
+  for (const { email } of parents) {
+    for (const { id: childId, displayName } of children) {
+      await getEmailSender().send(timeZoneProtectionEndedEmail(email, { childName: displayName }))
+        .catch((err: unknown) => console.error(`[familyTimeZone] email failed child=${childId}`, err));
+    }
+  }
+}

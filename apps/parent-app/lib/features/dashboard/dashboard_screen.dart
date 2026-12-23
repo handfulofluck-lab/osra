@@ -20,6 +20,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
@@ -140,6 +141,11 @@ class DashboardScreen extends ConsumerWidget {
           );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            if (overview.family.timezoneQuestion != null)
+              TimeZoneQuestionCard(
+                family: overview.family,
+                margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              ),
             if (showAlertsOff) const AlertsOffBanner(),
             if (pendingResets.isNotEmpty) _pendingApprovalBanner(context, pendingResets),
             if (setupBanner != null) setupBanner,

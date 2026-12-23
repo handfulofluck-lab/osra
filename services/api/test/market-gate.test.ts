@@ -245,7 +245,10 @@ describe("#1372 a new date of birth on PATCH /children/:id", () => {
   it("still saves an ordinary correction", async () => {
     expect((await patchDate(aged(10), aged(11), UAE)).statusCode).toBe(200);
     expect(prismaMock.child.update).toHaveBeenCalledWith({
-      where: { id: "child-1" }, data: { displayName: "Sara", birthDate: aged(11), birthYear: aged(11).getUTCFullYear() },
+      where: { id: "child-1" }, data: {
+        displayName: "Sara", birthDate: aged(11), birthYear: aged(11).getUTCFullYear(),
+        protectionEndConfirmedAt: null, protectionEndConfirmedBy: null,
+      },
     });
   });
 });

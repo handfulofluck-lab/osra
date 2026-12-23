@@ -340,6 +340,10 @@ model Child {
   /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
   /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
   birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)

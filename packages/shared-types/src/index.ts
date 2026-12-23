@@ -69,6 +69,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionRemovedForUninstall",
   // #1372: the owner confirmed a date of birth that ends OSRA for a child.
   "alertBodyProtectionEnded",
+  // #1372: the family's time zone ends OSRA for a child.
+  "alertBodyTimeZoneEnded",
   "alertBodyUnpairedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",

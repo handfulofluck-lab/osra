@@ -105,5 +105,6 @@
   "childDeletedTitle": "{child} was removed",
   "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
   "protectionEndedTitle": "OSRA protection has ended",
-  "protectionEndedBody": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices."
+  "protectionEndedBody": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
+  "timeZoneEndedBody": "With the family's time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices."
 }

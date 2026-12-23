@@ -69,7 +69,14 @@ export async function updateChildProfile(input: {
     }
     const child = await tx.child.update({
       where: { id: childId },
-      data: newDate === undefined ? data : { ...data, birthYear: newDate.getUTCFullYear() },
+      data: newDate === undefined ? data : {
+        ...data,
+        birthYear: newDate.getUTCFullYear(),
+        // Who confirmed the end and when, in the same transaction. An edit that leaves the child open clears it.
+        ...(dateChanged
+          ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
+          : {}),
+      },
     });
     return { ok: true as const, child, dateChanged, ended };
   });

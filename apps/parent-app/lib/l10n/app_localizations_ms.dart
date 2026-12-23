@@ -877,6 +877,27 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'Adakah zon masa ini betul?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'Dengan zon masa $zone, OSRA tamat untuk $children. Peraturan, Kunci, lokasi, amaran dan SOS semuanya berhenti.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'Tamatkan OSRA untuk $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'Tamatkan OSRA untuk anak-anak ini';
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'Dengan zon masa keluarga, OSRA tamat untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti $child.';
+  }
+
+  @override
   String get endOsraOthersTold => 'Ibu bapa lain dimaklumkan.';
 
   @override

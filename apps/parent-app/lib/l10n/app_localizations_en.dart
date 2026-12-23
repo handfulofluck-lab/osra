@@ -868,6 +868,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'Is this time zone right?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'With the time zone $zone, OSRA ends for $children. Rules, Lock, location, alerts and SOS all stop.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'End OSRA for $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'End OSRA for these children';
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'With the family\'s time zone, OSRA ends for $child. Rules, Lock, location, alerts and SOS no longer work on $child\'s devices.';
+  }
+
+  @override
   String get endOsraOthersTold => 'The other parents are told.';
 
   @override

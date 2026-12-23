@@ -170,6 +170,7 @@ String formatGeneralAlertBody(
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
     'alertBodyProtectionEnded',
+    'alertBodyTimeZoneEnded',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -261,6 +262,9 @@ String formatGeneralAlertBody(
       if (who.isNotEmpty && child.isNotEmpty) {
         return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
+    case 'alertBodyTimeZoneEnded':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {

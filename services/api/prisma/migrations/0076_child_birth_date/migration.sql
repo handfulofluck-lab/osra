@@ -1,11 +1,13 @@
 -- #1372: the full date of birth, so the under-13 and age-18 rules apply on the birthday itself.
 -- NULL only on a child added before this column existed: the date is never guessed, and such a child stays closed
 -- in production until a parent enters it. "birthYear" is still written, for the older apps that read it.
--- Rollback: ALTER TABLE "Child" DROP COLUMN "birthDate";
+-- Rollback: ALTER TABLE "Child" DROP COLUMN "birthDate", DROP COLUMN "protectionEndConfirmedAt", DROP COLUMN "protectionEndConfirmedBy";
 --           ALTER TABLE "ChildBirthYearChange" DROP COLUMN "fromDate", DROP COLUMN "toDate";
 --           ALTER TABLE "ConsentRecord" DROP COLUMN "ageGroup";
 -- AlterTable
-ALTER TABLE "Child" ADD COLUMN "birthDate" DATE;
+ALTER TABLE "Child" ADD COLUMN "birthDate" DATE,
+ADD COLUMN "protectionEndConfirmedAt" TIMESTAMPTZ(3),
+ADD COLUMN "protectionEndConfirmedBy" TEXT;
 
 -- AlterTable
 ALTER TABLE "ChildBirthYearChange" ADD COLUMN "fromDate" DATE,

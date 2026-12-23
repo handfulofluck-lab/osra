@@ -18,6 +18,7 @@ import {
   phoneChangedEmail,
   protectionEndedEmail,
   sosAlertEmail,
+  timeZoneProtectionEndedEmail,
   type DigestChild,
   type EmailLanguage,
   type Locale,
@@ -94,6 +95,10 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
     {
       name: "protectionEndedEmail",
       msg: protectionEndedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    {
+      name: "timeZoneProtectionEndedEmail",
+      msg: timeZoneProtectionEndedEmail("p@example.invalid", { childName: "Layla" }, locale),
     },
   ];
 }

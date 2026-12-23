@@ -107,6 +107,12 @@ extension AppLocalizationsLabels on AppLocalizations {
     return names.join(', ');
   }
 
+  /// Names in one line. Arabic joins with «و», as in [schoolDaysList].
+  String nameList(List<String> names) {
+    if (localeName.startsWith('ar')) return names.join(' و');
+    return names.join(isRtlLanguageCode(localeName) ? '، ' : ', ');
+  }
+
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
         'gambling' => categoryGambling,

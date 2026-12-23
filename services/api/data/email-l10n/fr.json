@@ -105,5 +105,6 @@
   "childDeletedTitle": "{child} a été retiré",
   "childDeletedBody": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} à nouveau et jumeler ses téléphones.",
   "protectionEndedTitle": "La protection OSRA a pris fin",
-  "protectionEndedBody": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}."
+  "protectionEndedBody": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "timeZoneEndedBody": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}."
 }

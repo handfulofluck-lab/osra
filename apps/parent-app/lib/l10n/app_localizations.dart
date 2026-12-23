@@ -1536,6 +1536,36 @@ abstract class AppLocalizations {
   /// **'With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.'**
   String endOsraBody(String date, String child);
 
+  /// No description provided for @endOsraZoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this time zone right?'**
+  String get endOsraZoneTitle;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA ends for {children}. Rules, Lock, location, alerts and SOS all stop.'**
+  String endOsraZoneBody(String zone, String children);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for {child}'**
+  String endOsraConfirmChild(String child);
+
+  /// No description provided for @endOsraConfirmChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for these children'**
+  String get endOsraConfirmChildren;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyTimeZoneEnded(String child);
+
   /// No description provided for @endOsraOthersTold.
   ///
   /// In en, this message translates to:
