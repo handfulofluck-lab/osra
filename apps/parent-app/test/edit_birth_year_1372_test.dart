@@ -29,7 +29,7 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
   Future<FakeApiClient> pump(WidgetTester tester,
-      {Object? answer, Map<String, dynamic>? me, Locale locale = const Locale('en'), double textScale = 1}) async {
+      {Object? answer, Map<String, dynamic>? me, Locale locale = const Locale('en'), double textScale = 1, bool dark = false}) async {
     final api = FakeApiClient({
       ...standardRoutes(familyMe: me),
       route: (_) => answer ?? {'id': 'child-1'},
@@ -51,7 +51,7 @@ void main() {
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: withFrameFonts(AppTheme.light),
+        theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
         builder: (_, body) => RepaintBoundary(key: const ValueKey('frameRoot'), child: body),
         home: const ChildDetailScreen(childId: 'child-1'),
       ),
@@ -102,6 +102,8 @@ void main() {
       await settle(tester);
       expect(find.text(en.editBirthYearLocked('\u{2066}support@osratech.com\u{2069}')), findsOneWidget);
       expect(find.byKey(field), findsOneWidget);
+      final refusal = find.byKey(const ValueKey('editBirthYearRefusal'));
+      expect(find.ancestor(of: refusal, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true)), findsOneWidget);
     });
   }
 
@@ -114,10 +116,11 @@ void main() {
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
-    for (final refused in [false, true]) {
-      testWidgets('frame ${refused ? 'refused' : 'open'} ${locale.languageCode} 320 px 200%', (tester) async {
+    for (final (refused, dark) in [(false, false), (true, false), (true, true)]) {
+      final name = '${refused ? 'refused' : 'open'}${dark ? '-dark' : ''}-${locale.languageCode}';
+      testWidgets('frame $name 320 px 200%', (tester) async {
         await pump(tester,
-            answer: const FakeHttpError(403, {'error': 'birth_year_locked'}), locale: locale, textScale: 2);
+            answer: const FakeHttpError(403, {'error': 'birth_year_locked'}), locale: locale, textScale: 2, dark: dark);
         await openSheet(tester);
         if (refused) {
           await tester.enterText(find.byKey(field), '2010');
@@ -128,9 +131,18 @@ void main() {
           await settle(tester);
         }
         expect(find.byKey(field), findsOneWidget);
+        if (refused) {
+          // The address stays on one line, so a parent can read and copy it.
+          final text = tester.state<EditableTextState>(find.descendant(
+              of: find.byKey(const ValueKey('editBirthYearRefusal')), matching: find.byType(EditableText)));
+          final start = text.textEditingValue.text.indexOf('support@');
+          final boxes = text.renderEditable.getBoxesForSelection(
+              TextSelection(baseOffset: start, extentOffset: start + 'support@osratech.com'.length));
+          expect(boxes.map((b) => b.top.round()).toSet(), hasLength(1));
+        }
         expect(tester.takeException(), isNull);
         await maybeCaptureFrame(
-            tester, '1372-edit-year-${refused ? 'refused' : 'open'}-${locale.languageCode}-320-200.png');
+            tester, '1372-edit-year-$name-320-200.png');
       });
     }
   }

@@ -864,7 +864,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get editBirthYearNote =>
-      'تعتمد قواعد العمر في أسرة على هذه السنة، لذلك قد يؤدي تغييرها إلى تشغيل ميزات أو إيقافها. تحتفظ أسرة بسجل لهذا التغيير.';
+      'تعتمد قواعد العمر في تطبيق أسرة على هذه السنة، لذلك قد يؤدي تغييرها إلى تشغيل ميزات أو إيقافها. يحتفظ التطبيق بسجل لهذا التغيير.';
 
   @override
   String editBirthYearLocked(String email) {

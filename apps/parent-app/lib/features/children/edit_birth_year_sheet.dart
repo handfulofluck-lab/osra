@@ -31,7 +31,11 @@ class EditBirthYearSheet extends ConsumerStatefulWidget {
 
 class _EditBirthYearSheetState extends ConsumerState<EditBirthYearSheet> {
   late final _year = TextEditingController(text: '${widget.child.birthYear}');
+  /// What is wrong with the typed year; shown under the field.
   String? _error;
+
+  /// Why the save was refused; shown across the sheet, so the support address fits on one line.
+  String? _refusal;
   bool _busy = false;
 
   @override
@@ -44,7 +48,10 @@ class _EditBirthYearSheetState extends ConsumerState<EditBirthYearSheet> {
     final l10n = context.l10n;
     final invalid = childBirthYearError(l10n, _year.text, ref.read(clockProvider)());
     if (invalid != null) {
-      setState(() => _error = invalid);
+      setState(() {
+        _error = invalid;
+        _refusal = null;
+      });
       return;
     }
     final year = parseBirthYear(_year.text)!;
@@ -55,6 +62,7 @@ class _EditBirthYearSheetState extends ConsumerState<EditBirthYearSheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _refusal = null;
     });
     try {
       await ref.read(apiClientProvider).raw.patch('/v1/family/children/${widget.child.id}', data: {'birthYear': year});
@@ -64,7 +72,7 @@ class _EditBirthYearSheetState extends ConsumerState<EditBirthYearSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = birthYearSaveError(l10n, e);
+        _refusal = birthYearSaveError(l10n, e);
       });
     }
   }
@@ -95,10 +103,21 @@ class _EditBirthYearSheetState extends ConsumerState<EditBirthYearSheet> {
               helperText: birthYearExampleText(l10n, ref.read(clockProvider)()),
               helperMaxLines: 3,
               errorText: _error,
-              errorMaxLines: 6,
+              errorMaxLines: 4,
               border: const OutlineInputBorder(),
             ),
           ),
+          if (_refusal case final refusal?) ...[
+            const SizedBox(height: AppSpace.md),
+            Semantics(
+              liveRegion: true,
+              child: SelectableText(
+                refusal,
+                key: const ValueKey('editBirthYearRefusal'),
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpace.lg),
           FilledButton(
             key: const ValueKey('editBirthYearSave'),
