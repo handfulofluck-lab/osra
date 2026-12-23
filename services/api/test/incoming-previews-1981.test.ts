@@ -4,7 +4,7 @@
 // Each case names the mutant that breaks it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { INCOMING_PREVIEW_APPS, incomingPreviewAllowed, readPreviewMap } from "../src/lib/incomingPreviews.js";
+import { INCOMING_PREVIEW_APPS, familyPreviewState, incomingPreviewAllowed, previewToken, readPreviewMap, readPreviewRevisions } from "../src/lib/incomingPreviews.js";
 import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
 import { familyRoutes } from "../src/routes/family.js";
 import { rulesRoutes } from "../src/routes/rules.js";
@@ -27,12 +27,23 @@ const PLAY = "child-android/1.2.0+2132 (play)";
 const FULL = "child-android/1.2.0+2132 (full)";
 
 let app: App;
+/** The token the server would give now, or undefined when previews are off. */
+const token = (appKey = "whatsapp") =>
+  state.consent
+    ? previewToken({
+        family: familyPreviewState(state.family), map: readPreviewMap(state.rules?.incomingPreviews),
+        revisions: readPreviewRevisions(state.rules?.incomingPreviewRevisions), ruleSetId: String(state.rules?.id ?? ""),
+        consentId: state.consentId, consentReason: null,
+      }, "dev-1", "child-1", appKey) ?? undefined
+    : undefined;
 /** What the fake database holds; each case edits it before the request. */
 let state: {
   family: { incomingPreviewsEnabled?: unknown; incomingPreviewsVersion?: unknown };
   rules: Record<string, unknown> | null;
   flavour: string | null;
   consent: boolean;
+  consentId: string;
+  legacyFullSeenAt: Date | null;
 };
 
 function storedRules(incomingPreviews: unknown, rulesVersion = 7) {
@@ -52,6 +63,8 @@ beforeEach(async () => {
     rules: storedRules({ whatsapp: true }),
     flavour: "play",
     consent: true,
+    consentId: "consent-1",
+    legacyFullSeenAt: null,
   };
   prismaMock.child.findUnique.mockImplementation(async () => ({
     id: "child-1", familyId: "fam-1", birthYear: 2012, displayName: "Omar",
@@ -59,7 +72,7 @@ beforeEach(async () => {
     ruleSet: state.rules,
   }));
   prismaMock.consentRecord.findFirst.mockImplementation(async () =>
-    state.consent ? { id: "consent-1", method: "sms_plus", jurisdiction: "US", grantedAt: new Date(), expiresAt: null } : null);
+    state.consent ? { id: state.consentId, method: "sms_plus", jurisdiction: "US", grantedAt: new Date(), expiresAt: null } : null);
   prismaMock.ruleSet.findUnique.mockImplementation(async () => state.rules);
   prismaMock.ruleSet.upsert.mockImplementation(async ({ create, update }: Record<string, Record<string, unknown>>) => ({
     id: "rules-1", updatedAt: "2026-12-23T08:01:00Z",
@@ -71,7 +84,7 @@ beforeEach(async () => {
   prismaMock.alert.findMany.mockResolvedValue([]);
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.device.findUnique.mockImplementation(async () => ({
-    id: "dev-1", childId: "child-1", internalSecret: "device-key-1981", clientFlavour: state.flavour,
+    id: "dev-1", childId: "child-1", internalSecret: "device-key-1981", clientFlavour: state.flavour, legacyFullSeenAt: state.legacyFullSeenAt,
   }));
   prismaMock.socialEvent.create.mockResolvedValue({ id: "ev-1" });
   prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-1", createdAt: new Date(), ...data }));
@@ -302,6 +315,7 @@ describe("what the phone receives", () => {
 
 describe("preview upload from the Play edition", () => {
   const item = (over: Record<string, unknown> = {}) => ({
+    previewToken: token(),
     childId: "child-1", deviceId: "dev-1", app: "whatsapp", contact: "Test sender", text: FLAGGED_TEXT, source: "notification", ...over,
   });
   const post = (body: Record<string, unknown>, client?: string) => {

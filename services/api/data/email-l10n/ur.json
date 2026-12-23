@@ -96,6 +96,11 @@
   "phoneChangedBody2": "اگر یہ تبدیلی آپ نے کی ہے تو کسی کارروائی کی ضرورت نہیں۔ اگر آپ نے یہ تبدیلی نہیں کی تو فوراً اپنا پاس ورڈ ری سیٹ کریں۔",
   "childDeletedFallbackChild": "آپ کا بچہ",
   "childDeletedFallbackActor": "خاندان کا مالک",
+  "helpRequestSubjectNamed": "{childName} نے مدد مانگی ہے",
+  "helpRequestSubjectGeneric": "آپ کے بچے نے مدد مانگی ہے",
+  "helpRequestBody1": "آپ کے بچے نے OSRA Kids میں “مدد مانگیں” کے ذریعے آپ کو پیغام بھیجا ہے۔ یہ SOS نہیں ہے۔",
+  "helpRequestBody2": "رازداری کے لیے پیغام اس ای میل میں شامل نہیں۔ آپ اسے OSRA Parent ایپ میں پڑھ سکتے ہیں۔",
+  "helpRequestCta": "OSRA کھولیں",
   "childDeletedSubject": "{child} کو آپ کے OSRA خاندان سے ہٹا دیا گیا",
   "childDeletedTitle": "{child} کو ہٹا دیا گیا",
   "childDeletedBody": "{who} نے {child} کو آپ کے OSRA خاندان سے ہٹا دیا ہے۔ {child} کا ڈیٹا حذف کر دیا گیا ہے اور ان کے فون اب محفوظ نہیں رہے۔ اگر یہ غلطی سے ہوا ہے تو {who} دوبارہ {child} کو شامل کر کے ان کے فون جوڑ سکتے ہیں۔"
