@@ -99,7 +99,7 @@
   "helpRequestSubjectNamed": "{childName} demande de l’aide",
   "helpRequestSubjectGeneric": "Votre enfant demande de l’aide",
   "helpRequestBody1": "Votre enfant vous a envoyé un message avec « Demander de l’aide » dans OSRA Kids. Ce n’est pas un SOS.",
-  "helpRequestBody2": "Par discrétion, le message n’est pas dans cet e-mail. Vous pouvez le lire dans l’application OSRA Parent.",
+  "helpRequestBody2": "Pour préserver sa confidentialité, le message ne figure pas dans cet e-mail. Vous pouvez le lire dans l’application OSRA.",
   "helpRequestCta": "Ouvrir OSRA",
   "childDeletedSubject": "{child} a été retiré de votre famille OSRA",
   "childDeletedTitle": "{child} a été retiré",
