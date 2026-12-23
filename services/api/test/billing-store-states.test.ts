@@ -255,10 +255,15 @@ describe("a Google refund touches only the order it names (osra-security#230)", 
     const app = await paid(SECOND);
     play.t1 = new PlayUnavailable("verify_status_500");
     expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    const [kept] = tables.unanswered;
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    expect(tables.unanswered).toEqual([{ ...kept, tries: 2 }]);
+    expect(JSON.stringify(kept)).not.toContain(SECOND);
     expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
     playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
     expect((await app.push(refund("t1", SECOND))).statusCode).toBe(204);
     expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+    expect(tables.unanswered).toEqual([]);
   });
 
   it.each([

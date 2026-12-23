@@ -108,6 +108,23 @@ model RefundedPurchase {
   @@map("refunded_purchases")
 }
 
+/// A refund the store has told us about, while the store cannot say which paid period is current. The plan stays on
+/// until it can. Only the SHA-256 of the purchase and of the refunded order, and times; gone once applied.
+model UnansweredRefund {
+  source        String
+  storeRefHash  String   @map("store_ref") @db.Char(64)
+  /// Empty when the notice named no order.
+  periodRefHash String   @default("") @map("period_ref") @db.VarChar(64)
+  /// The store's time of the refund.
+  refundedAt    DateTime @map("refunded_at") @db.Timestamptz(3)
+  firstTriedAt  DateTime @map("first_tried_at") @db.Timestamptz(3)
+  tries         Int      @default(1)
+  nextTryAt     DateTime @map("next_try_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash, periodRefHash])
+  @@map("unanswered_refunds")
+}
+
 /// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
 /// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
 /// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.

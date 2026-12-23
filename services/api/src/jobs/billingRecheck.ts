@@ -1,6 +1,7 @@
 import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { openStoreRef } from "../lib/entitlement.js";
+import { reportUnansweredRefunds, retryUnansweredRefunds } from "./unansweredRefunds.js";
 import { acknowledgeIfPending, applyPurchase, type BillingLog } from "../lib/billing/apply.js";
 import { PlayUnavailable, PurchaseRejected, type PlayClient } from "../lib/billing/google.js";
 import { playFromEnv } from "../routes/billing.js";
@@ -15,7 +16,9 @@ import { playFromEnv } from "../routes/billing.js";
  * Only the store's own answer changes a plan. No answer, a refusal, "not found" and a reference that does not
  * open all leave the row as it is and count as unresolved.
  *
- * Off unless `PLAY_RECHECK_ENABLED=true`. The numbers below are limits and need Karim's approval first.
+ * Refunds that still wait for Google's answer are asked about first, inside the same hourly number (osra-security#230).
+ *
+ * Asking is off unless `PLAY_RECHECK_ENABLED=true`. The numbers below are limits and need Karim's approval first.
  */
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -70,10 +73,12 @@ function dueRows(now: Date): Prisma.FamilyPurchaseWhereInput {
 
 export async function runBillingRecheck(play: PlayClient, clock: () => Date = () => new Date(), log: BillingLog = logLine): Promise<RecheckRun> {
   const run: RecheckRun = { asked: 0, repaired: 0, unchanged: 0, unresolved: 0 };
+  const refunds = await retryUnansweredRefunds(play, clock, log, MAX_PER_RUN);
+  if (refunds.playDown) return run;
   const rows = await prisma.familyPurchase.findMany({
     where: dueRows(clock()),
     orderBy: { nextCheckAt: { sort: "asc", nulls: "first" } },
-    take: MAX_PER_RUN,
+    take: MAX_PER_RUN - refunds.asked,
   });
   let failures = 0;
   for (const row of rows) {
@@ -126,11 +131,13 @@ function reasonOf(err: unknown): string {
 let timer: NodeJS.Timeout | null = null;
 
 export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.PLAY_RECHECK_ENABLED !== "true" || env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
+  if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = async () => {
     try {
-      const play = await playFromEnv(logLine);
+      // Also with the switch off, and before asking: an unanswered refund must be known after a day.
+      await reportUnansweredRefunds(new Date(), logLine);
+      const play = env.PLAY_RECHECK_ENABLED === "true" ? await playFromEnv(logLine) : null;
       if (play) await runBillingRecheck(play);
     } catch (err) {
       console.error("[billing-recheck] run failed", (err as Error).name);

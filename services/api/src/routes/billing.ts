@@ -8,11 +8,12 @@ import {
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  refundEntitlement,
+  hashStoreRef,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
 import { acknowledgeIfPending, applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
+import { applyGoogleRefund, forgetUnansweredRefund, keepUnansweredRefund, type GoogleRefund } from "../lib/billing/googleRefund.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
@@ -298,55 +299,38 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
       }
       if (voided && (voided.purchaseToken ?? "") !== "") {
         const token = voided.purchaseToken!;
+        const refund: GoogleRefund = {
+          storeRef: token,
+          orderHash: voided.orderId ? hashStoreRef(voided.orderId) : null,
+          refundedAt: effectiveAt(notification.eventTimeMillis),
+        };
         const askedAt = new Date().toISOString();
-        let play: PlayClient | null = null;
-        let current: VerifiedPurchase | null = null;
+        // Google repeats the notice for a while, and the record keeps the refund when it stops.
+        const unanswered = async (reason?: string) => {
+          await keepUnansweredRefund(refund);
+          await seen.release(messageId).catch(() => undefined);
+          log("billing.rtdn.play_unavailable", { messageId, ...(reason ? { reason } : {}) });
+          return reply.code(503).send({ error: "play_unavailable" });
+        };
+        let answer: Parameters<typeof applyGoogleRefund>[1] = null;
         // Without a family there is no plan to end: the named order is remembered, and nothing needs asking.
         if (!voided.orderId || (await findFamilyForPurchase("google_play", token))) {
-          play = await resolvePlay(opts, log);
-          if (!play) {
-            await seen.release(messageId).catch(() => undefined);
-            log("billing.rtdn.play_unavailable", { messageId });
-            return reply.code(503).send({ error: "play_unavailable" });
-          }
+          const play = await resolvePlay(opts, log);
+          if (!play) return await unanswered();
           try {
-            current = await play.verifySubscription(token);
+            answer = { play, purchase: await play.verifySubscription(token), askedAt };
           } catch (err) {
-            if (err instanceof PlayUnavailable) {
-              await seen.release(messageId).catch(() => undefined);
-              log("billing.rtdn.play_unavailable", { messageId, reason: err.reason });
-              return reply.code(503).send({ error: "play_unavailable" });
-            }
+            if (err instanceof PlayUnavailable) return await unanswered(err.reason);
             // Play no longer knows the token, so no later order can be paid: the refund ends it.
             if (!(err instanceof PurchaseRejected)) throw err;
             log("billing.rtdn.purchase_rejected", { messageId, reason: err.reason });
           }
         }
-        const order = voided.orderId || current?.periodRef;
-        const earlier = !!current?.periodRef && order !== current.periodRef;
-        const familyId = await refundEntitlement({
-          source: "google_play",
-          productId: voided.productId ?? "",
-          expiresAt: null,
-          autoRenews: false,
-          storeRef: token,
-          ...(order ? { periodRef: order } : {}),
-          ...(earlier ? { rememberOnly: true as const } : {}),
-          effectiveAt: effectiveAt(notification.eventTimeMillis),
-          cause: "voided_purchase",
-        });
-        if (!familyId) {
-          // No family yet, but the refund is remembered, so a later verify cannot grant this purchase.
-          log("billing.rtdn.unknown_refund", { messageId });
-          return reply.code(204).send();
-        }
-        if (play && current && earlier) {
-          const applied = await applyPurchase("google_play", current, familyId, "earlier_order_refunded", askedAt, log);
-          await acknowledgeIfPending(play, current, applied, "rtdn", log);
-          log("billing.rtdn.earlier_order_refunded", { messageId, orderId: voided.orderId ?? null });
-          return reply.code(204).send();
-        }
-        log("billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
+        const outcome = await applyGoogleRefund(refund, answer, log);
+        await forgetUnansweredRefund(hashStoreRef(token), refund.orderHash);
+        // Without a family the refund is remembered, so a later verify cannot grant this purchase.
+        if (outcome === "no_family") log("billing.rtdn.unknown_refund", { messageId });
+        else log(outcome === "earlier_order" ? "billing.rtdn.earlier_order_refunded" : "billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
         return reply.code(204).send();
       }
 

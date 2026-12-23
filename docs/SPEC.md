@@ -902,7 +902,11 @@ only. A missing setting or a refusal at any step answers 503 and changes no plan
 Every Google renewal has its own order under one purchase token, and a refund notice names the order. The row's
 period is Play's latest successful order. A refund of that order ends the plan and is remembered for that order, so a
 later paid month gives the plan again. For an earlier order the refund is only remembered and Play's current state is
-applied. If Play cannot be asked the answer is 503, so Google sends the notice again. When no order can be compared,
+applied. If Play cannot be asked the plan stays on, the answer is 503 so Google sends the notice
+again, and `unanswered_refunds` keeps the SHA-256 of the purchase and of the order, the refund's time, the first try and the number of
+tries. The hourly re-check asks Play again with doubling gaps, from an hour to a day, inside its 100 an hour. The record
+goes only when the answer is applied. After 24 hours one line an hour, `billing.refund_unanswered`, gives the count and
+rings an alarm, also while the re-check is switched off. When no order can be compared,
 the refund ends the plan. Play names no period start, so between two orders the newer message wins.
 
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
