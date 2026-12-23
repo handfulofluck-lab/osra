@@ -48,6 +48,23 @@ export async function purgeExpiredHelpRequests(now: Date = new Date()): Promise<
 /** Named roles, not "anyone but a guardian": a role added later must not start reading these by accident. */
 export const HELP_REQUEST_ROLES = ["owner", "co-parent"];
 
+/** Whether this parent has a message to read. Never fails: the caller's own answer matters more than this word. */
+export async function hasReadableHelpRequests(parentId: string, familyId: string): Promise<boolean> {
+  if (!helpRequestsEnabled()) return false;
+  try {
+    const row = await prisma.helpRequest.findFirst({
+      where: { familyId, recipientIds: { has: parentId }, createdAt: { gt: helpRequestCutoff() } },
+      select: { id: true },
+    });
+    if (!row) return false;
+    const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { role: true } });
+    return parent !== null && HELP_REQUEST_ROLES.includes(parent.role);
+  } catch (err) {
+    console.error("[help-requests] could not check for messages", err);
+    return false;
+  }
+}
+
 export interface HelpRequestRecipient {
   id: string;
   displayName: string;

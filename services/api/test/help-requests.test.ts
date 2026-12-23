@@ -28,6 +28,7 @@ import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { helpRequestEmail, SUPPORTED_EMAIL_LOCALES } from "../src/lib/email/templates.js";
 import {
   cleanHelpMessage,
+  hasReadableHelpRequests,
   helpRequestCutoff,
   messageLength,
   purgeExpiredHelpRequests,
@@ -115,6 +116,23 @@ describe("the switch and its limits", () => {
     vi.stubEnv("HELP_REQUESTS_ENABLED", "0");
     expect(await purgeExpiredHelpRequests(new Date("2027-01-31T00:00:00Z"))).toBe(1);
     expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lte: new Date("2027-01-01T02:00:00Z") } } });
+  });
+});
+
+describe("the word in the alerts list that a woken phone reads", () => {
+  it("is only there for a named owner or co-parent, and costs no query while the feature is off", async () => {
+    prismaMock.helpRequest.findFirst.mockResolvedValue({ id: "hr-1" });
+    prismaMock.parent.findUnique.mockResolvedValue({ role: "co-parent" });
+    expect(await hasReadableHelpRequests("parent-1", "fam-1")).toBe(true);
+    expect(prismaMock.helpRequest.findFirst.mock.calls[0][0].where).toMatchObject({ familyId: "fam-1", recipientIds: { has: "parent-1" } });
+    prismaMock.parent.findUnique.mockResolvedValue({ role: "guardian" });
+    expect(await hasReadableHelpRequests("parent-1", "fam-1")).toBe(false);
+    prismaMock.helpRequest.findFirst.mockRejectedValue(new Error("db down"));
+    expect(await hasReadableHelpRequests("parent-1", "fam-1")).toBe(false);
+    prismaMock.helpRequest.findFirst.mockClear();
+    vi.stubEnv("HELP_REQUESTS_ENABLED", "0");
+    expect(await hasReadableHelpRequests("parent-1", "fam-1")).toBe(false);
+    expect(prismaMock.helpRequest.findFirst).not.toHaveBeenCalled();
   });
 });
 

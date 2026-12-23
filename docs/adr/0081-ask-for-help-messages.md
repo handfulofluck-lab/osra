@@ -31,6 +31,9 @@ into lists, digests and exports. Each of those would break something the child w
    child, 30 days. SOS is not counted. A new number is a code change that names a new decision.
 7. **Switching off stops sending only.** Reading, deleting and taking back keep working.
 
+8. **`GET /v1/alerts?ack=false` carries `meta.helpRequests: true`** when this parent has a message to read. A woken
+   phone then reads the list; otherwise a wake stays one request. The push itself stays content-free.
+
 ## Alternatives considered
 
 | Alternative | Why rejected |
