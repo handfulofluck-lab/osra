@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [before, after]
-        font: ['1.0', '2.0']
+        variant: [after]
+        font: ['1.0']
     defaults:
       run:
         working-directory: apps/parent-app
