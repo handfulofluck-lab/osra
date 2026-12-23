@@ -25,7 +25,7 @@ export interface RuleSet { id: UUID; childId: UUID; screenTime: ScreenTimeRule;
   webFilter: WebFilterRule; appRules: AppRule[]; routines: Routine[]; updatedAt: ISODate;
   /** F7: device view only. Family adults' display names (owner first, max 4); empty = "your parents". */
   adultNames?: string[];
-  /** #2024: device view only. "running" always counts; "paused" only with a version above any the device has seen. */
+  /** #2024: device view only. "running" always counts; "paused" only with a version above the last answer that counted, else drop the answer whole: its rules are empty. */
   service?: "running" | "paused"; serviceVersion?: number;
   /** ADR-0037 PR B3: iPhone app groups the parent blocks, by the id the phone reported. */
   appGroupRules?: AppGroupRule[]; }

@@ -57,7 +57,7 @@ export async function refuseWhilePaused(req: FastifyRequest, reply: FastifyReply
   if (await isPaused({ childId })) await reply.code(409).send({ error: "service_paused" });
 }
 
-/** The two fields every device gets. "running" always counts; "paused" only with a version it has not seen. */
+/** The two fields every device gets. "running" always counts; "paused" only with a version above the last one that counted. */
 export const serviceFields = (service: ServicePause | null) => ({
   service: service?.state === "paused" ? ("paused" as const) : ("running" as const),
   serviceVersion: service?.version ?? 0,
