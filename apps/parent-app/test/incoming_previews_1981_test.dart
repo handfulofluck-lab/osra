@@ -496,6 +496,14 @@ void main() {
     expect(heading, lessThan(tester.getTopLeft(_app('reddit')).dy));
   });
 
+  testWidgets('earlier app choices are mentioned only to the owner, and only while the switch is off', (tester) async {
+    for (final (role, on, shown) in [('owner', false, true), ('owner', true, false), ('guardian', false, false)]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, _Server(role: role, family: on, familyVersion: on ? 1 : 0));
+      expect(_note('previewsEarlierChoices'), shown ? findsOneWidget : findsNothing, reason: '$role, on: $on');
+    }
+  });
+
   testWidgets('each app switch names its app to a screen reader', (tester) async {
     final handle = tester.ensureSemantics();
     await open(tester, _Server(family: true, familyVersion: 1));

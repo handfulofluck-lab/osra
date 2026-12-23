@@ -10634,6 +10634,12 @@ abstract class AppLocalizations {
   /// **'Covers WhatsApp and WhatsApp Business.'**
   String get socialPreviewWhatsappNote;
 
+  /// ADR-0076 (#1981): shown to the owner under the limits while the family switch is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on also starts checks in any apps already chosen for your children.'**
+  String get socialPreviewsEarlierChoicesNote;
+
   /// ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state.
   ///
   /// In en, this message translates to:

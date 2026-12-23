@@ -6788,6 +6788,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Couvre WhatsApp et WhatsApp Business.';
 
   @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Activer cette option lance aussi la vérification dans les applications déjà choisies pour vos enfants.';
+
+  @override
   String get socialPreviewActiveNote =>
       'Vérifie uniquement les aperçus des messages entrants. La vérification des aperçus de messages exclut les messages envoyés, le contenu multimédia et les aperçus masqués par l’application de discussion.';
 

@@ -116,6 +116,9 @@ class IncomingPreviewsFamilyCard extends StatelessWidget {
           ListTile(contentPadding: EdgeInsets.zero, title: title, subtitle: description),
         // The limits are read before the switch is turned on, not after.
         note('previewsLimits', l10n.socialPreviewActiveNote),
+        // Only for the person about to decide. The apps may be another child's, which this page does not show.
+        if (known && !shown.enabled && isOwner == true)
+          note('previewsEarlierChoices', l10n.socialPreviewsEarlierChoicesNote),
         if (isOwner == false) note('previewsOwnerOnly', l10n.socialPreviewsOwnerOnlyNote),
         if (notice == PreviewNotice.changed)
           Semantics(liveRegion: true, child: note('previewsChanged', l10n.socialPreviewsMasterConflict)),

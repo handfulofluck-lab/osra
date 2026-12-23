@@ -6730,6 +6730,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Covers WhatsApp and WhatsApp Business.';
 
   @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Turning this on also starts checks in any apps already chosen for your children.';
+
+  @override
   String get socialPreviewActiveNote =>
       'Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.';
 

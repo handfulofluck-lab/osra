@@ -6730,6 +6730,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'WhatsApp اور WhatsApp Business شامل ہیں۔';
 
   @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Turning this on also starts checks in any apps already chosen for your children.';
+
+  @override
   String get socialPreviewActiveNote =>
       'صرف آنے والے پیغامات کے پیش نظارے چیک کیے جاتے ہیں۔ بھیجے گئے پیغامات، میڈیا کا مواد اور وہ پیش نظارے جو چیٹ ایپ چھپاتی ہے، پیغام کے پیش نظارے کی جانچ میں شامل نہیں۔';
 

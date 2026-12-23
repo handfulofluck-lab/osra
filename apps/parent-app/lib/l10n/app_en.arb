@@ -4522,6 +4522,10 @@
   "@socialPreviewWhatsappNote": {
     "description": "ADR-0076 (#1981): note under the WhatsApp switch."
   },
+  "socialPreviewsEarlierChoicesNote": "Turning this on also starts checks in any apps already chosen for your children.",
+  "@socialPreviewsEarlierChoicesNote": {
+    "description": "ADR-0076 (#1981): shown to the owner under the limits while the family switch is off."
+  },
   "socialPreviewActiveNote": "Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.",
   "@socialPreviewActiveNote": {
     "description": "ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state."

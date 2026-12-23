@@ -6713,6 +6713,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'WhatsApp ve WhatsApp Business’ı kapsar.';
 
   @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Turning this on also starts checks in any apps already chosen for your children.';
+
+  @override
   String get socialPreviewActiveNote =>
       'Yalnızca gelen mesaj önizlemelerini kontrol eder. Mesaj önizleme kontrolü; gönderilen mesajları, medya içeriğini ve sohbet uygulamasının gizlediği önizlemeleri kapsamaz.';
 

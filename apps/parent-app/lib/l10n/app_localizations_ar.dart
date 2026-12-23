@@ -7008,6 +7008,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialPreviewWhatsappNote => 'يشمل واتساب وواتساب للأعمال.';
 
   @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'عند تفعيل هذا الإعداد، يبدأ الفحص أيضًا في أي تطبيقات سبق اختيارها لأطفالك.';
+
+  @override
   String get socialPreviewActiveNote =>
       'يشمل الفحص معاينات الرسائل الواردة فقط، ولا يشمل الرسائل المرسلة ولا محتوى الوسائط ولا المعاينات التي يخفيها تطبيق المحادثة.';
 

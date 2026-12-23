@@ -3958,6 +3958,7 @@
   "socialPreviewsFamilyDesc": "Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant.",
   "socialAppPreviewLabel": "Aperçus des messages entrants",
   "socialPreviewWhatsappNote": "Couvre WhatsApp et WhatsApp Business.",
+  "socialPreviewsEarlierChoicesNote": "Activer cette option lance aussi la vérification dans les applications déjà choisies pour vos enfants.",
   "socialPreviewActiveNote": "Vérifie uniquement les aperçus des messages entrants. La vérification des aperçus de messages exclut les messages envoyés, le contenu multimédia et les aperçus masqués par l’application de discussion.",
   "socialPreviewMissingPermission": "L’accès aux notifications est désactivé sur le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
   "socialPreviewNeedsStoreUpdate": "La version d’OSRA Kids installée sur le téléphone de votre enfant ne permet pas de vérifier les aperçus de messages. Une version plus récente est nécessaire sur ce téléphone.",
