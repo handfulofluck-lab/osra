@@ -360,6 +360,11 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await (await buildWake()).run();
 }
 
+bool hasHelpRequests(Object? alertsPage) {
+  final meta = alertsPage is Map ? alertsPage['meta'] : null;
+  return meta is Map && meta['helpRequests'] == true;
+}
+
 /// #2031: "Ask for help" messages have no alert row, so a wake reads their list too. Whatever goes wrong here,
 /// the alerts are still shown.
 @visibleForTesting
@@ -438,7 +443,8 @@ Future<BackgroundAlertWake> buildWake({
         );
         return AlertFetchOk([
           ...AlertsPage.fromJson(res.data).items,
-          ...await fetchHelpRequestDeliveries(dio, jwt),
+          // Only when the server says there is one: otherwise a wake stays one request.
+          if (hasHelpRequests(res.data)) ...await fetchHelpRequestDeliveries(dio, jwt),
         ]);
       } on DioException catch (e) {
         if (e.response?.statusCode == 401)

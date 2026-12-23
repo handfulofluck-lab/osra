@@ -12,6 +12,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
+  _FakeAdapter([this.body = const {'ok': true}]);
+
+  final Map<String, Object?> body;
   final List<RequestOptions> calls = [];
 
   @override
@@ -22,7 +25,7 @@ class _FakeAdapter implements HttpClientAdapter {
   ) async {
     calls.add(options);
     return ResponseBody.fromString(
-      jsonEncode({'ok': true}),
+      jsonEncode(body),
       200,
       headers: {
         Headers.contentTypeHeader: ['application/json']
@@ -87,6 +90,37 @@ void main() {
       adapter.calls.single.headers['X-OSRA-Client'],
       'parent-app/1.2.3+42 (android)',
     );
+  });
+
+  test('a wake with a help message sends exactly two requests, both with the header', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    PackageInfo.setMockInitialValues(
+      appName: 'OSRA',
+      packageName: 'com.osratech.parent',
+      version: '1.2.3',
+      buildNumber: '42',
+      buildSignature: '',
+    );
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'token'});
+    final adapter = _FakeAdapter({
+      'items': <Object?>[],
+      'meta': {'total': 0, 'helpRequests': true},
+    });
+    SharedPreferences.setMockInitialValues(
+        {kServerUrlKey: 'http://testserver'});
+
+    final wake = await buildWake(
+      httpClientAdapter: adapter,
+      readSessionGeneration: () async => 0,
+    );
+    expect(await wake.run(), WakeOutcome.nothingNew);
+    expect(adapter.calls.map((call) => call.path),
+        ['/v1/alerts', '/v1/help-requests']);
+    for (final call in adapter.calls) {
+      expect(
+          call.headers['X-OSRA-Client'], 'parent-app/1.2.3+42 (android)');
+    }
   });
 
   test('identity is cached per client and names the iOS build', () async {
