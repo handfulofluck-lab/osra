@@ -13,7 +13,7 @@ failed=0
 phase() {
   local out
   echo "== $1"
-  adb logcat -c || true
+  adb logcat -b all -c || true
   # The end of a test kills the app, and Android does not start an accessibility service again that it saw die. Switched off
   # here and on again by the test, it starts fresh.
   adb shell settings delete secure enabled_accessibility_services >/dev/null
@@ -27,6 +27,14 @@ phase() {
     echo "-- the app's log"
     adb logcat -d -v time | grep -E 'okhttp|UsageReporter|WM-|MonitoringNotice|TamperAlert|AndroidRuntime|ConsentState' | tail -80 || true
   fi
+  screens "$1"
+}
+
+# Which of our screens Android opened, in order, for a passing phase too, so the two can be compared.
+screens() {
+  echo "-- screens opened in $1"
+  adb logcat -b all -d -v time | grep -E 'wm_(create|resume|pause|stop|finish|new_intent|task_to_front)|START u0' \
+    | grep -E 'osratech|familyshield' | cut -c1-230 | tail -70 || true
 }
 
 boot_id() { adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r' || true; }
@@ -52,6 +60,14 @@ adb uninstall "$PKG.test" >/dev/null 2>&1 || true
 adb install -t app/build/outputs/apk/play/debug/app-play-debug.apk
 adb install -t app/build/outputs/apk/androidTest/play/debug/app-play-debug-androidTest.apk
 
+# Every other required setup step is done, so the first phase shows what refusing only the notifications changes.
+adb shell appops set "$PKG" GET_USAGE_STATS allow
+adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+adb shell appops set "$PKG" ACTIVATE_VPN allow
+for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION; do
+  adb shell pm grant "$PKG" "android.permission.$permission"
+done
+adb shell dpm set-active-admin "$PKG/com.familyshield.agent.security.GuardianAdminReceiver"
 phase phase1_refusedAtSetup
 adb shell pm grant "$PKG" "$PERMISSION"
 phase phase2_setupIsFinishedWithTheNoticeUp

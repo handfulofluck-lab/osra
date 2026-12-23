@@ -2,20 +2,26 @@ package com.familyshield.agent.escape
 
 import android.app.Application
 import android.app.NotificationManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.monitoring.MonitoringNoticeWatch
+import com.familyshield.agent.setup.GrantChecks
+import com.familyshield.agent.setup.OnboardingPolicy
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.telemetry.TelemetryWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -64,14 +70,26 @@ class NoticeOffPhasesInstrumentedTest {
         device.pressHome()
     }
 
-    /** Before: a fresh install, never granted. */
+    /** Before: a fresh install with every setup step done except the notifications, which were never allowed. */
     @Test
     fun phase1_refusedAtSetup() {
         assertFalse("the permission was never given", MonitoringNotice.canShow(app))
         assertFalse(SetupCompletionStore.isCompletedForDevice(app, DEVICE_ID))
         MonitoringNoticeWatch.check(app, "test")
         parentSeesMissing()
-        checks.allWork("refused at setup", rulesVersion = 11)
+        // The web filter counts as set up without starting a real VPN in the test.
+        VpnState.setEnabled(app, true)
+        VpnState.setEstablished(app, true)
+        try {
+            val grants = GrantChecks(app, entry.deviceAdminManager())
+            val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+            assertEquals("only this step is open", listOf(OnboardingPolicy.Grant.NOTIFICATIONS), OnboardingPolicy.missingRequired(rows))
+            checks.allWork("refused at setup", rulesVersion = 11)
+        } finally {
+            VpnState.setEstablished(app, false)
+            VpnState.setEnabled(app, false)
+        }
+        assertFalse("setup stays open", SetupCompletionStore.isCompletedForDevice(app, DEVICE_ID))
     }
 
     /** Before: the permission is given. Setup ends here, and the notice is up. */
@@ -81,6 +99,7 @@ class NoticeOffPhasesInstrumentedTest {
         assertTrue(MonitoringNoticeWatch.check(app, "test"))
         checks.eventually("the notice is up") { notice() }
         assertNull(MonitoringNoticeWatch.offSinceMs(app))
+        checks.allWork("the notice is up", rulesVersion = 16)
     }
 
     /** Before: the permission is taken away for the whole app, which ends its process. */

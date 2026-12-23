@@ -67,7 +67,10 @@ internal class ProtectionChecks(
             read()?.let { return it }
             device.waitForIdle(250)
         }
-        throw AssertionError("$what (in front: ${EscapeTestSupport.focusSummary(instrumentation)})")
+        throw AssertionError(
+            "$what (in front: ${EscapeTestSupport.focusSummary(instrumentation)}; sosShowing=${SosActivity.isShowing}, " +
+                "lockShowing=${LockActivity.isShowing})",
+        )
     }
 
     fun loadRules(version: Int, blocked: String?) {

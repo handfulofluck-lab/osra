@@ -9,3 +9,5 @@
 - Nothing is paused while the notice is off (Karim, 23 Dec, #617). Every check keeps running and the parent is told.
 - A tap on the notice opens "What OSRA checks", the same card the first page shows.
 - Not yet run on a physical phone.
+- Setup asks for the notifications, but app blocking and time limits do not wait for them: a paired phone where only the
+  notifications were refused stays protected.
