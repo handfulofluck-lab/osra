@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkConsentRecord } from "../lib/consent.js";
+import { birthYearClosesChild } from "../lib/marketGate.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
@@ -361,6 +362,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const parsed = ChildPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
+    // #1372: a year that would close the child is refused before anything is written. A typing mistake must not end
+    // rules, Lock, location and SOS, and requireConsent above would then refuse the correction as well.
+    if (parsed.data.birthYear !== undefined && await birthYearClosesChild(id, parsed.data.birthYear)) {
+      return reply.code(409).send({ error: "birth_year_closes_child" });
+    }
     const child = await prisma.child.update({ where: { id }, data: parsed.data });
     return child;
   });

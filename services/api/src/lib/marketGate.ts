@@ -171,6 +171,16 @@ export async function childGateFor(
   return childGate(child.birthYear, child.family, now);
 }
 
+/** Whether [childGate] would close this child if the given year were stored. */
+export async function birthYearClosesChild(childId: string, birthYear: number, now: Date = new Date()): Promise<boolean> {
+  if (!releaseGatesEnforced()) return false;
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  return childGate(birthYear, child?.family ?? { region: null, timezone: null, timezoneSource: null }, now) !== null;
+}
+
 /** Every rule key that lets a phone read chat text. Kept equal to the agent's `MonitoredApps.APP_KEYS` plus SMS. */
 export const CHAT_CHECK_RULE_KEYS = Object.freeze([
   "whatsapp", "instagram", "tiktok", "snapchat", "twitter", "x", "discord", "roblox", "line", "youtube",
