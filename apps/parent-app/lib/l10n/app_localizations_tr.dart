@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3822,7 +3823,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4238,7 +4242,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor, $app uygulamasını engelli bıraktı$timeSuffix';
   }
 
@@ -6746,6 +6753,36 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.';
+
+  @override
+  String planPausesOn(String when) {
+    return 'OSRA şu tarihte duraklatılacak: $when.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Aboneliğiniz $store üzerinde duraklatıldı. Kısa sürede oradan sürdürün, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'Ailenizin aboneliği duraklatıldı. Aile sahibinden aboneliği kısa sürede sürdürmesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA yeniden çalışıyor. Şu cihazlar bağlanana kadar korunmuyor: $devices. Her birini açın, internete bağlayın ve üzerinde OSRA’yı açın.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'OSRA aile planı nedeniyle duraklatılmışken bu kullanılamaz.';
+
+  @override
+  String get alertTitleServicePause => 'Koruma yakında duraklatılacak';
+
+  @override
+  String get alertBodyServicePause =>
+      'Korumanın ne zaman duraklatılacağını ve nasıl açık tutulacağını görmek için aile planını açın.';
 
   @override
   String planPending(String store) {

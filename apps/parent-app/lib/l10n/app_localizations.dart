@@ -68,7 +68,7 @@ import 'app_localizations_ur.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -91,11 +91,11 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -105,7 +105,7 @@ abstract class AppLocalizations {
     Locale('id'),
     Locale('ms'),
     Locale('tr'),
-    Locale('ur')
+    Locale('ur'),
   ];
 
   /// No description provided for @appName.
@@ -6263,7 +6263,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} restarted {when} and was back {minutes, plural, =0{in less than a minute} =1{after 1 minute} other{after {minutes} minutes}}.'**
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes);
+    String device,
+    String when,
+    int minutes,
+  );
 
   /// No description provided for @alertDeviceRestartedBodyHours.
   ///
@@ -6780,7 +6783,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{actor} kept {app} blocked{timeSuffix}'**
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix);
+    String actor,
+    String app,
+    String timeSuffix,
+  );
 
   /// No description provided for @accessRequestAllowedByYou.
   ///
@@ -10682,6 +10688,48 @@ abstract class AppLocalizations {
   /// **'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.'**
   String get planPausedCoParent;
 
+  /// Second paragraph under planGrace or planStorePausedSoon: the announced start of the pause, date and time on this phone (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA will pause on {when}.'**
+  String planPausesOn(String when);
+
+  /// The owner paused the subscription in the store, and OSRA still protects the devices for now (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Your subscription is paused in {store}. Resume it there soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String planStorePausedSoon(String store);
+
+  /// Same moment as planStorePausedSoon, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family’s subscription is paused. Ask the family owner to resume it soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String get planStorePausedSoonCoParent;
+
+  /// The payment went through after a pause, but these devices have not connected since (#2024). {devices} is a list of device names.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA on it.'**
+  String planResumeWaiting(String devices);
+
+  /// Shown when a parent taps Lock, Locate or the like during a pause of the plan (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'This doesn’t work while OSRA is paused because of the family plan.'**
+  String get servicePausedRefusal;
+
+  /// Alert title: a pause of protection is announced (#2024). Same words as the e-mail subject.
+  ///
+  /// In en, this message translates to:
+  /// **'Protection will pause soon'**
+  String get alertTitleServicePause;
+
+  /// Alert body under alertTitleServicePause (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Open the family plan to see when protection pauses and how to keep it on.'**
+  String get alertBodyServicePause;
+
   /// First payment has not cleared yet.
   ///
   /// In en, this message translates to:
@@ -10856,14 +10904,14 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) => <String>[
-        'ar',
-        'en',
-        'fr',
-        'id',
-        'ms',
-        'tr',
-        'ur'
-      ].contains(locale.languageCode);
+    'ar',
+    'en',
+    'fr',
+    'id',
+    'ms',
+    'tr',
+    'ur',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -10889,8 +10937,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

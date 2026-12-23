@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1785,8 +1786,7 @@ class AppLocalizationsUr extends AppLocalizations {
       locale: localeName,
       other:
           'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
-      one:
-          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one: 'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
     );
     return '$_temp0';
   }
@@ -3837,7 +3837,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4256,7 +4259,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor نے $app کو بلاک رکھا$timeSuffix';
   }
 
@@ -6763,6 +6769,36 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'OSRA رکا ہوا ہے کیونکہ سبسکرپشن روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے اسے بحال کرنے کو کہیں۔';
+
+  @override
+  String planPausesOn(String when) {
+    return 'OSRA اس وقت عارضی طور پر رک جائے گا: $when۔';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'آپ کی سبسکرپشن $store میں روکی گئی ہے۔ اسے جلد وہیں سے بحال کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'آپ کے خاندان کی سبسکرپشن روکی گئی ہے۔ خاندان کے مالک سے کہیں کہ اسے جلد بحال کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA دوبارہ چل رہا ہے۔ یہ آلات جڑنے تک محفوظ نہیں ہیں: $devices۔ ہر آلہ آن کریں، اسے انٹرنیٹ سے جوڑیں اور اس پر OSRA کھولیں۔';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'جب تک OSRA فیملی پلان کی وجہ سے رکا ہوا ہے، یہ کام نہیں کرے گا۔';
+
+  @override
+  String get alertTitleServicePause => 'تحفظ جلد عارضی طور پر رک جائے گا';
+
+  @override
+  String get alertBodyServicePause =>
+      'فیملی پلان کھولیں اور دیکھیں کہ تحفظ کب رکے گا اور اسے کیسے جاری رکھا جائے۔';
 
   @override
   String planPending(String store) {

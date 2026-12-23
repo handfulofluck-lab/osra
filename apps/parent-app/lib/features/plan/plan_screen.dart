@@ -7,7 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../../api/models.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import 'family_plan.dart';
@@ -24,12 +26,35 @@ String planStoreName(AppLocalizations l10n, PlanStore store) => switch (store) {
 String _planDate(BuildContext context, DateTime date) =>
     normalizeDigits(DateFormat.yMMMMd(context.localeName).format(date.toLocal()));
 
+String _withPauseDate(BuildContext context, FamilyPlan plan, String text) {
+  final at = plan.pausesAt;
+  if (at == null) return text;
+  final when = normalizeDigits(DateFormat.yMMMMd(context.localeName).add_jm().format(at.toLocal()));
+  return '$text\n\n${context.l10n.planPausesOn(when)}';
+}
+
+/// #2024: after a pause, the devices that have not connected since. Null when every device has.
+String? planResumeText(BuildContext context, FamilyPlan plan, List<Device> devices) {
+  final since = plan.resumedAt;
+  if (since == null || plan.protectionPaused) return null;
+  final waiting = [
+    for (final device in devices)
+      if (device.lastSeen?.isBefore(since) ?? true) firstStrongIsolate(device.effectiveName),
+  ];
+  return waiting.isEmpty ? null : context.l10n.planResumeWaiting(waiting.join(' · '));
+}
+
 /// The same words on Home and on the plan screen. Null when there is nothing to warn about.
 String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallback) {
   final l10n = context.l10n;
   final store = planStoreName(l10n, plan.manageOn ?? fallback);
   return switch (plan.status) {
     PlanStatus.grace => plan.isOwner ? l10n.planGrace(store) : l10n.planGraceCoParent,
+    // "Not protected" only when the server says so: until then the parent still has time (#2024).
+    PlanStatus.onHold when !plan.protectionPaused =>
+      _withPauseDate(context, plan, plan.isOwner ? l10n.planGrace(store) : l10n.planGraceCoParent),
+    PlanStatus.paused when !plan.protectionPaused =>
+      _withPauseDate(context, plan, plan.isOwner ? l10n.planStorePausedSoon(store) : l10n.planStorePausedSoonCoParent),
     PlanStatus.onHold => plan.isOwner ? l10n.planOnHold(store) : l10n.planOnHoldCoParent,
     PlanStatus.paused => plan.isOwner ? l10n.planPaused(store) : l10n.planPausedCoParent,
     PlanStatus.pending => l10n.planPending(store),
@@ -82,6 +107,7 @@ class _PlanBody extends ConsumerWidget {
     // Paid, or being paid: "no plan yet" and the prices would invite a second payment.
     final waiting = plan.canBuy && activity.paymentOpen;
     final warning = waiting ? null : planWarningText(context, plan, here);
+    final resumed = planResumeText(context, plan, ref.watch(familyProvider).valueOrNull?.devices ?? const []);
     final headline = _headline(l10n);
     final date = warning == null ? _dateLine(context) : null;
     const gap = SizedBox(height: AppSpace.lg);
@@ -100,6 +126,10 @@ class _PlanBody extends ConsumerWidget {
         if (warning != null) ...[
           if (headline != null) const SizedBox(height: AppSpace.sm),
           _WarningCard(key: const ValueKey('planWarning'), text: warning),
+        ],
+        if (resumed != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          _WarningCard(key: const ValueKey('planResumeWaiting'), text: resumed),
         ],
         const SizedBox(height: AppSpace.sm),
         Text(l10n.planIntro, style: text.bodyMedium),
@@ -323,7 +353,8 @@ class PlanBanner extends ConsumerWidget {
     final plan = ref.watch(familyPlanProvider).valueOrNull;
     if (plan == null || (plan.canBuy && activity.paymentOpen)) return const SizedBox.shrink();
     final here = ref.watch(storeBillingProvider).store;
-    final message = planWarningText(context, plan, here);
+    final message = planWarningText(context, plan, here) ??
+        planResumeText(context, plan, ref.watch(familyProvider).valueOrNull?.devices ?? const []);
     if (message == null) return const SizedBox.shrink();
     final l10n = context.l10n;
     final label = switch (plan) {

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3801,7 +3802,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4214,7 +4218,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -6699,6 +6706,36 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.';
+
+  @override
+  String planPausesOn(String when) {
+    return 'OSRA will pause on $when.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Your subscription is paused in $store. Resume it there soon, or OSRA will pause and stop protecting your children’s devices.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'Your family’s subscription is paused. Ask the family owner to resume it soon, or OSRA will pause and stop protecting your children’s devices.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA is on again. These devices are not protected until they connect: $devices. Turn each one on, connect it to the internet and open OSRA on it.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'This doesn’t work while OSRA is paused because of the family plan.';
+
+  @override
+  String get alertTitleServicePause => 'Protection will pause soon';
+
+  @override
+  String get alertBodyServicePause =>
+      'Open the family plan to see when protection pauses and how to keep it on.';
 
   @override
   String planPending(String store) {

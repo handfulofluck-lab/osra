@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4007,7 +4008,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4460,7 +4464,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -7042,6 +7049,36 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئنافه.';
+
+  @override
+  String planPausesOn(String when) {
+    return 'ستتوقف الخدمة مؤقتًا في $when.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'اشتراكك موقوف مؤقتًا في $store. استأنفه من هناك قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'اشتراك عائلتك موقوف مؤقتًا. اطلب من مدير العائلة استئناف الاشتراك قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'عادت الخدمة. هذه الأجهزة غير محمية حتى تتصل: $devices. شغّل كل جهاز، وصِله بالإنترنت، وافتح OSRA عليه.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'لا يعمل هذا ما دامت الخدمة متوقفة مؤقتًا بسبب باقة العائلة.';
+
+  @override
+  String get alertTitleServicePause => 'ستتوقف الحماية مؤقتًا قريبًا';
+
+  @override
+  String get alertBodyServicePause =>
+      'افتح باقة العائلة لمعرفة موعد توقف الحماية مؤقتًا وكيفية إبقائها مفعّلة.';
 
   @override
   String planPending(String store) {

@@ -157,6 +157,8 @@ extension AppLocalizationsLabels on AppLocalizations {
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
+        // #2024: about the plan, not about a child; it has no notification level, because it always arrives.
+        'service_pause' => planTitle,
         _ => category,
       };
 
@@ -233,6 +235,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         'helpline_visit' => alertTitleHelplineVisit,
+        'service_pause' => alertTitleServicePause,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
@@ -294,6 +297,7 @@ extension AppLocalizationsLabels on AppLocalizations {
 
 
 String alertBodyFor(Alert alert, AppLocalizations l10n) {
+  if (alert.category == 'service_pause') return l10n.alertBodyServicePause;
   if (alert.category != 'ring') return alert.body;
   final bodyKey = alert.metadata['bodyKey'];
   if (bodyKey == 'alertBodyRingGeneric') return l10n.alertBodyRingGeneric;

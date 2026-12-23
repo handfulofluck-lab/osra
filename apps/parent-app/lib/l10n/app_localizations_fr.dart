@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3452,8 +3453,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a $n min. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3465,8 +3465,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a plus de $n heures. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3723,8 +3722,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'L’alerte de sonnerie a été fermée $countString fois sur le téléphone. Il sonne toujours.',
-      one:
-          'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
+      one: 'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
     );
     return '$_temp0';
   }
@@ -3868,7 +3866,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4284,7 +4285,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor a maintenu le blocage de $app$timeSuffix';
   }
 
@@ -6821,6 +6825,37 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.';
+
+  @override
+  String planPausesOn(String when) {
+    return 'OSRA sera suspendu le $when.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Votre abonnement est en pause dans $store. Réactivez-le vite, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'L’abonnement de votre famille est en pause. Demandez au propriétaire de la famille de le réactiver vite, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA fonctionne de nouveau. Ces appareils ne sont pas protégés tant qu’ils ne sont pas connectés : $devices. Allumez chacun d’eux, connectez-le à Internet et ouvrez-y OSRA.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'Cette action est impossible tant qu’OSRA est suspendu à cause du forfait famille.';
+
+  @override
+  String get alertTitleServicePause =>
+      'La protection va bientôt être suspendue';
+
+  @override
+  String get alertBodyServicePause =>
+      'Ouvrez le forfait famille pour voir quand la protection sera suspendue et comment la garder active.';
 
   @override
   String planPending(String store) {

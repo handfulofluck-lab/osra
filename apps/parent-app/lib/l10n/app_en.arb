@@ -4646,6 +4646,49 @@
   "@planPausedCoParent": {
     "description": "Same moment as planPaused, for a parent who is not the family owner."
   },
+  "planPausesOn": "OSRA will pause on {when}.",
+  "@planPausesOn": {
+    "description": "Second paragraph under planGrace or planStorePausedSoon: the announced start of the pause, date and time on this phone (#2024).",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "planStorePausedSoon": "Your subscription is paused in {store}. Resume it there soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planStorePausedSoon": {
+    "description": "The owner paused the subscription in the store, and OSRA still protects the devices for now (#2024).",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "planStorePausedSoonCoParent": "Your family’s subscription is paused. Ask the family owner to resume it soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planStorePausedSoonCoParent": {
+    "description": "Same moment as planStorePausedSoon, for a parent who is not the family owner."
+  },
+  "planResumeWaiting": "OSRA is on again. These devices are not protected until they connect: {devices}. Turn each one on, connect it to the internet and open OSRA on it.",
+  "@planResumeWaiting": {
+    "description": "The payment went through after a pause, but these devices have not connected since (#2024). {devices} is a list of device names.",
+    "placeholders": {
+      "devices": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePausedRefusal": "This doesn’t work while OSRA is paused because of the family plan.",
+  "@servicePausedRefusal": {
+    "description": "Shown when a parent taps Lock, Locate or the like during a pause of the plan (#2024)."
+  },
+  "alertTitleServicePause": "Protection will pause soon",
+  "@alertTitleServicePause": {
+    "description": "Alert title: a pause of protection is announced (#2024). Same words as the e-mail subject."
+  },
+  "alertBodyServicePause": "Open the family plan to see when protection pauses and how to keep it on.",
+  "@alertBodyServicePause": {
+    "description": "Alert body under alertTitleServicePause (#2024)."
+  },
   "planPending": "Your payment is still being processed by {store}. The plan starts when it goes through.",
   "@planPending": {
     "description": "First payment has not cleared yet.",

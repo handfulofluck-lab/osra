@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3434,8 +3435,7 @@ class AppLocalizationsId extends AppLocalizations {
       locale: localeName,
       other:
           'Lokasi dari lebih dari $n jam yang lalu. Ketuk untuk melihat di peta.',
-      one:
-          'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
+      one: 'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
     );
     return '$_temp0';
   }
@@ -3833,7 +3833,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4246,7 +4249,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor tetap memblokir $app$timeSuffix';
   }
 
@@ -6764,6 +6770,36 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get planPausedCoParent =>
       'OSRA dijeda karena langganan dijeda. Perangkat anak Anda tidak terlindungi. Minta pemilik keluarga melanjutkannya.';
+
+  @override
+  String planPausesOn(String when) {
+    return 'OSRA akan dijeda pada $when.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Langganan Anda dijeda di $store. Segera lanjutkan di sana, atau OSRA akan dijeda dan berhenti melindungi perangkat anak Anda.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'Langganan keluarga Anda dijeda. Minta pemilik keluarga segera melanjutkannya, atau OSRA akan dijeda dan berhenti melindungi perangkat anak Anda.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA aktif lagi. Perangkat berikut tidak terlindungi sampai terhubung: $devices. Nyalakan setiap perangkat, sambungkan ke internet, lalu buka OSRA di sana.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'Ini tidak dapat digunakan selama OSRA dijeda karena paket keluarga.';
+
+  @override
+  String get alertTitleServicePause => 'Perlindungan akan segera dijeda';
+
+  @override
+  String get alertBodyServicePause =>
+      'Buka paket keluarga untuk melihat kapan perlindungan dijeda dan cara menjaganya tetap aktif.';
 
   @override
   String planPending(String store) {
