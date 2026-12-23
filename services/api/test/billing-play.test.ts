@@ -60,6 +60,7 @@ describe("the Play Developer API client", () => {
       storeRef: "tok+1",
       expiryTime: "2026-12-13T00:00:00.000Z",
       productId: PRODUCT,
+      linkedStoreRef: null,
       autoRenews: true,
       acknowledgementState: "pending",
     });
@@ -118,8 +119,9 @@ describe("normalising a subscriptionsv2 purchase", () => {
       ["SUBSCRIPTION_STATE_ACTIVE", "active"],
       ["SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "grace"],
       ["SUBSCRIPTION_STATE_ON_HOLD", "on_hold"],
-      ["SUBSCRIPTION_STATE_PAUSED", "on_hold"],
-      ["SUBSCRIPTION_STATE_PENDING", "on_hold"],
+      ["SUBSCRIPTION_STATE_PAUSED", "paused"],
+      ["SUBSCRIPTION_STATE_PENDING", "pending"],
+      ["SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED", "abandoned"],
       // A family who turns off auto-renew: Play reports CANCELED, not ACTIVE, and the paid period still
       // runs. "Canceled but not expired yet" is Google's own definition — mapping it to `revoked` would cut
       // them off at the moment they cancelled (#684 review).
