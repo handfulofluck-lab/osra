@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { authHeader, buildApp } from "./helpers.js";
 
 /**
- * ADR-0076 (#1981) on real PostgreSQL: migration 0071's defaults, and one winner when two owner sessions change the
+ * ADR-0076 (#1981) on real PostgreSQL: migration 0072's defaults, and one winner when two owner sessions change the
  * family switch from the same version. Mocks cannot show either. Runs in its own schema of the loopback, trust-only
  * `osra_test_*` database CI provides.
  */
