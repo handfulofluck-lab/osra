@@ -241,7 +241,9 @@ class SosActivity : ComponentActivity() {
                     shownKey = alert.dedupeKey
                     retry = {
                         // After a day the queue would drop the same SOS at once, so the child presses a new one.
-                        if (!SosDeliveryPolicy.shouldKeepRetrying(System.currentTimeMillis(), sentAtMs)) {
+                        if (delivery.status.value == SosDeliveryProgress.Status.EXPIRED ||
+                            !SosDeliveryPolicy.shouldKeepRetrying(System.currentTimeMillis(), sentAtMs)
+                        ) {
                             startAgain()
                         } else if (delivery.retry()) {
                             scope.launch { deliver(alert, sentAtMs, delivery) }
@@ -408,6 +410,13 @@ internal fun sosWordsFor(
 }
 
 @Composable
+internal fun SosButton(onClick: () -> Unit) {
+    Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) {
+        Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)
+    }
+}
+
+@Composable
 private fun SosScreen(
     machine: SosStateMachine,
     progress: SosDeliveryProgress,
@@ -482,7 +491,12 @@ private fun SosScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                if (delivery.notSent) {
+                if (delivery == SosDeliveryProgress.Status.EXPIRED) {
+                    // The words say "press SOS again", so that button has to be here.
+                    Spacer(modifier = Modifier.height(40.dp))
+                    SosButton(onRetry)
+                    Spacer(modifier = Modifier.height(40.dp))
+                } else if (delivery.notSent) {
                     TextButton(onClick = onRetry) {
                         Text(stringResource(R.string.sos_retry), color = Color.White)
                     }
@@ -499,12 +513,7 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                Button(
-                    onClick = { state = machine.start(SystemClock.elapsedRealtime()) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                ) {
-                    Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)
-                }
+                SosButton(onClick = { state = machine.start(SystemClock.elapsedRealtime()) })
                 if (s == SosStateMachine.State.Cancelled) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(text = stringResource(R.string.sos_cancelled), color = Color(0xFFAEB0B8))

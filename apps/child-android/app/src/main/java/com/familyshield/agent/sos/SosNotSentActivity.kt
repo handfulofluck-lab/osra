@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,9 +88,7 @@ private fun SosNotSentScreen(words: SosWords, onSos: () -> Unit, onClose: () -> 
             Text(text = stringResource(words.body), color = Color(0xFFAEB0B8), textAlign = TextAlign.Center)
         }
         Spacer(modifier = Modifier.height(40.dp))
-        Button(onClick = onSos, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) {
-            Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)
-        }
+        SosButton(onSos)
         Spacer(modifier = Modifier.height(40.dp))
         TextButton(onClick = onClose) {
             Text(stringResource(R.string.sos_close), color = Color.White)
