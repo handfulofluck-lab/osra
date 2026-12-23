@@ -17,6 +17,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -450,9 +452,31 @@ jobs:
               sys.exit(1)
           PY
 
+  publish-hold:
+    # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
+    # phone is offered an update: neither the test channel (publish-staging) nor the promotion runs. The file's
+    # text says why. Deleting it in a reviewed pull request lifts the hold, and that merge publishes main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      active: ${{ steps.hold.outputs.active }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: hold
+        name: Read the publish hold
+        run: |
+          if [ -e .github/child-android-publish-hold ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Publishing the child app is on hold, see .github/child-android-publish-hold. Nothing is published or promoted."
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish-staging:
-    needs: child-android
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [child-android, publish-hold]
+    # Only an explicit "false" publishes: a missing answer keeps the hold.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
     environment: ci-test
     permissions:
@@ -530,7 +554,8 @@ jobs:
           test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
   promote-staging:
     name: Promote staging update
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != ''
+    needs: publish-hold
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
     environment: ci-test
     concurrency:

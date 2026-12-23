@@ -101,6 +101,7 @@ Do not edit state by hand; use `terraform state ...`. `down.sh` only touches `en
 | `base/budget.tf` | Production's monthly AWS Budget (off in staging) |
 | `env/waf.tf` | WAFv2 web ACL on the ALB (production) |
 | `env/alarms.tf` | SNS alarm topic and ALB/ECS/RDS alarms (production) |
+| `env/retention_alarms.tf` | alarms when the nightly deletion job fails or has not completed for 27 hours (production) |
 | `*/tests/*.tftest.hcl` | `terraform test` checks against a mocked provider; CI runs them |
 
 ## Prerequisites
@@ -637,6 +638,24 @@ without backups.
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+
+### E-mail (production, `base/email.tf`)
+
+The API sends as `osratech.com` through SES in eu-central-1. Once, in this order:
+
+1. Set `email_domain = "osratech.com"` in `base/production.tfvars`, then plan and apply base (steps 4 and 5).
+2. `terraform -chdir=base output email_dkim_records` prints three CNAMEs. Add them to the `osratech.com` zone in the
+   management account. Only add: the zone already holds staging's three DKIM records, `_dmarc` and
+   `bounce.osratech.com`, and none of those change. The bounce name here is `bounce.api.osratech.com`, in our own zone.
+3. Wait until SES has verified the domain (usually minutes):
+   `aws sesv2 get-email-identity --email-identity osratech.com --query '[VerifiedForSendingStatus,DkimAttributes.Status,MailFromAttributes.MailFromDomainStatus]'`
+4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
+5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
+   (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
+   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+
+The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
+before AWS would review the account: bounces above 3% and complaints above 0.05%.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
