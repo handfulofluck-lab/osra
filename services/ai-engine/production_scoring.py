@@ -173,11 +173,14 @@ def load_release(name: str, sha256: str, directory: Path = RELEASES_DIR) -> Rele
         # The key holds the digest, so a later upload cannot replace what a rollback would fetch.
         if key != f"own-model/{tag}-{archive_sha}.tar.gz":
             raise ReleaseError("archive_key_not_immutable")
-        if not isinstance(manifest, dict) or set(manifest) != set(MANIFEST_FILES) or not all(
-            isinstance(digest, str) and _SHA256.fullmatch(digest) for digest in manifest.values()
-        ):
+        # `sha256sum` lines. As JSON keys, names such as `tokenizer.json` make the secret scanner read their
+        # digests as keys, and the scan covers every branch.
+        lines = [re.fullmatch(r"([0-9a-f]{64})  (\S+)", line) for line in manifest] if isinstance(manifest, list) and all(
+            isinstance(line, str) for line in manifest
+        ) else []
+        if not all(lines) or sorted(line[2] for line in lines) != sorted(MANIFEST_FILES):
             raise ReleaseError("model_manifest")
-        models[tag] = ModelPin(key, archive_sha, dict(manifest))
+        models[tag] = ModelPin(key, archive_sha, {line[2]: line[1] for line in lines})
 
     # Empty means "not approved yet". A missing or misspelt approval is refused, so it cannot be overlooked.
     approvals = record.get("approvals")
