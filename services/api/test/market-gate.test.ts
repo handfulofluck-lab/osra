@@ -126,6 +126,18 @@ describe("#1372 Chat Check", () => {
     expect(sent).toMatchObject({ whatsapp: false, sms: false, web_search: true });
     expect(rules.socialMonitoring.whatsapp).toBe(true);
   });
+
+  // Mutants: send the stored preview switch from a closed market; or drop the family switch where it is open.
+  it.each([[true, false], [false, false]])("message previews (family switch %s) are off on the phone where Chat Check is closed", async (stored, closed) => {
+    prismaMock.child.findUnique.mockResolvedValue({
+      familyId: "fam-1", family: { ...UAE, incomingPreviewsEnabled: stored, incomingPreviewsVersion: 3 },
+    });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    const rules = { socialMonitoring: {}, incomingPreviews: { whatsapp: true } };
+    expect(await filterAgentRules("child-1", rules)).toMatchObject({ incomingPreviewsEnabled: stored, incomingPreviewsVersion: 3 });
+    production();
+    expect(await filterAgentRules("child-1", rules)).toMatchObject({ incomingPreviewsEnabled: closed, incomingPreviewsVersion: 3 });
+  });
 });
 
 describe("#1372 child gate (E-06: birth year and region manipulation)", () => {

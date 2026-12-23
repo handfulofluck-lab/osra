@@ -101,6 +101,7 @@ Do not edit state by hand; use `terraform state ...`. `down.sh` only touches `en
 | `base/budget.tf` | Production's monthly AWS Budget (off in staging) |
 | `env/waf.tf` | WAFv2 web ACL on the ALB (production) |
 | `env/alarms.tf` | SNS alarm topic and ALB/ECS/RDS alarms (production) |
+| `env/retention_alarms.tf` | alarms when the nightly deletion job fails or has not completed for 27 hours (production) |
 | `*/tests/*.tftest.hcl` | `terraform test` checks against a mocked provider; CI runs them |
 
 ## Prerequisites
