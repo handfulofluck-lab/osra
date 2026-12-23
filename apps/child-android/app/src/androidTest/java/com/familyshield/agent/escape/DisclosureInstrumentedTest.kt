@@ -128,10 +128,11 @@ class DisclosureInstrumentedTest {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                     )
                 }
-                assertTrue(
-                    "$where: title",
-                    device.wait(Until.hasObject(By.pkg(ownPkg).text(words.getString(topic.titleRes))), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+                val titleShown = device.wait(
+                    Until.hasObject(By.pkg(ownPkg).text(words.getString(topic.titleRes))),
+                    EscapeTestSupport.DEFAULT_TIMEOUT_MS,
                 )
+                assertTrue("$where: title (focus: ${EscapeTestSupport.focusSummary(instrumentation)})", titleShown)
                 assertEquals("$where: text size", 2.0f, activity.resources.configuration.fontScale, 0.01f)
                 assertEquals(
                     "$where: direction",
