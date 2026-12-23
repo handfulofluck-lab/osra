@@ -1,9 +1,10 @@
 name: Play upload
 
 # Sends a signed bundle built by child-android.yml or parent-app.yml to a Google Play testing track
-# (roadmap 5.2/5.7). Run by hand only. The Play Developer API key is the PLAY_SERVICE_ACCOUNT_JSON secret
-# (service account play-publisher@osra-3665a, invited in Play Console 11 Nov 2026 with testing-track and
-# store-listing rights, no production rights). scripts/play-upload.mjs talks to the API with node:crypto
+# (roadmap 5.2/5.7). Run by hand only. The Play Developer API key is the PLAY_SERVICE_ACCOUNT_JSON secret of
+# the `play-publish` environment, which only main may use (service account
+# play-publisher@osra-3665a, invited in Play Console 11 Nov 2026 with testing-track and store-listing rights,
+# no production rights). scripts/play-upload.mjs talks to the API with node:crypto
 # and fetch, so no third-party action ever sees the key.
 #
 # `check` proves the key works and changes nothing. Play refuses API uploads until an app's first bundle
@@ -48,6 +49,10 @@ jobs:
   play-upload:
     # main only: an older branch may lack the hold file or this check.
     if: github.ref == 'refs/heads/main'
+    # The Play key lives only in this environment, and the environment accepts only main. So an older branch,
+    # with its own copy of this file, gets no key (#741). The environment must exist before this line is merged:
+    # GitHub creates a missing one by itself, without the branch rule.
+    environment: play-publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +104,7 @@ jobs:
           TRACK: ${{ inputs.track }}
           STATUS: ${{ inputs.status }}
         run: |
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "::error::the play-publish environment holds no Play key. Nothing was sent."; exit 1; }
           if [ "$MODE" = "check" ]; then
             node scripts/play-upload.mjs --package "$PKG" --check
             exit 0
