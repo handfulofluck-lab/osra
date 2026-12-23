@@ -890,6 +890,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get editBirthDateWouldEnd =>
+      'هذا التاريخ يُنهي استخدام تطبيق أسرة لهذا الطفل، لذلك لم يُحفظ. تحقّق من التاريخ، أو أزل الطفل إذا لم تعد تريد استخدام تطبيق أسرة.';
+
+  @override
   String get p04AddTitle => 'إضافة طفل';
 
   @override

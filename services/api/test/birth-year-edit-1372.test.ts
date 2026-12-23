@@ -47,11 +47,22 @@ describe("correcting a child's date of birth (#1372)", () => {
     expect(prismaMock.child.update).not.toHaveBeenCalled();
   });
 
-  it("allows a correction that closes the gate, so the true age always wins", async () => {
-    stored("2013-12-23", US);
-    expect(await edit("2013-12-24")).toMatchObject({ ok: true });
-    stored("2008-12-24");
-    expect(await edit("2008-12-23")).toMatchObject({ ok: true });
+  // Mutant: drop the check, so one wrong digit ends rules, Lock, location and SOS for good. Each date is one day
+  // past the limit, and the day before the limit is still accepted.
+  it.each([
+    ["an adult's date", "2016-06-15", "1986-06-15", UAE],
+    ["the 18th birthday is today", "2008-12-24", "2008-12-23", UAE],
+    ["one day under 13 in the US", "2013-12-23", "2013-12-24", US],
+  ])("refuses a date that would close an open child (%s), and changes nothing", async (_name, from, to, family) => {
+    stored(from, family);
+    expect(await updateChildProfile({
+      childId: "child-1", parentId: "parent-1", data: { displayName: "Sara", birthDate: born(to) },
+    })).toEqual({ ok: false, status: 409, error: "birth_date_closes_child" });
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect(prismaMock.childBirthYearChange.create).not.toHaveBeenCalled();
+    expect(prismaMock.ruleSet.updateMany).not.toHaveBeenCalled();
+    stored("2012-06-15", family);
+    expect(await edit(from)).toMatchObject({ ok: true });
   });
 
   // Mutant: accept any first date, so an old US child under 13 is unblocked by typing another year.

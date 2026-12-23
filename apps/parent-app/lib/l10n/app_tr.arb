@@ -235,6 +235,7 @@
   "editBirthDateTitle": "Doğum tarihini düzelt",
   "editBirthDateNote": "OSRA'nın yaş kuralları bu tarihi kullanır; değişiklik bazı özellikleri açabilir veya kapatabilir. OSRA bu değişikliğin kaydını tutar.",
   "editBirthDateLocked": "Bu doğum tarihi buradan değiştirilemez. Yardım için {email} adresine yazın.",
+  "editBirthDateWouldEnd": "Bu tarih bu çocuk için OSRA’yı sona erdirirdi, bu yüzden kaydedilmedi. Tarihi kontrol edin veya OSRA’yı artık kullanmak istemiyorsanız çocuğu kaldırın.",
   "p04AddTitle": "Çocuk ekle",
   "familyDone": "Bitti",
   "familyMembersTitle": "Aile üyeleri",

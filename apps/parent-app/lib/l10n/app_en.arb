@@ -499,6 +499,7 @@
   "editBirthDateTitle": "Correct date of birth",
   "editBirthDateNote": "OSRA's age rules use this date, so a change can turn features on or off. OSRA keeps a record of the change.",
   "editBirthDateLocked": "This date of birth can't be changed here. Write to {email} for help.",
+  "editBirthDateWouldEnd": "This date would end OSRA for this child, so it wasn't saved. Check the date, or remove the child if you no longer want to use OSRA.",
   "@editBirthDateLocked": {"placeholders": {"email": {"type": "String"}}},
   "p04AddTitle": "Add a child",
   "familyDone": "Done",

@@ -4,14 +4,16 @@ import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
-export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404; error: string };
+export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404 | 409; error: string };
 
 /**
  * Save a parent's edit of a child. A new date of birth (#1372) is more than a profile field:
- * - It may close the age gate, never open it. While the stored date closes the gate (a US child under 13, or
+ * - It never opens the age gate. While the stored date closes the gate (a US child under 13, or
  *   a child who has turned 18), a date that would open it is refused, so an edit cannot skip the block. The
  *   mistaken case goes to support. A child added before the date was asked for has none; the first date is
  *   accepted when it falls in the birth year already stored.
+ * - It never closes the gate either. A typing mistake must not end rules, Lock, location and SOS, and the consent
+ *   check on the route would then refuse the correction as well.
  * - Who changed it, from what and to what is stored in the same transaction.
  * - Every age rule reads the stored date on each request, so nothing else holds an old age on the server. The
  *   phones are told to fetch their rules again.
@@ -35,6 +37,9 @@ export async function updateChildProfile(input: {
       const completesYear = before.birthDate === null && newDate.getUTCFullYear() === before.birthYear;
       if (!completesYear && childGate(before.birthDate, signals) !== null && childGate(newDate, signals) === null) {
         return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
+      }
+      if (childGate(newDate, signals) !== null) {
+        return { ok: false as const, status: 409 as const, error: "birth_date_closes_child" };
       }
       await tx.childBirthYearChange.create({
         data: {
