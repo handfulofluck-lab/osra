@@ -26,6 +26,8 @@ class BatteryParentAlertDelivery1636Test {
         var logged: Boolean? = false
         var stored: BatteryEpisode? = BatteryEpisode()
         var readsThrow = false
+        var broken: String? = null
+        var breakByThrowing = false
         var writesFail = false
         var killedBeforeAlert = false
         var serverAccepts = true
@@ -41,26 +43,36 @@ class BatteryParentAlertDelivery1636Test {
         val notices get() = steps.count { it == "notice" }
 
         private fun <T> read(value: T): T = if (readsThrow) error("unreadable") else value
+
+        /** One named input is unreadable, either as `null` or as an exception. */
+        private fun <T> read(name: String, value: T?): T? =
+            if (broken != name) value else if (breakByThrowing) error("$name unreadable") else null
+
+        /** Everything the phone remembers or did, to compare before and after. */
+        fun state() = listOf(observed, logged, stored, steps.toList(), attempts.toList(), parentAlerts.toList())
         private fun save(episode: BatteryEpisode) {
             if (writesFail) error("disk full")
             steps += "save"
             stored = episode
         }
 
-        override fun exemptNow() = read(exempt)
-        override fun powerKeeperAttested() = attested
-        override suspend fun paired() = isPaired
-        override suspend fun setupComplete() = setup
-        override suspend fun observedExemptBefore() = observed
-        override suspend fun dropLogged() = logged
+        override fun exemptNow() = read("exempt", read(exempt))
+        override fun powerKeeperAttested() = read("attested", attested)
+        override suspend fun paired() = read("paired", isPaired)
+        override suspend fun setupComplete() = read("setup", setup)
+        override suspend fun observedExemptBefore() = read("observed", observed)
+        override suspend fun dropLogged() = read("logged", logged)
         override suspend fun recordHeld() { observed = true; logged = false }
         override suspend fun markDropLogged() { logged = true }
-        override suspend fun episode() = stored
+        override suspend fun episode() = read("episode", stored)
         override suspend fun beginEpisode(startedAtMs: Long) = save(BatteryEpisode(true, startedAtMs, false))
         override suspend fun adoptEpisode(startedAtMs: Long, alertDelivered: Boolean) =
             save(BatteryEpisode(true, startedAtMs, alertDelivered))
         override suspend fun clearEpisode() { stored = BatteryEpisode() }
-        override suspend fun postedAlertInstant() = postedByOlderBuild
+        override suspend fun postedAlertInstant(): Long? {
+            if (broken == "posted") error("posted keys unreadable")
+            return postedByOlderBuild
+        }
         override fun showNotice() { steps += "notice" }
         override fun cancelNotice() { steps += "cancel" }
         override fun sendParentAlert(startedAtMs: Long) {
@@ -194,6 +206,63 @@ class BatteryParentAlertDelivery1636Test {
                 assertEquals("input $index from $start", before, fake.stored)
             }
         }
+    }
+
+    /** Every input, unreadable in both ways, from [start]. [check] sees the phone after the next good sample. */
+    private fun afterOneBrokenSample(start: FakePhone.() -> Unit, check: (String, FakePhone) -> Unit) {
+        for (name in listOf("exempt", "attested", "paired", "setup", "observed", "logged", "episode")) {
+            for (throws in listOf(false, true)) {
+                val label = "$name throws=$throws"
+                val fake = FakePhone().apply { start(); broken = name; breakByThrowing = throws }
+                val before = fake.state()
+                val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+                assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
+                assertEquals("$label changed something", before, fake.state())
+                fake.broken = null
+                runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+                check(label, fake)
+            }
+        }
+    }
+
+    @Test
+    fun aFirstLossWithOneUnreadableInputWaitsForTheNextGoodSample() {
+        afterOneBrokenSample({}) { label, fake ->
+            assertEquals(label, listOf("save", "notice", "alert"), fake.steps)
+            assertEquals(label, listOf(6_000L), fake.attempts)
+        }
+    }
+
+    @Test
+    fun aPendingAlertKeepsItsKeyThroughAnUnreadableInput() {
+        afterOneBrokenSample({ stored = BatteryEpisode(true, 900L, false); logged = true }) { label, fake ->
+            assertEquals(label, listOf("alert"), fake.steps)
+            assertEquals(label, listOf(900L), fake.attempts)
+        }
+    }
+
+    @Test
+    fun aRecoveryWithOneUnreadableInputIsTakenAtTheNextGoodSample() {
+        afterOneBrokenSample({ exempt = true; stored = BatteryEpisode(true, 900L, false); logged = true }) { label, fake ->
+            assertEquals(label, listOf("cancel"), fake.steps)
+            assertEquals(label, BatteryEpisode(), fake.stored)
+            assertEquals(label, true, fake.observed)
+        }
+    }
+
+    @Test
+    fun aFailedLookupOfAnOlderBuildsAlertIsNotReadAsNoneSent() {
+        phone.logged = true
+        phone.stored = BatteryEpisode(noticeShown = true)
+        phone.postedByOlderBuild = 500L
+        phone.broken = "posted"
+        val before = phone.state()
+        sample()
+        assertEquals(before, phone.state())
+        phone.broken = null
+        sample()
+        assertEquals(emptyList<Long>(), phone.attempts)
+        assertEquals(BatteryEpisode(true, 500L, true), phone.stored)
     }
 
     @Test

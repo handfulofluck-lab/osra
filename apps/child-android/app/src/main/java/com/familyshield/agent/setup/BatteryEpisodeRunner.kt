@@ -15,7 +15,8 @@ data class BatteryEpisode(
 )
 
 /**
- * Everything [BatteryEpisodeRunner] reads or changes. Any read may throw or return `null`: both mean "unknown".
+ * Everything [BatteryEpisodeRunner] reads or changes. Any read may throw or return `null`: both mean "unknown",
+ * except [postedAlertInstant], where `null` means "none remembered" and only an exception means "unknown".
  * Kept free of Android types so the whole flow, not only the decision, runs in a JVM test.
  */
 interface BatteryEpisodeIo {
@@ -79,18 +80,28 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
         val logged = runCatching { io.dropLogged() }.getOrNull()
         val attested = runCatching { io.powerKeeperAttested() }.getOrNull()
 
+        val episode = runCatching { io.episode() }.getOrNull()
+        val paired = runCatching { io.paired() }.getOrNull()
+        val setupComplete = runCatching { io.setupComplete() }.getOrNull()
+
+        // All reads come before the first change. With any one missing, this sample changes and says nothing at
+        // all, and the next good sample continues from the same state, with the same alert key.
+        if (exemptNow == null || observedBefore == null || logged == null || attested == null ||
+            episode == null || paired == null || setupComplete == null
+        ) {
+            io.log(BatteryExemptionWatch.logLine(BatteryExemptionVerdict.UNKNOWN, reason))
+            return BatteryExemptionVerdict.UNKNOWN
+        }
+
         val verdict = BatteryExemptionWatch.evaluate(observedBefore, exemptNow, logged, attested)
         if (BatteryExemptionWatch.authorizesWrites(verdict)) runCatching { io.recordHeld() }
         if (BatteryExemptionWatch.marksDropLogged(verdict)) runCatching { io.markDropLogged() }
         io.log(BatteryExemptionWatch.logLine(verdict, reason) + if (unsettled) " exempt_read=unsettled" else "")
 
-        val episode = runCatching { io.episode() }.getOrNull()
-        val paired = runCatching { io.paired() }.getOrNull()
-        val setupComplete = runCatching { io.setupComplete() }.getOrNull()
         val action = BatteryExemptionWatch.noticeAction(
             observedExemptBefore = observedBefore,
             androidExemptNow = exemptNow,
-            noticeShown = episode?.noticeShown,
+            noticeShown = episode.noticeShown,
             paired = paired,
             setupComplete = setupComplete,
             powerKeeperAttested = attested,
@@ -109,7 +120,7 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
                 runCatching { io.cancelNotice() }
             }
             BatteryNoticeAction.NONE -> if (
-                episode != null && BatteryExemptionWatch.parentAlertOutstanding(
+                BatteryExemptionWatch.parentAlertOutstanding(
                     observedExemptBefore = observedBefore,
                     androidExemptNow = exemptNow,
                     episode = episode,
