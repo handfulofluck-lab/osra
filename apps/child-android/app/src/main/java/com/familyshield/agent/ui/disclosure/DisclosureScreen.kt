@@ -42,6 +42,8 @@ data class DisclosureCopy(
     val closing: String?,
     val agree: String,
     val notNow: String,
+    val names: String? = null,
+    val paragraphs: List<String> = emptyList(),
 )
 
 /** From this text size both buttons scroll after the text, so they never squeeze it off a small screen. */
@@ -84,6 +86,7 @@ fun DisclosureScreen(
                 modifier = Modifier.semantics { heading() },
             )
             Paragraph(copy.intro, MaterialTheme.typography.bodyLarge, palette.ink)
+            copy.names?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             copy.points.forEach { point ->
                 Row(horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm)) {
                     Box(
@@ -96,6 +99,7 @@ fun DisclosureScreen(
                     Paragraph(point, MaterialTheme.typography.bodyLarge, palette.ink, Modifier.weight(1f))
                 }
             }
+            copy.paragraphs.forEach { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
             if (buttonsScroll) Choices(copy, onAgree, onNotNow)
         }

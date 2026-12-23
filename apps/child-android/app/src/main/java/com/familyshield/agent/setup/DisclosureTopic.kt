@@ -1,5 +1,6 @@
 package com.familyshield.agent.setup
 
+import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import com.familyshield.agent.R
 
@@ -18,6 +19,10 @@ enum class DisclosureTopic(
     val pointRes: List<Int> = emptyList(),
     /** Closing paragraph: what is hidden, who sees it, what it is never used for. */
     @StringRes val closingRes: Int? = null,
+    /** Names shown as one line right under the intro, for a disclosure about particular apps. */
+    @ArrayRes val namesRes: Int? = null,
+    /** More paragraphs, in order, for a text that is not a list of points. */
+    val paragraphRes: List<Int> = emptyList(),
 ) {
     ACCESSIBILITY(
         titleRes = R.string.disclosure_accessibility_title,
@@ -38,6 +43,21 @@ enum class DisclosureTopic(
     WEB_FILTER(
         titleRes = R.string.disclosure_web_filter_title,
         introRes = R.string.disclosure_web_filter_intro,
+    ),
+
+    /**
+     * ADR-0076 (#1981), Google Play edition only. Nothing opens it yet: the listener part adds the route. Unlike the
+     * others, the agreement is remembered, under the server's disclosure id ([PreviewDisclosure]).
+     */
+    MESSAGE_PREVIEWS(
+        titleRes = R.string.disclosure_preview_title,
+        introRes = R.string.disclosure_preview_what,
+        namesRes = R.array.preview_app_names,
+        paragraphRes = listOf(
+            R.string.disclosure_preview_why,
+            R.string.disclosure_preview_exclusions,
+            R.string.disclosure_preview_control,
+        ),
     ),
     ;
 

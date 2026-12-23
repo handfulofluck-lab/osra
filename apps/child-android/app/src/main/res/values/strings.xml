@@ -620,4 +620,10 @@
     <string name="disclosure_location_intro">OSRA Kids collects this phone\'s location so your parent can see where it is and get alerts when it reaches or leaves saved places, even when the app is closed or not in use. The location is sent to OSRA\'s servers. OSRA doesn\'t use it for ads and doesn\'t sell it.</string>
     <string name="disclosure_web_filter_title">How OSRA Kids uses the web filter</string>
     <string name="disclosure_web_filter_intro">OSRA Kids sets up a VPN on this phone to check website names and block unsafe sites. The check happens on this phone. Your web traffic doesn\'t go through OSRA\'s servers. OSRA can tell your parent when this phone tries to reach a blocked site or a help or crisis service. For a help or crisis service, the alert includes its name.</string>
+    <!-- ADR-0076 (#1981): the disclosure before message preview checking in the Google Play edition. The words come from osra-security#201. A line about how long messages are kept waits for a decision, so do not add one here. -->
+    <string name="disclosure_preview_title">Incoming message previews</string>
+    <string name="disclosure_preview_what">If your parent turns this on, OSRA Kids reads the preview text of incoming messages shown in notifications from the chat apps your parent chooses.</string>
+    <string name="disclosure_preview_why">OSRA Kids sends the preview text to OSRA to check for safety. It first replaces phone numbers, email addresses and long numbers it recognises in the message text. It also sends the sender\'s name or number when shown, and this is not masked. If a message looks concerning, your parent may get an alert with a short excerpt and the sender\'s name or number.</string>
+    <string name="disclosure_preview_exclusions">Message preview checking does not check messages you send, the content of photos, videos or voice notes, or notifications from other apps.</string>
+    <string name="disclosure_preview_control">This is optional and starts off. Your parent can turn off message preview checking or withdraw consent.</string>
 </resources>

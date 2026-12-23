@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ADR-0076 (#1981): the chat apps named on the message preview disclosure. The two lists go together, line by line,
+         and cover every key in MonitoredApps.APP_KEYS. Brand names, the same in every language. -->
+    <string-array name="preview_app_keys" translatable="false">
+        <item>whatsapp</item>
+        <item>whatsapp</item>
+        <item>instagram</item>
+        <item>messenger</item>
+        <item>facebook</item>
+        <item>facebook_lite</item>
+        <item>snapchat</item>
+        <item>tiktok</item>
+        <item>telegram</item>
+        <item>discord</item>
+        <item>twitter</item>
+        <item>line</item>
+        <item>reddit</item>
+        <item>roblox</item>
+        <item>youtube</item>
+    </string-array>
+    <string-array name="preview_app_names" translatable="false">
+        <item>WhatsApp</item>
+        <item>WhatsApp Business</item>
+        <item>Instagram</item>
+        <item>Messenger</item>
+        <item>Facebook</item>
+        <item>Facebook Lite</item>
+        <item>Snapchat</item>
+        <item>TikTok</item>
+        <item>Telegram</item>
+        <item>Discord</item>
+        <item>X</item>
+        <item>LINE</item>
+        <item>Reddit</item>
+        <item>Roblox</item>
+        <item>YouTube</item>
+    </string-array>
+</resources>
