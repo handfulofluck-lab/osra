@@ -64,7 +64,11 @@ public enum HelpRequestPolicy {
     /// Counted as the server counts: one per Unicode scalar, so the phone never offers a message the server refuses.
     static func length(_ message: String) -> Int { trimmed(message).unicodeScalars.count }
 
-    static func trimmed(_ message: String) -> String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The text as the server stores it. Pasted Windows line breaks are two characters each, the server counts one.
+    static func trimmed(_ message: String) -> String {
+        message.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 /// The three requests. Sending and taking back are signed with the phone's own key, like an alert.

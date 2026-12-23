@@ -193,6 +193,25 @@ final class HelpRequestTests: XCTestCase {
         XCTAssertFalse(help.canSend)
     }
 
+    /// Mutant: count or send the text as it was pasted -> the phone refuses what the server accepts.
+    func testPastedWindowsLineBreaksCountAsOne() async {
+        let help = await ready()
+        help.maxLength = 500
+        let half = String(repeating: "a", count: 249)
+        for lineBreak in ["\r\n", "\r", "\n"] {
+            help.message = half + lineBreak + lineBreak + half
+            XCTAssertEqual(help.length, 500)
+            XCTAssertTrue(help.canSend)
+            help.message += "b"
+            XCTAssertEqual(help.length, 501)
+            XCTAssertFalse(help.canSend)
+        }
+        help.message = half + "\r\n\r\n" + half
+        await help.send()
+        XCTAssertEqual(sends.last?["message"], half + "\n\n" + half)
+        XCTAssertEqual(help.phase, .sent)
+    }
+
     // MARK: - Taking back
 
     func testTakeBackLeavesTheListOnlyWhenTheServerDeletedIt() async throws {
