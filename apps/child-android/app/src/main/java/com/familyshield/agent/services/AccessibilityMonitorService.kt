@@ -1662,6 +1662,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 inCall = inCall,
                 pinGateShowing = GuardGateState.showing,
                 alarmRinging = Ringer.isRinging,
+                homeFallbacksDone = shadeHomeFallbacks,
             )
             noteShade(
                 "dismissed=$dismissed keyguardLocked=$keyguardLocked focusedShadeWindow=$focusedShadeWindow " +
@@ -1714,8 +1715,10 @@ class AccessibilityMonitorService : AccessibilityService() {
                             vetoesClear = go2,
                             lockShowing = LockActivity.isShowing,
                         )
-                        if (collapse) noteShade("resync ${collapseShadePanelNode()}")
-                        if (again == false) tryShadeHomeFallback(dismissRefused = true)
+                        val collapseResult = if (collapse) collapseShadePanelNode() else null
+                        if (collapseResult != null) noteShade("resync $collapseResult")
+                        val panelCollapsed = collapseResult?.startsWith("collapse=true") == true
+                        if (again == false) tryShadeHomeFallback(dismissRefused = true, panelCollapsed = panelCollapsed)
                     }
                     shadeResyncDismiss = dismissAfter
                     ringRecheckHandler.postDelayed(dismissAfter, ShadePolicy.SHADE_RESYNC_DISMISS_MS)
@@ -1839,41 +1842,36 @@ class AccessibilityMonitorService : AccessibilityService() {
      * SystemUI window + [ShadePolicy.PANEL_MARKER_IDS], [systemActions], and every veto fresh
      * immediately before pressing Home; any unreadable read or active veto skips Home.
      */
-    private fun tryShadeHomeFallback(dismissRefused: Boolean) {
-        if (!BuildConfig.SHADE_HOME_FALLBACK_ENABLED || !BuildConfig.DEBUG) return
-        if (!dismissRefused || shadeHomeFallbacks >= ShadePolicy.MAX_SHADE_HOME_FALLBACKS) return
-        if (Build.VERSION.SDK_INT != ShadePolicy.SHADE_HOME_FALLBACK_API) return
-        val (focusedShadeWindow, hasPanelMarker) = readFocusedShadePanelMarker()
-        val hasDismissAction15 = readHasDismissAction15()
-        val nowRinging = calls.isRinging()
-        val shouldHome = ShadePolicy.shouldFallbackHomeForShade(
+    private fun tryShadeHomeFallback(dismissRefused: Boolean, panelCollapsed: Boolean) {
+        val homeSent = ShadePolicy.executeShadeHomeFallback(
             buildSwitchEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG,
             apiLevel = Build.VERSION.SDK_INT,
             dismissRefused = dismissRefused,
+            panelCollapsed = panelCollapsed,
             homeFallbacksDone = shadeHomeFallbacks,
-            focusedShadeWindow = focusedShadeWindow,
-            hasPanelMarker = hasPanelMarker,
-            hasDismissAction15 = hasDismissAction15,
-            locked = isEffectiveLockActive(),
-            lockShowing = LockActivity.isShowing,
-            keyguardLocked = shadeKeyguardLocked(),
-            sosShowing = SosActivity.isShowing,
-            inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), nowRinging),
-            pinGateShowing = GuardGateState.showing,
-            alarmRinging = Ringer.isRinging,
-        )
-        if (!shouldHome) return
-        shadeHomeFallbacks += 1
-        if (BuildConfig.DEBUG && e06TraceBuffer.isEnabled()) {
-            e06HomeSentAtElapsedMs = SystemClock.elapsedRealtime()
-        }
-        val homeSent = performGlobalAction(GLOBAL_ACTION_HOME)
+            readFocusedShadeAndMarker = { readFocusedShadePanelMarker() },
+            readHasDismissAction15 = { readHasDismissAction15() },
+            readLocked = { isEffectiveLockActive() },
+            readLockShowing = { LockActivity.isShowing },
+            readKeyguardLocked = { shadeKeyguardLocked() },
+            readSosShowing = { SosActivity.isShowing },
+            readInCall = { ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()) },
+            readPinGateShowing = { GuardGateState.showing },
+            readAlarmRinging = { Ringer.isRinging },
+            onBeforePerformHome = {
+                shadeHomeFallbacks += 1
+                if (BuildConfig.DEBUG && e06TraceBuffer.isEnabled()) {
+                    e06HomeSentAtElapsedMs = SystemClock.elapsedRealtime()
+                }
+            },
+            performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
+        ) ?: return
         val e06HomeGen = if (BuildConfig.DEBUG) e06TraceBuffer.currentGeneration() else 0L
         if (e06HomeGen != 0L) {
             recordE06HomeFallbackPostCall(
                 generation = e06HomeGen,
                 locked = isEffectiveLockActive(),
-                ringing = nowRinging,
+                ringing = calls.isRinging(),
                 homeReturned = homeSent,
             )
         }
@@ -3087,6 +3085,21 @@ class AccessibilityMonitorService : AccessibilityService() {
 
         internal fun e06LauncherSeenAtElapsedMsForTest(): Long =
             if (!BuildConfig.DEBUG) 0L else activeInstance?.e06LauncherSeenAtElapsedMs ?: 0L
+
+        internal fun recordE06LockFocusRegainedForTest(nowElapsedMs: Long) {
+            if (!BuildConfig.DEBUG) return
+            val svc = activeInstance ?: return
+            val gen = svc.e06TraceBuffer.currentGeneration()
+            if (gen == 0L) return
+            svc.e06TraceBuffer.recordIfGenerationMatches(
+                expectedGeneration = gen,
+                nowElapsedMs = nowElapsedMs,
+                slot = E06ShadeDiagnostics.TraceSlot.LOCK_FOCUS_REGAINED,
+                locked = svc.isEffectiveLockActive(),
+                ringing = svc.calls.isRinging(),
+                postCallFocusClass = E06ShadeDiagnostics.FocusClass.OWN_APP,
+            )
+        }
 
         internal fun onLockActivated() {
             if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return

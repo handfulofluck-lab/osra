@@ -165,9 +165,10 @@ object ShadePolicy {
         inCall: Boolean,
         pinGateShowing: Boolean,
         alarmRinging: Boolean,
+        homeFallbacksDone: Int = 0,
     ): Boolean =
         followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
-            !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS &&
+            !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS && homeFallbacksDone == 0 &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 
     /** #741 / osra-security#161: API 34 only until device evidence covers another Android version. */
@@ -184,6 +185,7 @@ object ShadePolicy {
      * - [buildSwitchEnabled]: build-time constant (always `false` in release builds).
      * - [apiLevel]: strictly [SHADE_HOME_FALLBACK_API] (API 34).
      * - [dismissRefused]: the preceding `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned `false`.
+     * - [panelCollapsed]: `true` when node-scoped `ACTION_COLLAPSE` already succeeded (skips Home).
      * - [homeFallbacksDone]: strictly `< MAX_SHADE_HOME_FALLBACKS` (at most 1 per shade episode).
      * - [focusedShadeWindow]: fresh read confirmed focused SystemUI `TYPE_SYSTEM` window (`true` only).
      * - [hasPanelMarker]: fresh read in that same window found a reviewed [PANEL_MARKER_IDS] node (`true` only).
@@ -196,6 +198,7 @@ object ShadePolicy {
         buildSwitchEnabled: Boolean,
         apiLevel: Int,
         dismissRefused: Boolean,
+        panelCollapsed: Boolean,
         homeFallbacksDone: Int,
         focusedShadeWindow: Boolean?,
         hasPanelMarker: Boolean?,
@@ -211,6 +214,7 @@ object ShadePolicy {
         buildSwitchEnabled &&
             apiLevel == SHADE_HOME_FALLBACK_API &&
             dismissRefused &&
+            !panelCollapsed &&
             homeFallbacksDone < MAX_SHADE_HOME_FALLBACKS &&
             focusedShadeWindow == true &&
             hasPanelMarker == true &&
@@ -222,4 +226,56 @@ object ShadePolicy {
             !inCall &&
             !pinGateShowing &&
             !alarmRinging
+
+    /**
+     * #741 / osra-security#161: executes the fresh-read gate and dispatches [performHome] only when
+     * every positive check and veto passes at call time. Returns `null` when skipped (without invoking
+     * [performHome]), or the boolean result of [performHome] when dispatched.
+     *
+     * Kept pure/injectable so JVM tests exercise the exact call-time dispatch path — including a veto
+     * (e.g., SOS, PIN gate, Ring, call, keyguard) activating between the refused dismissal and the press.
+     */
+    fun executeShadeHomeFallback(
+        buildSwitchEnabled: Boolean,
+        apiLevel: Int,
+        dismissRefused: Boolean,
+        panelCollapsed: Boolean,
+        homeFallbacksDone: Int,
+        readFocusedShadeAndMarker: () -> Pair<Boolean?, Boolean?>,
+        readHasDismissAction15: () -> Boolean?,
+        readLocked: () -> Boolean,
+        readLockShowing: () -> Boolean,
+        readKeyguardLocked: () -> Boolean,
+        readSosShowing: () -> Boolean,
+        readInCall: () -> Boolean,
+        readPinGateShowing: () -> Boolean,
+        readAlarmRinging: () -> Boolean,
+        onBeforePerformHome: () -> Unit = {},
+        performHome: () -> Boolean,
+    ): Boolean? {
+        if (!buildSwitchEnabled || apiLevel != SHADE_HOME_FALLBACK_API) return null
+        if (!dismissRefused || panelCollapsed || homeFallbacksDone >= MAX_SHADE_HOME_FALLBACKS) return null
+        val (focusedShadeWindow, hasPanelMarker) = readFocusedShadeAndMarker()
+        val hasDismissAction15 = readHasDismissAction15()
+        val allowed = shouldFallbackHomeForShade(
+            buildSwitchEnabled = buildSwitchEnabled,
+            apiLevel = apiLevel,
+            dismissRefused = dismissRefused,
+            panelCollapsed = panelCollapsed,
+            homeFallbacksDone = homeFallbacksDone,
+            focusedShadeWindow = focusedShadeWindow,
+            hasPanelMarker = hasPanelMarker,
+            hasDismissAction15 = hasDismissAction15,
+            locked = readLocked(),
+            lockShowing = readLockShowing(),
+            keyguardLocked = readKeyguardLocked(),
+            sosShowing = readSosShowing(),
+            inCall = readInCall(),
+            pinGateShowing = readPinGateShowing(),
+            alarmRinging = readAlarmRinging(),
+        )
+        if (!allowed) return null
+        onBeforePerformHome()
+        return performHome()
+    }
 }

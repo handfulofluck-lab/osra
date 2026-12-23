@@ -70,6 +70,7 @@ object E06ShadeDiagnostics {
         PANEL_COLLAPSE,
         HOME_FALLBACK,
         LAUNCHER_SEEN,
+        LOCK_FOCUS_REGAINED,
     }
 
     enum class FocusClass {

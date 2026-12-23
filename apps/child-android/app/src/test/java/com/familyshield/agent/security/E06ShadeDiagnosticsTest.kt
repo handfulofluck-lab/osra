@@ -82,7 +82,7 @@ class E06ShadeDiagnosticsTest {
 
     private val closedRecordGrammar = Regex(
         """^t=\d+ seq=\d+ """ +
-            """slot=(LOCK_FOCUS_LOST|TRIGGER_WINDOW_STATE|TRIGGER_RING_END|PULSE_STATE|PULSE_CONTENT|PULSE_LATE|PULSE_TAIL|PULSE_FINAL|FOLLOWUP|RESYNC_EXPAND|RESYNC_DISMISS|PANEL_COLLAPSE|HOME_FALLBACK|LAUNCHER_SEEN) """ +
+            """slot=(LOCK_FOCUS_LOST|TRIGGER_WINDOW_STATE|TRIGGER_RING_END|PULSE_STATE|PULSE_CONTENT|PULSE_LATE|PULSE_TAIL|PULSE_FINAL|FOLLOWUP|RESYNC_EXPAND|RESYNC_DISMISS|PANEL_COLLAPSE|HOME_FALLBACK|LAUNCHER_SEEN|LOCK_FOCUS_REGAINED) """ +
             """locked=(true|false) ringing=(true|false)""" +
             """( dismissReturned=(true|false))?""" +
             """( postCallHasAction15=(true|false))?""" +
@@ -639,18 +639,20 @@ class E06ShadeDiagnosticsTest {
         assertFalse("E06 must not interpolate raw shadeDump", e06Block.contains("shade=["))
         assertFalse("E06 must not interpolate raw visibleWindows", e06Block.contains("visibleWindows=["))
         // Existing E06 security assertions remain intact and stricter: prove shade took focus, regain focus within 8 s,
-        // verify Lock title visibility, and enforce the <= 1 s launcher visibility ceiling.
+        // verify Lock title visibility, and enforce the <= 1 s launcher visibility ceiling (failing closed via homeToLockMs when unknown).
         assertTrue(e06Block.contains("focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
         assertTrue(e06Block.contains("focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
         assertTrue(e06Block.contains("device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)"))
-        assertTrue(e06Block.contains("launcherVisibleMs > 1_000L"))
+        assertTrue(e06Block.contains("val effectiveLauncherBoundMs: Long? = launcherVisibleMs ?: homeToLockMs"))
+        assertTrue(e06Block.contains("effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > 1_000L"))
+        assertTrue(e06Block.contains("recordE06LockFocusRegainedForTest(regainedAt)"))
         assertTrue(e06Block.contains("assertTrue(\"LockState must stay active after notification shade\", LockState.isActive(app))"))
         assertTrue(e06Block.contains("assertTrue(\"LockActivity must remain showing after shade collapse\", LockActivity.isShowing)"))
         assertTrue(e06Block.contains("assertEquals(\"Agent PID must remain unchanged (E18)\", pidBefore, Process.myPid())"))
     }
 
     @Test
-    fun `home fallback and launcher-seen trace records match closed record grammar`() {
+    fun `home fallback, launcher-seen, and lock-focus-regained trace records match closed record grammar`() {
         val homeRec = ShadeTraceRecord(
             elapsedMs = 2380L,
             seq = 14,
@@ -669,11 +671,21 @@ class E06ShadeDiagnosticsTest {
             ringing = false,
             postCallFocusClass = FocusClass.OTHER_APP,
         )
+        val regainedRec = ShadeTraceRecord(
+            elapsedMs = 2780L,
+            seq = 16,
+            slot = TraceSlot.LOCK_FOCUS_REGAINED,
+            locked = true,
+            ringing = false,
+            postCallFocusClass = FocusClass.OWN_APP,
+        )
         assertTrue(closedRecordGrammar.matches(homeRec.format()))
         assertTrue(homeRec.format().contains("slot=HOME_FALLBACK"))
         assertTrue(homeRec.format().contains("homeReturned=true"))
         assertTrue(closedRecordGrammar.matches(launcherRec.format()))
         assertTrue(launcherRec.format().contains("slot=LAUNCHER_SEEN"))
+        assertTrue(closedRecordGrammar.matches(regainedRec.format()))
+        assertTrue(regainedRec.format().contains("slot=LOCK_FOCUS_REGAINED"))
     }
 
     @Test

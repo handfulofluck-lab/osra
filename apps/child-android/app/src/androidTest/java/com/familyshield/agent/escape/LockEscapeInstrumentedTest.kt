@@ -169,7 +169,10 @@ class LockEscapeInstrumentedTest {
             if (hasFocus) {
                 initialFocusLatch.countDown()
                 if (armed.get() && focusLostLatch.count == 0L) {
-                    focusRegainedAtMs.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
+                    val regainedAt = android.os.SystemClock.elapsedRealtime()
+                    if (focusRegainedAtMs.compareAndSet(0L, regainedAt)) {
+                        com.familyshield.agent.services.AccessibilityMonitorService.recordE06LockFocusRegainedForTest(regainedAt)
+                    }
                     focusRegainedLatch.countDown()
                 }
             } else if (armed.get()) {
@@ -225,12 +228,21 @@ class LockEscapeInstrumentedTest {
                 },
                 lockActivityClass = LockActivity::class.java.name,
             )
-            val launcherVisibleMs = if (launcherSeenAtMs > 0L && focusRegainedAtMs.get() >= launcherSeenAtMs) {
-                focusRegainedAtMs.get() - launcherSeenAtMs
-            } else {
-                0L
-            }
-            val launcherCeilingExceeded = homeSentAtMs > 0L && launcherVisibleMs > 1_000L
+            val launcherVisibleMs: Long? =
+                if (launcherSeenAtMs > 0L && focusRegainedAtMs.get() >= launcherSeenAtMs) {
+                    focusRegainedAtMs.get() - launcherSeenAtMs
+                } else {
+                    null
+                }
+            val homeToLockMs: Long? =
+                if (homeSentAtMs > 0L && focusRegainedAtMs.get() >= homeSentAtMs) {
+                    focusRegainedAtMs.get() - homeSentAtMs
+                } else {
+                    null
+                }
+            val effectiveLauncherBoundMs: Long? = launcherVisibleMs ?: homeToLockMs
+            val launcherCeilingExceeded = homeSentAtMs > 0L &&
+                (effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > 1_000L)
             if (!shadeTookFocus || !lockVisibleAfterShade || launcherCeilingExceeded) {
                 val failFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
                     outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.FAIL,
@@ -250,7 +262,8 @@ class LockEscapeInstrumentedTest {
                     !shadeTookFocus ->
                         "Notification shade never took focus from LockActivity after openNotification()"
                     launcherCeilingExceeded ->
-                        "Launcher remained visible for ${launcherVisibleMs}ms (> 1000ms) before LockActivity regained focus"
+                        "Launcher visibility ceiling (> 1000ms) exceeded before LockActivity regained focus " +
+                            "(launcherVisibleMs=${launcherVisibleMs ?: "unknown"}, homeToLockMs=${homeToLockMs ?: "unknown"})"
                     else ->
                         "LockActivity must remain visible / return after notification shade expansion"
                 }

@@ -264,6 +264,7 @@ class ShadePolicyTest {
             inCall: Boolean = false,
             pinGate: Boolean = false,
             alarm: Boolean = false,
+            homeFallbacks: Int = 0,
         ) = ShadePolicy.shouldResyncShade(
             followUpsDone = followUps,
             dismissed = dismissed,
@@ -275,9 +276,12 @@ class ShadePolicyTest {
             inCall = inCall,
             pinGateShowing = pinGate,
             alarmRinging = alarm,
+            homeFallbacksDone = homeFallbacks,
         )
         assertTrue(resync())
         assertTrue(resync(followUps = 5, done = 1))
+        // Ahmed 7988687523 point 3: once Home fallback ran in an episode, no further re-sync may reopen the shade.
+        assertFalse("no re-sync after Home fallback in the same episode", resync(followUps = 5, done = 1, homeFallbacks = 1))
         assertFalse("the first follow-up only dismisses", resync(followUps = 1))
         assertFalse("not when SystemUI accepted the dismissal", resync(dismissed = true))
         assertFalse("not when the focused window is not SystemUI's panel", resync(shadeWindow = false))
@@ -361,6 +365,7 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("it.type == AccessibilityWindowInfo.TYPE_SYSTEM"))
         assertTrue(followUp.contains("focused?.root?.packageName"))
         assertTrue(followUp.contains("resyncsDone = shadeResyncs"))
+        assertTrue(followUp.contains("homeFallbacksDone = shadeHomeFallbacks"))
         assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
         assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
         assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
@@ -384,7 +389,10 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("dismissRefused = again == false,"))
         assertTrue(followUp.contains("vetoesClear = go2,"))
         assertTrue(followUp.contains("lockShowing = LockActivity.isShowing,"))
-        assertTrue(followUp.contains("if (collapse) noteShade(\"resync \${collapseShadePanelNode()}\")"))
+        assertTrue(followUp.contains("val collapseResult = if (collapse) collapseShadePanelNode() else null"))
+        assertTrue(followUp.contains("if (collapseResult != null) noteShade(\"resync \$collapseResult\")"))
+        assertTrue(followUp.contains("val panelCollapsed = collapseResult?.startsWith(\"collapse=true\") == true"))
+        assertTrue(followUp.contains("if (again == false) tryShadeHomeFallback(dismissRefused = true, panelCollapsed = panelCollapsed)"))
         assertTrue(followUp.contains("if (!isShade) return \"collapse=notShade\""))
         assertTrue(followUp.contains("ShadePolicy.isPanelMarker(id)"))
         assertTrue(followUp.contains("val target = panel ?: return \"collapse=noMarker scanned=\${acquired.size}\""))
@@ -421,11 +429,12 @@ class ShadePolicyTest {
 
     @Test
     fun `AL01 E06 - API 34 Home fallback requires build switch, positive panel marker, absent action 15, fresh vetoes, and single attempt`() {
-        // Mutants (osra-security#161 / Ahmed 7986436863): removing any single gate or veto below must fail this test.
+        // Mutants (osra-security#161 / Ahmed 7986436863 & 7988687523): removing any single gate or veto below must fail this test.
         fun fallback(
             buildSwitch: Boolean = true,
             apiLevel: Int = ShadePolicy.SHADE_HOME_FALLBACK_API,
             dismissRefused: Boolean = true,
+            panelCollapsed: Boolean = false,
             done: Int = 0,
             focusedShadeWindow: Boolean? = true,
             hasPanelMarker: Boolean? = true,
@@ -441,6 +450,7 @@ class ShadePolicyTest {
             buildSwitchEnabled = buildSwitch,
             apiLevel = apiLevel,
             dismissRefused = dismissRefused,
+            panelCollapsed = panelCollapsed,
             homeFallbacksDone = done,
             focusedShadeWindow = focusedShadeWindow,
             hasPanelMarker = hasPanelMarker,
@@ -458,11 +468,12 @@ class ShadePolicyTest {
         assertEquals(34, ShadePolicy.SHADE_HOME_FALLBACK_API)
         assertEquals(1, ShadePolicy.MAX_SHADE_HOME_FALLBACKS)
 
-        // Build-time constant off (release build) and API version boundaries.
+        // Build-time constant off (release build), API version boundaries, and successful node collapse.
         assertFalse("release build switch off must never press Home", fallback(buildSwitch = false))
         assertFalse("API 33 must not use API 34 Home fallback", fallback(apiLevel = 33))
         assertFalse("API 35 must not use API 34 Home fallback", fallback(apiLevel = 35))
         assertFalse("accepted dismissal must not press Home", fallback(dismissRefused = false))
+        assertFalse("successful panel node collapse must skip Home (Ahmed point 4)", fallback(panelCollapsed = true))
         assertFalse("at most one attempt per shade episode", fallback(done = ShadePolicy.MAX_SHADE_HOME_FALLBACKS))
 
         // Falsifiers (Ahmed 7986026422 & 7986436863): focused non-shade SystemUI window, action 15 present,
@@ -485,9 +496,86 @@ class ShadePolicyTest {
     }
 
     @Test
+    fun `AL01 E06 - call-time Home dispatcher re-reads live vetoes between refused dismissal and press`() {
+        // Ahmed 7988687523 point 5: prove on the real callable dispatch path that a veto activating
+        // after the refused dismissal (or any falsifier) produces zero Home calls.
+        var locked = true
+        var lockShowing = true
+        var keyguardLocked = false
+        var sosShowing = false
+        var inCall = false
+        var pinGateShowing = false
+        var alarmRinging = false
+        var focusedAndMarker: Pair<Boolean?, Boolean?> = true to true
+        var hasAction15: Boolean? = false
+        var homeCalls = 0
+        var beforeCalls = 0
+
+        fun dispatch(
+            buildSwitch: Boolean = true,
+            apiLevel: Int = 34,
+            dismissRefused: Boolean = true,
+            panelCollapsed: Boolean = false,
+            done: Int = 0,
+        ): Boolean? = ShadePolicy.executeShadeHomeFallback(
+            buildSwitchEnabled = buildSwitch,
+            apiLevel = apiLevel,
+            dismissRefused = dismissRefused,
+            panelCollapsed = panelCollapsed,
+            homeFallbacksDone = done,
+            readFocusedShadeAndMarker = { focusedAndMarker },
+            readHasDismissAction15 = { hasAction15 },
+            readLocked = { locked },
+            readLockShowing = { lockShowing },
+            readKeyguardLocked = { keyguardLocked },
+            readSosShowing = { sosShowing },
+            readInCall = { inCall },
+            readPinGateShowing = { pinGateShowing },
+            readAlarmRinging = { alarmRinging },
+            onBeforePerformHome = { beforeCalls += 1 },
+            performHome = { homeCalls += 1; true },
+        )
+
+        // Late SOS activation between refused dismissal and Home press stops Home.
+        sosShowing = true
+        assertNull(dispatch())
+        assertEquals("SOS active at press time must produce 0 Home calls", 0, homeCalls)
+        sosShowing = false
+
+        // Every remaining veto flipping live before press time stops Home.
+        locked = false; assertNull(dispatch()); locked = true
+        lockShowing = false; assertNull(dispatch()); lockShowing = true
+        keyguardLocked = true; assertNull(dispatch()); keyguardLocked = false
+        inCall = true; assertNull(dispatch()); inCall = false
+        pinGateShowing = true; assertNull(dispatch()); pinGateShowing = false
+        alarmRinging = true; assertNull(dispatch()); alarmRinging = false
+        assertEquals("no vetoed case may ever invoke performHome", 0, homeCalls)
+
+        // Falsifiers and non-eligible cases produce 0 Home calls.
+        focusedAndMarker = true to false; assertNull(dispatch())
+        focusedAndMarker = null to null; assertNull(dispatch())
+        focusedAndMarker = true to true
+        hasAction15 = true; assertNull(dispatch())
+        hasAction15 = null; assertNull(dispatch())
+        hasAction15 = false
+        assertNull(dispatch(panelCollapsed = true))
+        assertNull(dispatch(buildSwitch = false))
+        assertNull(dispatch(apiLevel = 33))
+        assertNull(dispatch(apiLevel = 35))
+        assertNull(dispatch(done = 1))
+        assertEquals("no falsifier or blocked condition may invoke performHome", 0, homeCalls)
+        assertEquals(0, beforeCalls)
+
+        // Positive control: all fresh reads clear -> dispatches Home exactly once.
+        assertEquals(true, dispatch())
+        assertEquals(1, beforeCalls)
+        assertEquals(1, homeCalls)
+    }
+
+    @Test
     fun `AL01 E06 - release build hard-pins Home fallback off and service wires every fresh gate`() {
         // Mutant: enabling SHADE_HOME_FALLBACK_ENABLED in release or dropping BuildConfig.DEBUG / positive gates
-        // must fail this test immediately (Ahmed 7986436863).
+        // must fail this test immediately (Ahmed 7986436863 & 7988687523).
         val gradle = source("apps/child-android/app/build.gradle.kts")
         val defaultBlock = gradle.substringAfter("defaultConfig {").substringBefore("signingConfigs {")
         assertTrue(
@@ -506,24 +594,24 @@ class ShadePolicyTest {
         )
 
         val service = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
-        val homeBlock = service.substringAfter("private fun tryShadeHomeFallback(dismissRefused: Boolean) {")
+        val homeBlock = service.substringAfter("private fun tryShadeHomeFallback(dismissRefused: Boolean, panelCollapsed: Boolean) {")
             .substringBefore("private fun readHasDismissAction15()")
         assertTrue(service.contains("if (shadeFollowUps == 0) shadeHomeFallbacks = 0"))
-        assertTrue(homeBlock.contains("if (!BuildConfig.SHADE_HOME_FALLBACK_ENABLED || !BuildConfig.DEBUG) return"))
-        assertTrue(homeBlock.contains("if (Build.VERSION.SDK_INT != ShadePolicy.SHADE_HOME_FALLBACK_API) return"))
-        assertTrue(homeBlock.contains("val (focusedShadeWindow, hasPanelMarker) = readFocusedShadePanelMarker()"))
-        assertTrue(homeBlock.contains("val hasDismissAction15 = readHasDismissAction15()"))
-        assertTrue(homeBlock.contains("ShadePolicy.shouldFallbackHomeForShade("))
+        assertTrue(homeBlock.contains("ShadePolicy.executeShadeHomeFallback("))
         assertTrue(homeBlock.contains("buildSwitchEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG,"))
-        assertTrue(homeBlock.contains("sosShowing = SosActivity.isShowing,"))
-        assertTrue(homeBlock.contains("pinGateShowing = GuardGateState.showing,"))
-        assertTrue(homeBlock.contains("alarmRinging = Ringer.isRinging,"))
+        assertTrue(homeBlock.contains("apiLevel = Build.VERSION.SDK_INT,"))
+        assertTrue(homeBlock.contains("panelCollapsed = panelCollapsed,"))
+        assertTrue(homeBlock.contains("readFocusedShadeAndMarker = { readFocusedShadePanelMarker() },"))
+        assertTrue(homeBlock.contains("readHasDismissAction15 = { readHasDismissAction15() },"))
+        assertTrue(homeBlock.contains("readLocked = { isEffectiveLockActive() },"))
+        assertTrue(homeBlock.contains("readLockShowing = { LockActivity.isShowing },"))
+        assertTrue(homeBlock.contains("readKeyguardLocked = { shadeKeyguardLocked() },"))
+        assertTrue(homeBlock.contains("readSosShowing = { SosActivity.isShowing },"))
+        assertTrue(homeBlock.contains("readInCall = { ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()) },"))
+        assertTrue(homeBlock.contains("readPinGateShowing = { GuardGateState.showing },"))
+        assertTrue(homeBlock.contains("readAlarmRinging = { Ringer.isRinging },"))
         assertTrue(homeBlock.contains("shadeHomeFallbacks += 1"))
-        assertTrue(homeBlock.contains("performGlobalAction(GLOBAL_ACTION_HOME)"))
-        assertTrue(
-            "policy gate must execute before performGlobalAction(GLOBAL_ACTION_HOME)",
-            homeBlock.indexOf("if (!shouldHome) return") < homeBlock.indexOf("performGlobalAction(GLOBAL_ACTION_HOME)"),
-        )
+        assertTrue(homeBlock.contains("performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },"))
         assertTrue(homeBlock.contains("ShadePolicy.isPanelMarker(id)"))
         assertTrue(homeBlock.contains("acquired.forEach { runCatching { it.recycle() } }"))
     }
