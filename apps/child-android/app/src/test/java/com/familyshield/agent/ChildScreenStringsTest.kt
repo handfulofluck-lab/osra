@@ -185,6 +185,9 @@ class ChildScreenStringsTest {
                 "Alert sent",
                 "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.",
                 "SOS cancelled.",
+                "Not sent yet",
+                "Your phone has no internet. The alert is sent when it is back. If you are in danger, go to a safe " +
+                    "place and ask an adult for help, or call the emergency number.",
             ),
             references = listOf(
                 "R.string.sos_need_help",
@@ -193,6 +196,8 @@ class ChildScreenStringsTest {
                 "R.string.sos_sent_body",
                 "R.string.sos_sending_title",
                 "R.string.sos_queued_title",
+                "R.string.sos_no_internet_body",
+                "R.string.sos_no_answer_body",
                 "R.string.sos_failed_title",
                 "R.string.sos_retry",
                 "R.string.sos_cancelled",

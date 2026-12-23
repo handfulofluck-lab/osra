@@ -95,7 +95,14 @@ class SosRetryWiringTest {
         assertTrue(resumed.contains("finish()"))
         assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
         assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
-        assertTrue(source.contains("sosWordsFor(delivery)"))
+        assertTrue(source.contains("sosWordsFor(delivery, mayHaveInternet, quickTries)"))
+        assertTrue("the sending words end after 10 seconds, whatever a try still does",
+            source.contains("delay(SosDeliveryPolicy.SENDING_WORDS_MAX_MS)\n                    progress.quickTriesOver()"))
+        assertTrue("a new round starts after Try again and when a network is back", source.contains(
+            "LaunchedEffect(delivery == SosDeliveryProgress.Status.FAILED, mayHaveInternet) {\n                    progress.quickTriesStart()",
+        ))
+        assertTrue("and as soon as the queue takes over",
+            deliver.contains("if (!queued) delivery.failed()\n                    delivery.quickTriesOver()"))
         assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
     }
 

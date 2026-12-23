@@ -5,7 +5,6 @@ import com.familyshield.agent.sos.SosDeliveryProgress.Status
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,27 +12,38 @@ import org.junit.Test
  * #2030: what the child reads after an SOS. Staying in place can be dangerous advice, and "received" may only be
  * said once the server has confirmed it.
  *
- * Mutants: show the sent words while sending or queued; put the old title back in one language.
+ * Mutants: show the sent words while sending or queued; put the old title back in one language; say "no internet" to a
+ * child who has it.
  */
 class SosWordsTest {
 
     @Test
-    fun `sending, offline and failed never say that the alert arrived`() {
-        val titles = mapOf(
-            Status.SENDING to R.string.sos_sending_title,
-            Status.QUEUED to R.string.sos_queued_title,
-            Status.FAILED to R.string.sos_failed_title,
-        )
-        for ((status, title) in titles) {
-            assertEquals("$status", title, sosWordsFor(status).title)
-            assertNull("$status", sosWordsFor(status).body)
+    fun `with a network the child reads sending during the quick tries, then that OSRA does not answer`() {
+        for (status in listOf(Status.SENDING, Status.QUEUED)) {
+            assertWords(R.string.sos_sending_title, null, status, internet = true, quickTries = true)
+            assertWords(R.string.sos_queued_title, R.string.sos_no_answer_body, status, internet = true, quickTries = false)
         }
     }
 
     @Test
-    fun `only a confirmed alert says that OSRA received it`() {
-        assertEquals(R.string.sos_sent_title, sosWordsFor(Status.DELIVERED).title)
-        assertEquals(R.string.sos_sent_body, sosWordsFor(Status.DELIVERED).body)
+    fun `without a network the child reads that as soon as the SOS is saved`() {
+        assertWords(R.string.sos_sending_title, null, Status.SENDING, internet = false, quickTries = true)
+        for (quickTries in listOf(true, false)) {
+            assertWords(R.string.sos_queued_title, R.string.sos_no_internet_body, Status.QUEUED, internet = false, quickTries)
+        }
+    }
+
+    @Test
+    fun `sent and failed do not depend on the network`() {
+        for (internet in listOf(true, false)) for (quickTries in listOf(true, false)) {
+            assertWords(R.string.sos_sent_title, R.string.sos_sent_body, Status.DELIVERED, internet, quickTries)
+            assertWords(R.string.sos_failed_title, null, Status.FAILED, internet, quickTries)
+        }
+    }
+
+    private fun assertWords(title: Int, body: Int?, status: Status, internet: Boolean, quickTries: Boolean) {
+        val words = sosWordsFor(status, internet, quickTries)
+        assertEquals("$status internet=$internet quickTries=$quickTries", listOf(title, body), listOf(words.title, words.body))
     }
 
     @Test
@@ -42,6 +52,16 @@ class SosWordsTest {
         assertEquals(
             "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.",
             string("values", "sos_sent_body"),
+        )
+        val danger = " If you are in danger, go to a safe place and ask an adult for help, or call the emergency number."
+        assertEquals("Not sent yet", string("values", "sos_queued_title"))
+        assertEquals(
+            "Your phone has no internet. The alert is sent when it is back.$danger",
+            string("values", "sos_no_internet_body"),
+        )
+        assertEquals(
+            "OSRA can\\'t be reached right now. Your phone keeps trying.$danger",
+            string("values", "sos_no_answer_body"),
         )
     }
 
@@ -62,6 +82,10 @@ class SosWordsTest {
             for (words in stay) assertFalse("$folder: $title $body", "$title $body".contains(words, ignoreCase = true))
             assertEquals("$folder: $body", 3, body.count { it == '.' || it == '۔' })
             assertTrue("$folder: the title is short", title.length <= 24)
+            for (name in listOf("sos_no_internet_body", "sos_no_answer_body")) {
+                val text = string(folder, name)
+                assertEquals("$folder: $text", 3, text.count { it == '.' || it == '۔' })
+            }
         }
     }
 

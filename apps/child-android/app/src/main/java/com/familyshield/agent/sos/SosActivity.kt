@@ -273,6 +273,7 @@ class SosActivity : ComponentActivity() {
                     // #1507 (Codex review): the queue must be confirmed before the activity lets go.
                     if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
                     if (!queued) delivery.failed()
+                    delivery.quickTriesOver()
                     Log.i(TAG, "sos send handoff=queue queued=$queued")
                     return
                 }
@@ -366,12 +367,22 @@ class SosActivity : ComponentActivity() {
 internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = null)
 
 /**
- * "Alert sent" and "OSRA received the alert" only once the server has confirmed it (#2030). While sending or
- * offline the screen says so. No status says that a parent has seen it, because the phone does not know that.
+ * "Alert sent" and "OSRA received the alert" only once the server has confirmed it (#2030). No status says that a
+ * parent has seen it, because the phone does not know that.
+ *
+ * Until then: without any network the child reads that at once, as soon as the SOS is saved on the phone. With a
+ * network it reads "Sending SOS…" while [quickTries] run, and after that the phone does not guess why OSRA does not
+ * answer.
  */
-internal fun sosWordsFor(status: SosDeliveryProgress.Status): SosWords = when (status) {
-    SosDeliveryProgress.Status.SENDING -> SosWords(R.string.sos_sending_title)
-    SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title)
+internal fun sosWordsFor(
+    status: SosDeliveryProgress.Status, mayHaveInternet: Boolean, quickTries: Boolean,
+): SosWords = when (status) {
+    SosDeliveryProgress.Status.SENDING, SosDeliveryProgress.Status.QUEUED -> when {
+        !mayHaveInternet && (status == SosDeliveryProgress.Status.QUEUED || !quickTries) ->
+            SosWords(R.string.sos_queued_title, R.string.sos_no_internet_body)
+        quickTries -> SosWords(R.string.sos_sending_title)
+        else -> SosWords(R.string.sos_queued_title, R.string.sos_no_answer_body)
+    }
     SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body)
     SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title)
 }
@@ -386,6 +397,8 @@ private fun SosScreen(
 ) {
     var state by remember { mutableStateOf(machine.state) }
     val delivery by progress.status.collectAsState()
+    val quickTries by progress.quickTries.collectAsState()
+    val mayHaveInternet = rememberMayHaveInternet()
 
     // Countdown ticker, ~10 Hz. The page is drawn again only when the number on it changes: a page that scrolls
     // tells screen readers each time it is drawn, and at 10 Hz they never came to rest during the countdown.
@@ -429,7 +442,12 @@ private fun SosScreen(
                 }
             }
             SosStateMachine.State.Fired -> {
-                val words = sosWordsFor(delivery)
+                LaunchedEffect(delivery == SosDeliveryProgress.Status.FAILED, mayHaveInternet) {
+                    progress.quickTriesStart()
+                    delay(SosDeliveryPolicy.SENDING_WORDS_MAX_MS)
+                    progress.quickTriesOver()
+                }
+                val words = sosWordsFor(delivery, mayHaveInternet, quickTries)
                 Text(
                     text = stringResource(words.title),
                     style = MaterialTheme.typography.headlineMedium,
