@@ -6667,6 +6667,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'Read messages';
+
+  @override
+  String get helpRequestsLoadFailed => 'The messages could not be loaded.';
+
+  @override
+  String get helpRequestNew => 'New';
+
+  @override
   String get helpRequestRead => 'Read message';
 
   @override
@@ -6689,7 +6698,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'It is deleted for every parent. This can\'t be undone.';
+      'It will be deleted for everyone who can read it. This can\'t be undone.';
 
   @override
   String get helpRequestDeleteFailed =>

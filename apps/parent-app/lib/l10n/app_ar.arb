@@ -2438,16 +2438,19 @@
   "helpRequestTitle": "طلب المساعدة",
   "helpRequestFrom": "طلب مساعدة من {childName}",
   "helpRequestsCount": "رسائل طلب المساعدة: {count}",
+  "helpRequestsRead": "قراءة الرسائل",
+  "helpRequestsLoadFailed": "تعذّر تحميل الرسائل.",
+  "helpRequestNew": "جديدة",
   "helpRequestRead": "قراءة الرسالة",
   "helpRequestsEmpty": "لا توجد رسائل",
-  "helpRequestReaders": "لا يقرأ هذه الرسالة إلا الوالدان اللذان ظهر اسماهما لطفلك.",
+  "helpRequestReaders": "لا يستطيع قراءة هذه الرسالة إلا من ظهر اسمه لطفلك من أولياء الأمور.",
   "helpRequestDeletedOn": "ستُحذف في {date}",
   "helpRequestDeleteNow": "الحذف الآن",
   "helpRequestDeleteTitle": "هل تريد حذف هذه الرسالة؟",
-  "helpRequestDeleteBody": "ستُحذف لدى جميع الوالدين، ولا يمكن التراجع عن ذلك.",
+  "helpRequestDeleteBody": "ستُحذف الرسالة لدى كل من يمكنه قراءتها، ولا يمكن التراجع عن ذلك.",
   "helpRequestDeleteFailed": "لم تُحذف الرسالة. حاول مرة أخرى.",
   "helpRequestGone": "لم تعد هذه الرسالة متاحة. حُذفت أو استُرجعت أو مضى عليها أكثر من 30 يومًا.",
   "helpRequestLoadFailed": "تعذّر تحميل الرسالة.",
   "helpRequestPushTitle": "طفلك يطلب المساعدة",
-  "helpRequestPushBody": "افتح أسرة لقراءة الرسالة."
+  "helpRequestPushBody": "افتح تطبيق أسرة لقراءة الرسالة."
 }

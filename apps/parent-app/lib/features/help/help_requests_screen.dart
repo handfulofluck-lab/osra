@@ -14,7 +14,7 @@ import 'help_requests_card.dart';
 
 String formatHelpRequestTime(DateTime at, String locale) {
   final resolved = DateFormat.localeExists(locale) ? locale : 'en';
-  return firstStrongIsolate(normalizeDigits(DateFormat.yMMMd(resolved).add_jm().format(at.toLocal())));
+  return firstStrongIsolate(normalizeDigits(DateFormat.yMMMd(resolved).add_Hm().format(at.toLocal())));
 }
 
 /// Every message this parent may still read, newest first, without the text.
@@ -42,7 +42,9 @@ class HelpRequestsScreen extends ConsumerWidget {
             loading: () => const [
               Padding(padding: EdgeInsets.all(AppSpace.xl), child: Center(child: CircularProgressIndicator())),
             ],
-            error: (_, __) => [_LoadFailed(onRetry: () => ref.invalidate(helpRequestsProvider))],
+            error: (_, __) => [
+              _LoadFailed(text: l10n.helpRequestsLoadFailed, onRetry: () => ref.invalidate(helpRequestsProvider)),
+            ],
             data: (items) => [
               if (items.isEmpty)
                 Padding(
@@ -55,6 +57,9 @@ class HelpRequestsScreen extends ConsumerWidget {
                   leading: Icon(opened.contains(item.id) ? Icons.chat_bubble_outline : Icons.mark_chat_unread_outlined),
                   title: Text(
                     helpRequestTitle(l10n, item),
+                    // The icon and the bold text say nothing to a screen reader.
+                    semanticsLabel:
+                        opened.contains(item.id) ? null : '${l10n.helpRequestNew}. ${helpRequestTitle(l10n, item)}',
                     style: opened.contains(item.id) ? null : const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(formatHelpRequestTime(item.createdAt, l10n.localeName)),
@@ -93,6 +98,7 @@ class _HelpRequestScreenState extends ConsumerState<HelpRequestScreen> {
           TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(l10n.cancel)),
           TextButton(
             key: const ValueKey('helpRequestDeleteConfirm'),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(dialog).colorScheme.error),
             onPressed: () => Navigator.of(dialog).pop(true),
             child: Text(l10n.helpRequestDeleteNow),
           ),
@@ -142,11 +148,13 @@ class _HelpRequestScreenState extends ConsumerState<HelpRequestScreen> {
       appBar: AppBar(title: Text(l10n.helpRequestTitle)),
       body: ref.watch(helpRequestProvider(widget.id)).when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, __) => _LoadFailed(onRetry: () => ref.invalidate(helpRequestProvider(widget.id))),
+            error: (_, __) => _LoadFailed(
+                text: l10n.helpRequestLoadFailed, onRetry: () => ref.invalidate(helpRequestProvider(widget.id))),
             data: (found) => found == null
-                ? Padding(
+                ? Container(
+                    width: double.infinity,
                     padding: const EdgeInsets.all(AppSpace.xl),
-                    child: Text(l10n.helpRequestGone),
+                    child: Text(l10n.helpRequestGone, textAlign: TextAlign.center),
                   )
                 : ListView(
                     padding: const EdgeInsets.all(AppSpace.lg),
@@ -204,8 +212,9 @@ TextDirection? _directionOf(String text) {
 }
 
 class _LoadFailed extends StatelessWidget {
+  final String text;
   final VoidCallback onRetry;
-  const _LoadFailed({required this.onRetry});
+  const _LoadFailed({required this.text, required this.onRetry});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -214,7 +223,7 @@ class _LoadFailed extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.l10n.helpRequestLoadFailed, textAlign: TextAlign.center),
+            Text(text, textAlign: TextAlign.center),
             const SizedBox(height: AppSpace.md),
             OutlinedButton(onPressed: onRetry, child: Text(context.l10n.retry)),
           ],

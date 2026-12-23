@@ -52,7 +52,7 @@ class HelpRequestsNewCard extends StatelessWidget {
                 key: const ValueKey('homeHelpRequestsOpenButton'),
                 style: FilledButton.styleFrom(minimumSize: const Size(kMinInteractiveDimension, 48)),
                 onPressed: () => _open(context, items),
-                child: Text(l10n.helpRequestRead),
+                child: Text(items.length == 1 ? l10n.helpRequestRead : l10n.helpRequestsRead),
               ),
             ),
           ],

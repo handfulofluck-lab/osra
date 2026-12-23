@@ -132,6 +132,25 @@ void main() {
       expect(find.byType(HelpRequestScreen), findsNothing);
     });
 
+    testWidgets('a screen reader hears which message is new, and two new messages have their own words', (tester) async {
+      SharedPreferences.setMockInitialValues({kHelpRequestsOpenedKey: ['b']});
+      final two = {'items': [row('a'), row('b', name: 'Omar')]};
+      final handle = tester.ensureSemantics();
+      await pumpAt(tester, api({'GET /v1/help-requests': (_) => two}), '/help-requests');
+      final title = '${en.helpRequestNew}. ';
+      expect(find.bySemanticsLabel(RegExp('^${RegExp.escape(title)}.*Sara')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^${RegExp.escape(title)}.*Omar')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Omar')), findsOneWidget);
+      handle.dispose();
+
+      SharedPreferences.setMockInitialValues({});
+      await pumpAt(tester, api({'GET /v1/help-requests': (_) => two}), '/');
+      expect(find.text(en.helpRequestsRead), findsOneWidget);
+      expect(find.text(en.helpRequestRead), findsNothing);
+      await pumpAt(tester, api({'GET /v1/help-requests': (_) => const FakeHttpError(500)}), '/help-requests');
+      expect(find.text(en.helpRequestsLoadFailed), findsOneWidget);
+    });
+
     testWidgets('a message that was taken back says so', (tester) async {
       await pumpAt(tester, api({'GET /v1/help-requests/a': (_) => const FakeHttpError(404)}), '/help-requests/a');
       expect(find.text(en.helpRequestGone), findsOneWidget);

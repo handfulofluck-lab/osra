@@ -10634,6 +10634,24 @@ abstract class AppLocalizations {
   /// **'Ask for help messages: {count}'**
   String helpRequestsCount(int count);
 
+  /// #2031 Ask for help: button on Home when two or more messages are new; opens the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Read messages'**
+  String get helpRequestsRead;
+
+  /// #2031 Ask for help: the list could not be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'The messages could not be loaded.'**
+  String get helpRequestsLoadFailed;
+
+  /// #2031 Ask for help: read out by a screen reader before a message that was not opened yet.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get helpRequestNew;
+
   /// #2031 Ask for help.
   ///
   /// In en, this message translates to:
@@ -10673,7 +10691,7 @@ abstract class AppLocalizations {
   /// #2031 Ask for help.
   ///
   /// In en, this message translates to:
-  /// **'It is deleted for every parent. This can\'t be undone.'**
+  /// **'It will be deleted for everyone who can read it. This can\'t be undone.'**
   String get helpRequestDeleteBody;
 
   /// #2031 Ask for help.

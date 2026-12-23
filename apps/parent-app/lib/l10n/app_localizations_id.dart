@@ -6732,6 +6732,15 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'Baca pesan-pesan';
+
+  @override
+  String get helpRequestsLoadFailed => 'Pesan-pesan tidak dapat dimuat.';
+
+  @override
+  String get helpRequestNew => 'Baru';
+
+  @override
   String get helpRequestRead => 'Baca pesan';
 
   @override
@@ -6754,7 +6763,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'Pesan dihapus untuk semua orang tua. Tindakan ini tidak bisa dibatalkan.';
+      'Pesan akan dihapus untuk semua orang yang bisa membacanya. Tindakan ini tidak bisa dibatalkan.';
 
   @override
   String get helpRequestDeleteFailed => 'Pesan tidak terhapus. Coba lagi.';

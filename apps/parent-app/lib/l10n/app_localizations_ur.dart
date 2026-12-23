@@ -6731,6 +6731,15 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'پیغامات پڑھیں';
+
+  @override
+  String get helpRequestsLoadFailed => 'پیغامات لوڈ نہیں ہو سکے۔';
+
+  @override
+  String get helpRequestNew => 'نیا';
+
+  @override
   String get helpRequestRead => 'پیغام پڑھیں';
 
   @override
@@ -6753,7 +6762,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'یہ تمام والدین کے لیے حذف ہو جائے گا۔ اسے واپس نہیں لایا جا سکتا۔';
+      'یہ ان سب کے لیے حذف ہو جائے گا جو اسے پڑھ سکتے ہیں۔ اسے واپس نہیں لایا جا سکتا۔';
 
   @override
   String get helpRequestDeleteFailed => 'پیغام حذف نہیں ہوا۔ دوبارہ کوشش کریں۔';

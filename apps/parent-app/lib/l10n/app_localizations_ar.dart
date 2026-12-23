@@ -7011,6 +7011,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'قراءة الرسائل';
+
+  @override
+  String get helpRequestsLoadFailed => 'تعذّر تحميل الرسائل.';
+
+  @override
+  String get helpRequestNew => 'جديدة';
+
+  @override
   String get helpRequestRead => 'قراءة الرسالة';
 
   @override
@@ -7018,7 +7027,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get helpRequestReaders =>
-      'لا يقرأ هذه الرسالة إلا الوالدان اللذان ظهر اسماهما لطفلك.';
+      'لا يستطيع قراءة هذه الرسالة إلا من ظهر اسمه لطفلك من أولياء الأمور.';
 
   @override
   String helpRequestDeletedOn(String date) {
@@ -7033,7 +7042,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'ستُحذف لدى جميع الوالدين، ولا يمكن التراجع عن ذلك.';
+      'ستُحذف الرسالة لدى كل من يمكنه قراءتها، ولا يمكن التراجع عن ذلك.';
 
   @override
   String get helpRequestDeleteFailed => 'لم تُحذف الرسالة. حاول مرة أخرى.';
@@ -7049,5 +7058,5 @@ class AppLocalizationsAr extends AppLocalizations {
   String get helpRequestPushTitle => 'طفلك يطلب المساعدة';
 
   @override
-  String get helpRequestPushBody => 'افتح أسرة لقراءة الرسالة.';
+  String get helpRequestPushBody => 'افتح تطبيق أسرة لقراءة الرسالة.';
 }

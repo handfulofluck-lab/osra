@@ -6714,6 +6714,15 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'Mesajları oku';
+
+  @override
+  String get helpRequestsLoadFailed => 'Mesajlar yüklenemedi.';
+
+  @override
+  String get helpRequestNew => 'Yeni';
+
+  @override
   String get helpRequestRead => 'Mesajı oku';
 
   @override
@@ -6736,7 +6745,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'Mesaj tüm ebeveynler için silinir. Bu işlem geri alınamaz.';
+      'Mesaj, onu okuyabilen herkes için silinecek. Bu işlem geri alınamaz.';
 
   @override
   String get helpRequestDeleteFailed => 'Mesaj silinmedi. Tekrar deneyin.';

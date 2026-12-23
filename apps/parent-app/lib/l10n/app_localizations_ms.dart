@@ -6730,6 +6730,15 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get helpRequestsRead => 'Baca mesej-mesej';
+
+  @override
+  String get helpRequestsLoadFailed => 'Mesej-mesej tidak dapat dimuatkan.';
+
+  @override
+  String get helpRequestNew => 'Baharu';
+
+  @override
   String get helpRequestRead => 'Baca mesej';
 
   @override
@@ -6752,7 +6761,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get helpRequestDeleteBody =>
-      'Mesej dipadam untuk semua ibu bapa. Tindakan ini tidak boleh dibuat asal.';
+      'Mesej akan dipadam untuk semua orang yang boleh membacanya. Tindakan ini tidak boleh dibuat asal.';
 
   @override
   String get helpRequestDeleteFailed => 'Mesej tidak dipadam. Cuba lagi.';
