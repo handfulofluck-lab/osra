@@ -867,13 +867,15 @@ on first use, stable, and removed with the family and its purchase rows on erasu
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, status, until, auto_renews, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on, service, pauses_at, resumed_at }
   owner only: also { store_account_id }
 
 status: active | grace | pending | on_hold | paused | ended | none.
 No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
 Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
+service: running | paused: whether the children's devices are protected (#2024). A failed payment alone does not pause.
+pauses_at: the announced start of a pause, once every parent was warned. resumed_at: the end of the last pause.
 ```
 
 Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and

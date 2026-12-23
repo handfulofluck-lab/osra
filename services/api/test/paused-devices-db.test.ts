@@ -113,7 +113,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       rules: (await import("../src/routes/rules.js")).rulesRoutes, devices: (await import("../src/routes/devices.js")).deviceRoutes,
       alerts: (await import("../src/routes/alerts.js")).alertsRoutes, location: (await import("../src/routes/location.js")).locationRoutes,
       content: (await import("../src/routes/content.js")).contentRoutes, social: (await import("../src/routes/social.js")).socialRoutes,
-      controls: (await import("../src/routes/controls.js")).controlsRoutes,
+      controls: (await import("../src/routes/controls.js")).controlsRoutes, family: (await import("../src/routes/family.js")).familyRoutes,
     };
     for (const [name, plugin] of Object.entries(routes)) await app.register(plugin, { prefix: `/v1/${name}` });
     await app.ready();
@@ -145,6 +145,31 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
     await app?.close();
     await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await prisma.$disconnect();
+  });
+
+  // Mutants: read "paused" from the plan's status; give a date nobody was warned of; give it during the pause; say
+  // "resumed" to a family that was never paused; ignore the switch.
+  it("the parents' app learns what protects the children now, not only what the plan's status is", async () => {
+    const told = async () => {
+      const { service, pauses_at, resumed_at } = (await call("GET", "/v1/family/entitlement", undefined, "parent")).body;
+      return [service, pauses_at, resumed_at];
+    };
+    const [at, since] = [new Date(Date.now() + 2 * DAY), ago(MIN)];
+    await prisma.familyPurchase.create({
+      data: { familyId: family, source: "google_play", productId: "family.monthly", storeRefHash: `${n}`.padStart(64, "0"), status: "on_hold", expiresAt: ago(DAY), lastVerifiedAt: ago(MIN), autoRenews: true, cause: "verify" },
+    });
+    expect(await told()).toEqual(["running", null, null]);
+    await pause({ state: "running", lastPausedAt: null, pausesAt: at, warnedAt: null });
+    expect(await told()).toEqual(["running", null, null]);
+    await pause({ state: "running", lastPausedAt: null, pausesAt: at, warnedAt: ago(MIN) });
+    expect(await told()).toEqual(["running", at.toISOString(), null]);
+    await pause({ pausesAt: at, warnedAt: ago(MIN) });
+    expect(await told()).toEqual(["paused", null, null]);
+    delete process.env.PLAN_PAUSE_ENABLED;
+    expect(await told()).toEqual(["running", null, null]);
+    process.env.PLAN_PAUSE_ENABLED = "true";
+    await pause({ state: "running", since, pausesAt: null, warnedAt: null });
+    expect(await told()).toEqual(["running", null, since.toISOString()]);
   });
 
   describe("the rules answer", () => {
