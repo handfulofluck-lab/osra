@@ -8,7 +8,7 @@
 
 locals {
   provider_hosts = concat(
-    ["oauth2.googleapis.com", "fcm.googleapis.com"],
+    var.push_enabled ? ["oauth2.googleapis.com", "fcm.googleapis.com"] : [],
     var.apns_enabled ? ["api.push.apple.com"] : [],
     # Google Play payments (#685): two for the sign-in, one for purchases, one for Google's public keys. Apple needs none.
     var.play_billing == null ? [] : ["sts.googleapis.com", "iamcredentials.googleapis.com", "androidpublisher.googleapis.com", "www.googleapis.com"],
