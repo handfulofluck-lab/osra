@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,10 +30,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.familyshield.agent.ui.pairing.ChecklistCopy
@@ -2886,7 +2890,25 @@ class PairingActivity : ComponentActivity() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         root.setPadding(pad, pad, pad, pad)
         root.removeAllViews()
+        // These pages use the plain light window theme, also when the phone is in dark mode.
+        val background = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+        paintBars(background.getColor(0, Color.WHITE), light = true)
+        background.recycle()
         root.build()
+    }
+
+    /**
+     * The bars take the colour of the page, with icons that can be read on it. Up to Android 14 they had colours of
+     * their own, grey and black (UI/UX Bureau, #1992). From Android 15 they are see-through and show [root].
+     */
+    @Suppress("DEPRECATION")
+    private fun paintBars(color: Int, light: Boolean) {
+        root.setBackgroundColor(color)
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
     }
 
     private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -2895,6 +2917,8 @@ class PairingActivity : ComponentActivity() {
         repairErrorView = null
         root.setPadding(0, 0, 0, 0)
         root.removeAllViews()
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        paintBars(OsraTheme.paletteFor(dark).page.toArgb(), light = !dark)
         root.addView(
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
