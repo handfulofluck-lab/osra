@@ -1,5 +1,6 @@
 package com.familyshield.agent.escape
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import com.familyshield.agent.commands.LockActivity
@@ -93,6 +95,27 @@ internal object EscapeTestSupport {
         device.waitForIdle()
         return title ?: "system not-responding dialog"
     }
+
+    /**
+     * Home from any thread. Plain `instrumentation.uiAutomation` must not be used for it: its default flags make
+     * Android switch our accessibility service off in the middle of the test.
+     */
+    fun pressHomeNow(instrumentation: Instrumentation): Boolean = instrumentation
+        .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        .performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+
+    /** Type and package of the active window, for a failure message (osra-security#186). Never its text or title. */
+    fun frontWindowKind(instrumentation: Instrumentation): String = runCatching {
+        val front = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            .windows.firstOrNull { it.isActive } ?: return@runCatching "none"
+        val type = when (front.type) {
+            AccessibilityWindowInfo.TYPE_APPLICATION -> "application"
+            AccessibilityWindowInfo.TYPE_SYSTEM -> "system"
+            AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> "overlay"
+            else -> "other"
+        }
+        "$type/${front.root?.packageName ?: "unreadable"}"
+    }.getOrDefault("unavailable")
 
     /** `mCurrentFocus` and `mFocusedApp` from `dumpsys window`, for failure messages; never throws. */
     fun focusSummary(instrumentation: Instrumentation): String = runCatching {
