@@ -745,7 +745,7 @@ jobs:
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 86
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

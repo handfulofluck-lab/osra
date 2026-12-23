@@ -79,6 +79,13 @@ final class SosScreenshotsTests: XCTestCase {
             try await captureLooks(view, to: "\(directory)/help-\(language)-\(name)")
             try await capture(view.environment(\.dynamicTypeSize, .accessibility3), scrolledToEnd: true,
                               to: "\(directory)/help-\(language)-\(name)-large-text-end.png")
+            guard name == "sent" else { continue }
+            let ask = { help.askToTakeBack(HelpSentMessage(id: "example", sentAt: Date())) }
+            for (look, dark, large) in [("", false, false), ("-dark", true, false), ("-large-text", false, true)] {
+                try await capture(view, dark: dark, largeSystemText: large, asking: ask,
+                                  to: "\(directory)/help-\(language)-take-back\(look).png")
+                help.keepMessage()
+            }
         }
     }
 
@@ -94,14 +101,25 @@ final class SosScreenshotsTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 
-    private func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false, to path: String) async throws {
+    private func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
+                                        largeSystemText: Bool = false, asking: (() -> Void)? = nil,
+                                        to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds
         window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.rootViewController = UIHostingController(rootView: view)
+        // An alert is drawn by iOS, which reads the size from the window and not from the SwiftUI view.
+        if largeSystemText, #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        }
         window.makeKeyAndVisible()
         try await Task.sleep(nanoseconds: 200_000_000)
+        if let asking {
+            asking()
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            XCTAssertNotNil(window.rootViewController?.presentedViewController, "no question on the screen: \(path)")
+        }
         if scrolledToEnd {
             let list = try XCTUnwrap(scrollView(in: window), path)
             // Twice: rows below the edge get their real height only once they were on the screen.

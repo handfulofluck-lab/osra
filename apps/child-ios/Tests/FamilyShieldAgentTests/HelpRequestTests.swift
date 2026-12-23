@@ -210,6 +210,28 @@ final class HelpRequestTests: XCTestCase {
         XCTAssertTrue(HelpSentStore.load(now: now).isEmpty)
     }
 
+    /// Mutant: delete on the first tap -> a slip of the finger loses a call for help.
+    func testTakeBackAsksOnceBeforeItDeletes() async throws {
+        let help = await ready()
+        await help.send()
+        let sent = try XCTUnwrap(help.sentMessages.first)
+        let before = requests.count
+        help.askToTakeBack(sent)
+        XCTAssertEqual(help.askingToTakeBack, sent)
+        help.keepMessage()
+        await Task.yield()
+        XCTAssertNil(help.askingToTakeBack)
+        XCTAssertEqual(help.sentMessages, [sent])
+        XCTAssertEqual(HelpSentStore.load(now: now), [sent])
+        XCTAssertEqual(requests.count, before, "cancelling sends nothing")
+
+        help.askToTakeBack(sent)
+        await help.takeBack(sent)
+        XCTAssertNil(help.askingToTakeBack)
+        XCTAssertTrue(help.sentMessages.isEmpty)
+        XCTAssertEqual(requests.dropFirst(before).map { $0.url?.lastPathComponent }, ["take-back"])
+    }
+
     func testThePhoneKeepsNoTextAndForgetsAfterThirtyDays() async throws {
         let help = await ready("a secret")
         await help.send()
@@ -261,7 +283,7 @@ final class HelpRequestTests: XCTestCase {
 
     // MARK: - Words
 
-    func testEveryLineExistsInSevenLanguagesAndDatesUsePlainDigits() throws {
+    func testEveryLineExistsInSevenLanguages() throws {
         let en = try table("en").filter { $0.key.hasPrefix("help_") }
         XCTAssertEqual(en.count, 21)
         for language in ["ar", "fr", "id", "ms", "tr", "ur"] {
@@ -271,10 +293,24 @@ final class HelpRequestTests: XCTestCase {
                 XCTAssertNotEqual(line, english, "\(language) \(key) is still English")
             }
         }
-        for language in ["en", "ar_AE", "ur_PK"] {
-            let text = HelpText.date(now, locale: Locale(identifier: language), timeZone: TimeZone(identifier: "Asia/Dubai")!)
-            XCTAssertTrue(text.contains("2027"), text)
+    }
+
+    /// Mutant: use the phone's region -> "12/23/26, 5:22 PM", which can be read as another day.
+    func testTheDateHasTheMonthAsAWordAndTwentyFourHoursInEveryRegion() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Dubai"))
+        let date = Date(timeIntervalSince1970: 1_798_032_120) // 23 Dec 2026, 17:22 in Dubai
+        for language in ["en", "ar", "fr", "id", "ms", "tr", "ur"] {
+            let texts = ["US", "AE", "SA"].map {
+                HelpText.date(date, locale: Locale(identifier: "\(language)_\($0)"), timeZone: zone)
+            }
+            XCTAssertEqual(Set(texts).count, 1, "\(language) follows the region: \(texts)")
+            let text = texts[0]
+            XCTAssertTrue(text.contains("23") && text.contains("2026"), text)
+            XCTAssertTrue(text.hasSuffix(" 17:22"), text)
+            XCTAssertFalse(text.contains("/") || text.contains("12"), "the month is a word: \(text)")
         }
+        XCTAssertEqual(HelpText.date(date, locale: Locale(identifier: "en_US"), timeZone: zone), "Dec 23, 2026 17:22")
+        XCTAssertTrue(HelpText.date(date, locale: Locale(identifier: "ar_AE"), timeZone: zone).contains("ديسمبر"))
     }
 
     private func table(_ language: String) throws -> [String: String] {

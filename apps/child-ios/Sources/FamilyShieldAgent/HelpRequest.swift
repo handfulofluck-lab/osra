@@ -162,6 +162,8 @@ public final class HelpRequestController: ObservableObject {
     @Published public internal(set) var names: [String] = []
     @Published public internal(set) var maxLength = 0
     @Published public internal(set) var sentMessages: [HelpSentMessage] = []
+    /// The message the child tapped "Take back" on, while the screen asks whether to delete it.
+    @Published public internal(set) var askingToTakeBack: HelpSentMessage?
     /// The child's text. It lives in memory only and is dropped once it was sent.
     @Published public var message = ""
 
@@ -249,10 +251,15 @@ public final class HelpRequestController: ObservableObject {
         }
     }
 
-    /// Deletes one message on the server. It leaves the list only when the server has confirmed it.
+    /// The first tap only asks: a deleted message can't be brought back.
+    public func askToTakeBack(_ sent: HelpSentMessage) { askingToTakeBack = sent }
+    public func keepMessage() { askingToTakeBack = nil }
+
+    /// The child confirmed. Deletes one message on the server. It leaves the list only when the server has confirmed it.
     public func takeBack(_ sent: HelpSentMessage) async {
         guard let identity = environment.identity(),
               let request = HelpRequestAPI.takeBack(identity, requestId: sent.id) else { return }
+        askingToTakeBack = nil
         problem = nil
         let answer = try? await environment.perform(request)
         guard environment.identity()?.deviceId == identity.deviceId else { return forget() }
@@ -266,6 +273,7 @@ public final class HelpRequestController: ObservableObject {
 
     /// The screen closed. An unsent text stays until the app ends, so a wrong tap doesn't lose it.
     public func close() {
+        askingToTakeBack = nil
         problem = nil
         if phase == .sent { phase = names.isEmpty ? .unavailable : .writing }
     }
@@ -280,6 +288,7 @@ public final class HelpRequestController: ObservableObject {
         message = ""
         lastTry = nil
         problem = nil
+        askingToTakeBack = nil
         sentMessages = []
         phase = .unavailable
     }

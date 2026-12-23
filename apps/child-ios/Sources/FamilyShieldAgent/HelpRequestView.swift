@@ -12,14 +12,16 @@ enum HelpText {
         }
     }
 
-    /// Digits 0 to 9 in every language, as everywhere in OSRA.
+    /// "Dec 23, 2026 17:22" as in the Parent app: the month as a word, 24 hours and digits 0 to 9. Only the language
+    /// of the phone counts: its region, calendar and 12-hour setting could turn it into "12/23/26, 5:22 PM".
     static func date(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let language = locale.identifier.split(whereSeparator: { "_-@".contains($0) }).first ?? "en"
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "\(locale.identifier.split(separator: "@").first ?? "en")@numbers=latn")
+        formatter.locale = Locale(identifier: "\(language)@numbers=latn")
+        formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = timeZone
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        formatter.setLocalizedDateFormatFromTemplate("yMMMd")
+        return "\(formatter.string(from: date)) \(ShieldText.clockTime(date, timeZone: timeZone))"
     }
 }
 
@@ -106,6 +108,12 @@ struct HelpRequestView: View {
         }
         .interactiveDismissDisabled(help.phase == .sending)
         .task { await help.refresh() }
+        .alert(L10n.tr("help_take_back_note"), isPresented: Binding(
+            get: { help.askingToTakeBack != nil }, set: { if !$0 { help.keepMessage() } }
+        ), presenting: help.askingToTakeBack) { sent in
+            Button(L10n.tr("help_take_back"), role: .destructive) { Task { await help.takeBack(sent) } }
+            Button(L10n.tr("sos_cancel"), role: .cancel) {}
+        }
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }
         }
@@ -229,7 +237,7 @@ struct HelpRequestView: View {
                     HStack {
                         Text(HelpText.date(sent.sentAt))
                         Spacer()
-                        Button(L10n.tr("help_take_back"), role: .destructive) { Task { await help.takeBack(sent) } }
+                        Button(L10n.tr("help_take_back"), role: .destructive) { help.askToTakeBack(sent) }
                             .buttonStyle(.borderless)
                             .accessibilityIdentifier(A11yID.helpTakeBack)
                     }
